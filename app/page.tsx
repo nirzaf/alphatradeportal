@@ -267,6 +267,7 @@ function MiniTrend({ positive = true }: { positive?: boolean }) {
 }
 
 function BuyerDashboard({ onBrowse }: { onBrowse: () => void }) {
+  const [section, setSection] = useState<"overview"|"orders"|"saved"|"reorders">("overview");
   const orders = [
     { id: "AT-10482", date: "29 Jul 2026", items: 12, amount: "Rs. 86,450", status: "Processing" },
     { id: "AT-10431", date: "24 Jul 2026", items: 8, amount: "Rs. 54,900", status: "Delivered" },
@@ -276,14 +277,15 @@ function BuyerDashboard({ onBrowse }: { onBrowse: () => void }) {
   return <div className="dashboardShell">
     <aside className="dashNav">
       <div><span className="navLabel">BUYER PORTAL</span>
-        <button className="active"><LayoutDashboard size={17}/> Overview</button>
-        <button><ShoppingBag size={17}/> My orders <em>1</em></button>
-        <button><Heart size={17}/> Saved products</button>
-        <button><RefreshCw size={17}/> Reorder lists</button>
+        <button className={section==="overview"?"active":""} onClick={()=>setSection("overview")}><LayoutDashboard size={17}/> Overview</button>
+        <button className={section==="orders"?"active":""} onClick={()=>setSection("orders")}><ShoppingBag size={17}/> My orders <em>1</em></button>
+        <button className={section==="saved"?"active":""} onClick={()=>setSection("saved")}><Heart size={17}/> Saved products</button>
+        <button className={section==="reorders"?"active":""} onClick={()=>setSection("reorders")}><RefreshCw size={17}/> Reorder lists</button>
       </div>
       <div className="accountHealth"><UserCheck size={21}/><span><b>Verified buyer</b><small>Trade account active</small></span></div>
     </aside>
     <div className="dashContent">
+      {section==="overview"?<>
       <div className="dashWelcome"><div><span className="dashEyebrow">BUYER DASHBOARD</span><h1>Good morning, Fazrin</h1><p>Here’s what’s happening with your trade account.</p></div><button onClick={onBrowse}><Plus size={17}/> Create new order</button></div>
       <div className="metricGrid buyerMetrics">
         <Metric icon={<CircleDollarSign/>} label="Spend this month" value="Rs. 292,400" foot={<><MiniTrend/> vs. last month</>} />
@@ -306,11 +308,36 @@ function BuyerDashboard({ onBrowse }: { onBrowse: () => void }) {
         <div className="dashTable"><div className="tableRow tableHeader"><span>Order</span><span>Date</span><span>Items</span><span>Amount</span><span>Status</span><span/></div>
           {orders.map(o=><div className="tableRow" key={o.id}><b>#{o.id}</b><span>{o.date}</span><span>{o.items} cases</span><b>{o.amount}</b><span><i className={`status ${o.status.toLowerCase()}`}/>{o.status}</span><button><ChevronRight size={16}/></button></div>)}</div>
       </section>
+      </>:<BuyerSection section={section} onBrowse={onBrowse}/>}
     </div>
   </div>;
 }
 
+function BuyerSection({section,onBrowse}:{section:"orders"|"saved"|"reorders",onBrowse:()=>void}) {
+  const [notice,setNotice]=useState("");
+  const orders = [
+    ["AT-10482","29 Jul 2026","12 cases","Rs. 86,450","Processing"],
+    ["AT-10431","24 Jul 2026","8 cases","Rs. 54,900","Delivered"],
+    ["AT-10388","18 Jul 2026","16 cases","Rs. 112,300","Delivered"],
+    ["AT-10297","08 Jul 2026","5 cases","Rs. 38,750","Delivered"]
+  ];
+  if(section==="orders") return <div className="adminPage"><AdminPageHead eyebrow="PURCHASE HISTORY" title="My orders" description="Track active deliveries and review previous wholesale orders." action="New order"/>
+    {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
+    <div className="sectionMetrics"><span><b>4</b><small>Total orders</small></span><span><b>1</b><small>In progress</small></span><span><b>Rs. 292,400</b><small>Total spend</small></span></div>
+    <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input placeholder="Search order number..."/></div><button><SlidersHorizontal size={15}/> Status</button></div><div className="adminGridTable" style={{"--columns":5} as React.CSSProperties}><div className="adminGridRow adminGridHead">{["Order","Date","Items","Total","Status"].map(h=><span key={h}>{h}</span>)}</div>{orders.map(r=><div className="adminGridRow clickableRow" key={r[0]} onClick={()=>setNotice(`Opened order #${r[0]} details in UAT mode.`)}>{r.map((c,i)=><span className={i===0?"primaryCell":i===4?`dataStatus ${c.toLowerCase()}`:""} key={c}>{i===0?"#":""}{c}</span>)}</div>)}</div></section>
+  </div>;
+  if(section==="saved") return <div className="adminPage"><AdminPageHead eyebrow="SAVED FOR LATER" title="Saved products" description="Products bookmarked for your next wholesale order." action="Browse catalog"/>
+    {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
+    <div className="savedGrid">{defaultProducts.slice(0,4).map(p=><article className="savedCard" key={p.id}><div style={{backgroundImage:`url("${p.image}")`}}/><span>{p.category}</span><h3>{p.name}</h3><p>{p.pack}</p><b>{money(p.price)}</b><button onClick={()=>setNotice(`${p.name} added to your UAT cart.`)}><Plus size={15}/> Add to cart</button></article>)}</div>
+  </div>;
+  return <div className="adminPage"><AdminPageHead eyebrow="QUICK PURCHASING" title="Reorder lists" description="Repeat frequent purchases without rebuilding an order." action="Create list"/>
+    {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
+    <div className="reorderGrid">{[["Weekly essentials","8 products","Last ordered 24 Jul","Rs. 54,900"],["Shop restock","16 products","Last ordered 18 Jul","Rs. 112,300"],["Beverage inventory","6 products","Last ordered 08 Jul","Rs. 38,750"]].map((r,i)=><section className="panel reorderCard" key={r[0]}><span className="reorderIcon"><RefreshCw/></span><h3>{r[0]}</h3><p>{r[1]} · {r[2]}</p><b>{r[3]}</b><div><button onClick={()=>setNotice(`${r[0]} added to your UAT cart.`)}>Reorder now</button><button>View list</button></div></section>)}</div>
+  </div>;
+}
+
 function AdminDashboard() {
+  const [section, setSection] = useState<"overview"|"buyers"|"catalog"|"orders"|"analytics">("overview");
   const approvals = [
     { initials:"RK", name:"Ruwan Stores", meta:"Colombo · Retailer", time:"12m ago" },
     { initials:"NS", name:"New Star Mart", meta:"Kandy · Supermarket", time:"38m ago" },
@@ -319,15 +346,16 @@ function AdminDashboard() {
   return <div className="dashboardShell adminShell">
     <aside className="dashNav">
       <div><span className="navLabel">ADMIN CONSOLE</span>
-        <button className="active"><LayoutDashboard size={17}/> Overview</button>
-        <button><Users size={17}/> Buyers <em>18</em></button>
-        <button><Boxes size={17}/> Catalog</button>
-        <button><ShoppingBag size={17}/> Orders <em>24</em></button>
-        <button><BarChart3 size={17}/> Analytics</button>
+        <button className={section==="overview"?"active":""} onClick={()=>setSection("overview")}><LayoutDashboard size={17}/> Overview</button>
+        <button className={section==="buyers"?"active":""} onClick={()=>setSection("buyers")}><Users size={17}/> Buyers <em>18</em></button>
+        <button className={section==="catalog"?"active":""} onClick={()=>setSection("catalog")}><Boxes size={17}/> Catalog</button>
+        <button className={section==="orders"?"active":""} onClick={()=>setSection("orders")}><ShoppingBag size={17}/> Orders <em>24</em></button>
+        <button className={section==="analytics"?"active":""} onClick={()=>setSection("analytics")}><BarChart3 size={17}/> Analytics</button>
       </div>
       <div className="adminIdentity"><span>SA</span><div><b>System Admin</b><small>Full access</small></div><ChevronRight size={15}/></div>
     </aside>
     <div className="dashContent">
+      {section === "overview" ? <>
       <div className="dashWelcome"><div><span className="dashEyebrow">ADMIN COMMAND CENTER</span><h1>Platform overview</h1><p>Live operational and buyer performance for Alpha Trade Center.</p></div><div className="datePill"><span>Reporting period</span><b>01–29 July 2026 <ChevronDown size={14}/></b></div></div>
       <div className="metricGrid">
         <Metric icon={<CircleDollarSign/>} label="Gross order value" value="Rs. 8.42M" foot={<><MiniTrend/> vs. last month</>} />
@@ -365,8 +393,58 @@ function AdminDashboard() {
           <div className="activityItem"><i className="orange"/><span><b>Low-stock threshold reached</b><small>32 products require attention · 24m ago</small></span></div>
         </section>
       </div>
+      </> : <AdminSection section={section}/>}
     </div>
   </div>;
+}
+
+function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"}) {
+  const [search, setSearch] = useState("");
+  const buyers = [
+    ["Fazrin Trading","M. Fazrin","Colombo","Retailer","Active","Rs. 292,400"],
+    ["Metro Super","Amal Perera","Gampaha","Supermarket","Active","Rs. 418,250"],
+    ["Ruwan Stores","Ruwan K.","Colombo","Retailer","Pending","—"],
+    ["New Star Mart","N. Silva","Kandy","Supermarket","Pending","—"],
+    ["Jaffna Foods","J. Fernando","Jaffna","Distributor","Pending","—"],
+    ["Central Traders","K. Jayasinghe","Kegalle","Wholesaler","Suspended","Rs. 84,100"]
+  ];
+  const catalogRows = [
+    ["ATC-TEA-100","Ceylon Premium Tea Bags","Beverages","Rs. 12,850","124","Active"],
+    ["ATC-OIL-1L","Pure Coconut Oil","Cooking Essentials","Rs. 18,600","68","Active"],
+    ["ATC-CAS-250","Roasted Cashew Nuts","Snacks","Rs. 22,400","42","Active"],
+    ["ATC-RICE-5K","Basmati Rice - Extra Long","Rice & Grains","Rs. 15,900","210","Active"],
+    ["ATC-MILK-1K","Dairy Milk Powder","Dairy","Rs. 27,600","31","Low stock"]
+  ];
+  const orderRows = [
+    ["AT-10486","Metro Super","29 Jul 2026","14 cases","Rs. 74,200","Processing"],
+    ["AT-10482","Fazrin Trading","29 Jul 2026","12 cases","Rs. 86,450","Processing"],
+    ["AT-10431","Fazrin Trading","24 Jul 2026","8 cases","Rs. 54,900","Delivered"],
+    ["AT-10412","Lanka Retail Hub","22 Jul 2026","21 cases","Rs. 164,800","Shipped"],
+    ["AT-10388","Fazrin Trading","18 Jul 2026","16 cases","Rs. 112,300","Delivered"]
+  ];
+  if(section==="analytics") return <div className="adminPage">
+    <AdminPageHead eyebrow="PERFORMANCE INTELLIGENCE" title="Analytics" description="Understand growth, engagement, revenue and buyer retention." action="Export report"/>
+    <div className="metricGrid"><Metric icon={<CircleDollarSign/>} label="Revenue this month" value="Rs. 8.42M" foot={<><MiniTrend/> month over month</>}/><Metric icon={<Users/>} label="Buyer acquisition" value="184" foot="142 accounts approved"/><Metric icon={<Activity/>} label="30-day retention" value="72.8%" foot={<><MiniTrend/> 4.6 pts improvement</>} highlight/><Metric icon={<ShoppingBag/>} label="Average order value" value="Rs. 68,420" foot={<><MiniTrend/> vs. last month</>}/></div>
+    <div className="dashTwoCol adminCols"><section className="panel retentionPanel"><PanelHead kicker="RETENTION TREND" title="Returning buyers" action="Last 6 months"/><div className="retentionSummary"><div><b>72.8%</b><span>30-day retention</span></div><span className="goodPill"><ArrowUpRight size={13}/> 4.6%</span></div><div className="barChart analyticsBars">{[51,56,62,66,68,73].map((h,i)=><div key={i}><span style={{height:`${h}%`}} className={i===5?"current":""}/><small>{["Feb","Mar","Apr","May","Jun","Jul"][i]}</small></div>)}</div></section><section className="panel"><PanelHead kicker="REVENUE MIX" title="Top categories"/>{[["Beverages","32%"],["Cooking Essentials","25%"],["Rice & Grains","19%"],["Snacks","14%"],["Other","10%"]].map(r=><div className="categoryMetric" key={r[0]}><span>{r[0]}<b>{r[1]}</b></span><i><em style={{width:r[1]}}/></i></div>)}</section></div>
+    <section className="panel"><PanelHead kicker="COHORT ANALYSIS" title="Retention by signup month"/><div className="cohortTable"><div><b>Cohort</b><b>New buyers</b><b>Week 1</b><b>Month 1</b><b>Month 3</b></div>{[["February 2026","126","82%","64%","49%"],["March 2026","148","84%","67%","52%"],["April 2026","159","85%","69%","54%"],["May 2026","172","86%","71%","—"],["June 2026","181","88%","74%","—"]].map(r=><div key={r[0]}>{r.map((c,i)=><span key={c} className={i>1&&c!=="—"?"cohortCell":""}>{c}</span>)}</div>)}</div></section>
+  </div>;
+  const config = section==="buyers"
+    ? {eyebrow:"USER MANAGEMENT",title:"Buyers",desc:"Review, approve and manage registered trade buyers.",action:"Invite buyer",headers:["Business","Contact","District","Type","Status","Monthly spend"],rows:buyers}
+    : section==="catalog"
+    ? {eyebrow:"PRODUCT MANAGEMENT",title:"Catalog",desc:"Manage products, pricing, stock and wholesale availability.",action:"Add product",headers:["SKU","Product","Category","Trade price","Stock","Status"],rows:catalogRows}
+    : {eyebrow:"ORDER MANAGEMENT",title:"Orders",desc:"Monitor fulfillment, payments and buyer orders.",action:"Export orders",headers:["Order","Buyer","Date","Items","Total","Status"],rows:orderRows};
+  const filtered=config.rows.filter(row=>row.join(" ").toLowerCase().includes(search.toLowerCase()));
+  return <div className="adminPage"><AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action}/>
+    <div className="sectionMetrics"><span><b>{section==="buyers"?"1,248":section==="catalog"?"104,268":"486"}</b><small>Total {section}</small></span><span><b>{section==="buyers"?"18":section==="catalog"?"326":"24"}</b><small>Needs attention</small></span><span><b>{section==="buyers"?"96":section==="catalog"?"1,284":"462"}</b><small>{section==="buyers"?"New this month":section==="catalog"?"Updated today":"Completed"}</small></span></div>
+    <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Search ${section}...`}/></div><button><SlidersHorizontal size={15}/> Filters</button></div>
+      <div className="adminGridTable" style={{"--columns":config.headers.length} as React.CSSProperties}><div className="adminGridRow adminGridHead">{config.headers.map(h=><span key={h}>{h}</span>)}</div>{filtered.map((row,index)=><div className="adminGridRow" key={row[0]}>{row.map((cell,i)=><span key={`${cell}-${i}`} className={i===0?"primaryCell":i===row.length-1?`dataStatus ${cell.toLowerCase().replace(" ","-")}`:""}>{cell}</span>)}</div>)}</div>
+      <div className="tableFooter"><span>Showing {filtered.length} of {config.rows.length} records</span><div><button disabled>Previous</button><button>Next</button></div></div>
+    </section>
+  </div>;
+}
+
+function AdminPageHead({eyebrow,title,description,action}:{eyebrow:string,title:string,description:string,action:string}) {
+  return <div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div><button><Plus size={16}/>{action}</button></div>;
 }
 
 function Metric({icon,label,value,foot,highlight=false}:{icon:React.ReactNode,label:string,value:string,foot:React.ReactNode,highlight?:boolean}) {
