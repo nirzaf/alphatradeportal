@@ -250,6 +250,20 @@ export default function Home() {
         </div>
       </section>
 
+      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} isFetching={isFetching} add={add} setToast={setToast} setView={setView} products={products} /> : <AdminDashboard portalData={portalData} isFetching={isFetching} onPortalRefresh={() => {
+        if (!authReady || !auth) return;
+        setIsFetching(true);
+        fetch("/api/portal", { headers: portalToken ? { "x-alpha-demo-token": portalToken } : {} })
+          .then(r => r.ok ? r.json() : Promise.reject())
+          .then(data => {
+            if (Array.isArray(data.products) && data.products.length) {
+              setProducts(data.products.map((p: Product) => ({ ...p, id: Number(p.id), price: Number(p.price), oldPrice: p.oldPrice ? Number(p.oldPrice) : undefined, stock: Number(p.stock), min: Number(p.min) })));
+            }
+            setPortalData({ retention: Array.isArray(data.retention) ? data.retention : [], userRetention: Array.isArray(data.userRetention) ? data.userRetention : [], orders: Array.isArray(data.orders) ? data.orders : [], stats: data.stats ?? null });
+          })
+          .catch(() => undefined)
+          .finally(() => setIsFetching(false));
+      }} />}
       {cartOpen && <>
         <div className="scrim" onClick={() => setCartOpen(false)} />
         <aside className="cartDrawer">
@@ -257,7 +271,6 @@ export default function Home() {
           <div className="drawerItems">
             {cartCount === 0 ? <div className="emptyCart"><ShoppingCart/><h3>Your cart is empty</h3><p>Add wholesale products to start an order.</p></div> :
               Object.entries(cart).map(([id, qty]) => {
-                // Issue 7 fix: drop non-null assertion; guard against orphaned cart entries.
                 const p = products.find(x => x.id === +id);
                 if (!p) return null;
                 return <div className="drawerItem" key={id}>
@@ -298,20 +311,6 @@ export default function Home() {
           </div>
         </aside>
       </>}
-      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} isFetching={isFetching} add={add} setToast={setToast} setView={setView} products={products} /> : <AdminDashboard portalData={portalData} isFetching={isFetching} onPortalRefresh={() => {
-        if (!authReady || !auth) return;
-        setIsFetching(true);
-        fetch("/api/portal", { headers: portalToken ? { "x-alpha-demo-token": portalToken } : {} })
-          .then(r => r.ok ? r.json() : Promise.reject())
-          .then(data => {
-            if (Array.isArray(data.products) && data.products.length) {
-              setProducts(data.products.map((p: Product) => ({ ...p, id: Number(p.id), price: Number(p.price), oldPrice: p.oldPrice ? Number(p.oldPrice) : undefined, stock: Number(p.stock), min: Number(p.min) })));
-            }
-            setPortalData({ retention: Array.isArray(data.retention) ? data.retention : [], userRetention: Array.isArray(data.userRetention) ? data.userRetention : [], orders: Array.isArray(data.orders) ? data.orders : [], stats: data.stats ?? null });
-          })
-          .catch(() => undefined)
-          .finally(() => setIsFetching(false));
-      }} />}
       {auth && <div className="mobileTabBar">
         {auth.role === "buyer" && <button className={view==="catalog"?"active":""} onClick={()=>setView("catalog")}><Store size={18}/>Catalog</button>}
         <button className={view==="buyer"||view==="admin"?"active":""} onClick={()=>setView(auth.role)}>{auth.role==="admin"?<ShieldCheck size={18}/>:<LayoutDashboard size={18}/>}Dashboard</button>
