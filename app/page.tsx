@@ -51,6 +51,8 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All products");
   const [sort, setSort] = useState("Featured");
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [specialOffersOnly, setSpecialOffersOnly] = useState(false);
   const [cart, setCart] = useState<Record<number, number>>({});
   const [favorites, setFavorites] = useState<number[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -109,10 +111,12 @@ export default function Home() {
   const visible = useMemo(() => {
     const result = products.filter(p =>
       (category === "All products" || p.category === category) &&
-      p.name.toLowerCase().includes(query.toLowerCase())
+      p.name.toLowerCase().includes(query.toLowerCase()) &&
+      (!inStockOnly || p.stock > 0) &&
+      (!specialOffersOnly || Boolean(p.oldPrice || (p.badge && p.badge.toLowerCase().includes("off"))))
     );
     return [...result].sort((a, b) => sort === "Price: low to high" ? a.price - b.price : sort === "Price: high to low" ? b.price - a.price : 0);
-  }, [products, query, category, sort]);
+  }, [products, query, category, sort, inStockOnly, specialOffersOnly]);
 
   const cartCount = Object.values(cart).reduce((a, b) => a + b, 0);
   const cartTotal = Object.entries(cart).reduce((sum, [id, qty]) => sum + (products.find(p => p.id === +id)?.price || 0) * qty, 0);
@@ -195,7 +199,7 @@ export default function Home() {
           <div className="categoryList">
             {categories.map(c => <button key={c} className={category === c ? "active" : ""} onClick={() => { setCategory(c); setMobileFilters(false); }}><span>{c}</span><small>{c === "All products" ? "104,268" : (1200 + c.length * 347).toLocaleString()}</small></button>)}
           </div>
-          <div className="filterGroup"><h3>Availability</h3><label><input type="checkbox" defaultChecked /> In stock <small>98,402</small></label><label><input type="checkbox" /> Special offers <small>284</small></label></div>
+          <div className="filterGroup"><h3>Availability</h3><label><input type="checkbox" checked={inStockOnly} onChange={e=>setInStockOnly(e.target.checked)} /> In stock <small>{products.filter(p=>p.stock>0).length}</small></label><label><input type="checkbox" checked={specialOffersOnly} onChange={e=>setSpecialOffersOnly(e.target.checked)} /> Special offers <small>{products.filter(p=>Boolean(p.oldPrice||(p.badge&&p.badge.toLowerCase().includes("off")))).length}</small></label></div>
           <div className="buyerCard"><Truck size={23} /><b>Free islandwide delivery</b><p>On orders over Rs. 50,000</p><a href="#">View delivery policy <ChevronRight size={14}/></a></div>
         </aside>
 
@@ -225,7 +229,7 @@ export default function Home() {
                 <small className="minimum">Minimum order: {p.min} {p.min === 1 ? "case" : "cases"}</small>
               </div>
             </article>)}
-          </div> : <div className="empty"><Search/><h3>No products found</h3><p>Try another search or category.</p><button onClick={() => { setQuery(""); setCategory("All products"); }}>Clear filters</button></div>}
+          </div> : <div className="empty"><Search/><h3>No products found</h3><p>Try another search or category.</p><button onClick={() => { setQuery(""); setCategory("All products"); setInStockOnly(false); setSpecialOffersOnly(false); }}>Clear filters</button></div>}
           <button className="loadMore">Load more products</button>
         </div>
       </section>
@@ -384,16 +388,43 @@ function BuyerDashboard({ onBrowse, portalData }: { onBrowse: () => void; portal
 
 function BuyerSection({section,onBrowse,portalData}:{section:"orders"|"saved"|"reorders",onBrowse:()=>void,portalData:PortalData}) {
   const [notice,setNotice]=useState("");
+  const [orderSearch,setOrderSearch]=useState("");
+  const [statusFilter,setStatusFilter]=useState("All statuses");
+
   // Issue 3 fix: derive order rows from live API data, fall back to static demo.
   const orders = portalData.orders.length > 0
     ? portalData.orders.map(o => [o.id, o.date, `${o.items} cases`, money(Number(o.amount)), o.status.charAt(0).toUpperCase()+o.status.slice(1)])
     : [["AT-10482","29 Jul 2026","12 cases","Rs. 86,450.00","Processing"],["AT-10431","24 Jul 2026","8 cases","Rs. 54,900.00","Delivered"],["AT-10388","18 Jul 2026","16 cases","Rs. 112,300.00","Delivered"],["AT-10297","08 Jul 2026","5 cases","Rs. 38,750.00","Delivered"]];
   const inProgress = orders.filter(r=>r[4].toLowerCase()==="processing").length;
   const totalSpend = portalData.orders.reduce((s,o)=>s+Number(o.amount),0);
+
+  const filteredOrders = orders.filter(r => {
+    const matchesSearch = r.join(" ").toLowerCase().includes(orderSearch.toLowerCase());
+    const matchesStatus = statusFilter === "All statuses" || r[4].toLowerCase() === statusFilter.toLowerCase();
+    return matchesSearch && matchesStatus;
+  });
+
   if(section==="orders") return <div className="adminPage"><AdminPageHead eyebrow="PURCHASE HISTORY" title="My orders" description="Track active deliveries and review previous wholesale orders." action="New order"/>
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
     <div className="sectionMetrics"><span><b>{orders.length}</b><small>Total orders</small></span><span><b>{inProgress}</b><small>In progress</small></span><span><b>{totalSpend>0?money(totalSpend):"Rs. 292,400.00"}</b><small>Total spend</small></span></div>
-    <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input placeholder="Search order number..."/></div><button><SlidersHorizontal size={15}/> Status</button></div><div className="adminGridTable" style={{"--columns":5} as React.CSSProperties}><div className="adminGridRow adminGridHead">{["Order","Date","Items","Total","Status"].map(h=><span key={h}>{h}</span>)}</div>{orders.map(r=><div className="adminGridRow clickableRow" key={r[0]} onClick={()=>setNotice(`Opened order #${r[0]} details.`)}>{r.map((c,i)=><span className={i===0?"primaryCell":i===4?`dataStatus ${c.toLowerCase()}`:""} key={`${r[0]}-${i}`}>{i===0?"#":""}{c}</span>)}</div>)}</div></section>
+    <section className="panel adminDataPanel">
+      <div className="adminToolbar">
+        <div className="adminSearch"><Search size={16}/><input value={orderSearch} onChange={e=>setOrderSearch(e.target.value)} placeholder="Search order number or status..."/></div>
+        <div style={{display:"flex",alignItems:"center",gap:6}}>
+          <SlidersHorizontal size={15}/>
+          <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={{border:0,outline:0,background:"transparent",fontSize:12,color:"#687589",fontWeight:600}}>
+            <option>All statuses</option>
+            <option>Processing</option>
+            <option>Delivered</option>
+            <option>Shipped</option>
+          </select>
+        </div>
+      </div>
+      <div className="adminGridTable" style={{"--columns":5} as React.CSSProperties}>
+        <div className="adminGridRow adminGridHead">{["Order","Date","Items","Total","Status"].map(h=><span key={h}>{h}</span>)}</div>
+        {filteredOrders.length > 0 ? filteredOrders.map(r=><div className="adminGridRow clickableRow" key={r[0]} onClick={()=>setNotice(`Opened order #${r[0]} details.`)}>{r.map((c,i)=><span className={i===0?"primaryCell":i===4?`dataStatus ${c.toLowerCase()}`:""} key={`${r[0]}-${i}`}>{i===0?"#":""}{c}</span>)}</div>) : <div className="empty" style={{padding:24}}><p>No orders match the selected filters.</p></div>}
+      </div>
+    </section>
   </div>;
   if(section==="saved") return <div className="adminPage"><AdminPageHead eyebrow="SAVED FOR LATER" title="Saved products" description="Products bookmarked for your next wholesale order." action="Browse catalog"/>
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
@@ -508,6 +539,7 @@ function AdminDashboard({ portalData, onPortalRefresh }: { portalData: PortalDat
 function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"catalog"|"orders"|"analytics",portalData:PortalData,onPortalRefresh:()=>void}) {
   const [search, setSearch] = useState("");
   const [buyerTab, setBuyerTab] = useState<"all"|"approvals">("all");
+  const [statusFilter, setStatusFilter] = useState("All");
   const [notice, setNotice] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
@@ -665,13 +697,42 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
     ? {eyebrow:"PRODUCT MANAGEMENT",title:"Catalog",desc:"Manage products, pricing, stock and wholesale availability.",action:"Add product",headers:["SKU","Product","Category","Trade price","Stock","Status"],rows:catalogRows}
     : {eyebrow:"ORDER MANAGEMENT",title:"Orders",desc:"Monitor fulfillment, payments and buyer orders.",action:"Export orders",headers:["Order","Buyer","Date","Items","Total","Status"],rows:orderRows};
   const sourceRows=section==="buyers"&&buyerTab==="approvals"?config.rows.filter(row=>row[4]==="Pending"):config.rows;
-  const filtered=sourceRows.filter(row=>row.join(" ").toLowerCase().includes(search.toLowerCase()));
+  const filtered=sourceRows.filter(row=>{
+    const matchesSearch = row.join(" ").toLowerCase().includes(search.toLowerCase());
+    const statusVal = row[row.length - 1] ?? "";
+    const matchesStatus = statusFilter === "All" || statusVal.toLowerCase() === statusFilter.toLowerCase();
+    return matchesSearch && matchesStatus;
+  });
   return <div className="adminPage">
     {section==="catalog"?<div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{config.eyebrow}</span><h1>{config.title}</h1><p>{config.desc}</p></div><div className="catalogActions"><button onClick={()=>importRef.current?.click()} className="secondaryAction"><FileSpreadsheet size={16}/> Import Excel/CSV</button><button onClick={()=>setShowAddProduct(true)}><Plus size={16}/> Add product</button><input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={importCatalog} hidden/></div></div>:<AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action}/>}
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
     <div className="sectionMetrics"><span><b>{section==="buyers"?liveBuyers.length:section==="catalog"?catalogRows.length:orderRows.length}</b><small>Total {section}</small></span><span><b>{section==="buyers"?pendingCount:section==="catalog"?catalogRows.filter(r=>r[5]==="Low stock").length:orderRows.filter(r=>r[5]==="Processing"||r[5]==="Shipped").length}</b><small>Needs attention</small></span><span><b>{section==="buyers"?liveBuyers.filter(r=>r[4]==="Active").length:section==="catalog"?catalogRows.filter(r=>r[5]==="Active").length:orderRows.filter(r=>r[5]==="Delivered").length}</b><small>{section==="buyers"?"Active accounts":section==="catalog"?"Active products":"Completed"}</small></span></div>
     {section==="buyers"&&<div className="adminTabs"><button className={buyerTab==="all"?"active":""} onClick={()=>setBuyerTab("all")}>All buyers <span>{liveBuyers.length}</span></button><button className={buyerTab==="approvals"?"active":""} onClick={()=>setBuyerTab("approvals")}>New approvals <span className="approvalBadge">{pendingCount}</span></button></div>}
-    <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Search ${section}...`}/></div><button><SlidersHorizontal size={15}/> Filters</button></div>
+    <section className="panel adminDataPanel">
+      <div className="adminToolbar">
+        <div className="adminSearch"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Search ${section}...`}/></div>
+        <div style={{display:"flex",alignItems:"center",gap:6,border:"1px solid #dce2e9",borderRadius:7,padding:"0 10px",background:"#fff"}}>
+          <SlidersHorizontal size={15} style={{color:"#687589"}}/>
+          <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={{border:0,outline:0,background:"transparent",fontSize:12,color:"#687589",fontWeight:600,padding:"6px 0",cursor:"pointer"}}>
+            <option value="All">All statuses</option>
+            {section==="buyers" && <>
+              <option value="Active">Active</option>
+              <option value="Pending">Pending</option>
+              <option value="Suspended">Suspended</option>
+            </>}
+            {section==="catalog" && <>
+              <option value="Active">Active</option>
+              <option value="Low stock">Low stock</option>
+              <option value="Out of stock">Out of stock</option>
+            </>}
+            {section==="orders" && <>
+              <option value="Processing">Processing</option>
+              <option value="Shipped">Shipped</option>
+              <option value="Delivered">Delivered</option>
+            </>}
+          </select>
+        </div>
+      </div>
       <div className="adminGridTable" style={{"--columns":config.headers.length+(section==="buyers"?1:0)} as React.CSSProperties}>
         <div className="adminGridRow adminGridHead">{config.headers.map(h=><span key={h}>{h}</span>)}{section==="buyers"&&<span>Actions</span>}</div>
         {filtered.map((row)=>(
