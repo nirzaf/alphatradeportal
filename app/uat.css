@@ -14,7 +14,9 @@ body{color:#05070a}
 :where(.loginInput,.adminSearch,.productModal) :is(input,select){color:#080b10!important}
 :where(.loginInput,.adminSearch,.productModal) :is(input,select)::placeholder{color:#4d5560!important;opacity:1}
 .dashEyebrow,.panelHead span,.productCategory,.savedCard>span,.navLabel{color:#102f68!important}
-.dataStatus,.goodPill,.trend,.stock{color:#080b10!important}
+/* Issue 10 fix: dataStatus, goodPill, and trend use semantic colors (green/orange/red/blue).
+   Only .stock (plain "In stock" text on a white card) needs to be forced dark. */
+.stock{color:#080b10!important}
 .metricCard.highlight :is(h3,p,small,span,b),.hero :is(h1,p,small,span,b),.loginStory :is(h1,p,small,span,b),.announcement :is(span,b,small),.catalogActions button:not(.secondaryAction),.loginSubmit,.addButton,.drawerFoot>button,.savedCard button,.reorderCard button:first-child,.dashWelcome>button{
   color:#fff!important;
 }

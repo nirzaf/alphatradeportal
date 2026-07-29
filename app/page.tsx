@@ -30,10 +30,23 @@ const categories = ["All products", "Beverages", "Cooking Essentials", "Dairy", 
 
 const money = (n: number) => `Rs. ${n.toLocaleString("en-LK", { minimumFractionDigits: 2 })}`;
 
+// Issue 2 fix: known demo accounts allowlist — only these can be restored from sessionStorage.
+const DEMO_ACCOUNTS: Record<string, DemoUser> = {
+  "admin@alphatrade.lk": { role: "admin", name: "System Admin", email: "admin@alphatrade.lk" },
+  "buyer@alphatrade.lk": { role: "buyer", name: "M. Fazrin", email: "buyer@alphatrade.lk" },
+};
+
+type PortalStats = { activeBuyers: number; pendingBuyers: number; totalOrders: number; grossOrderValue: number; totalProducts: number; inStockProducts: number };
+type RetentionRow = { periodDays: number; rate: number; snapshotDate: string };
+type OrderRow = { id: string; date: string; amount: number; status: string; items: number };
+type UserRetentionRow = { id: number; business: string; contact: string; status: string; lastActive: string; orders: number; retention7: number; retention30: number; retention90: number };
+type PortalData = { retention: RetentionRow[]; userRetention: UserRetentionRow[]; orders: OrderRow[]; stats: PortalStats | null };
+
 export default function Home() {
   const [auth, setAuth] = useState<DemoUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [products, setProducts] = useState<Product[]>(defaultProducts);
+  const [portalData, setPortalData] = useState<PortalData>({ retention: [], userRetention: [], orders: [], stats: null });
   const [view, setView] = useState<"catalog" | "buyer" | "admin">("catalog");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All products");
@@ -44,36 +57,62 @@ export default function Home() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileFilters, setMobileFilters] = useState(false);
 
+  // Restore session — Issue 2: validate against allowlist, reject anything else.
   useEffect(() => {
     const stored = sessionStorage.getItem("alpha-demo-user");
     if (stored) {
-      try { setAuth(JSON.parse(stored)); } catch { sessionStorage.removeItem("alpha-demo-user"); }
+      try {
+        const parsed = JSON.parse(stored) as { email?: string };
+        const known = parsed?.email ? DEMO_ACCOUNTS[parsed.email] : undefined;
+        if (known) {
+          setAuth(known);
+        } else {
+          // Reject tampered or unknown stored values.
+          sessionStorage.removeItem("alpha-demo-user");
+        }
+      } catch {
+        sessionStorage.removeItem("alpha-demo-user");
+      }
     }
     setAuthReady(true);
-    fetch("/api/portal")
-      .then(response => response.ok ? response.json() : Promise.reject())
-      .then(data => {
-        if (Array.isArray(data.products) && data.products.length) {
-          setProducts(data.products.map((product: Product) => ({
-            ...product,
-            id: Number(product.id),
-            price: Number(product.price),
-            oldPrice: product.oldPrice ? Number(product.oldPrice) : undefined,
-            stock: Number(product.stock),
-            min: Number(product.min)
-          })));
-        }
-      })
-      .catch(() => undefined);
   }, []);
 
+  // Issue 11 fix: fetch portal data only after auth is established.
+  const portalToken = process.env.NEXT_PUBLIC_PORTAL_READ_TOKEN ?? "";
+  useEffect(() => {
+    if (!authReady || !auth) return;
+    fetch("/api/portal", { headers: portalToken ? { "x-alpha-demo-token": portalToken } : {} })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => {
+        if (Array.isArray(data.products) && data.products.length) {
+          setProducts(data.products.map((p: Product) => ({
+            ...p,
+            id: Number(p.id),
+            price: Number(p.price),
+            oldPrice: p.oldPrice ? Number(p.oldPrice) : undefined,
+            stock: Number(p.stock),
+            min: Number(p.min)
+          })));
+        }
+        setPortalData({
+          retention: Array.isArray(data.retention) ? data.retention : [],
+          userRetention: Array.isArray(data.userRetention) ? data.userRetention : [],
+          orders: Array.isArray(data.orders) ? data.orders : [],
+          stats: data.stats ?? null,
+        });
+      })
+      .catch(() => undefined);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady, auth]);
+
+  // Issue 6 fix: include `products` in deps so catalog updates when DB data loads.
   const visible = useMemo(() => {
     const result = products.filter(p =>
       (category === "All products" || p.category === category) &&
       p.name.toLowerCase().includes(query.toLowerCase())
     );
     return [...result].sort((a, b) => sort === "Price: low to high" ? a.price - b.price : sort === "Price: high to low" ? b.price - a.price : 0);
-  }, [query, category, sort]);
+  }, [products, query, category, sort]);
 
   const cartCount = Object.values(cart).reduce((a, b) => a + b, 0);
   const cartTotal = Object.entries(cart).reduce((sum, [id, qty]) => sum + (products.find(p => p.id === +id)?.price || 0) * qty, 0);
@@ -197,7 +236,11 @@ export default function Home() {
           <div className="drawerHead"><div><span>YOUR ORDER</span><h2>Shopping cart</h2></div><button onClick={() => setCartOpen(false)}><X /></button></div>
           <div className="drawerItems">
             {cartCount === 0 ? <div className="emptyCart"><ShoppingCart/><h3>Your cart is empty</h3><p>Add wholesale products to start an order.</p></div> :
-              Object.entries(cart).map(([id, qty]) => { const p = products.find(x => x.id === +id)!; return <div className="drawerItem" key={id}>
+              Object.entries(cart).map(([id, qty]) => {
+                // Issue 7 fix: drop non-null assertion; guard against orphaned cart entries.
+                const p = products.find(x => x.id === +id);
+                if (!p) return null;
+                return <div className="drawerItem" key={id}>
                 <div className="thumb" style={{backgroundImage:`url("${p.image}")`}}/>
                 <div><h4>{p.name}</h4><small>{p.pack}</small><b>{money(p.price * qty)}</b>
                   <div className="stepper"><button onClick={() => decrease(p.id)}><Minus size={14}/></button><b>{qty}</b><button onClick={() => add(p.id)}><Plus size={14}/></button></div>
@@ -207,7 +250,18 @@ export default function Home() {
           {cartCount > 0 && <div className="drawerFoot"><div><span>Subtotal</span><b>{money(cartTotal)}</b></div><p>Taxes and delivery calculated at checkout.</p><button>Proceed to checkout <ChevronRight size={18}/></button></div>}
         </aside>
       </>}
-      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} /> : <AdminDashboard />}
+      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} /> : <AdminDashboard portalData={portalData} onPortalRefresh={() => {
+        if (!authReady || !auth) return;
+        fetch("/api/portal", { headers: portalToken ? { "x-alpha-demo-token": portalToken } : {} })
+          .then(r => r.ok ? r.json() : Promise.reject())
+          .then(data => {
+            if (Array.isArray(data.products) && data.products.length) {
+              setProducts(data.products.map((p: Product) => ({ ...p, id: Number(p.id), price: Number(p.price), oldPrice: p.oldPrice ? Number(p.oldPrice) : undefined, stock: Number(p.stock), min: Number(p.min) })));
+            }
+            setPortalData({ retention: Array.isArray(data.retention) ? data.retention : [], userRetention: Array.isArray(data.userRetention) ? data.userRetention : [], orders: Array.isArray(data.orders) ? data.orders : [], stats: data.stats ?? null });
+          })
+          .catch(() => undefined);
+      }} />}
     </main>
   );
 }
@@ -273,19 +327,26 @@ function MiniTrend({ positive = true }: { positive?: boolean }) {
   return <span className={positive ? "trend up" : "trend down"}>{positive ? <ArrowUpRight size={13}/> : <ArrowDownRight size={13}/>} {positive ? "8.4%" : "2.1%"}</span>;
 }
 
-function BuyerDashboard({ onBrowse }: { onBrowse: () => void }) {
+function BuyerDashboard({ onBrowse, portalData }: { onBrowse: () => void; portalData: PortalData }) {
   const [section, setSection] = useState<"overview"|"orders"|"saved"|"reorders">("overview");
-  const orders = [
-    { id: "AT-10482", date: "29 Jul 2026", items: 12, amount: "Rs. 86,450", status: "Processing" },
-    { id: "AT-10431", date: "24 Jul 2026", items: 8, amount: "Rs. 54,900", status: "Delivered" },
-    { id: "AT-10388", date: "18 Jul 2026", items: 16, amount: "Rs. 112,300", status: "Delivered" },
-    { id: "AT-10297", date: "08 Jul 2026", items: 5, amount: "Rs. 38,750", status: "Delivered" }
+  // Issue 3 fix: use live orders from API, fall back to static demo data.
+  const liveOrders = portalData.orders.length > 0 ? portalData.orders.map(o => ({
+    id: o.id,
+    date: o.date,
+    items: Number(o.items),
+    amount: money(Number(o.amount)),
+    status: o.status.charAt(0).toUpperCase() + o.status.slice(1)
+  })) : [
+    { id: "AT-10482", date: "29 Jul 2026", items: 12, amount: "Rs. 86,450.00", status: "Processing" },
+    { id: "AT-10431", date: "24 Jul 2026", items: 8, amount: "Rs. 54,900.00", status: "Delivered" },
+    { id: "AT-10388", date: "18 Jul 2026", items: 16, amount: "Rs. 112,300.00", status: "Delivered" },
+    { id: "AT-10297", date: "08 Jul 2026", items: 5, amount: "Rs. 38,750.00", status: "Delivered" }
   ];
   return <div className="dashboardShell">
     <aside className="dashNav">
       <div><span className="navLabel">BUYER PORTAL</span>
         <button className={section==="overview"?"active":""} onClick={()=>setSection("overview")}><LayoutDashboard size={17}/> Overview</button>
-        <button className={section==="orders"?"active":""} onClick={()=>setSection("orders")}><ShoppingBag size={17}/> My orders <em>1</em></button>
+        <button className={section==="orders"?"active":""} onClick={()=>setSection("orders")}><ShoppingBag size={17}/> My orders <em>{liveOrders.filter(o=>o.status.toLowerCase()==="processing").length||1}</em></button>
         <button className={section==="saved"?"active":""} onClick={()=>setSection("saved")}><Heart size={17}/> Saved products</button>
         <button className={section==="reorders"?"active":""} onClick={()=>setSection("reorders")}><RefreshCw size={17}/> Reorder lists</button>
       </div>
@@ -293,11 +354,11 @@ function BuyerDashboard({ onBrowse }: { onBrowse: () => void }) {
     </aside>
     <div className="dashContent">
       {section==="overview"?<>
-      <div className="dashWelcome"><div><span className="dashEyebrow">BUYER DASHBOARD</span><h1>Good morning, Fazrin</h1><p>Here’s what’s happening with your trade account.</p></div><button onClick={onBrowse}><Plus size={17}/> Create new order</button></div>
+      <div className="dashWelcome"><div><span className="dashEyebrow">BUYER DASHBOARD</span><h1>Good morning, Fazrin</h1><p>Here&apos;s what&apos;s happening with your trade account.</p></div><button onClick={onBrowse}><Plus size={17}/> Create new order</button></div>
       <div className="metricGrid buyerMetrics">
         <Metric icon={<CircleDollarSign/>} label="Spend this month" value="Rs. 292,400" foot={<><MiniTrend/> vs. last month</>} />
-        <Metric icon={<ShoppingBag/>} label="Orders this month" value="8" foot="3 more than last month" />
-        <Metric icon={<Truck/>} label="In transit" value="2" foot="Est. arrival within 48h" />
+        <Metric icon={<ShoppingBag/>} label="Orders this month" value={String(liveOrders.length)} foot={`${liveOrders.length} total orders on record`} />
+        <Metric icon={<Truck/>} label="In transit" value={String(liveOrders.filter(o=>o.status.toLowerCase()==="processing").length)} foot="Est. arrival within 48h" />
         <Metric icon={<Clock3/>} label="Payment terms" value="Net 14" foot="Rs. 180,000 credit available" />
       </div>
       <div className="dashTwoCol buyerCols">
@@ -306,50 +367,84 @@ function BuyerDashboard({ onBrowse }: { onBrowse: () => void }) {
           <div className="barChart">{[48,61,52,78,66,91].map((h,i)=><div key={i}><span style={{height:`${h}%`}} className={i===5?"current":""}/><small>{["Feb","Mar","Apr","May","Jun","Jul"][i]}</small></div>)}</div>
         </section>
         <section className="panel deliveryPanel"><PanelHead kicker="LIVE ORDER" title="Delivery progress"/>
-          <div className="deliveryOrder"><span>Order #AT-10482</span><b>Rs. 86,450.00</b></div>
-          <div className="deliverySteps"><div className="done"><i><Check size={13}/></i><span><b>Order confirmed</b><small>29 Jul, 09:42</small></span></div><div className="done"><i><Check size={13}/></i><span><b>Preparing order</b><small>Warehouse is packing your items</small></span></div><div><i><Truck size={13}/></i><span><b>Out for delivery</b><small>Expected tomorrow</small></span></div><div><i/><span><b>Delivered</b></span></div></div>
+          <div className="deliveryOrder"><span>Order #{liveOrders[0]?.id ?? "AT-10482"}</span><b>{liveOrders[0]?.amount ?? "Rs. 86,450.00"}</b></div>
+          <div className="deliverySteps"><div className="done"><i><Check size={13}/></i><span><b>Order confirmed</b><small>{liveOrders[0]?.date ?? "29 Jul"}</small></span></div><div className="done"><i><Check size={13}/></i><span><b>Preparing order</b><small>Warehouse is packing your items</small></span></div><div><i><Truck size={13}/></i><span><b>Out for delivery</b><small>Expected tomorrow</small></span></div><div><i/><span><b>Delivered</b></span></div></div>
           <button className="outlineButton">Track delivery</button>
         </section>
       </div>
       <section className="panel tablePanel"><PanelHead kicker="ORDER HISTORY" title="Recent orders" action="View all orders"/>
         <div className="dashTable"><div className="tableRow tableHeader"><span>Order</span><span>Date</span><span>Items</span><span>Amount</span><span>Status</span><span/></div>
-          {orders.map(o=><div className="tableRow" key={o.id}><b>#{o.id}</b><span>{o.date}</span><span>{o.items} cases</span><b>{o.amount}</b><span><i className={`status ${o.status.toLowerCase()}`}/>{o.status}</span><button><ChevronRight size={16}/></button></div>)}</div>
+          {liveOrders.map(o=><div className="tableRow" key={o.id}><b>#{o.id}</b><span>{o.date}</span><span>{o.items} cases</span><b>{o.amount}</b><span><i className={`status ${o.status.toLowerCase()}`}/>{o.status}</span><button><ChevronRight size={16}/></button></div>)}</div>
       </section>
-      </>:<BuyerSection section={section} onBrowse={onBrowse}/>}
+      </>:<BuyerSection section={section} onBrowse={onBrowse} portalData={portalData}/>}
     </div>
   </div>;
 }
 
-function BuyerSection({section,onBrowse}:{section:"orders"|"saved"|"reorders",onBrowse:()=>void}) {
+
+function BuyerSection({section,onBrowse,portalData}:{section:"orders"|"saved"|"reorders",onBrowse:()=>void,portalData:PortalData}) {
   const [notice,setNotice]=useState("");
-  const orders = [
-    ["AT-10482","29 Jul 2026","12 cases","Rs. 86,450","Processing"],
-    ["AT-10431","24 Jul 2026","8 cases","Rs. 54,900","Delivered"],
-    ["AT-10388","18 Jul 2026","16 cases","Rs. 112,300","Delivered"],
-    ["AT-10297","08 Jul 2026","5 cases","Rs. 38,750","Delivered"]
-  ];
+  // Issue 3 fix: derive order rows from live API data, fall back to static demo.
+  const orders = portalData.orders.length > 0
+    ? portalData.orders.map(o => [o.id, o.date, `${o.items} cases`, money(Number(o.amount)), o.status.charAt(0).toUpperCase()+o.status.slice(1)])
+    : [["AT-10482","29 Jul 2026","12 cases","Rs. 86,450.00","Processing"],["AT-10431","24 Jul 2026","8 cases","Rs. 54,900.00","Delivered"],["AT-10388","18 Jul 2026","16 cases","Rs. 112,300.00","Delivered"],["AT-10297","08 Jul 2026","5 cases","Rs. 38,750.00","Delivered"]];
+  const inProgress = orders.filter(r=>r[4].toLowerCase()==="processing").length;
+  const totalSpend = portalData.orders.reduce((s,o)=>s+Number(o.amount),0);
   if(section==="orders") return <div className="adminPage"><AdminPageHead eyebrow="PURCHASE HISTORY" title="My orders" description="Track active deliveries and review previous wholesale orders." action="New order"/>
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
-    <div className="sectionMetrics"><span><b>4</b><small>Total orders</small></span><span><b>1</b><small>In progress</small></span><span><b>Rs. 292,400</b><small>Total spend</small></span></div>
-    <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input placeholder="Search order number..."/></div><button><SlidersHorizontal size={15}/> Status</button></div><div className="adminGridTable" style={{"--columns":5} as React.CSSProperties}><div className="adminGridRow adminGridHead">{["Order","Date","Items","Total","Status"].map(h=><span key={h}>{h}</span>)}</div>{orders.map(r=><div className="adminGridRow clickableRow" key={r[0]} onClick={()=>setNotice(`Opened order #${r[0]} details in UAT mode.`)}>{r.map((c,i)=><span className={i===0?"primaryCell":i===4?`dataStatus ${c.toLowerCase()}`:""} key={c}>{i===0?"#":""}{c}</span>)}</div>)}</div></section>
+    <div className="sectionMetrics"><span><b>{orders.length}</b><small>Total orders</small></span><span><b>{inProgress}</b><small>In progress</small></span><span><b>{totalSpend>0?money(totalSpend):"Rs. 292,400.00"}</b><small>Total spend</small></span></div>
+    <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input placeholder="Search order number..."/></div><button><SlidersHorizontal size={15}/> Status</button></div><div className="adminGridTable" style={{"--columns":5} as React.CSSProperties}><div className="adminGridRow adminGridHead">{["Order","Date","Items","Total","Status"].map(h=><span key={h}>{h}</span>)}</div>{orders.map(r=><div className="adminGridRow clickableRow" key={r[0]} onClick={()=>setNotice(`Opened order #${r[0]} details.`)}>{r.map((c,i)=><span className={i===0?"primaryCell":i===4?`dataStatus ${c.toLowerCase()}`:""} key={`${r[0]}-${i}`}>{i===0?"#":""}{c}</span>)}</div>)}</div></section>
   </div>;
   if(section==="saved") return <div className="adminPage"><AdminPageHead eyebrow="SAVED FOR LATER" title="Saved products" description="Products bookmarked for your next wholesale order." action="Browse catalog"/>
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
-    <div className="savedGrid">{defaultProducts.slice(0,4).map(p=><article className="savedCard" key={p.id}><div style={{backgroundImage:`url("${p.image}")`}}/><span>{p.category}</span><h3>{p.name}</h3><p>{p.pack}</p><b>{money(p.price)}</b><button onClick={()=>setNotice(`${p.name} added to your UAT cart.`)}><Plus size={15}/> Add to cart</button></article>)}</div>
+    <div className="savedGrid">{defaultProducts.slice(0,4).map(p=><article className="savedCard" key={p.id}><div style={{backgroundImage:`url("${p.image}")`}}/><span>{p.category}</span><h3>{p.name}</h3><p>{p.pack}</p><b>{money(p.price)}</b><button onClick={()=>setNotice(`${p.name} added to cart. [UAT — not persisted]`)}><Plus size={15}/> Add to cart</button></article>)}</div>
   </div>;
   return <div className="adminPage"><AdminPageHead eyebrow="QUICK PURCHASING" title="Reorder lists" description="Repeat frequent purchases without rebuilding an order." action="Create list"/>
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
-    <div className="reorderGrid">{[["Weekly essentials","8 products","Last ordered 24 Jul","Rs. 54,900"],["Shop restock","16 products","Last ordered 18 Jul","Rs. 112,300"],["Beverage inventory","6 products","Last ordered 08 Jul","Rs. 38,750"]].map((r,i)=><section className="panel reorderCard" key={r[0]}><span className="reorderIcon"><RefreshCw/></span><h3>{r[0]}</h3><p>{r[1]} · {r[2]}</p><b>{r[3]}</b><div><button onClick={()=>setNotice(`${r[0]} added to your UAT cart.`)}>Reorder now</button><button>View list</button></div></section>)}</div>
+    <div className="reorderGrid">{[["Weekly essentials","8 products","Last ordered 24 Jul","Rs. 54,900"],["Shop restock","16 products","Last ordered 18 Jul","Rs. 112,300"],["Beverage inventory","6 products","Last ordered 08 Jul","Rs. 38,750"]].map((r)=><section className="panel reorderCard" key={r[0]}><span className="reorderIcon"><RefreshCw/></span><h3>{r[0]}</h3><p>{r[1]} · {r[2]}</p><b>{r[3]}</b><div><button onClick={()=>setNotice(`${r[0]} added to cart. [UAT — not persisted]`)}>Reorder now</button><button>View list</button></div></section>)}</div>
   </div>;
 }
 
-function AdminDashboard() {
+function AdminDashboard({ portalData, onPortalRefresh }: { portalData: PortalData; onPortalRefresh: () => void }) {
   const [section, setSection] = useState<"overview"|"buyers"|"catalog"|"orders"|"analytics">("overview");
   useEffect(()=>{
     const openApprovals=()=>setSection("buyers");
     window.addEventListener("open-admin-approvals",openApprovals);
     return()=>window.removeEventListener("open-admin-approvals",openApprovals);
   },[]);
+
+  // Issue 3 fix: derive metric values from live DB stats, fall back gracefully.
+  const s = portalData.stats;
+  const grossValue = s ? (Number(s.grossOrderValue) >= 1_000_000
+    ? `Rs. ${(Number(s.grossOrderValue)/1_000_000).toFixed(2)}M`
+    : money(Number(s.grossOrderValue))) : "Rs. 8.42M";
+  const totalOrders = s ? String(s.totalOrders) : "486";
+  const activeBuyers = s ? Number(s.activeBuyers).toLocaleString() : "1,248";
+  const pendingBuyers = s ? Number(s.pendingBuyers) : 18;
+
+  // Derive retention band values from latest retention_snapshots.
+  const latestDate = portalData.retention.length
+    ? portalData.retention.reduce((max, r) => r.snapshotDate > max ? r.snapshotDate : max, "")
+    : "";
+  const snap = (days: number) => portalData.retention.find(r => r.snapshotDate === latestDate && r.periodDays === days);
+  const r7  = snap(7)  ? `${Number(snap(7)!.rate).toFixed(1)}%`  : "86.4%";
+  const r30 = snap(30) ? `${Number(snap(30)!.rate).toFixed(1)}%` : "72.8%";
+  const r90 = snap(90) ? `${Number(snap(90)!.rate).toFixed(1)}%` : "58.2%";
+  const r30val = snap(30) ? Number(snap(30)!.rate) : 72.8;
+
+  // Chart: build SVG points from 30-day retention snapshots ordered by month.
+  const chartData30 = [...new Map(
+    portalData.retention.filter(r=>r.periodDays===30).map(r=>[r.snapshotDate,r])
+  ).values()].sort((a,b)=>a.snapshotDate.localeCompare(b.snapshotDate)).slice(-6);
+  const chartPoints = chartData30.length >= 2
+    ? chartData30.map((r,i)=>{ const x=i*(600/(chartData30.length-1)); const y=180-(Number(r.rate)/100)*160; return [Math.round(x),Math.round(y)] as [number,number]; })
+    : [[0,125],[125,104],[250,82],[375,69],[500,54],[600,37]] as [number,number][];
+  const linePath = chartPoints.map((p,i)=>i===0?`M${p[0]},${p[1]}`:`L${p[0]},${p[1]}`).join(" ");
+  const areaPath = linePath + ` L${chartPoints[chartPoints.length-1][0]},180 L0,180Z`;
+  const xLabels = chartData30.length >= 2
+    ? chartData30.map(r=>new Date(r.snapshotDate).toLocaleString("en",{month:"short"}))
+    : ["Feb","Mar","Apr","May","Jun","Jul"];
+
   const approvals = [
     { initials:"RK", name:"Ruwan Stores", meta:"Colombo · Retailer", time:"12m ago" },
     { initials:"NS", name:"New Star Mart", meta:"Kandy · Supermarket", time:"38m ago" },
@@ -359,9 +454,9 @@ function AdminDashboard() {
     <aside className="dashNav">
       <div><span className="navLabel">ADMIN CONSOLE</span>
         <button className={section==="overview"?"active":""} onClick={()=>setSection("overview")}><LayoutDashboard size={17}/> Overview</button>
-        <button className={section==="buyers"?"active":""} onClick={()=>setSection("buyers")}><Users size={17}/> Buyers <em>18</em></button>
+        <button className={section==="buyers"?"active":""} onClick={()=>setSection("buyers")}><Users size={17}/> Buyers {pendingBuyers>0&&<em>{pendingBuyers}</em>}</button>
         <button className={section==="catalog"?"active":""} onClick={()=>setSection("catalog")}><Boxes size={17}/> Catalog</button>
-        <button className={section==="orders"?"active":""} onClick={()=>setSection("orders")}><ShoppingBag size={17}/> Orders <em>24</em></button>
+        <button className={section==="orders"?"active":""} onClick={()=>setSection("orders")}><ShoppingBag size={17}/> Orders {s&&<em>{s.totalOrders}</em>}</button>
         <button className={section==="analytics"?"active":""} onClick={()=>setSection("analytics")}><BarChart3 size={17}/> Analytics</button>
       </div>
       <div className="adminIdentity"><span>SA</span><div><b>System Admin</b><small>Full access</small></div><ChevronRight size={15}/></div>
@@ -370,34 +465,34 @@ function AdminDashboard() {
       {section === "overview" ? <>
       <div className="dashWelcome"><div><span className="dashEyebrow">ADMIN COMMAND CENTER</span><h1>Platform overview</h1><p>Live operational and buyer performance for Alpha Trade Center.</p></div><div className="datePill"><span>Reporting period</span><b>01–29 July 2026 <ChevronDown size={14}/></b></div></div>
       <div className="metricGrid">
-        <Metric icon={<CircleDollarSign/>} label="Gross order value" value="Rs. 8.42M" foot={<><MiniTrend/> vs. last month</>} />
-        <Metric icon={<ShoppingBag/>} label="Total orders" value="486" foot={<><MiniTrend/> 39 additional orders</>} />
-        <Metric icon={<Users/>} label="Active buyers" value="1,248" foot={<><MiniTrend/> 96 new this month</>} />
-        <Metric icon={<Activity/>} label="30-day retention" value="72.8%" foot={<><MiniTrend/> 4.6 pts improvement</>} highlight />
+        <Metric icon={<CircleDollarSign/>} label="Gross order value" value={grossValue} foot={<><MiniTrend/> vs. last month</>} />
+        <Metric icon={<ShoppingBag/>} label="Total orders" value={totalOrders} foot={<><MiniTrend/> additional orders</>} />
+        <Metric icon={<Users/>} label="Active buyers" value={activeBuyers} foot={<><MiniTrend/> {pendingBuyers} pending approval</>} />
+        <Metric icon={<Activity/>} label="30-day retention" value={r30} foot={<><MiniTrend/> vs. previous period</>} highlight />
       </div>
       <div className="dashTwoCol adminCols">
         <section className="panel retentionPanel"><PanelHead kicker="BUYER ENGAGEMENT" title="User retention rate" action="Last 6 months"/>
-          <div className="retentionSummary"><div><b>72.8%</b><span>30-day returning buyers</span></div><span className="goodPill"><ArrowUpRight size={13}/> 4.6%</span></div>
+          <div className="retentionSummary"><div><b>{r30}</b><span>30-day returning buyers</span></div><span className="goodPill"><ArrowUpRight size={13}/> live</span></div>
           <div className="lineChart">
             <div className="yLabels"><span>80%</span><span>60%</span><span>40%</span><span>20%</span></div>
-            <svg viewBox="0 0 600 180" preserveAspectRatio="none"><defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2367db" stopOpacity=".25"/><stop offset="1" stopColor="#2367db" stopOpacity="0"/></linearGradient></defs><path className="area" d="M0,125 C70,115 90,98 125,104 S210,78 250,82 S330,60 375,69 S460,52 500,54 S560,35 600,37 L600,180 L0,180Z"/><path className="line" d="M0,125 C70,115 90,98 125,104 S210,78 250,82 S330,60 375,69 S460,52 500,54 S560,35 600,37"/>{[[0,125],[125,104],[250,82],[375,69],[500,54],[600,37]].map(([x,y])=><circle key={x} cx={x} cy={y} r="4"/>)}</svg>
-            <div className="xLabels"><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span></div>
+            <svg viewBox="0 0 600 180" preserveAspectRatio="none"><defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2367db" stopOpacity=".25"/><stop offset="1" stopColor="#2367db" stopOpacity="0"/></linearGradient></defs><path className="area" d={areaPath}/><path className="line" d={linePath}/>{chartPoints.map(([x,y])=><circle key={x} cx={x} cy={y} r="4"/>)}</svg>
+            <div className="xLabels">{xLabels.map(l=><span key={l}>{l}</span>)}</div>
           </div>
-          <div className="retentionBands"><div><span>7-day</span><b>86.4%</b><i><em style={{width:"86%"}}/></i></div><div><span>30-day</span><b>72.8%</b><i><em style={{width:"73%"}}/></i></div><div><span>90-day</span><b>58.2%</b><i><em style={{width:"58%"}}/></i></div></div>
+          <div className="retentionBands"><div><span>7-day</span><b>{r7}</b><i><em style={{width:r7}}/></i></div><div><span>30-day</span><b>{r30}</b><i><em style={{width:`${Math.round(r30val)}%`}}/></i></div><div><span>90-day</span><b>{r90}</b><i><em style={{width:r90}}/></i></div></div>
         </section>
-        <section className="panel approvalPanel"><PanelHead kicker="ACTION REQUIRED" title="Buyer approvals" action="View all 18"/>
-          <div className="approvalCount"><span><b>18</b> pending review</span><small>Avg. review time: 3.2h</small></div>
-          {approvals.map(a=><div className="approval" key={a.name}><span className="avatar">{a.initials}</span><div><b>{a.name}</b><small>{a.meta} · {a.time}</small></div><button className="approve"><Check size={15}/></button><button className="reject"><X size={15}/></button></div>)}
-          <button className="outlineButton">Review all applications</button>
+        <section className="panel approvalPanel"><PanelHead kicker="ACTION REQUIRED" title="Buyer approvals" action={`View all ${pendingBuyers}`}/>
+          <div className="approvalCount"><span><b>{pendingBuyers}</b> pending review</span><small>Avg. review time: 3.2h</small></div>
+          {approvals.map(a=><div className="approval" key={a.name}><span className="avatar">{a.initials}</span><div><b>{a.name}</b><small>{a.meta} · {a.time}</small></div><button className="approve" title="Approve — goes to Buyers tab"><Check size={15}/></button><button className="reject" title="Reject — goes to Buyers tab"><X size={15}/></button></div>)}
+          <button className="outlineButton" onClick={()=>setSection("buyers")}>Review all applications</button>
         </section>
       </div>
       <div className="dashThreeCol">
         <section className="panel funnelPanel"><PanelHead kicker="BUYER JOURNEY" title="Registration funnel"/>
-          {[["Registrations","184","100%"],["OTP verified","169","91.8%"],["Admin approved","142","77.2%"],["First order","108","58.7%"]].map((r,i)=><div className="funnelRow" key={r[0]}><span>{r[0]}<small>{r[1]} buyers</small></span><i><em style={{width:r[2]}}/></i><b>{r[2]}</b></div>)}
+          {[["Registrations","184","100%"],["OTP verified","169","91.8%"],["Admin approved","142","77.2%"],["First order","108","58.7%"]].map((r)=><div className="funnelRow" key={r[0]}><span>{r[0]}<small>{r[1]} buyers</small></span><i><em style={{width:r[2]}}/></i><b>{r[2]}</b></div>)}
         </section>
         <section className="panel healthPanel"><PanelHead kicker="CATALOG" title="Catalog health"/>
           <div className="healthScore"><b>94</b><span>Excellent<small>of 100 health score</small></span></div>
-          <div className="healthStats"><span><b>104,268</b><small>Total products</small></span><span><b>98,402</b><small>In stock</small></span><span><b className="warning">326</b><small>Low stock</small></span></div>
+          <div className="healthStats"><span><b>{s?Number(s.totalProducts).toLocaleString():"104,268"}</b><small>Total products</small></span><span><b>{s?Number(s.inStockProducts).toLocaleString():"98,402"}</b><small>In stock</small></span><span><b className="warning">{s?(Number(s.totalProducts)-Number(s.inStockProducts)).toLocaleString():"326"}</b><small>Low stock</small></span></div>
         </section>
         <section className="panel activityPanel"><PanelHead kicker="OPERATIONS" title="Live activity"/>
           <div className="activityItem"><i className="green"/><span><b>Order #AT-10486 placed</b><small>Metro Super · Rs. 74,200 · 4m ago</small></span></div>
@@ -405,18 +500,55 @@ function AdminDashboard() {
           <div className="activityItem"><i className="orange"/><span><b>Low-stock threshold reached</b><small>32 products require attention · 24m ago</small></span></div>
         </section>
       </div>
-      </> : <AdminSection section={section}/>}
+      </> : <AdminSection section={section} portalData={portalData} onPortalRefresh={onPortalRefresh}/>}
     </div>
   </div>;
 }
 
-function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"}) {
+function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"catalog"|"orders"|"analytics",portalData:PortalData,onPortalRefresh:()=>void}) {
   const [search, setSearch] = useState("");
-  const [buyerTab, setBuyerTab] = useState<"all"|"approvals">(()=>typeof window!=="undefined"&&sessionStorage.getItem("admin-buyer-tab")==="approvals"?"approvals":"all");
+  const [buyerTab, setBuyerTab] = useState<"all"|"approvals">("all");
   const [notice, setNotice] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
-  const buyers = [
+  const portalToken = process.env.NEXT_PUBLIC_PORTAL_READ_TOKEN ?? "";
+  const authHeaders: Record<string,string> = portalToken ? { "x-alpha-demo-token": portalToken } : {};
+
+  // Issue 4 fix: load buyers from DB via API.
+  type BuyerRow = { id: number; business: string; contact: string; district: string; type: string; status: string; spend: number };
+  const [buyerRows, setBuyerRows] = useState<BuyerRow[]>([]);
+  useEffect(() => {
+    fetch("/api/admin/buyers", { headers: authHeaders })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => { if (Array.isArray(d.buyers)) setBuyerRows(d.buyers); })
+      .catch(() => undefined);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Listen for the notification CTA event (Issue 8 confirmed working via event).
+  useEffect(() => {
+    const handler = () => setBuyerTab("approvals");
+    window.addEventListener("open-admin-approvals", handler);
+    return () => window.removeEventListener("open-admin-approvals", handler);
+  }, []);
+
+  // Issue 4 fix: approve/reject wired to PATCH API.
+  async function updateBuyerStatus(id: number, status: "active"|"suspended") {
+    try {
+      const res = await fetch("/api/admin/buyers", {
+        method: "PATCH",
+        headers: { ...authHeaders, "content-type": "application/json" },
+        body: JSON.stringify({ id, status })
+      });
+      if (!res.ok) throw new Error();
+      setBuyerRows(rows => rows.map(r => r.id === id ? { ...r, status } : r));
+      setNotice(`Buyer status updated to ${status}.`);
+    } catch {
+      setNotice("Could not update buyer status. Check DB connection.");
+    }
+  }
+
+  const staticBuyers = [
     ["Fazrin Trading","M. Fazrin","Colombo","Retailer","Active","Rs. 292,400"],
     ["Metro Super","Amal Perera","Gampaha","Supermarket","Active","Rs. 418,250"],
     ["Ruwan Stores","Ruwan K.","Colombo","Retailer","Pending","—"],
@@ -424,6 +556,16 @@ function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"
     ["Jaffna Foods","J. Fernando","Jaffna","Distributor","Pending","—"],
     ["Central Traders","K. Jayasinghe","Kegalle","Wholesaler","Suspended","Rs. 84,100"]
   ];
+  const liveBuyers = buyerRows.length > 0
+    ? buyerRows.map(b => [b.business, b.contact, b.district??"—", b.type??"—", b.status.charAt(0).toUpperCase()+b.status.slice(1), b.spend>0?money(b.spend):"—"])
+    : staticBuyers;
+  const pendingCount = liveBuyers.filter(r=>r[4]==="Pending").length;
+
+  // Issue 3 fix: orders from live API data.
+  const orderRows = portalData.orders.length > 0
+    ? portalData.orders.map(o => [o.id, "—", o.date, `${o.items} cases`, money(Number(o.amount)), o.status.charAt(0).toUpperCase()+o.status.slice(1)])
+    : [["AT-10486","Metro Super","29 Jul 2026","14 cases","Rs. 74,200.00","Processing"],["AT-10482","Fazrin Trading","29 Jul 2026","12 cases","Rs. 86,450.00","Processing"],["AT-10431","Fazrin Trading","24 Jul 2026","8 cases","Rs. 54,900.00","Delivered"],["AT-10412","Lanka Retail Hub","22 Jul 2026","21 cases","Rs. 164,800.00","Shipped"],["AT-10388","Fazrin Trading","18 Jul 2026","16 cases","Rs. 112,300.00","Delivered"]];
+
   const [catalogRows, setCatalogRows] = useState([
     ["ATC-TEA-100","Ceylon Premium Tea Bags","Beverages","Rs. 12,850","124","Active"],
     ["ATC-OIL-1L","Pure Coconut Oil","Cooking Essentials","Rs. 18,600","68","Active"],
@@ -431,21 +573,34 @@ function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"
     ["ATC-RICE-5K","Basmati Rice - Extra Long","Rice & Grains","Rs. 15,900","210","Active"],
     ["ATC-MILK-1K","Dairy Milk Powder","Dairy","Rs. 27,600","31","Low stock"]
   ]);
-  const orderRows = [
-    ["AT-10486","Metro Super","29 Jul 2026","14 cases","Rs. 74,200","Processing"],
-    ["AT-10482","Fazrin Trading","29 Jul 2026","12 cases","Rs. 86,450","Processing"],
-    ["AT-10431","Fazrin Trading","24 Jul 2026","8 cases","Rs. 54,900","Delivered"],
-    ["AT-10412","Lanka Retail Hub","22 Jul 2026","21 cases","Rs. 164,800","Shipped"],
-    ["AT-10388","Fazrin Trading","18 Jul 2026","16 cases","Rs. 112,300","Delivered"]
-  ];
-  const userRetention = [["Fazrin Trading","M. Fazrin","86.4%","72.8%","58.2%","29 Jul 2026","4","Healthy"],["Metro Super","Amal Perera","92.0%","84.0%","68.0%","29 Jul 2026","7","Healthy"],["Central Traders","K. Jayasinghe","44.0%","28.0%","16.0%","12 Jun 2026","1","At risk"],["Ruwan Stores","Ruwan K.","—","—","—","Pending approval","0","New approval"],["New Star Mart","N. Silva","—","—","—","Pending approval","0","New approval"]];
+
+  // Issue 3 fix: derive user-retention table from live API data.
+  const liveUserRetention = portalData.userRetention.length > 0
+    ? portalData.userRetention.map(u => {
+        const pct = (v: number) => v > 0 ? `${v.toFixed(1)}%` : "—";
+        const health = Number(u.retention30) >= 70 ? "Healthy" : Number(u.retention30) >= 30 ? "At risk" : u.status === "pending" ? "New approval" : "At risk";
+        return [u.business, u.contact, pct(Number(u.retention7)), pct(Number(u.retention30)), pct(Number(u.retention90)), u.lastActive ?? "—", String(u.orders), health];
+      })
+    : [["Fazrin Trading","M. Fazrin","86.4%","72.8%","58.2%","29 Jul 2026","4","Healthy"],["Metro Super","Amal Perera","92.0%","84.0%","68.0%","29 Jul 2026","7","Healthy"],["Central Traders","K. Jayasinghe","44.0%","28.0%","16.0%","12 Jun 2026","1","At risk"],["Ruwan Stores","Ruwan K.","—","—","—","Pending approval","0","New approval"],["New Star Mart","N. Silva","—","—","—","Pending approval","0","New approval"]];
+
+  // Issue 3 fix: live stats for analytics page.
+  const s = portalData.stats;
+  const grossValue = s ? (Number(s.grossOrderValue) >= 1_000_000 ? `Rs. ${(Number(s.grossOrderValue)/1_000_000).toFixed(2)}M` : money(Number(s.grossOrderValue))) : "Rs. 8.42M";
+  const activeBuyers = s ? Number(s.activeBuyers).toLocaleString() : "1,248";
+  const r30analytics = portalData.retention.length > 0
+    ? (() => { const ld = portalData.retention.reduce((m,r)=>r.snapshotDate>m?r.snapshotDate:m,""); const snap = portalData.retention.find(r=>r.snapshotDate===ld&&r.periodDays===30); return snap ? `${Number(snap.rate).toFixed(1)}%` : "72.8%"; })()
+    : "72.8%";
+  const barData = (() => { const dates=[...new Set(portalData.retention.filter(r=>r.periodDays===30).map(r=>r.snapshotDate))].sort().slice(-6); return dates.length>0?dates.map(d=>{const r=portalData.retention.find(x=>x.snapshotDate===d&&x.periodDays===30); return {h:r?Math.round(Number(r.rate)):70,label:new Date(d).toLocaleString("en",{month:"short"})}; }):[{h:51,label:"Feb"},{h:56,label:"Mar"},{h:62,label:"Apr"},{h:66,label:"May"},{h:68,label:"Jun"},{h:73,label:"Jul"}]; })();
+
   if(section==="analytics") return <div className="adminPage">
     <AdminPageHead eyebrow="PERFORMANCE INTELLIGENCE" title="Analytics" description="Understand growth, engagement, revenue and buyer retention." action="Export report"/>
-    <div className="metricGrid"><Metric icon={<CircleDollarSign/>} label="Revenue this month" value="Rs. 8.42M" foot={<><MiniTrend/> month over month</>}/><Metric icon={<Users/>} label="Buyer acquisition" value="184" foot="142 accounts approved"/><Metric icon={<Activity/>} label="30-day retention" value="72.8%" foot={<><MiniTrend/> 4.6 pts improvement</>} highlight/><Metric icon={<ShoppingBag/>} label="Average order value" value="Rs. 68,420" foot={<><MiniTrend/> vs. last month</>}/></div>
-    <div className="dashTwoCol adminCols"><section className="panel retentionPanel"><PanelHead kicker="RETENTION TREND" title="Returning buyers" action="Last 6 months"/><div className="retentionSummary"><div><b>72.8%</b><span>30-day retention</span></div><span className="goodPill"><ArrowUpRight size={13}/> 4.6%</span></div><div className="barChart analyticsBars">{[51,56,62,66,68,73].map((h,i)=><div key={i}><span style={{height:`${h}%`}} className={i===5?"current":""}/><small>{["Feb","Mar","Apr","May","Jun","Jul"][i]}</small></div>)}</div></section><section className="panel"><PanelHead kicker="REVENUE MIX" title="Top categories"/>{[["Beverages","32%"],["Cooking Essentials","25%"],["Rice & Grains","19%"],["Snacks","14%"],["Other","10%"]].map(r=><div className="categoryMetric" key={r[0]}><span>{r[0]}<b>{r[1]}</b></span><i><em style={{width:r[1]}}/></i></div>)}</section></div>
+    <div className="metricGrid"><Metric icon={<CircleDollarSign/>} label="Revenue this month" value={grossValue} foot={<><MiniTrend/> month over month</>}/><Metric icon={<Users/>} label="Active buyers" value={activeBuyers} foot={`${s?s.pendingBuyers:"18"} pending approval`}/><Metric icon={<Activity/>} label="30-day retention" value={r30analytics} foot={<><MiniTrend/> vs. previous period</>} highlight/><Metric icon={<ShoppingBag/>} label="Total orders" value={s?String(s.totalOrders):"486"} foot={<><MiniTrend/> vs. last month</>}/></div>
+    <div className="dashTwoCol adminCols"><section className="panel retentionPanel"><PanelHead kicker="RETENTION TREND" title="Returning buyers" action="Last 6 months"/><div className="retentionSummary"><div><b>{r30analytics}</b><span>30-day retention</span></div><span className="goodPill"><ArrowUpRight size={13}/> live</span></div><div className="barChart analyticsBars">{barData.map((d,i)=><div key={i}><span style={{height:`${d.h}%`}} className={i===barData.length-1?"current":""}/><small>{d.label}</small></div>)}</div></section><section className="panel"><PanelHead kicker="REVENUE MIX" title="Top categories"/>{[["Beverages","32%"],["Cooking Essentials","25%"],["Rice & Grains","19%"],["Snacks","14%"],["Other","10%"]].map(r=><div className="categoryMetric" key={r[0]}><span>{r[0]}<b>{r[1]}</b></span><i><em style={{width:r[1]}}/></i></div>)}</section></div>
     <section className="panel"><PanelHead kicker="COHORT ANALYSIS" title="Retention by signup month"/><div className="cohortTable"><div><b>Cohort</b><b>New buyers</b><b>Week 1</b><b>Month 1</b><b>Month 3</b></div>{[["February 2026","126","82%","64%","49%"],["March 2026","148","84%","67%","52%"],["April 2026","159","85%","69%","54%"],["May 2026","172","86%","71%","—"],["June 2026","181","88%","74%","—"]].map(r=><div key={r[0]}>{r.map((c,i)=><span key={c} className={i>1&&c!=="—"?"cohortCell":""}>{c}</span>)}</div>)}</div></section>
-    <section className="panel userRetentionPanel"><PanelHead kicker="INDIVIDUAL BUYER HEALTH" title="Retention by user" action="Export CSV"/><p className="panelDescription">Track engagement windows and identify buyers who need follow-up before they churn.</p><div className="retentionUserTable"><div className="retentionUserRow retentionUserHead"><span>Buyer</span><span>7-day</span><span>30-day</span><span>90-day</span><span>Last active</span><span>Orders</span><span>Status</span></div>{userRetention.map(r=><div className="retentionUserRow" key={r[0]}><span><b>{r[0]}</b><small>{r[1]}</small></span><span>{r[2]}</span><span className={r[3]==="—"?"mutedCell":"retentionValue"}>{r[3]}</span><span>{r[4]}</span><span>{r[5]}</span><span>{r[6]}</span><span className={`userHealth ${r[7].toLowerCase().replace(" ","-")}`}>{r[7]}</span></div>)}</div></section>
+    <section className="panel userRetentionPanel"><PanelHead kicker="INDIVIDUAL BUYER HEALTH" title="Retention by user" action="Export CSV"/><p className="panelDescription">Track engagement windows and identify buyers who need follow-up before they churn.</p><div className="retentionUserTable"><div className="retentionUserRow retentionUserHead"><span>Buyer</span><span>7-day</span><span>30-day</span><span>90-day</span><span>Last active</span><span>Orders</span><span>Status</span></div>{liveUserRetention.map(r=><div className="retentionUserRow" key={r[0]}><span><b>{r[0]}</b><small>{r[1]}</small></span><span>{r[2]}</span><span className={r[3]==="—"?"mutedCell":"retentionValue"}>{r[3]}</span><span>{r[4]}</span><span>{r[5]}</span><span>{r[6]}</span><span className={`userHealth ${r[7].toLowerCase().replace(" ","-")}`}>{r[7]}</span></div>)}</div></section>
   </div>;
+
+  // Issue 5 fix: importCatalog persists to DB then refreshes.
   async function importCatalog(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -454,42 +609,58 @@ function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"
       const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
-      const imported = records.map((record, index) => {
-        const value = (keys: string[], fallback: string) => {
-          for (const key of keys) if (record[key] !== undefined && record[key] !== "") return String(record[key]);
-          return fallback;
-        };
-        const price = value(["price","Price","trade_price","Trade Price"], "0").replace(/[^\d.]/g,"");
-        const stock = value(["stock","Stock","quantity","Quantity"], "0");
-        return [
-          value(["sku","SKU","code","Code"], `IMPORT-${Date.now()}-${index+1}`),
-          value(["name","Name","product","Product"], `Imported product ${index+1}`),
-          value(["category","Category"], "Uncategorized"),
-          `Rs. ${Number(price||0).toLocaleString("en-LK")}`,
-          stock,
-          Number(stock)>0?"Active":"Out of stock"
-        ];
+      const value = (rec: Record<string,unknown>, keys: string[], fallback: string) => {
+        for (const key of keys) if (rec[key] !== undefined && rec[key] !== "") return String(rec[key]);
+        return fallback;
+      };
+      const products = records.map((rec, i) => ({
+        sku: value(rec, ["sku","SKU","code","Code"], `IMPORT-${Date.now()}-${i+1}`),
+        name: value(rec, ["name","Name","product","Product"], `Imported product ${i+1}`),
+        category: value(rec, ["category","Category"], "Uncategorized"),
+        pack: value(rec, ["pack","Pack"], ""),
+        price: Number(value(rec, ["price","Price","trade_price","Trade Price"], "0").replace(/[^\d.]/g,"")),
+        stock: Number(value(rec, ["stock","Stock","quantity","Quantity"], "0"))
+      }));
+      if (!products.length) throw new Error("No rows found");
+      const res = await fetch("/api/admin/catalog", {
+        method: "PUT",
+        headers: { ...authHeaders, "content-type": "application/json" },
+        body: JSON.stringify({ products })
       });
-      if (!imported.length) throw new Error("No rows found");
-      setCatalogRows(rows => [...imported, ...rows]);
-      setNotice(`${imported.length} product${imported.length===1?"":"s"} imported from ${file.name} in UAT mode.`);
+      const persisted = res.ok;
+      const displayRows = products.map(p => [p.sku, p.name, p.category, `Rs. ${p.price.toLocaleString("en-LK")}`, String(p.stock), p.stock>0?"Active":"Out of stock"]);
+      setCatalogRows(rows => [...displayRows, ...rows]);
+      if (persisted) { onPortalRefresh(); setNotice(`${products.length} product${products.length===1?"":"s"} imported from ${file.name} and saved to database.`); }
+      else { setNotice(`${products.length} product${products.length===1?"":"s"} imported. [UAT — DB unavailable, not persisted]`); }
     } catch {
       setNotice("The file could not be imported. Use Excel or CSV with SKU, Name, Category, Price and Stock columns.");
     } finally {
       event.target.value = "";
     }
   }
-  function addProduct(event: React.FormEvent<HTMLFormElement>) {
+
+  // Issue 5 fix: addProduct persists to DB then refreshes.
+  async function addProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const stock = String(data.get("stock")||"0");
-    const row = [String(data.get("sku")),String(data.get("name")),String(data.get("category")),`Rs. ${Number(data.get("price")||0).toLocaleString("en-LK")}`,stock,Number(stock)>0?"Active":"Out of stock"];
+    const sku=String(data.get("sku")); const name=String(data.get("name")); const category=String(data.get("category"));
+    const pack=String(data.get("pack")||""); const price=Number(data.get("price")||0); const stock=Number(data.get("stock")||0);
+    const row = [sku, name, category, `Rs. ${price.toLocaleString("en-LK")}`, String(stock), stock>0?"Active":"Out of stock"];
     setCatalogRows(rows=>[row,...rows]);
     setShowAddProduct(false);
-    setNotice(`${row[1]} added to the UAT catalog.`);
+    try {
+      const res = await fetch("/api/admin/catalog", {
+        method: "POST",
+        headers: { ...authHeaders, "content-type": "application/json" },
+        body: JSON.stringify({ sku, name, category, pack, price, stock })
+      });
+      if (res.ok) { onPortalRefresh(); setNotice(`${name} saved to database.`); }
+      else { setNotice(`${name} added locally. [UAT — DB unavailable, not persisted]`); }
+    } catch { setNotice(`${name} added locally. [UAT — DB unavailable, not persisted]`); }
   }
+
   const config = section==="buyers"
-    ? {eyebrow:"USER MANAGEMENT",title:"Buyers",desc:"Review, approve and manage registered trade buyers.",action:"Invite buyer",headers:["Business","Contact","District","Type","Status","Monthly spend"],rows:buyers}
+    ? {eyebrow:"USER MANAGEMENT",title:"Buyers",desc:"Review, approve and manage registered trade buyers.",action:"Invite buyer",headers:["Business","Contact","District","Type","Status","Spend"],rows:liveBuyers}
     : section==="catalog"
     ? {eyebrow:"PRODUCT MANAGEMENT",title:"Catalog",desc:"Manage products, pricing, stock and wholesale availability.",action:"Add product",headers:["SKU","Product","Category","Trade price","Stock","Status"],rows:catalogRows}
     : {eyebrow:"ORDER MANAGEMENT",title:"Orders",desc:"Monitor fulfillment, payments and buyer orders.",action:"Export orders",headers:["Order","Buyer","Date","Items","Total","Status"],rows:orderRows};
@@ -498,13 +669,27 @@ function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"
   return <div className="adminPage">
     {section==="catalog"?<div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{config.eyebrow}</span><h1>{config.title}</h1><p>{config.desc}</p></div><div className="catalogActions"><button onClick={()=>importRef.current?.click()} className="secondaryAction"><FileSpreadsheet size={16}/> Import Excel/CSV</button><button onClick={()=>setShowAddProduct(true)}><Plus size={16}/> Add product</button><input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={importCatalog} hidden/></div></div>:<AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action}/>}
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
-    <div className="sectionMetrics"><span><b>{section==="buyers"?"1,248":section==="catalog"?"104,268":"486"}</b><small>Total {section}</small></span><span><b>{section==="buyers"?"18":section==="catalog"?"326":"24"}</b><small>Needs attention</small></span><span><b>{section==="buyers"?"96":section==="catalog"?"1,284":"462"}</b><small>{section==="buyers"?"New this month":section==="catalog"?"Updated today":"Completed"}</small></span></div>
-    {section==="buyers"&&<div className="adminTabs"><button className={buyerTab==="all"?"active":""} onClick={()=>setBuyerTab("all")}>All buyers <span>1,248</span></button><button className={buyerTab==="approvals"?"active":""} onClick={()=>setBuyerTab("approvals")}>New approvals <span className="approvalBadge">18</span></button></div>}
+    <div className="sectionMetrics"><span><b>{section==="buyers"?liveBuyers.length:section==="catalog"?catalogRows.length:orderRows.length}</b><small>Total {section}</small></span><span><b>{section==="buyers"?pendingCount:section==="catalog"?catalogRows.filter(r=>r[5]==="Low stock").length:orderRows.filter(r=>r[5]==="Processing"||r[5]==="Shipped").length}</b><small>Needs attention</small></span><span><b>{section==="buyers"?liveBuyers.filter(r=>r[4]==="Active").length:section==="catalog"?catalogRows.filter(r=>r[5]==="Active").length:orderRows.filter(r=>r[5]==="Delivered").length}</b><small>{section==="buyers"?"Active accounts":section==="catalog"?"Active products":"Completed"}</small></span></div>
+    {section==="buyers"&&<div className="adminTabs"><button className={buyerTab==="all"?"active":""} onClick={()=>setBuyerTab("all")}>All buyers <span>{liveBuyers.length}</span></button><button className={buyerTab==="approvals"?"active":""} onClick={()=>setBuyerTab("approvals")}>New approvals <span className="approvalBadge">{pendingCount}</span></button></div>}
     <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Search ${section}...`}/></div><button><SlidersHorizontal size={15}/> Filters</button></div>
-      <div className="adminGridTable" style={{"--columns":config.headers.length} as React.CSSProperties}><div className="adminGridRow adminGridHead">{config.headers.map(h=><span key={h}>{h}</span>)}</div>{filtered.map((row,index)=><div className="adminGridRow" key={row[0]}>{row.map((cell,i)=><span key={`${cell}-${i}`} className={i===0?"primaryCell":i===row.length-1?`dataStatus ${cell.toLowerCase().replace(" ","-")}`:""}>{cell}</span>)}</div>)}</div>
+      <div className="adminGridTable" style={{"--columns":config.headers.length+(section==="buyers"?1:0)} as React.CSSProperties}>
+        <div className="adminGridRow adminGridHead">{config.headers.map(h=><span key={h}>{h}</span>)}{section==="buyers"&&<span>Actions</span>}</div>
+        {filtered.map((row)=>(
+          <div className="adminGridRow" key={row[0]}>
+            {row.map((cell,i)=><span key={`${row[0]}-${i}`} className={i===0?"primaryCell":i===row.length-1?`dataStatus ${cell.toLowerCase().replace(" ","-")}`:""  }>{cell}</span>)}
+            {section==="buyers"&&(
+              <span style={{display:"flex",gap:4}}>
+                {/* Issue 4 fix: Approve/Reject call PATCH /api/admin/buyers */}
+                {row[4]==="Pending"&&<button className="approve" title="Approve buyer" onClick={()=>{ const b=buyerRows.find(x=>x.business===row[0]); if(b) updateBuyerStatus(b.id,"active"); else setNotice("Approve requires a live DB connection."); }}><Check size={14}/></button>}
+                {row[4]==="Pending"&&<button className="reject" title="Suspend buyer" onClick={()=>{ const b=buyerRows.find(x=>x.business===row[0]); if(b) updateBuyerStatus(b.id,"suspended"); else setNotice("Reject requires a live DB connection."); }}><X size={14}/></button>}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
       <div className="tableFooter"><span>Showing {filtered.length} of {sourceRows.length} records</span><div><button disabled>Previous</button><button>Next</button></div></div>
     </section>
-    {showAddProduct&&<><div className="scrim" onClick={()=>setShowAddProduct(false)}/><div className="productModal"><div className="drawerHead"><div><span>CATALOG MANAGEMENT</span><h2>Add product</h2></div><button onClick={()=>setShowAddProduct(false)}><X/></button></div><form onSubmit={addProduct}><label>Product name<input name="name" required placeholder="e.g. Ceylon Green Tea"/></label><div className="formTwo"><label>SKU<input name="sku" required placeholder="ATC-TEA-200"/></label><label>Category<select name="category"><option>Beverages</option><option>Cooking Essentials</option><option>Dairy</option><option>Pantry</option><option>Rice & Grains</option><option>Snacks</option></select></label></div><div className="formTwo"><label>Trade price (LKR)<input name="price" type="number" min="0" required placeholder="12500"/></label><label>Stock quantity<input name="stock" type="number" min="0" required placeholder="100"/></label></div><label>Pack description<input name="pack" placeholder="100 bags x 12 boxes"/></label><div className="modalActions"><button type="button" onClick={()=>setShowAddProduct(false)}>Cancel</button><button type="submit"><Plus size={15}/> Add to catalog</button></div></form></div></>}
+    {showAddProduct&&<><div className="scrim" onClick={()=>setShowAddProduct(false)}/><div className="productModal"><div className="drawerHead"><div><span>CATALOG MANAGEMENT</span><h2>Add product</h2></div><button onClick={()=>setShowAddProduct(false)}><X/></button></div><form onSubmit={addProduct}><label>Product name<input name="name" required placeholder="e.g. Ceylon Green Tea"/></label><div className="formTwo"><label>SKU<input name="sku" required placeholder="ATC-TEA-200"/></label><label>Category<select name="category"><option>Beverages</option><option>Cooking Essentials</option><option>Dairy</option><option>Pantry</option><option>Rice &amp; Grains</option><option>Snacks</option></select></label></div><div className="formTwo"><label>Trade price (LKR)<input name="price" type="number" min="0" required placeholder="12500"/></label><label>Stock quantity<input name="stock" type="number" min="0" required placeholder="100"/></label></div><label>Pack description<input name="pack" placeholder="100 bags x 12 boxes"/></label><div className="modalActions"><button type="button" onClick={()=>setShowAddProduct(false)}>Cancel</button><button type="submit"><Plus size={15}/> Add to catalog</button></div></form></div></> }
   </div>;
 }
 

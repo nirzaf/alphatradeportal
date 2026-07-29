@@ -1,9 +1,14 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { isAuthorized } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+// Issue 1 fix: require auth token on every request.
+export async function GET(req: NextRequest) {
+  if (!isAuthorized(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const db = getDb();
     const [products] = await db.query(`SELECT id,name,category,pack,price,old_price AS oldPrice,

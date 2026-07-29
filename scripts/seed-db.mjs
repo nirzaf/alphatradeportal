@@ -8,7 +8,10 @@ for (const sql of [
   `CREATE TABLE IF NOT EXISTS products (id BIGINT PRIMARY KEY AUTO_INCREMENT,sku VARCHAR(60) NOT NULL UNIQUE,name VARCHAR(180) NOT NULL,category VARCHAR(100) NOT NULL,pack VARCHAR(120) NOT NULL,price DECIMAL(14,2) NOT NULL,old_price DECIMAL(14,2),stock INT NOT NULL DEFAULT 0,image_url TEXT,badge VARCHAR(40),minimum_order INT NOT NULL DEFAULT 1,featured_rank INT NOT NULL DEFAULT 100,active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS orders (id BIGINT PRIMARY KEY AUTO_INCREMENT,order_number VARCHAR(40) NOT NULL UNIQUE,buyer_id BIGINT NOT NULL,total_amount DECIMAL(14,2) NOT NULL,status ENUM('pending','processing','shipped','delivered','cancelled') NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,CONSTRAINT fk_order_buyer FOREIGN KEY (buyer_id) REFERENCES users(id))`,
   `CREATE TABLE IF NOT EXISTS order_items (id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT NOT NULL,product_id BIGINT NOT NULL,quantity INT NOT NULL,unit_price DECIMAL(14,2) NOT NULL,CONSTRAINT fk_item_order FOREIGN KEY (order_id) REFERENCES orders(id),CONSTRAINT fk_item_product FOREIGN KEY (product_id) REFERENCES products(id))`,
-  `CREATE TABLE IF NOT EXISTS retention_snapshots (id BIGINT PRIMARY KEY AUTO_INCREMENT,snapshot_date DATE NOT NULL,period_days INT NOT NULL,rate DECIMAL(5,2) NOT NULL,UNIQUE KEY retention_period (snapshot_date,period_days))`
+  `CREATE TABLE IF NOT EXISTS retention_snapshots (id BIGINT PRIMARY KEY AUTO_INCREMENT,snapshot_date DATE NOT NULL,period_days INT NOT NULL,rate DECIMAL(5,2) NOT NULL,UNIQUE KEY retention_period (snapshot_date,period_days))`,
+  // Issue 9 fix: add supporting indexes for the per-user retention query.
+  `CREATE INDEX IF NOT EXISTS idx_orders_buyer_date ON orders (buyer_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_users_role_status ON users (role, status)`
 ]) await db.execute(sql);
 
 const products = [
