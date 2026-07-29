@@ -3,7 +3,7 @@
 import {
   Activity, ArrowDownRight, ArrowUpRight, BarChart3, Bell, Boxes, Check,
   ChevronDown, ChevronRight, CircleDollarSign, Clock3, Headphones, Heart,
-  LayoutDashboard, Menu, Minus, PackageCheck, Plus, RefreshCw, Search,
+  Eye, EyeOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Menu, Minus, PackageCheck, Plus, RefreshCw, Search,
   ShieldCheck, ShoppingBag, ShoppingCart, SlidersHorizontal, Sparkles, Store,
   Truck, UserCheck, Users, X
 } from "lucide-react";
@@ -13,6 +13,7 @@ type Product = {
   id: number; name: string; category: string; pack: string; price: number;
   oldPrice?: number; stock: number; image: string; badge?: string; min: number;
 };
+type DemoUser = { role: "buyer" | "admin"; name: string; email: string };
 
 const defaultProducts: Product[] = [
   { id: 1, name: "Ceylon Premium Tea Bags", category: "Beverages", pack: "100 bags x 12 boxes", price: 12850, oldPrice: 14200, stock: 124, image: "https://images.unsplash.com/photo-1594631252845-29fc4cc8cde9?auto=format&fit=crop&w=700&q=85", badge: "Best seller", min: 2 },
@@ -30,6 +31,8 @@ const categories = ["All products", "Beverages", "Cooking Essentials", "Dairy", 
 const money = (n: number) => `Rs. ${n.toLocaleString("en-LK", { minimumFractionDigits: 2 })}`;
 
 export default function Home() {
+  const [auth, setAuth] = useState<DemoUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [products, setProducts] = useState<Product[]>(defaultProducts);
   const [view, setView] = useState<"catalog" | "buyer" | "admin">("catalog");
   const [query, setQuery] = useState("");
@@ -41,6 +44,11 @@ export default function Home() {
   const [mobileFilters, setMobileFilters] = useState(false);
 
   useEffect(() => {
+    const stored = sessionStorage.getItem("alpha-demo-user");
+    if (stored) {
+      try { setAuth(JSON.parse(stored)); } catch { sessionStorage.removeItem("alpha-demo-user"); }
+    }
+    setAuthReady(true);
     fetch("/api/portal")
       .then(response => response.ok ? response.json() : Promise.reject())
       .then(data => {
@@ -78,6 +86,20 @@ export default function Home() {
     });
   }
 
+  function login(user: DemoUser) {
+    setAuth(user);
+    setView(user.role);
+    sessionStorage.setItem("alpha-demo-user", JSON.stringify(user));
+  }
+  function logout() {
+    setAuth(null);
+    setView("catalog");
+    sessionStorage.removeItem("alpha-demo-user");
+  }
+
+  if (!authReady) return <div className="authLoading"><span className="brandMark">A</span></div>;
+  if (!auth) return <LoginScreen onLogin={login} />;
+
   return (
     <main>
       <div className="announcement">
@@ -95,12 +117,12 @@ export default function Home() {
         </div>
         <div className="viewSwitch">
           <button className={view === "catalog" ? "active" : ""} onClick={() => setView("catalog")}><Store size={15}/> Catalog</button>
-          <button className={view === "buyer" ? "active" : ""} onClick={() => setView("buyer")}><LayoutDashboard size={15}/> Buyer</button>
-          <button className={view === "admin" ? "active" : ""} onClick={() => setView("admin")}><ShieldCheck size={15}/> Admin</button>
+          <button className={view === auth.role ? "active" : ""} onClick={() => setView(auth.role)}>{auth.role === "admin" ? <ShieldCheck size={15}/> : <LayoutDashboard size={15}/>} Dashboard</button>
         </div>
         <nav>
           <button className="iconButton"><Bell size={21} /><i /></button>
-          <button className="account"><span>MF</span><span><small>Welcome back</small><b>M. Fazrin</b></span><ChevronDown size={15} /></button>
+          <button className="account"><span>{auth.role === "admin" ? "SA" : "MF"}</span><span><small>{auth.role === "admin" ? "Administrator" : "Verified buyer"}</small><b>{auth.name}</b></span></button>
+          <button className="logoutButton" onClick={logout} title="Log out"><LogOut size={18}/><span>Logout</span></button>
           <button className="cartButton" onClick={() => setCartOpen(true)}><ShoppingCart size={21} /><span className="cartText">My cart<small>{cartCount} {cartCount === 1 ? "item" : "items"}</small></span>{cartCount > 0 && <em>{cartCount}</em>}</button>
         </nav>
       </header>
@@ -181,6 +203,63 @@ export default function Home() {
       </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} /> : <AdminDashboard />}
     </main>
   );
+}
+
+function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+
+  const accounts = {
+    "admin@alphatrade.lk": { password: "Admin123!", user: { role: "admin", name: "System Admin", email: "admin@alphatrade.lk" } as DemoUser },
+    "buyer@alphatrade.lk": { password: "Buyer123!", user: { role: "buyer", name: "M. Fazrin", email: "buyer@alphatrade.lk" } as DemoUser }
+  };
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const account = accounts[email.toLowerCase() as keyof typeof accounts];
+    if (!account || account.password !== password) {
+      setError("Email or password is incorrect. Try one of the demo accounts.");
+      return;
+    }
+    onLogin(account.user);
+  }
+  function useDemo(role: "admin" | "buyer") {
+    const demoEmail = role === "admin" ? "admin@alphatrade.lk" : "buyer@alphatrade.lk";
+    setEmail(demoEmail);
+    setPassword(accounts[demoEmail].password);
+    setError("");
+  }
+
+  return <main className="loginPage">
+    <section className="loginStory">
+      <a className="brand loginBrand" href="#"><span className="brandMark">A</span><span><b>ALPHA</b><small>TRADE CENTER</small></span></a>
+      <div className="storyContent"><span>WHOLESALE, SIMPLIFIED</span><h1>One platform.<br/><em>Two powerful views.</em></h1><p>Manage purchasing as a verified trade buyer or oversee the entire marketplace as an administrator.</p>
+        <div className="storyFeatures"><div><ShoppingBag/><span><b>Buyer workspace</b><small>Orders, deliveries, credit and purchasing history</small></span></div><div><ShieldCheck/><span><b>Admin command center</b><small>Retention, approvals, catalog and operational insights</small></span></div></div>
+      </div>
+      <small className="storyFoot">Alpha Trade Center · Secure Trade Portal</small>
+    </section>
+    <section className="loginPanel">
+      <div className="loginBox">
+        <div className="loginIcon"><LockKeyhole/></div>
+        <span className="dashEyebrow">SECURE PORTAL</span><h2>Welcome back</h2><p>Sign in to continue to your workspace.</p>
+        <form onSubmit={submit}>
+          <label>Business email<div className="loginInput"><span>@</span><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.lk" required/></div></label>
+          <label>Password<div className="loginInput"><KeyRound size={17}/><input type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password" required/><button type="button" onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></label>
+          {error&&<div className="loginError">{error}</div>}
+          <div className="loginOptions"><label><input type="checkbox"/> Remember me</label><button type="button">Forgot password?</button></div>
+          <button className="loginSubmit" type="submit">Sign in to portal <ChevronRight size={18}/></button>
+        </form>
+        <div className="demoDivider"><span>DEMO ACCOUNTS</span></div>
+        <div className="demoAccounts">
+          <button onClick={()=>useDemo("buyer")}><span className="demoAvatar buyer">MF</span><span><b>Buyer account</b><small>buyer@alphatrade.lk</small></span><ChevronRight size={15}/></button>
+          <button onClick={()=>useDemo("admin")}><span className="demoAvatar admin">SA</span><span><b>Admin account</b><small>admin@alphatrade.lk</small></span><ChevronRight size={15}/></button>
+        </div>
+        <p className="demoHint">Choose an account to autofill its demo credentials.</p>
+      </div>
+    </section>
+  </main>;
 }
 
 function MiniTrend({ positive = true }: { positive?: boolean }) {
