@@ -58,6 +58,14 @@ export default function Home() {
   const [cartOpen, setCartOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileFilters, setMobileFilters] = useState(false);
+  const [toast, setToast] = useState("");
+  const [isFetching, setIsFetching] = useState(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(""), 2700);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   // Restore session — Issue 2: validate against allowlist, reject anything else.
   useEffect(() => {
@@ -83,6 +91,7 @@ export default function Home() {
   const portalToken = process.env.NEXT_PUBLIC_PORTAL_READ_TOKEN ?? "";
   useEffect(() => {
     if (!authReady || !auth) return;
+    setIsFetching(true);
     fetch("/api/portal", { headers: portalToken ? { "x-alpha-demo-token": portalToken } : {} })
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(data => {
@@ -103,7 +112,8 @@ export default function Home() {
           stats: data.stats ?? null,
         });
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setIsFetching(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, auth]);
 
@@ -121,7 +131,11 @@ export default function Home() {
   const cartCount = Object.values(cart).reduce((a, b) => a + b, 0);
   const cartTotal = Object.entries(cart).reduce((sum, [id, qty]) => sum + (products.find(p => p.id === +id)?.price || 0) * qty, 0);
 
-  function add(id: number) { setCart(c => ({ ...c, [id]: (c[id] || 0) + 1 })); }
+  function add(id: number) { 
+    setCart(c => ({ ...c, [id]: (c[id] || 0) + 1 })); 
+    const p = products.find(x => x.id === id);
+    if (p) setToast(`${p.name} added to cart.`);
+  }
   function decrease(id: number) {
     setCart(c => {
       const next = { ...c };
@@ -148,7 +162,7 @@ export default function Home() {
     <main>
       <div className="announcement">
         {auth.role === "buyer" ? <>
-          <span><Sparkles size={14} /> Islandwide delivery on wholesale orders over Rs. 50,000</span>
+          <span className="announcementText" />
           <span className="announcementHelp"><Headphones size={14} /> Need help? +94 77 123 4567</span>
         </> : <>
           <span><ShieldCheck size={14} /> Alpha Trade Center administration console</span>
@@ -159,17 +173,17 @@ export default function Home() {
       <header>
         <button className="iconButton mobileOnly" aria-label="Menu"><Menu /></button>
         <a className="brand" href="#"><span className="brandMark">A</span><span><b>ALPHA</b><small>TRADE CENTER</small></span></a>
-        {auth.role === "buyer" && <div className="search">
+        {auth.role === "buyer" && <label className="search" aria-label="Search products">
           <Search size={19} />
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search over 100,000 products..." />
           {query && <button onClick={() => setQuery("")}><X size={16} /></button>}
-        </div>}
+        </label>}
         <div className="viewSwitch">
           {auth.role === "buyer" && <button className={view === "catalog" ? "active" : ""} onClick={() => setView("catalog")}><Store size={15}/> Catalog</button>}
           <button className={view === auth.role ? "active" : ""} onClick={() => setView(auth.role)}>{auth.role === "admin" ? <ShieldCheck size={15}/> : <LayoutDashboard size={15}/>} Dashboard</button>
         </div>
         <nav>
-          <button className="iconButton" aria-label="Notifications" onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={21} />{auth.role==="admin"&&<i />}</button>
+          <button className="iconButton" aria-label="Notifications" onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={21} />{notificationsOpen===false&&<i />}</button>
           <button className="account"><span>{auth.role === "admin" ? "SA" : "MF"}</span><span><small>{auth.role === "admin" ? "Administrator" : "Verified buyer"}</small><b>{auth.name}</b></span></button>
           <button className="logoutButton" onClick={logout} title="Log out"><LogOut size={18}/><span>Logout</span></button>
           {auth.role === "buyer" && <button className="cartButton" onClick={() => setCartOpen(true)}><ShoppingCart size={21} /><span className="cartText">My cart<small>{cartCount} {cartCount === 1 ? "item" : "items"}</small></span>{cartCount > 0 && <em>{cartCount}</em>}</button>}
@@ -197,7 +211,7 @@ export default function Home() {
         <aside className={mobileFilters ? "show" : ""}>
           <div className="asideTitle"><h3>Categories</h3><button onClick={() => setMobileFilters(false)}><X /></button></div>
           <div className="categoryList">
-            {categories.map(c => <button key={c} className={category === c ? "active" : ""} onClick={() => { setCategory(c); setMobileFilters(false); }}><span>{c}</span><small>{c === "All products" ? "104,268" : (1200 + c.length * 347).toLocaleString()}</small></button>)}
+            {categories.map(c => <button key={c} className={category === c ? "active" : ""} onClick={() => { setCategory(c); setMobileFilters(false); }}><span>{c}</span><small>{c === "All products" ? products.length : products.filter(p=>p.category===c).length}</small></button>)}
           </div>
           <div className="filterGroup"><h3>Availability</h3><label><input type="checkbox" checked={inStockOnly} onChange={e=>setInStockOnly(e.target.checked)} /> In stock <small>{products.filter(p=>p.stock>0).length}</small></label><label><input type="checkbox" checked={specialOffersOnly} onChange={e=>setSpecialOffersOnly(e.target.checked)} /> Special offers <small>{products.filter(p=>Boolean(p.oldPrice||(p.badge&&p.badge.toLowerCase().includes("off")))).length}</small></label></div>
           <div className="buyerCard"><Truck size={23} /><b>Free islandwide delivery</b><p>On orders over Rs. 50,000</p><a href="#">View delivery policy <ChevronRight size={14}/></a></div>
@@ -214,9 +228,10 @@ export default function Home() {
 
           {visible.length > 0 ? <div className="productGrid">
             {visible.map(p => <article className="productCard" key={p.id}>
-              <div className="productImage" style={{ backgroundImage: `url("${p.image}")` }}>
+              <div className="productImage" style={{ backgroundImage: `url("${p.image}")` }} role="img" aria-label={p.name}>
                 {p.badge && <span className={p.badge.includes("off") ? "sale badge" : "badge"}>{p.badge}</span>}
                 <button className={favorites.includes(p.id) ? "favorite active" : "favorite"} aria-label="Favorite" onClick={() => setFavorites(f => f.includes(p.id) ? f.filter(x => x !== p.id) : [...f, p.id])}><Heart size={18}/></button>
+                <div className="quickAdd"><button onClick={() => add(p.id)}><Plus size={15}/> Add to cart</button></div>
               </div>
               <div className="productInfo">
                 <span className="productCategory">{p.category}</span>
@@ -230,14 +245,14 @@ export default function Home() {
               </div>
             </article>)}
           </div> : <div className="empty"><Search/><h3>No products found</h3><p>Try another search or category.</p><button onClick={() => { setQuery(""); setCategory("All products"); setInStockOnly(false); setSpecialOffersOnly(false); }}>Clear filters</button></div>}
-          <button className="loadMore">Load more products</button>
+          <button className="loadMore">Load more products ({products.length - visible.length} remaining)</button>
         </div>
       </section>
 
       {cartOpen && <>
         <div className="scrim" onClick={() => setCartOpen(false)} />
         <aside className="cartDrawer">
-          <div className="drawerHead"><div><span>YOUR ORDER</span><h2>Shopping cart</h2></div><button onClick={() => setCartOpen(false)}><X /></button></div>
+          <div className="drawerHead"><div><span>YOUR ORDER</span><h2>Shopping cart</h2></div><button autoFocus onClick={() => setCartOpen(false)}><X /></button></div>
           <div className="drawerItems">
             {cartCount === 0 ? <div className="emptyCart"><ShoppingCart/><h3>Your cart is empty</h3><p>Add wholesale products to start an order.</p></div> :
               Object.entries(cart).map(([id, qty]) => {
@@ -254,8 +269,9 @@ export default function Home() {
           {cartCount > 0 && <div className="drawerFoot"><div><span>Subtotal</span><b>{money(cartTotal)}</b></div><p>Taxes and delivery calculated at checkout.</p><button>Proceed to checkout <ChevronRight size={18}/></button></div>}
         </aside>
       </>}
-      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} /> : <AdminDashboard portalData={portalData} onPortalRefresh={() => {
+      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} isFetching={isFetching} /> : <AdminDashboard portalData={portalData} isFetching={isFetching} onPortalRefresh={() => {
         if (!authReady || !auth) return;
+        setIsFetching(true);
         fetch("/api/portal", { headers: portalToken ? { "x-alpha-demo-token": portalToken } : {} })
           .then(r => r.ok ? r.json() : Promise.reject())
           .then(data => {
@@ -264,8 +280,16 @@ export default function Home() {
             }
             setPortalData({ retention: Array.isArray(data.retention) ? data.retention : [], userRetention: Array.isArray(data.userRetention) ? data.userRetention : [], orders: Array.isArray(data.orders) ? data.orders : [], stats: data.stats ?? null });
           })
-          .catch(() => undefined);
+          .catch(() => undefined)
+          .finally(() => setIsFetching(false));
       }} />}
+      {auth && <div className="mobileTabBar">
+        {auth.role === "buyer" && <button className={view==="catalog"?"active":""} onClick={()=>setView("catalog")}><Store size={18}/>Catalog</button>}
+        <button className={view==="buyer"||view==="admin"?"active":""} onClick={()=>setView(auth.role)}>{auth.role==="admin"?<ShieldCheck size={18}/>:<LayoutDashboard size={18}/>}Dashboard</button>
+        {auth.role === "buyer" && <button onClick={()=>setCartOpen(true)}><ShoppingCart size={18}/>Cart{cartCount>0?` (${cartCount})`:""}</button>}
+        <button onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={18}/>Alerts</button>
+      </div>}
+      {toast && <div className="toast"><Check size={16}/> {toast}</div>}
     </main>
   );
 }
@@ -331,7 +355,7 @@ function MiniTrend({ positive = true }: { positive?: boolean }) {
   return <span className={positive ? "trend up" : "trend down"}>{positive ? <ArrowUpRight size={13}/> : <ArrowDownRight size={13}/>} {positive ? "8.4%" : "2.1%"}</span>;
 }
 
-function BuyerDashboard({ onBrowse, portalData }: { onBrowse: () => void; portalData: PortalData }) {
+function BuyerDashboard({ onBrowse, portalData, isFetching }: { onBrowse: () => void; portalData: PortalData; isFetching: boolean }) {
   const [section, setSection] = useState<"overview"|"orders"|"saved"|"reorders">("overview");
   // Issue 3 fix: use live orders from API, fall back to static demo data.
   const liveOrders = portalData.orders.length > 0 ? portalData.orders.map(o => ({
@@ -359,12 +383,12 @@ function BuyerDashboard({ onBrowse, portalData }: { onBrowse: () => void; portal
     <div className="dashContent">
       {section==="overview"?<>
       <div className="dashWelcome"><div><span className="dashEyebrow">BUYER DASHBOARD</span><h1>Good morning, Fazrin</h1><p>Here&apos;s what&apos;s happening with your trade account.</p></div><button onClick={onBrowse}><Plus size={17}/> Create new order</button></div>
-      <div className="metricGrid buyerMetrics">
+      {isFetching ? <div className="skeletonGrid">{Array(4).fill(0).map((_,i)=><div key={i} className="skeletonCard"/>)}</div> : <div className="metricGrid buyerMetrics">
         <Metric icon={<CircleDollarSign/>} label="Spend this month" value="Rs. 292,400" foot={<><MiniTrend/> vs. last month</>} />
         <Metric icon={<ShoppingBag/>} label="Orders this month" value={String(liveOrders.length)} foot={`${liveOrders.length} total orders on record`} />
         <Metric icon={<Truck/>} label="In transit" value={String(liveOrders.filter(o=>o.status.toLowerCase()==="processing").length)} foot="Est. arrival within 48h" />
         <Metric icon={<Clock3/>} label="Payment terms" value="Net 14" foot="Rs. 180,000 credit available" />
-      </div>
+      </div>}
       <div className="dashTwoCol buyerCols">
         <section className="panel spendPanel"><PanelHead kicker="PURCHASING" title="Monthly spend" action="Last 6 months"/>
           <div className="spendTotal"><div><small>Total spend</small><b>Rs. 1,482,650</b></div><MiniTrend/></div>
@@ -372,7 +396,15 @@ function BuyerDashboard({ onBrowse, portalData }: { onBrowse: () => void; portal
         </section>
         <section className="panel deliveryPanel"><PanelHead kicker="LIVE ORDER" title="Delivery progress"/>
           <div className="deliveryOrder"><span>Order #{liveOrders[0]?.id ?? "AT-10482"}</span><b>{liveOrders[0]?.amount ?? "Rs. 86,450.00"}</b></div>
-          <div className="deliverySteps"><div className="done"><i><Check size={13}/></i><span><b>Order confirmed</b><small>{liveOrders[0]?.date ?? "29 Jul"}</small></span></div><div className="done"><i><Check size={13}/></i><span><b>Preparing order</b><small>Warehouse is packing your items</small></span></div><div><i><Truck size={13}/></i><span><b>Out for delivery</b><small>Expected tomorrow</small></span></div><div><i/><span><b>Delivered</b></span></div></div>
+          <div className="deliverySteps">
+            {(() => {
+              const status = (liveOrders[0]?.status || "").toLowerCase();
+              const isPrep = status === "processing" || status === "shipped" || status === "delivered";
+              const isShipped = status === "shipped" || status === "delivered";
+              const isDelivered = status === "delivered";
+              return <><div className="done"><i><Check size={13}/></i><span><b>Order confirmed</b><small>{liveOrders[0]?.date ?? "29 Jul"}</small></span></div><div className={isPrep?"done":""}><i>{isPrep?<Check size={13}/>:<Truck size={13}/>}</i><span><b>Preparing order</b><small>Warehouse is packing your items</small></span></div><div className={isShipped?"done":""}><i>{isShipped?<Check size={13}/>:<Truck size={13}/>}</i><span><b>Out for delivery</b><small>Expected tomorrow</small></span></div><div className={isDelivered?"done":""}><i>{isDelivered?<Check size={13}/>:<PackageCheck size={13}/>}</i><span><b>Delivered</b></span></div></>;
+            })()}
+          </div>
           <button className="outlineButton">Track delivery</button>
         </section>
       </div>
@@ -436,7 +468,7 @@ function BuyerSection({section,onBrowse,portalData}:{section:"orders"|"saved"|"r
   </div>;
 }
 
-function AdminDashboard({ portalData, onPortalRefresh }: { portalData: PortalData; onPortalRefresh: () => void }) {
+function AdminDashboard({ portalData, isFetching, onPortalRefresh }: { portalData: PortalData; isFetching: boolean; onPortalRefresh: () => void }) {
   const [section, setSection] = useState<"overview"|"buyers"|"catalog"|"orders"|"analytics">("overview");
   useEffect(()=>{
     const openApprovals=()=>setSection("buyers");
@@ -495,12 +527,12 @@ function AdminDashboard({ portalData, onPortalRefresh }: { portalData: PortalDat
     <div className="dashContent">
       {section === "overview" ? <>
       <div className="dashWelcome"><div><span className="dashEyebrow">ADMIN COMMAND CENTER</span><h1>Platform overview</h1><p>Live operational and buyer performance for Alpha Trade Center.</p></div><div className="datePill"><span>Reporting period</span><b>01–29 July 2026 <ChevronDown size={14}/></b></div></div>
-      <div className="metricGrid">
+      {isFetching ? <div className="skeletonGrid">{Array(4).fill(0).map((_,i)=><div key={i} className="skeletonCard"/>)}</div> : <div className="metricGrid">
         <Metric icon={<CircleDollarSign/>} label="Gross order value" value={grossValue} foot={<><MiniTrend/> vs. last month</>} />
         <Metric icon={<ShoppingBag/>} label="Total orders" value={totalOrders} foot={<><MiniTrend/> additional orders</>} />
         <Metric icon={<Users/>} label="Active buyers" value={activeBuyers} foot={<><MiniTrend/> {pendingBuyers} pending approval</>} />
         <Metric icon={<Activity/>} label="30-day retention" value={r30} foot={<><MiniTrend/> vs. previous period</>} highlight />
-      </div>
+      </div>}
       <div className="dashTwoCol adminCols">
         <section className="panel retentionPanel"><PanelHead kicker="BUYER ENGAGEMENT" title="User retention rate" action="Last 6 months"/>
           <div className="retentionSummary"><div><b>{r30}</b><span>30-day returning buyers</span></div><span className="goodPill"><ArrowUpRight size={13}/> live</span></div>
@@ -513,7 +545,7 @@ function AdminDashboard({ portalData, onPortalRefresh }: { portalData: PortalDat
         </section>
         <section className="panel approvalPanel"><PanelHead kicker="ACTION REQUIRED" title="Buyer approvals" action={`View all ${pendingBuyers}`}/>
           <div className="approvalCount"><span><b>{pendingBuyers}</b> pending review</span><small>Avg. review time: 3.2h</small></div>
-          {approvals.map(a=><div className="approval" key={a.name}><span className="avatar">{a.initials}</span><div><b>{a.name}</b><small>{a.meta} · {a.time}</small></div><button className="approve" title="Approve — goes to Buyers tab"><Check size={15}/></button><button className="reject" title="Reject — goes to Buyers tab"><X size={15}/></button></div>)}
+          {approvals.map(a=><div className="approval" key={a.name}><span className="avatar">{a.initials}</span><div><b>{a.name}</b><small>{a.meta} · {a.time}</small></div><button className="approve" title="Review in Buyers tab" onClick={()=>{ sessionStorage.setItem("admin-buyer-tab","approvals"); window.dispatchEvent(new Event("open-admin-approvals")); setSection("buyers"); }}><Check size={15}/></button><button className="reject" title="Review in Buyers tab" onClick={()=>{ sessionStorage.setItem("admin-buyer-tab","approvals"); window.dispatchEvent(new Event("open-admin-approvals")); setSection("buyers"); }}><X size={15}/></button></div>)}
           <button className="outlineButton" onClick={()=>setSection("buyers")}>Review all applications</button>
         </section>
       </div>
@@ -542,6 +574,10 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
   const [statusFilter, setStatusFilter] = useState("All");
   const [notice, setNotice] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
+  const [page, setPage] = useState(0);
+  const pageSize = 10;
+  useEffect(() => setPage(0), [search, buyerTab, statusFilter, section]);
+
   const importRef = useRef<HTMLInputElement>(null);
   const portalToken = process.env.NEXT_PUBLIC_PORTAL_READ_TOKEN ?? "";
   const authHeaders: Record<string,string> = portalToken ? { "x-alpha-demo-token": portalToken } : {};
@@ -703,6 +739,7 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
     const matchesStatus = statusFilter === "All" || statusVal.toLowerCase() === statusFilter.toLowerCase();
     return matchesSearch && matchesStatus;
   });
+  const paged = filtered.slice(page * pageSize, (page + 1) * pageSize);
   return <div className="adminPage">
     {section==="catalog"?<div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{config.eyebrow}</span><h1>{config.title}</h1><p>{config.desc}</p></div><div className="catalogActions"><button onClick={()=>importRef.current?.click()} className="secondaryAction"><FileSpreadsheet size={16}/> Import Excel/CSV</button><button onClick={()=>setShowAddProduct(true)}><Plus size={16}/> Add product</button><input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={importCatalog} hidden/></div></div>:<AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action}/>}
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
@@ -735,7 +772,7 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
       </div>
       <div className="adminGridTable" style={{"--columns":config.headers.length+(section==="buyers"?1:0)} as React.CSSProperties}>
         <div className="adminGridRow adminGridHead">{config.headers.map(h=><span key={h}>{h}</span>)}{section==="buyers"&&<span>Actions</span>}</div>
-        {filtered.map((row)=>(
+        {paged.map((row)=>(
           <div className="adminGridRow" key={row[0]}>
             {row.map((cell,i)=><span key={`${row[0]}-${i}`} className={i===0?"primaryCell":i===row.length-1?`dataStatus ${cell.toLowerCase().replace(" ","-")}`:""  }>{cell}</span>)}
             {section==="buyers"&&(
@@ -748,7 +785,7 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
           </div>
         ))}
       </div>
-      <div className="tableFooter"><span>Showing {filtered.length} of {sourceRows.length} records</span><div><button disabled>Previous</button><button>Next</button></div></div>
+      <div className="tableFooter"><span>Showing {filtered.length === 0 ? 0 : page * pageSize + 1}-{Math.min((page + 1) * pageSize, filtered.length)} of {filtered.length} records</span><div><button disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><button disabled={(page+1)*pageSize>=filtered.length} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>
     </section>
     {showAddProduct&&<><div className="scrim" onClick={()=>setShowAddProduct(false)}/><div className="productModal"><div className="drawerHead"><div><span>CATALOG MANAGEMENT</span><h2>Add product</h2></div><button onClick={()=>setShowAddProduct(false)}><X/></button></div><form onSubmit={addProduct}><label>Product name<input name="name" required placeholder="e.g. Ceylon Green Tea"/></label><div className="formTwo"><label>SKU<input name="sku" required placeholder="ATC-TEA-200"/></label><label>Category<select name="category"><option>Beverages</option><option>Cooking Essentials</option><option>Dairy</option><option>Pantry</option><option>Rice &amp; Grains</option><option>Snacks</option></select></label></div><div className="formTwo"><label>Trade price (LKR)<input name="price" type="number" min="0" required placeholder="12500"/></label><label>Stock quantity<input name="stock" type="number" min="0" required placeholder="100"/></label></div><label>Pack description<input name="pack" placeholder="100 bags x 12 boxes"/></label><div className="modalActions"><button type="button" onClick={()=>setShowAddProduct(false)}>Cancel</button><button type="submit"><Plus size={15}/> Add to catalog</button></div></form></div></> }
   </div>;
