@@ -56,6 +56,7 @@ export default function Home() {
   const [cart, setCart] = useState<Record<number, number>>({});
   const [favorites, setFavorites] = useState<number[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileFilters, setMobileFilters] = useState(false);
   const [toast, setToast] = useState("");
@@ -228,14 +229,14 @@ export default function Home() {
 
           {visible.length > 0 ? <div className="productGrid">
             {visible.map(p => <article className="productCard" key={p.id}>
-              <div className="productImage" style={{ backgroundImage: `url("${p.image}")` }} role="img" aria-label={p.name}>
+              <div className="productImage" style={{ backgroundImage: `url("${p.image}")`, cursor: 'pointer' }} role="img" aria-label={p.name} onClick={() => setSelectedProduct(p)}>
                 {p.badge && <span className={p.badge.includes("off") ? "sale badge" : "badge"}>{p.badge}</span>}
-                <button className={favorites.includes(p.id) ? "favorite active" : "favorite"} aria-label="Favorite" onClick={() => setFavorites(f => f.includes(p.id) ? f.filter(x => x !== p.id) : [...f, p.id])}><Heart size={18}/></button>
-                <div className="quickAdd"><button onClick={() => add(p.id)}><Plus size={15}/> Add to cart</button></div>
+                <button className={favorites.includes(p.id) ? "favorite active" : "favorite"} aria-label="Favorite" onClick={(e) => { e.stopPropagation(); setFavorites(f => f.includes(p.id) ? f.filter(x => x !== p.id) : [...f, p.id]); }}><Heart size={18}/></button>
+                <div className="quickAdd"><button onClick={(e) => { e.stopPropagation(); add(p.id); }}><Plus size={15}/> Add to cart</button></div>
               </div>
               <div className="productInfo">
                 <span className="productCategory">{p.category}</span>
-                <h3>{p.name}</h3>
+                <h3 style={{cursor: 'pointer'}} onClick={() => setSelectedProduct(p)}>{p.name}</h3>
                 <p>{p.pack}</p>
                 <div className="stock"><i /> In stock · {p.stock} cases</div>
                 <div className="priceRow"><div><b>{money(p.price)}</b>{p.oldPrice && <del>{money(p.oldPrice)}</del>}<small>per case</small></div>
@@ -267,6 +268,34 @@ export default function Home() {
               </div>; })}
           </div>
           {cartCount > 0 && <div className="drawerFoot"><div><span>Subtotal</span><b>{money(cartTotal)}</b></div><p>Taxes and delivery calculated at checkout.</p><button>Proceed to checkout <ChevronRight size={18}/></button></div>}
+        </aside>
+      </>}
+      {selectedProduct && <>
+        <div className="scrim" onClick={() => setSelectedProduct(null)} />
+        <aside className="cartDrawer productDetailDrawer">
+          <div className="drawerHead"><div><span>PRODUCT DETAILS</span><h2>{selectedProduct.name}</h2></div><button autoFocus onClick={() => setSelectedProduct(null)}><X /></button></div>
+          <div className="drawerItems" style={{ padding: 0 }}>
+             <div style={{height: 300, backgroundImage: `url("${selectedProduct.image}")`, backgroundSize: 'cover', backgroundPosition: 'center'}} />
+             <div style={{padding: '26px'}}>
+               <span className="productCategory">{selectedProduct.category}</span>
+               <h3 style={{fontSize: '22px', margin: '8px 0'}}>{selectedProduct.name}</h3>
+               <p style={{color: '#7e8999', margin: '0'}}>{selectedProduct.pack}</p>
+               <div className="stock" style={{margin: '16px 0', fontSize: '12px'}}><i /> In stock · {selectedProduct.stock} cases</div>
+               <div style={{background: '#f8f9fb', padding: '16px', borderRadius: '8px', margin: '20px 0'}}>
+                 <div className="priceRow" style={{border: 0, padding: 0}}>
+                   <div><b style={{fontSize: '20px'}}>{money(selectedProduct.price)}</b>{selectedProduct.oldPrice && <del style={{marginLeft: '8px'}}>{money(selectedProduct.oldPrice)}</del>}<small style={{marginLeft: '8px'}}>per case</small></div>
+                 </div>
+                 <small className="minimum" style={{marginTop: '10px'}}>Minimum order: {selectedProduct.min} {selectedProduct.min === 1 ? "case" : "cases"}</small>
+               </div>
+               <div>
+                  <h4 style={{fontSize: '14px', margin: '0 0 10px'}}>Product Description</h4>
+                  <p style={{fontSize: '12px', color: '#687487', lineHeight: 1.6}}>This premium wholesale product is sourced directly from verified suppliers. It guarantees high quality and reliability for your business needs. Perfect for retail and distribution. Order now to take advantage of trade pricing and islandwide delivery.</p>
+               </div>
+             </div>
+          </div>
+          <div className="drawerFoot" style={{display: 'flex', gap: '10px'}}>
+             {cart[selectedProduct.id] ? <div className="stepper" style={{flex: 1, height: '46px', background: '#fff'}}><button style={{flex: 1, height: '100%'}} onClick={() => decrease(selectedProduct.id)}><Minus size={16}/></button><b style={{fontSize: '14px', flex: 1, textAlign: 'center'}}>{cart[selectedProduct.id]}</b><button style={{flex: 1, height: '100%'}} onClick={() => add(selectedProduct.id)}><Plus size={16}/></button></div> : <button onClick={() => add(selectedProduct.id)} style={{flex: 1}}>Add to cart</button>}
+          </div>
         </aside>
       </>}
       </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} isFetching={isFetching} /> : <AdminDashboard portalData={portalData} isFetching={isFetching} onPortalRefresh={() => {
