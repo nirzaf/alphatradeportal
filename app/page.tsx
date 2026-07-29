@@ -41,6 +41,7 @@ export default function Home() {
   const [cart, setCart] = useState<Record<number, number>>({});
   const [favorites, setFavorites] = useState<number[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileFilters, setMobileFilters] = useState(false);
 
   useEffect(() => {
@@ -125,11 +126,12 @@ export default function Home() {
           <button className={view === auth.role ? "active" : ""} onClick={() => setView(auth.role)}>{auth.role === "admin" ? <ShieldCheck size={15}/> : <LayoutDashboard size={15}/>} Dashboard</button>
         </div>
         <nav>
-          <button className="iconButton"><Bell size={21} /><i /></button>
+          <button className="iconButton" aria-label="Notifications" onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={21} />{auth.role==="admin"&&<i />}</button>
           <button className="account"><span>{auth.role === "admin" ? "SA" : "MF"}</span><span><small>{auth.role === "admin" ? "Administrator" : "Verified buyer"}</small><b>{auth.name}</b></span></button>
           <button className="logoutButton" onClick={logout} title="Log out"><LogOut size={18}/><span>Logout</span></button>
           {auth.role === "buyer" && <button className="cartButton" onClick={() => setCartOpen(true)}><ShoppingCart size={21} /><span className="cartText">My cart<small>{cartCount} {cartCount === 1 ? "item" : "items"}</small></span>{cartCount > 0 && <em>{cartCount}</em>}</button>}
         </nav>
+        {notificationsOpen&&<div className="notificationMenu"><div className="notificationHead"><div><span>{auth.role==="admin"?"ADMIN ALERTS":"NOTIFICATIONS"}</span><h3>{auth.role==="admin"?"New approval requests":"Your updates"}</h3></div><button onClick={()=>setNotificationsOpen(false)}><X size={16}/></button></div>{auth.role==="admin"?<><div className="notificationItem unread"><span className="avatar">RK</span><div><b>Ruwan Stores requested access</b><small>Retailer · Colombo · 12 minutes ago</small></div></div><div className="notificationItem unread"><span className="avatar">NS</span><div><b>New Star Mart requested access</b><small>Supermarket · Kandy · 38 minutes ago</small></div></div><div className="notificationItem unread"><span className="avatar">JF</span><div><b>Jaffna Foods requested access</b><small>Distributor · Jaffna · 1 hour ago</small></div></div><button className="notificationAction" onClick={()=>{sessionStorage.setItem("admin-buyer-tab","approvals");window.dispatchEvent(new Event("open-admin-approvals"));setNotificationsOpen(false);}}>Review all new approvals <ChevronRight size={14}/></button></>:<><div className="notificationItem"><span className="noticeIcon"><Truck size={16}/></span><div><b>Order #AT-10482 is being prepared</b><small>Updated 24 minutes ago</small></div></div><div className="notificationItem"><span className="noticeIcon"><PackageCheck size={16}/></span><div><b>Your last order was delivered</b><small>24 July 2026</small></div></div></>}</div>}
       </header>
 
       {view === "catalog" ? <>
@@ -343,6 +345,11 @@ function BuyerSection({section,onBrowse}:{section:"orders"|"saved"|"reorders",on
 
 function AdminDashboard() {
   const [section, setSection] = useState<"overview"|"buyers"|"catalog"|"orders"|"analytics">("overview");
+  useEffect(()=>{
+    const openApprovals=()=>setSection("buyers");
+    window.addEventListener("open-admin-approvals",openApprovals);
+    return()=>window.removeEventListener("open-admin-approvals",openApprovals);
+  },[]);
   const approvals = [
     { initials:"RK", name:"Ruwan Stores", meta:"Colombo · Retailer", time:"12m ago" },
     { initials:"NS", name:"New Star Mart", meta:"Kandy · Supermarket", time:"38m ago" },
@@ -405,6 +412,7 @@ function AdminDashboard() {
 
 function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"}) {
   const [search, setSearch] = useState("");
+  const [buyerTab, setBuyerTab] = useState<"all"|"approvals">(()=>typeof window!=="undefined"&&sessionStorage.getItem("admin-buyer-tab")==="approvals"?"approvals":"all");
   const [notice, setNotice] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
@@ -483,14 +491,16 @@ function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"
     : section==="catalog"
     ? {eyebrow:"PRODUCT MANAGEMENT",title:"Catalog",desc:"Manage products, pricing, stock and wholesale availability.",action:"Add product",headers:["SKU","Product","Category","Trade price","Stock","Status"],rows:catalogRows}
     : {eyebrow:"ORDER MANAGEMENT",title:"Orders",desc:"Monitor fulfillment, payments and buyer orders.",action:"Export orders",headers:["Order","Buyer","Date","Items","Total","Status"],rows:orderRows};
-  const filtered=config.rows.filter(row=>row.join(" ").toLowerCase().includes(search.toLowerCase()));
+  const sourceRows=section==="buyers"&&buyerTab==="approvals"?config.rows.filter(row=>row[4]==="Pending"):config.rows;
+  const filtered=sourceRows.filter(row=>row.join(" ").toLowerCase().includes(search.toLowerCase()));
   return <div className="adminPage">
     {section==="catalog"?<div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{config.eyebrow}</span><h1>{config.title}</h1><p>{config.desc}</p></div><div className="catalogActions"><button onClick={()=>importRef.current?.click()} className="secondaryAction"><FileSpreadsheet size={16}/> Import Excel/CSV</button><button onClick={()=>setShowAddProduct(true)}><Plus size={16}/> Add product</button><input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={importCatalog} hidden/></div></div>:<AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action}/>}
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
     <div className="sectionMetrics"><span><b>{section==="buyers"?"1,248":section==="catalog"?"104,268":"486"}</b><small>Total {section}</small></span><span><b>{section==="buyers"?"18":section==="catalog"?"326":"24"}</b><small>Needs attention</small></span><span><b>{section==="buyers"?"96":section==="catalog"?"1,284":"462"}</b><small>{section==="buyers"?"New this month":section==="catalog"?"Updated today":"Completed"}</small></span></div>
+    {section==="buyers"&&<div className="adminTabs"><button className={buyerTab==="all"?"active":""} onClick={()=>setBuyerTab("all")}>All buyers <span>1,248</span></button><button className={buyerTab==="approvals"?"active":""} onClick={()=>setBuyerTab("approvals")}>New approvals <span className="approvalBadge">18</span></button></div>}
     <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Search ${section}...`}/></div><button><SlidersHorizontal size={15}/> Filters</button></div>
       <div className="adminGridTable" style={{"--columns":config.headers.length} as React.CSSProperties}><div className="adminGridRow adminGridHead">{config.headers.map(h=><span key={h}>{h}</span>)}</div>{filtered.map((row,index)=><div className="adminGridRow" key={row[0]}>{row.map((cell,i)=><span key={`${cell}-${i}`} className={i===0?"primaryCell":i===row.length-1?`dataStatus ${cell.toLowerCase().replace(" ","-")}`:""}>{cell}</span>)}</div>)}</div>
-      <div className="tableFooter"><span>Showing {filtered.length} of {config.rows.length} records</span><div><button disabled>Previous</button><button>Next</button></div></div>
+      <div className="tableFooter"><span>Showing {filtered.length} of {sourceRows.length} records</span><div><button disabled>Previous</button><button>Next</button></div></div>
     </section>
     {showAddProduct&&<><div className="scrim" onClick={()=>setShowAddProduct(false)}/><div className="productModal"><div className="drawerHead"><div><span>CATALOG MANAGEMENT</span><h2>Add product</h2></div><button onClick={()=>setShowAddProduct(false)}><X/></button></div><form onSubmit={addProduct}><label>Product name<input name="name" required placeholder="e.g. Ceylon Green Tea"/></label><div className="formTwo"><label>SKU<input name="sku" required placeholder="ATC-TEA-200"/></label><label>Category<select name="category"><option>Beverages</option><option>Cooking Essentials</option><option>Dairy</option><option>Pantry</option><option>Rice & Grains</option><option>Snacks</option></select></label></div><div className="formTwo"><label>Trade price (LKR)<input name="price" type="number" min="0" required placeholder="12500"/></label><label>Stock quantity<input name="stock" type="number" min="0" required placeholder="100"/></label></div><label>Pack description<input name="pack" placeholder="100 bags x 12 boxes"/></label><div className="modalActions"><button type="button" onClick={()=>setShowAddProduct(false)}>Cancel</button><button type="submit"><Plus size={15}/> Add to catalog</button></div></form></div></>}
   </div>;
