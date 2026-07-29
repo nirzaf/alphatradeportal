@@ -38,7 +38,7 @@ const DEMO_ACCOUNTS: Record<string, DemoUser> = {
 
 type PortalStats = { activeBuyers: number; pendingBuyers: number; totalOrders: number; grossOrderValue: number; totalProducts: number; inStockProducts: number };
 type RetentionRow = { periodDays: number; rate: number; snapshotDate: string };
-type OrderRow = { id: string; date: string; amount: number; status: string; items: number };
+type OrderRow = { id: string; date: string; amount: number; status: string; items: number; buyer?: string };
 type UserRetentionRow = { id: number; business: string; contact: string; status: string; lastActive: string; orders: number; retention7: number; retention30: number; retention90: number };
 type PortalData = { retention: RetentionRow[]; userRetention: UserRetentionRow[]; orders: OrderRow[]; stats: PortalStats | null };
 
@@ -143,6 +143,36 @@ export default function Home() {
       if ((next[id] || 0) <= 1) delete next[id]; else next[id]--;
       return next;
     });
+  }
+
+  function submitOrder() {
+    if (cartCount === 0) return;
+    const newId = "AT-" + Math.floor(10000 + Math.random() * 90000);
+    const newOrder: OrderRow = {
+      id: newId,
+      date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+      buyer: auth?.name || "Fazrin Trading",
+      items: cartCount,
+      amount: cartTotal,
+      status: "processing"
+    };
+
+    const initialOrders = portalData.orders.length > 0 ? portalData.orders : [
+      { id: "AT-10486", date: "29 Jul 2026", items: 14, amount: 74200, status: "processing", buyer: "Metro Super" },
+      { id: "AT-10482", date: "29 Jul 2026", items: 12, amount: 86450, status: "processing", buyer: "Fazrin Trading" },
+      { id: "AT-10431", date: "24 Jul 2026", items: 8, amount: 54900, status: "delivered", buyer: "Fazrin Trading" },
+      { id: "AT-10412", date: "22 Jul 2026", items: 21, amount: 164800, status: "shipped", buyer: "Lanka Retail Hub" },
+      { id: "AT-10388", date: "18 Jul 2026", items: 16, amount: 112300, status: "delivered", buyer: "Fazrin Trading" }
+    ];
+
+    setPortalData(prev => ({
+      ...prev,
+      orders: [newOrder, ...initialOrders]
+    }));
+
+    setCart({});
+    setCartOpen(false);
+    setToast(`Order #${newId} submitted successfully!`);
   }
 
   function login(user: DemoUser) {
@@ -280,7 +310,7 @@ export default function Home() {
                 </div>
               </div>; })}
           </div>
-          {cartCount > 0 && <div className="drawerFoot"><div><span>Subtotal</span><b>{money(cartTotal)}</b></div><p>Taxes and delivery calculated at checkout.</p><button>Proceed to checkout <ChevronRight size={18}/></button></div>}
+          {cartCount > 0 && <div className="drawerFoot"><div><span>Subtotal</span><b>{money(cartTotal)}</b></div><p>Payment will be arranged separately after order submission.</p><button onClick={submitOrder}>Submit Order <ChevronRight size={18}/></button></div>}
         </aside>
       </>}
       {selectedProduct && <>
@@ -823,7 +853,7 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
 
   // Issue 3 fix: orders from live API data.
   const orderRows = portalData.orders.length > 0
-    ? portalData.orders.map(o => [o.id, "—", o.date, `${o.items} cases`, money(Number(o.amount)), o.status.charAt(0).toUpperCase()+o.status.slice(1)])
+    ? portalData.orders.map(o => [o.id, (o as any).buyer || "Fazrin Trading", o.date, `${o.items} cases`, money(Number(o.amount)), o.status.charAt(0).toUpperCase()+o.status.slice(1)])
     : [["AT-10486","Metro Super","29 Jul 2026","14 cases","Rs. 74,200.00","Processing"],["AT-10482","Fazrin Trading","29 Jul 2026","12 cases","Rs. 86,450.00","Processing"],["AT-10431","Fazrin Trading","24 Jul 2026","8 cases","Rs. 54,900.00","Delivered"],["AT-10412","Lanka Retail Hub","22 Jul 2026","21 cases","Rs. 164,800.00","Shipped"],["AT-10388","Fazrin Trading","18 Jul 2026","16 cases","Rs. 112,300.00","Delivered"]];
 
   const [catalogRows, setCatalogRows] = useState([
