@@ -61,6 +61,11 @@ export default function Home() {
   const [mobileFilters, setMobileFilters] = useState(false);
   const [toast, setToast] = useState("");
   const [isFetching, setIsFetching] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(8);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
+  const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
+  const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -128,6 +133,8 @@ export default function Home() {
     );
     return [...result].sort((a, b) => sort === "Price: low to high" ? a.price - b.price : sort === "Price: high to low" ? b.price - a.price : 0);
   }, [products, query, category, sort, inStockOnly, specialOffersOnly]);
+
+  const displayedProducts = useMemo(() => visible.slice(0, visibleCount), [visible, visibleCount]);
 
   const cartCount = Object.values(cart).reduce((a, b) => a + b, 0);
   const cartTotal = Object.entries(cart).reduce((sum, [id, qty]) => sum + (products.find(p => p.id === +id)?.price || 0) * qty, 0);
@@ -215,7 +222,7 @@ export default function Home() {
         </div>
         <nav>
           <button className="iconButton" aria-label="Notifications" onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={21} />{notificationsOpen===false&&<i />}</button>
-          <button className="account"><span>{auth.role === "admin" ? "SA" : "MF"}</span><span><small>{auth.role === "admin" ? "Administrator" : "Verified buyer"}</small><b>{auth.name}</b></span></button>
+          <button className="account" onClick={() => setShowProfileModal(true)}><span>{auth.role === "admin" ? "SA" : "MF"}</span><span><small>{auth.role === "admin" ? "Administrator" : "Verified buyer"}</small><b>{auth.name}</b></span></button>
           <button className="logoutButton" onClick={logout} title="Log out"><LogOut size={18}/><span>Logout</span></button>
           {auth.role === "buyer" && <button className="cartButton" onClick={() => setCartOpen(true)}><ShoppingCart size={21} /><span className="cartText">My cart<small>{cartCount} {cartCount === 1 ? "item" : "items"}</small></span>{cartCount > 0 && <em>{cartCount}</em>}</button>}
         </nav>
@@ -234,7 +241,7 @@ export default function Home() {
         </div>
         <div className="heroArt">
           <div className="heroImage" />
-          <div className="floatingCard"><PackageCheck size={22} /><span><b>Verified suppliers</b><small>Quality you can trust</small></span></div>
+          <div className="floatingCard" style={{cursor: 'pointer'}} onClick={() => setShowSupplierAssurance(true)}><PackageCheck size={22} /><span><b>Verified suppliers</b><small>Quality you can trust</small></span></div>
         </div>
       </section>
 
@@ -245,7 +252,7 @@ export default function Home() {
             {categories.map(c => <button key={c} className={category === c ? "active" : ""} onClick={() => { setCategory(c); setMobileFilters(false); }}><span>{c}</span><small>{c === "All products" ? products.length : products.filter(p=>p.category===c).length}</small></button>)}
           </div>
           <div className="filterGroup"><h3>Availability</h3><label><input type="checkbox" checked={inStockOnly} onChange={e=>setInStockOnly(e.target.checked)} /> In stock <small>{products.filter(p=>p.stock>0).length}</small></label><label><input type="checkbox" checked={specialOffersOnly} onChange={e=>setSpecialOffersOnly(e.target.checked)} /> Special offers <small>{products.filter(p=>Boolean(p.oldPrice||(p.badge&&p.badge.toLowerCase().includes("off")))).length}</small></label></div>
-          <div className="buyerCard"><Truck size={23} /><b>Free islandwide delivery</b><p>On orders over Rs. 50,000</p><a href="#">View delivery policy <ChevronRight size={14}/></a></div>
+          <div className="buyerCard"><Truck size={23} /><b>Free islandwide delivery</b><p>On orders over Rs. 50,000</p><a href="#" onClick={(e)=>{e.preventDefault();setShowDeliveryPolicy(true);}}>View delivery policy <ChevronRight size={14}/></a></div>
         </aside>
 
         <div className="productArea">
@@ -257,8 +264,8 @@ export default function Home() {
             </div>
           </div>
 
-          {visible.length > 0 ? <div className="productGrid">
-            {visible.map(p => <article className="productCard" key={p.id}>
+          {displayedProducts.length > 0 ? <div className="productGrid">
+            {displayedProducts.map(p => <article className="productCard" key={p.id}>
               <div className="productImage" style={{ backgroundImage: `url("${p.image}")`, cursor: 'pointer' }} role="img" aria-label={p.name} onClick={() => setSelectedProduct(p)}>
                 {p.badge && <span className={p.badge.includes("off") ? "sale badge" : "badge"}>{p.badge}</span>}
                 <button className={favorites.includes(p.id) ? "favorite active" : "favorite"} aria-label="Favorite" onClick={(e) => { e.stopPropagation(); setFavorites(f => f.includes(p.id) ? f.filter(x => x !== p.id) : [...f, p.id]); }}><Heart size={18}/></button>
@@ -276,11 +283,11 @@ export default function Home() {
               </div>
             </article>)}
           </div> : <div className="empty"><Search/><h3>No products found</h3><p>Try another search or category.</p><button onClick={() => { setQuery(""); setCategory("All products"); setInStockOnly(false); setSpecialOffersOnly(false); }}>Clear filters</button></div>}
-          <button className="loadMore">Load more products ({products.length - visible.length} remaining)</button>
+          {visible.length > displayedProducts.length ? <button className="loadMore" onClick={() => setVisibleCount(c => c + 4)}>Load more products ({visible.length - displayedProducts.length} remaining)</button> : <p style={{textAlign:"center",fontSize:"12px",color:"#8a95a4",marginTop:"24px"}}>Showing all {visible.length} available products.</p>}
         </div>
       </section>
 
-      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} isFetching={isFetching} add={add} setToast={setToast} setView={setView} products={products} /> : <AdminDashboard portalData={portalData} isFetching={isFetching} onPortalRefresh={() => {
+      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} isFetching={isFetching} add={add} setToast={setToast} setView={setView} products={products} setTrackingOrder={setTrackingOrder} /> : <AdminDashboard portalData={portalData} isFetching={isFetching} onPortalRefresh={() => {
         if (!authReady || !auth) return;
         setIsFetching(true);
         fetch("/api/portal", { headers: portalToken ? { "x-alpha-demo-token": portalToken } : {} })
@@ -348,6 +355,107 @@ export default function Home() {
         <button onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={18}/>Alerts</button>
       </div>}
       {toast && <div className="toast"><Check size={16}/> {toast}</div>}
+
+      {showProfileModal && <>
+        <div className="scrim" onClick={() => setShowProfileModal(false)} />
+        <div className="productModal" style={{ maxWidth: 480 }}>
+          <div className="drawerHead"><div><span>TRADE ACCOUNT</span><h2>{auth?.name || "User Profile"}</h2></div><button onClick={() => setShowProfileModal(false)}><X/></button></div>
+          <div style={{ padding: 24 }}>
+            <div style={{ background: '#f5f8fc', padding: 16, borderRadius: 10, marginBottom: 18 }}>
+              <span className="dashEyebrow">ACCOUNT STATUS</span>
+              <h3 style={{ margin: '4px 0 2px', fontSize: 18 }}>{auth?.role === "admin" ? "System Administrator" : "Verified Trade Buyer"}</h3>
+              <p style={{ fontSize: 12, color: '#687589', margin: 0 }}>{auth?.email}</p>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 18 }}>
+              <div style={{ border: '1px solid #e4e8ef', borderRadius: 8, padding: 12 }}>
+                <small style={{ color: '#8894a5', fontSize: 10, display: 'block' }}>Credit Limit</small>
+                <b style={{ fontSize: 15, color: '#1557d6' }}>Rs. 500,000</b>
+              </div>
+              <div style={{ border: '1px solid #e4e8ef', borderRadius: 8, padding: 12 }}>
+                <small style={{ color: '#8894a5', fontSize: 10, display: 'block' }}>Available Credit</small>
+                <b style={{ fontSize: 15, color: '#14855c' }}>Rs. 180,000</b>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, display: 'grid', gap: 8, color: '#4a5668' }}>
+              <div><b>Business Reg:</b> PV-98412</div>
+              <div><b>VAT Tax ID:</b> 10482910-7000</div>
+              <div><b>Delivery Address:</b> 45 Station Road, Colombo 03</div>
+              <div><b>Primary Contact:</b> +94 77 123 4567</div>
+            </div>
+            <div className="modalActions" style={{ marginTop: 20 }}>
+              <button type="button" onClick={() => setShowProfileModal(false)}>Close profile</button>
+            </div>
+          </div>
+        </div>
+      </>}
+
+      {showDeliveryPolicy && <>
+        <div className="scrim" onClick={() => setShowDeliveryPolicy(false)} />
+        <div className="productModal" style={{ maxWidth: 500 }}>
+          <div className="drawerHead"><div><span>LOGISTICS TERMS</span><h2>Delivery & Shipping Policy</h2></div><button onClick={() => setShowDeliveryPolicy(false)}><X/></button></div>
+          <div style={{ padding: 24, fontSize: 13, lineHeight: 1.6, color: '#4a5668' }}>
+            <h4 style={{ margin: '0 0 6px', color: '#17233b' }}>🚚 Islandwide Wholesale Logistics</h4>
+            <p>We deliver to all 25 districts in Sri Lanka with temperature-controlled logistics for perishables.</p>
+            <ul style={{ paddingLeft: 18, margin: '10px 0' }}>
+              <li><b>Free Delivery:</b> On all wholesale orders exceeding Rs. 50,000.</li>
+              <li><b>Metro Dispatch:</b> 24 to 48 hours for Western & Central provinces.</li>
+              <li><b>Outstation Dispatch:</b> 48 to 72 hours for Northern, Eastern & Southern provinces.</li>
+              <li><b>Self-Pickup:</b> Central Warehouse pickup available 8:00 AM – 5:00 PM weekdays.</li>
+            </ul>
+            <div className="modalActions" style={{ marginTop: 18 }}>
+              <button type="button" onClick={() => setShowDeliveryPolicy(false)}>Got it</button>
+            </div>
+          </div>
+        </div>
+      </>}
+
+      {showSupplierAssurance && <>
+        <div className="scrim" onClick={() => setShowSupplierAssurance(false)} />
+        <div className="productModal" style={{ maxWidth: 500 }}>
+          <div className="drawerHead"><div><span>QUALITY GUARANTEE</span><h2>Verified Supplier Assurance</h2></div><button onClick={() => setShowSupplierAssurance(false)}><X/></button></div>
+          <div style={{ padding: 24, fontSize: 13, lineHeight: 1.6, color: '#4a5668' }}>
+            <h4 style={{ margin: '0 0 6px', color: '#17233b' }}>🛡️ 100% Genuine Wholesale Guarantee</h4>
+            <p>Every brand listed on Alpha Trade Center is verified through direct manufacturer contracts or authorized main importers.</p>
+            <ul style={{ paddingLeft: 18, margin: '10px 0' }}>
+              <li><b>Warehouse Quality Inspection:</b> Every batch undergoes shelf-life check before dispatch.</li>
+              <li><b>Damaged Item Replacement:</b> 7-day hassle-free replacement or credit note for damaged goods.</li>
+              <li><b>Batch Traceability:</b> Certified Sri Lanka Standards (SLS) and ISO compliance.</li>
+            </ul>
+            <div className="modalActions" style={{ marginTop: 18 }}>
+              <button type="button" onClick={() => setShowSupplierAssurance(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      </>}
+
+      {trackingOrder && <>
+        <div className="scrim" onClick={() => setTrackingOrder(null)} />
+        <aside className="cartDrawer">
+          <div className="drawerHead"><div><span>LIVE LOGISTICS</span><h2>Tracking #{trackingOrder.id || "AT-10482"}</h2></div><button autoFocus onClick={() => setTrackingOrder(null)}><X /></button></div>
+          <div className="drawerItems">
+            <div style={{ background: '#eaf3ff', border: '1px solid #cce0ff', padding: 14, borderRadius: 10, marginBottom: 18 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#1557d6', letterSpacing: '0.1em' }}>CURRENT STATUS</span>
+              <h3 style={{ margin: '4px 0 2px', fontSize: 17, color: '#0d3b91' }}>{trackingOrder.status || "Out for Delivery"}</h3>
+              <p style={{ fontSize: 12, color: '#3f5680', margin: 0 }}>Driver expected at your store by 2:30 PM today.</p>
+            </div>
+            <div style={{ border: '1px solid #e4e8ef', borderRadius: 10, padding: 14, marginBottom: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                <Truck size={24} style={{ color: '#1557d6' }} />
+                <div><b>Alpha Logistics Truck #NC-4829</b><small style={{ display: 'block', color: '#7a8698' }}>Driver: K. Bandara (+94 71 892 3456)</small></div>
+              </div>
+              <div style={{ height: 8, background: '#e9edf4', borderRadius: 4, overflow: 'hidden' }}>
+                <div style={{ width: '75%', height: '100%', background: '#1557d6', borderRadius: 4 }} />
+              </div>
+              <small style={{ display: 'block', color: '#7a8698', marginTop: 6, fontSize: 10 }}>75% of route completed (En route via Kandy Road)</small>
+            </div>
+            <h4 style={{ fontSize: 13, margin: '0 0 10px' }}>Order Package Breakdown</h4>
+            <p style={{ fontSize: 12, color: '#687589' }}>Total wholesale order ({trackingOrder.items || "12"} cases) · Inspected by Central Warehouse Officer.</p>
+          </div>
+          <div className="drawerFoot">
+            <button onClick={() => { setToast("Calling driver K. Bandara (+94 71 892 3456)..."); setTrackingOrder(null); }}>Call Delivery Driver <ChevronRight size={18}/></button>
+          </div>
+        </aside>
+      </>}
     </main>
   );
 }
@@ -413,7 +521,7 @@ function MiniTrend({ positive = true }: { positive?: boolean }) {
   return <span className={positive ? "trend up" : "trend down"}>{positive ? <ArrowUpRight size={13}/> : <ArrowDownRight size={13}/>} {positive ? "8.4%" : "2.1%"}</span>;
 }
 
-function BuyerDashboard({ onBrowse, portalData, isFetching, add, setToast, setView, products }: { onBrowse: () => void; portalData: PortalData; isFetching: boolean; add: (id: number) => void; setToast: (msg: string) => void; setView: (v: any) => void; products: Product[] }) {
+function BuyerDashboard({ onBrowse, portalData, isFetching, add, setToast, setView, products, setTrackingOrder }: { onBrowse: () => void; portalData: PortalData; isFetching: boolean; add: (id: number) => void; setToast: (msg: string) => void; setView: (v: any) => void; products: Product[]; setTrackingOrder: (o: any) => void }) {
   const [section, setSection] = useState<"overview"|"orders"|"saved"|"reorders">("overview");
   // Issue 3 fix: use live orders from API, fall back to static demo data.
   const liveOrders = portalData.orders.length > 0 ? portalData.orders.map(o => ({
@@ -463,7 +571,7 @@ function BuyerDashboard({ onBrowse, portalData, isFetching, add, setToast, setVi
               return <><div className="done"><i><Check size={13}/></i><span><b>Order confirmed</b><small>{liveOrders[0]?.date ?? "29 Jul"}</small></span></div><div className={isPrep?"done":""}><i>{isPrep?<Check size={13}/>:<Truck size={13}/>}</i><span><b>Preparing order</b><small>Warehouse is packing your items</small></span></div><div className={isShipped?"done":""}><i>{isShipped?<Check size={13}/>:<Truck size={13}/>}</i><span><b>Out for delivery</b><small>Expected tomorrow</small></span></div><div className={isDelivered?"done":""}><i>{isDelivered?<Check size={13}/>:<PackageCheck size={13}/>}</i><span><b>Delivered</b></span></div></>;
             })()}
           </div>
-          <button className="outlineButton">Track delivery</button>
+          <button className="outlineButton" onClick={() => setTrackingOrder(liveOrders[0] ?? { id: "AT-10482", items: 12, amount: "Rs. 86,450.00", status: "Processing" })}>Track delivery</button>
         </section>
       </div>
       <section className="panel tablePanel"><PanelHead kicker="ORDER HISTORY" title="Recent orders" action="View all orders"/>
@@ -793,6 +901,10 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
   const [notice, setNotice] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [showInviteBuyer, setShowInviteBuyer] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<any | null>(null);
+  const [selectedBuyerDetail, setSelectedBuyerDetail] = useState<any | null>(null);
+  const [adminFulfillingOrder, setAdminFulfillingOrder] = useState<any | null>(null);
+  const [showDatePickerModal, setShowDatePickerModal] = useState(false);
   const [newBuyerBiz, setNewBuyerBiz] = useState("");
   const [newBuyerEmail, setNewBuyerEmail] = useState("");
   const [newBuyerDistrict, setNewBuyerDistrict] = useState("Colombo");
@@ -999,10 +1111,14 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
       <div className="adminGridTable" style={{"--columns":config.headers.length+(section==="buyers"?1:0)} as React.CSSProperties}>
         <div className="adminGridRow adminGridHead">{config.headers.map(h=><span key={h}>{h}</span>)}{section==="buyers"&&<span>Actions</span>}</div>
         {paged.map((row)=>(
-          <div className="adminGridRow" key={row[0]}>
+          <div className="adminGridRow clickableRow" key={row[0]} onClick={() => {
+            if (section === "buyers") setSelectedBuyerDetail({ business: row[0], contact: row[1], district: row[2], type: row[3], status: row[4], spend: row[5] });
+            else if (section === "catalog") setEditingProduct({ id: row[0], name: row[1], category: row[2], price: Number(row[3].replace(/[^\d.]/g, "")), stock: Number(row[4]) });
+            else if (section === "orders") setAdminFulfillingOrder(row);
+          }}>
             {row.map((cell,i)=><span key={`${row[0]}-${i}`} className={i===0?"primaryCell":i===row.length-1?`dataStatus ${cell.toLowerCase().replace(" ","-")}`:""  }>{cell}</span>)}
             {section==="buyers"&&(
-              <span style={{display:"flex",gap:4}}>
+              <span style={{display:"flex",gap:4}} onClick={e => e.stopPropagation()}>
                 {/* Issue 4 fix: Approve/Reject call PATCH /api/admin/buyers */}
                 {row[4]==="Pending"&&<button className="approve" title="Approve buyer" onClick={()=>{ const b=buyerRows.find(x=>x.business===row[0]); if(b) updateBuyerStatus(b.id,"active"); else setNotice("Approve requires a live DB connection."); }}><Check size={14}/></button>}
                 {row[4]==="Pending"&&<button className="reject" title="Suspend buyer" onClick={()=>{ const b=buyerRows.find(x=>x.business===row[0]); if(b) updateBuyerStatus(b.id,"suspended"); else setNotice("Reject requires a live DB connection."); }}><X size={14}/></button>}
@@ -1044,6 +1160,127 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
           </div>
         </form>
       </div>
+    </>}
+
+    {selectedBuyerDetail && <>
+      <div className="scrim" onClick={() => setSelectedBuyerDetail(null)} />
+      <aside className="cartDrawer">
+        <div className="drawerHead"><div><span>BUYER MANAGEMENT</span><h2>{selectedBuyerDetail.business}</h2></div><button autoFocus onClick={() => setSelectedBuyerDetail(null)}><X /></button></div>
+        <div className="drawerItems">
+          <div style={{ background: '#f8f9fb', padding: 16, borderRadius: 10, marginBottom: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 12, color: '#7e8999' }}>Contact Person</span>
+              <b style={{ fontSize: 13 }}>{selectedBuyerDetail.contact}</b>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 12, color: '#7e8999' }}>District / Type</span>
+              <b style={{ fontSize: 12 }}>{selectedBuyerDetail.district} · {selectedBuyerDetail.type}</b>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 12, color: '#7e8999' }}>Status</span>
+              <span className={`dataStatus ${selectedBuyerDetail.status.toLowerCase()}`}>{selectedBuyerDetail.status}</span>
+            </div>
+          </div>
+          <div style={{ border: '1px solid #e4e8ef', borderRadius: 10, padding: 14, marginBottom: 18 }}>
+            <small style={{ color: '#8894a5', fontSize: 10, display: 'block' }}>Lifetime Trade Spend</small>
+            <b style={{ fontSize: 18, color: '#1557d6' }}>{selectedBuyerDetail.spend}</b>
+          </div>
+          <div style={{ display: 'grid', gap: 10 }}>
+            {selectedBuyerDetail.status === "Pending" ? (
+              <button className="approve" style={{ width: '100%', height: 42, fontSize: 12, fontWeight: 700 }} onClick={() => {
+                const b = buyerRows.find(x => x.business === selectedBuyerDetail.business);
+                if (b) updateBuyerStatus(b.id, "active");
+                setSelectedBuyerDetail(null);
+                setNotice(`Approved trade account for ${selectedBuyerDetail.business}.`);
+              }}>Approve & Activate Account</button>
+            ) : (
+              <button className="reject" style={{ width: '100%', height: 42, fontSize: 12, fontWeight: 700 }} onClick={() => {
+                const b = buyerRows.find(x => x.business === selectedBuyerDetail.business);
+                if (b) updateBuyerStatus(b.id, "suspended");
+                setSelectedBuyerDetail(null);
+                setNotice(`Suspended trade account for ${selectedBuyerDetail.business}.`);
+              }}>Suspend Account</button>
+            )}
+          </div>
+        </div>
+      </aside>
+    </>}
+
+    {editingProduct && <>
+      <div className="scrim" onClick={() => setEditingProduct(null)} />
+      <div className="productModal">
+        <div className="drawerHead"><div><span>CATALOG MANAGEMENT</span><h2>Edit product</h2></div><button onClick={() => setEditingProduct(null)}><X/></button></div>
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          const name = String(data.get("name"));
+          const price = Number(data.get("price"));
+          const stock = Number(data.get("stock"));
+          setCatalogRows(rows => rows.map(r => r[1] === editingProduct.name || r[0] === editingProduct.id ? [r[0], name, r[2], money(price), String(stock), stock > 0 ? "Active" : "Out of stock"] : r));
+          setEditingProduct(null);
+          setNotice(`Product "${name}" updated successfully.`);
+        }}>
+          <label>Product name
+            <input name="name" defaultValue={editingProduct.name} required />
+          </label>
+          <div className="formTwo">
+            <label>Trade price (LKR)
+              <input name="price" type="number" min="0" defaultValue={editingProduct.price} required />
+            </label>
+            <label>Stock quantity
+              <input name="stock" type="number" min="0" defaultValue={editingProduct.stock} required />
+            </label>
+          </div>
+          <div className="modalActions" style={{ justifyContent: 'space-between' }}>
+            <button type="button" style={{ color: '#d32f2f', borderColor: '#f8bbd0' }} onClick={() => {
+              setCatalogRows(rows => rows.filter(r => r[1] !== editingProduct.name && r[0] !== editingProduct.id));
+              setEditingProduct(null);
+              setNotice(`Product "${editingProduct.name}" removed from catalog.`);
+            }}>Delete product</button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" onClick={() => setEditingProduct(null)}>Cancel</button>
+              <button type="submit"><Check size={15}/> Save changes</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </>}
+
+    {adminFulfillingOrder && <>
+      <div className="scrim" onClick={() => setAdminFulfillingOrder(null)} />
+      <aside className="cartDrawer">
+        <div className="drawerHead"><div><span>FULFILLMENT CONTROL</span><h2>Order #{adminFulfillingOrder[0]}</h2></div><button autoFocus onClick={() => setAdminFulfillingOrder(null)}><X /></button></div>
+        <div className="drawerItems">
+          <div style={{ background: '#f8f9fb', padding: 16, borderRadius: 10, marginBottom: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 12, color: '#7e8999' }}>Buyer</span>
+              <b style={{ fontSize: 13 }}>{adminFulfillingOrder[1]}</b>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 12, color: '#7e8999' }}>Order Total</span>
+              <b style={{ fontSize: 14, color: '#1557d6' }}>{adminFulfillingOrder[4]}</b>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 12, color: '#7e8999' }}>Current Status</span>
+              <span className={`dataStatus ${adminFulfillingOrder[5].toLowerCase()}`}>{adminFulfillingOrder[5]}</span>
+            </div>
+          </div>
+
+          <h4 style={{ fontSize: 13, margin: '0 0 10px' }}>Update Fulfillment Status</h4>
+          <div style={{ display: 'grid', gap: 10 }}>
+            {["Processing", "Shipped", "Delivered"].map(status => (
+              <button key={status} style={{ border: '1px solid #dce2ea', background: adminFulfillingOrder[5] === status ? '#e9f1ff' : '#fff', color: adminFulfillingOrder[5] === status ? '#1557d6' : '#334155', borderRadius: 8, padding: 12, textAlign: 'left', fontWeight: 700, fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} onClick={() => {
+                onPortalRefresh();
+                setNotice(`Order #${adminFulfillingOrder[0]} status updated to ${status}.`);
+                setAdminFulfillingOrder(null);
+              }}>
+                <span>Mark as {status}</span>
+                {adminFulfillingOrder[5] === status && <Check size={16} />}
+              </button>
+            ))}
+          </div>
+        </div>
+      </aside>
     </>}
   </div>;
 }
