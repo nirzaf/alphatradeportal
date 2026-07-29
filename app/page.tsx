@@ -3,11 +3,11 @@
 import {
   Activity, ArrowDownRight, ArrowUpRight, BarChart3, Bell, Boxes, Check,
   ChevronDown, ChevronRight, CircleDollarSign, Clock3, Headphones, Heart,
-  Eye, EyeOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Menu, Minus, PackageCheck, Plus, RefreshCw, Search,
+  Eye, EyeOff, FileSpreadsheet, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Menu, Minus, PackageCheck, Plus, RefreshCw, Search,
   ShieldCheck, ShoppingBag, ShoppingCart, SlidersHorizontal, Sparkles, Store,
   Truck, UserCheck, Users, X
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Product = {
   id: number; name: string; category: string; pack: string; price: number;
@@ -405,6 +405,9 @@ function AdminDashboard() {
 
 function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"}) {
   const [search, setSearch] = useState("");
+  const [notice, setNotice] = useState("");
+  const [showAddProduct, setShowAddProduct] = useState(false);
+  const importRef = useRef<HTMLInputElement>(null);
   const buyers = [
     ["Fazrin Trading","M. Fazrin","Colombo","Retailer","Active","Rs. 292,400"],
     ["Metro Super","Amal Perera","Gampaha","Supermarket","Active","Rs. 418,250"],
@@ -413,13 +416,13 @@ function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"
     ["Jaffna Foods","J. Fernando","Jaffna","Distributor","Pending","—"],
     ["Central Traders","K. Jayasinghe","Kegalle","Wholesaler","Suspended","Rs. 84,100"]
   ];
-  const catalogRows = [
+  const [catalogRows, setCatalogRows] = useState([
     ["ATC-TEA-100","Ceylon Premium Tea Bags","Beverages","Rs. 12,850","124","Active"],
     ["ATC-OIL-1L","Pure Coconut Oil","Cooking Essentials","Rs. 18,600","68","Active"],
     ["ATC-CAS-250","Roasted Cashew Nuts","Snacks","Rs. 22,400","42","Active"],
     ["ATC-RICE-5K","Basmati Rice - Extra Long","Rice & Grains","Rs. 15,900","210","Active"],
     ["ATC-MILK-1K","Dairy Milk Powder","Dairy","Rs. 27,600","31","Low stock"]
-  ];
+  ]);
   const orderRows = [
     ["AT-10486","Metro Super","29 Jul 2026","14 cases","Rs. 74,200","Processing"],
     ["AT-10482","Fazrin Trading","29 Jul 2026","12 cases","Rs. 86,450","Processing"],
@@ -433,18 +436,63 @@ function AdminSection({section}:{section:"buyers"|"catalog"|"orders"|"analytics"
     <div className="dashTwoCol adminCols"><section className="panel retentionPanel"><PanelHead kicker="RETENTION TREND" title="Returning buyers" action="Last 6 months"/><div className="retentionSummary"><div><b>72.8%</b><span>30-day retention</span></div><span className="goodPill"><ArrowUpRight size={13}/> 4.6%</span></div><div className="barChart analyticsBars">{[51,56,62,66,68,73].map((h,i)=><div key={i}><span style={{height:`${h}%`}} className={i===5?"current":""}/><small>{["Feb","Mar","Apr","May","Jun","Jul"][i]}</small></div>)}</div></section><section className="panel"><PanelHead kicker="REVENUE MIX" title="Top categories"/>{[["Beverages","32%"],["Cooking Essentials","25%"],["Rice & Grains","19%"],["Snacks","14%"],["Other","10%"]].map(r=><div className="categoryMetric" key={r[0]}><span>{r[0]}<b>{r[1]}</b></span><i><em style={{width:r[1]}}/></i></div>)}</section></div>
     <section className="panel"><PanelHead kicker="COHORT ANALYSIS" title="Retention by signup month"/><div className="cohortTable"><div><b>Cohort</b><b>New buyers</b><b>Week 1</b><b>Month 1</b><b>Month 3</b></div>{[["February 2026","126","82%","64%","49%"],["March 2026","148","84%","67%","52%"],["April 2026","159","85%","69%","54%"],["May 2026","172","86%","71%","—"],["June 2026","181","88%","74%","—"]].map(r=><div key={r[0]}>{r.map((c,i)=><span key={c} className={i>1&&c!=="—"?"cohortCell":""}>{c}</span>)}</div>)}</div></section>
   </div>;
+  async function importCatalog(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const XLSX = await import("xlsx");
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+      const imported = records.map((record, index) => {
+        const value = (keys: string[], fallback: string) => {
+          for (const key of keys) if (record[key] !== undefined && record[key] !== "") return String(record[key]);
+          return fallback;
+        };
+        const price = value(["price","Price","trade_price","Trade Price"], "0").replace(/[^\d.]/g,"");
+        const stock = value(["stock","Stock","quantity","Quantity"], "0");
+        return [
+          value(["sku","SKU","code","Code"], `IMPORT-${Date.now()}-${index+1}`),
+          value(["name","Name","product","Product"], `Imported product ${index+1}`),
+          value(["category","Category"], "Uncategorized"),
+          `Rs. ${Number(price||0).toLocaleString("en-LK")}`,
+          stock,
+          Number(stock)>0?"Active":"Out of stock"
+        ];
+      });
+      if (!imported.length) throw new Error("No rows found");
+      setCatalogRows(rows => [...imported, ...rows]);
+      setNotice(`${imported.length} product${imported.length===1?"":"s"} imported from ${file.name} in UAT mode.`);
+    } catch {
+      setNotice("The file could not be imported. Use Excel or CSV with SKU, Name, Category, Price and Stock columns.");
+    } finally {
+      event.target.value = "";
+    }
+  }
+  function addProduct(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const stock = String(data.get("stock")||"0");
+    const row = [String(data.get("sku")),String(data.get("name")),String(data.get("category")),`Rs. ${Number(data.get("price")||0).toLocaleString("en-LK")}`,stock,Number(stock)>0?"Active":"Out of stock"];
+    setCatalogRows(rows=>[row,...rows]);
+    setShowAddProduct(false);
+    setNotice(`${row[1]} added to the UAT catalog.`);
+  }
   const config = section==="buyers"
     ? {eyebrow:"USER MANAGEMENT",title:"Buyers",desc:"Review, approve and manage registered trade buyers.",action:"Invite buyer",headers:["Business","Contact","District","Type","Status","Monthly spend"],rows:buyers}
     : section==="catalog"
     ? {eyebrow:"PRODUCT MANAGEMENT",title:"Catalog",desc:"Manage products, pricing, stock and wholesale availability.",action:"Add product",headers:["SKU","Product","Category","Trade price","Stock","Status"],rows:catalogRows}
     : {eyebrow:"ORDER MANAGEMENT",title:"Orders",desc:"Monitor fulfillment, payments and buyer orders.",action:"Export orders",headers:["Order","Buyer","Date","Items","Total","Status"],rows:orderRows};
   const filtered=config.rows.filter(row=>row.join(" ").toLowerCase().includes(search.toLowerCase()));
-  return <div className="adminPage"><AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action}/>
+  return <div className="adminPage">
+    {section==="catalog"?<div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{config.eyebrow}</span><h1>{config.title}</h1><p>{config.desc}</p></div><div className="catalogActions"><button onClick={()=>importRef.current?.click()} className="secondaryAction"><FileSpreadsheet size={16}/> Import Excel/CSV</button><button onClick={()=>setShowAddProduct(true)}><Plus size={16}/> Add product</button><input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={importCatalog} hidden/></div></div>:<AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action}/>}
+    {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
     <div className="sectionMetrics"><span><b>{section==="buyers"?"1,248":section==="catalog"?"104,268":"486"}</b><small>Total {section}</small></span><span><b>{section==="buyers"?"18":section==="catalog"?"326":"24"}</b><small>Needs attention</small></span><span><b>{section==="buyers"?"96":section==="catalog"?"1,284":"462"}</b><small>{section==="buyers"?"New this month":section==="catalog"?"Updated today":"Completed"}</small></span></div>
     <section className="panel adminDataPanel"><div className="adminToolbar"><div className="adminSearch"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Search ${section}...`}/></div><button><SlidersHorizontal size={15}/> Filters</button></div>
       <div className="adminGridTable" style={{"--columns":config.headers.length} as React.CSSProperties}><div className="adminGridRow adminGridHead">{config.headers.map(h=><span key={h}>{h}</span>)}</div>{filtered.map((row,index)=><div className="adminGridRow" key={row[0]}>{row.map((cell,i)=><span key={`${cell}-${i}`} className={i===0?"primaryCell":i===row.length-1?`dataStatus ${cell.toLowerCase().replace(" ","-")}`:""}>{cell}</span>)}</div>)}</div>
       <div className="tableFooter"><span>Showing {filtered.length} of {config.rows.length} records</span><div><button disabled>Previous</button><button>Next</button></div></div>
     </section>
+    {showAddProduct&&<><div className="scrim" onClick={()=>setShowAddProduct(false)}/><div className="productModal"><div className="drawerHead"><div><span>CATALOG MANAGEMENT</span><h2>Add product</h2></div><button onClick={()=>setShowAddProduct(false)}><X/></button></div><form onSubmit={addProduct}><label>Product name<input name="name" required placeholder="e.g. Ceylon Green Tea"/></label><div className="formTwo"><label>SKU<input name="sku" required placeholder="ATC-TEA-200"/></label><label>Category<select name="category"><option>Beverages</option><option>Cooking Essentials</option><option>Dairy</option><option>Pantry</option><option>Rice & Grains</option><option>Snacks</option></select></label></div><div className="formTwo"><label>Trade price (LKR)<input name="price" type="number" min="0" required placeholder="12500"/></label><label>Stock quantity<input name="stock" type="number" min="0" required placeholder="100"/></label></div><label>Pack description<input name="pack" placeholder="100 bags x 12 boxes"/></label><div className="modalActions"><button type="button" onClick={()=>setShowAddProduct(false)}>Cancel</button><button type="submit"><Plus size={15}/> Add to catalog</button></div></form></div></>}
   </div>;
 }
 
