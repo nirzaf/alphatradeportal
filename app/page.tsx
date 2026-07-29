@@ -298,7 +298,7 @@ export default function Home() {
           </div>
         </aside>
       </>}
-      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} isFetching={isFetching} /> : <AdminDashboard portalData={portalData} isFetching={isFetching} onPortalRefresh={() => {
+      </> : view === "buyer" ? <BuyerDashboard onBrowse={() => setView("catalog")} portalData={portalData} isFetching={isFetching} add={add} setToast={setToast} setView={setView} products={products} /> : <AdminDashboard portalData={portalData} isFetching={isFetching} onPortalRefresh={() => {
         if (!authReady || !auth) return;
         setIsFetching(true);
         fetch("/api/portal", { headers: portalToken ? { "x-alpha-demo-token": portalToken } : {} })
@@ -384,7 +384,7 @@ function MiniTrend({ positive = true }: { positive?: boolean }) {
   return <span className={positive ? "trend up" : "trend down"}>{positive ? <ArrowUpRight size={13}/> : <ArrowDownRight size={13}/>} {positive ? "8.4%" : "2.1%"}</span>;
 }
 
-function BuyerDashboard({ onBrowse, portalData, isFetching }: { onBrowse: () => void; portalData: PortalData; isFetching: boolean }) {
+function BuyerDashboard({ onBrowse, portalData, isFetching, add, setToast, setView, products }: { onBrowse: () => void; portalData: PortalData; isFetching: boolean; add: (id: number) => void; setToast: (msg: string) => void; setView: (v: any) => void; products: Product[] }) {
   const [section, setSection] = useState<"overview"|"orders"|"saved"|"reorders">("overview");
   // Issue 3 fix: use live orders from API, fall back to static demo data.
   const liveOrders = portalData.orders.length > 0 ? portalData.orders.map(o => ({
@@ -441,16 +441,28 @@ function BuyerDashboard({ onBrowse, portalData, isFetching }: { onBrowse: () => 
         <div className="dashTable"><div className="tableRow tableHeader"><span>Order</span><span>Date</span><span>Items</span><span>Amount</span><span>Status</span><span/></div>
           {liveOrders.map(o=><div className="tableRow" key={o.id}><b>#{o.id}</b><span>{o.date}</span><span>{o.items} cases</span><b>{o.amount}</b><span><i className={`status ${o.status.toLowerCase()}`}/>{o.status}</span><button><ChevronRight size={16}/></button></div>)}</div>
       </section>
-      </>:<BuyerSection section={section} onBrowse={onBrowse} portalData={portalData}/>}
+      </>:<BuyerSection section={section} onBrowse={onBrowse} portalData={portalData} add={add} setToast={setToast} setView={setView} products={products}/>}
     </div>
   </div>;
 }
 
 
-function BuyerSection({section,onBrowse,portalData}:{section:"orders"|"saved"|"reorders",onBrowse:()=>void,portalData:PortalData}) {
+function BuyerSection({section,onBrowse,portalData,add,setToast,setView,products}:{section:"orders"|"saved"|"reorders",onBrowse:()=>void,portalData:PortalData,add:(id:number)=>void,setToast:(msg:string)=>void,setView:(v:any)=>void,products:Product[]}) {
   const [notice,setNotice]=useState("");
   const [orderSearch,setOrderSearch]=useState("");
   const [statusFilter,setStatusFilter]=useState("All statuses");
+
+  const [reorderLists, setReorderLists] = useState([
+    { id: 1, name: "Weekly essentials", count: 8, lastOrdered: "24 Jul", total: "Rs. 54,900.00", items: [{ id: 1, qty: 2 }, { id: 2, qty: 5 }, { id: 3, qty: 10 }] },
+    { id: 2, name: "Shop restock", count: 16, lastOrdered: "18 Jul", total: "Rs. 112,300.00", items: [{ id: 4, qty: 12 }, { id: 5, qty: 8 }] },
+    { id: 3, name: "Beverage inventory", count: 6, lastOrdered: "08 Jul", total: "Rs. 38,750.00", items: [{ id: 1, qty: 6 }, { id: 5, qty: 15 }] }
+  ]);
+
+  const [viewingList, setViewingList] = useState<typeof reorderLists[0] | null>(null);
+  const [showCreateList, setShowCreateList] = useState(false);
+  const [newListTitle, setNewListTitle] = useState("");
+  const [selectedItemIds, setSelectedItemIds] = useState<number[]>([1, 2]);
+  const [viewingOrder, setViewingOrder] = useState<any | null>(null);
 
   // Issue 3 fix: derive order rows from live API data, fall back to static demo.
   const orders = portalData.orders.length > 0
@@ -465,7 +477,37 @@ function BuyerSection({section,onBrowse,portalData}:{section:"orders"|"saved"|"r
     return matchesSearch && matchesStatus;
   });
 
-  if(section==="orders") return <div className="adminPage"><AdminPageHead eyebrow="PURCHASE HISTORY" title="My orders" description="Track active deliveries and review previous wholesale orders." action="New order"/>
+  const handleReorderNow = (list: typeof reorderLists[0]) => {
+    list.items.forEach(it => {
+      for (let i = 0; i < it.qty; i++) add(it.id);
+    });
+    setToast(`Added ${list.count} items from "${list.name}" to cart!`);
+  };
+
+  const handleCreateListSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newListTitle.trim()) return;
+    const itemsToAdd = selectedItemIds.map(id => ({ id, qty: 4 }));
+    const totalCalc = itemsToAdd.reduce((sum, item) => {
+      const p = products.find(prod => prod.id === item.id);
+      return sum + (p ? p.price * item.qty : 10000);
+    }, 0);
+    const newList = {
+      id: Date.now(),
+      name: newListTitle,
+      count: itemsToAdd.reduce((a, b) => a + b.qty, 0),
+      lastOrdered: "Just now",
+      total: money(totalCalc),
+      items: itemsToAdd
+    };
+    setReorderLists([newList, ...reorderLists]);
+    setShowCreateList(false);
+    setNewListTitle("");
+    setToast(`Reorder list "${newList.name}" created!`);
+  };
+
+  if(section==="orders") return <div className="adminPage">
+    <AdminPageHead eyebrow="PURCHASE HISTORY" title="My orders" description="Track active deliveries and review previous wholesale orders." action="New order" onAction={() => setView("catalog")} />
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
     <div className="sectionMetrics"><span><b>{orders.length}</b><small>Total orders</small></span><span><b>{inProgress}</b><small>In progress</small></span><span><b>{totalSpend>0?money(totalSpend):"Rs. 292,400.00"}</b><small>Total spend</small></span></div>
     <section className="panel adminDataPanel">
@@ -483,17 +525,135 @@ function BuyerSection({section,onBrowse,portalData}:{section:"orders"|"saved"|"r
       </div>
       <div className="adminGridTable" style={{"--columns":5} as React.CSSProperties}>
         <div className="adminGridRow adminGridHead">{["Order","Date","Items","Total","Status"].map(h=><span key={h}>{h}</span>)}</div>
-        {filteredOrders.length > 0 ? filteredOrders.map(r=><div className="adminGridRow clickableRow" key={r[0]} onClick={()=>setNotice(`Opened order #${r[0]} details.`)}>{r.map((c,i)=><span className={i===0?"primaryCell":i===4?`dataStatus ${c.toLowerCase()}`:""} key={`${r[0]}-${i}`}>{i===0?"#":""}{c}</span>)}</div>) : <div className="empty" style={{padding:24}}><p>No orders match the selected filters.</p></div>}
+        {filteredOrders.length > 0 ? filteredOrders.map(r=><div className="adminGridRow clickableRow" key={r[0]} onClick={()=>setViewingOrder(r)}>{r.map((c,i)=><span className={i===0?"primaryCell":i===4?`dataStatus ${c.toLowerCase()}`:""} key={`${r[0]}-${i}`}>{i===0?"#":""}{c}</span>)}</div>) : <div className="empty" style={{padding:24}}><p>No orders match the selected filters.</p></div>}
       </div>
     </section>
+
+    {viewingOrder && <>
+      <div className="scrim" onClick={() => setViewingOrder(null)} />
+      <aside className="cartDrawer">
+        <div className="drawerHead"><div><span>ORDER DETAILS</span><h2>#{viewingOrder[0]}</h2></div><button autoFocus onClick={() => setViewingOrder(null)}><X /></button></div>
+        <div className="drawerItems">
+          <div style={{background: '#f8f9fb', padding: '16px', borderRadius: '8px', marginBottom: '20px'}}>
+            <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: '8px'}}>
+               <span style={{fontSize: '12px', color: '#7e8999'}}>Order Date</span>
+               <b style={{fontSize: '12px'}}>{viewingOrder[1]}</b>
+            </div>
+            <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: '8px'}}>
+               <span style={{fontSize: '12px', color: '#7e8999'}}>Status</span>
+               <span className={`dataStatus ${viewingOrder[4].toLowerCase()}`}>{viewingOrder[4]}</span>
+            </div>
+            <div style={{display: 'flex', justifyContent: 'space-between'}}>
+               <span style={{fontSize: '12px', color: '#7e8999'}}>Total Value</span>
+               <b style={{fontSize: '14px', color: '#1557d6'}}>{viewingOrder[3]}</b>
+            </div>
+          </div>
+          <h4 style={{fontSize: '13px', margin: '0 0 12px'}}>Items in this order ({viewingOrder[2]})</h4>
+          {products.slice(0, 3).map(p => (
+            <div className="drawerItem" key={p.id}>
+              <div className="thumb" style={{backgroundImage:`url("${p.image}")`}}/>
+              <div>
+                <h4>{p.name}</h4>
+                <small>{p.pack}</small>
+                <b>{money(p.price * 2)}</b>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="drawerFoot">
+          <button onClick={() => {
+            products.slice(0, 3).forEach(p => { add(p.id); add(p.id); });
+            setToast(`Order #${viewingOrder[0]} added to cart!`);
+            setViewingOrder(null);
+          }}>Reorder all items <ChevronRight size={18}/></button>
+        </div>
+      </aside>
+    </>}
   </div>;
-  if(section==="saved") return <div className="adminPage"><AdminPageHead eyebrow="SAVED FOR LATER" title="Saved products" description="Products bookmarked for your next wholesale order." action="Browse catalog"/>
+
+  if(section==="saved") return <div className="adminPage">
+    <AdminPageHead eyebrow="SAVED FOR LATER" title="Saved products" description="Products bookmarked for your next wholesale order." action="Browse catalog" onAction={() => setView("catalog")} />
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
-    <div className="savedGrid">{defaultProducts.slice(0,4).map(p=><article className="savedCard" key={p.id}><div style={{backgroundImage:`url("${p.image}")`}}/><span>{p.category}</span><h3>{p.name}</h3><p>{p.pack}</p><b>{money(p.price)}</b><button onClick={()=>setNotice(`${p.name} added to cart. [UAT — not persisted]`)}><Plus size={15}/> Add to cart</button></article>)}</div>
+    <div className="savedGrid">{products.slice(0,4).map(p=><article className="savedCard" key={p.id}><div style={{backgroundImage:`url("${p.image}")`}}/><span>{p.category}</span><h3>{p.name}</h3><p>{p.pack}</p><b>{money(p.price)}</b><button onClick={() => { add(p.id); setToast(`${p.name} added to cart!`); }}><Plus size={15}/> Add to cart</button></article>)}</div>
   </div>;
-  return <div className="adminPage"><AdminPageHead eyebrow="QUICK PURCHASING" title="Reorder lists" description="Repeat frequent purchases without rebuilding an order." action="Create list"/>
+
+  return <div className="adminPage">
+    <AdminPageHead eyebrow="QUICK PURCHASING" title="Reorder lists" description="Repeat frequent purchases without rebuilding an order." action="Create list" onAction={() => setShowCreateList(true)} />
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
-    <div className="reorderGrid">{[["Weekly essentials","8 products","Last ordered 24 Jul","Rs. 54,900"],["Shop restock","16 products","Last ordered 18 Jul","Rs. 112,300"],["Beverage inventory","6 products","Last ordered 08 Jul","Rs. 38,750"]].map((r)=><section className="panel reorderCard" key={r[0]}><span className="reorderIcon"><RefreshCw/></span><h3>{r[0]}</h3><p>{r[1]} · {r[2]}</p><b>{r[3]}</b><div><button onClick={()=>setNotice(`${r[0]} added to cart. [UAT — not persisted]`)}>Reorder now</button><button>View list</button></div></section>)}</div>
+    <div className="reorderGrid">
+      {reorderLists.map((r)=><section className="panel reorderCard" key={r.id}>
+        <span className="reorderIcon"><RefreshCw/></span>
+        <h3>{r.name}</h3>
+        <p>{r.count} products · Last ordered {r.lastOrdered}</p>
+        <b>{r.total}</b>
+        <div>
+          <button onClick={() => handleReorderNow(r)}>Reorder now</button>
+          <button onClick={() => setViewingList(r)}>View list</button>
+        </div>
+      </section>)}
+    </div>
+
+    {/* View Reorder List Modal */}
+    {viewingList && <>
+      <div className="scrim" onClick={() => setViewingList(null)} />
+      <aside className="cartDrawer">
+        <div className="drawerHead"><div><span>REORDER LIST</span><h2>{viewingList.name}</h2></div><button autoFocus onClick={() => setViewingList(null)}><X /></button></div>
+        <div className="drawerItems">
+          <p style={{fontSize: '12px', color: '#7e8999', margin: '0 0 16px'}}>{viewingList.count} items · Last ordered {viewingList.lastOrdered} · Total: <b>{viewingList.total}</b></p>
+          {viewingList.items.map(item => {
+            const p = products.find(prod => prod.id === item.id) || products[0];
+            return (
+              <div className="drawerItem" key={item.id}>
+                <div className="thumb" style={{backgroundImage:`url("${p.image}")`}}/>
+                <div>
+                  <h4>{p.name}</h4>
+                  <small>{p.pack} · {item.qty} cases</small>
+                  <b>{money(p.price * item.qty)}</b>
+                  <button style={{marginTop: '6px', border: '1px solid #dce2e9', background: '#fff', borderRadius: '6px', padding: '4px 8px', fontSize: '10px', display: 'flex', alignItems: 'center', gap: '4px'}} onClick={() => { for(let i=0; i<item.qty; i++) add(p.id); setToast(`${item.qty}x ${p.name} added to cart!`); }}>
+                    <Plus size={12}/> Add item
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="drawerFoot">
+          <button onClick={() => { handleReorderNow(viewingList); setViewingList(null); }}>Reorder all items ({viewingList.total}) <ChevronRight size={18}/></button>
+        </div>
+      </aside>
+    </>}
+
+    {/* Create Reorder List Modal */}
+    {showCreateList && <>
+      <div className="scrim" onClick={() => setShowCreateList(false)} />
+      <div className="productModal">
+        <div className="drawerHead"><div><span>QUICK PURCHASING</span><h2>Create reorder list</h2></div><button onClick={() => setShowCreateList(false)}><X/></button></div>
+        <form onSubmit={handleCreateListSubmit}>
+          <label>Reorder list name
+            <input required value={newListTitle} onChange={e => setNewListTitle(e.target.value)} placeholder="e.g. Monthly Pantry Bulk" />
+          </label>
+          <div style={{margin: '16px 0'}}>
+            <label style={{fontSize: '12px', fontWeight: 700, color: '#526078', display: 'block', marginBottom: '8px'}}>Select initial products</label>
+            <div style={{maxHeight: '180px', overflowY: 'auto', border: '1px solid #dce2ea', borderRadius: '7px', padding: '8px 12px'}}>
+              {products.map(p => (
+                <label key={p.id} style={{display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0', fontSize: '12px', borderBottom: '1px solid #edf0f3', cursor: 'pointer'}}>
+                  <input type="checkbox" checked={selectedItemIds.includes(p.id)} onChange={e => {
+                    if (e.target.checked) setSelectedItemIds([...selectedItemIds, p.id]);
+                    else setSelectedItemIds(selectedItemIds.filter(id => id !== p.id));
+                  }} />
+                  <span style={{flex: 1}}>{p.name}</span>
+                  <small style={{color: '#8994a4'}}>{money(p.price)}</small>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="modalActions">
+            <button type="button" onClick={() => setShowCreateList(false)}>Cancel</button>
+            <button type="submit"><Plus size={15}/> Create list</button>
+          </div>
+        </form>
+      </div>
+    </>}
   </div>;
 }
 
@@ -603,6 +763,10 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
   const [statusFilter, setStatusFilter] = useState("All");
   const [notice, setNotice] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
+  const [showInviteBuyer, setShowInviteBuyer] = useState(false);
+  const [newBuyerBiz, setNewBuyerBiz] = useState("");
+  const [newBuyerEmail, setNewBuyerEmail] = useState("");
+  const [newBuyerDistrict, setNewBuyerDistrict] = useState("Colombo");
   const [page, setPage] = useState(0);
   const pageSize = 10;
   useEffect(() => setPage(0), [search, buyerTab, statusFilter, section]);
@@ -770,7 +934,11 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
   });
   const paged = filtered.slice(page * pageSize, (page + 1) * pageSize);
   return <div className="adminPage">
-    {section==="catalog"?<div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{config.eyebrow}</span><h1>{config.title}</h1><p>{config.desc}</p></div><div className="catalogActions"><button onClick={()=>importRef.current?.click()} className="secondaryAction"><FileSpreadsheet size={16}/> Import Excel/CSV</button><button onClick={()=>setShowAddProduct(true)}><Plus size={16}/> Add product</button><input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={importCatalog} hidden/></div></div>:<AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action}/>}
+    {section==="catalog"?<div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{config.eyebrow}</span><h1>{config.title}</h1><p>{config.desc}</p></div><div className="catalogActions"><button onClick={()=>importRef.current?.click()} className="secondaryAction"><FileSpreadsheet size={16}/> Import Excel/CSV</button><button onClick={()=>setShowAddProduct(true)}><Plus size={16}/> Add product</button><input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={importCatalog} hidden/></div></div>:<AdminPageHead eyebrow={config.eyebrow} title={config.title} description={config.desc} action={config.action} onAction={() => {
+      if (section === "buyers") setShowInviteBuyer(true);
+      else if (section === "orders") setNotice("Exported orders table to CSV.");
+      else if (section === "analytics") setNotice("Downloaded analytics intelligence report.");
+    }}/>}
     {notice&&<div className="uatNotice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
     <div className="sectionMetrics"><span><b>{section==="buyers"?liveBuyers.length:section==="catalog"?catalogRows.length:orderRows.length}</b><small>Total {section}</small></span><span><b>{section==="buyers"?pendingCount:section==="catalog"?catalogRows.filter(r=>r[5]==="Low stock").length:orderRows.filter(r=>r[5]==="Processing"||r[5]==="Shipped").length}</b><small>Needs attention</small></span><span><b>{section==="buyers"?liveBuyers.filter(r=>r[4]==="Active").length:section==="catalog"?catalogRows.filter(r=>r[5]==="Active").length:orderRows.filter(r=>r[5]==="Delivered").length}</b><small>{section==="buyers"?"Active accounts":section==="catalog"?"Active products":"Completed"}</small></span></div>
     {section==="buyers"&&<div className="adminTabs"><button className={buyerTab==="all"?"active":""} onClick={()=>setBuyerTab("all")}>All buyers <span>{liveBuyers.length}</span></button><button className={buyerTab==="approvals"?"active":""} onClick={()=>setBuyerTab("approvals")}>New approvals <span className="approvalBadge">{pendingCount}</span></button></div>}
@@ -817,11 +985,42 @@ function AdminSection({section,portalData,onPortalRefresh}:{section:"buyers"|"ca
       <div className="tableFooter"><span>Showing {filtered.length === 0 ? 0 : page * pageSize + 1}-{Math.min((page + 1) * pageSize, filtered.length)} of {filtered.length} records</span><div><button disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><button disabled={(page+1)*pageSize>=filtered.length} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>
     </section>
     {showAddProduct&&<><div className="scrim" onClick={()=>setShowAddProduct(false)}/><div className="productModal"><div className="drawerHead"><div><span>CATALOG MANAGEMENT</span><h2>Add product</h2></div><button onClick={()=>setShowAddProduct(false)}><X/></button></div><form onSubmit={addProduct}><label>Product name<input name="name" required placeholder="e.g. Ceylon Green Tea"/></label><div className="formTwo"><label>SKU<input name="sku" required placeholder="ATC-TEA-200"/></label><label>Category<select name="category"><option>Beverages</option><option>Cooking Essentials</option><option>Dairy</option><option>Pantry</option><option>Rice &amp; Grains</option><option>Snacks</option></select></label></div><div className="formTwo"><label>Trade price (LKR)<input name="price" type="number" min="0" required placeholder="12500"/></label><label>Stock quantity<input name="stock" type="number" min="0" required placeholder="100"/></label></div><label>Pack description<input name="pack" placeholder="100 bags x 12 boxes"/></label><div className="modalActions"><button type="button" onClick={()=>setShowAddProduct(false)}>Cancel</button><button type="submit"><Plus size={15}/> Add to catalog</button></div></form></div></> }
+
+    {showInviteBuyer && <>
+      <div className="scrim" onClick={() => setShowInviteBuyer(false)} />
+      <div className="productModal">
+        <div className="drawerHead"><div><span>USER MANAGEMENT</span><h2>Invite new buyer</h2></div><button onClick={() => setShowInviteBuyer(false)}><X/></button></div>
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          if (!newBuyerBiz.trim()) return;
+          setBuyerRows([ { id: Date.now(), business: newBuyerBiz, contact: "Owner", district: newBuyerDistrict, type: "Retailer", status: "pending", spend: 0 }, ...buyerRows ]);
+          setShowInviteBuyer(false);
+          setNewBuyerBiz("");
+          setNotice(`Invitation sent to ${newBuyerBiz}. Added to pending approvals.`);
+        }}>
+          <label>Business / Retailer name
+            <input required value={newBuyerBiz} onChange={e => setNewBuyerBiz(e.target.value)} placeholder="e.g. Lanka Super Mart" />
+          </label>
+          <label>Business Email
+            <input required type="email" value={newBuyerEmail} onChange={e => setNewBuyerEmail(e.target.value)} placeholder="trade@lankamart.lk" />
+          </label>
+          <label>District
+            <select value={newBuyerDistrict} onChange={e => setNewBuyerDistrict(e.target.value)}>
+              <option>Colombo</option><option>Kandy</option><option>Galle</option><option>Jaffna</option><option>Kurunegala</option>
+            </select>
+          </label>
+          <div className="modalActions">
+            <button type="button" onClick={() => setShowInviteBuyer(false)}>Cancel</button>
+            <button type="submit"><Plus size={15}/> Send invite</button>
+          </div>
+        </form>
+      </div>
+    </>}
   </div>;
 }
 
-function AdminPageHead({eyebrow,title,description,action}:{eyebrow:string,title:string,description:string,action:string}) {
-  return <div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div><button><Plus size={16}/>{action}</button></div>;
+function AdminPageHead({eyebrow,title,description,action,onAction}:{eyebrow:string,title:string,description:string,action?:string,onAction?:()=>void}) {
+  return <div className="dashWelcome adminPageHead"><div><span className="dashEyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>{action&&<button onClick={onAction}><Plus size={16}/>{action}</button>}</div>;
 }
 
 function Metric({icon,label,value,foot,highlight=false}:{icon:React.ReactNode,label:string,value:string,foot:React.ReactNode,highlight?:boolean}) {
