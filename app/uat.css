@@ -2,3 +2,19 @@
 @media(max-width:820px){.savedGrid,.reorderGrid{grid-template-columns:repeat(2,1fr)}.adminDataPanel{overflow-x:auto}.sectionMetrics span{padding:12px}.adminSearch{width:220px}}@media(max-width:520px){.savedGrid,.reorderGrid{grid-template-columns:1fr}.sectionMetrics{grid-template-columns:1fr}.sectionMetrics span{border-right:0;border-bottom:1px solid #e4e8ef}}
 .catalogActions{display:flex;gap:8px}.catalogActions button{border:0;background:#1557d6;color:#fff;border-radius:8px;padding:10px 13px;display:flex;align-items:center;gap:6px;font-size:9px;font-weight:700}.catalogActions button.secondaryAction{background:#fff;color:#526078;border:1px solid #d8e0e9}.productModal{position:fixed;z-index:42;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 30px));background:#fff;border-radius:13px;box-shadow:0 24px 70px rgba(8,24,52,.28);overflow:hidden}.productModal form{padding:20px 25px 25px}.productModal form>label,.formTwo label{display:block;font-size:9px;font-weight:700;color:#526078;margin-bottom:14px}.productModal input,.productModal select{display:block;width:100%;height:40px;border:1px solid #dce2ea;border-radius:7px;padding:0 10px;margin-top:6px;outline:0;color:#27364c;background:#fff;font-size:10px}.productModal input:focus,.productModal select:focus{border-color:#719aeb;box-shadow:0 0 0 3px #eaf0fc}.formTwo{display:grid;grid-template-columns:1fr 1fr;gap:12px}.modalActions{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #e8ebef;padding-top:15px}.modalActions button{border:1px solid #d9e0e8;background:#fff;color:#627084;border-radius:7px;padding:9px 13px;font-size:9px}.modalActions button[type=submit]{border:0;background:#1557d6;color:#fff;display:flex;align-items:center;gap:5px}
 @media(max-width:620px){.catalogActions{width:100%;margin-top:12px}.catalogActions button{flex:1;justify-content:center}.formTwo{grid-template-columns:1fr}.productModal form{max-height:70vh;overflow:auto}}
+
+/* High-contrast text on white and light surfaces */
+body{color:#05070a}
+:where(header,.breadcrumbs,.catalog,.dashContent,.dashNav,.panel,.metricCard:not(.highlight),.productCard,.cartDrawer,.loginPanel,.productModal,.adminDataPanel,.savedCard,.reorderCard,.sectionMetrics,.datePill,.viewSwitch,.buyerCard,.empty) :is(h1,h2,h3,h4,b,p,small,span,label,button,a,td,th,del){
+  color:#080b10!important;
+}
+:where(.adminGridRow,.dashTable,.cohortTable,.tableFooter,.adminToolbar,.categoryMetric,.healthStats,.activityItem,.deliverySteps,.approval,.funnelRow,.retentionBands) :is(span,b,small,p,button){
+  color:#080b10!important;
+}
+:where(.loginInput,.adminSearch,.productModal) :is(input,select){color:#080b10!important}
+:where(.loginInput,.adminSearch,.productModal) :is(input,select)::placeholder{color:#4d5560!important;opacity:1}
+.dashEyebrow,.panelHead span,.productCategory,.savedCard>span,.navLabel{color:#102f68!important}
+.dataStatus,.goodPill,.trend,.stock{color:#080b10!important}
+.metricCard.highlight :is(h3,p,small,span,b),.hero :is(h1,p,small,span,b),.loginStory :is(h1,p,small,span,b),.announcement :is(span,b,small),.catalogActions button:not(.secondaryAction),.loginSubmit,.addButton,.drawerFoot>button,.savedCard button,.reorderCard button:first-child,.dashWelcome>button{
+  color:#fff!important;
+}
