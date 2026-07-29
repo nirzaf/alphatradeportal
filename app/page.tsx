@@ -7,14 +7,14 @@ import {
   ShieldCheck, ShoppingBag, ShoppingCart, SlidersHorizontal, Sparkles, Store,
   Truck, UserCheck, Users, X
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type Product = {
   id: number; name: string; category: string; pack: string; price: number;
   oldPrice?: number; stock: number; image: string; badge?: string; min: number;
 };
 
-const products: Product[] = [
+const defaultProducts: Product[] = [
   { id: 1, name: "Ceylon Premium Tea Bags", category: "Beverages", pack: "100 bags x 12 boxes", price: 12850, oldPrice: 14200, stock: 124, image: "https://images.unsplash.com/photo-1594631252845-29fc4cc8cde9?auto=format&fit=crop&w=700&q=85", badge: "Best seller", min: 2 },
   { id: 2, name: "Pure Coconut Oil", category: "Cooking Essentials", pack: "1L x 12 bottles", price: 18600, stock: 68, image: "https://images.unsplash.com/photo-1621939514649-280e2ee25f60?auto=format&fit=crop&w=700&q=85", badge: "New", min: 1 },
   { id: 3, name: "Roasted Cashew Nuts", category: "Snacks", pack: "250g x 24 packs", price: 22400, oldPrice: 24800, stock: 42, image: "https://images.unsplash.com/photo-1563292769-4e05b684851a?auto=format&fit=crop&w=700&q=85", badge: "10% off", min: 1 },
@@ -30,6 +30,7 @@ const categories = ["All products", "Beverages", "Cooking Essentials", "Dairy", 
 const money = (n: number) => `Rs. ${n.toLocaleString("en-LK", { minimumFractionDigits: 2 })}`;
 
 export default function Home() {
+  const [products, setProducts] = useState<Product[]>(defaultProducts);
   const [view, setView] = useState<"catalog" | "buyer" | "admin">("catalog");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All products");
@@ -38,6 +39,24 @@ export default function Home() {
   const [favorites, setFavorites] = useState<number[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [mobileFilters, setMobileFilters] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/portal")
+      .then(response => response.ok ? response.json() : Promise.reject())
+      .then(data => {
+        if (Array.isArray(data.products) && data.products.length) {
+          setProducts(data.products.map((product: Product) => ({
+            ...product,
+            id: Number(product.id),
+            price: Number(product.price),
+            oldPrice: product.oldPrice ? Number(product.oldPrice) : undefined,
+            stock: Number(product.stock),
+            min: Number(product.min)
+          })));
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const visible = useMemo(() => {
     const result = products.filter(p =>
