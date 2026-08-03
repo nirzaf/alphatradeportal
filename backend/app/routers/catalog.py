@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.dependencies import require_role
+from app.security.permissions import require_role
 from app.models.product import Product
 from app.models.user import User
 from app.schemas.product import BulkMutationResponse, MutationResponse, ProductBulkImport, ProductCreate
