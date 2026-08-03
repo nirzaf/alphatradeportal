@@ -17,7 +17,13 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=convention)
 
 
-engine = create_async_engine(settings.database_url, pool_size=10, max_overflow=20, echo=False)
+engine = create_async_engine(
+    settings.database_url,
+    pool_size=settings.database_pool_size,
+    max_overflow=settings.database_max_overflow,
+    pool_pre_ping=True,
+    echo=False,
+)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 

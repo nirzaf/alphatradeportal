@@ -1,16 +1,16 @@
-import random
+import secrets
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.dependencies import get_current_user, require_role
-from app.models.order import Order, OrderItem
+from app.dependencies import require_role
 from app.models.product import Product
 from app.models.user import User
-from app.schemas.order import OrderCreate, OrderOut
+from app.schemas.order import OrderCreate, OrderCreateResponse, OrderListResponse, OrderOut
 
 router = APIRouter(prefix="/api", tags=["orders"])
 
@@ -18,24 +18,32 @@ router = APIRouter(prefix="/api", tags=["orders"])
 @router.post("/orders")
 async def create_order(
     body: OrderCreate,
-    db: AsyncSession = Depends(get_db),
-    buyer: User = Depends(require_role("buyer")),
-):
-    if not body.items:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No items in order")
-
-    # Calculate total and validate products
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[User, Depends(require_role("buyer"))],
+) -> OrderCreateResponse:
     total = Decimal("0")
     total_items = 0
     order_items_data = []
     for item in body.items:
-        result = await db.execute(select(Product).where(Product.id == item.product_id, Product.active == True))
+        result = await db.execute(
+            select(Product)
+            .where(Product.id == item.product_id, Product.active.is_(True))
+            .with_for_update()
+        )
         product = result.scalar_one_or_none()
         if not product:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Product {item.product_id} not found")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Product {item.product_id} not found or inactive")
+        if item.quantity < product.minimum_order:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Product {product.name} requires a minimum order of {product.minimum_order}",
+            )
+        if item.quantity > product.stock:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {product.name}")
         line_total = product.price * item.quantity
         total += line_total
         total_items += item.quantity
+        product.stock -= item.quantity
         order_items_data.append({
             "product_id": product.id,
             "quantity": item.quantity,
@@ -43,7 +51,7 @@ async def create_order(
         })
 
     # Create order
-    order_number = f"AT-{random.randint(10000, 99999)}"
+    order_number = f"AT-{secrets.token_hex(5).upper()}"
     order_sql = text("""
         INSERT INTO orders (order_number, buyer_id, total_amount, status)
         VALUES (:order_number, :buyer_id, :total_amount, 'processing')
@@ -64,19 +72,14 @@ async def create_order(
         """)
         await db.execute(item_sql, {"order_id": order_id, **oi})
 
-    return {
-        "ok": True,
-        "order_number": order_number,
-        "total": float(total),
-        "items": total_items,
-    }
+    return OrderCreateResponse(ok=True, order_number=order_number, total=total, items=total_items)
 
 
 @router.get("/orders")
 async def list_orders(
-    db: AsyncSession = Depends(get_db),
-    buyer: User = Depends(require_role("buyer")),
-):
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[User, Depends(require_role("buyer"))],
+) -> OrderListResponse:
     sql = text("""
         SELECT o.order_number AS id,
                TO_CHAR(o.created_at, 'DD Mon YYYY') AS date,
@@ -101,4 +104,4 @@ async def list_orders(
         }
         for r in result.all()
     ]
-    return {"orders": orders}
+    return OrderListResponse(orders=[OrderOut(**order) for order in orders])

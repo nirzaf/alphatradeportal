@@ -3,6 +3,19 @@ from decimal import Decimal
 from pydantic import BaseModel
 
 
+class ProductRow(BaseModel):
+    id: int
+    name: str
+    category: str
+    pack: str
+    price: Decimal
+    oldPrice: Decimal | None = None
+    stock: int
+    image: str | None = None
+    badge: str | None = None
+    min: int
+
+
 class RetentionRow(BaseModel):
     periodDays: int
     rate: Decimal
@@ -40,7 +53,7 @@ class PortalStats(BaseModel):
 
 
 class PortalResponse(BaseModel):
-    products: list[dict]
+    products: list[ProductRow]
     retention: list[RetentionRow]
     userRetention: list[UserRetentionRow]
     orders: list[OrderRow]

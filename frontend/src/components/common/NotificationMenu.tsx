@@ -1,49 +1,44 @@
-import type { User } from "@/types";
+import type { PortalData, User } from "@/types";
+import { useLanguage } from "@/i18n";
 import { ChevronRight, Truck, PackageCheck, X } from "lucide-react";
 
 type Props = {
   user: User;
+  portalData: PortalData;
   onClose: () => void;
 };
 
-export default function NotificationMenu({ user, onClose }: Props) {
+export default function NotificationMenu({ user, portalData, onClose }: Props) {
+  const { t } = useLanguage();
   return (
     <div className="notificationMenu">
       <div className="notificationHead">
         <div>
-          <span>{user.role === "admin" ? "ADMIN ALERTS" : "NOTIFICATIONS"}</span>
-          <h3>{user.role === "admin" ? "New approval requests" : "Your updates"}</h3>
+          <span>{user.role === "admin" ? t("adminAlerts") : t("notifications")}</span>
+          <h3>{user.role === "admin" ? t("newApprovalRequests") : t("yourUpdates")}</h3>
         </div>
-        <button onClick={onClose}><X size={16} /></button>
+        <button aria-label={t("close")} onClick={onClose}><X size={16} aria-hidden="true" /></button>
       </div>
       {user.role === "admin" ? (
         <>
-          <div className="notificationItem unread">
-            <span className="avatar">RK</span>
-            <div><b>Ruwan Stores requested access</b><small>Retailer - Colombo - 12 minutes ago</small></div>
-          </div>
-          <div className="notificationItem unread">
-            <span className="avatar">NS</span>
-            <div><b>New Star Mart requested access</b><small>Supermarket - Kandy - 38 minutes ago</small></div>
-          </div>
-          <div className="notificationItem unread">
-            <span className="avatar">JF</span>
-            <div><b>Jaffna Foods requested access</b><small>Distributor - Jaffna - 1 hour ago</small></div>
-          </div>
-          <button className="notificationAction" onClick={onClose}>
-            Review all new approvals <ChevronRight size={14} />
-          </button>
+          {portalData.userRetention.filter(b => b.status === "pending").slice(0, 3).map(b => (
+            <div className="notificationItem unread" key={b.id}>
+              <span className="avatar">{b.contact.split(" ").map(word => word[0]).join("").slice(0, 2)}</span>
+              <div><b>{b.business} requested access</b><small>{b.contact}</small></div>
+            </div>
+          ))}
+          {!portalData.userRetention.some(b => b.status === "pending") && <div className="empty">{t("noApprovalRequests")}</div>}
+          <button className="notificationAction" onClick={onClose}>{t("reviewApprovals")} <ChevronRight size={14} aria-hidden="true" /></button>
         </>
       ) : (
         <>
-          <div className="notificationItem">
-            <span className="noticeIcon"><Truck size={16} /></span>
-            <div><b>Order #AT-10482 is being prepared</b><small>Updated 24 minutes ago</small></div>
-          </div>
-          <div className="notificationItem">
-            <span className="noticeIcon"><PackageCheck size={16} /></span>
-            <div><b>Your last order was delivered</b><small>24 July 2026</small></div>
-          </div>
+          {portalData.orders.slice(0, 2).map(order => (
+            <div className="notificationItem" key={order.id}>
+              <span className="noticeIcon">{order.status === "delivered" ? <PackageCheck size={16} aria-hidden="true" /> : <Truck size={16} aria-hidden="true" />}</span>
+              <div><b>{t("order")} #{order.id}: {order.status}</b><small>{order.date}</small></div>
+            </div>
+          ))}
+          {!portalData.orders.length && <div className="empty">{t("noOrderUpdates")}</div>}
         </>
       )}
     </div>

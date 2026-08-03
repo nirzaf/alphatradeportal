@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User } from "@/types";
-import { login as apiLogin } from "@/api/auth";
+import { getMe, login as apiLogin } from "@/api/auth";
 
 type AuthContextType = {
   user: User | null;
@@ -12,20 +12,26 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
-    const stored = localStorage.getItem("user");
-    return stored ? JSON.parse(stored) : null;
-  });
-  const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
-    if (token && !user) {
-      // Token exists but no user - could validate with /auth/me
-      // For now, clear if no user data
-      localStorage.removeItem("access_token");
+    if (!token) {
+      setLoading(false);
+      return;
     }
-  }, [user]);
+    getMe()
+      .then(currentUser => {
+        localStorage.setItem("user", JSON.stringify(currentUser));
+        setUser(currentUser);
+      })
+      .catch(() => {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("user");
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
   const login = useCallback(async (email: string, password: string) => {
     setLoading(true);

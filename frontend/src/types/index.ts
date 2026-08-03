@@ -6,7 +6,7 @@ export type Product = {
   price: number;
   oldPrice?: number;
   stock: number;
-  image: string;
+  image?: string | null;
   badge?: string;
   min: number;
 };
@@ -56,6 +56,7 @@ export type UserRetentionRow = {
 };
 
 export type PortalData = {
+  products: Product[];
   retention: RetentionRow[];
   userRetention: UserRetentionRow[];
   orders: OrderRow[];
@@ -70,6 +71,8 @@ export type BuyerRow = {
   type: string | null;
   status: string;
   spend: number;
+  orders: number;
+  lastActive: string;
 };
 
 export type LoginResponse = {

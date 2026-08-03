@@ -8,7 +8,7 @@ FROM python:3.12-slim AS builder
 
 WORKDIR /build
 
-COPY requirements.txt .
+COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 # --- Stage 2: production image ---
@@ -20,8 +20,9 @@ WORKDIR /code
 COPY --from=builder /install /usr/local
 
 # Copy application code
-COPY app/ ./app/
-COPY alembic.ini .
+COPY backend/app/ ./app/
+COPY backend/alembic.ini .
+COPY scripts/seed-db.py ./scripts/seed-db.py
 
 # Create non-root user
 RUN addgroup --system appgroup && \

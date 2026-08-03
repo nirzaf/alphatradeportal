@@ -1,14 +1,13 @@
-import { useState } from "react";
-import type { PortalData } from "@/types";
+import { useEffect, useState } from "react";
+import type { BuyerRow, PortalData, Product } from "@/types";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { upsertProduct } from "@/api/catalog";
+import { localizeCategory, localizeStatus, useLanguage } from "@/i18n";
 import {
   Activity, ArrowUpRight, BarChart3, Boxes, Check, ChevronRight,
   Clock3, PackageCheck, Plus, RefreshCw, Search, ShieldCheck,
   SlidersHorizontal, Store, Users, X,
 } from "lucide-react";
-
-const money = (n: number) => `Rs. ${n.toLocaleString("en-LK", { minimumFractionDigits: 2 })}`;
 
 function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode; highlight?: boolean }) {
   return (
@@ -33,35 +32,63 @@ type Props = {
   portalData: PortalData;
   isFetching: boolean;
   onPortalRefresh: () => void;
+  products: Product[];
 };
 
-export default function AdminDashboard({ portalData, isFetching, onPortalRefresh }: Props) {
+export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, products }: Props) {
+  const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const [section, setSection] = useState<"overview" | "buyers" | "catalog">("overview");
   const [buyerSearch, setBuyerSearch] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0 });
+  const [buyers, setBuyers] = useState<BuyerRow[]>([]);
+  const [buyersLoading, setBuyersLoading] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   const stats = portalData.stats;
 
-  async function handleApproveBuyer(id: number) {
-    await updateBuyerStatus(id, "active");
-    onPortalRefresh();
+  async function loadBuyers() {
+    setBuyersLoading(true);
+    setActionError("");
+    try {
+      const response = await getBuyers();
+      setBuyers(response.buyers.map(b => ({ ...b, spend: Number(b.spend), orders: Number(b.orders), lastActive: b.lastActive || "" })));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableLoadBuyers"));
+    } finally {
+      setBuyersLoading(false);
+    }
   }
 
-  async function handleRejectBuyer(id: number) {
-    await updateBuyerStatus(id, "suspended");
-    onPortalRefresh();
+  useEffect(() => {
+    if (section === "buyers") void loadBuyers();
+  }, [section]);
+
+  async function handleBuyerStatus(id: number, status: "active" | "suspended") {
+    try {
+      setActionError("");
+      await updateBuyerStatus(id, status);
+      await loadBuyers();
+      onPortalRefresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableUpdateBuyer"));
+    }
   }
 
   async function handleAddProduct(e: React.FormEvent) {
     e.preventDefault();
-    await upsertProduct(newProduct);
-    setShowAddProduct(false);
-    setNewProduct({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0 });
-    onPortalRefresh();
+    try {
+      setActionError("");
+      await upsertProduct(newProduct);
+      setShowAddProduct(false);
+      setNewProduct({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0 });
+      onPortalRefresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+    }
   }
 
-  const filteredBuyers = portalData.userRetention.filter(b =>
+  const filteredBuyers = buyers.filter(b =>
     b.business.toLowerCase().includes(buyerSearch.toLowerCase()) ||
     b.contact.toLowerCase().includes(buyerSearch.toLowerCase())
   );
@@ -70,14 +97,14 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     <div className="dashboardShell">
       <aside className="dashNav">
         <div>
-          <span className="navLabel">ADMIN CONSOLE</span>
-          <button className={section === "overview" ? "active" : ""} onClick={() => setSection("overview")}><BarChart3 size={17} /> Overview</button>
-          <button className={section === "buyers" ? "active" : ""} onClick={() => setSection("buyers")}><Users size={17} /> Buyer management</button>
-          <button className={section === "catalog" ? "active" : ""} onClick={() => setSection("catalog")}><Store size={17} /> Catalog</button>
+          <span className="navLabel">{t("adminConsole")}</span>
+          <button className={section === "overview" ? "active" : ""} onClick={() => setSection("overview")}><BarChart3 size={17} /> {t("overview")}</button>
+          <button className={section === "buyers" ? "active" : ""} onClick={() => setSection("buyers")}><Users size={17} /> {t("buyerManagement")}</button>
+          <button className={section === "catalog" ? "active" : ""} onClick={() => setSection("catalog")}><Store size={17} /> {t("catalog")}</button>
         </div>
         <div className="adminIdentity">
           <span>SA</span>
-          <div><b>System Admin</b><small>Administrator</small></div>
+          <div><b>{t("systemAdmin")}</b><small>{t("administrator")}</small></div>
           <ShieldCheck size={17} />
         </div>
       </aside>
@@ -87,67 +114,70 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           <>
             <div className="dashWelcome">
               <div>
-                <span className="dashEyebrow">ADMIN DASHBOARD</span>
-                <h1>Platform overview</h1>
-                <p>Monitor buyer activity, catalog health, and order flow.</p>
+                <span className="dashEyebrow">{t("adminDashboard")}</span>
+                <h1>{t("platformOverview")}</h1>
+                <p>{t("platformOverviewDesc")}</p>
               </div>
-              <div className="datePill"><span>Last updated</span><b>{new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</b></div>
+              <div className="datePill"><span>{t("lastUpdated")}</span><b>{formatDate(new Date())}</b></div>
             </div>
 
             {isFetching ? (
               <div className="skeletonGrid">{Array(4).fill(0).map((_, i) => <div key={i} className="skeletonCard" />)}</div>
             ) : (
               <div className="metricGrid">
-                <Metric icon={<Users />} label="Active buyers" value={String(stats?.activeBuyers ?? 1)} foot={<><span className="trend up"><ArrowUpRight size={13} /> 12%</span> vs last month</>} />
-                <Metric icon={<Clock3 />} label="Pending approvals" value={String(stats?.pendingBuyers ?? 3)} foot="Awaiting review" highlight />
-                <Metric icon={<PackageCheck />} label="Total orders" value={String(stats?.totalOrders ?? 0)} foot={`${money(stats?.grossOrderValue ?? 0)} gross value`} />
-                <Metric icon={<Boxes />} label="Products" value={String(stats?.totalProducts ?? 8)} foot={`${stats?.inStockProducts ?? 0} in stock`} />
+                <Metric icon={<Users />} label={t("activeBuyers")} value={formatNumber(stats?.activeBuyers ?? 0)} foot={t("currentActiveAccounts")} />
+                <Metric icon={<Clock3 />} label={t("pendingApprovals")} value={formatNumber(stats?.pendingBuyers ?? 0)} foot={t("awaitingReview")} highlight />
+                <Metric icon={<PackageCheck />} label={t("totalOrders")} value={formatNumber(stats?.totalOrders ?? 0)} foot={t("grossValue", { amount: formatCurrency(stats?.grossOrderValue ?? 0) })} />
+                <Metric icon={<Boxes />} label={t("products")} value={formatNumber(stats?.totalProducts ?? 0)} foot={t("inStockCount", { count: formatNumber(stats?.inStockProducts ?? 0) })} />
               </div>
             )}
 
             <div className="dashTwoCol adminCols">
               <section className="panel">
-                <PanelHead kicker="RETENTION" title="Buyer retention" action="6 months" />
-                <p className="panelDescription">Percentage of buyers who placed at least one order in the given period.</p>
+                <PanelHead kicker={t("retention")} title={t("buyerRetention")} action="6 months" />
+                <p className="panelDescription">{t("retentionDescription")}</p>
                 <div className="retentionSummary">
-                  <div><b>86.4%</b><span>30-day retention</span></div>
-                  <span className="goodPill"><Check size={13} /> Healthy</span>
+                  <div><b>{(() => { const latest = portalData.retention.filter(r => r.periodDays === 30).at(-1); return latest ? `${Number(latest.rate).toFixed(1)}%` : "—"; })()}</b><span>30-day retention</span></div>
+                  <span className="goodPill"><Check size={13} /> {t("healthy")}</span>
                 </div>
                 <div className="retentionBands">
-                  {[{ label: "7-day", value: stats ? 86 : 86 }, { label: "30-day", value: stats ? 73 : 73 }, { label: "90-day", value: stats ? 58 : 58 }].map(b => (
-                    <div key={b.label}><span>{b.label}</span><b>{b.value}%</b><i><em style={{ width: `${b.value}%` }} /></i></div>
-                  ))}
+                  {[7, 30, 90].map(periodDays => {
+                    const latest = portalData.retention.filter(r => r.periodDays === periodDays).at(-1);
+                    const value = latest ? Number(latest.rate) : 0;
+                    return (
+                    <div key={periodDays}><span>{periodDays}-day</span><b>{value.toFixed(1)}%</b><i><em style={{ width: `${value}%` }} /></i></div>
+                  ); })}
                 </div>
               </section>
               <section className="panel">
-                <PanelHead kicker="APPROVALS" title="New buyer requests" />
-                <div className="approvalCount"><span><b>{stats?.pendingBuyers ?? 3}</b> pending approvals</span><small>Updated now</small></div>
+                <PanelHead kicker={t("approvals")} title={t("newApprovalRequests")} />
+                <div className="approvalCount"><span><b>{formatNumber(stats?.pendingBuyers ?? 0)}</b> {t("pendingApprovals").toLowerCase()}</span><small>{t("updatedNow")}</small></div>
                 {portalData.userRetention.filter(b => b.status === "pending").slice(0, 3).map(b => (
                   <div className="approval" key={b.id}>
                     <span className="avatar">{b.contact.split(" ").map(w => w[0]).join("").slice(0, 2)}</span>
                     <div><b>{b.business}</b><small>{b.contact} - {b.lastActive}</small></div>
-                    <button className="approve" onClick={() => handleApproveBuyer(b.id)}><Check size={14} /></button>
-                    <button className="reject" onClick={() => handleRejectBuyer(b.id)}><X size={14} /></button>
+                    <button className="approve" onClick={() => handleBuyerStatus(b.id, "active")}><Check size={14} /></button>
+                    <button className="reject" onClick={() => handleBuyerStatus(b.id, "suspended")}><X size={14} /></button>
                   </div>
                 ))}
-                <button className="outlineButton" onClick={() => setSection("buyers")}>Manage all buyers</button>
+                <button className="outlineButton" onClick={() => setSection("buyers")}>{t("buyerManagement")}</button>
               </section>
             </div>
 
             <section className="panel">
-              <PanelHead kicker="USER RETENTION" title="Buyer activity matrix" />
+              <PanelHead kicker={t("userRetention")} title={t("buyerActivityMatrix")} />
               <div className="retentionUserTable">
                 <div className="retentionUserRow retentionUserHead">
-                  {["Buyer", "Orders", "7-day", "30-day", "90-day", "Status", "Last active"].map(h => <span key={h}>{h}</span>)}
+                {[t("buyer"), t("order"), "7-day", "30-day", "90-day", t("status"), t("lastActive")].map(h => <span key={h}>{h}</span>)}
                 </div>
                 {portalData.userRetention.slice(0, 5).map(b => (
                   <div className="retentionUserRow" key={b.id}>
                     <span><b>{b.business}</b><small>{b.contact}</small></span>
-                    <span>{b.orders}</span>
+                    <span>{formatNumber(b.orders)}</span>
                     <span className="retentionValue">{b.retention7}%</span>
                     <span className="retentionValue">{b.retention30}%</span>
                     <span className="retentionValue">{b.retention90}%</span>
-                    <span className={`userHealth ${b.status === "active" ? "" : b.status === "pending" ? "new-approval" : "at-risk"}`}>{b.status}</span>
+                    <span className={`userHealth ${b.status === "active" ? "" : b.status === "pending" ? "new-approval" : "at-risk"}`}>{localizeStatus(b.status, language)}</span>
                     <span className="mutedCell">{b.lastActive}</span>
                   </div>
                 ))}
@@ -159,30 +189,31 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         {section === "buyers" && (
           <div className="adminPage">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
-              <div><span className="dashEyebrow">ADMIN</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>Buyer management</h1></div>
+              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("buyerManagement")}</h1></div>
             </div>
             <div className="sectionMetrics">
-              <span><b>{portalData.userRetention.length}</b><small>Total buyers</small></span>
-              <span><b>{portalData.userRetention.filter(b => b.status === "active").length}</b><small>Active</small></span>
-              <span><b>{portalData.userRetention.filter(b => b.status === "pending").length}</b><small>Pending</small></span>
+              <span><b>{formatNumber(portalData.userRetention.length)}</b><small>{t("totalBuyers")}</small></span>
+              <span><b>{formatNumber(portalData.userRetention.filter(b => b.status === "active").length)}</b><small>{t("active")}</small></span>
+              <span><b>{formatNumber(portalData.userRetention.filter(b => b.status === "pending").length)}</b><small>{t("pending")}</small></span>
             </div>
             <section className="panel adminDataPanel">
+              {actionError && <div className="apiError" role="alert">{actionError}</div>}
               <div className="adminToolbar">
-                <div className="adminSearch"><Search size={16} /><input value={buyerSearch} onChange={e => setBuyerSearch(e.target.value)} placeholder="Search buyers..." /></div>
+                <div className="adminSearch"><Search size={16} /><input name="buyer-search" value={buyerSearch} onChange={e => setBuyerSearch(e.target.value)} placeholder={t("searchBuyers")} aria-label={t("searchBuyers")} /></div>
               </div>
               <div className="adminGridRow adminGridHead" style={{ "--columns": 6 } as React.CSSProperties}>
-                {["Business", "Contact", "Orders", "Status", "Last active", "Actions"].map(h => <span key={h}>{h}</span>)}
+                {[t("business"), t("contact"), t("orders"), t("status"), t("lastActive"), t("actions")].map(h => <span key={h}>{h}</span>)}
               </div>
-              {filteredBuyers.map(b => (
+              {buyersLoading ? <div className="empty" role="status">{t("loadingBuyers")}</div> : filteredBuyers.map(b => (
                 <div className="adminGridRow" key={b.id}>
                   <span className="primaryCell">{b.business}</span>
                   <span>{b.contact}</span>
-                  <span>{b.orders}</span>
-                  <span className={`dataStatus ${b.status}`}>{b.status}</span>
+                  <span>{formatNumber(b.orders)}</span>
+                  <span className={`dataStatus ${b.status}`}>{localizeStatus(b.status, language)}</span>
                   <span>{b.lastActive}</span>
                   <span>
                     {b.status === "pending" && (
-                      <button className="approve" style={{ width: "auto", padding: "4px 10px", fontSize: 9 }} onClick={() => handleApproveBuyer(b.id)}>Approve</button>
+                      <button className="approve" style={{ width: "auto", padding: "4px 10px", fontSize: 9 }} onClick={() => handleBuyerStatus(b.id, "active")}>{t("approve")}</button>
                     )}
                   </span>
                 </div>
@@ -194,27 +225,24 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         {section === "catalog" && (
           <div className="adminPage">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
-              <div><span className="dashEyebrow">ADMIN</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>Catalog management</h1></div>
+              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("catalogManagement")}</h1></div>
               <div className="catalogActions">
-                <button onClick={() => setShowAddProduct(true)}><Plus size={15} /> Add product</button>
+                <button onClick={() => setShowAddProduct(true)}><Plus size={15} /> {t("saveProduct")}</button>
               </div>
             </div>
             <section className="panel adminDataPanel">
               <div className="adminGridRow adminGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
-                {["Product", "Category", "Price", "Stock", "Status"].map(h => <span key={h}>{h}</span>)}
+                {[t("productName"), t("category"), t("price"), t("stock"), t("status")].map(h => <span key={h}>{h}</span>)}
               </div>
-              {portalData.userRetention.length >= 0 && (
-                // Show products from portal data
-                Array(8).fill(0).map((_, i) => (
-                  <div className="adminGridRow" key={i}>
-                    <span className="primaryCell">Product {i + 1}</span>
-                    <span>Category</span>
-                    <span>Rs. {(10000 + i * 2000).toLocaleString()}</span>
-                    <span>{50 + i * 10}</span>
-                    <span className="dataStatus">Active</span>
+              {products.length ? products.map(product => (
+                  <div className="adminGridRow" key={product.id}>
+                    <span className="primaryCell">{product.name}</span>
+                    <span>{localizeCategory(product.category, language)}</span>
+                    <span>{formatCurrency(product.price)}</span>
+                    <span>{formatNumber(product.stock)}</span>
+                    <span className={`dataStatus ${product.stock > 0 ? "active" : "low-stock"}`}>{product.stock > 0 ? t("active") : t("outOfStock")}</span>
                   </div>
-                ))
-              )}
+                )) : <div className="empty">{t("noCatalogProducts")}</div>}
             </section>
 
             {showAddProduct && (
@@ -222,27 +250,27 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                 <div className="scrim" onClick={() => setShowAddProduct(false)} />
                 <div className="productModal">
                   <div className="drawerHead">
-                    <div><span>NEW PRODUCT</span><h2>Add to catalog</h2></div>
-                    <button onClick={() => setShowAddProduct(false)}><X /></button>
+                    <div><span>{t("newProduct")}</span><h2>{t("addToCatalog")}</h2></div>
+                    <button onClick={() => setShowAddProduct(false)} aria-label={t("close")}><X /></button>
                   </div>
                   <form onSubmit={handleAddProduct}>
-                    <label>SKU <input value={newProduct.sku} onChange={e => setNewProduct(p => ({ ...p, sku: e.target.value }))} required /></label>
-                    <label>Product name <input value={newProduct.name} onChange={e => setNewProduct(p => ({ ...p, name: e.target.value }))} required /></label>
+                    <label>{t("sku")} <input name="sku" value={newProduct.sku} onChange={e => setNewProduct(p => ({ ...p, sku: e.target.value }))} required /></label>
+                    <label>{t("productName")} <input name="product-name" value={newProduct.name} onChange={e => setNewProduct(p => ({ ...p, name: e.target.value }))} required /></label>
                     <div className="formTwo">
-                      <label>Category
-                        <select value={newProduct.category} onChange={e => setNewProduct(p => ({ ...p, category: e.target.value }))}>
+                      <label>{t("category")}
+                        <select name="category" value={newProduct.category} onChange={e => setNewProduct(p => ({ ...p, category: e.target.value }))}>
                           <option>Beverages</option><option>Cooking Essentials</option><option>Dairy</option><option>Pantry</option><option>Rice & Grains</option><option>Snacks</option>
                         </select>
                       </label>
-                      <label>Pack size <input value={newProduct.pack} onChange={e => setNewProduct(p => ({ ...p, pack: e.target.value }))} /></label>
+                      <label>{t("packSize")} <input name="pack" value={newProduct.pack} onChange={e => setNewProduct(p => ({ ...p, pack: e.target.value }))} /></label>
                     </div>
                     <div className="formTwo">
-                      <label>Price (Rs.) <input type="number" value={newProduct.price} onChange={e => setNewProduct(p => ({ ...p, price: +e.target.value }))} /></label>
-                      <label>Stock <input type="number" value={newProduct.stock} onChange={e => setNewProduct(p => ({ ...p, stock: +e.target.value }))} /></label>
+                      <label>{t("price")} <input name="price" type="number" min="0" value={newProduct.price} onChange={e => setNewProduct(p => ({ ...p, price: +e.target.value }))} /></label>
+                      <label>{t("stock")} <input name="stock" type="number" min="0" value={newProduct.stock} onChange={e => setNewProduct(p => ({ ...p, stock: +e.target.value }))} /></label>
                     </div>
                     <div className="modalActions">
-                      <button type="button" onClick={() => setShowAddProduct(false)}>Cancel</button>
-                      <button type="submit"><Plus size={14} /> Add product</button>
+                      <button type="button" onClick={() => setShowAddProduct(false)}>{t("cancel")}</button>
+                      <button type="submit"><Plus size={14} /> {t("saveProduct")}</button>
                     </div>
                   </form>
                 </div>

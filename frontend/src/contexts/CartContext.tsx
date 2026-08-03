@@ -17,8 +17,12 @@ export function CartProvider({ products, children }: { products: Product[]; chil
   const [cart, setCart] = useState<Record<number, number>>({});
 
   const add = useCallback((id: number) => {
-    setCart(c => ({ ...c, [id]: (c[id] || 0) + 1 }));
-  }, []);
+    setCart(c => {
+      const product = products.find(item => item.id === id);
+      if (!product || (c[id] || 0) >= product.stock) return c;
+      return { ...c, [id]: (c[id] || 0) + 1 };
+    });
+  }, [products]);
 
   const decrease = useCallback((id: number) => {
     setCart(c => {

@@ -3,8 +3,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import { usePortalData } from "@/hooks/usePortalData";
 import { useToast } from "@/hooks/useToast";
-import { submitOrder } from "@/api/orders";
-import type { Product, PortalData } from "@/types";
+import { useLanguage } from "@/i18n";
+import type { Product } from "@/types";
 import LoginScreen from "@/components/auth/LoginScreen";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
@@ -20,8 +20,9 @@ import TrackingDrawer from "@/components/common/TrackingDrawer";
 import MobileTabBar from "@/components/layout/MobileTabBar";
 
 export default function App() {
-  const { user, logout } = useAuth();
-  const { products, portalData, isFetching, refetch } = usePortalData(!!user);
+  const { t } = useLanguage();
+  const { user, loading: authLoading, logout } = useAuth();
+  const { products, portalData, isFetching, error, refetch } = usePortalData(!!user);
   const { toast, showToast } = useToast();
   const [view, setView] = useState<"catalog" | "buyer" | "admin">("catalog");
   const [cartOpen, setCartOpen] = useState(false);
@@ -30,28 +31,32 @@ export default function App() {
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
+  if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
 
   return (
     <CartProvider products={products}>
-      <main>
+      <a className="skipLink" href="#main-content">{t("skipToContent")}</a>
+      <main id="main-content">
         <Header
           user={user}
-          products={products}
           portalData={portalData}
-          cartOpen={cartOpen}
           setCartOpen={setCartOpen}
           view={view}
           setView={setView}
           onLogout={logout}
           onProfile={() => setShowProfileModal(true)}
-          refetch={refetch}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
         />
 
         {view === "catalog" && (
           <CatalogView
             products={products}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
             onProductClick={setSelectedProduct}
             onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
             onSupplierAssurance={() => setShowSupplierAssurance(true)}
@@ -60,6 +65,7 @@ export default function App() {
 
         {view === "buyer" && (
           <BuyerDashboard
+            user={user}
             portalData={portalData}
             isFetching={isFetching}
             products={products}
@@ -74,6 +80,7 @@ export default function App() {
             portalData={portalData}
             isFetching={isFetching}
             onPortalRefresh={refetch}
+            products={products}
           />
         )}
 
@@ -89,8 +96,9 @@ export default function App() {
         {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
         {showDeliveryPolicy && <DeliveryPolicyModal onClose={() => setShowDeliveryPolicy(false)} />}
         {showSupplierAssurance && <SupplierAssuranceModal onClose={() => setShowSupplierAssurance(false)} />}
-        {trackingOrder && <TrackingDrawer order={trackingOrder} onClose={() => setTrackingOrder(null)} showToast={showToast} />}
+        {trackingOrder && <TrackingDrawer order={trackingOrder} onClose={() => setTrackingOrder(null)} />}
         {toast && <Toast message={toast} />}
+        {error && <div className="apiError" role="alert">{t(error)}</div>}
       </main>
     </CartProvider>
   );

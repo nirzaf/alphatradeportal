@@ -1,12 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, text
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import require_role
 from app.models.product import Product
 from app.models.user import User
-from app.schemas.product import ProductBulkImport, ProductCreate
+from app.schemas.product import BulkMutationResponse, MutationResponse, ProductBulkImport, ProductCreate
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -14,11 +16,9 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 @router.post("/catalog")
 async def upsert_product(
     body: ProductCreate,
-    db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(require_role("admin")),
-):
-    if not body.sku or not body.name or not body.category:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="sku, name and category are required")
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_role("admin"))],
+) -> MutationResponse:
 
     sql = text("""
         INSERT INTO products (sku, name, category, pack, price, stock, active)
@@ -32,17 +32,15 @@ async def upsert_product(
         "sku": body.sku, "name": body.name, "category": body.category,
         "pack": body.pack, "price": body.price, "stock": body.stock,
     })
-    return {"ok": True}
+    return MutationResponse(ok=True)
 
 
 @router.put("/catalog")
 async def bulk_upsert_products(
     body: ProductBulkImport,
-    db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(require_role("admin")),
-):
-    if not body.products:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="products array is required")
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_role("admin"))],
+) -> BulkMutationResponse:
 
     sql = text("""
         INSERT INTO products (sku, name, category, pack, price, stock, active)
@@ -61,4 +59,4 @@ async def bulk_upsert_products(
             "pack": p.pack, "price": p.price, "stock": p.stock,
         })
         count += 1
-    return {"ok": True, "count": count}
+    return BulkMutationResponse(ok=True, count=count)

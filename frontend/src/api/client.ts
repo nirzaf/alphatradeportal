@@ -10,10 +10,10 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
       ...options?.headers,
     },
   });
-  if (res.status === 401) {
+  if (res.status === 401 && token) {
     localStorage.removeItem("access_token");
     localStorage.removeItem("user");
-    window.location.href = "/login";
+    window.location.href = "/";
     throw new Error("Unauthorized");
   }
   if (!res.ok) {

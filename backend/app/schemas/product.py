@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ProductOut(BaseModel):
@@ -19,13 +19,21 @@ class ProductOut(BaseModel):
 
 
 class ProductCreate(BaseModel):
-    sku: str
-    name: str
-    category: str
-    pack: str = ""
-    price: Decimal = 0
-    stock: int = 0
+    sku: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=180)
+    category: str = Field(min_length=1, max_length=100)
+    pack: str = Field(default="", max_length=120)
+    price: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
+    stock: int = Field(default=0, ge=0)
 
 
 class ProductBulkImport(BaseModel):
-    products: list[ProductCreate]
+    products: list[ProductCreate] = Field(min_length=1, max_length=1000)
+
+
+class MutationResponse(BaseModel):
+    ok: bool
+
+
+class BulkMutationResponse(MutationResponse):
+    count: int

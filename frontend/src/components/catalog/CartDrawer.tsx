@@ -1,4 +1,5 @@
 import type { Product } from "@/types";
+import { useLanguage } from "@/i18n";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, X } from "lucide-react";
 import { submitOrder } from "@/api/orders";
@@ -13,6 +14,7 @@ type Props = {
 
 export default function CartDrawer({ products, onClose, showToast }: Props) {
   const { items: cart, cartCount, cartTotal, add, decrease, clear } = useCart();
+  const { t, formatCurrency, formatNumber } = useLanguage();
 
   async function handleSubmitOrder() {
     if (cartCount === 0) return;
@@ -24,23 +26,23 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
       const res = await submitOrder(orderItems);
       clear();
       onClose();
-      showToast(`Order #${res.order_number} submitted successfully!`);
+      showToast(t("orderSubmitted", { id: res.order_number }));
     } catch {
-      showToast("Failed to submit order. Please try again.");
+      showToast(t("orderFailed"));
     }
   }
 
   return (
     <>
-      <div className="scrim" onClick={onClose} />
+      <div className="scrim" onClick={onClose} aria-hidden="true" />
       <aside className="cartDrawer">
         <div className="drawerHead">
-          <div><span>YOUR ORDER</span><h2>Shopping cart</h2></div>
-          <button autoFocus onClick={onClose}><X /></button>
+          <div><span>{t("yourOrder")}</span><h2>{t("shoppingCart")}</h2></div>
+          <button aria-label={t("close")} onClick={onClose}><X /></button>
         </div>
         <div className="drawerItems">
           {cartCount === 0 ? (
-            <div className="emptyCart"><ShoppingCart /><h3>Your cart is empty</h3><p>Add wholesale products to start an order.</p></div>
+            <div className="emptyCart"><ShoppingCart aria-hidden="true" /><h3>{t("cartEmpty")}</h3><p>{t("cartEmptyDesc")}</p></div>
           ) : (
             Object.entries(cart).map(([id, qty]) => {
               const p = products.find(x => x.id === +id);
@@ -51,11 +53,11 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
                   <div>
                     <h4>{p.name}</h4>
                     <small>{p.pack}</small>
-                    <b>{money(p.price * qty)}</b>
+                    <b>{formatCurrency(p.price * qty)}</b>
                     <div className="stepper">
-                      <button onClick={() => decrease(p.id)}><Minus size={14} /></button>
-                      <b>{qty}</b>
-                      <button onClick={() => add(p.id)}><Plus size={14} /></button>
+                      <button aria-label={`${t("decrease")} ${p.name}`} onClick={() => decrease(p.id)}><Minus size={14} aria-hidden="true" /></button>
+                      <b>{formatNumber(qty)}</b>
+                      <button aria-label={`${t("add")} ${p.name}`} onClick={() => add(p.id)}><Plus size={14} aria-hidden="true" /></button>
                     </div>
                   </div>
                 </div>
@@ -65,9 +67,9 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
         </div>
         {cartCount > 0 && (
           <div className="drawerFoot">
-            <div><span>Subtotal</span><b>{money(cartTotal)}</b></div>
-            <p>Payment will be arranged separately after order submission.</p>
-            <button onClick={handleSubmitOrder}>Submit Order <ChevronRight size={18} /></button>
+            <div><span>{t("subtotal")}</span><b>{formatCurrency(cartTotal)}</b></div>
+            <p>{t("paymentSeparately")}</p>
+            <button onClick={handleSubmitOrder}>{t("submitOrder")} <ChevronRight size={18} aria-hidden="true" /></button>
           </div>
         )}
       </aside>

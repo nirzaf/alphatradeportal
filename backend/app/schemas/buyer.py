@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -11,10 +13,16 @@ class BuyerOut(BaseModel):
     type: str | None = None
     status: str
     spend: Decimal
+    orders: int = 0
+    lastActive: str = ""
 
     model_config = {"from_attributes": True}
 
 
 class BuyerStatusUpdate(BaseModel):
     id: int
-    status: str
+    status: Literal["active", "pending", "suspended"]
+
+
+class BuyerListResponse(BaseModel):
+    buyers: list[BuyerOut]

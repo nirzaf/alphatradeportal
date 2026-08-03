@@ -1,0 +1,79 @@
+# Alpha Trade Center production deployment
+
+The production stack is a single VPS deployment:
+
+`Internet → Nginx → FastAPI → PostgreSQL`
+
+The frontend is compiled into the production Nginx image. PostgreSQL schema changes run through Alembic before the API starts. Production seeding creates the catalog and one administrator from deployment secrets; it does not create demo buyers or sample orders.
+
+## Prerequisites
+
+- A VPS with Docker Engine and Docker Compose v2.24.4 or newer (`!override` is used in the production override).
+- DNS `A`/`AAAA` records for `PORTAL_DOMAIN` pointing to the VPS.
+- Ports 80 and 443 available for certificate issuance and HTTPS.
+- A protected `.env` file created from `.env.example` with strong `DB_PASSWORD`, `JWT_SECRET`, `SEED_ADMIN_PASSWORD`, `PORTAL_DOMAIN`, and `CERTBOT_EMAIL` values.
+- A verified Nginx base image if HTTP/3 and Brotli are mandatory. The default `nginx:1.27.4-alpine` image supports the HTTPS/HTTP2/gzip baseline but does not provide those optional modules.
+
+## First deployment
+
+```sh
+cp .env.example .env
+chmod 600 .env
+# Edit .env with the real domain and secret values.
+
+docker compose -f docker-compose.yml -f docker-compose.prod.yml build
+sh scripts/verify-nginx-features.sh
+sh scripts/issue-cert.sh
+
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d db migrate app nginx
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed
+```
+
+If the feature gate blocks the release, use a pinned custom Nginx image containing both `--with-http_v3_module` and Brotli, set `NGINX_BASE_IMAGE` to that image, rebuild, and rerun the gate. Set `REQUIRE_NGINX_EXTRAS=false` only when an HTTP/2+gzip deployment has been explicitly accepted.
+
+## Verification
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+curl -fsS "https://${PORTAL_DOMAIN}/health"
+curl -fsS "https://${PORTAL_DOMAIN}/api/health"
+```
+
+Then verify in a browser: login, buyer catalog, buyer checkout, buyer order history, admin buyer approval, admin catalog update, invalid-session rejection, and separation of buyer/admin portal data. Restart the stack and confirm the database-backed records remain available.
+
+## Staging fixtures
+
+For an isolated staging environment, set `SEED_INCLUDE_DEMO_DATA=true` and provide `SEED_BUYER_EMAIL` and `SEED_BUYER_PASSWORD`. Never enable this mode in production.
+
+## Backups and restore
+
+Create a compressed PostgreSQL backup before migrations or releases:
+
+```sh
+mkdir -p backups
+docker compose exec -T db pg_dump -U alphatrade -d alphatrade -Fc > "backups/alphatrade-$(date +%Y%m%d-%H%M%S).dump"
+```
+
+Restore into a stopped application stack only after confirming the backup and target database:
+
+```sh
+docker compose stop app nginx
+cat backups/ALPHATRADE_BACKUP.dump | docker compose exec -T db pg_restore -U alphatrade -d alphatrade --clean --if-exists
+docker compose start app nginx
+```
+
+Store backups outside the VPS as well and periodically perform a restore drill.
+
+## Certificate renewal
+
+Run monthly or through a host timer:
+
+```sh
+PORTAL_DOMAIN=portal.example.com sh scripts/renew-cert.sh
+```
+
+The renewal script runs Certbot, copies the renewed certificate into the Nginx mount, and reloads Nginx without stopping the application.
+
+## Rollback
+
+Keep the previous image tags and database backup for every release. If an application image fails health checks, stop the new stack, restore the previous Compose/image version, and only restore the database when the release included a non-compatible migration. Never downgrade PostgreSQL schema without a verified backup and rollback migration.

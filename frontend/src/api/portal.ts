@@ -1,6 +1,6 @@
 import { request } from "./client";
-import type { PortalData, Product } from "@/types";
+import type { PortalData } from "@/types";
 
 export function getPortalData() {
-  return request<PortalData & { products: Product[] }>("/portal");
+  return request<PortalData>("/portal");
 }
