@@ -5,7 +5,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.dependencies import CurrentUser
+from app.security.permissions import ActiveUser
 from app.models.product import Product
 from app.models.retention import RetentionSnapshot
 from app.schemas.portal import (
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api", tags=["portal"])
 @router.get("/portal", response_model=PortalResponse)
 async def get_portal_data(
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: CurrentUser,
+    current_user: ActiveUser,
 ) -> PortalResponse:
     products_result = await db.execute(
         select(
@@ -75,7 +75,7 @@ async def get_portal_data(
                          THEN DATE(o.created_at) END) * 20) AS "retention30",
                    LEAST(100, COUNT(DISTINCT CASE WHEN o.created_at >= NOW() - INTERVAL '90 days'
                          THEN DATE(o.created_at) END) * 12) AS "retention90"
-            FROM users u
+            FROM portal_users u
             LEFT JOIN orders o ON o.buyer_id = u.id
             WHERE u.role = 'buyer'
             GROUP BY u.id
@@ -91,7 +91,7 @@ async def get_portal_data(
                COALESCE(SUM(oi.quantity), 0) AS items,
                u.contact_name AS buyer
         FROM orders o
-        JOIN users u ON u.id = o.buyer_id
+        JOIN portal_users u ON u.id = o.buyer_id
         LEFT JOIN order_items oi ON oi.order_id = o.id
         WHERE (:buyer_id IS NULL OR o.buyer_id = :buyer_id)
         GROUP BY o.id, u.contact_name
@@ -108,8 +108,8 @@ async def get_portal_data(
     if is_admin:
         stats_result = await db.execute(text("""
             SELECT
-                (SELECT COUNT(*) FROM users WHERE role='buyer' AND status='active') AS "activeBuyers",
-                (SELECT COUNT(*) FROM users WHERE role='buyer' AND status='pending') AS "pendingBuyers",
+                (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status='active') AS "activeBuyers",
+                (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status IN ('pending', 'pending_approval')) AS "pendingBuyers",
                 (SELECT COUNT(*) FROM orders) AS "totalOrders",
                 (SELECT COALESCE(SUM(total_amount), 0) FROM orders) AS "grossOrderValue",
                 (SELECT COUNT(*) FROM products WHERE active=true) AS "totalProducts",
