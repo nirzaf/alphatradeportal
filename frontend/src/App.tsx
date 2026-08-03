@@ -6,6 +6,9 @@ import { useToast } from "@/hooks/useToast";
 import { useLanguage } from "@/i18n";
 import type { Product } from "@/types";
 import LoginScreen from "@/components/auth/LoginScreen";
+import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
+import AccountStatusScreen from "@/components/auth/AccountStatusScreen";
+import MfaSetupScreen from "@/components/auth/MfaSetupScreen";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
@@ -21,7 +24,7 @@ import MobileTabBar from "@/components/layout/MobileTabBar";
 
 export default function App() {
   const { t } = useLanguage();
-  const { user, loading: authLoading, logout } = useAuth();
+  const { user, loading: authLoading, mfaEnabled, logout } = useAuth();
   const { products, portalData, isFetching, error, refetch } = usePortalData(!!user);
   const { toast, showToast } = useToast();
   const [view, setView] = useState<"catalog" | "buyer" | "admin">("catalog");
@@ -35,6 +38,9 @@ export default function App() {
 
   if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
+  if (user.status === "profile_required") return <ProfileSetupScreen />;
+  if (user.status !== "active") return <AccountStatusScreen status={user.status} />;
+  if (user.role === "admin" && !mfaEnabled) return <MfaSetupScreen />;
 
   return (
     <CartProvider products={products}>
