@@ -5,9 +5,10 @@
   "scripts": {
     "dev": "npm run dev:frontend",
     "dev:frontend": "npm --prefix frontend run dev",
-    "build": "npm run build:frontend && npm run build:backend",
+    "build": "npm run build:frontend && npm run build:backend && npm run build:auth",
     "build:frontend": "npm --prefix frontend run build",
     "build:backend": "python3 -m compileall -q backend/app scripts/seed-db.py",
+    "build:auth": "npm --prefix auth-service run build",
     "test": "python3 -m pytest backend/tests",
     "db:migrate": "alembic -c backend/alembic.ini upgrade head",
     "db:seed": "python3 scripts/seed-db.py",
