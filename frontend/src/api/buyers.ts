@@ -6,7 +6,7 @@ export function getBuyers() {
 }
 
 export function updateBuyerStatus(id: number, status: string) {
-  return request<{ ok: boolean }>("/admin/buyers", {
+  return request<{ ok: boolean }>(`/admin/buyers/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ id, status }),
   });
