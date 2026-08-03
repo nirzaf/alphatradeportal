@@ -10,7 +10,6 @@ import sys
 from decimal import Decimal
 
 import asyncpg
-from passlib.context import CryptContext
 
 PRODUCTS = [
     ("ATC-TEA-100", "Ceylon Premium Tea Bags", "Beverages", "100 bags x 12 boxes", 12850, 14200, 124, "https://images.unsplash.com/photo-1594631252845-29fc4cc8cde9?auto=format&fit=crop&w=700&q=85", "Best seller", 2, 1),
@@ -22,9 +21,6 @@ PRODUCTS = [
     ("ATC-HON-500", "Natural Bee Honey", "Cooking Essentials", "500ml x 12 jars", 19800, None, 55, "https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=700&q=85", "New", 1, 7),
     ("ATC-BIS-400", "Assorted Cream Biscuits", "Snacks", "400g x 24 packs", 13600, None, 102, "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=700&q=85", None, 2, 8),
 ]
-
-PASSWORDS = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 
 def required(name: str) -> str:
     value = os.environ.get(name, "").strip()
@@ -52,40 +48,47 @@ async def seed_catalog(conn: asyncpg.Connection) -> None:
 
 
 async def seed_admin(conn: asyncpg.Connection) -> None:
+    email = required("SEED_ADMIN_EMAIL").lower()
+    auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
+    if not auth_user_id:
+        raise RuntimeError("Better Auth admin identity is missing; run the auth seed first")
     await conn.execute(
         """
-        INSERT INTO users (business_name, contact_name, email, phone, role, status, district, business_type, password_hash, last_active_at)
-        VALUES ($1,$2,$3,NULL,'admin','active',NULL,'Administration',$4,NOW())
+        INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
+        VALUES ($1,$2,$3,$4,NULL,'admin','active',NULL,'Administration',NOW())
         ON CONFLICT (email) DO UPDATE SET
             business_name=EXCLUDED.business_name,
             contact_name=EXCLUDED.contact_name,
-            role='admin', status='active', password_hash=EXCLUDED.password_hash,
+            auth_user_id=EXCLUDED.auth_user_id,
+            role='admin', status='active',
             last_active_at=NOW()
         """,
+        auth_user_id,
         os.environ.get("SEED_ADMIN_BUSINESS", "Alpha Trade Center"),
         os.environ.get("SEED_ADMIN_NAME", "System Administrator"),
-        required("SEED_ADMIN_EMAIL").lower(),
-        PASSWORDS.hash(required("SEED_ADMIN_PASSWORD")),
+        email,
     )
 
 
 async def seed_demo_fixtures(conn: asyncpg.Connection) -> None:
     """Create non-production fixtures only when explicitly enabled."""
     email = required("SEED_BUYER_EMAIL").lower()
-    password = required("SEED_BUYER_PASSWORD")
+    auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
+    if not auth_user_id:
+        raise RuntimeError("Better Auth buyer identity is missing; create and verify the buyer first")
     buyer_id = await conn.fetchval(
         """
-        INSERT INTO users (business_name, contact_name, email, phone, role, status, district, business_type, password_hash, last_active_at)
-        VALUES ($1,$2,$3,$4,'buyer','active',$5,'Retailer',$6,NOW())
-        ON CONFLICT (email) DO UPDATE SET status='active', password_hash=EXCLUDED.password_hash, last_active_at=NOW()
+        INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
+        VALUES ($1,$2,$3,$4,$5,'buyer','active',$6,'Retailer',NOW())
+        ON CONFLICT (email) DO UPDATE SET auth_user_id=EXCLUDED.auth_user_id, status='active', last_active_at=NOW()
         RETURNING id
         """,
+        auth_user_id,
         os.environ.get("SEED_BUYER_BUSINESS", "Staging Buyer"),
         os.environ.get("SEED_BUYER_NAME", "Staging Buyer"),
         email,
         os.environ.get("SEED_BUYER_PHONE", "+94 77 000 0000"),
         os.environ.get("SEED_BUYER_DISTRICT", "Colombo"),
-        PASSWORDS.hash(password),
     )
     product_id, price = await conn.fetchrow("SELECT id, price FROM products WHERE sku='ATC-TEA-100'")
     order_number = "AT-STAGING-0001"
