@@ -4,7 +4,6 @@ from fastapi.testclient import TestClient
 from app.database import get_db
 from app.main import app
 from app.models.user import User
-from app.services.auth_service import hash_password
 
 
 class FakeRow(dict):
@@ -60,7 +59,7 @@ def make_user(*, user_id=1, role="buyer", email="buyer@example.com"):
         business_name="Test Business",
         contact_name="Test Buyer",
         email=email,
-        password_hash=hash_password("correct-password"),
+        auth_user_id=f"auth-{user_id}",
         role=role,
         status="active",
     )
