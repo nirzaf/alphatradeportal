@@ -13,20 +13,23 @@ class UserRole(str, enum.Enum):
 
 
 class UserStatus(str, enum.Enum):
+    email_unverified = "email_unverified"
+    pending_approval = "pending_approval"
     pending = "pending"
     active = "active"
     suspended = "suspended"
+    disabled = "disabled"
 
 
 class User(Base):
-    __tablename__ = "users"
+    __tablename__ = "portal_users"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     business_name: Mapped[str] = mapped_column(String(160), nullable=False)
     contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(190), nullable=False, unique=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    auth_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     role: Mapped[str] = mapped_column(String(10), nullable=False, default="buyer")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     district: Mapped[str | None] = mapped_column(String(80), nullable=True)
