@@ -9,3 +9,17 @@ tmp
 .qoder
 .commandcode/
 tsconfig.tsbuildinfo
+
+# Build output
+frontend/dist
+frontend/.vite
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Nginx runtime cache
+nginx/cache
+
+# macOS
+.DS_Store
