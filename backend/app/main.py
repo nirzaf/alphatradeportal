@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.routers import auth, buyers, catalog, orders, portal
+from app.routers import buyers, catalog, onboarding, orders, portal, users
 
 
 @asynccontextmanager
@@ -33,7 +33,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(onboarding.router)
 app.include_router(portal.router)
 app.include_router(buyers.router)
 app.include_router(catalog.router)
