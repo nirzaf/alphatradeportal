@@ -1,13 +1,23 @@
 import { request } from "./client";
-import type { LoginResponse, User } from "@/types";
-
-export function login(email: string, password: string) {
-  return request<LoginResponse>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-}
+import type { User } from "@/types";
 
 export function getMe() {
-  return request<User>("/auth/me");
+  return request<User>("/users/me");
+}
+
+export function getOnboardingStatus() {
+  return request<{ status: string; profile_required: boolean }>("/onboarding/status");
+}
+
+export function createOnboardingProfile(body: {
+  business_name: string;
+  contact_name: string;
+  phone?: string;
+  district?: string;
+  business_type?: string;
+}) {
+  return request<{ status: string; profile_required: boolean }>("/onboarding/profile", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
