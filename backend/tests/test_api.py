@@ -1,47 +1,41 @@
-from app.services.auth_service import create_access_token
+import pytest
 
 from .conftest import FakeResult, FakeRow, make_user, queue_session
 
 
-def test_login_returns_jwt_and_user(client):
+@pytest.fixture
+def valid_identity(monkeypatch):
+    async def fake_verify(_token):
+        return {"sub": "auth-1", "email": "buyer@example.com", "mfa": True}
+
+    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", fake_verify)
+
+
+def test_users_me_returns_linked_portal_user(client, valid_identity):
     user = make_user()
     queue_session(client, FakeResult(user))
 
-    response = client.post("/api/auth/login", json={"email": user.email, "password": "correct-password"})
+    response = client.get("/api/users/me", headers={"Authorization": "Bearer valid-token"})
 
     assert response.status_code == 200
-    body = response.json()
-    assert body["token_type"] == "bearer"
-    assert body["user"]["email"] == user.email
-    assert body["access_token"]
+    assert response.json()["email"] == user.email
 
 
-def test_login_rejects_invalid_password(client):
-    queue_session(client, FakeResult(make_user()))
-
-    response = client.post("/api/auth/login", json={"email": "buyer@example.com", "password": "wrong-password"})
-
+def test_missing_token_is_rejected(client):
+    response = client.get("/api/users/me")
     assert response.status_code == 401
 
 
-def test_me_rejects_invalid_token(client):
-    queue_session(client)
-    response = client.get("/api/auth/me", headers={"Authorization": "Bearer invalid-token"})
-
-    assert response.status_code == 401
-
-
-def test_buyer_cannot_access_admin_buyers(client):
+def test_buyer_cannot_access_admin_buyers(client, valid_identity):
     buyer = make_user()
     queue_session(client, FakeResult(buyer))
-    token = create_access_token(buyer.id, buyer.role)
 
-    response = client.get("/api/admin/buyers", headers={"Authorization": f"Bearer {token}"})
+    response = client.get("/api/admin/buyers", headers={"Authorization": "Bearer valid-token"})
 
     assert response.status_code == 403
 
 
-def test_buyer_portal_contains_only_buyer_orders(client):
+def test_portal_contains_only_buyer_orders(client, valid_identity):
     buyer = make_user()
     queue_session(
         client,
@@ -49,9 +43,8 @@ def test_buyer_portal_contains_only_buyer_orders(client):
         FakeResult(rows=[FakeRow(id=10, name="Tea", category="Beverages", pack="12 boxes", price=100, oldPrice=None, stock=5, image=None, badge=None, min=1)]),
         FakeResult(rows=[FakeRow(id="AT-1", date="03 Aug 2026", amount=100, status="processing", items=1, buyer="Test Buyer")]),
     )
-    token = create_access_token(buyer.id, buyer.role)
 
-    response = client.get("/api/portal", headers={"Authorization": f"Bearer {token}"})
+    response = client.get("/api/portal", headers={"Authorization": "Bearer valid-token"})
 
     assert response.status_code == 200
     body = response.json()
@@ -61,14 +54,24 @@ def test_buyer_portal_contains_only_buyer_orders(client):
     assert body["stats"] is None
 
 
-def test_checkout_rejects_non_positive_quantity_before_database(client):
+def test_pending_buyer_cannot_access_portal(client, valid_identity):
+    buyer = make_user()
+    buyer.status = "pending_approval"
+    queue_session(client, FakeResult(buyer))
+
+    response = client.get("/api/portal", headers={"Authorization": "Bearer valid-token"})
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "ACCOUNT_PENDING_APPROVAL"
+
+
+def test_checkout_rejects_non_positive_quantity_before_database(client, valid_identity):
     buyer = make_user()
     queue_session(client, FakeResult(buyer))
-    token = create_access_token(buyer.id, buyer.role)
 
     response = client.post(
         "/api/orders",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": "Bearer valid-token"},
         json={"items": [{"product_id": 10, "quantity": 0}]},
     )
 
