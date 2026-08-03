@@ -13,12 +13,42 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
 
+  auth-migrate:
+    environment:
+      ENVIRONMENT: production
+      AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      AUTH_BASE_URL: ${AUTH_BASE_URL:?AUTH_BASE_URL is required}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?AUTH_JWT_ISSUER is required}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
+
+  auth-service:
+    environment:
+      ENVIRONMENT: production
+      AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      AUTH_BASE_URL: ${AUTH_BASE_URL:?AUTH_BASE_URL is required}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?AUTH_JWT_ISSUER is required}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
+      AUTH_TRUSTED_ORIGINS: ${AUTH_TRUSTED_ORIGINS:?AUTH_TRUSTED_ORIGINS is required}
+      INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:?INTERNAL_MAIL_TOKEN is required}
+      SMTP_HOST: ${SMTP_HOST:-smtp.office365.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-mail@quadrate.lk}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?SMTP_PASSWORD is required}
+      SMTP_FROM: ${SMTP_FROM:-mail@quadrate.lk}
+      SMTP_DISPLAY_NAME: ${SMTP_DISPLAY_NAME:-Quadrate Mail Service}
+
   app:
     restart: always
     environment:
       ENVIRONMENT: production
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:?AUTH_JWKS_URL is required}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?AUTH_JWT_ISSUER is required}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth-service:3000}
+      INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:?INTERNAL_MAIL_TOKEN is required}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
     volumes: !override []
     command: ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
@@ -43,6 +73,8 @@ services:
       - "443:443/udp"
     depends_on:
       app:
+        condition: service_healthy
+      auth-service:
         condition: service_healthy
     deploy:
       resources:
