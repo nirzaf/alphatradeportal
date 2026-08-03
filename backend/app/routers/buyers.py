@@ -5,9 +5,10 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.dependencies import require_role
 from app.models.user import User
 from app.schemas.buyer import BuyerListResponse, BuyerStatusUpdate, BuyerOut
+from app.security.permissions import require_role
+from app.services.mail_service import send_business_mail
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -18,12 +19,12 @@ async def list_buyers(
     _admin: Annotated[User, Depends(require_role("admin"))],
 ) -> BuyerListResponse:
     sql = text("""
-        SELECT u.id, u.business_name AS business, u.contact_name AS contact,
+        SELECT u.id, u.business_name AS business, u.contact_name AS contact, u.email,
                u.district, u.business_type AS type, u.status,
                (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE buyer_id = u.id) AS spend,
                (SELECT COUNT(*) FROM orders WHERE buyer_id = u.id) AS orders,
                TO_CHAR(COALESCE(MAX(o.created_at), u.last_active_at), 'DD Mon YYYY') AS "lastActive"
-        FROM users u
+        FROM portal_users u
         LEFT JOIN orders o ON o.buyer_id = u.id
         WHERE u.role = 'buyer'
         GROUP BY u.id
@@ -47,14 +48,34 @@ async def list_buyers(
     return BuyerListResponse(buyers=[BuyerOut(**buyer) for buyer in buyers])
 
 
-@router.patch("/buyers")
+@router.patch("/buyers/{buyer_id}/status")
 async def update_buyer_status(
     body: BuyerStatusUpdate,
+    buyer_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, bool]:
-    sql = text("UPDATE users SET status = :status WHERE id = :id AND role = 'buyer'")
-    result = await db.execute(sql, {"status": body.status, "id": body.id})
-    if result.rowcount != 1:
+    if body.id != buyer_id or body.status not in {"active", "suspended", "disabled"}:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid buyer status update")
+    result = await db.execute(select(User).where(User.id == buyer_id, User.role == "buyer"))
+    buyer = result.scalar_one_or_none()
+    if buyer is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Buyer not found")
+    previous_status = buyer.status
+    buyer.status = body.status
+    from app.models.auth_audit_log import AuthAuditLog
+    db.add(AuthAuditLog(
+        auth_user_id=buyer.auth_user_id,
+        portal_user_id=buyer.id,
+        actor_user_id=admin.id,
+        event_type=f"buyer_{body.status}",
+        outcome="success",
+        metadata_json={"previous_status": previous_status},
+    ))
+    await db.commit()
+    try:
+        template = {"active": "application-approved", "suspended": "account-suspended", "disabled": "application-rejected"}[body.status]
+        await send_business_mail(template, buyer.email, {"name": buyer.contact_name, "businessName": buyer.business_name})
+    except Exception:
+        pass
     return {"ok": True}
