@@ -31,6 +31,54 @@ services:
     command: ["alembic", "-c", "/code/alembic.ini", "upgrade", "head"]
     restart: "no"
 
+  auth-migrate:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    environment:
+      AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:-alphatrade}@db:5432/alphatrade
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-change-me}
+      AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:8080}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-http://localhost:8080}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["npm", "run", "auth:migrate"]
+    restart: "no"
+
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: alphatrade-auth
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      AUTH_PORT: 3000
+      AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:-alphatrade}@db:5432/alphatrade
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-change-me}
+      AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:8080}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-http://localhost:8080}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
+      AUTH_TRUSTED_ORIGINS: ${AUTH_TRUSTED_ORIGINS:-http://localhost:5173,http://localhost:8080}
+      INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:-local-mail-token}
+      SMTP_HOST: ${SMTP_HOST:-smtp.office365.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-mail@quadrate.lk}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-mail@quadrate.lk}
+      SMTP_DISPLAY_NAME: ${SMTP_DISPLAY_NAME:-Quadrate Mail Service}
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
   app:
     build:
       context: .
@@ -40,7 +88,11 @@ services:
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:-alphatrade}@db:5432/alphatrade
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-development}
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://auth-service:3000/api/auth/jwks}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-http://localhost:8080}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth-service:3000}
+      INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:-local-mail-token}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:8080}
     depends_on:
       migrate:
@@ -74,7 +126,29 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      seed-auth:
+        condition: service_completed_successfully
     command: ["python", "/code/scripts/seed-db.py"]
+    restart: "no"
+
+  seed-auth:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    profiles: ["seed"]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:-alphatrade}@db:5432/alphatrade
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-change-me}
+      AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:8080}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-http://localhost:8080}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?SEED_ADMIN_EMAIL is required}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD is required}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-System Administrator}
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+    command: ["npm", "run", "seed:admin"]
     restart: "no"
 
   nginx:
@@ -89,6 +163,8 @@ services:
     depends_on:
       app:
         condition: service_started
+      auth-service:
+        condition: service_healthy
 
 volumes:
   pgdata:
