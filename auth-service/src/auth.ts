@@ -12,14 +12,29 @@ export const auth = betterAuth({
   baseURL: config.baseUrl,
   basePath: "/api/auth",
   trustedOrigins: config.trustedOrigins,
-  user: { modelName: "auth_users" },
+  user: {
+    modelName: "auth_users",
+    fields: { emailVerified: "email_verified", createdAt: "created_at", updatedAt: "updated_at" },
+  },
   session: {
     modelName: "auth_sessions",
+    fields: { userId: "user_id", expiresAt: "expires_at", createdAt: "created_at", updatedAt: "updated_at", ipAddress: "ip_address", userAgent: "user_agent" },
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
   },
-  account: { modelName: "auth_accounts" },
-  verification: { modelName: "auth_verifications" },
+  account: {
+    modelName: "auth_accounts",
+    fields: {
+      accountId: "account_id", providerId: "provider_id", userId: "user_id",
+      accessToken: "access_token", refreshToken: "refresh_token", idToken: "id_token",
+      accessTokenExpiresAt: "access_token_expires_at", refreshTokenExpiresAt: "refresh_token_expires_at",
+      createdAt: "created_at", updatedAt: "updated_at",
+    },
+  },
+  verification: {
+    modelName: "auth_verifications",
+    fields: { identifier: "identifier", expiresAt: "expires_at", createdAt: "created_at", updatedAt: "updated_at" },
+  },
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
@@ -42,7 +57,7 @@ export const auth = betterAuth({
   },
   plugins: [
     jwt({
-      schema: { jwks: { modelName: "auth_jwks" } },
+      schema: { jwks: { modelName: "auth_jwks", fields: { publicKey: "public_key", privateKey: "private_key", createdAt: "created_at", expiresAt: "expires_at" } } },
       jwt: {
         issuer: config.jwtIssuer,
         audience: config.jwtAudience,
