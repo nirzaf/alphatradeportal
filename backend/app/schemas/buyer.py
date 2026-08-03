@@ -21,7 +21,7 @@ class BuyerOut(BaseModel):
 
 class BuyerStatusUpdate(BaseModel):
     id: int
-    status: Literal["active", "pending", "suspended"]
+    status: Literal["active", "suspended", "disabled"]
 
 
 class BuyerListResponse(BaseModel):
