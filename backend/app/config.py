@@ -5,9 +5,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     environment: str = "development"
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
-    jwt_secret: str = "change-me-in-development"
-    jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60 * 24  # 24 hours
+    auth_jwks_url: str = "http://auth-service:3000/api/auth/jwks"
+    auth_jwt_issuer: str = "http://localhost:8080"
+    auth_jwt_audience: str = "alpha-trade-fastapi"
+    auth_service_url: str = "http://auth-service:3000"
+    internal_mail_token: str = "local-mail-token"
     cors_origins: str = "http://localhost:5173"
     database_pool_size: int = 10
     database_max_overflow: int = 20
@@ -25,8 +27,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
-        if self.environment.lower() == "production" and self.jwt_secret == "change-me-in-development":
-            raise ValueError("JWT_SECRET must be configured in production")
+        if self.environment.lower() == "production":
+            if self.internal_mail_token == "local-mail-token":
+                raise ValueError("INTERNAL_MAIL_TOKEN must be configured in production")
+            if self.auth_jwt_issuer.startswith("http://localhost"):
+                raise ValueError("AUTH_JWT_ISSUER must be configured in production")
         return self
 
 
