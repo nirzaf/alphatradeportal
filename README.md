@@ -7,6 +7,7 @@ A production-grade B2B wholesale ordering platform for the Sri Lankan market, bu
 ```
 Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                │
+               ├── /api/auth/* ──▶ Better Auth :3000
                ├── /api/*  ──▶  FastAPI (Uvicorn) :8000
                │                    │
                │                    └──▶ PostgreSQL :5432
@@ -17,7 +18,8 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Layer | Technology | Purpose |
 |-------|-----------|---------|
 | Reverse proxy | Nginx 1.27 (Alpine) | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, rate limiting |
-| Backend | FastAPI + Uvicorn | REST API, JWT auth, async SQLAlchemy |
+| Authentication | Better Auth + TypeScript | Email/password, sessions, verification, reset, TOTP, JWT/JWKS |
+| Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy |
 | Database | PostgreSQL 16.4 | Primary data store |
 | Frontend | React 19 + Vite 6 | SPA with TypeScript, content-hashed assets |
 | Migrations | Alembic | Async schema management |
@@ -31,8 +33,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 - **asyncpg** connection pooling
 - **Alembic** for database migrations
 - **Pydantic v2** + `pydantic-settings` for config/validation
-- **python-jose** for JWT creation and verification
-- **passlib** with bcrypt for password hashing
+- **PyJWT** with cryptographic verification of Better Auth EdDSA tokens
 - **email-validator** for email format validation
 
 ### Frontend
@@ -53,12 +54,17 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 
 ```
 AlphaTradeBuyersPortal/
+├── auth-service/
+│   ├── src/                   # Better Auth, SMTP mailer, templates, admin seed
+│   ├── Dockerfile
+│   └── package.json
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI application, CORS, lifespan
 │   │   ├── config.py            # Pydantic Settings (env-based)
 │   │   ├── database.py          # SQLAlchemy async engine + session
-│   │   ├── dependencies.py      # Auth dependency, role guards
+│   │   ├── dependencies.py      # Portal identity lookup
+│   │   ├── security/             # JWKS cache, token validation, permissions
 │   │   ├── models/              # SQLAlchemy ORM models
 │   │   │   ├── user.py
 │   │   │   ├── product.py
@@ -71,13 +77,14 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── buyer.py
 │   │   │   └── portal.py
 │   │   ├── routers/             # API route handlers
-│   │   │   ├── auth.py          # POST /api/auth/login, GET /api/auth/me
+│   │   │   ├── users.py         # GET /api/users/me
+│   │   │   ├── onboarding.py    # Buyer profile and approval state
 │   │   │   ├── portal.py        # GET /api/portal
 │   │   │   ├── buyers.py        # GET/PATCH /api/admin/buyers
 │   │   │   ├── catalog.py       # POST/PUT /api/admin/catalog
 │   │   │   └── orders.py        # POST/GET /api/orders
 │   │   ├── services/
-│   │   │   └── auth_service.py  # JWT + bcrypt logic
+│   │   │   └── mail_service.py  # Internal centralized mailer client
 │   │   └── migrations/          # Alembic migration environment
 │   │       └── versions/
 │   ├── Dockerfile
@@ -119,11 +126,13 @@ AlphaTradeBuyersPortal/
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/api/auth/login` | Public | Authenticate with email + password, returns JWT |
-| GET | `/api/auth/me` | Any | Current user profile |
-| GET | `/api/portal` | Any | Aggregated portal data (products, stats, retention, orders) |
+| `/api/auth/*` | Public/session | Better Auth sign-in, sign-up, verification, reset, JWT, MFA, sessions |
+| GET | `/api/users/me` | Session | Current portal profile and status |
+| GET | `/api/onboarding/status` | Session | Buyer onboarding state |
+| POST | `/api/onboarding/profile` | Verified session | Submit buyer profile for approval |
+| GET | `/api/portal` | Active session | Aggregated portal data (products, stats, retention, orders) |
 | GET | `/api/admin/buyers` | Admin | List buyers with spend metrics |
-| PATCH | `/api/admin/buyers` | Admin | Update buyer status (approve/suspend) |
+| PATCH | `/api/admin/buyers/{id}/status` | Admin + MFA | Update buyer status (approve/suspend/disable) |
 | POST | `/api/admin/catalog` | Admin | Upsert a single product |
 | PUT | `/api/admin/catalog` | Admin | Bulk upsert products |
 | POST | `/api/orders` | Buyer | Submit an order from cart |
@@ -134,7 +143,8 @@ AlphaTradeBuyersPortal/
 
 Five core tables migrated via Alembic:
 
-- **users** – Buyer and admin accounts with bcrypt password hashes, roles, status
+- **portal_users** – Buyer and admin business profiles linked to Better Auth identities
+- **auth_audit_logs** – Security and authorization audit events
 - **products** – Catalog items with SKU, category, price, stock, images
 - **orders** – Purchase orders with status tracking (pending → processing → shipped → delivered)
 - **order_items** – Line items linking orders to products with quantities and prices
@@ -156,7 +166,11 @@ cp .env.example .env
 
 Edit `.env` and set all required values. At minimum you need:
 - `DB_PASSWORD` – PostgreSQL password
-- `JWT_SECRET` – Random secret for JWT signing
+- `BETTER_AUTH_SECRET` – Auth-service encryption/signing secret
+- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` – Public HTTPS portal URL used by auth links and JWT validation
+- `AUTH_JWKS_URL` – Internal Better Auth JWKS endpoint
+- `INTERNAL_MAIL_TOKEN` – FastAPI-to-auth-service mail token
+- `SMTP_PASSWORD` – Office 365 SMTP credential, stored only in deployment secrets
 - `CORS_ORIGINS` – Comma-separated allowed origins
 - `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` – Initial admin account
 
@@ -246,13 +260,9 @@ The production Nginx configuration provides:
 
 ## Authentication
 
-The application uses **JWT (JSON Web Tokens)** for authentication:
+Better Auth owns credentials and browser sessions. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, MFA, and ownership.
 
-1. Client sends email + password to `POST /api/auth/login`
-2. Server validates credentials against bcrypt hash, returns a JWT
-3. Client stores the token and sends it as `Authorization: Bearer <token>` on subsequent requests
-4. Tokens expire after 24 hours (configurable via `JWT_EXPIRE_MINUTES`)
-5. Role-based access control via FastAPI dependencies (`require_role("admin")`, `require_role("buyer")`)
+All verification, password, approval, suspension, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Never commit the SMTP password or expose it to the browser.
 
 ## Scripts
 
@@ -272,7 +282,11 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `ENVIRONMENT` | Runtime environment | `development` |
 | `DB_PASSWORD` | PostgreSQL password | `alphatrade` (dev) |
 | `DATABASE_URL` | Async connection string | Auto-constructed |
-| `JWT_SECRET` | Token signing secret | `change-me-in-development` |
+| `BETTER_AUTH_SECRET` | Better Auth secret | – |
+| `AUTH_BASE_URL` | Public auth/link URL | – |
+| `AUTH_JWKS_URL` | Internal JWKS URL | `http://auth-service:3000/api/auth/jwks` |
+| `INTERNAL_MAIL_TOKEN` | Internal mail API token | – |
+| `SMTP_PASSWORD` | Office 365 SMTP secret | – |
 | `CORS_ORIGINS` | Allowed CORS origins | `http://localhost:5173,http://localhost:8080` |
 | `PORTAL_DOMAIN` | Production domain | – |
 | `SEED_ADMIN_EMAIL` | Initial admin email | – |
