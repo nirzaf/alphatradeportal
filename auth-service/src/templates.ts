@@ -1,0 +1,62 @@
+export type MailTemplate =
+  | "verify-email"
+  | "reset-password"
+  | "password-changed"
+  | "new-session"
+  | "application-received"
+  | "application-approved"
+  | "application-rejected"
+  | "account-suspended"
+  | "account-reactivated";
+
+type TemplateData = Record<string, string | number | undefined>;
+
+const escapeHtml = (value: string): string => value
+  .replaceAll("&", "&amp;")
+  .replaceAll("<", "&lt;")
+  .replaceAll(">", "&gt;")
+  .replaceAll('"', "&quot;")
+  .replaceAll("'", "&#039;");
+
+export function renderTemplate(template: MailTemplate, to: string, data: TemplateData): { subject: string; html: string; text: string } {
+  const name = escapeHtml(String(data.name ?? "there"));
+  const url = data.url ? escapeHtml(String(data.url)) : "";
+  const business = escapeHtml(String(data.businessName ?? "Alpha Trade Center"));
+  const action = url ? `<p><a href="${url}">Continue securely</a></p>` : "";
+  const subjects: Record<MailTemplate, string> = {
+    "verify-email": "Verify your Alpha Trade Center email",
+    "reset-password": "Reset your Alpha Trade Center password",
+    "password-changed": "Your Alpha Trade Center password was changed",
+    "new-session": "New Alpha Trade Center sign-in",
+    "application-received": "Your Alpha Trade Center application was received",
+    "application-approved": "Your Alpha Trade Center account is approved",
+    "application-rejected": "Update about your Alpha Trade Center application",
+    "account-suspended": "Your Alpha Trade Center account is suspended",
+    "account-reactivated": "Your Alpha Trade Center account is active again",
+  };
+  const messages: Record<MailTemplate, string> = {
+    "verify-email": "Please verify your email address before signing in.",
+    "reset-password": "Use the secure link below to choose a new password.",
+    "password-changed": "Your password was changed successfully. If this was not you, contact an administrator immediately.",
+    "new-session": "A new session was created for your account.",
+    "application-received": "Your buyer application is now waiting for administrator approval.",
+    "application-approved": "Your buyer account has been approved and can now access the portal.",
+    "application-rejected": "Your buyer application was not approved at this time.",
+    "account-suspended": "Your portal access has been suspended. Contact an administrator for assistance.",
+    "account-reactivated": "Your portal access has been reactivated.",
+  };
+  const text = `Hello ${String(data.name ?? "there")},\n\n${messages[template]}${data.url ? `\n\n${String(data.url)}` : ""}\n\n${business}`;
+  return {
+    subject: subjects[template],
+    text,
+    html: `<main style="font-family:Arial,sans-serif;max-width:600px;margin:32px auto;color:#17233b"><h1>Alpha Trade Center</h1><p>Hello ${name},</p><p>${messages[template]}</p>${action}<p style="color:#667085">${business}</p></main>`,
+  };
+}
+
+export function isMailTemplate(value: unknown): value is MailTemplate {
+  return typeof value === "string" && [
+    "verify-email", "reset-password", "password-changed", "new-session",
+    "application-received", "application-approved", "application-rejected",
+    "account-suspended", "account-reactivated",
+  ].includes(value);
+}

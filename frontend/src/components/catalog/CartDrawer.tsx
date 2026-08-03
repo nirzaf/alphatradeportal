@@ -4,8 +4,6 @@ import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, X } from "lucide-react";
 import { submitOrder } from "@/api/orders";
 
-const money = (n: number) => `Rs. ${n.toLocaleString("en-LK", { minimumFractionDigits: 2 })}`;
-
 type Props = {
   products: Product[];
   onClose: () => void;

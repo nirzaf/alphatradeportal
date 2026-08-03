@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 
 const categories = ["All products", "Beverages", "Cooking Essentials", "Dairy", "Pantry", "Rice & Grains", "Snacks"];
-const money = (n: number) => `Rs. ${n.toLocaleString("en-LK", { minimumFractionDigits: 2 })}`;
 
 type Props = {
   products: Product[];

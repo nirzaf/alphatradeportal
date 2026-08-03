@@ -50,7 +50,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
     const date = new Date();
     date.setDate(1);
     date.setMonth(date.getMonth() - 5 + index);
-    return { date, label: date.toLocaleDateString(language === "en" ? "en-LK" : language + "-LK", { month: "short" }), total: 0 };
+    return { date, label: new Intl.DateTimeFormat(language === "en" ? "en-LK" : language + "-LK", { month: "short" }).format(date), total: 0 };
   });
   portalData.orders.forEach(order => {
     const date = new Date(order.date);
