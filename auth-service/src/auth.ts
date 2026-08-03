@@ -42,16 +42,20 @@ export const auth = betterAuth({
   },
   plugins: [
     jwt({
-      jwks: { modelName: "auth_jwks" },
+      schema: { jwks: { modelName: "auth_jwks" } },
       jwt: {
         issuer: config.jwtIssuer,
         audience: config.jwtAudience,
         expirationTime: "10m",
+        definePayload: ({ session }) => ({
+          email: session.user.email,
+          mfa: (session.user as Record<string, unknown>).twoFactorEnabled === true,
+        }),
       },
     }),
     twoFactor({
       issuer: "Alpha Trade Center",
-      schema: { twoFactor: { modelName: "auth_two_factor" } },
+      twoFactorTable: "auth_two_factor",
     }),
   ],
 });
