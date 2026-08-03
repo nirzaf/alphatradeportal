@@ -1,0 +1,35 @@
+import enum
+from datetime import datetime
+
+from sqlalchemy import BigInteger, DateTime, String, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+
+
+class UserRole(str, enum.Enum):
+    buyer = "buyer"
+    admin = "admin"
+
+
+class UserStatus(str, enum.Enum):
+    pending = "pending"
+    active = "active"
+    suspended = "suspended"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    business_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(190), nullable=False, unique=True, index=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    role: Mapped[str] = mapped_column(String(10), nullable=False, default="buyer")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    district: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    business_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
