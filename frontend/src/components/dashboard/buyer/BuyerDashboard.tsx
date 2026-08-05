@@ -111,8 +111,8 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                 <div className="deliverySteps">
                   {(() => {
                     const status = (liveOrders[0]?.status || "").toLowerCase();
-                    const isPrep = status === "processing" || status === "shipped" || status === "delivered";
-                    const isShipped = status === "shipped" || status === "delivered";
+                    const isPrep = status === "processing" || status === "dispatched" || status === "delivered";
+                    const isShipped = status === "dispatched" || status === "delivered";
                     const isDelivered = status === "delivered";
                     return (
                       <>

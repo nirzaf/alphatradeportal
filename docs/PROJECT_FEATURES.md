@@ -63,7 +63,7 @@ This document is the authoritative specification for implementation, testing, an
 
 | Role | Capabilities |
 |------|--------------|
-| **Buyer** | Sign in, complete onboarding, browse catalog, manage cart, submit/cancel own orders, view own order history and dashboard, update profile |
+| **Buyer** | Sign in, complete onboarding, browse catalog, manage cart, submit own orders, view own order history and dashboard, update profile |
 | **Admin** | All buyer-facing data is **not** accessible; instead: approve/reject buyer applications, suspend/restore buyers, manage products and prices, process and fulfill orders (§10), view platform analytics, export data |
 
 Enforcement (Implemented):
@@ -152,7 +152,7 @@ stateDiagram-v2
     Closed --> [*]
 ```
 
-Every transition records: previous status, new status, reason, acting admin ID, timestamp, and request/correlation ID (audit trail — §16). **Implemented** for approve/suspend/disable transitions; `rejected` and reason capture are **Partial**.
+Every transition records: previous status, new status, reason, acting admin ID, timestamp, and request/correlation ID (audit trail — §16). **Implemented** for approve/suspend/disable/reject transitions, including `rejected` reason capture.
 
 ### 6.3 Onboarding routing (Implemented)
 
@@ -175,15 +175,15 @@ Every transition records: previous status, new status, reason, acting admin ID, 
 | Identity | id, **sku** (unique), slug | Implemented (sku); slug Planned |
 | Classification | **category**, badge, featured_rank; brand, tags | Implemented (category, badge); brand/tags Planned |
 | Packaging | **pack** description; numeric pack size, case size | Partial |
-| Ordering | **minimum_order** (MOQ); order increment; max quantity | MOQ Implemented; increment/max Planned |
+| Ordering | **minimum_order** (MOQ); order increment; max quantity | Implemented (MOQ, `order_increment`, `max_quantity`) |
 | Pricing | **price**, **old_price** (offer); scheduled offer start/end | Partial |
-| Inventory *(optional module)* | **stock** (on-hand); reserved; available; low-stock threshold | Partial — see §7.2 |
+| Inventory *(optional module)* | **stock** (on-hand); reserved; available; low-stock threshold | Implemented (`reserved_stock`, `available_stock`, `low_stock_threshold`); logic gated by `ENABLE_INVENTORY` — see §7.2 |
 | Content | English name/description; Sinhala & Tamil names/descriptions | English Implemented; si/ta Planned |
 | Media | image_url; gallery, alt text | Partial |
 | Lifecycle | `active` boolean; draft/discontinued states | Partial |
 | Audit | created_at; created_by, updated_by, version | Partial |
 
-**Quantity validation rule (Planned enforcement):** quantity must be ≥ MOQ and a multiple of the order increment. Example: a product sold by the case of 24 with increment 24 accepts 24, 48, … and rejects 25.
+**Quantity validation rule (Implemented — enforced at order submission):** quantity must be ≥ MOQ and a multiple of the order increment. Example: a product sold by the case of 24 with increment 24 accepts 24, 48, … and rejects 25.
 
 ### 7.2 Inventory model — reservation replaces immediate deduction *(applies only when the inventory module is enabled)*
 
@@ -204,8 +204,8 @@ available_stock = on_hand_stock - reserved_stock   -- what buyers can order
 4. Increase `reserved_stock` per line.
 5. Commit.
 
-**Order confirmed/dispatched:** decrease `on_hand_stock` and `reserved_stock`.
-**Order rejected/cancelled/expired:** release `reserved_stock`.
+**Order dispatched:** decrease `on_hand_stock` and `reserved_stock`.
+**Order rejected/cancelled:** release `reserved_stock`.
 
 Additional requirements:
 
@@ -266,46 +266,51 @@ Today only `unit_price` and `quantity` are stored per line — **this is a known
 
 ## 9. Order State Machine
 
-The previous lifecycle (`pending → processing → shipped → delivered`) cannot express rejection, cancellation, packing, or returns. Note also that the current implementation actually inserts orders as `processing`. The canonical machine:
+Buyers submit an **order request**; the administrator either approves or rejects it. `submitted` (not `pending`) is used because it clearly indicates the order is waiting for administrative review. Buyers cannot modify an order after submission.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: submitted (stock reserved)
-    Pending --> Confirmed: admin accepts
-    Pending --> Rejected: admin rejects (stock released)
-    Pending --> Cancelled: buyer cancels before cutoff (stock released)
-    Confirmed --> Processing: picking begins
-    Confirmed --> Cancelled: admin cancels (stock released)
-    Processing --> Packed: packed
-    Processing --> Cancelled: admin cancels (stock released)
-    Packed --> Shipped: handed to delivery
-    Shipped --> Delivered: proof of delivery
-    Delivered --> ReturnRequested: buyer requests return (within window)
-    ReturnRequested --> Returned: admin accepts return (stock restored)
+    [*] --> Submitted
+    Submitted --> Approved: Admin approves
+    Submitted --> Rejected: Admin rejects (stock released)
+    Approved --> Processing
+    Processing --> Dispatched
+    Dispatched --> Delivered
+    Approved --> Cancelled: Admin cancels (stock released)
+    Processing --> Cancelled: Admin cancels (stock released)
     Rejected --> [*]
     Cancelled --> [*]
-    Returned --> [*]
+    Delivered --> [*]
 ```
 
-| Transition | Actor | Reason required | Stock effect | Notification | Reversible |
-|------------|-------|-----------------|--------------|--------------|------------|
-| Submit → Pending | Buyer | No | Reserve | Order confirmation email | — |
-| Pending → Confirmed | Admin | No | Keep reserved | Buyer email | Yes (cancel) |
-| Pending → Rejected | Admin | **Yes** | Release | Buyer email | No |
-| Pending/Confirmed/Processing → Cancelled | Admin (buyer only from Pending, before cutoff) | **Yes** | Release | Buyer email | No |
-| Confirmed → Processing → Packed → Shipped → Delivered | Admin | No | Deduct on Shipped | Status emails | Backward moves admin-only, audited |
-| Delivered → ReturnRequested → Returned | Buyer requests / Admin accepts | **Yes** | Restore on Returned | Buyer email | No |
+| Status | Meaning |
+|--------|---------|
+| `submitted` | Buyer has submitted the order; awaiting administrative review |
+| `approved` | Admin has accepted the order |
+| `rejected` | Admin has rejected the order (final) |
+| `processing` | Approved order is being prepared |
+| `dispatched` | Order has been sent for delivery |
+| `delivered` | Order has been completed (final) |
+| `cancelled` | Approved order was later cancelled (final) |
+
+| Transition | Actor | Reason required | Stock effect | Notification |
+|------------|-------|-----------------|--------------|--------------|
+| Submit → `submitted` | Buyer | No | Reserve | Order confirmation email |
+| `submitted` → `approved` | Admin | No | Keep reserved | In-app + buyer email |
+| `submitted` → `rejected` | Admin | **Yes** (visible to buyer) | Release | In-app + buyer email |
+| `approved` / `processing` → `cancelled` | Admin | **Yes** | Release | In-app + buyer email |
+| `approved` → `processing` → `dispatched` → `delivered` | Admin | No | Deduct on `dispatched` | In-app + email on `dispatched`/`delivered` |
 
 > The **Stock effect** column applies only when the inventory module is enabled; with it disabled, transitions never touch stock.
 
-- **Buyer cancellation cutoff (proposed):** allowed until the order leaves `Pending` or 2 hours after submission, whichever is first.
-- Every transition appends to `order_status_history` (order id, from, to, actor, reason, timestamp, request id). **Status: Planned** (table + endpoint); the current system stores only a single `status` column.
+- Rejected and delivered orders are final — no backward moves through normal portal operations.
+- Every transition appends to `order_status_history` (order id, from, to, actor, reason, timestamp, request id). **Implemented.**
 
 ---
 
 ## 10. Administrative Operations
 
-The Admin Console today covers buyers and catalog. **Order processing — the core daily workflow — is Planned (Phase 2) and is the largest functional gap in the platform.**
+The Admin Console covers buyers, catalog, and order processing. **Order review and fulfilment is a core Admin Console feature**, while inventory remains optional.
 
 ### 10.1 Implemented
 
@@ -314,17 +319,17 @@ The Admin Console today covers buyers and catalog. **Order processing — the co
 - Buyer management: searchable list with spend, order count, status, last active.
 - Catalog management: product list and add-product modal; bulk upsert endpoint.
 
-### 10.2 Planned — order processing suite
+### 10.2 Implemented — order processing suite
 
-- Admin order list with search/filters (status, buyer, date range, order number) and pagination.
-- Order detail screen with line items, snapshot data, and status timeline.
-- Confirm / reject order (rejection reason mandatory).
-- Edit fulfillment quantities before packing (partial fulfillment supported; unfulfilled reserved stock released).
-- Mark as processing / packed / shipped / delivered per §9.
-- Record shipment and delivery information (carrier, tracking reference, delivered proof).
-- Cancel order with reason.
-- Print invoice, picking list, delivery note.
-- Export orders (CSV) — exports are audited (§16).
+- Admin order list with search/filters (status, buyer, date range, order number, PO reference) and pagination.
+- Order detail with line items, snapshot data, buyer notes, and status timeline.
+- Approve a submitted order (`POST /api/admin/orders/{order_id}/approve`).
+- Reject a submitted order with a mandatory reason visible to the buyer (`POST /api/admin/orders/{order_id}/reject`).
+- Update fulfilment status of approved orders — `processing` / `dispatched` / `delivered` / `cancelled` per §9 (`PATCH /api/admin/orders/{order_id}/status`).
+- Edit fulfillment quantities before dispatch (partial fulfillment supported).
+- Record shipment and delivery information (carrier, tracking reference).
+- All decisions are audited (§16) and buyers receive in-app + email notifications on approve, reject, dispatch, delivery, and cancellation.
+- Planned: print invoice, picking list, delivery note; CSV export (exports audited per §16).
 
 ---
 
@@ -339,15 +344,14 @@ The Admin Console today covers buyers and catalog. **Order processing — the co
 
 Both send through the same Office 365 STARTTLS mailer (Implemented transport). The previous statement that *all* transactional mail flows through the auth service is corrected: the auth service owns **authentication** mail only.
 
-### 11.2 Delivery reliability (Planned)
+### 11.2 Delivery reliability (Implemented)
 
-- Transactional outbox table: order creation never fails because SMTP is down. Records: email type, recipient, delivery status, retry count, last error, related entity id, sent timestamp.
-- Retry policy: exponential backoff, max 5 attempts, then flagged for manual review.
+- Transactional outbox table (`email_outbox`): order creation never fails because SMTP is down. Records: email type, recipient, delivery status, retry count, last error, related entity id, sent timestamp.
+- Retry policy: max 5 attempts, then flagged for manual review.
 
-### 11.3 In-app notifications (Partial)
+### 11.3 In-app notifications (Implemented)
 
-- Implemented: header `NotificationMenu`, toast feedback.
-- Planned: `GET /api/notifications` (paginated) and `PATCH /api/notifications/{id}/read`; unread count included in the portal bootstrap payload (§13.3).
+- Implemented: header `NotificationMenu`, toast feedback, `GET /api/notifications` (paginated), `PATCH /api/notifications/{id}/read`, and unread count in the portal bootstrap payload (§13.3).
 
 ---
 
@@ -383,25 +387,26 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | GET | `/api/onboarding/status` | Session | Onboarding state | Implemented |
 | POST | `/api/onboarding/profile` | Verified | Submit buyer application | Implemented |
 | GET | `/api/portal` | Session | Lightweight bootstrap payload (§13.3) | Partial — see migration note |
-| GET | `/api/catalog` | Session | Paginated product catalog | Planned (currently served via `/api/portal`) |
-| GET | `/api/catalog/{product_id}` | Session | Product details | Planned |
-| POST | `/api/orders` | Buyer | Submit order (`Idempotency-Key` header) | Implemented; idempotency Planned |
-| GET | `/api/orders` | Buyer | Own order history (paginated) | Implemented; pagination Planned |
-| GET | `/api/orders/{order_id}` | Buyer | Own order detail | Planned |
-| POST | `/api/orders/{order_id}/cancel` | Buyer | Cancel within cutoff | Planned |
+| GET | `/api/catalog` | Session | Paginated product catalog | Implemented (`routers/products.py`) |
+| GET | `/api/catalog/{product_id}` | Session | Product details | Implemented |
+| POST | `/api/orders` | Buyer | Submit order (`Idempotency-Key` header); starts `submitted` | Implemented |
+| GET | `/api/orders` | Buyer | Own order history (paginated) | Implemented |
+| GET | `/api/orders/{order_id}` | Buyer | Own order detail | Implemented |
 | GET | `/api/admin/buyers` | Admin | Buyer list with spend metrics | Implemented |
 | PATCH | `/api/admin/buyers/{id}/status` | Admin + MFA | Approve/reject/suspend/restore buyer | Implemented |
 | POST | `/api/admin/products` | Admin | Create product | Planned — replaces ambiguous upsert |
 | PATCH | `/api/admin/products/{id}` | Admin | Partial product update | Planned |
 | PUT | `/api/admin/products/{id}` | Admin | Full idempotent replace | Planned |
 | POST | `/api/admin/products/bulk-upsert` | Admin | Bulk import; validate-then-execute, per-row errors (§13.4) | Partial (exists as `PUT /api/admin/catalog`) |
-| GET | `/api/admin/orders` | Admin | Admin order list | Planned |
-| GET | `/api/admin/orders/{order_id}` | Admin | Admin order detail | Planned |
-| PATCH | `/api/admin/orders/{order_id}/status` | Admin | Controlled state transition per §9 | Planned |
-| GET | `/api/notifications` | Session | Paginated notifications | Planned |
-| PATCH | `/api/notifications/{id}/read` | Session | Mark read | Planned |
-| GET | `/api/health/live` | Public | Process liveness only | Planned |
-| GET | `/api/health/ready` | Public | PostgreSQL + auth-service dependency check | Planned |
+| GET | `/api/admin/orders` | Admin | Admin order list with search/filters | Implemented |
+| GET | `/api/admin/orders/{order_id}` | Admin | Admin order detail with timeline | Implemented |
+| POST | `/api/admin/orders/{order_id}/approve` | Admin | Approve a submitted order | Implemented |
+| POST | `/api/admin/orders/{order_id}/reject` | Admin | Reject with mandatory reason | Implemented |
+| PATCH | `/api/admin/orders/{order_id}/status` | Admin | Fulfilment status per §9 (processing/dispatched/delivered/cancelled) | Implemented |
+| GET | `/api/notifications` | Session | Paginated notifications | Implemented |
+| PATCH | `/api/notifications/{id}/read` | Session | Mark read | Implemented |
+| GET | `/api/health/live` | Public | Process liveness only | Implemented |
+| GET | `/api/health/ready` | Public | PostgreSQL dependency check | Implemented |
 
 `GET /api/health` remains as a compatibility alias until Nginx probes are switched over.
 
@@ -576,27 +581,27 @@ The release is production-ready when:
 | JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/security/jwt_verifier.py` |
 | Live DB status enforcement on every request | Implemented | `backend/app/security/permissions.py` |
 | Buyer onboarding & profile submission | Implemented | `routers/onboarding.py` |
-| Buyer approval/suspend/disable | Implemented | `routers/buyers.py` (reject + reason capture partial) |
-| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView` + portal data |
-| Cart & order submission with locking | Implemented | `routers/orders.py`; locking applies when inventory module enabled |
-| **Stock reservation model** *(optional module)* | **Planned** | Phase 2 — §7.2 |
-| **Idempotent order creation** | **Planned** | Phase 2 — §8.2 |
-| **Immutable order snapshots** | **Planned** | Phase 2 — §8.3 |
-| **Extended order state machine + history** | **Planned** | Phase 2 — §9 |
-| **Admin order processing suite** | **Planned** | Phase 2 — §10.2 |
-| Buyer order history | Implemented | `GET /api/orders` (pagination pending) |
-| Buyer cancellation | Planned | §9 cutoff rules |
+| Buyer approval/suspend/disable | Implemented | `routers/buyers.py` incl. reject + reason capture |
+| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView` + `GET /api/catalog` (paginated) |
+| Cart & order submission with locking | Implemented | `routers/orders.py`; row locking ordered by product id (§7.2) |
+| **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
+| **Idempotent order creation** | Implemented | `Idempotency-Key` header + SHA-256 payload hash, 24h TTL (§8.2); test_orders.py |
+| **Immutable order snapshots** | Implemented | Buyer + product snapshots on Order/OrderItem at submission (§8.3); test_orders.py |
+| **Order state machine + history** | Implemented | `submitted → approved/rejected → processing → dispatched → delivered` (+ admin cancel); `services/order_state.py` + `order_status_history` (§9); test_orders.py |
+| **Admin order processing suite** | Implemented | `routers/admin_orders.py`: list/detail, `POST .../approve`, `POST .../reject` (mandatory reason), `PATCH .../status`, fulfillment, shipment (§10.2) |
+| Buyer order history | Implemented | `GET /api/orders` with pagination contract |
+| Admin order cancellation | Implemented | `PATCH /api/admin/orders/{id}/status` with reason; releases reserved stock when inventory enabled; test_orders.py |
 | Admin KPI dashboard & retention analytics | Implemented | `retention_snapshots` + portal endpoint |
-| Product management (add + bulk upsert) | Implemented | Method semantics being normalized (§13) |
-| Extended product model (barcode, MOQ increment, si/ta content) | Planned | §7.1 |
+| Product management (add + bulk upsert) | Implemented | `routers/products.py`: admin CRUD + validate-before-execute bulk-upsert (§13) |
+| Extended product model (barcode, MOQ increment, si/ta content) | Partial | `order_increment`, `max_quantity`, `low_stock_threshold` done; barcode + si/ta fields planned (§7.1) |
 | Trilingual UI shell | Implemented | i18n in frontend |
 | si/ta product content & emails | Planned | §12.1 |
-| In-app notifications (API-backed) | Partial | UI menu exists; endpoints planned |
+| In-app notifications (API-backed) | Implemented | `routers/notifications.py` + unread count in `/api/portal`; status updates emit notifications |
 | Transactional email transport (O365 STARTTLS) | Implemented | `services/mail_service.py` + auth mailer |
-| Email outbox for reliability | Planned | §11.2 |
-| Business audit trail | Partial | `auth_audit_logs` only; general trail planned (§16) |
-| Health endpoint | Implemented | liveness/readiness split planned |
-| Pagination contract | Planned | §13.4 |
+| Email outbox for reliability | Implemented | `services/outbox_service.py`; retry tracking, max 5 attempts (§11.2) |
+| Business audit trail | Implemented | `services/audit_service.py` + append-only `audit_events` (§16), alongside `auth_audit_logs` |
+| Health endpoint | Implemented | `/api/health` plus `/api/health/live` and `/api/health/ready` (DB probe) |
+| Pagination contract | Implemented | `services/pagination.py`; offset-based, default 25, max 100 (§13.4) |
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Planned | §19 |
 | WCAG 2.2 AA audit | Planned | §12.2 |

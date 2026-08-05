@@ -21,8 +21,12 @@ def upgrade() -> None:
     op.add_column("products", sa.Column("low_stock_threshold", sa.Integer, nullable=True))
 
     # --- orders: lifecycle + immutable snapshots (spec §8.3, §9) ---
+    # New orders await administrative review (spec §9)
+    op.alter_column("orders", "status", server_default="submitted")
     op.add_column("orders", sa.Column("item_count", sa.Integer, nullable=False, server_default="0"))
     op.add_column("orders", sa.Column("cancel_reason", sa.Text, nullable=True))
+    op.add_column("orders", sa.Column("rejection_reason", sa.Text, nullable=True))
+    op.add_column("orders", sa.Column("notes", sa.Text, nullable=True))
     op.add_column("orders", sa.Column("business_name", sa.String(160), nullable=True))
     op.add_column("orders", sa.Column("contact_name", sa.String(120), nullable=True))
     op.add_column("orders", sa.Column("phone", sa.String(40), nullable=True))
@@ -151,11 +155,12 @@ def downgrade() -> None:
     ):
         op.drop_column("order_items", column)
     for column in (
-        "item_count", "cancel_reason", "business_name", "contact_name", "phone",
+        "item_count", "cancel_reason", "rejection_reason", "notes", "business_name", "contact_name", "phone",
         "billing_address", "delivery_address", "currency", "po_reference", "payment_terms",
         "requested_delivery_date", "carrier", "tracking_reference", "idempotency_key",
     ):
         op.drop_column("orders", column)
+    op.alter_column("orders", "status", server_default="pending")
     op.drop_index("ix_orders_idempotency_key", table_name="orders")
     for column in ("reserved_stock", "order_increment", "max_quantity", "low_stock_threshold"):
         op.drop_column("products", column)

@@ -14,9 +14,11 @@ class Order(Base):
     order_number: Mapped[str] = mapped_column(String(40), nullable=False, unique=True, index=True)
     buyer_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("portal_users.id"), nullable=False)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="submitted")
     item_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     # Immutable buyer/address snapshot at submission time (spec §8.3)

@@ -20,6 +20,8 @@ class OrderCreate(BaseModel):
     requested_delivery_date: date | None = None
     delivery_address: str | None = Field(default=None, max_length=500)
     billing_address: str | None = Field(default=None, max_length=500)
+    # Free-text buyer notes reviewed by the administrator (§5 order review)
+    notes: str | None = Field(default=None, max_length=1000)
 
 
 class PriceWarning(BaseModel):
@@ -91,26 +93,19 @@ class OrderDetailOut(BaseModel):
     carrier: str | None = None
     tracking_reference: str | None = None
     cancel_reason: str | None = None
+    rejection_reason: str | None = None
+    notes: str | None = None
     items: list[OrderItemOut]
     history: list[StatusHistoryOut] = []
 
 
-class OrderCancelRequest(BaseModel):
+class OrderRejectRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
 class AdminOrderStatusUpdate(BaseModel):
-    status: Literal[
-        "confirmed",
-        "rejected",
-        "cancelled",
-        "processing",
-        "packed",
-        "shipped",
-        "delivered",
-        "return_requested",
-        "returned",
-    ]
+    # Fulfilment transitions for approved orders (§9); approve/reject use dedicated endpoints
+    status: Literal["processing", "dispatched", "delivered", "cancelled"]
     reason: str | None = Field(default=None, max_length=500)
 
 

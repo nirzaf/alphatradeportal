@@ -4,8 +4,9 @@
 - Immutable snapshots of buyer and product data at submission (§8.3)
 - Stock reservation instead of permanent deduction, only when the optional
   inventory module is enabled (§7.2)
-- Buyer order detail with ownership enforcement, and buyer cancellation
-  within the cutoff window (§9)
+- New orders start as `submitted` and await administrative review; buyers
+  cannot modify them after submission (§9)
+- Buyer order list and ownership-enforced detail (§9)
 """
 import hashlib
 import json
@@ -26,7 +27,6 @@ from app.models.order import IdempotencyKey, Order, OrderItem, OrderStatusHistor
 from app.models.product import Product
 from app.models.user import User
 from app.schemas.order import (
-    OrderCancelRequest,
     OrderCreate,
     OrderCreateResponse,
     OrderDetailOut,
@@ -38,7 +38,6 @@ from app.schemas.order import (
 )
 from app.security.permissions import require_role
 from app.services import audit_service, outbox_service
-from app.services.order_state import buyer_may_cancel, transition_order
 from app.services.pagination import page_params
 
 router = APIRouter(prefix="/api", tags=["orders"])
@@ -183,7 +182,7 @@ async def create_order(
         order_number=order_number,
         buyer_id=buyer.id,
         total_amount=total,
-        status="pending",
+        status="submitted",
         item_count=total_items,
         business_name=buyer.business_name,
         contact_name=buyer.contact_name,
@@ -193,6 +192,7 @@ async def create_order(
         po_reference=body.po_reference,
         payment_terms=body.payment_terms,
         requested_delivery_date=body.requested_delivery_date,
+        notes=body.notes,
         idempotency_key=idempotency_key,
     )
     db.add(order)
@@ -205,7 +205,7 @@ async def create_order(
         OrderStatusHistory(
             order_id=order.id,
             from_status=None,
-            to_status="pending",
+            to_status="submitted",
             actor_id=buyer.id,
             actor_role="buyer",
             request_id=request.headers.get("x-request-id"),
@@ -250,7 +250,7 @@ async def create_order(
             user_id=buyer.id,
             type="order_created",
             title=f"Order {order_number} received",
-            body="Your order is pending confirmation.",
+            body="Your order is awaiting administrative review.",
             entity_type="order",
             entity_id=order_number,
         )
@@ -352,6 +352,8 @@ async def order_detail(
         carrier=order.carrier,
         tracking_reference=order.tracking_reference,
         cancel_reason=order.cancel_reason,
+        rejection_reason=order.rejection_reason,
+        notes=order.notes,
         items=[
             OrderItemOut(
                 product_id=item.product_id,
@@ -377,38 +379,3 @@ async def order_detail(
             for entry in history_result.scalars().all()
         ],
     )
-
-
-@router.post("/orders/{order_number}/cancel")
-async def cancel_order(
-    order_number: str,
-    body: OrderCancelRequest,
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    buyer: Annotated[User, Depends(require_role("buyer"))],
-) -> dict[str, Any]:
-    order = await _get_owned_order(db, buyer, order_number)
-    allowed, error = buyer_may_cancel(order)
-    if not allowed:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=error)
-    await transition_order(
-        db,
-        order,
-        "cancelled",
-        actor_id=buyer.id,
-        actor_role="buyer",
-        reason=body.reason,
-        request_id=request.headers.get("x-request-id"),
-    )
-    await audit_service.record_event(
-        db,
-        event_type="order_cancelled",
-        actor_id=buyer.id,
-        target_type="order",
-        target_id=order.order_number,
-        reason=body.reason,
-        previous={"status": "pending"},
-        new={"status": "cancelled"},
-        request_id=request.headers.get("x-request-id"),
-    )
-    return {"ok": True, "order_number": order.order_number, "status": "cancelled"}

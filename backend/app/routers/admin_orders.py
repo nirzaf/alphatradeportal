@@ -2,8 +2,9 @@
 
 - Admin order list with filters and pagination
 - Order detail with snapshot data and status timeline
-- Controlled status transitions via the §9 state machine
-- Fulfillment quantity edits before packing
+- Approve / reject submitted orders (rejection reason mandatory)
+- Fulfilment status updates for approved orders via the §9 state machine
+- Fulfillment quantity edits before dispatch
 - Shipment information recording
 """
 from datetime import date
@@ -24,6 +25,7 @@ from app.schemas.order import (
     FulfillmentUpdate,
     OrderDetailOut,
     OrderItemOut,
+    OrderRejectRequest,
     ShipmentInfo,
     StatusHistoryOut,
 )
@@ -63,6 +65,8 @@ async def _build_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
         carrier=order.carrier,
         tracking_reference=order.tracking_reference,
         cancel_reason=order.cancel_reason,
+        rejection_reason=order.rejection_reason,
+        notes=order.notes,
         items=[
             OrderItemOut(
                 product_id=item.product_id,
@@ -175,19 +179,17 @@ async def order_detail_admin(
     return await _build_detail(db, order)
 
 
-@router.patch("/{order_id}/status")
-async def update_order_status(
-    order_id: int,
-    body: AdminOrderStatusUpdate,
+async def _apply_admin_transition(
+    db: AsyncSession,
+    order: Order,
+    to_status: str,
+    *,
+    admin: User,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    reason: str | None = None,
 ) -> dict[str, Any]:
-    order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
-    if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-
-    error = validate_transition(order, body.status, body.reason)
+    """Validate and perform an admin-driven transition with audit + buyer notification."""
+    error = validate_transition(order, to_status, reason)
     if error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=error)
 
@@ -195,10 +197,10 @@ async def update_order_status(
     await transition_order(
         db,
         order,
-        body.status,
+        to_status,
         actor_id=admin.id,
         actor_role="admin",
-        reason=body.reason,
+        reason=reason,
         request_id=request.headers.get("x-request-id"),
     )
     await audit_service.record_event(
@@ -208,8 +210,8 @@ async def update_order_status(
         target_type="order",
         target_id=order.order_number,
         previous={"status": previous_status},
-        new={"status": body.status},
-        reason=body.reason,
+        new={"status": to_status},
+        reason=reason,
         request_id=request.headers.get("x-request-id"),
         ip_address=request.client.host if request.client else None,
     )
@@ -217,8 +219,8 @@ async def update_order_status(
         Notification(
             user_id=order.buyer_id,
             type="order_status",
-            title=f"Order {order.order_number} is now {body.status.replace('_', ' ')}",
-            body=body.reason,
+            title=f"Order {order.order_number} is now {to_status.replace('_', ' ')}",
+            body=reason,
             entity_type="order",
             entity_id=order.order_number,
         )
@@ -232,6 +234,55 @@ async def update_order_status(
         entity_id=order.order_number,
     )
     return {"ok": True, "order_number": order.order_number, "status": order.status}
+
+
+async def _get_order_or_404(db: AsyncSession, order_id: int) -> Order:
+    order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order
+
+
+@router.post("/{order_id}/approve")
+async def approve_order(
+    order_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, Any]:
+    """Approve a submitted order (`submitted` → `approved`)."""
+    order = await _get_order_or_404(db, order_id)
+    return await _apply_admin_transition(db, order, "approved", admin=admin, request=request)
+
+
+@router.post("/{order_id}/reject")
+async def reject_order(
+    order_id: int,
+    body: OrderRejectRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, Any]:
+    """Reject a submitted order; the reason is mandatory and visible to the buyer."""
+    order = await _get_order_or_404(db, order_id)
+    return await _apply_admin_transition(
+        db, order, "rejected", admin=admin, request=request, reason=body.reason
+    )
+
+
+@router.patch("/{order_id}/status")
+async def update_order_status(
+    order_id: int,
+    body: AdminOrderStatusUpdate,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, Any]:
+    """Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled)."""
+    order = await _get_order_or_404(db, order_id)
+    return await _apply_admin_transition(
+        db, order, body.status, admin=admin, request=request, reason=body.reason
+    )
 
 
 async def _buyer_email(db: AsyncSession, order: Order) -> str:
@@ -248,14 +299,14 @@ async def update_fulfillment(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
-    """Edit fulfillment quantities before packing (spec §10.2)."""
+    """Edit fulfillment quantities before dispatch (spec §10.2)."""
     order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.status not in {"confirmed", "processing"}:
+    if order.status not in {"approved", "processing"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Fulfillment quantities can only be edited before packing",
+            detail="Fulfillment quantities can only be edited before dispatch",
         )
     items_result = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
     items_by_id = {item.id: item for item in items_result.scalars().all()}
@@ -302,10 +353,10 @@ async def record_shipment(
     order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.status not in {"packed", "shipped", "delivered"}:
+    if order.status not in {"dispatched", "delivered"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Shipment information can only be recorded once the order is packed",
+            detail="Shipment information can only be recorded once the order is dispatched",
         )
     order.carrier = body.carrier
     order.tracking_reference = body.tracking_reference
