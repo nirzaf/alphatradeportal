@@ -13,6 +13,14 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     database_pool_size: int = 10
     database_max_overflow: int = 20
+    # Optional inventory module (spec §7): stock checks/reservations apply only when enabled
+    enable_inventory: bool = False
+    # Buyer may cancel while the order is pending, within this many minutes of submission (spec §9)
+    order_cancel_cutoff_minutes: int = 120
+    # Idempotency keys are retained for this long (spec §8.2)
+    idempotency_ttl_hours: int = 24
+    # Unconfirmed reservations auto-release after this many days (spec §7.2)
+    reservation_expiry_days: int = 7
 
     model_config = SettingsConfigDict(
         env_file=".env",

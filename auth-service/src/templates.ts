@@ -7,7 +7,9 @@ export type MailTemplate =
   | "application-approved"
   | "application-rejected"
   | "account-suspended"
-  | "account-reactivated";
+  | "account-reactivated"
+  | "order-confirmation"
+  | "order-status-update";
 
 type TemplateData = Record<string, string | number | undefined>;
 
@@ -33,6 +35,8 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
     "application-rejected": "Update about your Alpha Trade Center application",
     "account-suspended": "Your Alpha Trade Center account is suspended",
     "account-reactivated": "Your Alpha Trade Center account is active again",
+    "order-confirmation": "Your Alpha Trade Center order was received",
+    "order-status-update": "Your Alpha Trade Center order status changed",
   };
   const messages: Record<MailTemplate, string> = {
     "verify-email": "Please verify your email address before signing in.",
@@ -43,6 +47,8 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
     "application-approved": "Your buyer account has been approved and can now access the portal.",
     "application-rejected": "Your buyer application was not approved at this time.",
     "account-suspended": "Your portal access has been suspended. Contact an administrator for assistance.",
+    "order-confirmation": "Thank you for your order. Our team will review and confirm it shortly.",
+    "order-status-update": "The status of your order has changed. Sign in to the portal for details.",
     "account-reactivated": "Your portal access has been reactivated.",
   };
   const text = `Hello ${String(data.name ?? "there")},\n\n${messages[template]}${data.url ? `\n\n${String(data.url)}` : ""}\n\n${business}`;

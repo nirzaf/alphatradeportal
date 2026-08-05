@@ -1,107 +1,414 @@
-import secrets
-from decimal import Decimal
-from typing import Annotated
+"""Buyer order endpoints (spec §8, §9, §13).
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, text
+- Idempotent order creation via Idempotency-Key header (§8.2)
+- Immutable snapshots of buyer and product data at submission (§8.3)
+- Stock reservation instead of permanent deduction, only when the optional
+  inventory module is enabled (§7.2)
+- Buyer order detail with ownership enforcement, and buyer cancellation
+  within the cutoff window (§9)
+"""
+import hashlib
+import json
+import secrets
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db
-from app.security.permissions import require_role
+from app.models.notification import Notification
+from app.models.order import IdempotencyKey, Order, OrderItem, OrderStatusHistory
 from app.models.product import Product
 from app.models.user import User
-from app.schemas.order import OrderCreate, OrderCreateResponse, OrderListResponse, OrderOut
+from app.schemas.order import (
+    OrderCancelRequest,
+    OrderCreate,
+    OrderCreateResponse,
+    OrderDetailOut,
+    OrderItemOut,
+    OrderListResponse,
+    OrderOut,
+    PriceWarning,
+    StatusHistoryOut,
+)
+from app.security.permissions import require_role
+from app.services import audit_service, outbox_service
+from app.services.order_state import buyer_may_cancel, transition_order
+from app.services.pagination import page_params
 
 router = APIRouter(prefix="/api", tags=["orders"])
+
+
+def _payload_hash(body: OrderCreate) -> str:
+    canonical = json.dumps(
+        {
+            "items": sorted(
+                (
+                    {
+                        "product_id": item.product_id,
+                        "quantity": item.quantity,
+                        "expected_unit_price": str(item.expected_unit_price) if item.expected_unit_price is not None else None,
+                    }
+                    for item in body.items
+                ),
+                key=lambda row: (row["product_id"], row["quantity"]),
+            ),
+            "po_reference": body.po_reference,
+            "payment_terms": body.payment_terms,
+            "requested_delivery_date": body.requested_delivery_date.isoformat() if body.requested_delivery_date else None,
+        },
+        sort_keys=True,
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _is_expired(entry: IdempotencyKey) -> bool:
+    expires_at = entry.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at < datetime.now(timezone.utc)
+
+
+async def _lookup_idempotency(
+    db: AsyncSession, key: str, buyer_id: int, request_hash: str
+) -> dict[str, Any] | None:
+    """Returns the stored response for a replay, or raises on conflict/foreign key."""
+    result = await db.execute(select(IdempotencyKey).where(IdempotencyKey.key == key))
+    entry = result.scalar_one_or_none()
+    if entry is None:
+        return None
+    if entry.buyer_id != buyer_id:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER")
+    if _is_expired(entry):
+        await db.delete(entry)
+        await db.flush()
+        return None
+    if entry.request_hash != request_hash:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="IDEMPOTENCY_KEY_CONFLICT")
+    return entry.response_json or {}
 
 
 @router.post("/orders")
 async def create_order(
     body: OrderCreate,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     buyer: Annotated[User, Depends(require_role("buyer"))],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=100)] = None,
 ) -> OrderCreateResponse:
+    request_hash = _payload_hash(body)
+
+    if idempotency_key:
+        replay = await _lookup_idempotency(db, idempotency_key, buyer.id, request_hash)
+        if replay is not None:
+            return OrderCreateResponse(**replay)
+
+    # Lock product rows in ascending ID order to prevent deadlocks (§7.2)
+    product_ids = sorted({item.product_id for item in body.items})
+    result = await db.execute(
+        select(Product)
+        .where(Product.id.in_(product_ids))
+        .order_by(Product.id)
+        .with_for_update()
+    )
+    products = {product.id: product for product in result.scalars().all()}
+
     total = Decimal("0")
     total_items = 0
-    order_items_data = []
+    price_warnings: list[PriceWarning] = []
+    order_items_data: list[dict[str, Any]] = []
+
     for item in body.items:
-        result = await db.execute(
-            select(Product)
-            .where(Product.id == item.product_id, Product.active.is_(True))
-            .with_for_update()
-        )
-        product = result.scalar_one_or_none()
-        if not product:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Product {item.product_id} not found or inactive")
+        product = products.get(item.product_id)
+        if product is None or not product.active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Product {item.product_id} not found or inactive",
+            )
         if item.quantity < product.minimum_order:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Product {product.name} requires a minimum order of {product.minimum_order}",
             )
-        if item.quantity > product.stock:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {product.name}")
+        if product.order_increment > 1 and item.quantity % product.order_increment != 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Product {product.name} must be ordered in multiples of {product.order_increment}",
+            )
+        if product.max_quantity is not None and item.quantity > product.max_quantity:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Product {product.name} has a maximum order quantity of {product.max_quantity}",
+            )
+        if settings.enable_inventory and item.quantity > product.available_stock:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Insufficient stock for {product.name}",
+            )
+        if item.expected_unit_price is not None and item.expected_unit_price != product.price:
+            price_warnings.append(
+                PriceWarning(
+                    product_id=product.id,
+                    name=product.name,
+                    expected=item.expected_unit_price,
+                    current=product.price,
+                )
+            )
         line_total = product.price * item.quantity
         total += line_total
         total_items += item.quantity
-        product.stock -= item.quantity
-        order_items_data.append({
-            "product_id": product.id,
-            "quantity": item.quantity,
-            "unit_price": product.price,
-        })
+        if settings.enable_inventory:
+            product.reserved_stock += item.quantity
+        order_items_data.append(
+            {
+                "product_id": product.id,
+                "quantity": item.quantity,
+                "unit_price": product.price,
+                "sku": product.sku,
+                "product_name": product.name,
+                "pack": product.pack,
+                "original_price": product.old_price,
+                "line_total": line_total,
+                "fulfilled_quantity": 0,
+            }
+        )
 
-    # Create order
     order_number = f"AT-{secrets.token_hex(5).upper()}"
-    order_sql = text("""
-        INSERT INTO orders (order_number, buyer_id, total_amount, status)
-        VALUES (:order_number, :buyer_id, :total_amount, 'processing')
-        RETURNING id
-    """)
-    result = await db.execute(order_sql, {
-        "order_number": order_number,
-        "buyer_id": buyer.id,
-        "total_amount": total,
-    })
-    order_id = result.scalar_one()
+    order = Order(
+        order_number=order_number,
+        buyer_id=buyer.id,
+        total_amount=total,
+        status="pending",
+        item_count=total_items,
+        business_name=buyer.business_name,
+        contact_name=buyer.contact_name,
+        phone=buyer.phone,
+        billing_address=body.billing_address,
+        delivery_address=body.delivery_address,
+        po_reference=body.po_reference,
+        payment_terms=body.payment_terms,
+        requested_delivery_date=body.requested_delivery_date,
+        idempotency_key=idempotency_key,
+    )
+    db.add(order)
+    await db.flush()
 
-    # Create order items
-    for oi in order_items_data:
-        item_sql = text("""
-            INSERT INTO order_items (order_id, product_id, quantity, unit_price)
-            VALUES (:order_id, :product_id, :quantity, :unit_price)
-        """)
-        await db.execute(item_sql, {"order_id": order_id, **oi})
+    for item_data in order_items_data:
+        db.add(OrderItem(order_id=order.id, **item_data))
 
-    return OrderCreateResponse(ok=True, order_number=order_number, total=total, items=total_items)
+    db.add(
+        OrderStatusHistory(
+            order_id=order.id,
+            from_status=None,
+            to_status="pending",
+            actor_id=buyer.id,
+            actor_role="buyer",
+            request_id=request.headers.get("x-request-id"),
+        )
+    )
+
+    response_payload = OrderCreateResponse(
+        ok=True,
+        order_number=order_number,
+        total=total,
+        items=total_items,
+        priceWarnings=price_warnings,
+    )
+
+    if idempotency_key:
+        new_entry = IdempotencyKey(
+            key=idempotency_key,
+            buyer_id=buyer.id,
+            request_hash=request_hash,
+            order_id=order.id,
+            response_status=200,
+            response_json=response_payload.model_dump(mode="json"),
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=settings.idempotency_ttl_hours),
+        )
+        db.add(new_entry)
+        try:
+            await db.flush()
+        except IntegrityError:
+            # Lost a race with a concurrent submission using the same key;
+            # roll back this transaction's claim and replay the winner's result.
+            await db.rollback()
+            replay = await _lookup_idempotency(db, idempotency_key, buyer.id, request_hash)
+            if replay is not None:
+                return OrderCreateResponse(**replay)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="IDEMPOTENCY_KEY_CONFLICT",
+            ) from None
+
+    db.add(
+        Notification(
+            user_id=buyer.id,
+            type="order_created",
+            title=f"Order {order_number} received",
+            body="Your order is pending confirmation.",
+            entity_type="order",
+            entity_id=order_number,
+        )
+    )
+    await audit_service.record_event(
+        db,
+        event_type="order_created",
+        actor_id=buyer.id,
+        target_type="order",
+        target_id=order_number,
+        new={"total": str(total), "items": total_items},
+        request_id=request.headers.get("x-request-id"),
+        ip_address=request.client.host if request.client else None,
+    )
+    await outbox_service.queue_email(
+        db,
+        "order-confirmation",
+        buyer.email,
+        {"name": buyer.contact_name, "businessName": buyer.business_name},
+        entity_type="order",
+        entity_id=order_number,
+    )
+    return response_payload
 
 
 @router.get("/orders")
 async def list_orders(
     db: Annotated[AsyncSession, Depends(get_db)],
     buyer: Annotated[User, Depends(require_role("buyer"))],
+    page: int = 1,
+    limit: int = 25,
 ) -> OrderListResponse:
-    sql = text("""
-        SELECT o.order_number AS id,
-               TO_CHAR(o.created_at, 'DD Mon YYYY') AS date,
-               o.total_amount AS amount,
-               o.status,
-               COALESCE(SUM(oi.quantity), 0) AS items
-        FROM orders o
-        LEFT JOIN order_items oi ON oi.order_id = o.id
-        WHERE o.buyer_id = :buyer_id
-        GROUP BY o.id
-        ORDER BY o.created_at DESC
-    """)
-    result = await db.execute(sql, {"buyer_id": buyer.id})
+    offset, limit = page_params(page, limit)
+    count_result = await db.execute(
+        select(func.count()).select_from(Order).where(Order.buyer_id == buyer.id)
+    )
+    total = count_result.scalar_one()
+    result = await db.execute(
+        select(Order)
+        .where(Order.buyer_id == buyer.id)
+        .order_by(Order.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    orders_page = result.scalars().all()
     orders = [
-        {
-            "id": r.id,
-            "date": r.date,
-            "amount": float(r.amount),
-            "status": r.status,
-            "items": r.items,
-            "buyer": buyer.contact_name,
-        }
-        for r in result.all()
+        OrderOut(
+            id=order.order_number,
+            date=order.created_at.strftime("%d %b %Y") if order.created_at else "",
+            amount=order.total_amount,
+            status=order.status,
+            items=order.item_count,
+            buyer=buyer.contact_name,
+        )
+        for order in orders_page
     ]
-    return OrderListResponse(orders=[OrderOut(**order) for order in orders])
+    has_more = page * limit < total
+    return OrderListResponse(orders=orders, totalCount=total, nextPage=page + 1 if has_more else None)
+
+
+async def _get_owned_order(db: AsyncSession, buyer: User, order_number: str) -> Order:
+    result = await db.execute(select(Order).where(Order.order_number == order_number))
+    order = result.scalar_one_or_none()
+    # Do not leak existence of other buyers' orders (§20 test 6)
+    if order is None or order.buyer_id != buyer.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return order
+
+
+@router.get("/orders/{order_number}", response_model=OrderDetailOut)
+async def order_detail(
+    order_number: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[User, Depends(require_role("buyer"))],
+) -> OrderDetailOut:
+    order = await _get_owned_order(db, buyer, order_number)
+    items_result = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
+    history_result = await db.execute(
+        select(OrderStatusHistory)
+        .where(OrderStatusHistory.order_id == order.id)
+        .order_by(OrderStatusHistory.created_at.asc())
+    )
+    return OrderDetailOut(
+        order_number=order.order_number,
+        status=order.status,
+        total=order.total_amount,
+        currency=order.currency,
+        created_at=order.created_at.isoformat() if order.created_at else "",
+        business=order.business_name,
+        contact=order.contact_name,
+        phone=order.phone,
+        delivery_address=order.delivery_address,
+        billing_address=order.billing_address,
+        po_reference=order.po_reference,
+        payment_terms=order.payment_terms,
+        requested_delivery_date=(
+            order.requested_delivery_date.isoformat() if order.requested_delivery_date else None
+        ),
+        carrier=order.carrier,
+        tracking_reference=order.tracking_reference,
+        cancel_reason=order.cancel_reason,
+        items=[
+            OrderItemOut(
+                product_id=item.product_id,
+                sku=item.sku,
+                name=item.product_name,
+                pack=item.pack,
+                quantity=item.quantity,
+                unit_price=item.unit_price,
+                original_price=item.original_price,
+                line_total=item.line_total,
+                fulfilled=item.fulfilled_quantity,
+            )
+            for item in items_result.scalars().all()
+        ],
+        history=[
+            StatusHistoryOut(
+                from_status=entry.from_status,
+                to_status=entry.to_status,
+                actor_role=entry.actor_role,
+                reason=entry.reason,
+                created_at=entry.created_at.isoformat() if entry.created_at else "",
+            )
+            for entry in history_result.scalars().all()
+        ],
+    )
+
+
+@router.post("/orders/{order_number}/cancel")
+async def cancel_order(
+    order_number: str,
+    body: OrderCancelRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[User, Depends(require_role("buyer"))],
+) -> dict[str, Any]:
+    order = await _get_owned_order(db, buyer, order_number)
+    allowed, error = buyer_may_cancel(order)
+    if not allowed:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=error)
+    await transition_order(
+        db,
+        order,
+        "cancelled",
+        actor_id=buyer.id,
+        actor_role="buyer",
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id"),
+    )
+    await audit_service.record_event(
+        db,
+        event_type="order_cancelled",
+        actor_id=buyer.id,
+        target_type="order",
+        target_id=order.order_number,
+        reason=body.reason,
+        previous={"status": "pending"},
+        new={"status": "cancelled"},
+        request_id=request.headers.get("x-request-id"),
+    )
+    return {"ok": True, "order_number": order.order_number, "status": "cancelled"}

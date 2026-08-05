@@ -1,11 +1,12 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.security.permissions import ActiveUser
+from app.models.notification import Notification
 from app.models.product import Product
 from app.models.retention import RetentionSnapshot
 from app.schemas.portal import (
@@ -43,6 +44,13 @@ async def get_portal_data(
         .limit(1000)
     )
     products = [ProductRow(**dict(row._mapping)) for row in products_result.all()]
+
+    unread_result = await db.execute(
+        select(func.count())
+        .select_from(Notification)
+        .where(Notification.user_id == current_user.id, Notification.read_at.is_(None))
+    )
+    unread_notifications = int(unread_result.scalar_one())
 
     is_admin = current_user.role == "admin"
     retention: list[RetentionRow] = []
@@ -132,4 +140,5 @@ async def get_portal_data(
         userRetention=user_retention,
         orders=orders,
         stats=stats,
+        unreadNotifications=unread_notifications,
     )

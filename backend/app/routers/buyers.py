@@ -8,9 +8,13 @@ from app.database import get_db
 from app.models.user import User
 from app.schemas.buyer import BuyerListResponse, BuyerStatusUpdate, BuyerOut
 from app.security.permissions import require_role
+from app.services import audit_service
 from app.services.mail_service import send_business_mail
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+VALID_BUYER_STATUSES = {"active", "suspended", "disabled", "rejected"}
+REASON_REQUIRED_STATUSES = {"rejected", "suspended"}
 
 
 @router.get("/buyers", response_model=BuyerListResponse)
@@ -55,8 +59,13 @@ async def update_buyer_status(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, bool]:
-    if body.id != buyer_id or body.status not in {"active", "suspended", "disabled"}:
+    if body.id != buyer_id or body.status not in VALID_BUYER_STATUSES:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid buyer status update")
+    if body.status in REASON_REQUIRED_STATUSES and not (body.reason and body.reason.strip()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"A reason is required when setting status '{body.status}'",
+        )
     result = await db.execute(select(User).where(User.id == buyer_id, User.role == "buyer"))
     buyer = result.scalar_one_or_none()
     if buyer is None:
@@ -70,11 +79,26 @@ async def update_buyer_status(
         actor_user_id=admin.id,
         event_type=f"buyer_{body.status}",
         outcome="success",
-        metadata_json={"previous_status": previous_status},
+        metadata_json={"previous_status": previous_status, "reason": body.reason},
     ))
+    await audit_service.record_event(
+        db,
+        event_type=f"buyer_{body.status}",
+        actor_id=admin.id,
+        target_type="portal_user",
+        target_id=buyer.id,
+        previous={"status": previous_status},
+        new={"status": body.status},
+        reason=body.reason,
+    )
     await db.commit()
     try:
-        template = {"active": "application-approved", "suspended": "account-suspended", "disabled": "application-rejected"}[body.status]
+        template = {
+            "active": "application-approved",
+            "suspended": "account-suspended",
+            "disabled": "account-suspended",
+            "rejected": "application-rejected",
+        }[body.status]
         await send_business_mail(template, buyer.email, {"name": buyer.contact_name, "businessName": buyer.business_name})
     except Exception:
         pass
