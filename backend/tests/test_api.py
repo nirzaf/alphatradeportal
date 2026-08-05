@@ -41,6 +41,7 @@ def test_portal_contains_only_buyer_orders(client, valid_identity):
         client,
         FakeResult(buyer),
         FakeResult(rows=[FakeRow(id=10, name="Tea", category="Beverages", pack="12 boxes", price=100, oldPrice=None, stock=5, image=None, badge=None, min=1)]),
+        FakeResult(value=0),
         FakeResult(rows=[FakeRow(id="AT-1", date="03 Aug 2026", amount=100, status="processing", items=1, buyer="Test Buyer")]),
     )
 

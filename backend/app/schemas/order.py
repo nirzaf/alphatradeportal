@@ -1,4 +1,6 @@
+from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -6,10 +8,25 @@ from pydantic import BaseModel, Field
 class OrderItemCreate(BaseModel):
     product_id: int
     quantity: int = Field(ge=1, le=100000)
+    # Optional client-side price expectation; mismatches surface as PRICE_CHANGED warnings (§8.2)
+    expected_unit_price: Decimal | None = None
 
 
 class OrderCreate(BaseModel):
     items: list[OrderItemCreate] = Field(min_length=1, max_length=100)
+    # Optional buyer-supplied snapshot fields (§8.3); defaults fall back to the buyer profile
+    po_reference: str | None = Field(default=None, max_length=80)
+    payment_terms: str | None = Field(default=None, max_length=80)
+    requested_delivery_date: date | None = None
+    delivery_address: str | None = Field(default=None, max_length=500)
+    billing_address: str | None = Field(default=None, max_length=500)
+
+
+class PriceWarning(BaseModel):
+    product_id: int
+    name: str
+    expected: Decimal
+    current: Decimal
 
 
 class OrderOut(BaseModel):
@@ -28,7 +45,84 @@ class OrderCreateResponse(BaseModel):
     order_number: str
     total: Decimal
     items: int
+    priceWarnings: list[PriceWarning] = []
 
 
 class OrderListResponse(BaseModel):
     orders: list[OrderOut]
+    totalCount: int | None = None
+    nextPage: int | None = None
+
+
+class OrderItemOut(BaseModel):
+    product_id: int
+    sku: str | None = None
+    name: str | None = None
+    pack: str | None = None
+    quantity: int
+    unit_price: Decimal
+    original_price: Decimal | None = None
+    line_total: Decimal | None = None
+    fulfilled: int = 0
+
+
+class StatusHistoryOut(BaseModel):
+    from_status: str | None = None
+    to_status: str
+    actor_role: str | None = None
+    reason: str | None = None
+    created_at: str
+
+
+class OrderDetailOut(BaseModel):
+    order_number: str
+    status: str
+    total: Decimal
+    currency: str
+    created_at: str
+    business: str | None = None
+    contact: str | None = None
+    phone: str | None = None
+    delivery_address: str | None = None
+    billing_address: str | None = None
+    po_reference: str | None = None
+    payment_terms: str | None = None
+    requested_delivery_date: str | None = None
+    carrier: str | None = None
+    tracking_reference: str | None = None
+    cancel_reason: str | None = None
+    items: list[OrderItemOut]
+    history: list[StatusHistoryOut] = []
+
+
+class OrderCancelRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class AdminOrderStatusUpdate(BaseModel):
+    status: Literal[
+        "confirmed",
+        "rejected",
+        "cancelled",
+        "processing",
+        "packed",
+        "shipped",
+        "delivered",
+        "return_requested",
+        "returned",
+    ]
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class FulfillmentItem(BaseModel):
+    item_id: int
+    fulfilled_quantity: int = Field(ge=0, le=100000)
+
+
+class FulfillmentUpdate(BaseModel):
+    items: list[FulfillmentItem] = Field(min_length=1, max_length=100)
+
+
+class ShipmentInfo(BaseModel):
+    carrier: str | None = Field(default=None, max_length=80)
+    tracking_reference: str | None = Field(default=None, max_length=120)

@@ -30,6 +30,9 @@ class FakeResult:
     def scalar_one(self):
         return self.value
 
+    def scalars(self):
+        return self
+
     def all(self):
         return self.rows
 
@@ -40,11 +43,25 @@ class FakeResult:
 class FakeSession:
     def __init__(self, results):
         self.results = list(results)
+        self.added = []
+        self.deleted = []
 
     async def execute(self, *_args, **_kwargs):
         if not self.results:
             raise AssertionError("Unexpected database query in test")
         return self.results.pop(0)
+
+    def add(self, instance):
+        self.added.append(instance)
+
+    def add_all(self, instances):
+        self.added.extend(instances)
+
+    async def delete(self, instance):
+        self.deleted.append(instance)
+
+    async def flush(self):
+        return None
 
     async def commit(self):
         return None

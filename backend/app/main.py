@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 
-from typing import Annotated
+from typing import Annotated, Any
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -9,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.routers import buyers, catalog, onboarding, orders, portal, users
+from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, users
 
 
 @asynccontextmanager
@@ -39,6 +40,10 @@ app.include_router(portal.router)
 app.include_router(buyers.router)
 app.include_router(catalog.router)
 app.include_router(orders.router)
+app.include_router(admin_orders.router)
+app.include_router(products.catalog_router)
+app.include_router(products.admin_products_router)
+app.include_router(notifications.router)
 
 
 @app.get("/api/health", tags=["system"])
@@ -48,3 +53,30 @@ async def health(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, str]
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database unavailable") from exc
     return {"status": "ok"}
+
+
+@app.get("/api/health/live", tags=["system"])
+async def health_live() -> dict[str, str]:
+    """Liveness: the application process is running (no dependency checks)."""
+    return {"status": "live"}
+
+
+@app.get("/api/health/ready", tags=["system"])
+async def health_ready(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, Any]:
+    """Readiness: PostgreSQL and the auth service are usable (spec §18)."""
+    checks: dict[str, str] = {}
+    try:
+        await db.execute(text("SELECT 1"))
+        checks["database"] = "ok"
+    except Exception:  # noqa: BLE001 - readiness reports, never leaks details
+        checks["database"] = "unavailable"
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            response = await client.get(f"{settings.auth_service_url}/health")
+            checks["auth_service"] = "ok" if response.status_code == 200 else "unavailable"
+    except Exception:  # noqa: BLE001
+        checks["auth_service"] = "unavailable"
+    ready = all(value == "ok" for value in checks.values())
+    if not ready:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail={"status": "not_ready", "checks": checks})
+    return {"status": "ready", "checks": checks}

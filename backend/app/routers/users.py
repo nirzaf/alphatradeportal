@@ -1,10 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database import get_db
 from app.dependencies import CurrentUser
+from app.schemas.notification import ProfileUpdate
 from app.schemas.users import UserOut
 from app.security.permissions import ActiveUser
+from app.services import audit_service
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -26,4 +30,43 @@ async def me(current_user: CurrentUser) -> UserOut:
 
 @router.get("/active", response_model=UserOut)
 async def active_me(current_user: ActiveUser) -> UserOut:
+    return to_user_out(current_user)
+
+
+UPDATABLE_PROFILE_FIELDS = {
+    "business_name",
+    "contact_name",
+    "phone",
+    "district",
+    "business_type",
+}
+
+
+@router.patch("/me/profile", response_model=UserOut)
+async def update_profile(
+    body: ProfileUpdate,
+    request: Request,
+    current_user: ActiveUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> UserOut:
+    """Buyer self-service profile update (spec §13.1)."""
+    updates = body.model_dump(exclude_unset=True)
+    unknown = set(updates) - UPDATABLE_PROFILE_FIELDS
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"Unsupported fields: {sorted(unknown)}")
+    if not updates:
+        raise HTTPException(status_code=422, detail="No fields provided")
+    previous = {field: getattr(current_user, field) for field in updates}
+    for field, value in updates.items():
+        setattr(current_user, field, value)
+    await audit_service.record_event(
+        db,
+        event_type="profile_updated",
+        actor_id=current_user.id,
+        target_type="portal_user",
+        target_id=current_user.id,
+        previous=previous,
+        new={k: str(v) for k, v in updates.items()},
+        request_id=request.headers.get("x-request-id"),
+    )
     return to_user_out(current_user)

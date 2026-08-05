@@ -58,3 +58,5 @@ class PortalResponse(BaseModel):
     userRetention: list[UserRetentionRow]
     orders: list[OrderRow]
     stats: PortalStats | None
+    # Notification unread count for the header badge (spec §13.3)
+    unreadNotifications: int = 0
