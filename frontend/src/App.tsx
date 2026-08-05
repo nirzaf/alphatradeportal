@@ -9,6 +9,7 @@ import LoginScreen from "@/components/auth/LoginScreen";
 import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
 import AccountStatusScreen from "@/components/auth/AccountStatusScreen";
 import MfaSetupScreen from "@/components/auth/MfaSetupScreen";
+import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
@@ -36,6 +37,7 @@ export default function App() {
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
+  if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
   if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
   if (user.status === "profile_required") return <ProfileSetupScreen />;

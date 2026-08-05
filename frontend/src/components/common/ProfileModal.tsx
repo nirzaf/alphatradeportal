@@ -1,6 +1,8 @@
 import type { User } from "@/types";
 import { X } from "lucide-react";
 import { useLanguage } from "@/i18n";
+import { authClient } from "@/auth/auth-client";
+import { useState } from "react";
 
 type Props = {
   user: User;
@@ -9,6 +11,11 @@ type Props = {
 
 export default function ProfileModal({ user, onClose }: Props) {
   const { t } = useLanguage();
+  const [message, setMessage] = useState("");
+  async function revokeOtherSessions() {
+    const result = await authClient.revokeSessions();
+    setMessage(result.error ? "Unable to revoke other sessions." : "Other sessions were revoked.");
+  }
   return (
     <>
       <div className="scrim" onClick={onClose} aria-hidden="true" />
@@ -31,8 +38,10 @@ export default function ProfileModal({ user, onClose }: Props) {
             <div><b>{t("contact")}:</b> {user.email}</div>
           </div>
           <div className="modalActions" style={{ marginTop: 20 }}>
+            <button type="button" onClick={() => void revokeOtherSessions()}>Sign out other sessions</button>
             <button type="button" onClick={onClose}>{t("closeProfile")}</button>
           </div>
+          {message && <div className="loginMessage">{message}</div>}
         </div>
       </div>
     </>

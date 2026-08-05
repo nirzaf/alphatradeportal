@@ -1,0 +1,602 @@
+# Alpha Trade Center – Buyers Portal: Production Specification
+
+A B2B wholesale ordering platform for the Sri Lankan market, built on a **React frontend**, **FastAPI backend**, **Better Auth service**, and **PostgreSQL database**.
+
+This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
+
+| Status | Meaning |
+|--------|---------|
+| **Implemented** | Present in code and covered by at least one test or verified behavior |
+| **Partial** | Present but incomplete; gaps noted inline |
+| **Planned** | Specified here, scheduled for a named phase |
+| **Deferred** | Specified but not scheduled for the current release |
+| **Out of scope** | Explicitly excluded from this product |
+
+---
+
+## 1. Document Control & Revision History
+
+| Version | Date | Author | Changes |
+|---------|------|--------|---------|
+| 0.1 | 2026-08-03 | — | Initial feature inventory (`PROJECT_FEATURES.md`) |
+| 1.0 | 2026-08-06 | — | Restructured into production specification: auth trust model, status separation, stock reservation, idempotency, order state machine, admin order operations, API contracts, NFRs, testing, DR, implementation-status matrix |
+
+**Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
+
+---
+
+## 2. Product Goals
+
+1. Let approved wholesale buyers browse a trade catalog and place orders online, in English, Sinhala, or Tamil.
+2. Give the distributor's staff a single console to approve buyers, manage the catalog, and process orders end to end.
+3. Provide accurate inventory behavior under concurrent ordering — no overselling, no phantom stock — **when the optional inventory module is enabled** (§7).
+4. Provide a verifiable audit trail for account, pricing, inventory, and order decisions.
+5. Operate as a single-server Docker Compose deployment (see §18) with defined recovery targets (§19).
+
+**Non-goals:** marketplace multi-vendor selling, in-app payments, native mobile apps.
+
+---
+
+## 3. Scope & Out-of-Scope Items
+
+### In scope (current release)
+
+- Email/password authentication with email verification, password reset, and mandatory admin MFA
+- Buyer onboarding with business profile submission and admin approval
+- Catalog browsing, search, filtering; cart and order submission
+- Buyer dashboard with order history, spend stats, and retention metrics
+- Admin console: KPI overview, buyer approval/management, catalog management
+- Trilingual UI (English, Sinhala, Tamil) with Sri Lankan locale formatting
+- Single-server Docker Compose production deployment behind Nginx with TLS
+- **Inventory & stock management — optional module**, enabled per deployment via feature flag; the platform is fully functional without it (see §7)
+
+### Out of scope
+
+- Online payment collection (orders use negotiated/offline payment terms)
+- Multi-warehouse / multi-location inventory
+- Supplier/vendor portal
+- Loyalty or promotional pricing engines beyond simple offer prices
+
+---
+
+## 4. User Roles & Permissions
+
+| Role | Capabilities |
+|------|--------------|
+| **Buyer** | Sign in, complete onboarding, browse catalog, manage cart, submit/cancel own orders, view own order history and dashboard, update profile |
+| **Admin** | All buyer-facing data is **not** accessible; instead: approve/reject buyer applications, suspend/restore buyers, manage products and prices, process and fulfill orders (§10), view platform analytics, export data |
+
+Enforcement (Implemented):
+- Frontend routes users by role; this is presentation only.
+- Backend `require_role(...)` dependency rejects mismatched roles with `403 INSUFFICIENT_PERMISSION`.
+- `require_active_user` rejects non-`active` portal statuses with typed `403` details (`ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`, `ACCOUNT_PENDING_APPROVAL`).
+- Admin endpoints additionally require a recently MFA-verified session (§11, step-up).
+
+Role changes are admin-only and audited (§16).
+
+---
+
+## 5. Authentication Trust Model
+
+### 5.1 Trust flow (Implemented, documented here for the first time)
+
+1. React signs the user in through Better Auth (`/api/auth/*`).
+2. Better Auth creates an **HttpOnly session cookie** (7-day expiry, refreshed if idle >1 day — `expiresIn: 7d`, `updateAge: 1d`).
+3. The frontend obtains a **short-lived EdDSA API JWT (10 min)** from Better Auth's JWT plugin for API calls.
+4. React sends the JWT to FastAPI via `Authorization: Bearer <token>`.
+5. FastAPI validates: **EdDSA signature**, `kid` (via JWKS), `iss`, `aud`, `exp`, `iat`, and presence of `sub` (`backend/app/security/jwt_verifier.py`).
+6. FastAPI then loads the user's **current role and status from PostgreSQL** (`portal_users`) — the token alone never grants access.
+7. Suspended, disabled, or deleted users are rejected even while their JWT is unexpired.
+
+> Design rule: role/status is never trusted from the token. The JWT carries only `sub`, `email`, and an `mfa` hint; authority always comes from the database row read per request.
+
+### 5.2 Token & key management
+
+| Concern | Value / behavior | Status |
+|---------|------------------|--------|
+| Access token lifetime | 10 minutes (`expirationTime: "10m"`) | Implemented |
+| Refresh | Frontend re-issues JWT from the live Better Auth session on expiry; no long-lived API tokens exist | Implemented |
+| JWKS cache TTL | 900 s (`JwksCache`); an unfamiliar `kid` triggers an immediate refresh before rejecting | Implemented |
+| Key rotation | Better Auth manages `auth_jwks` rows; rotation is a manual admin procedure today | Partial |
+| Logout | Better Auth revokes the session; the ≤10 min JWT expiry bounds residual risk | Implemented |
+| Session revocation on password reset | `revokeSessionsOnPasswordReset: true` | Implemented |
+| Session revocation on suspension | Portal status check rejects immediately; Better Auth sessions are revoked as part of the suspend operation | Partial — automate session revocation in the suspend endpoint |
+
+### 5.3 Cookie & CSRF requirements (Planned hardening)
+
+Because Better Auth session cookies are browser-facing:
+
+- `HttpOnly`, `Secure`, `SameSite=Lax`, cookie domain restricted to the portal domain.
+- CSRF protection for state-changing Better Auth routes; `Origin`/`Referer` validation at Nginx for `/api/auth/*`.
+- Session rotation after sign-in (provided by Better Auth), and after MFA enable/disable.
+
+---
+
+## 6. Account & Onboarding Lifecycle
+
+### 6.1 Separated status dimensions
+
+The previous single status field conflated verification, approval, and trading state. Status is now modeled as separate dimensions:
+
+| Dimension | Values | Owner |
+|-----------|--------|-------|
+| **Authentication status** | `unverified`, `verified`, `locked`, `disabled` | Better Auth (`emailVerified`, locks) |
+| **Buyer application status** | `not_submitted`, `draft`, `pending`, `approved`, `rejected` | FastAPI onboarding |
+| **Buyer trading status** | `active`, `suspended`, `closed` | FastAPI admin |
+| **Profile completeness** | Derived boolean (business name, contact, phone, district present) | Computed |
+| **MFA status** (admins) | `setup_required`, `enabled` | Better Auth 2FA plugin |
+
+**Status:** Partial — the current `portal_users.status` enum (`email_unverified`, `pending_approval`, `pending`, `active`, `suspended`, `disabled`) maps onto these dimensions but is a single column. Splitting into `application_status` + `trading_status` columns is **Planned (Phase 2)** with a backfill migration. Until then, the mapping is:
+
+- `email_unverified` → auth `unverified`
+- `pending_approval` / `pending` → application `pending`, trading not started
+- `active` → application `approved`, trading `active`
+- `suspended` → application `approved`, trading `suspended`
+- `disabled` → trading `closed` / auth `disabled`
+
+`rejected` is now an explicit application outcome (previously missing).
+
+### 6.2 Application state machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> NotSubmitted: account created
+    NotSubmitted --> Draft: buyer starts profile
+    Draft --> Pending: buyer submits application
+    Pending --> Approved: admin approves (MFA step-up)
+    Pending --> Rejected: admin rejects (MFA step-up)
+    Rejected --> Draft: buyer revises
+    Approved --> Suspended: admin suspends
+    Suspended --> Approved: admin restores
+    Approved --> Closed: account closed
+    Closed --> [*]
+```
+
+Every transition records: previous status, new status, reason, acting admin ID, timestamp, and request/correlation ID (audit trail — §16). **Implemented** for approve/suspend/disable transitions; `rejected` and reason capture are **Partial**.
+
+### 6.3 Onboarding routing (Implemented)
+
+- `GET /api/onboarding/status` tells the frontend which screen to show.
+- Unverified users → verification screen; verified but profile-required users → `ProfileSetupScreen`; pending users → `AccountStatusScreen`; suspended/disabled → dedicated status screens.
+- `POST /api/onboarding/profile` submits business details and moves the account to `pending`.
+
+---
+
+## 7. Product & Inventory Model
+
+> **Inventory is an optional module.** Stock management is not a mandatory capability of this platform — it is an opt-in feature the operator enables per deployment (feature flag, e.g. `ENABLE_INVENTORY`).
+>
+> **When disabled:** stock fields are hidden from admin forms and the catalog UI, order submission performs no availability checks, orders never affect stock figures, and all inventory requirements in §7.2–7.3 do not apply. **When enabled:** the rules below are binding.
+
+### 7.1 Product fields
+
+| Area | Fields | Status |
+|------|--------|--------|
+| Identity | id, **sku** (unique), slug | Implemented (sku); slug Planned |
+| Classification | **category**, badge, featured_rank; brand, tags | Implemented (category, badge); brand/tags Planned |
+| Packaging | **pack** description; numeric pack size, case size | Partial |
+| Ordering | **minimum_order** (MOQ); order increment; max quantity | MOQ Implemented; increment/max Planned |
+| Pricing | **price**, **old_price** (offer); scheduled offer start/end | Partial |
+| Inventory *(optional module)* | **stock** (on-hand); reserved; available; low-stock threshold | Partial — see §7.2 |
+| Content | English name/description; Sinhala & Tamil names/descriptions | English Implemented; si/ta Planned |
+| Media | image_url; gallery, alt text | Partial |
+| Lifecycle | `active` boolean; draft/discontinued states | Partial |
+| Audit | created_at; created_by, updated_by, version | Partial |
+
+**Quantity validation rule (Planned enforcement):** quantity must be ≥ MOQ and a multiple of the order increment. Example: a product sold by the case of 24 with increment 24 accepts 24, 48, … and rejects 25.
+
+### 7.2 Inventory model — reservation replaces immediate deduction *(applies only when the inventory module is enabled)*
+
+The current implementation deducts stock permanently at order submission while the order starts in a non-final state. This can corrupt inventory when orders are later rejected or cancelled. **Status: Planned (Phase 2, high priority within the optional module).**
+
+Target model:
+
+```text
+on_hand_stock          -- physical units counted
+reserved_stock         -- units committed to open orders
+available_stock = on_hand_stock - reserved_stock   -- what buyers can order
+```
+
+**Order submission (within one DB transaction):**
+1. Lock affected product rows with `SELECT ... FOR UPDATE`, **ordered by ascending product ID** (deadlock prevention).
+2. Re-check `available_stock ≥ requested quantity` per line.
+3. Insert the order and lines.
+4. Increase `reserved_stock` per line.
+5. Commit.
+
+**Order confirmed/dispatched:** decrease `on_hand_stock` and `reserved_stock`.
+**Order rejected/cancelled/expired:** release `reserved_stock`.
+
+Additional requirements:
+
+| Requirement | Status |
+|-------------|--------|
+| Reservation expiry policy (auto-release after N days unconfirmed; proposed default 7 days) | Planned |
+| Stock adjustment history table (who, when, delta, reason code) | Planned |
+| Reason codes: `damaged`, `returned`, `count_correction`, `received`, `expired` | Planned |
+| Only admins may perform manual adjustments; adjustments > threshold trigger MFA step-up | Planned |
+
+### 7.3 Concurrency guarantee (Implemented today, inventory-enabled deployments)
+
+The existing `POST /api/orders` already uses `SELECT ... FOR UPDATE` per line inside one transaction, so concurrent checkouts cannot oversell below zero. The reservation model extends this without weakening it. When the inventory module is disabled, no row locking for stock is performed.
+
+---
+
+## 8. Cart & Ordering Workflows
+
+### 8.1 Cart (Implemented)
+
+- `CartContext` + `CartDrawer`: add/remove, quantities, live totals, mobile-friendly.
+- Cart is client-side only; all validation is re-run server-side at submission.
+
+### 8.2 Order submission
+
+Implemented today:
+- Per-line checks: product active, quantity ≥ MOQ, quantity ≤ stock (stock check applies only when the inventory module is enabled).
+- Server-side Decimal totals (no floating point).
+- Auto-generated order numbers `AT-XXXXXXXXXX`.
+- Single transaction with row locking (§7.3).
+
+**Required additions:**
+
+#### Idempotent order creation (Planned — high priority)
+
+`POST /api/orders` must accept an `Idempotency-Key` header (client-generated UUID). Duplicate submissions from double-clicks, refreshes, retries, or proxy replays must not create duplicate orders.
+
+Contract:
+
+| Condition | Response |
+|-----------|----------|
+| New key | Process; store key + buyer + request hash + order id + status + expiry (24 h) |
+| Same key, same payload | Return the original response (200/201) |
+| Same key, different payload | `409 IDEMPOTENCY_KEY_CONFLICT` |
+| Key owned by another buyer | `422` |
+
+#### Price-change handling (Planned)
+
+If a product's price changed while items sit in a client-side cart, submission uses the **current server price**; the response must surface price changes (`PRICE_CHANGED` line-level warnings) so the buyer can re-confirm.
+
+### 8.3 Immutable order snapshots (Planned)
+
+An order must not depend on live product/buyer records for historical display. Each order line snapshots: sku, product name, description, unit of measure, pack size, unit price, original price, discount, tax rate, tax amount, ordered quantity, fulfilled quantity, line total. The order header snapshots: business name, contact person, telephone, billing address, delivery address, currency, buyer PO reference, payment terms, requested delivery date.
+
+Today only `unit_price` and `quantity` are stored per line — **this is a known gap**; product renames or repricing would rewrite history. Snapshot columns ship with the Phase 2 migration.
+
+---
+
+## 9. Order State Machine
+
+The previous lifecycle (`pending → processing → shipped → delivered`) cannot express rejection, cancellation, packing, or returns. Note also that the current implementation actually inserts orders as `processing`. The canonical machine:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: submitted (stock reserved)
+    Pending --> Confirmed: admin accepts
+    Pending --> Rejected: admin rejects (stock released)
+    Pending --> Cancelled: buyer cancels before cutoff (stock released)
+    Confirmed --> Processing: picking begins
+    Confirmed --> Cancelled: admin cancels (stock released)
+    Processing --> Packed: packed
+    Processing --> Cancelled: admin cancels (stock released)
+    Packed --> Shipped: handed to delivery
+    Shipped --> Delivered: proof of delivery
+    Delivered --> ReturnRequested: buyer requests return (within window)
+    ReturnRequested --> Returned: admin accepts return (stock restored)
+    Rejected --> [*]
+    Cancelled --> [*]
+    Returned --> [*]
+```
+
+| Transition | Actor | Reason required | Stock effect | Notification | Reversible |
+|------------|-------|-----------------|--------------|--------------|------------|
+| Submit → Pending | Buyer | No | Reserve | Order confirmation email | — |
+| Pending → Confirmed | Admin | No | Keep reserved | Buyer email | Yes (cancel) |
+| Pending → Rejected | Admin | **Yes** | Release | Buyer email | No |
+| Pending/Confirmed/Processing → Cancelled | Admin (buyer only from Pending, before cutoff) | **Yes** | Release | Buyer email | No |
+| Confirmed → Processing → Packed → Shipped → Delivered | Admin | No | Deduct on Shipped | Status emails | Backward moves admin-only, audited |
+| Delivered → ReturnRequested → Returned | Buyer requests / Admin accepts | **Yes** | Restore on Returned | Buyer email | No |
+
+> The **Stock effect** column applies only when the inventory module is enabled; with it disabled, transitions never touch stock.
+
+- **Buyer cancellation cutoff (proposed):** allowed until the order leaves `Pending` or 2 hours after submission, whichever is first.
+- Every transition appends to `order_status_history` (order id, from, to, actor, reason, timestamp, request id). **Status: Planned** (table + endpoint); the current system stores only a single `status` column.
+
+---
+
+## 10. Administrative Operations
+
+The Admin Console today covers buyers and catalog. **Order processing — the core daily workflow — is Planned (Phase 2) and is the largest functional gap in the platform.**
+
+### 10.1 Implemented
+
+- KPI overview: active buyers, pending approvals, total orders, gross order value, product counts, 7/30/90-day retention bands, buyer activity matrix.
+- Approval queue: one-click approve/reject with MFA step-up (`PATCH /api/admin/buyers/{id}/status`).
+- Buyer management: searchable list with spend, order count, status, last active.
+- Catalog management: product list and add-product modal; bulk upsert endpoint.
+
+### 10.2 Planned — order processing suite
+
+- Admin order list with search/filters (status, buyer, date range, order number) and pagination.
+- Order detail screen with line items, snapshot data, and status timeline.
+- Confirm / reject order (rejection reason mandatory).
+- Edit fulfillment quantities before packing (partial fulfillment supported; unfulfilled reserved stock released).
+- Mark as processing / packed / shipped / delivered per §9.
+- Record shipment and delivery information (carrier, tracking reference, delivered proof).
+- Cancel order with reason.
+- Print invoice, picking list, delivery note.
+- Export orders (CSV) — exports are audited (§16).
+
+---
+
+## 11. Notifications & Email Ownership
+
+### 11.1 Ownership split
+
+| Sender | Messages |
+|--------|----------|
+| **Better Auth** (auth service mailer) | Email verification, password reset, password-changed notice, MFA-related messages |
+| **FastAPI business services** | Application approved/rejected, account suspended/restored, order confirmation, order status updates, delivery notices |
+
+Both send through the same Office 365 STARTTLS mailer (Implemented transport). The previous statement that *all* transactional mail flows through the auth service is corrected: the auth service owns **authentication** mail only.
+
+### 11.2 Delivery reliability (Planned)
+
+- Transactional outbox table: order creation never fails because SMTP is down. Records: email type, recipient, delivery status, retry count, last error, related entity id, sent timestamp.
+- Retry policy: exponential backoff, max 5 attempts, then flagged for manual review.
+
+### 11.3 In-app notifications (Partial)
+
+- Implemented: header `NotificationMenu`, toast feedback.
+- Planned: `GET /api/notifications` (paginated) and `PATCH /api/notifications/{id}/read`; unread count included in the portal bootstrap payload (§13.3).
+
+---
+
+## 12. Localization & Accessibility
+
+### 12.1 Localization (Partial)
+
+- Implemented: UI shell translations for English, Sinhala (සිංහල), Tamil (தமிழ்); Sri Lankan locale formatting for currency (LKR), numbers, dates; all server timestamps stored UTC, rendered in Asia/Colombo (UTC+05:30).
+- Planned: Sinhala/Tamil **product content** (names, descriptions) and transactional email templates in si/ta. Missing translations fall back to English.
+
+### 12.2 Accessibility (Partial)
+
+- Implemented: skip-to-content link, ARIA labels, live regions for loading/error states, keyboard-visible focus states, responsive layout with mobile bottom tab bar.
+- Target: **WCAG 2.2 AA**. Planned: keyboard-only navigation tests for the order flow, touch targets ≥ 44px on mobile viewports, contrast audit.
+
+---
+
+## 13. API Contracts
+
+All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDSA JWT (Bearer). Responses are JSON; errors use a consistent envelope:
+
+```json
+{ "detail": "ERROR_CODE", "message": "Human-readable detail", "request_id": "..." }
+```
+
+### 13.1 Endpoint inventory
+
+| Method | Path | Role | Purpose | Status |
+|--------|------|------|---------|--------|
+| ANY | `/api/auth/*` | Public | Better Auth: sign-in/up, verification, reset, MFA, sessions, token issuance | Implemented |
+| GET | `/api/users/me` | Session | Current profile and statuses | Implemented |
+| PATCH | `/api/users/me/profile` | Session | Update own profile fields | Planned |
+| GET | `/api/onboarding/status` | Session | Onboarding state | Implemented |
+| POST | `/api/onboarding/profile` | Verified | Submit buyer application | Implemented |
+| GET | `/api/portal` | Session | Lightweight bootstrap payload (§13.3) | Partial — see migration note |
+| GET | `/api/catalog` | Session | Paginated product catalog | Planned (currently served via `/api/portal`) |
+| GET | `/api/catalog/{product_id}` | Session | Product details | Planned |
+| POST | `/api/orders` | Buyer | Submit order (`Idempotency-Key` header) | Implemented; idempotency Planned |
+| GET | `/api/orders` | Buyer | Own order history (paginated) | Implemented; pagination Planned |
+| GET | `/api/orders/{order_id}` | Buyer | Own order detail | Planned |
+| POST | `/api/orders/{order_id}/cancel` | Buyer | Cancel within cutoff | Planned |
+| GET | `/api/admin/buyers` | Admin | Buyer list with spend metrics | Implemented |
+| PATCH | `/api/admin/buyers/{id}/status` | Admin + MFA | Approve/reject/suspend/restore buyer | Implemented |
+| POST | `/api/admin/products` | Admin | Create product | Planned — replaces ambiguous upsert |
+| PATCH | `/api/admin/products/{id}` | Admin | Partial product update | Planned |
+| PUT | `/api/admin/products/{id}` | Admin | Full idempotent replace | Planned |
+| POST | `/api/admin/products/bulk-upsert` | Admin | Bulk import; validate-then-execute, per-row errors (§13.4) | Partial (exists as `PUT /api/admin/catalog`) |
+| GET | `/api/admin/orders` | Admin | Admin order list | Planned |
+| GET | `/api/admin/orders/{order_id}` | Admin | Admin order detail | Planned |
+| PATCH | `/api/admin/orders/{order_id}/status` | Admin | Controlled state transition per §9 | Planned |
+| GET | `/api/notifications` | Session | Paginated notifications | Planned |
+| PATCH | `/api/notifications/{id}/read` | Session | Mark read | Planned |
+| GET | `/api/health/live` | Public | Process liveness only | Planned |
+| GET | `/api/health/ready` | Public | PostgreSQL + auth-service dependency check | Planned |
+
+`GET /api/health` remains as a compatibility alias until Nginx probes are switched over.
+
+### 13.2 Method semantics
+
+- `POST` = create, `PATCH` = partial update, `PUT` = full idempotent replace. The ambiguous "upsert via POST" semantics of the current catalog endpoint are retired with the endpoints above.
+- `/api/auth/*` uses multiple HTTP methods and is documented as `ANY` here; individual Better Auth routes are authoritative.
+
+### 13.3 Portal bootstrap scope
+
+`GET /api/portal` is limited to: current user summary, permissions, feature flags, small dashboard summary (counts + totals), notification **unread count**, localization preference. Full catalogs, order lists, notification lists, and analytics move to their own paginated endpoints.
+
+### 13.4 List endpoint contract
+
+Every list endpoint defines: default page size 25, max page size 100, cursor pagination for orders/notifications and offset for admin tables, whitelisted sort fields, filter fields documented per endpoint, case-insensitive `search` where applicable, and an explicit empty-state response (`{"items": [], "next_cursor": null}`).
+
+### 13.5 Bulk import semantics
+
+Bulk product upsert is **validate-before-execute**: all rows are validated first; any invalid row aborts with per-row error details and no writes. This makes imports predictable and reversible via audit (§16).
+
+---
+
+## 14. Database Ownership & Entities
+
+| Schema area | Owner service | Tables |
+|-------------|---------------|--------|
+| Identity & sessions | Better Auth | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`, `auth_two_factor` |
+| Portal domain | FastAPI | `portal_users`, `products`, `orders`, `order_items`, `retention_snapshots`, `auth_audit_logs` |
+
+**Key rule:** FastAPI never writes to `auth_*` tables; Better Auth never writes to portal tables. Linking is by `portal_users.auth_user_id → auth_users.id` (read-only from FastAPI's perspective).
+
+Planned additions (Phase 2): `order_status_history`, `idempotency_keys`, `stock_adjustments`, `email_outbox`, `notifications`, plus snapshot columns on `orders`/`order_items` and split status columns on `portal_users`.
+
+---
+
+## 15. Security Requirements
+
+| Requirement | Status |
+|-------------|--------|
+| TLS 1.2/1.3 termination at Nginx; HTTP/2 | Implemented |
+| Security headers (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) | Implemented |
+| API rate limiting (30 req/s, burst 50) + auth-endpoint stricter limits | Implemented (general); auth-specific limit Planned |
+| CORS restricted to configured origins | Implemented |
+| Password policy: 12–128 chars | Implemented |
+| Mandatory admin MFA (TOTP) — enforced in backend | Implemented |
+| **MFA step-up authentication**: admin actions (buyer approval/suspension/disable, MFA reset, admin creation, role changes, large inventory adjustments, bulk price updates) require MFA verification within the last 10 minutes | Partial — current check uses the JWT `mfa` claim; freshness-based step-up Planned |
+| MFA backup codes: single-use, generated on enable; lost-device recovery requires a second admin's approval; MFA reset is audited | Partial (plugin provides codes; workflow Planned) |
+| Secrets only via environment injection; SMTP password never reaches the browser | Implemented |
+| No credentials, tokens, or MFA secrets in logs or audit data | Implemented (policy); log scrubbing test Planned |
+| fail2ban / host hardening on the VPS | Implemented at host level (see VPS report) |
+
+---
+
+## 16. Audit Requirements
+
+The current `auth_audit_logs` table is security-scoped only. A general business audit trail is **Planned**.
+
+**Audited events:** sign-in success/failure, password reset, email verification, MFA enable/disable/recovery, buyer application submission, buyer approval/rejection/suspension, role changes, product creation/modification, price changes, inventory adjustments, order status changes, bulk imports, administrative exports.
+
+**Record schema:** event type, actor id, target type, target id, previous values (JSON), new values (JSON), reason, IP address, user agent, correlation id, timestamp.
+
+**Retention:** audit records retained ≥ 2 years, then archived (proposed; pending compliance sign-off). Records are append-only; no UPDATE/DELETE grants for application roles.
+
+---
+
+## 17. Non-Functional Requirements
+
+Proposed initial targets — **pending sign-off against expected traffic and hosting capacity**:
+
+| Area | Target |
+|------|--------|
+| Availability | 99.5% monthly (single-server constraint acknowledged) |
+| API latency | P95 < 300 ms for reads; P95 < 800 ms for `POST /api/orders` |
+| Capacity planning basis | 500 active buyers, 5,000 products, 200 orders/day |
+| Backup RPO | ≤ 24 hours (Phase 2: ≤ 1 hour with WAL archiving) |
+| Recovery RTO | ≤ 4 hours |
+| Audit retention | ≥ 24 months |
+| Accessibility | WCAG 2.2 AA |
+| Browser support | Latest 2 versions of Chrome, Safari, Firefox, Edge; Android WebView for common retail devices |
+| Mobile support | Minimum viewport 360 px; touch targets ≥ 44 px |
+| Upload limits | Product images JPEG/WebP/PNG, max 2 MB, max 2048 px longest edge |
+| Localization | English fallback for any missing si/ta string |
+| Timezone/currency | All storage UTC; display Asia/Colombo; amounts LKR, Decimal end-to-end |
+
+---
+
+## 18. Deployment & Operations
+
+**Deployment assumption (explicit):** single-server Docker Compose behind Nginx. Horizontal scaling of FastAPI workers is supported (stateless services); scaling beyond one host requires externalizing PostgreSQL and is out of scope for the current release.
+
+Implemented:
+- Docker Compose stack: PostgreSQL 16, auth service, FastAPI (Uvicorn), Nginx (static build + reverse proxy), Alembic migrate step, optional seed profile.
+- TLS via certbot/Let's Encrypt with ACME challenge serving; HTTP/2; gzip; immutable caching for hashed static assets.
+- Health check endpoint used by Nginx/Docker monitoring.
+
+Planned operational controls:
+
+| Control | Detail |
+|---------|--------|
+| Liveness vs readiness | `GET /api/health/live` (process up) separate from `/api/health/ready` (PostgreSQL reachable, auth-service reachable); never expose credentials, versions, or stack traces |
+| PostgreSQL backups | Nightly `pg_dump` + off-server storage; monthly restore test (§19) |
+| Migration safety | Alembic migrations backed up; documented rollback procedure (downgrade script per release) |
+| Log aggregation | Centralized structured JSON logs with correlation IDs |
+| Metrics & alerts | Disk space, DB connection count, TLS expiry, failed-login spikes, mail delivery failures |
+| Error tracking | Sentry (or equivalent) for FastAPI and auth service |
+| Graceful shutdown | Uvicorn graceful drain; worker restart policy `unless-stopped` |
+| Dependency timeouts | DB statement timeout 5 s; JWKS fetch timeout 5 s (implemented); SMTP timeout 15 s with outbox retry |
+| Auth-service degradation | If auth-service is down: existing valid JWTs continue to work for read endpoints; sign-in and token issuance fail closed with a clear maintenance message |
+
+---
+
+## 19. Backup & Disaster Recovery
+
+| Item | Current | Target |
+|------|---------|--------|
+| Database backup | Manual | Nightly automated `pg_dump`, 14-day retention, off-server copy |
+| Restore testing | None | Monthly documented restore drill; result logged |
+| RPO / RTO | Undefined | ≤ 24 h / ≤ 4 h (§17) |
+| Migration rollback | Alembic downgrades available per migration | Rollback runbook per release |
+| Config/secrets recovery | `.env` in deployment docs | Encrypted off-server copy of deployment env |
+
+---
+
+## 20. Testing Strategy
+
+Existing automated suites: `backend/tests/test_api.py`, `backend/tests/test_security.py` (auth, roles, token validation). The following critical tests are required before production sign-off — **Planned where not yet present**:
+
+| # | Test | Status |
+|---|------|--------|
+| 1 | Cookie + JWT end-to-end authentication flow | Partial |
+| 2 | Expired JWT rejected | Implemented |
+| 3 | Invalid issuer/audience rejected | Implemented |
+| 4 | JWKS rotation: unknown `kid` triggers refresh then verifies | Planned |
+| 5 | Suspended/disabled user rejected despite valid JWT | Implemented |
+| 6 | Buyer cannot access another buyer's order | Planned |
+| 7 | Admin endpoints rejected without MFA | Implemented |
+| 8 | Concurrent orders competing for final stock units — no oversell *(inventory module enabled)* | Partial (locking implemented; concurrent test Planned) |
+| 9 | Duplicate submission with same idempotency key returns original order | Planned |
+| 10 | Cancellation releases reserved stock exactly *(inventory module enabled)* | Planned |
+| 11 | Price change while item in cart surfaces `PRICE_CHANGED` | Planned |
+| 12 | Invalid order-state transitions rejected | Planned |
+| 13 | Bulk product import partial-failure reporting | Planned |
+| 14 | Sinhala/Tamil input round-trips correctly | Planned |
+| 15 | Currency/date formatting in `si-LK`, `ta-LK`, `en-LK` | Planned |
+| 16 | Keyboard-only navigation through checkout | Planned |
+| 17 | Database backup restoration drill | Planned |
+
+---
+
+## 21. Acceptance Criteria
+
+The release is production-ready when:
+
+1. All **Planned (high priority)** items — idempotency, order state machine with history, admin order processing — are Implemented and covered by tests 9 and 12; where the deployment enables the inventory module, stock reservation (test 8) and cancellation stock release (test 10) additionally pass.
+2. Tests 1–17 pass in CI; tests 8 and 9 demonstrated under simulated multi-user load.
+3. §17 NFR targets signed off by stakeholders and measured in staging.
+4. One successful backup-restore drill documented.
+5. Security checklist §15 has no open items; VPS hardening (fail2ban, firewall, key-only SSH) closed per the infrastructure report.
+6. This document's status matrix (§22) contains no row marked Implemented without evidence (test or verified behavior).
+
+---
+
+## 22. Implementation-Status Matrix
+
+| Feature | Status | Evidence / Notes |
+|---------|--------|------------------|
+| Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth.ts`); test_security.py |
+| Email verification enforced | Implemented | `requireEmailVerification: true` |
+| Password reset + session revocation | Implemented | `revokeSessionsOnPasswordReset: true` |
+| Admin MFA (TOTP) enforcement | Implemented | `twoFactor` plugin + `require_role` MFA check |
+| MFA backup codes & recovery workflow | Partial | Plugin available; workflow untested/unspecified |
+| JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/security/jwt_verifier.py` |
+| Live DB status enforcement on every request | Implemented | `backend/app/security/permissions.py` |
+| Buyer onboarding & profile submission | Implemented | `routers/onboarding.py` |
+| Buyer approval/suspend/disable | Implemented | `routers/buyers.py` (reject + reason capture partial) |
+| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView` + portal data |
+| Cart & order submission with locking | Implemented | `routers/orders.py`; locking applies when inventory module enabled |
+| **Stock reservation model** *(optional module)* | **Planned** | Phase 2 — §7.2 |
+| **Idempotent order creation** | **Planned** | Phase 2 — §8.2 |
+| **Immutable order snapshots** | **Planned** | Phase 2 — §8.3 |
+| **Extended order state machine + history** | **Planned** | Phase 2 — §9 |
+| **Admin order processing suite** | **Planned** | Phase 2 — §10.2 |
+| Buyer order history | Implemented | `GET /api/orders` (pagination pending) |
+| Buyer cancellation | Planned | §9 cutoff rules |
+| Admin KPI dashboard & retention analytics | Implemented | `retention_snapshots` + portal endpoint |
+| Product management (add + bulk upsert) | Implemented | Method semantics being normalized (§13) |
+| Extended product model (barcode, MOQ increment, si/ta content) | Planned | §7.1 |
+| Trilingual UI shell | Implemented | i18n in frontend |
+| si/ta product content & emails | Planned | §12.1 |
+| In-app notifications (API-backed) | Partial | UI menu exists; endpoints planned |
+| Transactional email transport (O365 STARTTLS) | Implemented | `services/mail_service.py` + auth mailer |
+| Email outbox for reliability | Planned | §11.2 |
+| Business audit trail | Partial | `auth_audit_logs` only; general trail planned (§16) |
+| Health endpoint | Implemented | liveness/readiness split planned |
+| Pagination contract | Planned | §13.4 |
+| CSRF + cookie hardening | Planned | §5.3 |
+| Automated backups + restore drills | Planned | §19 |
+| WCAG 2.2 AA audit | Planned | §12.2 |
