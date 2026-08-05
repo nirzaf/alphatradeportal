@@ -1,9 +1,9 @@
-"""Phase 2 order workflow tests (spec §20).
+"""Order workflow tests (spec §9, §20).
 
-Covers: idempotent order creation (test 9), cross-buyer order isolation
-(test 6), invalid state transitions (test 12), cancellation stock release
-with the optional inventory module (test 10), quantity rules, and price
-change warnings.
+Covers: idempotent order creation, cross-buyer order isolation, invalid
+state transitions, mandatory rejection reason, admin approve/reject,
+admin cancellation stock release with the optional inventory module,
+quantity rules, and price change warnings.
 """
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -54,7 +54,7 @@ def make_product(product_id=10, price="250.00", stock=100, minimum_order=1, incr
     )
 
 
-def make_order(order_id=1, buyer_id=1, status="pending", minutes_ago=5):
+def make_order(order_id=1, buyer_id=1, status="submitted", minutes_ago=5):
     return Order(
         id=order_id,
         order_number=f"AT-{order_id:010d}",
@@ -70,15 +70,25 @@ def make_order(order_id=1, buyer_id=1, status="pending", minutes_ago=5):
 
 
 def queue(client, *sessions):
+    """Merge queued sessions into one, since each request consumes a single db session."""
+    shared_added: list = []
+    shared_deleted: list = []
+    merged_results = []
     for session in sessions:
-        client.sessions.append(session)
-    return sessions
+        merged_results.extend(session.results)
+        session.added = shared_added
+        session.deleted = shared_deleted
+    combined = FakeSession(merged_results)
+    combined.added = shared_added
+    combined.deleted = shared_deleted
+    client.sessions.append(combined)
+    return combined
 
 
 # ---------------------------------------------------------------- creation
 
 
-def test_create_order_starts_pending_with_snapshots(client, buyer_identity):
+def test_create_order_starts_submitted_with_snapshots(client, buyer_identity):
     buyer = make_user()
     product = make_product()
     session_order, session_products = FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])])
@@ -91,7 +101,7 @@ def test_create_order_starts_pending_with_snapshots(client, buyer_identity):
     assert body["ok"] is True
     assert body["total"] == "1250.00"
     order = next(item for item in session_products.added if isinstance(item, Order))
-    assert order.status == "pending"
+    assert order.status == "submitted"
     assert order.business_name == "Test Business"
     line = next(item for item in session_products.added if isinstance(item, OrderItem))
     assert line.sku == "SKU-10"
@@ -310,7 +320,7 @@ def test_buyer_sees_own_order_detail_with_snapshot(client, buyer_identity):
         id=1,
         order_id=1,
         from_status=None,
-        to_status="pending",
+        to_status="submitted",
         actor_role="buyer",
         created_at=datetime.now(timezone.utc),
     )
@@ -326,7 +336,7 @@ def test_buyer_sees_own_order_detail_with_snapshot(client, buyer_identity):
     body = response.json()
     assert body["items"][0]["sku"] == "SKU-10"
     assert body["items"][0]["name"] == "Ceylon Tea"
-    assert body["history"][0]["to_status"] == "pending"
+    assert body["history"][0]["to_status"] == "submitted"
 
 
 # ------------------------------------------------------- state transitions
@@ -334,105 +344,123 @@ def test_buyer_sees_own_order_detail_with_snapshot(client, buyer_identity):
 
 def test_invalid_admin_transition_is_rejected(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
-    order = make_order(status="pending")
+    order = make_order(status="submitted")
     queue(client, FakeSession([FakeResult(admin)]), FakeSession([FakeResult(order)]))
 
     response = client.patch(
         f"/api/admin/orders/{order.id}/status",
         headers=AUTH,
-        json={"status": "shipped"},
+        json={"status": "dispatched"},
     )
 
     assert response.status_code == 409
-    assert order.status == "pending"
+    assert order.status == "submitted"
 
 
-def test_reject_transition_requires_reason(client, admin_identity):
+def test_reject_requires_reason(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
-    order = make_order(status="pending")
+    order = make_order(status="submitted")
     queue(client, FakeSession([FakeResult(admin)]), FakeSession([FakeResult(order)]))
 
-    response = client.patch(
-        f"/api/admin/orders/{order.id}/status",
+    response = client.post(
+        f"/api/admin/orders/{order.id}/reject",
         headers=AUTH,
-        json={"status": "rejected"},
+        json={"reason": ""},
     )
 
-    assert response.status_code == 409
-    assert "reason is required" in response.json()["detail"]
+    assert response.status_code == 422
+    assert order.status == "submitted"
 
 
-def test_admin_confirm_transition_records_history(client, admin_identity):
+def test_admin_reject_records_reason_visible_to_buyer(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
-    order = make_order(status="pending", buyer_id=1)
+    order = make_order(status="submitted", buyer_id=1)
     buyer_row = make_user(user_id=1)
     order_session = FakeSession([FakeResult(order), FakeResult(buyer_row)])
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
+
+    response = client.post(
+        f"/api/admin/orders/{order.id}/reject",
+        headers=AUTH,
+        json={"reason": "Items out of season"},
+    )
+
+    assert response.status_code == 200
+    assert order.status == "rejected"
+    assert order.rejection_reason == "Items out of season"
+    history = [item for item in order_session.added if isinstance(item, OrderStatusHistory)]
+    assert history and history[0].from_status == "submitted" and history[0].to_status == "rejected"
+
+
+def test_admin_approve_records_history(client, admin_identity):
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(status="submitted", buyer_id=1)
+    buyer_row = make_user(user_id=1)
+    order_session = FakeSession([FakeResult(order), FakeResult(buyer_row)])
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
+
+    response = client.post(
+        f"/api/admin/orders/{order.id}/approve",
+        headers=AUTH,
+    )
+
+    assert response.status_code == 200
+    assert order.status == "approved"
+    history = [item for item in order_session.added if isinstance(item, OrderStatusHistory)]
+    assert history and history[0].from_status == "submitted" and history[0].to_status == "approved"
+
+
+# ------------------------------------------------- cancellation & dispatch
+
+
+def test_admin_cancel_approved_order_releases_reserved_stock(client, admin_identity, monkeypatch):
+    monkeypatch.setattr(settings, "enable_inventory", True)
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(buyer_id=1, status="approved")
+    item = OrderItem(
+        id=1, order_id=1, product_id=10, quantity=5, unit_price=Decimal("250.00"), fulfilled_quantity=0
+    )
+    product = make_product(stock=10, reserved=5)
+    buyer_row = make_user(user_id=1)
+    order_session = FakeSession(
+        [FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[product]), FakeResult(buyer_row)]
+    )
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
     response = client.patch(
         f"/api/admin/orders/{order.id}/status",
         headers=AUTH,
-        json={"status": "confirmed"},
-    )
-
-    assert response.status_code == 200
-    assert order.status == "confirmed"
-    history = [item for item in order_session.added if isinstance(item, OrderStatusHistory)]
-    assert history and history[0].from_status == "pending" and history[0].to_status == "confirmed"
-
-
-# -------------------------------------------------------------- cancellation
-
-
-def test_buyer_cancels_pending_order_within_cutoff(client, buyer_identity):
-    buyer = make_user(user_id=1)
-    order = make_order(buyer_id=1, status="pending", minutes_ago=5)
-    order_session = FakeSession([FakeResult(order)])
-    queue(client, FakeSession([FakeResult(buyer)]), order_session)
-
-    response = client.post(
-        f"/api/orders/{order.order_number}/cancel",
-        headers=AUTH,
-        json={"reason": "Ordered by mistake"},
+        json={"status": "cancelled", "reason": "Buyer requested"},
     )
 
     assert response.status_code == 200
     assert order.status == "cancelled"
-    assert order.cancel_reason == "Ordered by mistake"
+    assert order.cancel_reason == "Buyer requested"
+    assert product.reserved_stock == 0
+    assert product.stock == 10  # on-hand stock is untouched by cancellation
 
 
-def test_buyer_cannot_cancel_confirmed_order(client, buyer_identity):
-    buyer = make_user(user_id=1)
-    order = make_order(buyer_id=1, status="confirmed")
-    queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(order)]))
-
-    response = client.post(
-        f"/api/orders/{order.order_number}/cancel",
-        headers=AUTH,
-        json={"reason": "Changed my mind"},
-    )
-
-    assert response.status_code == 409
-    assert order.status == "confirmed"
-
-
-def test_cancellation_releases_reserved_stock_when_inventory_enabled(client, buyer_identity, monkeypatch):
+def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_identity, monkeypatch):
     monkeypatch.setattr(settings, "enable_inventory", True)
-    buyer = make_user(user_id=1)
-    order = make_order(buyer_id=1, status="pending")
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(buyer_id=1, status="processing")
     item = OrderItem(
         id=1, order_id=1, product_id=10, quantity=5, unit_price=Decimal("250.00"), fulfilled_quantity=0
     )
     product = make_product(stock=10, reserved=5)
-    order_session = FakeSession([FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[product])])
-    queue(client, FakeSession([FakeResult(buyer)]), order_session)
+    buyer_row = make_user(user_id=1)
+    order_session = FakeSession(
+        [FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[product]), FakeResult(buyer_row)]
+    )
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
 
-    response = client.post(
-        f"/api/orders/{order.order_number}/cancel",
+    response = client.patch(
+        f"/api/admin/orders/{order.id}/status",
         headers=AUTH,
-        json={"reason": "No longer needed"},
+        json={"status": "dispatched"},
     )
 
     assert response.status_code == 200
+    assert order.status == "dispatched"
+    assert product.stock == 5
     assert product.reserved_stock == 0
-    assert product.stock == 10  # on-hand stock is untouched by cancellation
