@@ -20,8 +20,11 @@ This document is the authoritative specification for implementation, testing, an
 |---------|------|--------|---------|
 | 0.1 | 2026-08-03 | — | Initial feature inventory (`PROJECT_FEATURES.md`) |
 | 1.0 | 2026-08-06 | — | Restructured into production specification: auth trust model, status separation, stock reservation, idempotency, order state machine, admin order operations, API contracts, NFRs, testing, DR, implementation-status matrix |
+| 1.1 | 2026-08-06 | — | Simplified order lifecycle (`submitted → approved/rejected → processing → dispatched → delivered`, admin approve/reject endpoints); added §23 System Architecture and §24 Codebase Navigation Guide |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
+
+**Maintenance rule:** this document is kept current with the codebase — every change that adds, moves, or removes a feature implementation must update §22 (status matrix) and §24 (navigation guide) in the same merge.
 
 ---
 
@@ -237,9 +240,9 @@ Implemented today:
 - Auto-generated order numbers `AT-XXXXXXXXXX`.
 - Single transaction with row locking (§7.3).
 
-**Required additions:**
+**Additional guarantees (Implemented):**
 
-#### Idempotent order creation (Planned — high priority)
+#### Idempotent order creation
 
 `POST /api/orders` must accept an `Idempotency-Key` header (client-generated UUID). Duplicate submissions from double-clicks, refreshes, retries, or proxy replays must not create duplicate orders.
 
@@ -252,15 +255,13 @@ Contract:
 | Same key, different payload | `409 IDEMPOTENCY_KEY_CONFLICT` |
 | Key owned by another buyer | `422` |
 
-#### Price-change handling (Planned)
+#### Price-change handling
 
-If a product's price changed while items sit in a client-side cart, submission uses the **current server price**; the response must surface price changes (`PRICE_CHANGED` line-level warnings) so the buyer can re-confirm.
+If a product's price changed while items sit in a client-side cart, submission uses the **current server price**; the response surfaces price changes (`PRICE_CHANGED` line-level warnings in `priceWarnings`) so the buyer can re-confirm.
 
-### 8.3 Immutable order snapshots (Planned)
+### 8.3 Immutable order snapshots (Implemented)
 
-An order must not depend on live product/buyer records for historical display. Each order line snapshots: sku, product name, description, unit of measure, pack size, unit price, original price, discount, tax rate, tax amount, ordered quantity, fulfilled quantity, line total. The order header snapshots: business name, contact person, telephone, billing address, delivery address, currency, buyer PO reference, payment terms, requested delivery date.
-
-Today only `unit_price` and `quantity` are stored per line — **this is a known gap**; product renames or repricing would rewrite history. Snapshot columns ship with the Phase 2 migration.
+An order must not depend on live product/buyer records for historical display. Each order line snapshots: sku, product name, pack size, unit price, original price, ordered quantity, fulfilled quantity, line total. The order header snapshots: business name, contact person, telephone, billing address, delivery address, currency, buyer PO reference, payment terms, requested delivery date, and buyer notes. Snapshot columns were introduced in migration `003_phase2_ordering.py`; description/discount/tax fields remain out of scope until pricing promotions exist.
 
 ---
 
@@ -605,3 +606,128 @@ The release is production-ready when:
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Planned | §19 |
 | WCAG 2.2 AA audit | Planned | §12.2 |
+
+---
+
+## 23. System Architecture
+
+### 23.1 Component overview
+
+Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx TLS termination.
+
+| Component | Technology | Role | Source |
+|-----------|------------|------|--------|
+| **nginx** | Nginx + certbot | TLS termination, static SPA hosting, reverse proxy (`/api/auth/*` → auth-service, `/api/*` → FastAPI), caching | `nginx/nginx.conf`, `nginx/ssl/`, `scripts/issue-cert.sh` |
+| **frontend** | React 18 + Vite + TypeScript | Buyer portal and Admin Console SPA; trilingual (en/si/ta) | `frontend/src/` |
+| **auth-service** | Hono + Better Auth (TypeScript) | Authentication authority: sign-in/up, email verification, password reset, TOTP MFA, EdDSA JWT issuance via JWKS; owns auth mail | `auth-service/src/` |
+| **app** | FastAPI + async SQLAlchemy 2 + asyncpg | Business API: onboarding, catalog, orders, admin operations, notifications, audit | `backend/app/` |
+| **db** | PostgreSQL 16 | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14) | `backend/app/migrations/` |
+| **migrate / auth-migrate** | Alembic / Better Auth migrate | One-shot migration jobs that run before `app` / `auth-service` start | `docker-compose.prod.yml` |
+| **certbot** | certbot | Let's Encrypt certificate issuance/renewal | `scripts/renew-cert.sh` |
+
+### 23.2 Backend internal structure (`backend/app/`)
+
+Layered request handling — every router depends on the same security chain:
+
+```
+main.py (FastAPI app, router registration, health endpoints)
+  └── routers/            HTTP layer: validation, orchestration, responses
+        ├── users.py, onboarding.py, portal.py      buyer identity & bootstrap
+        ├── catalog.py, products.py                 catalog (legacy + new contract §13)
+        ├── orders.py                               buyer order submission/list/detail
+        ├── admin_orders.py, buyers.py              admin console operations
+        └── notifications.py                        in-app notifications
+  └── security/           jwt_verifier.py (EdDSA/JWKS) → permissions.py (role/status/MFA gates)
+  └── dependencies.py     get_current_portal_user: JWT sub → portal_users row
+  └── services/           order_state.py, audit_service.py, outbox_service.py,
+                          mail_service.py, pagination.py
+  └── models/             SQLAlchemy ORM (one file per entity)
+  └── schemas/            Pydantic request/response contracts (one file per domain)
+  └── migrations/         Alembic: 001_initial, 002_production_auth, 003_phase2_ordering
+```
+
+Configuration is centralized in `config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`).
+
+### 23.3 Authenticated request flow
+
+1. Browser holds a Better Auth session; `frontend/src/auth/token-manager.ts` exchanges it for an EdDSA access token (`auth-service`).
+2. `api/client.ts` attaches `Authorization: Bearer <token>` to `/api/*` calls.
+3. Nginx routes `/api/*` to FastAPI; `security/jwt_verifier.py` validates signature (JWKS cached by `jwks_cache.py`), `kid`, `iss`, `aud`, `exp`.
+4. `dependencies.get_current_portal_user` maps the token `sub` to a `portal_users` row; `security/permissions.py` enforces live account status, role, and admin MFA on every request.
+5. Router runs business logic through `services/*`, appends audit/notification/outbox rows in the same transaction, then commits.
+
+### 23.4 Order submission flow (`POST /api/orders`)
+
+```
+Idempotency-Key lookup (replay / conflict / foreign-key checks)
+  → lock products ORDER BY id FOR UPDATE (deadlock-safe, §7.3)
+  → per-line validation: active, MOQ, increment, max, available stock (inventory-enabled only)
+  → price-change warnings; Decimal totals
+  → reserve stock (inventory-enabled only)
+  → write Order + OrderItems (immutable snapshots) + OrderStatusHistory(submitted)
+  → store IdempotencyKey (race → rollback → replay)
+  → Notification + AuditEvent + EmailOutbox (order-confirmation)
+  → commit
+```
+
+Admin decisions (`approve` / `reject` / `PATCH status`) pass through the same pattern: `services/order_state.transition_order` validates the §9 machine, applies stock effects, appends history, then the router adds audit + notification + outbox email.
+
+### 23.5 Email flow
+
+Auth emails (verification, reset, MFA) are sent directly by `auth-service/src/mailer.ts`. Business emails are written to `email_outbox` in the business transaction and delivered best-effort by `services/outbox_service.py` through the shared O365 STARTTLS mailer (`services/mail_service.py`); failures stay `pending` and retry up to 5 attempts, so SMTP outages never break ordering.
+
+### 23.6 Data ownership
+
+- **Better Auth** owns `user`, `session`, `account`, `verification`, `twoFactor*`, `jwks`, `auth_audit_logs` (managed by auth-service migrations).
+- **FastAPI** owns `portal_users`, `products`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `notifications`, `email_outbox`, `audit_events`, `retention_snapshots`, `stock_adjustments` (managed by Alembic).
+- Cross-service joins are by `portal_users.auth_user_id → user.id`; the FastAPI app never writes to Better Auth tables.
+
+---
+
+## 24. Codebase Navigation Guide
+
+Locate any feature by domain. Paths are relative to the repository root. When a feature changes, update this table in the same merge (see §1 maintenance rule).
+
+### 24.1 Entry points
+
+| Start here | What you'll find |
+|------------|------------------|
+| `backend/app/main.py` | FastAPI app, router registration order, `/api/health`, `/api/health/live`, `/api/health/ready` |
+| `backend/app/routers/__init__.py` | All business routers |
+| `frontend/src/App.tsx` | SPA root: auth gating, onboarding routing, role-based dashboards |
+| `auth-service/src/server.ts` | Hono server mounting Better Auth + `/health` |
+| `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot |
+| `nginx/nginx.conf` | Routing rules: static SPA, `/api/auth/*`, `/api/*` |
+
+### 24.2 Feature → files
+
+| Feature | Spec | Backend | Frontend / Other |
+|---------|------|---------|------------------|
+| Sign-in, sessions, email verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth.ts` (Better Auth config), `auth-service/src/mailer.ts`; `frontend/src/auth/auth-client.ts`, `components/auth/LoginScreen.tsx`, `MfaSetupScreen.tsx`, `ResetPasswordScreen.tsx` |
+| JWT/JWKS validation & permission gates | §5 | `backend/app/security/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `frontend/src/auth/token-manager.ts`, `frontend/src/api/client.ts`; tests: `backend/tests/test_security.py` |
+| Onboarding & profile submission | §6 | `routers/onboarding.py`, `routers/users.py` | `components/auth/ProfileSetupScreen.tsx`, `AccountStatusScreen.tsx`, `api/portal.ts` |
+| Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py` | `components/dashboard/admin/AdminDashboard.tsx`, `api/buyers.ts` |
+| Catalog browse & product detail | §7, §13 | `routers/catalog.py` (legacy portal feed), `routers/products.py` (`GET /api/catalog`, paginated) | `components/catalog/CatalogView.tsx`, `ProductDetailDrawer.tsx`, `api/catalog.ts` |
+| Cart | §8.1 | — (client-side only) | `contexts/CartContext.tsx`, `components/catalog/CartDrawer.tsx` |
+| Order submission: idempotency, locking, snapshots, price warnings | §8.2, §8.3 | `routers/orders.py` (`create_order`, `_payload_hash`, `_lookup_idempotency`), `schemas/order.py` (`OrderCreate`) | `api/orders.ts`; tests: `backend/tests/test_orders.py` (creation + idempotency blocks) |
+| Order state machine & stock effects | §9, §7.2 | `services/order_state.py` (`ORDER_TRANSITIONS`, `validate_transition`, `transition_order`, `_apply_stock_effects`) | tests: `backend/tests/test_orders.py` (transition blocks) |
+| Buyer order history & detail | §9 | `routers/orders.py` (`list_orders`, `order_detail`, `_get_owned_order`) | `components/dashboard/buyer/BuyerDashboard.tsx`, `components/common/TrackingDrawer.tsx` |
+| Admin order review: list, detail, approve, reject, fulfilment, shipment | §10.2 | `routers/admin_orders.py` (`POST .../approve`, `POST .../reject`, `PATCH .../status`, `PUT .../items`, `POST .../shipment`) | `components/dashboard/admin/AdminDashboard.tsx` |
+| Admin product management & bulk upsert | §13 | `routers/products.py` (`admin_products_router`: create/patch/replace/`bulk-upsert`) | `components/dashboard/admin/AdminDashboard.tsx` |
+| In-app notifications | §11.3 | `routers/notifications.py`, `models/notification.py`, unread count in `routers/portal.py` | `components/common/NotificationMenu.tsx` |
+| Transactional email & outbox | §11 | `services/outbox_service.py`, `services/mail_service.py`, `models/email_outbox.py` | auth mail: `auth-service/src/mailer.ts`, `auth-service/src/templates.ts` |
+| Business audit trail | §16 | `services/audit_service.py`, `models/audit_event.py` | auth audit: Better Auth `auth_audit_logs` (§14) |
+| KPI dashboard & retention analytics | §10.1 | `routers/portal.py`, `models/retention.py` | `components/dashboard/admin/AdminDashboard.tsx`, `hooks/usePortalData.ts` |
+| Pagination contract | §13.4 | `services/pagination.py` (`page_params`: default 25, max 100) | applied in `routers/orders.py`, `admin_orders.py`, `products.py`, `notifications.py` |
+| Localization (en/si/ta) | §12.1 | — | `frontend/src/i18n.tsx` |
+| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py`, `002_production_auth.py`, `003_phase2_ordering.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
+| Tests | §20 | `backend/tests/conftest.py` (FakeSession/FakeResult fixtures, `make_user`), `test_api.py`, `test_orders.py`, `test_security.py`; `pytest.ini` | — |
+| Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/`, `scripts/issue-cert.sh`, `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
+
+### 24.3 Conventions for navigating
+
+- **Routers** are thin: validation via `schemas/`, business rules in `services/`, persistence via `models/`. Search router files for endpoint paths (`@router.get/post/patch/put`).
+- **Cross-cutting effects** of order transitions (history, stock, audit, notification, email) are centralized: state in `services/order_state.py`, side effects in the calling router (`orders.py`, `admin_orders.py`).
+- **Feature flags** live in `backend/app/config.py`; optional inventory behavior is gated everywhere by `settings.enable_inventory`.
+- **Tests mirror endpoints**: each test file groups by flow; `conftest.py`'s `FakeSession` queues query results in call order, so a test documents the exact query sequence of an endpoint.
+- **Status vocabulary**: order statuses appear only in `services/order_state.py` (`ORDER_STATUSES`); UI rendering of delivery progress is in `BuyerDashboard.tsx`.
