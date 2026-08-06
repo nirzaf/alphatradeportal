@@ -6,7 +6,7 @@ Domains: UI on `https://ckc-solution.com` (+ `www`), API on `https://api.ckc-sol
 > **Hard constraint:** the `l4l` stack on this VPS is live production. Never
 > modify, restart, or route through anything l4l (Caddy owns ports 80/443).
 > All portal traffic flows through the outbound-only Cloudflare Tunnel to
-> `127.0.0.1:8081`. See `docs/vps-infrastructure.md`.
+> `127.0.0.1:8081`. See `docs/VPS-INFRASTRUCTURE.md`.
 
 ---
 
@@ -313,5 +313,5 @@ FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.
 docker compose $FILES up -d --build
 ```
 
-Related docs: [`vps-infrastructure.md`](./vps-infrastructure.md) — host specs,
+Related docs: [`VPS-INFRASTRUCTURE.md`](./VPS-INFRASTRUCTURE.md) — host specs,
 container inventory, tunnel details, and the l4l isolation rule.
