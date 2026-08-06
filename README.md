@@ -357,8 +357,8 @@ All verification, password, approval, suspension, and future business mail is se
 | `docker compose --profile seed run --rm seed` | Seed database with admin + optional demo data |
 | `docker compose exec app alembic upgrade head` | Run pending database migrations |
 | `docker compose exec app alembic downgrade -1` | Roll back the last migration |
-| `cd buyers-frontend && npm run build` | Build buyer portal for production |
-| `cd admin-frontend && npm run build` | Build admin console for production |
+| `pnpm --filter alpha-trade-portal run build` | Build buyer portal for production |
+| `pnpm --filter alpha-trade-admin run build` | Build admin console for production |
 | `npm run build` | Build all services (both frontends, backend, auth-service) |
 | `npm run test` | Run all tests (backend pytest, buyers-frontend typecheck, admin-frontend Vitest, auth typecheck) |
 | `npm run db:seed` | Seed PostgreSQL via `scripts/seed-db.py` |
