@@ -1,4 +1,4 @@
-import { useAuth } from "@alphatrade/shared";
+import { useAuth } from "@alphatrade/shared/auth";
 
 export default function AccountStatusScreen({ status }: { status: string }) {
   const { logout } = useAuth();
