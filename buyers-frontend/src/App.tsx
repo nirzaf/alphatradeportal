@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useAuth } from "@alphatrade/shared";
+import { useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
-import { usePortalData } from "@alphatrade/shared";
-import { useToast } from "@alphatrade/shared";
-import { ProfileModal, Toast, useLanguage, type Product } from "@alphatrade/shared";
+import { usePortalData } from "@alphatrade/shared/api";
+import { Toast, useLanguage, useToast, type Product } from "@alphatrade/shared";
+import { ProfileModal } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
 import AccountStatusScreen from "@/components/auth/AccountStatusScreen";
