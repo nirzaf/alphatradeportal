@@ -1,0 +1,130 @@
+# Alpha Trade Buyers Portal — Full-Project Review
+
+**Date:** 2026-08-06
+**Scope:** Entire codebase audited against the authoritative spec (`docs/PROJECT_FEATURES.md`): backend (FastAPI), auth-service (Better Auth), shared package (`@alphatrade/shared`), buyer SPA, admin SPA, nginx, docker-compose, scripts, migrations, and test suites.
+**Note:** The only open PR is a dependabot `nodemailer 7→9` bump; this is a codebase-wide audit, not a single-PR review.
+
+---
+
+## 1. Verification Run
+
+| Check | Result |
+|-------|--------|
+| Backend pytest (`backend/tests`) | **26 passed** |
+| Buyer frontend typecheck + build | Pass |
+| Admin frontend typecheck + build | Pass |
+| Auth-service typecheck | Pass |
+| Admin Vitest (`admin-frontend`) | **1 failed / 3 passed** — see Blocker B1 |
+| Docker compose configs | Validated statically only (docker CLI unavailable on review machine) |
+
+---
+
+## 2. What's Solid
+
+- **Security chain (§5):** EdDSA/JWKS verification with `kid`-triggered cache refresh, `iss`/`aud`/`exp`/`sub` enforcement, live DB role/status/MFA check on every request, no token-trusted roles. Matches the spec's trust model.
+- **Order pipeline (§8):** Idempotency with 24h TTL, SHA-256 payload hash, cross-buyer 422, and `IntegrityError` race replay; `SELECT ... FOR UPDATE` ordered by product ID (deadlock-safe); Decimal totals; immutable buyer/product snapshots; price-change warnings.
+- **Order state machine (§9):** `submitted → approved/rejected → processing → dispatched → delivered` plus admin cancel; reason-required for reject/cancel; append-only `order_status_history`; stock release on reject/cancel and deduction on dispatch (gated by `ENABLE_INVENTORY`).
+- **Reliability (§11):** Transactional `email_outbox` with retry (max 5 attempts); in-app notifications fan-out on order events.
+- **Audit (§16):** Append-only `audit_events` recorded for orders, products, buyers, and profile changes, with request/actor/target metadata.
+- **Ownership isolation:** Buyer order detail returns 404 for foreign orders (no existence leak); admin routes require role + MFA.
+- **Tests cover the critical paths:** idempotency replay/conflict/foreign-key, insufficient stock when inventory enabled, reservation release/deduct, invalid transitions, mandatory rejection reason, price-change warnings, cross-buyer isolation.
+
+---
+
+## 3. Findings
+
+### Blockers (must fix before release)
+
+**B1 — HIGH: `npm run test` fails (admin Vitest, Toast render test)**
+- Symptom: `TypeError: React.act is not a function` in `admin-frontend/src/test/admin.test.tsx`.
+- Root cause: vitest resolves `react@19.2.8` to the **production** CJS build, where `exports.act` is missing (`NODE_ENV=production` → `react.act === undefined`; `NODE_ENV=development` → `function`). `@testing-library/react@16.3.2` requires `React.act`.
+- Verified: forcing `NODE_ENV=development` makes all 4 tests pass.
+- Fix: force dev mode in the vitest script/config (`vitest.config.ts` `test.env.NODE_ENV = "development"` or a `cross-env NODE_ENV=development vitest run`), or pin a react/@testing-library/react pair that exposes `act` in production builds.
+
+**B2 — HIGH: order confirmation and status-update emails silently never send**
+- `backend/app/routers/orders.py` dispatches `order-confirmation` via `outbox_service.queue_email()`, and `admin_orders.py` dispatches `order-status-update`. Both flow through `POST /internal/mail/send`.
+- However, `auth-service/src/templates.ts` `isMailTemplate()` allowlist **omits** `order-confirmation` and `order-status-update`. The internal mail API returns 422 for these templates.
+- The outbox retries 5 times, then marks as "failed" — so order emails silently never send.
+- Spec §11.1 requires these emails. Fix: add both templates to the `isMailTemplate` allowlist (they already exist in the `MailTemplate` union and `subjects`/`messages` maps).
+
+**B3 — MED: admin "reject" button actually suspends (not rejects)**
+- In `AdminDashboard.tsx` overview panel, the reject button calls `handleBuyerStatus(b.id, "suspended")` instead of `"rejected"`. The handler type only accepts `"active" | "suspended"` — `"rejected"` is not even a valid status value.
+- Rejecting a pending buyer via the dashboard suspends them instead of rejecting the application. The buyers-table approve path is correct; the overview reject path is semantically wrong.
+- Fix: add `"rejected"` to the handler status union and update the button to call `handleBuyerStatus(b.id, "rejected")`. The backend already supports the `"rejected"` status and sends the correct `application-rejected` email template.
+
+### Medium
+
+**M1 — auth-service CORS header mismatch**
+- `auth-service/src/server.ts` allows `X-Idempotency-Key`; the frontend sends `Idempotency-Key`. FastAPI allows `Idempotency-Key` but not `X-Idempotency-Key`. Cross-origin auth calls carrying the idempotency header would be preflight-blocked. Align both sides on `Idempotency-Key`.
+
+**M2 — buyer account-status emails fail for some statuses**
+- `backend/app/routers/buyers.py` dispatches `application-approved`, `account-suspended`, `account-reactivated` templates via `send_business_mail()` → `POST /internal/mail/send`.
+- The `isMailTemplate` allowlist **does** include these three templates, so they are accepted by the auth-service.
+- However, the `send_business_mail()` function wraps the call in `except Exception: pass`, so any transient SMTP failure is silently swallowed. This is a reliability concern, not a blockage.
+- Spec §11.1 requires these emails. Consider logging failures or surfacing them to admins.
+
+### Low
+
+**L1 — `bulk-upsert` validation errors break the error envelope**
+- Pydantic `Field` validation failures return `422 {"detail": [...]}` (a list), not the spec's `{"detail": "ERROR_CODE", "message", "request_id"}` envelope. The frontend `request()` throws `err.detail` (an array), which renders as `[object Object]`.
+
+**L2 — duplicate list key**
+- Admin orders list returns both `orders` and `items`; spec §13.4 mandates `{"items": [...]}`. Retire the legacy duplicate key.
+
+**L3 — `isMailTemplate` allowlist drift**
+- `order-confirmation` and `order-status-update` are in the `MailTemplate` union but **not** in the allowlist, so the internal mail API cannot dispatch them (the outbox uses `mail_service` directly, so order emails work — but the endpoint is inconsistent with its own union).
+- Note: this is the same issue as B2; documented here for the allowlist inconsistency specifically.
+
+**L4 — default nginx `_` server**
+- The catch-all server in `nginx.conf` includes both `api.conf` and `static.conf`, serving the buyer SPA on any unknown Host plus proxying `/api/*`. Minor info-leak/confusion risk; consider a bare 444 or minimal response for unknown hosts.
+
+**L5 — `reservation_expiry_days` config is unused**
+- `backend/app/config.py` defines it but no auto-release job exists; reserved stock is only released on reject/cancel. Spec §7.2 marks reservation expiry as Planned — document or implement.
+
+---
+
+## 4. Test-Coverage Gaps (spec §20)
+
+- JWKS rotation (unknown `kid` triggers refresh then verifies) — Planned
+- Concurrent orders competing for final stock units (no oversell) — Planned
+- Idempotency: the DB-race branch (`IntegrityError` → replay) is untested; replay test uses a pre-seeded entry
+- Cancellation releases reserved stock exactly under concurrency — Planned
+- Sinhala/Tamil input round-trip — Planned
+- Currency/date formatting in `si-LK`, `ta-LK`, `en-LK` — Planned
+- Keyboard-only navigation through checkout — Planned
+- Backup-restore drill — Planned
+
+---
+
+## 5. Security Notes
+
+- MFA step-up is claim-presence based (`mfa: true`); freshness (within 10 min) is not enforced server-side. Spec marks this Partial — acceptable but documented.
+- No log-scrubbing test for credentials/tokens/MFA secrets (spec §15 "Planned").
+- Rate limiting: general 30 r/s present; auth-endpoint-specific limits are Planned.
+- No credentials, tokens, or MFA secrets in audit payloads — verified in `audit_service.py` usage.
+
+---
+
+## 6. Score
+
+| Dimension | Score |
+|-----------|-------|
+| Architecture & conventions | 4/5 |
+| Correctness | 3/5 |
+| Security | 4/5 |
+| Test coverage | 3/5 |
+| Production readiness | 3/5 |
+
+**Overall: 3/5 — mergeable for staging, not yet production-ready.**
+
+The core order/auth/audit machinery is excellent and well-tested, but the red `npm run test` (environment-dependent Vitest failure), the silently-failing order confirmation/status-update emails, and the admin "reject → suspends instead of rejects" button are release blockers. The email outbox retry mechanism masks the mail template issue until the retry budget is exhausted.
+
+---
+
+## 7. Recommended Fix Order
+
+1. Fix the Vitest NODE_ENV / test-script issue (B1)
+2. Add `order-confirmation` and `order-status-update` to `isMailTemplate` allowlist (B2)
+3. Fix reject-button semantics in `AdminDashboard` (B3)
+4. Align CORS header names on `Idempotency-Key` (M1)
+5. Address L1–L5 before production sign-off
