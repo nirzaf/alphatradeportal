@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 
 from typing import Annotated, Any
 
@@ -11,15 +12,44 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import engine, get_db
+from app.database import async_session, engine, get_db
 from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, users
+from app.services import outbox_service
+
+
+async def _outbox_flush_loop() -> None:
+    """Background loop: deliver pending transactional emails (spec §11.2).
+
+    Runs until the app shuts down. Each iteration drains a batch of pending
+    outbox rows; failures stay pending and are retried on later ticks.
+    """
+    while True:
+        try:
+            async with async_session() as session:
+                await outbox_service.flush_pending(
+                    session, max_items=settings.outbox_flush_batch_size
+                )
+                await session.commit()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - the loop must survive transient failures
+            pass
+        await asyncio.sleep(settings.outbox_flush_interval_seconds)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: could run migrations or warm caches here
+    flush_task: asyncio.Task[None] | None = None
+    if settings.outbox_flush_enabled:
+        flush_task = asyncio.create_task(_outbox_flush_loop())
     yield
-    # Shutdown: release pooled connections cleanly
+    # Shutdown: stop the flusher, then release pooled connections cleanly
+    if flush_task is not None:
+        flush_task.cancel()
+        try:
+            await flush_task
+        except asyncio.CancelledError:
+            pass
     await engine.dispose()
 
 

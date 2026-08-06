@@ -52,7 +52,7 @@ async def try_deliver(entry: EmailOutbox) -> bool:
 
 
 async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
-    """Deliver pending outbox entries (called after enqueue and by maintenance)."""
+    """Deliver pending outbox entries (called by the background loop and maintenance)."""
     result = await db.execute(
         select(EmailOutbox)
         .where(EmailOutbox.status == "pending", EmailOutbox.retry_count < MAX_ATTEMPTS)

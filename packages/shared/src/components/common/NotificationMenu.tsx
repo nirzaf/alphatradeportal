@@ -44,13 +44,13 @@ export default function NotificationMenu({ user, portalData, onClose }: Props) {
       </div>
       {user.role === "admin" ? (
         <>
-          {portalData.userRetention.filter(b => b.status === "pending").slice(0, 3).map(b => (
+          {portalData.userRetention.filter(b => b.status === "pending" || b.status === "pending_approval").slice(0, 3).map(b => (
             <div className="notificationItem unread" key={b.id}>
               <span className="avatar">{b.contact.split(" ").map(word => word[0]).join("").slice(0, 2)}</span>
               <div><b>{b.business} requested access</b><small>{b.contact}</small></div>
             </div>
           ))}
-          {!portalData.userRetention.some(b => b.status === "pending") && <div className="empty">{t("noApprovalRequests")}</div>}
+          {!portalData.userRetention.some(b => b.status === "pending" || b.status === "pending_approval") && <div className="empty">{t("noApprovalRequests")}</div>}
           <button className="notificationAction" onClick={onClose}>{t("reviewApprovals")} <ChevronRight size={14} aria-hidden="true" /></button>
         </>
       ) : notifications === null ? (
