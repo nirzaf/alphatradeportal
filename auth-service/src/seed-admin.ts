@@ -17,8 +17,11 @@ if (!existing.rows[0]) {
   );
 }
 const passwordHash = await hashPassword(password);
+// auth_accounts has no unique constraint on (provider_id, account_id), so
+// replace any existing credential account to keep the seed idempotent.
+await database.query("DELETE FROM auth_accounts WHERE user_id = $1 AND provider_id = 'credential'", [userId]);
 await database.query(
-  "INSERT INTO auth_accounts (id, user_id, account_id, provider_id, password, created_at, updated_at) VALUES ($1,$2,$2,'credential',$3,NOW(),NOW()) ON CONFLICT (provider_id, account_id) DO UPDATE SET password=EXCLUDED.password, updated_at=NOW()",
+  "INSERT INTO auth_accounts (id, user_id, account_id, provider_id, password, created_at, updated_at) VALUES ($1,$2,$3,'credential',$4,NOW(),NOW())",
   [crypto.randomUUID(), userId, userId, passwordHash],
 );
 console.log(JSON.stringify({ authUserId: userId, email, environment: config.environment }));

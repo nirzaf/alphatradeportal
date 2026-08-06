@@ -142,13 +142,14 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-change-me}
       AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:8080}
       AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-http://localhost:8080}
+      INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:-local-mail-token}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?SEED_ADMIN_EMAIL is required}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD is required}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-System Administrator}
     depends_on:
       auth-migrate:
         condition: service_completed_successfully
-    command: ["npm", "run", "seed:admin"]
+    command: ["node", "dist/seed-admin.js"]
     restart: "no"
 
   nginx:
