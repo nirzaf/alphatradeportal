@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/server.js",
     "auth:migrate": "better-auth migrate --yes --config ./dist/auth.js",
     "auth:generate": "better-auth generate --config ./dist/auth.js",

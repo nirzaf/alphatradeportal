@@ -32,12 +32,12 @@ All commands below are declared verbatim in the listed manifests.
 | --- | --- | --- |
 | `npm run dev` | root `package.json` | Frontend dev server (Vite) |
 | `npm run build` | root `package.json` | Build frontend, backend (compileall), auth-service |
-| `npm run test` | root `package.json` | Backend pytest suite (`backend/tests`) |
+| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), frontend typecheck (`test:frontend`), auth-service typecheck (`test:auth`) |
 | `npm run db:migrate` | root `package.json` | Alembic migrations for the backend |
 | `npm run db:seed` | root `package.json` | Seed PostgreSQL via `scripts/seed-db.py` |
 | `npm run start` | root `package.json` | Production stack via docker compose |
-| `npm run build` / `npm run dev` / `npm run preview` | `frontend/package.json` | Frontend build / dev / preview |
-| `npm run build` / `npm run dev` / `npm run start` | `auth-service/package.json` | Auth-service build / dev / run |
+| `npm run build` / `npm run dev` / `npm run preview` | `frontend/package.json` | Frontend build / dev / preview (`typecheck` runs `tsc -b`) |
+| `npm run build` / `npm run dev` / `npm run start` | `auth-service/package.json` | Auth-service build / dev / run (`typecheck` runs `tsc --noEmit`) |
 | `npm run auth:migrate` / `npm run auth:generate` / `npm run seed:admin` | `auth-service/package.json` | Better Auth schema migrate / generate / admin seed |
 
 Typical local flow: start the compose stack (`docker compose up -d`) for db/auth/backend/nginx, run `npm run dev` for the frontend, and validate backend changes with `npm run test`. See [README.md](README.md) for the project overview and [docs/API.md](docs/API.md) for the API reference.
