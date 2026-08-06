@@ -1,0 +1,15 @@
+{
+  "name": "fastapi-skill",
+  "displayName": "FastAPI",
+  "version": "0.1.0",
+  "description": "Official FastAPI skill: best practices for APIs, Pydantic models, dependencies, SSE/streaming, and serving frontend apps.",
+  "descriptionZh": "FastAPI 官方技能：API、Pydantic 模型、依赖注入、SSE/流式响应与前端托管的最佳实践。",
+  "author": { "name": "FastAPI (packaged by Qoder)" },
+  "homepage": "https://github.com/fastapi/fastapi",
+  "repository": "https://github.com/fastapi/fastapi",
+  "logo": "./assets/avatar.svg",
+  "keywords": ["qoder-plugin", "skill", "fastapi", "python", "pydantic"],
+  "category": "developer-tools",
+  "tags": ["skill"],
+  "skills": "./skills/"
+}
