@@ -356,6 +356,7 @@ async def order_detail(
         notes=order.notes,
         items=[
             OrderItemOut(
+                id=item.id,
                 product_id=item.product_id,
                 sku=item.sku,
                 name=item.product_name,

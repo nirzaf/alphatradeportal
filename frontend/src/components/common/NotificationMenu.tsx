@@ -1,5 +1,7 @@
-import type { PortalData, User } from "@/types";
+import { useEffect, useState } from "react";
+import type { NotificationItem, PortalData, User } from "@/types";
 import { useLanguage } from "@/i18n";
+import { getNotifications, markNotificationRead } from "@/api/notifications";
 import { ChevronRight, Truck, PackageCheck, X } from "lucide-react";
 
 type Props = {
@@ -9,7 +11,28 @@ type Props = {
 };
 
 export default function NotificationMenu({ user, portalData, onClose }: Props) {
-  const { t } = useLanguage();
+  const { t, formatDate } = useLanguage();
+  const [notifications, setNotifications] = useState<NotificationItem[] | null>(null);
+
+  useEffect(() => {
+    if (user.role !== "buyer") return;
+    let active = true;
+    getNotifications(10)
+      .then(data => { if (active) setNotifications(data.notifications); })
+      .catch(() => { if (active) setNotifications([]); });
+    return () => { active = false; };
+  }, [user.role]);
+
+  async function markRead(notification: NotificationItem) {
+    if (notification.read) return;
+    setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: true } : n)) ?? current);
+    try {
+      await markNotificationRead(notification.id);
+    } catch {
+      setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: false } : n)) ?? current);
+    }
+  }
+
   return (
     <div className="notificationMenu">
       <div className="notificationHead">
@@ -30,15 +53,28 @@ export default function NotificationMenu({ user, portalData, onClose }: Props) {
           {!portalData.userRetention.some(b => b.status === "pending") && <div className="empty">{t("noApprovalRequests")}</div>}
           <button className="notificationAction" onClick={onClose}>{t("reviewApprovals")} <ChevronRight size={14} aria-hidden="true" /></button>
         </>
+      ) : notifications === null ? (
+        <div className="empty" role="status">{t("loadingOrders")}</div>
       ) : (
         <>
-          {portalData.orders.slice(0, 2).map(order => (
-            <div className="notificationItem" key={order.id}>
-              <span className="noticeIcon">{order.status === "delivered" ? <PackageCheck size={16} aria-hidden="true" /> : <Truck size={16} aria-hidden="true" />}</span>
-              <div><b>{t("order")} #{order.id}: {order.status}</b><small>{order.date}</small></div>
+          {notifications.slice(0, 5).map(notification => (
+            <div
+              className={`notificationItem${notification.read ? "" : " unread"}`}
+              key={notification.id}
+              onClick={() => void markRead(notification)}
+            >
+              <span className="noticeIcon">
+                {notification.type === "order_status" && notification.title.includes("delivered")
+                  ? <PackageCheck size={16} aria-hidden="true" />
+                  : <Truck size={16} aria-hidden="true" />}
+              </span>
+              <div>
+                <b>{notification.title}</b>
+                <small>{notification.body ?? formatDate(notification.created_at)}</small>
+              </div>
             </div>
           ))}
-          {!portalData.orders.length && <div className="empty">{t("noOrderUpdates")}</div>}
+          {!notifications.length && <div className="empty">{t("noOrderUpdates")}</div>}
         </>
       )}
     </div>

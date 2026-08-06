@@ -1,5 +1,5 @@
 import { request } from "./client";
-import type { OrderRow } from "@/types";
+import type { OrderDetail, OrderRow } from "@/types";
 
 export function submitOrder(items: Array<{ product_id: number; quantity: number }>) {
   return request<{ ok: boolean; order_number: string; total: number; items: number }>("/orders", {
@@ -10,4 +10,8 @@ export function submitOrder(items: Array<{ product_id: number; quantity: number 
 
 export function getMyOrders() {
   return request<{ orders: OrderRow[] }>("/orders");
+}
+
+export function getOrderDetail(orderNumber: string) {
+  return request<OrderDetail>(`/orders/${orderNumber}`);
 }

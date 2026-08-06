@@ -57,6 +57,7 @@ class OrderListResponse(BaseModel):
 
 
 class OrderItemOut(BaseModel):
+    id: int
     product_id: int
     sku: str | None = None
     name: str | None = None

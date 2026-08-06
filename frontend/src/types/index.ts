@@ -80,3 +80,85 @@ export type LoginResponse = {
   token_type: string;
   user: User;
 };
+
+export type NotificationItem = {
+  id: number;
+  type: string;
+  title: string;
+  body: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  read: boolean;
+  created_at: string;
+};
+
+export type NotificationListResponse = {
+  notifications: NotificationItem[];
+  unreadCount: number;
+  totalCount: number | null;
+  nextPage: number | null;
+};
+
+export type AdminOrderRow = {
+  id: number;
+  order_number: string;
+  buyer_id: number;
+  business: string | null;
+  status: string;
+  total: string;
+  items: number;
+  created_at: string;
+};
+
+export type AdminOrderListResponse = {
+  orders: AdminOrderRow[];
+  items: AdminOrderRow[];
+  page: number;
+  limit: number;
+  totalCount: number;
+  nextPage: number | null;
+};
+
+export type OrderDetailItem = {
+  id: number;
+  product_id: number;
+  sku: string | null;
+  name: string | null;
+  pack: string | null;
+  quantity: number;
+  unit_price: number;
+  original_price: number | null;
+  line_total: number | null;
+  fulfilled: number;
+};
+
+export type OrderStatusHistoryEntry = {
+  from_status: string | null;
+  to_status: string;
+  actor_role: string | null;
+  reason: string | null;
+  created_at: string;
+};
+
+export type OrderDetail = {
+  order_number: string;
+  status: string;
+  total: number | string;
+  currency: string;
+  created_at: string;
+  business: string | null;
+  contact: string | null;
+  phone: string | null;
+  delivery_address: string | null;
+  billing_address: string | null;
+  po_reference: string | null;
+  payment_terms: string | null;
+  requested_delivery_date: string | null;
+  carrier: string | null;
+  tracking_reference: string | null;
+  cancel_reason: string | null;
+  rejection_reason: string | null;
+  notes: string | null;
+  items: OrderDetailItem[];
+  history: OrderStatusHistoryEntry[];
+};
