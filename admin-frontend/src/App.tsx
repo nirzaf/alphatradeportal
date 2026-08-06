@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { ProfileModal, Toast, useAuth, useLanguage, usePortalData, useToast } from "@alphatrade/shared";
+import { Toast, useLanguage, useToast } from "@alphatrade/shared";
+import { useAuth } from "@alphatrade/shared/auth";
+import { usePortalData, ProfileModal } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import MfaSetupScreen from "@/components/auth/MfaSetupScreen";
 import AdminHeader from "@/components/layout/AdminHeader";
