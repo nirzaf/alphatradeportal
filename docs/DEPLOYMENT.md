@@ -156,7 +156,7 @@ for d in backend buyers-frontend admin-frontend packages auth-service scripts do
   RSYNC_RSH="$RSYNC_RSH" rsync -az --delete \
     --exclude node_modules --exclude dist --exclude .vite --exclude '*.tsbuildinfo' \
     --exclude '/ssl/' --exclude '/acme/' --exclude '/cache/' \
-    "$d" root@200.141.10.97:/opt/ckc/
+    "$d" root@200.141.10.97:/opt/ckc/  use this password: Alhamdulillah@1986
 done
 
 for f in docker-compose.yml docker-compose.prod.yml pnpm-workspace.yaml pnpm-lock.yaml package.json; do
