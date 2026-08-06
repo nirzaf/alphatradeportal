@@ -51,7 +51,7 @@ dependencies).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | DB connectivity check |
+| GET | `/api/health` | DB connectivity check (compatibility alias) |
 | GET | `/api/health/live` | Liveness (process up, no dependency checks) |
 | GET | `/api/health/ready` | Readiness (PostgreSQL + auth-service usable) |
 
@@ -70,7 +70,7 @@ dependencies).
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/portal` | Aggregated payload (products, orders, retention, stats, unread count); admin-only sections populated for admins |
-| GET | `/api/catalog` | Active product list |
+| GET | `/api/catalog` | Active product list (paginated) |
 | GET | `/api/catalog/{product_id}` | Single product |
 
 ### Orders (buyer)

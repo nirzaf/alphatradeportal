@@ -1,6 +1,6 @@
 node_modules
 .next
-frontend/dist
+buyers-frontend/dist
 tmp
 *.log
 .env*
@@ -12,8 +12,10 @@ tmp
 tsconfig.tsbuildinfo
 
 # Build output
-frontend/dist
-frontend/.vite
+buyers-frontend/dist
+buyers-frontend/.vite
+admin-frontend/dist
+admin-frontend/.vite
 auth-service/dist
 
 # Python cache

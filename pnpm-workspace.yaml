@@ -1,3 +1,5 @@
 packages:
-  - frontend
+  - buyers-frontend
+  - admin-frontend
+  - packages/shared
   - auth-service

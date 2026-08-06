@@ -39,12 +39,13 @@ Run through **every** item before touching the VPS.
 
 ### 2.1 Local code health
 
-- [ ] `frontend`: `npm run build` passes (runs `tsc -b` + `vite build`)
+- [ ] `buyers-frontend`: `npm run build` passes (runs `tsc -b` + `vite build`)
+- [ ] `admin-frontend`: `npm run build` passes and `npm test` (Vitest) is green
 - [ ] `backend`: `pytest` (or the repo's test command) green
 - [ ] `auth-service`: `npm run build` (tsc) passes
 - [ ] `git status` clean or changes committed; you know exactly which files will ship
 - [ ] If you changed any frontend env-dependent code, confirm `VITE_API_URL`
-      handling (`frontend/src/auth/auth-client.ts` reads it; nginx Dockerfile
+      handling (`packages/shared/src/auth/auth-client.ts` reads it; nginx Dockerfile
       bakes it in at build time via `ARG`/`ENV`)
 
 ### 2.2 File set
@@ -53,8 +54,8 @@ The deployment ships only these paths (everything else — `node_modules`,
 `dist`, `.git`, `tmp/` — is excluded):
 
 ```
-backend/  frontend/  auth-service/  nginx/  scripts/  docs/
-docker-compose.yml  docker-compose.prod.yml
+backend/  buyers-frontend/  admin-frontend/  packages/  auth-service/  nginx/  scripts/  docs/
+docker-compose.yml  docker-compose.prod.yml  pnpm-workspace.yaml  pnpm-lock.yaml  package.json
 ```
 
 ### 2.3 Environment variables (VPS `/opt/ckc/.env`)
@@ -68,8 +69,8 @@ docker-compose.yml  docker-compose.prod.yml
 | `AUTH_JWT_ISSUER` | JWT `iss` claim | Must match backend expectation |
 | `AUTH_JWT_AUDIENCE` | JWT `aud` claim | Default `alpha-trade-fastapi` |
 | `AUTH_JWKS_URL` | Backend fetches JWKS | `https://api.ckc-solution.com/api/auth/jwks` |
-| `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `https://ckc-solution.com,https://www.ckc-solution.com` |
-| `CORS_ORIGINS` | FastAPI CORS allow-list | Same two UI origins |
+| `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `https://ckc-solution.com,https://www.ckc-solution.com,https://admin.ckc-solution.com` |
+| `CORS_ORIGINS` | FastAPI CORS allow-list | Same three UI origins |
 | `VITE_API_URL` | Baked into frontend bundle | `https://api.ckc-solution.com/api` |
 | `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM` | Outbound mail | Office365 `mail@quadrate.lk` configured; display name `QTS Mail Service` |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | One-shot admin seed | Used by `seed-auth` only |
@@ -258,7 +259,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `TS2550 Array.at()` during docker build | tsconfig target too low | `target`/`lib` = `ES2022` in `frontend/tsconfig.json` |
+| `TS2550 Array.at()` during docker build | tsconfig target too low | `target`/`lib` = `ES2022` in `buyers-frontend/tsconfig.json` |
 | `npm ci` EUSAGE lockfile drift | package-lock out of sync | `npm install --package-lock-only`, commit the lockfile |
 | migrate: `ModuleNotFoundError: No module named 'app'` | alembic env imports app package | `ENV PYTHONPATH=/code` in `backend/Dockerfile` |
 | `INTERNAL_MAIL_TOKEN is required` | missing from auth-migrate env | declared in `docker-compose.prod.yml` |

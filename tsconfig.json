@@ -19,5 +19,5 @@
     }
   },
   "include": [],
-  "references": [{ "path": "./frontend/tsconfig.json" }]
+  "references": [{ "path": "./buyers-frontend/tsconfig.json" }, { "path": "./admin-frontend/tsconfig.json" }]
 }

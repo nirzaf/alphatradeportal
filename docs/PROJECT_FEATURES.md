@@ -21,6 +21,8 @@ This document is the authoritative specification for implementation, testing, an
 | 0.1 | 2026-08-03 | — | Initial feature inventory (`PROJECT_FEATURES.md`) |
 | 1.0 | 2026-08-06 | — | Restructured into production specification: auth trust model, status separation, stock reservation, idempotency, order state machine, admin order operations, API contracts, NFRs, testing, DR, implementation-status matrix |
 | 1.1 | 2026-08-06 | — | Simplified order lifecycle (`submitted → approved/rejected → processing → dispatched → delivered`, admin approve/reject endpoints); added §23 System Architecture and §24 Codebase Navigation Guide |
+| 1.2 | 2026-08-06 | — | Monorepo split: Admin Console moved to a separate React app (`admin-frontend/`, served at `admin.ckc-solution.com`); shared auth/API/i18n/UI code extracted to `packages/shared` (`@alphatrade/shared`); buyer portal (`buyers-frontend/`) stripped of admin code; nginx gains an admin static root, cert gains an admin SAN |
+| 1.3 | 2026-08-06 | — | Workspace directories renamed for clarity: `frontend` → `buyers-frontend`, `admin` → `admin-frontend`; root aggregate scripts renamed to match (`dev/build/test:buyers-frontend`, `dev/build/test:admin-frontend`) |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -435,11 +437,11 @@ Bulk product upsert is **validate-before-execute**: all rows are validated first
 | Schema area | Owner service | Tables |
 |-------------|---------------|--------|
 | Identity & sessions | Better Auth | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`, `auth_two_factor` |
-| Portal domain | FastAPI | `portal_users`, `products`, `orders`, `order_items`, `retention_snapshots`, `auth_audit_logs` |
+| Portal domain | FastAPI | `portal_users`, `products`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `notifications`, `email_outbox`, `audit_events`, `retention_snapshots`, `stock_adjustments` |
 
 **Key rule:** FastAPI never writes to `auth_*` tables; Better Auth never writes to portal tables. Linking is by `portal_users.auth_user_id → auth_users.id` (read-only from FastAPI's perspective).
 
-Planned additions (Phase 2): `order_status_history`, `idempotency_keys`, `stock_adjustments`, `email_outbox`, `notifications`, plus snapshot columns on `orders`/`order_items` and split status columns on `portal_users`.
+Portal domain tables are managed by Alembic migrations (`backend/app/migrations/versions/`). Auth tables are managed by Better Auth schema migrations (`auth:migrate`).
 
 ---
 
@@ -500,7 +502,8 @@ Proposed initial targets — **pending sign-off against expected traffic and hos
 
 Implemented:
 - Docker Compose stack: PostgreSQL 16, auth service, FastAPI (Uvicorn), Nginx (static build + reverse proxy), Alembic migrate step, optional seed profile.
-- TLS via certbot/Let's Encrypt with ACME challenge serving; HTTP/2; gzip; immutable caching for hashed static assets.
+- Two SPA builds served by one Nginx container: buyer portal from `/usr/share/nginx/html/` (`ckc-solution.com`) and Admin Console from `/usr/share/nginx/admin/` (`admin.ckc-solution.com`), built in a single pnpm workspace stage (`nginx/Dockerfile`).
+- TLS via certbot/Let's Encrypt with ACME challenge serving; HTTP/2; gzip; immutable caching for hashed static assets. The certificate covers the portal domains plus `admin.ckc-solution.com` (extra SANs via `CERT_EXTRA_DOMAINS` in `scripts/issue-cert.sh`).
 - Health check endpoint used by Nginx/Docker monitoring.
 
 Planned operational controls:
@@ -617,8 +620,10 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 
 | Component | Technology | Role | Source |
 |-----------|------------|------|--------|
-| **nginx** | Nginx + certbot | TLS termination, static SPA hosting, reverse proxy (`/api/auth/*` → auth-service, `/api/*` → FastAPI), caching | `nginx/nginx.conf`, `nginx/ssl/`, `scripts/issue-cert.sh` |
-| **frontend** | React 18 + Vite + TypeScript | Buyer portal and Admin Console SPA; trilingual (en/si/ta) | `frontend/src/` |
+| **nginx** | Nginx + certbot | TLS termination, static SPA hosting (buyer + admin roots), reverse proxy (`/api/auth/*` → auth-service, `/api/*` → FastAPI), caching | `nginx/nginx.conf`, `nginx/snippets/`, `nginx/ssl/`, `scripts/issue-cert.sh` |
+| **buyers-frontend** | React 19 + Vite + TypeScript | Buyer portal SPA (catalog, cart, buyer dashboard); trilingual (en/si/ta) | `buyers-frontend/src/` |
+| **admin-frontend** | React 19 + Vite + Vitest + TypeScript | Admin Console SPA (orders, buyers, catalog management, KPI overview); served at `admin.ckc-solution.com`; unit-tested with Vitest | `admin-frontend/src/` |
+| **packages/shared** | TypeScript source package (`@alphatrade/shared`) | Shared auth client/token manager, API client, types, i18n dictionary, common UI (Toast, NotificationMenu, ProfileModal), globals stylesheet; consumed by both SPAs via pnpm `workspace:*` | `packages/shared/src/` |
 | **auth-service** | Hono + Better Auth (TypeScript) | Authentication authority: sign-in/up, email verification, password reset, TOTP MFA, EdDSA JWT issuance via JWKS; owns auth mail | `auth-service/src/` |
 | **app** | FastAPI + async SQLAlchemy 2 + asyncpg | Business API: onboarding, catalog, orders, admin operations, notifications, audit | `backend/app/` |
 | **db** | PostgreSQL 16 | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14) | `backend/app/migrations/` |
@@ -650,8 +655,8 @@ Configuration is centralized in `config.py` (feature flags: `enable_inventory`, 
 
 ### 23.3 Authenticated request flow
 
-1. Browser holds a Better Auth session; `frontend/src/auth/token-manager.ts` exchanges it for an EdDSA access token (`auth-service`).
-2. `api/client.ts` attaches `Authorization: Bearer <token>` to `/api/*` calls.
+1. Browser holds a Better Auth session; `packages/shared/src/auth/token-manager.ts` exchanges it for an EdDSA access token (`auth-service`).
+2. `packages/shared/src/api/client.ts` attaches `Authorization: Bearer <token>` to `/api/*` calls.
 3. Nginx routes `/api/*` to FastAPI; `security/jwt_verifier.py` validates signature (JWKS cached by `jwks_cache.py`), `kid`, `iss`, `aud`, `exp`.
 4. `dependencies.get_current_portal_user` maps the token `sub` to a `portal_users` row; `security/permissions.py` enforces live account status, role, and admin MFA on every request.
 5. Router runs business logic through `services/*`, appends audit/notification/outbox rows in the same transaction, then commits.
@@ -694,35 +699,38 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 |------------|------------------|
 | `backend/app/main.py` | FastAPI app, router registration order, `/api/health`, `/api/health/live`, `/api/health/ready` |
 | `backend/app/routers/__init__.py` | All business routers |
-| `frontend/src/App.tsx` | SPA root: auth gating, onboarding routing, role-based dashboards |
+| `buyers-frontend/src/App.tsx` | Buyer SPA root: auth gating, onboarding routing, catalog + buyer dashboard |
+| `admin-frontend/src/App.tsx` | Admin SPA root: login → role check ("Admin access only" for non-admins) → MFA gate → Admin Console shell |
+| `packages/shared/src/index.ts` | Barrel of shared auth/API/i18n/UI building blocks consumed by both SPAs |
 | `auth-service/src/server.ts` | Hono server mounting Better Auth + `/health` |
 | `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot |
-| `nginx/nginx.conf` | Routing rules: static SPA, `/api/auth/*`, `/api/*` |
+| `nginx/nginx.conf` | Routing rules: buyer + admin static roots, `/api/auth/*`, `/api/*` |
 
 ### 24.2 Feature → files
 
 | Feature | Spec | Backend | Frontend / Other |
 |---------|------|---------|------------------|
-| Sign-in, sessions, email verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth.ts` (Better Auth config), `auth-service/src/mailer.ts`; `frontend/src/auth/auth-client.ts`, `components/auth/LoginScreen.tsx`, `MfaSetupScreen.tsx`, `ResetPasswordScreen.tsx` |
-| JWT/JWKS validation & permission gates | §5 | `backend/app/security/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `frontend/src/auth/token-manager.ts`, `frontend/src/api/client.ts`; tests: `backend/tests/test_security.py` |
-| Onboarding & profile submission | §6 | `routers/onboarding.py`, `routers/users.py` | `components/auth/ProfileSetupScreen.tsx`, `AccountStatusScreen.tsx`, `api/portal.ts` |
-| Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py` | `components/dashboard/admin/AdminDashboard.tsx`, `api/buyers.ts` |
-| Catalog browse & product detail | §7, §13 | `routers/catalog.py` (legacy portal feed), `routers/products.py` (`GET /api/catalog`, paginated) | `components/catalog/CatalogView.tsx`, `ProductDetailDrawer.tsx`, `api/catalog.ts` |
-| Cart | §8.1 | — (client-side only) | `contexts/CartContext.tsx`, `components/catalog/CartDrawer.tsx` |
-| Order submission: idempotency, locking, snapshots, price warnings | §8.2, §8.3 | `routers/orders.py` (`create_order`, `_payload_hash`, `_lookup_idempotency`), `schemas/order.py` (`OrderCreate`) | `api/orders.ts`; tests: `backend/tests/test_orders.py` (creation + idempotency blocks) |
+| Sign-in, sessions, email verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth.ts` (Better Auth config), `auth-service/src/mailer.ts`; `packages/shared/src/auth/auth-client.ts`; buyer `buyers-frontend/src/components/auth/LoginScreen.tsx`, `MfaSetupScreen.tsx`, `ResetPasswordScreen.tsx`; admin `admin-frontend/src/components/auth/LoginScreen.tsx`, `MfaSetupScreen.tsx` |
+| JWT/JWKS validation & permission gates | §5 | `backend/app/security/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |
+| Onboarding & profile submission | §6 | `routers/onboarding.py`, `routers/users.py` | `buyers-frontend/src/components/auth/ProfileSetupScreen.tsx`, `AccountStatusScreen.tsx`, `packages/shared/src/api/portal.ts` |
+| Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `admin-frontend/src/api/buyers.ts` |
+| Catalog browse & product detail | §7, §13 | `routers/catalog.py` (legacy portal feed), `routers/products.py` (`GET /api/catalog`, paginated) | buyer: `buyers-frontend/src/components/catalog/CatalogView.tsx`, `ProductDetailDrawer.tsx`; admin upsert: `admin-frontend/src/api/catalog.ts` |
+| Cart | §8.1 | — (client-side only) | `buyers-frontend/src/contexts/CartContext.tsx`, `buyers-frontend/src/components/catalog/CartDrawer.tsx` |
+| Order submission: idempotency, locking, snapshots, price warnings | §8.2, §8.3 | `routers/orders.py` (`create_order`, `_payload_hash`, `_lookup_idempotency`), `schemas/order.py` (`OrderCreate`) | `buyers-frontend/src/api/orders.ts`; tests: `backend/tests/test_orders.py` (creation + idempotency blocks) |
 | Order state machine & stock effects | §9, §7.2 | `services/order_state.py` (`ORDER_TRANSITIONS`, `validate_transition`, `transition_order`, `_apply_stock_effects`) | tests: `backend/tests/test_orders.py` (transition blocks) |
-| Buyer order history & detail | §9 | `routers/orders.py` (`list_orders`, `order_detail`, `_get_owned_order`) | `components/dashboard/buyer/BuyerDashboard.tsx`, `components/common/TrackingDrawer.tsx` |
-| Admin order review: list, detail, approve, reject, fulfilment, shipment | §10.2 | `routers/admin_orders.py` (`POST .../approve`, `POST .../reject`, `PATCH .../status`, `PUT .../items`, `POST .../shipment`) | `components/dashboard/admin/AdminDashboard.tsx` |
-| Admin product management & bulk upsert | §13 | `routers/products.py` (`admin_products_router`: create/patch/replace/`bulk-upsert`) | `components/dashboard/admin/AdminDashboard.tsx` |
-| In-app notifications | §11.3 | `routers/notifications.py`, `models/notification.py`, unread count in `routers/portal.py` | `components/common/NotificationMenu.tsx` |
+| Buyer order history & detail | §9 | `routers/orders.py` (`list_orders`, `order_detail`, `_get_owned_order`) | `buyers-frontend/src/components/dashboard/buyer/BuyerDashboard.tsx`, `buyers-frontend/src/components/common/TrackingDrawer.tsx` |
+| Admin order review: list, detail, approve, reject, fulfilment, shipment | §10.2 | `routers/admin_orders.py` (`POST .../approve`, `POST .../reject`, `PATCH .../status`, `PUT .../items`, `POST .../shipment`) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `AdminOrderDetailModal.tsx`, `admin-frontend/src/api/adminOrders.ts` |
+| Admin product management & bulk upsert | §13 | `routers/products.py` (`admin_products_router`: create/patch/replace/`bulk-upsert`) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
+| In-app notifications | §11.3 | `routers/notifications.py`, `models/notification.py`, unread count in `routers/portal.py` | `packages/shared/src/components/common/NotificationMenu.tsx` |
 | Transactional email & outbox | §11 | `services/outbox_service.py`, `services/mail_service.py`, `models/email_outbox.py` | auth mail: `auth-service/src/mailer.ts`, `auth-service/src/templates.ts` |
 | Business audit trail | §16 | `services/audit_service.py`, `models/audit_event.py` | auth audit: Better Auth `auth_audit_logs` (§14) |
-| KPI dashboard & retention analytics | §10.1 | `routers/portal.py`, `models/retention.py` | `components/dashboard/admin/AdminDashboard.tsx`, `hooks/usePortalData.ts` |
+| KPI dashboard & retention analytics | §10.1 | `routers/portal.py`, `models/retention.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `packages/shared/src/hooks/usePortalData.ts` |
 | Pagination contract | §13.4 | `services/pagination.py` (`page_params`: default 25, max 100) | applied in `routers/orders.py`, `admin_orders.py`, `products.py`, `notifications.py` |
-| Localization (en/si/ta) | §12.1 | — | `frontend/src/i18n.tsx` |
+| Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx` (single trilingual dictionary for both SPAs) |
+| Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
 | Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py`, `002_production_auth.py`, `003_phase2_ordering.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
-| Tests | §20 | `backend/tests/conftest.py` (FakeSession/FakeResult fixtures, `make_user`), `test_api.py`, `test_orders.py`, `test_security.py`; `pytest.ini` | — |
-| Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/`, `scripts/issue-cert.sh`, `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
+| Tests | §20 | `backend/tests/conftest.py` (FakeSession/FakeResult fixtures, `make_user`), `test_api.py`, `test_orders.py`, `test_security.py`; `pytest.ini` | admin Vitest suite: `admin-frontend/src/test/admin.test.tsx` (`vitest.config.ts`, jsdom + @testing-library/react) |
+| Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 
 ### 24.3 Conventions for navigating
 

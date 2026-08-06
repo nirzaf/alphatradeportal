@@ -1,0 +1,13 @@
+import { request } from "@alphatrade/shared";
+import type { BuyerRow } from "@alphatrade/shared";
+
+export function getBuyers() {
+  return request<{ buyers: BuyerRow[] }>("/admin/buyers");
+}
+
+export function updateBuyerStatus(id: number, status: string) {
+  return request<{ ok: boolean }>(`/admin/buyers/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ id, status }),
+  });
+}

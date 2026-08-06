@@ -1,27 +1,31 @@
 # Alpha Trade Center – Buyers Portal
 
-A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack.
+A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
 ## Architecture
 
 ```
 Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                │
-               ├── /api/auth/* ──▶ Better Auth :3000
-               ├── /api/*  ──▶  FastAPI (Uvicorn) :8000
-               │                    │
-               │                    └──▶ PostgreSQL :5432
+               ├── ckc-solution.com ──▶ Buyer Portal SPA (React + Vite)
+               ├── admin.ckc-solution.com ──▶ Admin Console SPA (React + Vite)
+               ├── api.ckc-solution.com/api/auth/* ──▶ Better Auth :3000
+               ├── api.ckc-solution.com/api/* ──▶ FastAPI (Uvicorn) :8000
+               │                                        │
+               │                                        └──▶ PostgreSQL :5432
                │
-               └── /*      ──▶  React + Vite static build
+               └── /* ──▶ Static SPA builds (buyer + admin)
 ```
 
 | Layer | Technology | Purpose |
 |-------|-----------|---------|
 | Reverse proxy | Nginx 1.27 (Alpine) | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, rate limiting |
+| Buyer Portal | React 19 + Vite 6 | Buyer SPA: catalog, cart, order history, dashboard |
+| Admin Console | React 19 + Vite 6 | Admin SPA: order management, buyer approval, catalog, KPIs |
+| Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
 | Authentication | Better Auth + TypeScript | Email/password, sessions, verification, reset, TOTP, JWT/JWKS |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy |
 | Database | PostgreSQL 16.4 | Primary data store |
-| Frontend | React 19 + Vite 6 | SPA with TypeScript, content-hashed assets |
 | Migrations | Alembic | Async schema management |
 | Certificates | Certbot (Let's Encrypt) | Automated TLS via ACME |
 
@@ -36,12 +40,12 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 - **PyJWT** with cryptographic verification of Better Auth EdDSA tokens
 - **email-validator** for email format validation
 
-### Frontend
+### Frontend (Buyer Portal + Admin Console)
 - **React 19** with TypeScript
 - **Vite 6** for dev server and production builds
-- **React Router 7** for client-side routing
 - **lucide-react** for icons
 - Custom CSS with CSS variables (no framework dependency)
+- **@alphatrade/shared** for auth, API, i18n, types, and common UI
 
 ### Infrastructure
 - **Docker Compose** for local dev and production
@@ -54,72 +58,115 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 
 ```
 AlphaTradeBuyersPortal/
-├── auth-service/
-│   ├── src/                   # Better Auth, SMTP mailer, templates, admin seed
+├── admin-frontend/                 # Admin Console SPA (separate React app)
+│   ├── src/
+│   │   ├── App.tsx                 # Admin root: auth gating, onboarding routing
+│   │   ├── api/                    # Admin API clients (adminOrders, buyers, catalog)
+│   │   ├── components/
+│   │   │   ├── auth/               # LoginScreen, MfaSetupScreen
+│   │   │   ├── dashboard/          # AdminDashboard, AdminOrderDetailModal
+│   │   │   └── layout/             # AdminHeader
+│   │   └── test/                   # Vitest tests
+│   ├── vite.config.ts
+│   ├── vitest.config.ts
+│   └── package.json
+├── auth-service/                   # Authentication authority
+│   ├── src/
+│   │   ├── server.ts               # Hono app, CORS, route handlers, /health
+│   │   ├── auth.ts                 # Better Auth config: email/password, JWT, 2FA, sessions
+│   │   ├── config.ts               # Env-based config (required vars, production assertions)
+│   │   ├── mailer.ts               # Nodemailer SMTP transport (Office 365 STARTTLS)
+│   │   ├── templates.ts            # Email template definitions
+│   │   └── seed-admin.ts           # Admin user seeding script
 │   ├── Dockerfile
 │   └── package.json
-├── backend/
+├── backend/                        # FastAPI backend
 │   ├── app/
-│   │   ├── main.py              # FastAPI application, CORS, lifespan
-│   │   ├── config.py            # Pydantic Settings (env-based)
-│   │   ├── database.py          # SQLAlchemy async engine + session
-│   │   ├── dependencies.py      # Portal identity lookup
-│   │   ├── security/             # JWKS cache, token validation, permissions
-│   │   ├── models/              # SQLAlchemy ORM models
-│   │   │   ├── user.py
-│   │   │   ├── product.py
-│   │   │   ├── order.py
-│   │   │   └── retention.py
-│   │   ├── schemas/             # Pydantic request/response schemas
-│   │   │   ├── auth.py
-│   │   │   ├── product.py
-│   │   │   ├── order.py
-│   │   │   ├── buyer.py
-│   │   │   └── portal.py
-│   │   ├── routers/             # API route handlers
-│   │   │   ├── users.py         # GET /api/users/me
-│   │   │   ├── onboarding.py    # Buyer profile and approval state
-│   │   │   ├── portal.py        # GET /api/portal
-│   │   │   ├── buyers.py        # GET/PATCH /api/admin/buyers
-│   │   │   ├── catalog.py       # POST/PUT /api/admin/catalog
-│   │   │   └── orders.py        # POST/GET /api/orders
-│   │   ├── services/
-│   │   │   └── mail_service.py  # Internal centralized mailer client
-│   │   └── migrations/          # Alembic migration environment
-│   │       └── versions/
+│   │   ├── main.py                 # FastAPI application, CORS, lifespan, health endpoints
+│   │   ├── config.py               # Pydantic Settings (env-based, production validation)
+│   │   ├── database.py             # Async engine, session factory, Base class
+│   │   ├── dependencies.py         # get_current_portal_user, CurrentUser type
+│   │   ├── security/               # JWKS cache, token validation, permissions
+│   │   ├── models/                 # SQLAlchemy ORM models (9 files)
+│   │   │   ├── user.py             # portal_users, UserRole, UserStatus enums
+│   │   │   ├── product.py          # products, StockAdjustment
+│   │   │   ├── order.py            # orders, order_items, order_status_history, idempotency_keys
+│   │   │   ├── notification.py     # notifications
+│   │   │   ├── email_outbox.py     # email_outbox (transactional outbox pattern)
+│   │   │   ├── audit_event.py      # audit_events (append-only)
+│   │   │   ├── auth_audit_log.py   # auth_audit_logs
+│   │   │   └── retention.py        # retention_snapshots
+│   │   ├── schemas/                # Pydantic v2 request/response schemas (7 files)
+│   │   ├── routers/                # API route handlers (10 files)
+│   │   │   ├── users.py            # GET /api/users/me, /api/users/active
+│   │   │   ├── onboarding.py       # GET/POST /api/onboarding/status, /api/onboarding/profile
+│   │   │   ├── portal.py           # GET /api/portal (aggregated data)
+│   │   │   ├── buyers.py           # GET/PATCH /api/admin/buyers
+│   │   │   ├── catalog.py          # POST/PUT /api/admin/catalog
+│   │   │   ├── orders.py           # POST/GET /api/orders (buyer-facing, idempotent)
+│   │   │   ├── admin_orders.py     # GET/POST/PATCH/PUT /api/admin/orders/*
+│   │   │   ├── products.py         # Catalog + admin product routers
+│   │   │   └── notifications.py    # Notification endpoints
+│   │   ├── services/               # Business logic (6 files)
+│   │   │   ├── order_state.py      # Order state machine
+│   │   │   ├── outbox_service.py   # Transactional email outbox with retry
+│   │   │   ├── mail_service.py     # HTTP client to auth-service /internal/mail/send
+│   │   │   ├── audit_service.py    # Append-only audit event recording
+│   │   │   └── pagination.py       # Page parameter normalization
+│   │   └── migrations/versions/    # Alembic: 001_initial, 002_production_auth, 003_phase2_ordering
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
-├── frontend/
+├── buyers-frontend/                # Buyer Portal SPA
 │   ├── src/
-│   │   ├── main.tsx             # React entry point
-│   │   ├── App.tsx              # Root component, view routing
-│   │   ├── api/                 # API client modules
+│   │   ├── main.tsx                # React root: LanguageProvider -> AuthProvider -> App
+│   │   ├── App.tsx                 # Root component: auth flow, view routing, layout
+│   │   ├── api/orders.ts           # Order API client
 │   │   ├── components/
-│   │   │   ├── auth/            # LoginScreen
-│   │   │   ├── layout/          # Header, MobileTabBar
-│   │   │   ├── catalog/         # CatalogView, CartDrawer, ProductDetailDrawer
-│   │   │   ├── dashboard/       # BuyerDashboard, AdminDashboard
-│   │   │   └── common/          # Toast, NotificationMenu, modals
-│   │   ├── contexts/            # AuthContext, CartContext
-│   │   ├── hooks/               # useToast, usePortalData
-│   │   ├── types/               # TypeScript type definitions
-│   │   └── styles/              # Merged globals.css
+│   │   │   ├── auth/               # LoginScreen, ProfileSetupScreen, AccountStatusScreen, MfaSetupScreen, ResetPasswordScreen
+│   │   │   ├── catalog/            # CatalogView, CartDrawer, ProductDetailDrawer
+│   │   │   ├── dashboard/buyer/    # BuyerDashboard
+│   │   │   ├── layout/             # Header, MobileTabBar
+│   │   │   └── common/             # DeliveryPolicyModal, SupplierAssuranceModal, TrackingDrawer
+│   │   └── contexts/CartContext.tsx # Cart state management
 │   ├── index.html
-│   ├── vite.config.ts
-│   ├── tsconfig.json
+│   ├── vite.config.ts              # Dev proxy: /api/auth/* -> :3000, /api/* -> :8000
 │   └── package.json
+├── packages/shared/                # @alphatrade/shared workspace package
+│   └── src/
+│       ├── index.ts                # Barrel exports
+│       ├── i18n.tsx                # LanguageProvider, useLanguage, translations (en/ta/si)
+│       ├── auth/
+│       │   ├── auth-client.ts      # Better Auth React client (JWT + 2FA plugins)
+│       │   └── token-manager.ts    # In-memory JWT access token management
+│       ├── api/
+│       │   ├── client.ts           # Generic fetch wrapper with auth headers + 401 retry
+│       │   ├── auth.ts             # Auth API functions
+│       │   ├── portal.ts           # Portal API functions
+│       │   └── notifications.ts    # Notification API functions
+│       ├── hooks/
+│       │   ├── usePortalData.ts    # Portal data fetching hook
+│       │   └── useToast.ts         # Toast notification hook
+│       ├── components/common/      # Toast, NotificationMenu, ProfileModal
+│       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
+│       └── styles/globals.css      # Global styles (imported as @alphatrade/shared/styles)
 ├── nginx/
-│   ├── Dockerfile               # Builds frontend + serves via Nginx
-│   ├── nginx.conf               # Production config (SSL, caching, proxy)
-│   ├── nginx.dev.conf           # Dev config (plain HTTP, proxy only)
-│   ├── ssl/                     # TLS certificate mount point
-│   └── letsencrypt/             # Certbot output mount point
+│   ├── Dockerfile                  # Multi-stage: builds both SPA frontends, serves via Nginx
+│   ├── nginx.conf                  # Production config (SSL, caching, proxy, dual-domain)
+│   ├── nginx.dev.conf              # Dev config (plain HTTP, proxy only)
+│   ├── ssl/                        # TLS certificate mount point
+│   └── letsencrypt/                # Certbot output mount point
 ├── scripts/
-│   └── seed-db.py               # Database seed script
-├── docker-compose.yml           # Local development stack
-├── docker-compose.prod.yml      # Production overrides
-└── .env.example                 # Environment variable template
+│   ├── seed-db.py                  # Database seed script
+│   ├── export_openapi.py           # OpenAPI spec export
+│   ├── issue-cert.sh               # TLS certificate issuance
+│   ├── renew-cert.sh               # TLS certificate renewal
+│   ├── verify-nginx-features.sh    # Nginx feature gate check
+│   └── backup-to-neon.sh           # Nightly backup to Neon Postgres
+├── docker-compose.yml              # Local development stack
+├── docker-compose.prod.yml         # Production overrides
+├── pnpm-workspace.yaml             # Monorepo: buyers-frontend, admin-frontend, packages/shared, auth-service
+└── .env.example                    # Environment variable template
 ```
 
 ## API Endpoints
@@ -127,28 +174,61 @@ AlphaTradeBuyersPortal/
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `/api/auth/*` | Public/session | Better Auth sign-in, sign-up, verification, reset, JWT, MFA, sessions |
+| GET | `/api/health` | Public | Health check (used by Docker and Nginx) |
+| GET | `/api/health/live` | Public | Process liveness only |
+| GET | `/api/health/ready` | Public | PostgreSQL + auth-service dependency check |
 | GET | `/api/users/me` | Session | Current portal profile and status |
+| GET | `/api/users/active` | Session | Whether the current account is active |
 | GET | `/api/onboarding/status` | Session | Buyer onboarding state |
 | POST | `/api/onboarding/profile` | Verified session | Submit buyer profile for approval |
 | GET | `/api/portal` | Active session | Aggregated portal data (products, stats, retention, orders) |
+| GET | `/api/catalog` | Session | Active product list |
+| GET | `/api/catalog/{product_id}` | Session | Single product |
+| POST | `/api/orders` | Buyer | Submit an order from cart (idempotency-key aware) |
+| GET | `/api/orders` | Buyer | Current user's order history |
+| GET | `/api/orders/{order_number}` | Buyer | Single order detail |
 | GET | `/api/admin/buyers` | Admin | List buyers with spend metrics |
 | PATCH | `/api/admin/buyers/{id}/status` | Admin + MFA | Update buyer status (approve/suspend/disable) |
-| POST | `/api/admin/catalog` | Admin | Upsert a single product |
-| PUT | `/api/admin/catalog` | Admin | Bulk upsert products |
-| POST | `/api/orders` | Buyer | Submit an order from cart |
-| GET | `/api/orders` | Buyer | Current user's order history |
-| GET | `/api/health` | Public | Health check (used by Docker and Nginx) |
+| POST / PUT | `/api/admin/catalog` | Admin | Catalog sync (bulk upsert) |
+| GET | `/api/admin/catalog` | Admin | Admin catalog view (incl. inactive) |
+| GET | `/api/admin/orders` | Admin | All orders with search/filters |
+| GET | `/api/admin/orders/{order_id}` | Admin | Order detail with timeline |
+| POST | `/api/admin/orders/{order_id}/approve` | Admin | Approve a pending order |
+| POST | `/api/admin/orders/{order_id}/reject` | Admin | Reject a pending order (mandatory reason) |
+| PATCH | `/api/admin/orders/{order_id}/status` | Admin | Advance fulfilment state |
+| PUT | `/api/admin/orders/{order_id}/items` | Admin | Replace order line items |
+| POST | `/api/admin/orders/{order_id}/shipment` | Admin | Record shipment |
+| POST | `/api/admin/products` | Admin | Create product |
+| PATCH / PUT | `/api/admin/products/{product_id}` | Admin | Partial / full product update |
+| POST | `/api/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import |
+| GET | `/api/notifications` | Session | Notifications for the current user |
+| PATCH | `/api/notifications/{notification_id}/read` | Session | Mark one as read |
 
 ## Database Schema
 
-Five core tables migrated via Alembic:
+### Portal tables (migrated via Alembic):
 
 - **portal_users** – Buyer and admin business profiles linked to Better Auth identities
-- **auth_audit_logs** – Security and authorization audit events
 - **products** – Catalog items with SKU, category, price, stock, images
-- **orders** – Purchase orders with status tracking (pending → processing → shipped → delivered)
-- **order_items** – Line items linking orders to products with quantities and prices
+- **orders** – Purchase orders with status tracking (submitted → approved/rejected → processing → dispatched → delivered)
+- **order_items** – Line items linking orders to products with immutable snapshots
+- **order_status_history** – Append-only timeline of state transitions
+- **idempotency_keys** – Order submission idempotency (24h TTL)
+- **notifications** – In-app notifications per user
+- **email_outbox** – Transactional email queue with retry (max 5 attempts)
+- **audit_events** – Append-only business audit trail
+- **auth_audit_logs** – Security and authorization audit events
 - **retention_snapshots** – Periodic buyer retention metrics (7/30/90-day)
+- **stock_adjustments** – Manual/automatic stock change audit trail
+
+### Auth tables (managed by Better Auth):
+
+- **auth_users** – Auth identities (email, password, verified status)
+- **auth_sessions** – Browser sessions (7-day expiry)
+- **auth_accounts** – OAuth provider accounts
+- **auth_verifications** – Email verification tokens
+- **auth_jwks** – EdDSA key pairs for JWT signing
+- **auth_two_factor** – TOTP 2FA secrets
 
 ## Getting Started
 
@@ -194,18 +274,25 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 
 | Service | URL |
 |---------|-----|
-| Frontend (Nginx) | http://localhost:8080 |
+| Buyer Portal (Nginx) | http://localhost:8080 |
+| Admin Console (Nginx) | http://localhost:8080 (with Host header: admin.localhost) |
 | Backend API | http://localhost:8000 |
 | API docs (Swagger) | http://localhost:8000/docs |
 
 ### Local frontend development
 
-For faster iteration, run the Vite dev server separately:
+For faster iteration, run the Vite dev servers separately:
 
 ```bash
-cd frontend
+# Buyer portal (port 5173)
+cd buyers-frontend
 npm install
 npm run dev     # → http://localhost:5173 (proxies /api to :8000)
+
+# Admin console (port 5174)
+cd admin-frontend
+npm install
+npm run dev     # → http://localhost:5174 (proxies /api to :8000)
 ```
 
 ## Production Deployment
@@ -235,7 +322,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 Production overrides:
 - PostgreSQL port hidden from external access
 - Backend runs with 4 Uvicorn workers via `fastapi run`
-- Nginx builds the frontend in a multi-stage build and serves it with SSL
+- Nginx builds both buyer and admin SPAs in a multi-stage build and serves them with SSL
 - All services set to `restart: always`
 - Resource limits on all containers
 
@@ -253,6 +340,7 @@ The production Nginx configuration provides:
 - **HTTP/2** for multiplexed connections
 - **Gzip compression** for text, CSS, JS, JSON, SVG, and fonts
 - **Static asset caching** – 1 year for content-hashed `/assets/`, 1 hour for HTML
+- **Dual-domain routing** – buyer portal at `ckc-solution.com`, admin console at `admin.ckc-solution.com`
 - **API reverse proxy** with rate limiting (30 req/s, burst 50)
 - **Security headers** – X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
 - **ACME challenge** serving for Let's Encrypt renewal
@@ -260,7 +348,7 @@ The production Nginx configuration provides:
 
 ## Authentication
 
-Better Auth owns credentials and browser sessions. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, MFA, and ownership.
+Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that both buyer and admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, MFA, and ownership.
 
 All verification, password, approval, suspension, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Never commit the SMTP password or expose it to the browser.
 
@@ -271,7 +359,12 @@ All verification, password, approval, suspension, and future business mail is se
 | `docker compose --profile seed run --rm seed` | Seed database with admin + optional demo data |
 | `docker compose exec app alembic upgrade head` | Run pending database migrations |
 | `docker compose exec app alembic downgrade -1` | Roll back the last migration |
-| `cd frontend && npm run build` | Build frontend for production |
+| `cd buyers-frontend && npm run build` | Build buyer portal for production |
+| `cd admin-frontend && npm run build` | Build admin console for production |
+| `npm run build` | Build all services (both frontends, backend, auth-service) |
+| `npm run test` | Run all tests (backend pytest, buyers-frontend typecheck, admin-frontend Vitest, auth typecheck) |
+| `npm run db:seed` | Seed PostgreSQL via `scripts/seed-db.py` |
+| `PYTHONPATH=backend python scripts/export_openapi.py` | Regenerate OpenAPI spec |
 
 ## Environment Variables
 
@@ -285,6 +378,9 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `BETTER_AUTH_SECRET` | Better Auth secret | – |
 | `AUTH_BASE_URL` | Public auth/link URL | – |
 | `AUTH_JWKS_URL` | Internal JWKS URL | `http://auth-service:3000/api/auth/jwks` |
+| `AUTH_JWT_ISSUER` | JWT `iss` claim | `alpha-trade-fastapi` |
+| `AUTH_JWT_AUDIENCE` | JWT `aud` claim | `alpha-trade-fastapi` |
+| `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `http://localhost:5173,http://localhost:8080` |
 | `INTERNAL_MAIL_TOKEN` | Internal mail API token | – |
 | `SMTP_PASSWORD` | Office 365 SMTP secret | – |
 | `CORS_ORIGINS` | Allowed CORS origins | `http://localhost:5173,http://localhost:8080` |
@@ -292,3 +388,4 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `SEED_ADMIN_EMAIL` | Initial admin email | – |
 | `SEED_ADMIN_PASSWORD` | Initial admin password | – |
 | `SEED_INCLUDE_DEMO_DATA` | Seed demo products/buyers | `false` |
+| `VITE_API_URL` | Frontend API base URL (empty = relative /api) | `''` |
