@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import type { BuyerRow, PortalData, Product } from "@/types";
+import type { AdminOrderRow, BuyerRow, PortalData, Product } from "@/types";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { upsertProduct } from "@/api/catalog";
+import { listAdminOrders } from "@/api/adminOrders";
+import AdminOrderDetailModal from "./AdminOrderDetailModal";
 import { localizeCategory, localizeStatus, useLanguage } from "@/i18n";
 import {
   Activity, ArrowUpRight, BarChart3, Boxes, Check, ChevronRight,
-  Clock3, PackageCheck, Plus, RefreshCw, Search, ShieldCheck,
+  ClipboardList, Clock3, PackageCheck, Plus, RefreshCw, Search, ShieldCheck,
   SlidersHorizontal, Store, Users, X,
 } from "lucide-react";
 
@@ -37,13 +39,22 @@ type Props = {
 
 export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, products }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
-  const [section, setSection] = useState<"overview" | "buyers" | "catalog">("overview");
+  const [section, setSection] = useState<"overview" | "orders" | "buyers" | "catalog">("overview");
   const [buyerSearch, setBuyerSearch] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0 });
   const [buyers, setBuyers] = useState<BuyerRow[]>([]);
   const [buyersLoading, setBuyersLoading] = useState(false);
   const [actionError, setActionError] = useState("");
+
+  const [orders, setOrders] = useState<AdminOrderRow[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState("");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderTotalCount, setOrderTotalCount] = useState(0);
+  const [orderNextPage, setOrderNextPage] = useState<number | null>(null);
+  const [orderPage, setOrderPage] = useState(1);
+  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
 
   const stats = portalData.stats;
 
@@ -63,6 +74,34 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   useEffect(() => {
     if (section === "buyers") void loadBuyers();
   }, [section]);
+
+  async function loadOrders(page = 1) {
+    setOrdersLoading(true);
+    setActionError("");
+    try {
+      const response = await listAdminOrders({
+        page,
+        limit: 25,
+        status: orderStatusFilter || undefined,
+        search: orderSearch.trim() || undefined,
+      });
+      setOrders(response.orders);
+      setOrderTotalCount(response.totalCount);
+      setOrderNextPage(response.nextPage);
+      setOrderPage(response.page);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableLoad"));
+    } finally {
+      setOrdersLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (section !== "orders") return;
+    const timer = setTimeout(() => void loadOrders(1), orderSearch ? 350 : 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, orderStatusFilter, orderSearch]);
 
   async function handleBuyerStatus(id: number, status: "active" | "suspended") {
     try {
@@ -99,6 +138,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         <div>
           <span className="navLabel">{t("adminConsole")}</span>
           <button className={section === "overview" ? "active" : ""} onClick={() => setSection("overview")}><BarChart3 size={17} /> {t("overview")}</button>
+          <button className={section === "orders" ? "active" : ""} onClick={() => setSection("orders")}><ClipboardList size={17} /> {t("orderManagement")}</button>
           <button className={section === "buyers" ? "active" : ""} onClick={() => setSection("buyers")}><Users size={17} /> {t("buyerManagement")}</button>
           <button className={section === "catalog" ? "active" : ""} onClick={() => setSection("catalog")}><Store size={17} /> {t("catalog")}</button>
         </div>
@@ -184,6 +224,49 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               </div>
             </section>
           </>
+        )}
+
+        {section === "orders" && (
+          <div className="adminPage">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
+              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("orderManagement")}</h1></div>
+            </div>
+            <div className="sectionMetrics">
+              <span><b>{formatNumber(orderTotalCount)}</b><small>{t("totalOrders")}</small></span>
+              <span><b>{formatNumber(orders.filter(o => o.status === "submitted").length)}</b><small>{t("pending")}</small></span>
+            </div>
+            <section className="panel adminDataPanel">
+              {actionError && <div className="apiError" role="alert">{actionError}</div>}
+              <div className="adminToolbar">
+                <div className="adminSearch"><Search size={16} /><input name="order-search" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder={t("searchOrders")} aria-label={t("searchOrders")} /></div>
+                <select name="order-status-filter" value={orderStatusFilter} onChange={e => setOrderStatusFilter(e.target.value)} aria-label={t("status")}>
+                  <option value="">{t("allStatuses")}</option>
+                  {["submitted", "approved", "processing", "dispatched", "delivered", "rejected", "cancelled"].map(s => (
+                    <option key={s} value={s}>{localizeStatus(s, language)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="adminGridRow adminGridHead" style={{ "--columns": 6 } as React.CSSProperties}>
+                {[t("order"), t("business"), t("date"), t("items"), t("amount"), t("status")].map(h => <span key={h}>{h}</span>)}
+              </div>
+              {ordersLoading ? <div className="empty" role="status">{t("loadingOrders")}</div> : orders.map(o => (
+                <div className="adminGridRow" key={o.id} style={{ cursor: "pointer" }} onClick={() => setSelectedOrderId(o.id)}>
+                  <span className="primaryCell">{o.order_number}</span>
+                  <span>{o.business ?? "—"}</span>
+                  <span>{formatDate(o.created_at)}</span>
+                  <span>{formatNumber(o.items)}</span>
+                  <span>{formatCurrency(Number(o.total))}</span>
+                  <span className={`dataStatus ${o.status}`}>{localizeStatus(o.status, language)}</span>
+                </div>
+              ))}
+              {!ordersLoading && !orders.length && <div className="empty">{t("noOrders")}</div>}
+              {orderNextPage !== null && (
+                <div className="modalActions">
+                  <button type="button" disabled={ordersLoading} onClick={() => void loadOrders(orderNextPage)}>{t("loadMoreOrders")}</button>
+                </div>
+              )}
+            </section>
+          </div>
         )}
 
         {section === "buyers" && (
@@ -277,6 +360,14 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               </>
             )}
           </div>
+        )}
+
+        {selectedOrderId !== null && (
+          <AdminOrderDetailModal
+            orderId={selectedOrderId}
+            onClose={() => setSelectedOrderId(null)}
+            onMutated={() => { void loadOrders(orderPage); onPortalRefresh(); }}
+          />
         )}
       </div>
     </div>

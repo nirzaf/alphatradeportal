@@ -21,3 +21,14 @@ export function createOnboardingProfile(body: {
     body: JSON.stringify(body),
   });
 }
+
+export type ProfileFields = Partial<
+  Record<"business_name" | "contact_name" | "phone" | "district" | "business_type", string>
+>;
+
+export function updateProfile(fields: ProfileFields) {
+  return request<User>("/users/me/profile", {
+    method: "PATCH",
+    body: JSON.stringify(fields),
+  });
+}

@@ -69,6 +69,7 @@ async def _build_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
         notes=order.notes,
         items=[
             OrderItemOut(
+                id=item.id,
                 product_id=item.product_id,
                 sku=item.sku,
                 name=item.product_name,
