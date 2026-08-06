@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import type { AdminOrderRow, BuyerRow, PortalData, Product } from "@alphatrade/shared";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
-import { upsertProduct } from "@/api/catalog";
+import { upsertProduct, uploadProductImage } from "@/api/catalog";
 import { listAdminOrders } from "@/api/adminOrders";
 import AdminOrderDetailModal from "./AdminOrderDetailModal";
 import { localizeCategory, localizeStatus, useLanguage } from "@alphatrade/shared";
 import {
   Activity, ArrowUpRight, BarChart3, Boxes, Check, ChevronRight,
-  ClipboardList, Clock3, PackageCheck, Plus, RefreshCw, Search, ShieldCheck,
-  SlidersHorizontal, Store, Users, X,
+  ClipboardList, Clock3, ImageIcon, PackageCheck, Plus, RefreshCw, Search, ShieldCheck,
+  SlidersHorizontal, Store, Upload, Users, X,
 } from "lucide-react";
 
 function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode; highlight?: boolean }) {
@@ -44,7 +44,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [section, setSection] = useState<"overview" | "orders" | "buyers" | "catalog">("overview");
   const [buyerSearch, setBuyerSearch] = useState("");
   const [showAddProduct, setShowAddProduct] = useState(false);
-  const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0 });
+  const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0, image_url: "" });
+  const [imageUploading, setImageUploading] = useState(false);
   const [buyers, setBuyers] = useState<BuyerRow[]>([]);
   const [buyersLoading, setBuyersLoading] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -129,10 +130,33 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setActionError("");
       await upsertProduct(newProduct);
       setShowAddProduct(false);
-      setNewProduct({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0 });
+      setNewProduct({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0, image_url: "" });
       onPortalRefresh();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+    }
+  }
+
+  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setActionError(t("imageTooLarge"));
+      return;
+    }
+    if (!file.type.match(/^image\/(jpeg|png|webp)$/)) {
+      setActionError(t("invalidImageType"));
+      return;
+    }
+    try {
+      setActionError("");
+      setImageUploading(true);
+      const { url } = await uploadProductImage(file);
+      setNewProduct(p => ({ ...p, image_url: url }));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+    } finally {
+      setImageUploading(false);
     }
   }
 
@@ -363,6 +387,22 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                       <label>{t("price")} <input name="price" type="number" min="0" value={newProduct.price} onChange={e => setNewProduct(p => ({ ...p, price: +e.target.value }))} /></label>
                       <label>{t("stock")} <input name="stock" type="number" min="0" value={newProduct.stock} onChange={e => setNewProduct(p => ({ ...p, stock: +e.target.value }))} /></label>
                     </div>
+                    <label style={{ display: "block", marginTop: 12 }}>
+                      {t("productImage")}
+                      <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 6 }}>
+                        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#f0f2f5", borderRadius: 6, cursor: "pointer", fontSize: 13 }}>
+                          <Upload size={14} />
+                          {imageUploading ? t("uploading") : t("uploadImage")}
+                          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} disabled={imageUploading} style={{ display: "none" }} />
+                        </label>
+                        {newProduct.image_url && (
+                          <div style={{ position: "relative" }}>
+                            <img src={newProduct.image_url} alt="Preview" style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 6, border: "1px solid #e0e3e8" }} />
+                            <button type="button" onClick={() => setNewProduct(p => ({ ...p, image_url: "" }))} style={{ position: "absolute", top: -6, right: -6, width: 18, height: 18, borderRadius: "50%", background: "#ff4444", color: "#fff", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, fontSize: 10 }} aria-label={t("remove")}><X size={10} /></button>
+                          </div>
+                        )}
+                      </div>
+                    </label>
                     <div className="modalActions">
                       <button type="button" onClick={() => setShowAddProduct(false)}>{t("cancel")}</button>
                       <button type="submit"><Plus size={14} /> {t("saveProduct")}</button>
