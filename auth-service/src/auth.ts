@@ -62,10 +62,25 @@ export const auth = betterAuth({
         issuer: config.jwtIssuer,
         audience: config.jwtAudience,
         expirationTime: "10m",
-        definePayload: ({ session }) => ({
-          email: session.user.email,
-          mfa: (session.user as Record<string, unknown>).twoFactorEnabled === true,
-        }),
+        definePayload: (raw) => {
+          // Better Auth's JWT plugin invokes this hook from both the /token
+          // endpoint (after sessionMiddleware) and the /get-session after-hook.
+          // The runtime argument is the session object itself (despite the TS
+          // type suggesting { user, session }). Handle both shapes defensively.
+          const r: any = raw as any;
+          const user = r?.user ?? (r?.email ? r : undefined);
+          if (!user?.email) {
+            console.error(
+              "[jwt] definePayload: user missing; arg keys =",
+              r ? Object.keys(r) : "null",
+            );
+            return { email: "", mfa: false };
+          }
+          return {
+            email: user.email,
+            mfa: user.twoFactorEnabled === true,
+          };
+        },
       },
     }),
     twoFactor({
