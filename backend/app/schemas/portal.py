@@ -27,7 +27,7 @@ class UserRetentionRow(BaseModel):
     business: str
     contact: str
     status: str
-    lastActive: str
+    lastActive: str | None = None
     orders: int
     retention7: int
     retention30: int
