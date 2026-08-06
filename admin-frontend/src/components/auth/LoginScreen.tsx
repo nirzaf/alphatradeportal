@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useAuth, useLanguage } from "@alphatrade/shared";
+import { useAuth } from "@alphatrade/shared/auth";
+import { useLanguage } from "@alphatrade/shared";
 
 export default function LoginScreen() {
   const { t } = useLanguage();
