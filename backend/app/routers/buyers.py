@@ -60,10 +60,10 @@ async def update_buyer_status(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, bool]:
     if body.id != buyer_id or body.status not in VALID_BUYER_STATUSES:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid buyer status update")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid buyer status update")
     if body.status in REASON_REQUIRED_STATUSES and not (body.reason and body.reason.strip()):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"A reason is required when setting status '{body.status}'",
         )
     result = await db.execute(select(User).where(User.id == buyer_id, User.role == "buyer"))

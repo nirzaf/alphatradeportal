@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import get_db
+from app.database import engine, get_db
 from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, users
 
 
@@ -17,7 +17,8 @@ from app.routers import admin_orders, buyers, catalog, notifications, onboarding
 async def lifespan(app: FastAPI):
     # Startup: could run migrations or warm caches here
     yield
-    # Shutdown
+    # Shutdown: release pooled connections cleanly
+    await engine.dispose()
 
 
 app = FastAPI(
