@@ -25,6 +25,7 @@ class ProductCreate(BaseModel):
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
     stock: int = Field(default=0, ge=0)
+    image_url: str | None = None
 
 
 class ProductBulkImport(BaseModel):

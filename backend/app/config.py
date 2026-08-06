@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     # currently released only on reject/cancel. Kept here so the future job can
     # read a single setting.
     reservation_expiry_days: int = 7
+    # RustFS / S3-compatible object storage for product images
+    rustfs_endpoint: str = "http://rustfs:9000"
+    rustfs_access_key: str = "alphatrade"
+    rustfs_secret_key: str = "alphatrade-secret"
+    rustfs_bucket: str = "products"
+    rustfs_public_url: str = "https://cdn.ckc-solution.com"
 
     model_config = SettingsConfigDict(
         env_file=".env",
