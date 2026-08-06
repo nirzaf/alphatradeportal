@@ -64,6 +64,7 @@ services:
       dockerfile: nginx/Dockerfile
       args:
         NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-nginx:1.27.4-alpine}
+        VITE_API_URL: ${VITE_API_URL:-}
     image: alphatrade-nginx:production
     volumes: !override
       - ./nginx/ssl:/etc/nginx/ssl:ro
