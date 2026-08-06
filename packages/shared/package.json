@@ -6,13 +6,18 @@
   "description": "Shared auth, API, i18n, and UI building blocks for the buyer and admin portals",
   "exports": {
     ".": "./src/index.ts",
+    "./auth": "./src/auth/auth-client.ts",
+    "./i18n": "./src/i18n.tsx",
+    "./components/*": "./src/components/*.tsx",
     "./styles": "./src/styles/globals.css"
   },
   "dependencies": {
-    "@types/react": "^19.0.3",
-    "@types/react-dom": "^19.0.3",
     "better-auth": "^1.6.25",
     "lucide-react": "^0.468.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.3",
+    "@types/react-dom": "^19.0.3"
   },
   "peerDependencies": {
     "react": "^19.0.0",

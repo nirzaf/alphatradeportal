@@ -9,6 +9,7 @@ compose="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 
 domain_flags="-d $domain"
 for extra in $extra_domains; do
+  [ "$extra" = "$domain" ] && continue
   domain_flags="$domain_flags -d $extra"
 done
 

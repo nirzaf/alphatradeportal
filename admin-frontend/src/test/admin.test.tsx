@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { localizeStatus, Toast } from "@alphatrade/shared";
+import { localizeStatus } from "@alphatrade/shared/i18n";
+import Toast from "@alphatrade/shared/components/common/Toast";
 
 describe("localizeStatus", () => {
   it("maps order lifecycle statuses in all three languages", () => {

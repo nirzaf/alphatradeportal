@@ -227,7 +227,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         )}
 
         {section === "orders" && (
-          <div className="adminPage">
+          <div className="listPage">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
               <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("orderManagement")}</h1></div>
             </div>
@@ -235,10 +235,10 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               <span><b>{formatNumber(orderTotalCount)}</b><small>{t("totalOrders")}</small></span>
               <span><b>{formatNumber(orders.filter(o => o.status === "submitted").length)}</b><small>{t("pending")}</small></span>
             </div>
-            <section className="panel adminDataPanel">
+            <section className="panel listPanel">
               {actionError && <div className="apiError" role="alert">{actionError}</div>}
-              <div className="adminToolbar">
-                <div className="adminSearch"><Search size={16} /><input name="order-search" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder={t("searchOrders")} aria-label={t("searchOrders")} /></div>
+              <div className="listToolbar">
+                <div className="listSearch"><Search size={16} /><input name="order-search" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder={t("searchOrders")} aria-label={t("searchOrders")} /></div>
                 <select name="order-status-filter" value={orderStatusFilter} onChange={e => setOrderStatusFilter(e.target.value)} aria-label={t("status")}>
                   <option value="">{t("allStatuses")}</option>
                   {["submitted", "approved", "processing", "dispatched", "delivered", "rejected", "cancelled"].map(s => (
@@ -246,11 +246,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                   ))}
                 </select>
               </div>
-              <div className="adminGridRow adminGridHead" style={{ "--columns": 6 } as React.CSSProperties}>
+              <div className="listGridRow listGridHead" style={{ "--columns": 6 } as React.CSSProperties}>
                 {[t("order"), t("business"), t("date"), t("items"), t("amount"), t("status")].map(h => <span key={h}>{h}</span>)}
               </div>
               {ordersLoading ? <div className="empty" role="status">{t("loadingOrders")}</div> : orders.map(o => (
-                <div className="adminGridRow" key={o.id} style={{ cursor: "pointer" }} onClick={() => setSelectedOrderId(o.id)}>
+                <div className="listGridRow" key={o.id} style={{ cursor: "pointer" }} onClick={() => setSelectedOrderId(o.id)}>
                   <span className="primaryCell">{o.order_number}</span>
                   <span>{o.business ?? "—"}</span>
                   <span>{formatDate(o.created_at)}</span>
@@ -270,7 +270,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         )}
 
         {section === "buyers" && (
-          <div className="adminPage">
+          <div className="listPage">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
               <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("buyerManagement")}</h1></div>
             </div>
@@ -279,16 +279,16 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               <span><b>{formatNumber(portalData.userRetention.filter(b => b.status === "active").length)}</b><small>{t("active")}</small></span>
               <span><b>{formatNumber(portalData.userRetention.filter(b => b.status === "pending").length)}</b><small>{t("pending")}</small></span>
             </div>
-            <section className="panel adminDataPanel">
+            <section className="panel listPanel">
               {actionError && <div className="apiError" role="alert">{actionError}</div>}
-              <div className="adminToolbar">
-                <div className="adminSearch"><Search size={16} /><input name="buyer-search" value={buyerSearch} onChange={e => setBuyerSearch(e.target.value)} placeholder={t("searchBuyers")} aria-label={t("searchBuyers")} /></div>
+              <div className="listToolbar">
+                <div className="listSearch"><Search size={16} /><input name="buyer-search" value={buyerSearch} onChange={e => setBuyerSearch(e.target.value)} placeholder={t("searchBuyers")} aria-label={t("searchBuyers")} /></div>
               </div>
-              <div className="adminGridRow adminGridHead" style={{ "--columns": 6 } as React.CSSProperties}>
+              <div className="listGridRow listGridHead" style={{ "--columns": 6 } as React.CSSProperties}>
                 {[t("business"), t("contact"), t("orders"), t("status"), t("lastActive"), t("actions")].map(h => <span key={h}>{h}</span>)}
               </div>
               {buyersLoading ? <div className="empty" role="status">{t("loadingBuyers")}</div> : filteredBuyers.map(b => (
-                <div className="adminGridRow" key={b.id}>
+                <div className="listGridRow" key={b.id}>
                   <span className="primaryCell">{b.business}</span>
                   <span>{b.contact}</span>
                   <span>{formatNumber(b.orders)}</span>
@@ -306,19 +306,19 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         )}
 
         {section === "catalog" && (
-          <div className="adminPage">
+          <div className="listPage">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
               <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("catalogManagement")}</h1></div>
               <div className="catalogActions">
                 <button onClick={() => setShowAddProduct(true)}><Plus size={15} /> {t("saveProduct")}</button>
               </div>
             </div>
-            <section className="panel adminDataPanel">
-              <div className="adminGridRow adminGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
+            <section className="panel listPanel">
+              <div className="listGridRow listGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
                 {[t("productName"), t("category"), t("price"), t("stock"), t("status")].map(h => <span key={h}>{h}</span>)}
               </div>
               {products.length ? products.map(product => (
-                  <div className="adminGridRow" key={product.id}>
+                  <div className="listGridRow" key={product.id}>
                     <span className="primaryCell">{product.name}</span>
                     <span>{localizeCategory(product.category, language)}</span>
                     <span>{formatCurrency(product.price)}</span>

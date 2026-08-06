@@ -109,11 +109,11 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
             {status === "cancelled" && detail.cancel_reason && <div><b>{t("status")}:</b> {detail.cancel_reason}</div>}
           </div>
 
-          <div className="adminGridRow adminGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
+          <div className="listGridRow listGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
             {[t("productName"), t("quantity"), t("price"), t("amount"), t("fulfilled")].map((h, i) => <span key={i}>{h}</span>)}
           </div>
           {detail.items.map(item => (
-            <div className="adminGridRow" key={item.id} style={{ "--columns": 5 } as React.CSSProperties}>
+            <div className="listGridRow" key={item.id} style={{ "--columns": 5 } as React.CSSProperties}>
               <span className="primaryCell">{item.name ?? item.sku}{item.pack ? <small> · {item.pack}</small> : null}</span>
               <span>{formatNumber(item.quantity)}</span>
               <span>{formatCurrency(Number(item.unit_price))}</span>

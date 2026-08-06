@@ -281,18 +281,16 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 
 ### Local frontend development
 
-For faster iteration, run the Vite dev servers separately:
+For faster iteration, run the Vite dev servers separately (pnpm workspace, run from the repo root):
 
 ```bash
+pnpm install
+
 # Buyer portal (port 5173)
-cd buyers-frontend
-npm install
-npm run dev     # → http://localhost:5173 (proxies /api to :8000)
+pnpm run dev:buyers-frontend   # → http://localhost:5173 (proxies /api to :8000)
 
 # Admin console (port 5174)
-cd admin-frontend
-npm install
-npm run dev     # → http://localhost:5174 (proxies /api to :8000)
+pnpm run dev:admin-frontend    # → http://localhost:5174 (proxies /api to :8000)
 ```
 
 ## Production Deployment
