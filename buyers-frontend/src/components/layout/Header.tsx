@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { LanguageSwitcher, NotificationMenu, useLanguage } from "@alphatrade/shared";
+import { LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
