@@ -6,8 +6,10 @@
   "description": "Shared auth, API, i18n, and UI building blocks for the buyer and admin portals",
   "exports": {
     ".": "./src/index.ts",
-    "./auth": "./src/auth/auth-client.ts",
+    "./auth": "./src/auth/index.ts",
+    "./api": "./src/api/index.ts",
     "./i18n": "./src/i18n.tsx",
+    "./types": "./src/types/index.ts",
     "./components/*": "./src/components/*.tsx",
     "./styles": "./src/styles/globals.css"
   },
