@@ -37,6 +37,8 @@ type Props = {
   products: Product[];
 };
 
+const isPendingApproval = (status: string) => status === "pending" || status === "pending_approval";
+
 export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, products }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const [section, setSection] = useState<"overview" | "orders" | "buyers" | "catalog">("overview");
@@ -199,7 +201,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               <section className="panel">
                 <PanelHead kicker={t("approvals")} title={t("newApprovalRequests")} />
                 <div className="approvalCount"><span><b>{formatNumber(stats?.pendingBuyers ?? 0)}</b> {t("pendingApprovals").toLowerCase()}</span><small>{t("updatedNow")}</small></div>
-                {portalData.userRetention.filter(b => b.status === "pending").slice(0, 3).map(b => (
+                {portalData.userRetention.filter(b => isPendingApproval(b.status)).slice(0, 3).map(b => (
                   <div className="approval" key={b.id}>
                     <span className="avatar">{b.contact.split(" ").map(w => w[0]).join("").slice(0, 2)}</span>
                     <div><b>{b.business}</b><small>{b.contact} - {b.lastActive}</small></div>
@@ -224,7 +226,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     <span className="retentionValue">{b.retention7}%</span>
                     <span className="retentionValue">{b.retention30}%</span>
                     <span className="retentionValue">{b.retention90}%</span>
-                    <span className={`userHealth ${b.status === "active" ? "" : b.status === "pending" ? "new-approval" : "at-risk"}`}>{localizeStatus(b.status, language)}</span>
+                    <span className={`userHealth ${b.status === "active" ? "" : isPendingApproval(b.status) ? "new-approval" : "at-risk"}`}>{localizeStatus(b.status, language)}</span>
                     <span className="mutedCell">{b.lastActive}</span>
                   </div>
                 ))}
@@ -284,7 +286,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             <div className="sectionMetrics">
               <span><b>{formatNumber(portalData.userRetention.length)}</b><small>{t("totalBuyers")}</small></span>
               <span><b>{formatNumber(portalData.userRetention.filter(b => b.status === "active").length)}</b><small>{t("active")}</small></span>
-              <span><b>{formatNumber(portalData.userRetention.filter(b => b.status === "pending").length)}</b><small>{t("pending")}</small></span>
+              <span><b>{formatNumber(portalData.userRetention.filter(b => isPendingApproval(b.status)).length)}</b><small>{t("pending")}</small></span>
             </div>
             <section className="panel listPanel">
               {actionError && <div className="apiError" role="alert">{actionError}</div>}
@@ -302,8 +304,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                   <span className={`dataStatus ${b.status}`}>{localizeStatus(b.status, language)}</span>
                   <span>{b.lastActive}</span>
                   <span>
-                    {b.status === "pending" && (
-                      <button className="approve" style={{ width: "auto", padding: "4px 10px", fontSize: 9 }} onClick={() => handleBuyerStatus(b.id, "active")}>{t("approve")}</button>
+                    {isPendingApproval(b.status) && (
+                      <>
+                        <button className="approve" style={{ width: "auto", padding: "4px 10px", fontSize: 9 }} onClick={() => handleBuyerStatus(b.id, "active")}>{t("approve")}</button>
+                        <button className="reject" style={{ width: "auto", padding: "4px 10px", fontSize: 9, marginLeft: 6 }} onClick={() => handleBuyerStatus(b.id, "rejected")}>{t("reject")}</button>
+                      </>
                     )}
                   </span>
                 </div>

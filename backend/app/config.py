@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     enable_inventory: bool = False
     # Idempotency keys are retained for this long (spec §8.2)
     idempotency_ttl_hours: int = 24
+    # Outbox delivery loop: enabled by default; set to false to disable the
+    # background flusher (e.g. when an external worker drains email_outbox).
+    outbox_flush_enabled: bool = True
+    outbox_flush_interval_seconds: int = 15
+    outbox_flush_batch_size: int = 20
     # Unapproved reservations auto-release after this many days (spec §7.2).
     # Not yet enforced: no auto-release job exists (Planned); reserved stock is
     # currently released only on reject/cancel. Kept here so the future job can
