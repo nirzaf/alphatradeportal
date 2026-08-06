@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { createOnboardingProfile } from "@alphatrade/shared";
-import { useAuth } from "@alphatrade/shared";
+import { createOnboardingProfile } from "@alphatrade/shared/api";
+import { useAuth } from "@alphatrade/shared/auth";
 
 export default function ProfileSetupScreen() {
   const { refreshUser } = useAuth();
