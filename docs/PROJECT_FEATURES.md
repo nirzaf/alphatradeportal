@@ -23,6 +23,7 @@ This document is the authoritative specification for implementation, testing, an
 | 1.1 | 2026-08-06 | — | Simplified order lifecycle (`submitted → approved/rejected → processing → dispatched → delivered`, admin approve/reject endpoints); added §23 System Architecture and §24 Codebase Navigation Guide |
 | 1.2 | 2026-08-06 | — | Monorepo split: Admin Console moved to a separate React app (`admin-frontend/`, served at `admin.ckc-solution.com`); shared auth/API/i18n/UI code extracted to `packages/shared` (`@alphatrade/shared`); buyer portal (`buyers-frontend/`) stripped of admin code; nginx gains an admin static root, cert gains an admin SAN |
 | 1.3 | 2026-08-06 | — | Workspace directories renamed for clarity: `frontend` → `buyers-frontend`, `admin` → `admin-frontend`; root aggregate scripts renamed to match (`dev/build/test:buyers-frontend`, `dev/build/test:admin-frontend`) |
+| 1.4 | 2026-08-06 | — | Review fixes: buyer app's admin MFA gate replaced with an admin redirect screen (`AdminRedirectScreen.tsx`; buyer `MfaSetupScreen.tsx` removed); admin host nginx blocks gain the `/api` proxy snippet; stale npm lockfile removed and root aggregate scripts switched to `pnpm --filter`; shared grid/panel CSS classes renamed to neutral `list*` names |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -623,7 +624,7 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 | **nginx** | Nginx + certbot | TLS termination, static SPA hosting (buyer + admin roots), reverse proxy (`/api/auth/*` → auth-service, `/api/*` → FastAPI), caching | `nginx/nginx.conf`, `nginx/snippets/`, `nginx/ssl/`, `scripts/issue-cert.sh` |
 | **buyers-frontend** | React 19 + Vite + TypeScript | Buyer portal SPA (catalog, cart, buyer dashboard); trilingual (en/si/ta) | `buyers-frontend/src/` |
 | **admin-frontend** | React 19 + Vite + Vitest + TypeScript | Admin Console SPA (orders, buyers, catalog management, KPI overview); served at `admin.ckc-solution.com`; unit-tested with Vitest | `admin-frontend/src/` |
-| **packages/shared** | TypeScript source package (`@alphatrade/shared`) | Shared auth client/token manager, API client, types, i18n dictionary, common UI (Toast, NotificationMenu, ProfileModal), globals stylesheet; consumed by both SPAs via pnpm `workspace:*` | `packages/shared/src/` |
+| **packages/shared** | TypeScript source package (`@alphatrade/shared`) | Shared auth client/token manager, API client, types, i18n dictionary, common UI (Toast, NotificationMenu, ProfileModal), globals stylesheet; consumed by both SPAs via pnpm `workspace:*`. Subpath exports (`./auth`, `./api`, `./i18n`, `./types`, `./styles`) keep auth-client init out of i18n/types-only imports | `packages/shared/src/` |
 | **auth-service** | Hono + Better Auth (TypeScript) | Authentication authority: sign-in/up, email verification, password reset, TOTP MFA, EdDSA JWT issuance via JWKS; owns auth mail | `auth-service/src/` |
 | **app** | FastAPI + async SQLAlchemy 2 + asyncpg | Business API: onboarding, catalog, orders, admin operations, notifications, audit | `backend/app/` |
 | **db** | PostgreSQL 16 | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14) | `backend/app/migrations/` |
@@ -710,7 +711,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 
 | Feature | Spec | Backend | Frontend / Other |
 |---------|------|---------|------------------|
-| Sign-in, sessions, email verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth.ts` (Better Auth config), `auth-service/src/mailer.ts`; `packages/shared/src/auth/auth-client.ts`; buyer `buyers-frontend/src/components/auth/LoginScreen.tsx`, `MfaSetupScreen.tsx`, `ResetPasswordScreen.tsx`; admin `admin-frontend/src/components/auth/LoginScreen.tsx`, `MfaSetupScreen.tsx` |
+| Sign-in, sessions, email verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth.ts` (Better Auth config), `auth-service/src/mailer.ts`; `packages/shared/src/auth/auth-client.ts`; buyer `buyers-frontend/src/components/auth/LoginScreen.tsx`, `AdminRedirectScreen.tsx`, `ResetPasswordScreen.tsx`; admin `admin-frontend/src/components/auth/LoginScreen.tsx`, `MfaSetupScreen.tsx` |
 | JWT/JWKS validation & permission gates | §5 | `backend/app/security/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |
 | Onboarding & profile submission | §6 | `routers/onboarding.py`, `routers/users.py` | `buyers-frontend/src/components/auth/ProfileSetupScreen.tsx`, `AccountStatusScreen.tsx`, `packages/shared/src/api/portal.ts` |
 | Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `admin-frontend/src/api/buyers.ts` |
