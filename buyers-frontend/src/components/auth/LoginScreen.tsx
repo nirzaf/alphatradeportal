@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { authClient } from "@alphatrade/shared";
-import { useAuth } from "@alphatrade/shared";
+import { authClient } from "@alphatrade/shared/auth";
+import { useAuth } from "@alphatrade/shared/auth";
 
 type Mode = "login" | "register" | "forgot";
 
