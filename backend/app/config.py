@@ -17,7 +17,10 @@ class Settings(BaseSettings):
     enable_inventory: bool = False
     # Idempotency keys are retained for this long (spec §8.2)
     idempotency_ttl_hours: int = 24
-    # Unapproved reservations auto-release after this many days (spec §7.2)
+    # Unapproved reservations auto-release after this many days (spec §7.2).
+    # Not yet enforced: no auto-release job exists (Planned); reserved stock is
+    # currently released only on reject/cancel. Kept here so the future job can
+    # read a single setting.
     reservation_expiry_days: int = 7
 
     model_config = SettingsConfigDict(

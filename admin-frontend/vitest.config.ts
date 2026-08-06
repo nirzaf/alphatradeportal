@@ -11,5 +11,11 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // React 19's production CJS build omits `act`, which @testing-library/react
+    // requires. Force development mode so the suite is immune to the ambient
+    // NODE_ENV of the shell running it.
+    env: {
+      NODE_ENV: "development",
+    },
   },
 });

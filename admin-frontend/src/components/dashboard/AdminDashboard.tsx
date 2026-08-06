@@ -85,7 +85,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         status: orderStatusFilter || undefined,
         search: orderSearch.trim() || undefined,
       });
-      setOrders(response.orders);
+      setOrders(response.items);
       setOrderTotalCount(response.totalCount);
       setOrderNextPage(response.nextPage);
       setOrderPage(response.page);
@@ -103,10 +103,17 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, orderStatusFilter, orderSearch]);
 
-  async function handleBuyerStatus(id: number, status: "active" | "suspended") {
+  async function handleBuyerStatus(id: number, status: "active" | "suspended" | "rejected") {
     try {
       setActionError("");
-      await updateBuyerStatus(id, status);
+      let reason: string | undefined;
+      if (status === "suspended" || status === "rejected") {
+        // Backend mandates a reason for rejections and suspensions (spec §6.2).
+        const entered = window.prompt(t("rejectReason"));
+        if (!entered || !entered.trim()) return;
+        reason = entered.trim();
+      }
+      await updateBuyerStatus(id, status, reason);
       await loadBuyers();
       onPortalRefresh();
     } catch (error) {
@@ -197,7 +204,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     <span className="avatar">{b.contact.split(" ").map(w => w[0]).join("").slice(0, 2)}</span>
                     <div><b>{b.business}</b><small>{b.contact} - {b.lastActive}</small></div>
                     <button className="approve" onClick={() => handleBuyerStatus(b.id, "active")}><Check size={14} /></button>
-                    <button className="reject" onClick={() => handleBuyerStatus(b.id, "suspended")}><X size={14} /></button>
+                    <button className="reject" onClick={() => handleBuyerStatus(b.id, "rejected")}><X size={14} /></button>
                   </div>
                 ))}
                 <button className="outlineButton" onClick={() => setSection("buyers")}>{t("buyerManagement")}</button>

@@ -64,5 +64,6 @@ export function isMailTemplate(value: unknown): value is MailTemplate {
     "verify-email", "reset-password", "password-changed", "new-session",
     "application-received", "application-approved", "application-rejected",
     "account-suspended", "account-reactivated",
+    "order-confirmation", "order-status-update",
   ].includes(value);
 }

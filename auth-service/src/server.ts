@@ -20,7 +20,7 @@ app.use(
     origin: config.trustedOrigins,
     credentials: true,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "X-Idempotency-Key"],
+    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
     maxAge: 86400,
   }),
 );

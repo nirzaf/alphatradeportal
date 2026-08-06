@@ -111,7 +111,6 @@ export type AdminOrderRow = {
 };
 
 export type AdminOrderListResponse = {
-  orders: AdminOrderRow[];
   items: AdminOrderRow[];
   page: number;
   limit: number;
