@@ -150,6 +150,10 @@ Cloudflare Origin CA cert installed (replaced the self-signed one), and
 
 ## 7. Redeploy Procedure (from a local checkout)
 
+See [`deployment.md`](./deployment.md) for the full runbook (pre-deployment
+checklist, deploy steps, seeding, post-deployment verification, rollback,
+known pitfalls). Summary:
+
 1. Build archive of `backend/ frontend/ auth-service/ nginx/ scripts/ docs/`
    + compose files (exclude `node_modules`, `dist`, `.git`) → upload to `/opt/ckc`
 2. On the host: the compose invocation from §4 (`up -d --build`)
