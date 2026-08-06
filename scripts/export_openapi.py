@@ -1,0 +1,106 @@
+"""Export an enriched OpenAPI spec for the backend API.
+
+FastAPI auto-generates the base spec, but it omits per-operation security
+requirements (auth flows through custom dependencies) and tag metadata.
+This script introspects the live route dependencies, enriches the spec,
+and writes docs/openapi.json so the file always matches the code.
+
+Usage:
+    PYTHONPATH=backend python scripts/export_openapi.py
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi.routing import APIRoute
+
+from app.main import app
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+OUTPUT_PATH = REPO_ROOT / "docs" / "openapi.json"
+
+TAGS = [
+    {"name": "system", "description": "Health and liveness probes (public, no auth)."},
+    {"name": "users", "description": "Current user profile and account state."},
+    {"name": "onboarding", "description": "Buyer onboarding: status and business profile submission."},
+    {"name": "portal", "description": "Aggregated portal payload (catalog, orders, analytics) shaped for the frontend."},
+    {"name": "catalog", "description": "Buyer-facing product catalog reads."},
+    {"name": "orders", "description": "Buyer order placement and order history."},
+    {"name": "admin", "description": "Admin buyer approval and catalog management."},
+    {"name": "admin-orders", "description": "Admin order review, fulfilment, and shipment workflow."},
+    {"name": "notifications", "description": "In-app notifications for the current user."},
+]
+
+PUBLIC_PATHS = {"/api/health", "/api/health/live", "/api/health/ready"}
+
+
+def _required_role(route: APIRoute) -> str | None:
+    """Return the role required by a require_role closure on this route, if any."""
+    for dep in route.dependant.dependencies:
+        call = getattr(dep, "call", None)
+        if call is not None and call.__name__ == "_check":
+            for cell in getattr(call, "__closure__", None) or ():
+                if cell.cell_contents in {"admin", "buyer"}:
+                    return cell.cell_contents
+    return None
+
+
+def main() -> None:
+    spec = app.openapi()
+
+    spec["info"] = {
+        **spec.get("info", {}),
+        "title": "Alpha Trade Center API",
+        "description": (
+            "Backend API for the Alpha Trade Center wholesale buyers portal. "
+            "Authentication uses EdDSA JWTs issued by the auth-service "
+            "(Better Auth), verified against its JWKS endpoint. Protected routes "
+            "require a valid bearer token; admin routes additionally require the "
+            "admin role and MFA (`mfa: true` claim)."
+        ),
+    }
+    spec["tags"] = TAGS
+
+    # Replace the OAuth2PasswordBearer scheme: tokens are issued by the separate
+    # auth-service, not by this API, so model it as a bearer token.
+    spec.setdefault("components", {})["securitySchemes"] = {
+        "bearerAuth": {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT (EdDSA)",
+            "description": (
+                "Access token issued by the auth-service via POST /api/auth/sign-in/email. "
+                "Send as `Authorization: Bearer <token>`."
+            ),
+        }
+    }
+
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        path_item = spec["paths"][route.path]
+        for method in route.methods:
+            op = path_item.get(method.lower())
+            if op is None:
+                continue
+            if route.path in PUBLIC_PATHS:
+                op["security"] = []
+            else:
+                op["security"] = [{"bearerAuth": []}]
+                role = _required_role(route)
+                if role == "admin":
+                    op["description"] = (op.get("description") or "") + (
+                        "\n\n**Requires admin role and MFA.**"
+                    ).strip()
+
+    spec["paths"] = dict(sorted(spec["paths"].items()))
+
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_PATH.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {OUTPUT_PATH} ({len(spec['paths'])} paths)")
+
+
+if __name__ == "__main__":
+    main()
