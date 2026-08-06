@@ -23,6 +23,17 @@ Four-service monorepo sharing one PostgreSQL 16 database (`db` service in `docke
 - Backend schema migrations live in `backend/app/migrations` (Alembic, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
 - Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python scripts/export_openapi.py`.
+- Order lifecycle: `submitted → approved/rejected → processing → dispatched → delivered`. Submission requires an `Idempotency-Key` header (retained 24h); transitions live in `backend/app/services/order_state.py`, notifications fan out via `outbox_service.py`, and admin review is in `backend/app/routers/admin_orders.py`.
+- Inventory module is feature-flagged: stock checks/reservations only run when `enable_inventory` is true (`backend/app/config.py`).
+- Internal mail goes through the auth-service SMTP mailer via `INTERNAL_MAIL_TOKEN` (`backend/app/services/mail_service.py`). Never expose SMTP credentials to the browser or commit them.
+- `docs/PROJECT_FEATURES.md` is the authoritative spec; its §22 (status matrix) and §24 (navigation guide) must be updated in the same merge as any feature change.
+
+## Code Style Guidelines
+
+- Backend: async SQLAlchemy 2.0 + Pydantic v2 throughout; routers stay thin, business logic goes in `backend/app/services/`; extract complex conditions into named booleans; descriptive variable names.
+- Frontend: TypeScript everywhere; API calls go through `frontend/src/api/` client modules, not inline `fetch`; custom CSS with CSS variables (no UI framework).
+- **i18n is mandatory:** all user-facing strings must be added to `frontend/src/i18n.tsx` (en/ta/si) — do not hardcode UI text.
+- Follow existing patterns in the codebase.
 
 ## Common Workflows
 
