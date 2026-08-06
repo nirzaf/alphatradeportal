@@ -26,6 +26,7 @@ COPY --from=builder /install /usr/local
 COPY backend/app/ ./app/
 COPY backend/alembic.ini .
 COPY scripts/seed-db.py ./scripts/seed-db.py
+COPY scripts/init-rustfs-bucket.py ./scripts/init-rustfs-bucket.py
 
 # Create non-root user
 RUN addgroup --system appgroup && \
