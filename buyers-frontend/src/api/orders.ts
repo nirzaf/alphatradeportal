@@ -1,4 +1,4 @@
-import { request } from "@alphatrade/shared";
+import { request } from "@alphatrade/shared/api";
 import type { OrderDetail, OrderRow } from "@alphatrade/shared";
 
 export function submitOrder(items: Array<{ product_id: number; quantity: number }>) {
