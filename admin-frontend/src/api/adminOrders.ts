@@ -1,4 +1,4 @@
-import { request } from "@alphatrade/shared";
+import { request } from "@alphatrade/shared/api";
 import type { AdminOrderListResponse, OrderDetail } from "@alphatrade/shared";
 
 export type AdminOrderFilters = {
