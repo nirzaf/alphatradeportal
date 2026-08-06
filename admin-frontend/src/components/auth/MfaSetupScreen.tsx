@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { authClient, clearAccessToken, useAuth } from "@alphatrade/shared";
+import { authClient, clearAccessToken, useAuth } from "@alphatrade/shared/auth";
 
 export default function MfaSetupScreen() {
   const { refreshUser, logout } = useAuth();
