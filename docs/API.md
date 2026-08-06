@@ -1,0 +1,115 @@
+# Alpha Trade Center API — OpenAPI Documentation
+
+The backend (`backend/app`) is a FastAPI service. The canonical OpenAPI 3.1
+spec is checked in at [docs/openapi.json](./openapi.json) and is generated
+straight from the application code, so it cannot drift silently.
+
+## Viewing the docs
+
+When the backend is running locally (`pnpm dev` starts it via docker-compose,
+or `uvicorn app.main:app` from `backend/`):
+
+| Surface | URL |
+| --- | --- |
+| Swagger UI | `http://localhost:8000/docs` |
+| ReDoc | `http://localhost:8000/redoc` |
+| Raw OpenAPI JSON | `http://localhost:8000/openapi.json` |
+
+To browse the checked-in spec without starting the server, paste
+`docs/openapi.json` into any OpenAPI viewer (e.g. Swagger Editor).
+
+## Regenerating the spec
+
+```bash
+PYTHONPATH=backend python scripts/export_openapi.py
+```
+
+Re-run this after adding/changing routes and commit the updated
+`docs/openapi.json`. The script also enriches FastAPI's auto-generated spec
+with per-operation security requirements, tag descriptions, and admin-route
+annotations (FastAPI cannot infer these because auth flows through custom
+dependencies).
+
+## Authentication
+
+- Tokens are issued by the separate **auth-service** (Better Auth) via
+  `POST /api/auth/sign-in/email` and signed with **EdDSA**.
+- The backend verifies tokens against the auth-service JWKS endpoint
+  (`AUTH_JWKS_URL`), requiring `sub`, `exp`, `iat`, `iss`, `aud` claims and a
+  matching issuer/audience.
+- Every `/api/**` route except the health probes requires
+  `Authorization: Bearer <token>`; the token's `sub` must map to an existing
+  portal profile.
+- Non-active accounts receive `403` with one of
+  `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`.
+- **Admin routes** (`/api/admin/**`) additionally require the `admin` role
+  **and** the `mfa: true` claim (`ADMIN_MFA_REQUIRED` otherwise).
+
+## Endpoint inventory
+
+### System (public)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/health` | DB connectivity check |
+| GET | `/api/health/live` | Liveness (process up, no dependency checks) |
+| GET | `/api/health/ready` | Readiness (PostgreSQL + auth-service usable) |
+
+### Users & onboarding
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/users/me` | Current user profile |
+| GET | `/api/users/active` | Whether the current account is active |
+| PATCH | `/api/users/me/profile` | Update own profile fields |
+| GET | `/api/onboarding/status` | Onboarding state for the current identity |
+| POST | `/api/onboarding/profile` | Submit business onboarding profile |
+
+### Portal & catalog
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/portal` | Aggregated payload (products, orders, retention, stats, unread count); admin-only sections populated for admins |
+| GET | `/api/catalog` | Active product list |
+| GET | `/api/catalog/{product_id}` | Single product |
+
+### Orders (buyer)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/orders` | Place an order (idempotency-key aware) |
+| GET | `/api/orders` | Own order history |
+| GET | `/api/orders/{order_number}` | Single order detail |
+
+### Admin
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/admin/buyers` | List buyers with status |
+| PATCH | `/api/admin/buyers/{buyer_id}/status` | Approve / suspend a buyer |
+| GET | `/api/admin/catalog` | Admin catalog view (incl. inactive) |
+| POST / PUT | `/api/admin/catalog` | Catalog sync |
+| GET | `/api/admin/orders` | All orders |
+| GET | `/api/admin/orders/{order_id}` | Order detail |
+| POST | `/api/admin/orders/{order_id}/approve` | Approve a pending order |
+| POST | `/api/admin/orders/{order_id}/reject` | Reject a pending order |
+| PATCH | `/api/admin/orders/{order_id}/status` | Advance fulfilment state |
+| PUT | `/api/admin/orders/{order_id}/items` | Replace order line items |
+| POST | `/api/admin/orders/{order_id}/shipment` | Record shipment |
+| POST | `/api/admin/products` | Create product |
+| PATCH / PUT | `/api/admin/products/{product_id}` | Partial / full product update |
+| POST | `/api/admin/products/bulk-upsert` | Spreadsheet bulk import |
+
+### Notifications
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/notifications` | Notifications for the current user |
+| PATCH | `/api/notifications/{notification_id}/read` | Mark one as read |
+
+## Notes
+
+- The order lifecycle, idempotency keys, and reservation expiry are described
+  in [PROJECT_FEATURES.md](./PROJECT_FEATURES.md).
+- Deployment endpoints and environment variables are covered in
+  [PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md).
