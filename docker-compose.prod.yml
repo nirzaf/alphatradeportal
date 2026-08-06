@@ -51,12 +51,32 @@ services:
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth-service:3000}
       INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:?INTERNAL_MAIL_TOKEN is required}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      RUSTFS_ENDPOINT: ${RUSTFS_ENDPOINT:-http://rustfs:9000}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+      RUSTFS_BUCKET: ${RUSTFS_BUCKET:-products}
+      RUSTFS_PUBLIC_URL: ${RUSTFS_PUBLIC_URL:?RUSTFS_PUBLIC_URL is required}
     volumes: !override []
     command: ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
     deploy:
       resources:
         limits:
           memory: 512M
+
+  rustfs:
+    restart: always
+    ports: !override []
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  rustfs-init:
+    environment:
+      RUSTFS_ENDPOINT: http://rustfs:9000
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+      RUSTFS_BUCKET: ${RUSTFS_BUCKET:-products}
 
   nginx:
     build:
