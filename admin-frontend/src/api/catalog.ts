@@ -1,4 +1,4 @@
-import { request } from "@alphatrade/shared";
+import { request } from "@alphatrade/shared/api";
 
 export function upsertProduct(product: {
   sku: string; name: string; category: string;
