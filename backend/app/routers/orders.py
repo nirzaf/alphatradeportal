@@ -82,7 +82,7 @@ async def _lookup_idempotency(
     if entry is None:
         return None
     if entry.buyer_id != buyer_id:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER")
     if _is_expired(entry):
         await db.delete(entry)
         await db.flush()
