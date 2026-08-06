@@ -3,8 +3,10 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,6 +47,24 @@ app.include_router(admin_orders.router)
 app.include_router(products.catalog_router)
 app.include_router(products.admin_products_router)
 app.include_router(notifications.router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    """Shape Pydantic validation failures into the spec error envelope (§13)
+    instead of FastAPI's default `{"detail": [...]}` list."""
+    messages = []
+    for err in exc.errors():
+        location = ".".join(str(part) for part in err.get("loc", ()) if part != "body")
+        messages.append(f"{location}: {err.get('msg', 'invalid')}" if location else str(err.get("msg", "invalid")))
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "detail": "VALIDATION_ERROR",
+            "message": "; ".join(messages),
+            "request_id": request.headers.get("x-request-id"),
+        },
+    )
 
 
 @app.get("/api/health", tags=["system"])

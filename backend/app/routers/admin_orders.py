@@ -159,7 +159,6 @@ async def list_orders_admin(
     ]
     has_more = page * limit < total
     return {
-        "orders": items,
         "items": items,
         "page": page,
         "limit": limit,
