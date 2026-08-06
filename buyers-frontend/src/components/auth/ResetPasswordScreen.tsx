@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { authClient } from "@alphatrade/shared";
+import { authClient } from "@alphatrade/shared/auth";
 
 export default function ResetPasswordScreen() {
   const token = new URLSearchParams(window.location.search).get("token") ?? "";
