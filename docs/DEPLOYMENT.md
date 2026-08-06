@@ -1,7 +1,12 @@
 # Deployment Guide — Alpha Trade Center Portal
 
 Target: **VPS `200.141.10.97`** (`/opt/ckc`) behind a **Cloudflare Tunnel**.
-Domains: UI on `https://ckc-solution.com` (+ `www`), API on `https://api.ckc-solution.com`.
+
+| Public hostname | Serves |
+|---|---|
+| `https://ckc-solution.com` (+ `www`) | Buyer portal SPA |
+| `https://admin.ckc-solution.com` | Admin Console SPA |
+| `https://api.ckc-solution.com` | API (`/api/auth/*` → auth-service, `/api/*` → FastAPI) |
 
 > **Hard constraint:** the `l4l` stack on this VPS is live production. Never
 > modify, restart, or route through anything l4l (Caddy owns ports 80/443).
@@ -16,7 +21,8 @@ Domains: UI on `https://ckc-solution.com` (+ `www`), API on `https://api.ckc-sol
 Browser ─► Cloudflare edge (TLS terminated)
              └─► cloudflared (systemd, outbound QUIC dial — nothing inbound)
                    └─► http://127.0.0.1:8081 (alphatrade-nginx)
-                         ├─ ckc-solution.com / www → static frontend (Vite build)
+                         ├─ ckc-solution.com / www       → buyer SPA  (Vite build)
+                         ├─ admin.ckc-solution.com       → admin SPA  (Vite build)
                          └─ api.ckc-solution.com
                               ├─ /api/auth/* → alphatrade-auth  (Better Auth, :3000)
                               └─ /api/*      → alphatrade-app   (FastAPI, :8000)
@@ -24,12 +30,13 @@ Browser ─► Cloudflare edge (TLS terminated)
 
 | Component | Where |
 |---|---|
-| App root on VPS | `/opt/ckc` |
-| Compose files | `docker-compose.yml` + `docker-compose.prod.yml` + `docker-compose.ports.yml` (host-only, remaps nginx to 8081/8443) |
+| App root on VPS | `/opt/ckc` (canonical layout — see §3.2) |
+| Compose files | `docker-compose.yml` + `docker-compose.prod.yml` + `docker-compose.ports.yml` (host-only, remaps nginx to `127.0.0.1:8081` / `127.0.0.1:8443`) |
 | Secrets | `/opt/ckc/.env` (mode `0600`, never committed) |
 | TLS (edge→origin) | Cloudflare Origin CA cert at `nginx/ssl/fullchain.pem` + `privkey.pem` (expires 2041-08-02) |
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94`, remote-managed config, systemd unit `cloudflared.service` |
-| DNS | Proxied CNAMEs `@`, `www`, `api` → `<tunnel-id>.cfargotunnel.com` |
+| DNS | Proxied CNAMEs `@`, `www`, `api`, `admin` → `<tunnel-id>.cfargotunnel.com` |
+| Monorepo toolchain | `pnpm` workspaces: `buyers-frontend` (`alpha-trade-portal`), `admin-frontend` (`alpha-trade-admin`), `packages/shared` (`@alphatrade/shared`), `auth-service` (`alpha-trade-auth-service`) |
 
 ---
 
@@ -39,24 +46,39 @@ Run through **every** item before touching the VPS.
 
 ### 2.1 Local code health
 
-- [ ] `buyers-frontend`: `npm run build` passes (runs `tsc -b` + `vite build`)
-- [ ] `admin-frontend`: `npm run build` passes and `npm test` (Vitest) is green
-- [ ] `backend`: `pytest` (or the repo's test command) green
-- [ ] `auth-service`: `npm run build` (tsc) passes
+```bash
+# aggregate test (runs pytest + both typechecks + auth build + Vitest)
+pnpm test
+# explicit per-app checks
+pnpm run build:buyers-frontend     # tsc -b + vite build
+pnpm run build:admin-frontend      # tsc -b + vite build
+pnpm --filter alpha-trade-admin run test
+pnpm --filter alpha-trade-auth-service run build
+```
+
+- [ ] `pnpm test` green — pytest 26, Vitest 4, both typechecks, auth build
 - [ ] `git status` clean or changes committed; you know exactly which files will ship
-- [ ] If you changed any frontend env-dependent code, confirm `VITE_API_URL`
-      handling (`packages/shared/src/auth/auth-client.ts` reads it; nginx Dockerfile
-      bakes it in at build time via `ARG`/`ENV`)
+- [ ] If you changed frontend env-dependent code, confirm `VITE_API_URL` handling
+      (`packages/shared/src/auth/auth-client.ts` reads it; nginx Dockerfile bakes it
+      in at build time via `ARG`/`ENV`)
+- [ ] If you added a new public hostname (e.g. a new subdomain), plan the Cloudflare
+      steps in §3.4 **before** you push the deploy
+- [ ] If you changed `AUTH_TRUSTED_ORIGINS` or `CORS_ORIGINS`, make sure the new
+      origin is in both lists in `.env` on the VPS (or add it during this deploy)
 
 ### 2.2 File set
 
-The deployment ships only these paths (everything else — `node_modules`,
-`dist`, `.git`, `tmp/` — is excluded):
+The deployment ships **only** these paths:
 
 ```
-backend/  buyers-frontend/  admin-frontend/  packages/  auth-service/  nginx/  scripts/  docs/
-docker-compose.yml  docker-compose.prod.yml  pnpm-workspace.yaml  pnpm-lock.yaml  package.json
+backend/  buyers-frontend/  admin-frontend/  packages/  auth-service/
+nginx/    scripts/          docs/
+docker-compose.yml  docker-compose.prod.yml
+pnpm-workspace.yaml  pnpm-lock.yaml  package.json
 ```
+
+**Excluded** (rsync `--exclude`): `node_modules`, `dist`, `.vite`, `*.tsbuildinfo`,
+and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 
 ### 2.3 Environment variables (VPS `/opt/ckc/.env`)
 
@@ -72,7 +94,7 @@ docker-compose.yml  docker-compose.prod.yml  pnpm-workspace.yaml  pnpm-lock.yaml
 | `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `https://ckc-solution.com,https://www.ckc-solution.com,https://admin.ckc-solution.com` |
 | `CORS_ORIGINS` | FastAPI CORS allow-list | Same three UI origins |
 | `VITE_API_URL` | Baked into frontend bundle | `https://api.ckc-solution.com/api` |
-| `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM` | Outbound mail | Office365 `mail@quadrate.lk` configured; display name `QTS Mail Service` |
+| `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM/DISPLAY_NAME` | Outbound mail | Office365 `mail@quadrate.lk` configured; display name `QTS Mail Service` |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | One-shot admin seed | Used by `seed-auth` only |
 
 Before deploying, sanity-check the live file:
@@ -81,47 +103,113 @@ Before deploying, sanity-check the live file:
 ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUSTED_ORIGINS|VITE_API_URL)=' /opt/ckc/.env"
 ```
 
+> **If `.env` is ever lost** (rm, bad rsync, etc.) you can reconstruct it from the
+> running containers: `docker inspect alphatrade-{db,app,auth}` exposes every
+> variable compose interpolated. Seed password can't be recovered (hashed in DB)
+> — use a placeholder and only set a real value before re-running `seed-auth`.
+
 ### 2.4 Infrastructure preconditions
 
 - [ ] `cloudflared` service active: `systemctl is-active cloudflared` → `active`
-- [ ] Tunnel ingress still points at `http://127.0.0.1:8081` (CF Zero Trust dashboard)
+- [ ] Tunnel ingress includes every public hostname (CF Zero Trust dashboard →
+      `ckc-portal` → Public Hostnames): `ckc-solution.com`, `www.ckc-solution.com`,
+      `api.ckc-solution.com`, `admin.ckc-solution.com` — all → `http://127.0.0.1:8081`
+- [ ] DNS for every hostname is a **proxied** CNAME to `<tunnel-id>.cfargotunnel.com`
 - [ ] Origin CA cert present and unexpired:
       `openssl x509 -in /opt/ckc/nginx/ssl/fullchain.pem -noout -enddate`
+      (nginx **refuses to start** if this file is missing — an empty `nginx/ssl/`
+      directory will crash the rebuild)
 - [ ] Free disk > 5 GB: `df -h /`
 - [ ] l4l baseline snapshot (so you can prove it stayed untouched):
-      `docker ps --format '{{.Names}} {{.Status}}' | grep l4l`
-      — record uptimes before and after
+      `docker ps --format '{{.Names}} {{.Status}}' | grep l4l` — record uptimes
+      before and after
 
 ---
 
 ## 3. Deploy
 
-### 3.1 First-time bootstrap (already done once; reference only)
+### 3.1 First-time bootstrap (reference only — already done)
 
-1. Upload the file set (§2.2) to `/opt/ckc`
+1. Upload the file set (§3.2) to `/opt/ckc`
 2. Create `.env` with generated secrets (`chmod 600`)
-3. Create `docker-compose.ports.yml` (remaps nginx `8081:80` / `8443:443`,
-   unpublishes `app`)
-4. `docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml up -d --build`
-5. Run seed services (§4)
+3. Create `docker-compose.ports.yml` (VPS-only; see §3.2)
+4. Populate `nginx/ssl/fullchain.pem` + `privkey.pem` (Origin CA or placeholder)
+5. `docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml up -d --build`
+6. Run seed services (§4)
+7. Add every public hostname to the tunnel ingress (§3.4)
 
 ### 3.2 Routine redeploy
 
+#### (a) Ship sources from the local repo
+
+Use **per-directory rsync** with `--delete` so removed files (e.g. deleted
+components) are cleaned up on the VPS. **Do NOT** pass multiple source
+directories in one rsync invocation — rsync flattens them into the destination
+root and corrupts the layout.
+
 ```bash
-# local: ship changed sources to the VPS (SFTP/rsync of the §2.2 file set)
-# then on the VPS:
-cd /opt/ckc
-docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  -f docker-compose.ports.yml up -d --build
+# from the repo root
+export SSHPASS='<vps-root-password>'
+RSYNC_RSH='sshpass -e ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no'
+
+for d in backend buyers-frontend admin-frontend packages auth-service scripts docs nginx; do
+  RSYNC_RSH="$RSYNC_RSH" rsync -az --delete \
+    --exclude node_modules --exclude dist --exclude .vite --exclude '*.tsbuildinfo' \
+    --exclude '/ssl/' --exclude '/acme/' --exclude '/cache/' \
+    "$d" root@200.141.10.97:/opt/ckc/
+done
+
+for f in docker-compose.yml docker-compose.prod.yml pnpm-workspace.yaml pnpm-lock.yaml package.json; do
+  RSYNC_RSH="$RSYNC_RSH" rsync -az "$f" root@200.141.10.97:/opt/ckc/
+done
 ```
 
-Notes:
+> **Never sync `docker-compose.ports.yml` from the repo** — it does not exist in
+> git. It is a VPS-only file that remaps nginx to `127.0.0.1:8081`/`127.0.0.1:8443`
+> and unpublishes `app`. If it's ever lost, recreate it on the VPS:
+>
+> ```yaml
+> services:
+>   nginx:
+>     ports: !override
+>       - "127.0.0.1:8081:80"
+>       - "127.0.0.1:8443:443"
+>       - "127.0.0.1:8443:443/udp"
+>   app:
+>     ports: !override []
+> ```
+
+#### (b) Verify the VPS layout
+
+```bash
+ssh root@<vps> 'cd /opt/ckc && ls -A'
+# expected (no stray files at root):
+# .env  admin-frontend  auth-service  backend  buyers-frontend
+# docker-compose.{yml,prod.yml,ports.yml}  docs  nginx
+# package.json  packages  pnpm-{lock.yaml,workspace.yaml}  scripts
+```
+
+If you see stray files at root (`app/`, `src/`, `tests/`, `Dockerfile`,
+`alembic.ini`, `*.md` at root, etc.) — they're leftovers from a previous bad
+rsync. Remove them; they aren't referenced by compose.
+
+#### (c) Rebuild and bring up
+
+```bash
+ssh root@<vps>
+cd /opt/ckc
+FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml"
+
+# long builds — wrap with nohup and poll
+nohup docker compose $FILES up -d --build app auth-service nginx > up.log 2>&1 &
+tail -f up.log
+# Ctrl-C once you see "Container alphatrade-nginx Started"
+```
 
 - Migrations run automatically as one-shot services (`ckc-migrate-1`,
   `ckc-auth-migrate-1`) **before** `app`/`auth-service` start; both must exit 0.
 - Rebuild only what changed to cut downtime, e.g. `up -d --build auth-service`
   or `up -d --build nginx` (the frontend is built **inside** the nginx image).
-- Long builds: wrap with `nohup ... > up.log 2>&1 &` and poll `tail up.log`.
 
 ### 3.3 Tunnel / DNS / cert (only when those change)
 
@@ -130,6 +218,32 @@ Notes:
 - Origin cert renewal: issue a new cert from a fresh CSR (Origin CA API,
   `request_type: origin-ecc`), write to `nginx/ssl/fullchain.pem`, keep the
   matching private key as `privkey.pem`, rebuild/restart `nginx`
+
+### 3.4 Adding a new public hostname
+
+When a new subdomain (e.g. `partners.ckc-solution.com`) needs to be served:
+
+1. **DNS** — Cloudflare dashboard → `ckc-solution.com` → DNS → Add record:
+   - Type: `CNAME`, Name: `<sub>`, Target: `<tunnel-id>.cfargotunnel.com`,
+     Proxy status: **Proxied** (orange cloud)
+   - Or via API:
+     ```bash
+     curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records" \
+       -H "X-Auth-Email: $CF_EMAIL" -H "X-Auth-Key: $CF_KEY" \
+       -H "Content-Type: application/json" \
+       --data '{"type":"CNAME","name":"<sub>","content":"<tunnel-id>.cfargotunnel.com","proxied":true,"ttl":1}'
+     ```
+2. **Tunnel ingress** — Zero Trust → Tunnels → `ckc-portal` → Public Hostnames
+   → Add: `<sub>.ckc-solution.com` → `http://127.0.0.1:8081`. Insert **before**
+   the `http_status:404` catch-all.
+3. **nginx** — add a `server_name <sub>.ckc-solution.com;` block in
+   `nginx/nginx.conf`, rebuild nginx image, restart.
+4. **CORS / auth origins** — if the new hostname is a UI origin, append it to
+   both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` in `.env`, restart
+   `auth-service` + `app`.
+5. **DNS propagation** — Cloudflare's authoritative DNS answers within seconds;
+   your local resolver may take up to ~30 min. Verify with
+   `dig @1.1.1.1 <sub>.ckc-solution.com +short`.
 
 ---
 
@@ -174,15 +288,22 @@ docker logs alphatrade-nginx --tail 30
 ```
 
 - [ ] No `emerg`/`error`/tracebacks; uvicorn workers booted; auth "listening on 3000"
+- [ ] Outbox flusher ticked at least once (look for `flush_pending` activity in
+      `alphatrade-app` logs after a few minutes; silent on idle is fine)
 
 ### 5.3 Local (origin) checks on the VPS
 
+All origin requests must carry `X-Forwarded-Proto: https` — nginx returns `301`
+to plain HTTP so direct visitors are redirected.
+
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8081/
-curl -s -H 'X-Forwarded-Proto: https' -H 'Host: api.ckc-solution.com' http://127.0.0.1:8081/api/health
+H='X-Forwarded-Proto: https'
+curl -s -o /dev/null -w 'buyer  -> %{http_code}\n' -H "$H" http://127.0.0.1:8081/
+curl -s -o /dev/null -w 'admin  -> %{http_code}\n' -H "$H" -H 'Host: admin.ckc-solution.com' http://127.0.0.1:8081/
+curl -s           -w 'api     -> %{http_code}\n' -H "$H" -H 'Host: api.ckc-solution.com'  http://127.0.0.1:8081/api/health
 ```
 
-- [ ] UI → `200`; API health → `{"status":"ok"}`
+- [ ] Buyer UI → `200`; Admin UI → `200`; API health → `{"status":"ok"}`
 - [ ] Plain HTTP without the forwarded proto → `301` (redirect only for direct visitors)
 
 ### 5.4 Public checks through the tunnel
@@ -191,24 +312,27 @@ Use a **real browser User-Agent** — Cloudflare Browser Integrity Check
 returns `403 error 1010` for `curl`/`urllib` defaults.
 
 ```bash
-curl -s -A 'Mozilla/5.0' -o /dev/null -w '%{http_code}\n' https://ckc-solution.com/
-curl -s -A 'Mozilla/5.0' -o /dev/null -w '%{http_code}\n' https://www.ckc-solution.com/
-curl -s -A 'Mozilla/5.0' https://api.ckc-solution.com/api/health
+UA='Mozilla/5.0'
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://ckc-solution.com/
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://www.ckc-solution.com/
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://admin.ckc-solution.com/
+curl -s -A "$UA" https://api.ckc-solution.com/api/health
 ```
 
-- [ ] Both UI hosts → `200` with valid TLS
+- [ ] All three UI hosts → `200` with valid TLS
 - [ ] API health → `{"status":"ok"}`
+- [ ] Admin page contains `<title>Alpha Trade Center | Admin Console</title>`
 
 ### 5.5 Auth + CORS end-to-end
 
 ```bash
 # preflight
-curl -s -i -A 'Mozilla/5.0' -X OPTIONS https://api.ckc-solution.com/api/auth/sign-in/email \
+curl -s -i -A "$UA" -X OPTIONS https://api.ckc-solution.com/api/auth/sign-in/email \
   -H 'Origin: https://ckc-solution.com' \
   -H 'Access-Control-Request-Method: POST' \
   -H 'Access-Control-Request-Headers: content-type' | head -8
 # admin login
-curl -s -A 'Mozilla/5.0' https://api.ckc-solution.com/api/auth/sign-in/email \
+curl -s -A "$UA" https://api.ckc-solution.com/api/auth/sign-in/email \
   -H 'Content-Type: application/json' -H 'Origin: https://ckc-solution.com' \
   -d '{"email":"<admin-email>","password":"<admin-password>"}'
 ```
@@ -221,9 +345,12 @@ curl -s -A 'Mozilla/5.0' https://api.ckc-solution.com/api/auth/sign-in/email \
 ### 5.6 Frontend bundle wiring
 
 ```bash
-# the JS bundle must reference the API subdomain, not same-origin "/api"
-curl -s -A 'Mozilla/5.0' https://ckc-solution.com/ | grep -o '/assets/index-[^"]*\.js'
-curl -s -A 'Mozilla/5.0' https://ckc-solution.com/<that-file> | grep -o 'https://api.ckc-solution.com/api'
+# buyer bundle must reference the API subdomain, not same-origin "/api"
+curl -s -A "$UA" https://ckc-solution.com/ | grep -o '/assets/index-[^"]*\.js'
+curl -s -A "$UA" https://ckc-solution.com/<that-file> | grep -o 'https://api.ckc-solution.com/api'
+
+# admin bundle — same check
+curl -s -A "$UA" https://admin.ckc-solution.com/ | grep -o '/assets/index-[^"]*\.js'
 ```
 
 - [ ] Bundle contains `https://api.ckc-solution.com/api`
@@ -239,9 +366,11 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 
 ### 5.8 Browser smoke test
 
-- [ ] Load `https://ckc-solution.com`, sign in with a real account
+- [ ] Load `https://ckc-solution.com`, sign in with a real buyer account
+- [ ] Load `https://admin.ckc-solution.com`, sign in with the admin account
 - [ ] Catalog renders, one authenticated API call succeeds (network tab shows
       requests to `api.ckc-solution.com` with credentials)
+- [ ] Admin dashboard loads orders/buyers/catalog sections without console errors
 
 ---
 
@@ -251,7 +380,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 2. `docker compose $FILES up -d --build`
 3. Re-run post-checks §5.1–§5.5
 4. Database migrations are forward-only (Alembic); if a migration itself is
-   bad, restore from the latest `pg_dump` — which is why backups (§8 gap) matter
+   bad, restore from the latest `pg_dump` — which is why backups (§8) matter
 
 ---
 
@@ -260,7 +389,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 | Symptom | Cause | Fix |
 |---|---|---|
 | `TS2550 Array.at()` during docker build | tsconfig target too low | `target`/`lib` = `ES2022` in `buyers-frontend/tsconfig.json` |
-| `npm ci` EUSAGE lockfile drift | package-lock out of sync | `npm install --package-lock-only`, commit the lockfile |
+| `npm ci` EUSAGE lockfile drift | package-lock out of sync | `pnpm install --lockfile-only`, commit the lockfile |
 | migrate: `ModuleNotFoundError: No module named 'app'` | alembic env imports app package | `ENV PYTHONPATH=/code` in `backend/Dockerfile` |
 | `INTERNAL_MAIL_TOKEN is required` | missing from auth-migrate env | declared in `docker-compose.prod.yml` |
 | seed-auth: `tsx: not found` | image ships only `dist/` | command `node dist/seed-admin.js` |
@@ -270,6 +399,12 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 | Public curls return `403 error 1010` | CF Browser Integrity Check | send a browser `User-Agent` |
 | PowerShell mangles remote commands | quote escaping | put commands in a script file instead of inline SSH |
 | Local POST to nginx gets `405` | request hit static location (wrong/no Host header) | test with `Host: api.ckc-solution.com` or via the public domain |
+| VPS root polluted with `app/`, `src/`, `tests/`, stray `*.md` at `/opt/ckc` | multi-source rsync flattened into destination | always use **per-directory** rsync (§3.2a); never `rsync -a d1 d2 d3 dest/` |
+| `nginx: [emerg] cannot load certificate` on rebuild | `nginx/ssl/fullchain.pem` missing | recreate the Origin CA cert (or a placeholder) before rebuilding; nginx refuses to start without it |
+| Admin sign-in gets `403` / CSRF error | `AUTH_TRUSTED_ORIGINS` missing the admin origin | append `https://admin.ckc-solution.com` to both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` |
+| New subdomain returns `000` / NXDOMAIN | DNS or tunnel ingress missing | follow §3.4 step-by-step; verify with `dig @1.1.1.1 <host>` |
+| `.env` wiped after rsync | `rsync --delete` on a wrong source dir | reconstruct from `docker inspect` of the running containers (§2.3) |
+| `docker-compose.ports.yml` missing | never committed; deleted by bad rsync | recreate from the template in §3.2(a) |
 
 ---
 
@@ -291,11 +426,14 @@ ssh root@<vps> "tail -2 /var/log/ckc-backup.log"
 > Neon's pooler may return an empty `search_path` between sessions — verify
 > restored rows with schema-qualified names (`public.products`).
 
+---
+
 ## 9. Outstanding gaps
 
 | Gap | Impact | Fix |
 |---|---|---|
 | ufw inactive | Published ports exposed | Enable ufw (22 + l4l's 80/443); CKC only needs 8081 from localhost |
+| Origin cert is a placeholder (self-signed) | Edge TLS is fine (Cloudflare terminates), but the cert on disk doesn't match the Cloudflare Origin CA record | Re-issue via Cloudflare Origin CA API and replace `nginx/ssl/fullchain.pem` + `privkey.pem` |
 
 ---
 
@@ -311,6 +449,10 @@ ssh root@<vps> "systemctl status cloudflared --no-pager | head -5"
 # standard compose invocation (always all three files)
 FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml"
 docker compose $FILES up -d --build
+
+# origin-side health (must carry X-Forwarded-Proto)
+H='X-Forwarded-Proto: https'
+ssh root@<vps> "curl -s -H '$H' -H 'Host: api.ckc-solution.com' http://127.0.0.1:8081/api/health"
 ```
 
 Related docs: [`VPS-INFRASTRUCTURE.md`](./VPS-INFRASTRUCTURE.md) — host specs,
