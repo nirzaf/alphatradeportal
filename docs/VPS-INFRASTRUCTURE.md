@@ -174,7 +174,7 @@ an external Neon Postgres (§4a).
 
 ## 7. Redeploy Procedure (from a local checkout)
 
-See [`deployment.md`](./deployment.md) for the full runbook (pre-deployment
+See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the full runbook (pre-deployment
 checklist, deploy steps, seeding, post-deployment verification, rollback,
 known pitfalls). Summary:
 
