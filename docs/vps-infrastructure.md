@@ -122,6 +122,21 @@ docker compose ... --profile seed run --rm seed        # catalog + portal_users
 Note: `docker compose run` does **not** rebuild images — always `build` the
 seed services after changing their source.
 
+## 4a. Backups (nightly, to Neon Postgres)
+
+A cron job (`30 2 * * *`, root crontab) runs `/opt/ckc/scripts/backup-to-neon.sh`:
+`pg_dump --clean --if-exists --no-owner --no-privileges` of the `alphatrade`
+database is piped into the external Neon target (`neondb`, us-east-2) in a
+single transaction — each run is a full idempotent restore. Log:
+`/var/log/ckc-backup.log`.
+
+Operational notes:
+
+- The Neon URL is embedded in the script (mode `750`, root-only)
+- Neon's pooler can return an empty `search_path` between sessions — when
+  verifying restored data, qualify tables: `SELECT count(*) FROM public.products`
+- Restore drill: point `psql` at a fresh database and pipe the same dump
+
 ## 5. Verified Working (2026-08-06)
 
 - **`https://ckc-solution.com`** and **`https://www.ckc-solution.com`** serve
@@ -139,14 +154,15 @@ seed services after changing their source.
 
 | Gap | Impact | Fix |
 |---|---|---|
-| `SMTP_PASSWORD` is a placeholder in `/opt/ckc/.env` | Outbound email (reset/verification) fails | Set the real `mail@quadrate.lk` secret, restart `alphatrade-auth` |
 | ufw inactive | All container-published ports exposed | Consider enabling ufw with 22/80/443 (+ 8081/8443); public CKC traffic only needs 8081 reachable from 127.0.0.1 (tunnel) |
-| No backups for `ckc_pgdata` | Data loss risk | Add a scheduled `pg_dump` (l4l has a backup image pattern to copy) |
 | Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if ever suspected |
 
 Resolved since the initial snapshot: DNS now live via proxied CNAMEs,
-Cloudflare Origin CA cert installed (replaced the self-signed one), and
-80/443 l4l ownership is no longer a blocker (tunnel bypasses it entirely).
+Cloudflare Origin CA cert installed (replaced the self-signed one),
+80/443 l4l ownership is no longer a blocker (tunnel bypasses it entirely),
+**SMTP configured** (`mail@quadrate.lk` via Office365:587, display name
+"QTS Mail Service", test mail accepted), and **nightly backups** now run to
+an external Neon Postgres (§4a).
 
 ## 7. Redeploy Procedure (from a local checkout)
 
