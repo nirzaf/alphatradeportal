@@ -1,0 +1,82 @@
+// Alpha Trade Center — Buyer Journey (business flow, current state)
+// Skill: system-modeler + graphviz (business-flow view)
+// Confirmed structure from routers/models/services; inferred/unknown steps are labeled.
+digraph buyer_journey {
+  rankdir=TB;
+  graph [fontname="Helvetica", splines=true, nodesep=0.45, ranksep=0.5];
+  node  [fontname="Helvetica", fontsize=10];
+  edge  [fontname="Helvetica", fontsize=9, color="#5b6b83"];
+
+  // ---------- Phase A: Account creation & approval ----------
+  subgraph cluster_onboarding {
+    label="Onboarding (buyer account lifecycle)";
+    style="rounded,filled"; fillcolor="#f4f7fb"; color="#c7d2e0";
+
+    ui_register [label="UI: sign-up form\n(name, business email, password)", shape=box, style="rounded,filled", fillcolor="#e9f1ff", color="#1557d6"];
+    auth_signup [label="auth-service\nsign-up/email (Better Auth)", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
+    mail_verify [label="verification email\n(direct SMTP from auth-service —\nNOT via outbox)", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
+    ui_profile [label="UI: buyer profile form\n(business details, address)", shape=box, style="rounded,filled", fillcolor="#e9f1ff", color="#1557d6"];
+    api_profile [label="onboarding router:\ncreate profile → pending_approval", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
+    admin_review [label="admin console:\napprove / reject buyer", shape=box, style="rounded,filled", fillcolor="#fde9d9", color="#c05621"];
+    status_active [label="portal_users.status = active", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
+
+    ui_register -> auth_signup [label="POST /api/auth/sign-up/email"];
+    auth_signup -> mail_verify [label="nodemailer → SMTP (direct)"];
+    mail_verify -> ui_profile [label="buyer returns after verifying (UI flow)"];
+    ui_profile -> api_profile [label="POST /api/onboarding/profile (JWT)"];
+    api_profile -> admin_review [label="status: pending_approval\n(buyers router lists for admin)"];
+    admin_review -> status_active [label="admin approve (evidenced in buyers router)"];
+    admin_review -> api_profile [label="admin reject → returns to pending/profile (evidenced)"];
+  }
+
+  // ---------- Phase B: Ordering ----------
+  subgraph cluster_ordering {
+    label="Ordering (submitted → delivered)";
+    style="rounded,filled"; fillcolor="#f4f7fb"; color="#c7d2e0";
+
+    ui_catalog [label="UI: catalog + cart\n(products router)", shape=box, style="rounded,filled", fillcolor="#e9f1ff", color="#1557d6"];
+    ui_submit [label="UI: submit order\n(Idempotency-Key header)", shape=box, style="rounded,filled", fillcolor="#e9f1ff", color="#1557d6"];
+    api_submit [label="orders router:\ncreate order (submitted),\nidempotency key retained 24h", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
+    outbox [label="outbox_service:\nemail_outbox rows → flusher →\nPOST /internal/mail/send → SMTP\n+ in-app notification rows", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
+    admin_orders [label="admin orders router:\napproved / rejected", shape=box, style="rounded,filled", fillcolor="#fde9d9", color="#c05621"];
+    admin_approve_mail [label="buyer approval / rejection mail\n(direct: buyers router → internal\nmail endpoint — not outbox-queued)", shape=box, style="rounded,filled", fillcolor="#fde9d9", color="#c05621"];
+    processing [label="processing", shape=box, style="rounded,filled", fillcolor="#eef2f7", color="#8a95a8"];
+    dispatched [label="dispatched", shape=box, style="rounded,filled", fillcolor="#eef2f7", color="#8a95a8"];
+    delivered [label="delivered", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
+    cancelled [label="cancelled\n(reason recorded)", shape=box, style="rounded,filled", fillcolor="#fde9d9", color="#c05621"];
+    rejected [label="rejected\n(reason recorded)", shape=box, style="rounded,filled", fillcolor="#fde9d9", color="#c05621"];
+
+    ui_catalog -> ui_submit [label="add to cart → checkout"];
+    ui_submit -> api_submit [label="POST /api/orders/ (JWT + Idempotency-Key)"];
+    api_submit -> outbox [label="queue_email (outbox) + notification"];
+    api_submit -> admin_orders [label="order visible to admin as submitted"];
+    admin_review -> admin_approve_mail [label="PATCH /api/buyers/{id}/status\nsend_business_mail direct"];
+    admin_orders -> processing [label="approve"];
+    admin_orders -> rejected [label="reject"];
+    processing -> dispatched [label="dispatch"];
+    processing -> cancelled [label="cancel"];
+    dispatched -> delivered [label="confirm delivery"];
+    dispatched -> cancelled [label="cancel"];
+
+    // stock effects only when the optional inventory module is enabled
+    stock [label="stock reservation / deduction\n(only when enable_inventory=true)", shape=box, style="rounded,filled", fillcolor="#f1f0f4", color="#8a7ba8"];
+    processing -> stock [label="reserves stock (optional)"];
+    dispatched -> stock [label="deducts on-hand (optional)"];
+    cancelled -> stock [label="releases reservation (optional)"];
+  }
+
+  // ---------- Cross-phase: shared ----------
+  audit [label="audit_service: audit_events +\nauth_audit_logs rows", shape=box, style="rounded,filled", fillcolor="#f1f0f4", color="#8a7ba8"];
+  api_submit -> audit [label="records actor + request_id"];
+  admin_orders -> audit [label="records admin transitions"];
+
+  // ---------- Legend ----------
+  subgraph cluster_legend {
+    label="Legend (confidence)";
+    style="rounded,filled"; fillcolor="#ffffff"; color="#d5dce6";
+    node [shape=box, style="rounded,filled", fontsize=9];
+    leg_ev [label="evidenced: router / service / model", fillcolor="#e8f7f0", color="#14855c"];
+    leg_ui [label="UI: form/route evidence only", fillcolor="#e9f1ff", color="#1557d6"];
+    leg_opt [label="optional / conditional", fillcolor="#f1f0f4", color="#8a7ba8"];
+  }
+}
