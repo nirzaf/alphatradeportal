@@ -8,7 +8,9 @@ type AuthContextType = {
   user: User | null;
   loading: boolean;
   mfaEnabled: boolean;
+  twoFactorRequired: boolean;
   login: (email: string, password: string) => Promise<void>;
+  verifyTwoFactor: (code: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
@@ -19,6 +21,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [mfaEnabled, setMfaEnabled] = useState(false);
+  const [twoFactorRequired, setTwoFactorRequired] = useState(false);
 
   const refreshUser = useCallback(async () => {
     const token = await getAccessToken();
@@ -57,6 +60,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const result = await authClient.signIn.email({ email: email.trim().toLowerCase(), password });
       if (result.error) throw new Error(result.error.message || "Sign-in failed");
+      // Accounts with MFA enabled get a pending-verification response instead
+      // of a session; the authenticator code completes sign-in via verifyTotp.
+      if (result.data?.twoFactorRedirect) {
+        setTwoFactorRequired(true);
+        return;
+      }
+      clearAccessToken();
+      await refreshUser();
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshUser]);
+
+  const verifyTwoFactor = useCallback(async (code: string) => {
+    setLoading(true);
+    try {
+      const result = await authClient.twoFactor.verifyTotp({ code });
+      if (result.error) throw new Error(result.error.message || "Invalid authenticator code");
+      setTwoFactorRequired(false);
       clearAccessToken();
       await refreshUser();
     } finally {
@@ -69,10 +91,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearAccessToken();
     setUser(null);
     setMfaEnabled(false);
+    setTwoFactorRequired(false);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, mfaEnabled, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, mfaEnabled, twoFactorRequired, login, verifyTwoFactor, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
