@@ -42,7 +42,8 @@ uses an **outbound-only** Cloudflare Tunnel — nothing inbound was opened:
 Browser ─► Cloudflare edge (TLS terminated)
              └─► cloudflared (systemd, outbound QUIC dial)
                    └─► http://127.0.0.1:8081 (alphatrade-nginx)
-                         ├─ ckc-solution.com / www → static frontend
+                         ├─ ckc-solution.com / www  → static frontend (buyer portal)
+                         ├─ admin.ckc-solution.com  → static admin console
                          └─ api.ckc-solution.com   → /api/auth/* (Better Auth)
                                                      /api/*      (FastAPI)
 ```
@@ -50,8 +51,8 @@ Browser ─► Cloudflare edge (TLS terminated)
 | Component | Value |
 |---|---|
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94` (config managed in Cloudflare dashboard/API) |
-| Ingress | `ckc-solution.com`, `www.ckc-solution.com`, `api.ckc-solution.com` → `http://127.0.0.1:8081`; catch-all → 404 |
-| DNS | Proxied CNAMEs for `@`, `www`, `api` → `<tunnel-id>.cfargotunnel.com` |
+| Ingress | `ckc-solution.com`, `www.ckc-solution.com`, `admin.ckc-solution.com`, `api.ckc-solution.com` → `http://127.0.0.1:8081`; catch-all → 404 |
+| DNS | Proxied CNAMEs for `@`, `www`, `admin`, `api` → `<tunnel-id>.cfargotunnel.com` |
 | Edge→origin TLS | Cloudflare Origin CA cert (ECC, expires **2041-08-02**) at `nginx/ssl/fullchain.pem` + `privkey.pem` |
 | Host service | `cloudflared` (deb, systemd unit `cloudflared.service`, token-based) |
 
@@ -91,16 +92,23 @@ Note: several dangling duplicate `l4l-*` images (~10 GB reclaimable via
 ├── docker-compose.prod.yml   # production overrides (from repo)
 ├── docker-compose.ports.yml  # host-only: nginx 8081/8443, unpublish app
 ├── nginx/ssl/                # Cloudflare Origin CA cert (ECC, expires 2041-08-02)
-├── nginx/snippets/           # api.conf / static.conf / security-headers.conf
-├── backend/ frontend/ auth-service/ nginx/ scripts/ docs/
+├── nginx/snippets/           # api.conf / static.conf / admin-static.conf / security-headers.conf
+├── backend/ buyers-frontend/ admin-frontend/ packages/ auth-service/ nginx/ scripts/ docs/
 └── build.log, up.log         # last build/up output
 ```
 
 Key `.env` values for the domain split: `AUTH_BASE_URL` and `AUTH_JWT_ISSUER`
 = `https://api.ckc-solution.com`; `AUTH_TRUSTED_ORIGINS` / `CORS_ORIGINS` =
-`https://ckc-solution.com,https://www.ckc-solution.com`;
-`VITE_API_URL=https://api.ckc-solution.com/api` (baked into the frontend
-bundle at nginx image build time).
+`https://ckc-solution.com,https://www.ckc-solution.com,https://admin.ckc-solution.com`;
+`VITE_API_URL=https://api.ckc-solution.com/api` (baked into both SPA bundles
+at nginx image build time).
+
+The Admin Console (`admin-frontend/`) is a separate Vite build served from
+`/usr/share/nginx/admin/` under `admin.ckc-solution.com` (nginx vhost uses
+`snippets/admin-static.conf`). Direct-access TLS needs a certificate SAN for
+`admin.ckc-solution.com` (`CERT_EXTRA_DOMAINS` in `scripts/issue-cert.sh`); the
+Cloudflare Tunnel edge covers it automatically once the `admin` hostname route
+is added to the `ckc-portal` tunnel ingress.
 
 Standard compose invocation:
 
@@ -170,7 +178,7 @@ See [`deployment.md`](./deployment.md) for the full runbook (pre-deployment
 checklist, deploy steps, seeding, post-deployment verification, rollback,
 known pitfalls). Summary:
 
-1. Build archive of `backend/ frontend/ auth-service/ nginx/ scripts/ docs/`
+1. Build archive of `backend/ buyers-frontend/ admin-frontend/ packages/ auth-service/ nginx/ scripts/ docs/`
    + compose files (exclude `node_modules`, `dist`, `.git`) → upload to `/opt/ckc`
 2. On the host: the compose invocation from §4 (`up -d --build`)
 3. Migrations run automatically as one-shot services before `app`/`auth-service` start

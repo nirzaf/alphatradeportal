@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import type { NotificationItem, PortalData, User } from "../../types";
+import { useLanguage } from "../../i18n";
+import { getNotifications, markNotificationRead } from "../../api/notifications";
+import { ChevronRight, Truck, PackageCheck, X } from "lucide-react";
+
+type Props = {
+  user: User;
+  portalData: PortalData;
+  onClose: () => void;
+};
+
+export default function NotificationMenu({ user, portalData, onClose }: Props) {
+  const { t, formatDate } = useLanguage();
+  const [notifications, setNotifications] = useState<NotificationItem[] | null>(null);
+
+  useEffect(() => {
+    if (user.role !== "buyer") return;
+    let active = true;
+    getNotifications(10)
+      .then(data => { if (active) setNotifications(data.notifications); })
+      .catch(() => { if (active) setNotifications([]); });
+    return () => { active = false; };
+  }, [user.role]);
+
+  async function markRead(notification: NotificationItem) {
+    if (notification.read) return;
+    setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: true } : n)) ?? current);
+    try {
+      await markNotificationRead(notification.id);
+    } catch {
+      setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: false } : n)) ?? current);
+    }
+  }
+
+  return (
+    <div className="notificationMenu">
+      <div className="notificationHead">
+        <div>
+          <span>{user.role === "admin" ? t("adminAlerts") : t("notifications")}</span>
+          <h3>{user.role === "admin" ? t("newApprovalRequests") : t("yourUpdates")}</h3>
+        </div>
+        <button aria-label={t("close")} onClick={onClose}><X size={16} aria-hidden="true" /></button>
+      </div>
+      {user.role === "admin" ? (
+        <>
+          {portalData.userRetention.filter(b => b.status === "pending").slice(0, 3).map(b => (
+            <div className="notificationItem unread" key={b.id}>
+              <span className="avatar">{b.contact.split(" ").map(word => word[0]).join("").slice(0, 2)}</span>
+              <div><b>{b.business} requested access</b><small>{b.contact}</small></div>
+            </div>
+          ))}
+          {!portalData.userRetention.some(b => b.status === "pending") && <div className="empty">{t("noApprovalRequests")}</div>}
+          <button className="notificationAction" onClick={onClose}>{t("reviewApprovals")} <ChevronRight size={14} aria-hidden="true" /></button>
+        </>
+      ) : notifications === null ? (
+        <div className="empty" role="status">{t("loadingOrders")}</div>
+      ) : (
+        <>
+          {notifications.slice(0, 5).map(notification => (
+            <div
+              className={`notificationItem${notification.read ? "" : " unread"}`}
+              key={notification.id}
+              onClick={() => void markRead(notification)}
+            >
+              <span className="noticeIcon">
+                {notification.type === "order_status" && notification.title.includes("delivered")
+                  ? <PackageCheck size={16} aria-hidden="true" />
+                  : <Truck size={16} aria-hidden="true" />}
+              </span>
+              <div>
+                <b>{notification.title}</b>
+                <small>{notification.body ?? formatDate(notification.created_at)}</small>
+              </div>
+            </div>
+          ))}
+          {!notifications.length && <div className="empty">{t("noOrderUpdates")}</div>}
+        </>
+      )}
+    </div>
+  );
+}

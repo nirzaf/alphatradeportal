@@ -10,14 +10,16 @@ See @README.md for project overview and @package.json for available npm/pnpm com
 
 ## Architecture Notes
 
-Four-service monorepo sharing one PostgreSQL 16 database (`db` service in `docker-compose.yml`):
+Multi-service monorepo sharing one PostgreSQL 16 database (`db` service in `docker-compose.yml`):
 
 | Service | Language | Entrypoint | Role |
 | --- | --- | --- | --- |
-| `frontend` | TypeScript / React 19 + Vite | `frontend/src/main.tsx` | Buyer/admin portal SPA |
+| `buyers-frontend` | TypeScript / React 19 + Vite | `buyers-frontend/src/main.tsx` | Buyer portal SPA (catalog, cart, order history) |
+| `admin-frontend` | TypeScript / React 19 + Vite | `admin-frontend/src/main.tsx` | Admin console SPA (orders, buyers, catalog, KPIs) |
+| `packages/shared` | TypeScript (`@alphatrade/shared`) | `packages/shared/src/index.ts` | Shared auth, API, i18n, types, common UI components |
 | `backend` | Python / FastAPI | `backend/app/main.py` (`app.main:app`) | Portal API served via uvicorn |
 | `auth-service` | TypeScript / Better Auth + Hono | `auth-service/src/server.ts` | Issues EdDSA JWTs; JWKS at `/api/auth/jwks` |
-| `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `frontend/dist` |
+| `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` |
 
 - The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile; `/api/admin/**` routes additionally require the admin role and MFA. Endpoint reference: [docs/API.md](docs/API.md).
 - Backend schema migrations live in `backend/app/migrations` (Alembic, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
@@ -31,8 +33,8 @@ Four-service monorepo sharing one PostgreSQL 16 database (`db` service in `docke
 ## Code Style Guidelines
 
 - Backend: async SQLAlchemy 2.0 + Pydantic v2 throughout; routers stay thin, business logic goes in `backend/app/services/`; extract complex conditions into named booleans; descriptive variable names.
-- Frontend: TypeScript everywhere; API calls go through `frontend/src/api/` client modules, not inline `fetch`; custom CSS with CSS variables (no UI framework).
-- **i18n is mandatory:** all user-facing strings must be added to `frontend/src/i18n.tsx` (en/ta/si) — do not hardcode UI text.
+- Frontend: TypeScript everywhere; API calls go through `buyers-frontend/src/api/` (buyer-specific) or `packages/shared/src/api/` (common) client modules, not inline `fetch`; custom CSS with CSS variables (no UI framework).
+- **i18n is mandatory:** all user-facing strings must be added to `packages/shared/src/i18n.tsx` (en/ta/si) — do not hardcode UI text.
 - Follow existing patterns in the codebase.
 
 ## Common Workflows
@@ -42,12 +44,12 @@ All commands below are declared verbatim in the listed manifests.
 | Command | Source | Purpose |
 | --- | --- | --- |
 | `npm run dev` | root `package.json` | Frontend dev server (Vite) |
-| `npm run build` | root `package.json` | Build frontend, backend (compileall), auth-service |
-| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), frontend typecheck (`test:frontend`), auth-service typecheck (`test:auth`) |
+| `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend, backend (compileall), auth-service |
+| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), buyers-frontend typecheck (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), auth-service typecheck (`test:auth`) |
 | `npm run db:migrate` | root `package.json` | Alembic migrations for the backend |
 | `npm run db:seed` | root `package.json` | Seed PostgreSQL via `scripts/seed-db.py` |
 | `npm run start` | root `package.json` | Production stack via docker compose |
-| `npm run build` / `npm run dev` / `npm run preview` | `frontend/package.json` | Frontend build / dev / preview (`typecheck` runs `tsc -b`) |
+| `npm run build` / `npm run dev` / `npm run preview` | `buyers-frontend/package.json` | Frontend build / dev / preview (`typecheck` runs `tsc -b`) |
 | `npm run build` / `npm run dev` / `npm run start` | `auth-service/package.json` | Auth-service build / dev / run (`typecheck` runs `tsc --noEmit`) |
 | `npm run auth:migrate` / `npm run auth:generate` / `npm run seed:admin` | `auth-service/package.json` | Better Auth schema migrate / generate / admin seed |
 
