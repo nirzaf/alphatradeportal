@@ -11,12 +11,14 @@ const API_BASE = import.meta.env.VITE_API_URL || "/api";
 // reverse proxy), resolve it against the current origin so createAuthClient
 // accepts it. An absolute VITE_API_URL is used as-is.
 function resolveAuthBaseURL(base: string): string {
-  if (/^https?:\/\//i.test(base)) return `${base.replace(/\/$/, "")}/auth`;
-  const origin =
-    typeof window !== "undefined" && window.location?.origin
-      ? window.location.origin
-      : "http://localhost:5173";
-  return `${origin}${base.startsWith("/") ? "" : "/"}${base}/auth`;
+  const normalized = base.replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(normalized)) return `${normalized}/auth`;
+  if (typeof window === "undefined" || !window.location?.origin) {
+    throw new Error(
+      "Cannot resolve auth base URL: set an absolute VITE_API_URL or run in a browser context",
+    );
+  }
+  return `${window.location.origin}${normalized.startsWith("/") ? "" : "/"}${normalized}/auth`;
 }
 
 export const authClient: any = createAuthClient({

@@ -143,18 +143,18 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
             </section>
           </>
         ) : (
-          <div className="adminPage">
+          <div className="listPage">
             <div className="dashWelcome"><div><span className="dashEyebrow">{section === "orders" ? t("myOrders") : section === "saved" ? t("savedProducts") : t("reorderLists")}</span><h1>{section === "orders" ? t("myOrders") : section === "saved" ? t("savedProducts") : t("reorderLists")}</h1></div></div>
             {section === "orders" && (
-              <section className="panel adminDataPanel">
-                <div className="adminToolbar">
-                  <div className="adminSearch"><Search size={16} /><input name="order-search" placeholder={t("searchOrders")} aria-label={t("searchOrders")} /></div>
+              <section className="panel listPanel">
+                <div className="listToolbar">
+                  <div className="listSearch"><Search size={16} /><input name="order-search" placeholder={t("searchOrders")} aria-label={t("searchOrders")} /></div>
                 </div>
-                <div className="adminGridRow adminGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
+                <div className="listGridRow listGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
                   {[t("order"), t("date"), t("items"), t("totalSpend"), t("status")].map(h => <span key={h}>{h}</span>)}
                 </div>
                 {liveOrders.length ? liveOrders.map(o => (
-                  <div className="adminGridRow" key={o.id}>
+                  <div className="listGridRow" key={o.id}>
                     <span className="primaryCell">#{o.id}</span><span>{o.date}</span><span>{formatNumber(o.items)} {t("cases")}</span><b>{o.amount}</b>
                     <span className={`dataStatus ${o.status.toLowerCase()}`}>{o.status}</span>
                   </div>
