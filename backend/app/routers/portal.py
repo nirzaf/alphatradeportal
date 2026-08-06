@@ -101,7 +101,7 @@ async def get_portal_data(
         FROM orders o
         JOIN portal_users u ON u.id = o.buyer_id
         LEFT JOIN order_items oi ON oi.order_id = o.id
-        WHERE (:buyer_id IS NULL OR o.buyer_id = :buyer_id)
+        WHERE (:buyer_id::INTEGER IS NULL OR o.buyer_id = :buyer_id)
         GROUP BY o.id, u.contact_name
         ORDER BY o.created_at DESC
         LIMIT 100

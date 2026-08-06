@@ -48,7 +48,7 @@ export type UserRetentionRow = {
   business: string;
   contact: string;
   status: string;
-  lastActive: string;
+  lastActive: string | null;
   orders: number;
   retention7: number;
   retention30: number;
@@ -72,7 +72,7 @@ export type BuyerRow = {
   status: string;
   spend: number;
   orders: number;
-  lastActive: string;
+  lastActive: string | null;
 };
 
 export type LoginResponse = {
