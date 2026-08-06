@@ -16,6 +16,9 @@ FROM python:3.12-slim AS runtime
 
 WORKDIR /code
 
+# Alembic's env.py imports app.* — keep /code importable for CLI entrypoints
+ENV PYTHONPATH=/code
+
 # Copy installed packages from builder
 COPY --from=builder /install /usr/local
 

@@ -21,6 +21,7 @@ services:
       AUTH_BASE_URL: ${AUTH_BASE_URL:?AUTH_BASE_URL is required}
       AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?AUTH_JWT_ISSUER is required}
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
+      INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:?INTERNAL_MAIL_TOKEN is required}
 
   auth-service:
     environment:
