@@ -9,7 +9,35 @@ See @README.md for project overview and @package.json for available npm/pnpm com
 - Extract complex conditions into meaningful boolean variables
 
 ## Architecture Notes
-Add important architectural decisions and patterns here.
+
+Four-service monorepo sharing one PostgreSQL 16 database (`db` service in `docker-compose.yml`):
+
+| Service | Language | Entrypoint | Role |
+| --- | --- | --- | --- |
+| `frontend` | TypeScript / React 19 + Vite | `frontend/src/main.tsx` | Buyer/admin portal SPA |
+| `backend` | Python / FastAPI | `backend/app/main.py` (`app.main:app`) | Portal API served via uvicorn |
+| `auth-service` | TypeScript / Better Auth + Hono | `auth-service/src/server.ts` | Issues EdDSA JWTs; JWKS at `/api/auth/jwks` |
+| `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `frontend/dist` |
+
+- The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile; `/api/admin/**` routes additionally require the admin role and MFA. Endpoint reference: [docs/API.md](docs/API.md).
+- Backend schema migrations live in `backend/app/migrations` (Alembic, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
+- Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
+- Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python scripts/export_openapi.py`.
 
 ## Common Workflows
-Document frequently used workflows and commands here.
+
+All commands below are declared verbatim in the listed manifests.
+
+| Command | Source | Purpose |
+| --- | --- | --- |
+| `npm run dev` | root `package.json` | Frontend dev server (Vite) |
+| `npm run build` | root `package.json` | Build frontend, backend (compileall), auth-service |
+| `npm run test` | root `package.json` | Backend pytest suite (`backend/tests`) |
+| `npm run db:migrate` | root `package.json` | Alembic migrations for the backend |
+| `npm run db:seed` | root `package.json` | Seed PostgreSQL via `scripts/seed-db.py` |
+| `npm run start` | root `package.json` | Production stack via docker compose |
+| `npm run build` / `npm run dev` / `npm run preview` | `frontend/package.json` | Frontend build / dev / preview |
+| `npm run build` / `npm run dev` / `npm run start` | `auth-service/package.json` | Auth-service build / dev / run |
+| `npm run auth:migrate` / `npm run auth:generate` / `npm run seed:admin` | `auth-service/package.json` | Better Auth schema migrate / generate / admin seed |
+
+Typical local flow: start the compose stack (`docker compose up -d`) for db/auth/backend/nginx, run `npm run dev` for the frontend, and validate backend changes with `npm run test`. See [README.md](README.md) for the project overview and [docs/API.md](docs/API.md) for the API reference.
