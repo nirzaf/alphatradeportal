@@ -21,16 +21,17 @@ async def upsert_product(
 ) -> MutationResponse:
 
     sql = text("""
-        INSERT INTO products (sku, name, category, pack, price, stock, active)
-        VALUES (:sku, :name, :category, :pack, :price, :stock, true)
+        INSERT INTO products (sku, name, category, pack, price, stock, image_url, active)
+        VALUES (:sku, :name, :category, :pack, :price, :stock, :image_url, true)
         ON CONFLICT (sku) DO UPDATE SET
             name = EXCLUDED.name, category = EXCLUDED.category,
             pack = EXCLUDED.pack, price = EXCLUDED.price,
-            stock = EXCLUDED.stock, active = true
+            stock = EXCLUDED.stock, image_url = EXCLUDED.image_url, active = true
     """)
     await db.execute(sql, {
         "sku": body.sku, "name": body.name, "category": body.category,
         "pack": body.pack, "price": body.price, "stock": body.stock,
+        "image_url": body.image_url,
     })
     return MutationResponse(ok=True)
 
@@ -43,12 +44,12 @@ async def bulk_upsert_products(
 ) -> BulkMutationResponse:
 
     sql = text("""
-        INSERT INTO products (sku, name, category, pack, price, stock, active)
-        VALUES (:sku, :name, :category, :pack, :price, :stock, true)
+        INSERT INTO products (sku, name, category, pack, price, stock, image_url, active)
+        VALUES (:sku, :name, :category, :pack, :price, :stock, :image_url, true)
         ON CONFLICT (sku) DO UPDATE SET
             name = EXCLUDED.name, category = EXCLUDED.category,
             pack = EXCLUDED.pack, price = EXCLUDED.price,
-            stock = EXCLUDED.stock, active = true
+            stock = EXCLUDED.stock, image_url = EXCLUDED.image_url, active = true
     """)
     count = 0
     for p in body.products:
@@ -57,6 +58,7 @@ async def bulk_upsert_products(
         await db.execute(sql, {
             "sku": p.sku, "name": p.name, "category": p.category,
             "pack": p.pack, "price": p.price, "stock": p.stock,
+            "image_url": p.image_url,
         })
         count += 1
     return BulkMutationResponse(ok=True, count=count)

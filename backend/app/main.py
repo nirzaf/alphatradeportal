@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import async_session, engine, get_db
-from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, users
+from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, uploads, users
 from app.services import outbox_service
 
 
@@ -77,6 +77,7 @@ app.include_router(admin_orders.router)
 app.include_router(products.catalog_router)
 app.include_router(products.admin_products_router)
 app.include_router(notifications.router)
+app.include_router(uploads.router)
 
 
 @app.exception_handler(RequestValidationError)
