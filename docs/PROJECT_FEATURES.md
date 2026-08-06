@@ -466,9 +466,14 @@ Portal domain tables are managed by Alembic migrations (`backend/app/migrations/
 
 ## 16. Audit Requirements
 
-The current `auth_audit_logs` table is security-scoped only. A general business audit trail is **Planned**.
+Two audit tables exist:
 
-**Audited events:** sign-in success/failure, password reset, email verification, MFA enable/disable/recovery, buyer application submission, buyer approval/rejection/suspension, role changes, product creation/modification, price changes, inventory adjustments, order status changes, bulk imports, administrative exports.
+| Table | Owner | Scope |
+|-------|-------|-------|
+| `auth_audit_logs` | Better Auth | Security-scoped: sign-in success/failure, password reset, email verification, MFA enable/disable/recovery |
+| `audit_events` | FastAPI | Business-scoped: buyer approval/rejection/suspension, product creation/modification, order status changes |
+
+**Business audit trail (Implemented):** `audit_events` is an append-only table recording business mutations via `services/audit_service.py`. Called from `routers/orders.py`, `admin_orders.py`, `buyers.py`, `products.py`, and `users.py`.
 
 **Record schema:** event type, actor id, target type, target id, previous values (JSON), new values (JSON), reason, IP address, user agent, correlation id, timestamp.
 
