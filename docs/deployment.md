@@ -71,7 +71,7 @@ docker-compose.yml  docker-compose.prod.yml
 | `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `https://ckc-solution.com,https://www.ckc-solution.com` |
 | `CORS_ORIGINS` | FastAPI CORS allow-list | Same two UI origins |
 | `VITE_API_URL` | Baked into frontend bundle | `https://api.ckc-solution.com/api` |
-| `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM` | Outbound mail | **Password is still a placeholder** until the real `mail@quadrate.lk` secret is supplied |
+| `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM` | Outbound mail | Office365 `mail@quadrate.lk` configured; display name `QTS Mail Service` |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | One-shot admin seed | Used by `seed-auth` only |
 
 Before deploying, sanity-check the live file:
@@ -161,6 +161,8 @@ docker ps -a --format '{{.Names}} | {{.Status}}' | sort
 - [ ] `alphatrade-nginx` → `Up`
 - [ ] `ckc-migrate-1`, `ckc-auth-migrate-1` → `Exited (0)`
 - [ ] No restart loops: `docker ps -a` shows stable uptimes
+- [ ] If SMTP changed: send a test mail via the internal endpoint and confirm
+      no nodemailer errors in `docker logs alphatrade-auth`
 
 ### 5.2 Logs
 
@@ -270,17 +272,33 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 
 ---
 
-## 8. Outstanding gaps
+## 8. Backups
+
+Nightly cron (`30 2 * * *`) runs `scripts/backup-to-neon.sh`: full
+`pg_dump --clean --if-exists` of `alphatrade` piped into the external Neon
+Postgres in a single transaction (idempotent full restore each run). Log:
+`/var/log/ckc-backup.log`. The Neon URL lives root-only in
+`/etc/ckc-backup.env` on the VPS (never committed).
+
+Post-backup check:
+
+```bash
+ssh root@<vps> "tail -2 /var/log/ckc-backup.log"
+# expect: 'ckc backup done, neon public tables: 19'
+```
+
+> Neon's pooler may return an empty `search_path` between sessions — verify
+> restored rows with schema-qualified names (`public.products`).
+
+## 9. Outstanding gaps
 
 | Gap | Impact | Fix |
 |---|---|---|
-| `SMTP_PASSWORD` placeholder | Transactional email fails | Set the real `mail@quadrate.lk` secret, `up -d --build auth-service` |
-| No `ckc_pgdata` backups | Data-loss risk | Scheduled `pg_dump` off-box |
 | ufw inactive | Published ports exposed | Enable ufw (22 + l4l's 80/443); CKC only needs 8081 from localhost |
 
 ---
 
-## 9. Quick reference
+## 10. Quick reference
 
 ```bash
 # full stack status
