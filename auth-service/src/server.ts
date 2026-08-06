@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { auth } from "./auth.js";
 import { assertProductionSecrets, config } from "./config.js";
 import { sendTemplateMail } from "./mailer.js";
@@ -11,7 +12,21 @@ const app = new Hono();
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 
-app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+// Better Auth does not answer CORS preflights itself, so the Hono CORS
+// middleware serves OPTIONS and stamps headers on trusted-origin responses.
+app.use(
+  "/api/auth/*",
+  cors({
+    origin: config.trustedOrigins,
+    credentials: true,
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization", "X-Idempotency-Key"],
+    maxAge: 86400,
+  }),
+);
+
+// OPTIONS included so non-preflight requests still reach Better Auth.
+app.on(["GET", "POST", "OPTIONS"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
 app.post("/internal/mail/send", async (c) => {
   if (c.req.header("x-internal-mail-token") !== config.internalMailToken) {

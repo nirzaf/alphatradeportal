@@ -1,7 +1,10 @@
 # VPS Infrastructure Status — DEPLOYMENT_HOST_REDACTED
 
 Snapshot taken **2026-08-06** after deploying the Alpha Trade Center portal
-(`ckc-solution.com`) alongside the pre-existing `l4l` stack.
+(`ckc-solution.com`) alongside the pre-existing `l4l` stack. Updated the same
+day when the domain split (UI vs `api.` subdomain) went live via a Cloudflare
+Tunnel — **without touching the l4l stack** (it is live production and must
+stay untouched).
 
 ## 1. Host
 
@@ -23,12 +26,39 @@ Snapshot taken **2026-08-06** after deploying the Alpha Trade Center portal
 | Port | Owner | Purpose |
 |---|---|---|
 | 22 | sshd | SSH |
-| 80 / 443 (+443/udp) | `l4l-caddy-1` | Pre-existing L4L storefront (Caddy) |
-| 8081 | `alphatrade-nginx` | CKC portal HTTP → 301 to HTTPS |
-| 8443 (+443/udp) | `alphatrade-nginx` | CKC portal HTTPS (self-signed cert) |
+| 80 / 443 (+443/udp) | `l4l-caddy-1` | Pre-existing L4L storefront (Caddy) — **do not touch** |
+| 8081 | `alphatrade-nginx` | CKC portal HTTP; target of the Cloudflare Tunnel |
+| 8443 | `alphatrade-nginx` | CKC portal HTTPS (direct access by IP only) |
 
 80/443 were already claimed by the `l4l` stack when this portal was deployed,
 so the CKC nginx publishes on 8081/8443 via `docker-compose.ports.yml`.
+
+## 2a. Public Traffic Path (Cloudflare Tunnel)
+
+Because l4l's Caddy owns 80/443 and must not be disturbed, public traffic
+uses an **outbound-only** Cloudflare Tunnel — nothing inbound was opened:
+
+```
+Browser ─► Cloudflare edge (TLS terminated)
+             └─► cloudflared (systemd, outbound QUIC dial)
+                   └─► http://127.0.0.1:8081 (alphatrade-nginx)
+                         ├─ ckc-solution.com / www → static frontend
+                         └─ api.ckc-solution.com   → /api/auth/* (Better Auth)
+                                                     /api/*      (FastAPI)
+```
+
+| Component | Value |
+|---|---|
+| Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94` (config managed in Cloudflare dashboard/API) |
+| Ingress | `ckc-solution.com`, `www.ckc-solution.com`, `api.ckc-solution.com` → `http://127.0.0.1:8081`; catch-all → 404 |
+| DNS | Proxied CNAMEs for `@`, `www`, `api` → `<tunnel-id>.cfargotunnel.com` |
+| Edge→origin TLS | Cloudflare Origin CA cert (ECC, expires **2041-08-02**) at `nginx/ssl/fullchain.pem` + `privkey.pem` |
+| Host service | `cloudflared` (deb, systemd unit `cloudflared.service`, token-based) |
+
+The nginx vhost split trusts `X-Forwarded-Proto` from the tunnel and only
+301-redirects plain-HTTP *direct* visitors; edge-proxied requests are served
+in place. Better Auth answers cross-origin traffic via a Hono `cors()`
+middleware (Better Auth itself does not respond to OPTIONS preflights).
 
 ## 3. Container Inventory
 
@@ -60,11 +90,17 @@ Note: several dangling duplicate `l4l-*` images (~10 GB reclaimable via
 ├── docker-compose.yml        # base stack (from repo)
 ├── docker-compose.prod.yml   # production overrides (from repo)
 ├── docker-compose.ports.yml  # host-only: nginx 8081/8443, unpublish app
-├── nginx/ssl/                # self-signed cert: CN=ckc-solution.com,
-│                             #   expires 2027-08-06; swap for CF origin cert
+├── nginx/ssl/                # Cloudflare Origin CA cert (ECC, expires 2041-08-02)
+├── nginx/snippets/           # api.conf / static.conf / security-headers.conf
 ├── backend/ frontend/ auth-service/ nginx/ scripts/ docs/
 └── build.log, up.log         # last build/up output
 ```
+
+Key `.env` values for the domain split: `AUTH_BASE_URL` and `AUTH_JWT_ISSUER`
+= `https://api.ckc-solution.com`; `AUTH_TRUSTED_ORIGINS` / `CORS_ORIGINS` =
+`https://ckc-solution.com,https://www.ckc-solution.com`;
+`VITE_API_URL=https://api.ckc-solution.com/api` (baked into the frontend
+bundle at nginx image build time).
 
 Standard compose invocation:
 
@@ -88,10 +124,15 @@ seed services after changing their source.
 
 ## 5. Verified Working (2026-08-06)
 
-- Frontend served at `https://DEPLOYMENT_HOST_REDACTED:8443/` (external access confirmed)
-- HTTP 8081 → 301 to HTTPS
+- **`https://ckc-solution.com`** and **`https://www.ckc-solution.com`** serve
+  the frontend (200, valid Cloudflare TLS)
+- **`https://api.ckc-solution.com/api/health`** → `{"status":"ok"}`
+- CORS preflight from the UI origin → 204 with `access-control-allow-origin`,
+  `allow-credentials: true` (both Better Auth and FastAPI sides)
+- Admin login `admin@ckc-solution.com` succeeds via
+  `POST https://api.ckc-solution.com/api/auth/sign-in/email`
+- Frontend bundle references `https://api.ckc-solution.com/api`
 - `/api/*` → FastAPI (auth-gated, 401 without token), `/api/auth/*` → Better Auth
-- Admin login `admin@ckc-solution.com` succeeds via `POST /api/auth/sign-in/email`
 - Catalog seeded (8 products); admin portal user linked
 
 ## 6. Known Gaps / Pending
@@ -99,11 +140,13 @@ seed services after changing their source.
 | Gap | Impact | Fix |
 |---|---|---|
 | `SMTP_PASSWORD` is a placeholder in `/opt/ckc/.env` | Outbound email (reset/verification) fails | Set the real `mail@quadrate.lk` secret, restart `alphatrade-auth` |
-| DNS not configured for `ckc-solution.com` | Portal reachable only by IP:8443 | Cloudflare A records → `DEPLOYMENT_HOST_REDACTED`; the provided API token currently returns 403 on zone `34aa3d52…` — it needs `Zone:DNS:Edit` + `Zone:Zone:Read` |
-| Self-signed TLS cert | Browser warnings | Issue a Cloudflare origin cert once zone access works; drop it into `nginx/ssl/{fullchain,privkey}.pem`, restart nginx |
-| Ports 80/443 owned by l4l-caddy | CKC not on standard ports | After DNS goes live: repoint via caddy route or drop `docker-compose.ports.yml` and free 80/443 |
-| ufw inactive | All container-published ports exposed | Consider enabling ufw with 22/80/443 (+ temp 8081/8443) once edge routing is final |
+| ufw inactive | All container-published ports exposed | Consider enabling ufw with 22/80/443 (+ 8081/8443); public CKC traffic only needs 8081 reachable from 127.0.0.1 (tunnel) |
 | No backups for `ckc_pgdata` | Data loss risk | Add a scheduled `pg_dump` (l4l has a backup image pattern to copy) |
+| Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if ever suspected |
+
+Resolved since the initial snapshot: DNS now live via proxied CNAMEs,
+Cloudflare Origin CA cert installed (replaced the self-signed one), and
+80/443 l4l ownership is no longer a blocker (tunnel bypasses it entirely).
 
 ## 7. Redeploy Procedure (from a local checkout)
 
@@ -114,3 +157,15 @@ seed services after changing their source.
 
 Deployment fixes that made this rollout possible are committed in `75ad061`
 (ES2022 tsconfig, lockfile sync, `PYTHONPATH=/code`, seed env/command fixes).
+The domain split (nginx vhosts + snippets, `VITE_API_URL` build arg, auth
+CORS/OPTIONS, FastAPI CORS methods/headers) was deployed the same day.
+
+## 8. Operational Notes
+
+- Restart tunnel: `systemctl restart cloudflared`; check: `systemctl status cloudflared`
+- Tunnel config changes: edit in Cloudflare Zero Trust dashboard (remote-managed;
+  no local `config.yml`)
+- Better Auth warns it cannot resolve client IPs for direct (non-edge) requests —
+  expected; edge traffic carries `CF-Connecting-IP`/`X-Forwarded-For`
+- **Never route CKC traffic through l4l's Caddy or modify anything under
+  `/opt/l4l`** — it is live production
