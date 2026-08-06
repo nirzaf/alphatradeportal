@@ -91,25 +91,42 @@ async def get_portal_data(
         """))
         user_retention = [UserRetentionRow(**dict(row._mapping)) for row in user_retention_result.all()]
 
-    order_query = """
-        SELECT o.order_number AS id,
-               TO_CHAR(o.created_at, 'DD Mon YYYY') AS date,
-               o.total_amount AS amount,
-               o.status,
-               COALESCE(SUM(oi.quantity), 0) AS items,
-               u.contact_name AS buyer
-        FROM orders o
-        JOIN portal_users u ON u.id = o.buyer_id
-        LEFT JOIN order_items oi ON oi.order_id = o.id
-        WHERE (:buyer_id::INTEGER IS NULL OR o.buyer_id = :buyer_id)
-        GROUP BY o.id, u.contact_name
-        ORDER BY o.created_at DESC
-        LIMIT 100
-    """
-    order_result = await db.execute(
-        text(order_query),
-        {"buyer_id": None if is_admin else current_user.id},
-    )
+    if is_admin:
+        order_query = """
+            SELECT o.order_number AS id,
+                   TO_CHAR(o.created_at, 'DD Mon YYYY') AS date,
+                   o.total_amount AS amount,
+                   o.status,
+                   COALESCE(SUM(oi.quantity), 0) AS items,
+                   u.contact_name AS buyer
+            FROM orders o
+            JOIN portal_users u ON u.id = o.buyer_id
+            LEFT JOIN order_items oi ON oi.order_id = o.id
+            GROUP BY o.id, u.contact_name
+            ORDER BY o.created_at DESC
+            LIMIT 100
+        """
+        order_result = await db.execute(text(order_query))
+    else:
+        order_query = """
+            SELECT o.order_number AS id,
+                   TO_CHAR(o.created_at, 'DD Mon YYYY') AS date,
+                   o.total_amount AS amount,
+                   o.status,
+                   COALESCE(SUM(oi.quantity), 0) AS items,
+                   u.contact_name AS buyer
+            FROM orders o
+            JOIN portal_users u ON u.id = o.buyer_id
+            LEFT JOIN order_items oi ON oi.order_id = o.id
+            WHERE o.buyer_id = :buyer_id
+            GROUP BY o.id, u.contact_name
+            ORDER BY o.created_at DESC
+            LIMIT 100
+        """
+        order_result = await db.execute(
+            text(order_query),
+            {"buyer_id": current_user.id},
+        )
     orders = [OrderRow(**dict(row._mapping)) for row in order_result.all()]
 
     stats = None
