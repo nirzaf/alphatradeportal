@@ -121,10 +121,54 @@ The core order/auth/audit machinery is excellent and well-tested, but the red `n
 
 ---
 
-## 7. Recommended Fix Order
+## 7. Supplemental Findings — Second Pass (deeper verification)
 
-1. Fix the Vitest NODE_ENV / test-script issue (B1)
-2. Add `order-confirmation` and `order-status-update` to `isMailTemplate` allowlist (B2)
-3. Fix reject-button semantics in `AdminDashboard` (B3)
-4. Align CORS header names on `Idempotency-Key` (M1)
-5. Address L1–L5 before production sign-off
+Additional bugs verified after the first report. These are in addition to (and partly interact with) the original findings.
+
+### HIGH (release-blocking)
+
+**S1 — Outbox emails are enqueued but never delivered**
+`queue_email()` only inserts a row; `try_deliver` / `flush_pending` / `queue_and_try_send` have **zero callers** outside `outbox_service.py` itself — no background task, no lifespan hook, no cron, no on-request flush. Order confirmation, status-update, and (once the allowlist is fixed) buyer-status emails all sit in `email_outbox` as `pending` forever. The spec §11.2 "best-effort immediate with retry (max 5)" machinery is dead code.
+
+**S2 — New applicants are invisible to the admin approval panel**
+Onboarding (`create_profile`) sets new buyers to `status="pending_approval"`, but `AdminDashboard` filters `b.status === "pending"` for the approval queue and the buyers-table approve button. Fresh applicants never appear in the panel, even though the KPI metric counts them (portal SQL uses `IN ('pending','pending_approval')`). The approve/reject workflow is effectively unreachable for new signups.
+
+**S3 — No `rejected` flow in the admin UI**
+Backend `update_buyer_status` supports `rejected` with a mandatory reason (§6.2, §10.1), but `AdminDashboard` only ever calls `active`/`suspended` (and the overview reject button calls `suspended`, see M2). The application-rejection path is unreachable from the UI.
+
+### MEDIUM
+
+**S4 — Price-change warnings are dead**
+`CartDrawer` submits only `{product_id, quantity}`; the backend compares `expected_unit_price` to current price to emit `priceWarnings` (§8.2). The client never sends it, so `priceWarnings` is always empty and the "buyer re-confirms price changes" flow never triggers.
+
+**S5 — `x-request-id` is never generated or propagated**
+Backend reads `request.headers.get("x-request-id")` into audit/history records, but nothing emits it — no middleware, no nginx `$request_id`, no client header. Every audit/history `request_id` is `null`, making the §16 correlation field useless.
+
+**S6 — Buyer order history capped at 25 with no pagination UI**
+`getMyOrders()` sends no `page`/`limit`; backend defaults to 25. The buyer dashboard never fetches more (unlike admin). Older orders are unreachable.
+
+**S7 — CORS default missing the buyer production origin**
+`config.py` default `cors_origins` omits `https://ckc-solution.com` (the buyer portal). Prod compose requires `CORS_ORIGINS` explicitly, so this is a footgun only if unset — but the default is wrong for prod.
+
+### LOW
+
+**S8 — `reservation_expiry_days` is dead config**
+Defined in `config.py` but no auto-release job exists; abandoned orders tie up reserved stock forever (only reject/cancel releases). Spec §7.2 marks expiry "Planned" — document or implement.
+
+**S9 — `StockAdjustment` is dead code**
+Table (migration `003`) and model exist, but nothing writes it — no admin adjustment endpoint, no stock-change logging from dispatch/fulfillment. Spec §7.2's "stock adjustment history (who, when, delta, reason code)" is unimplemented despite the table.
+
+**S10 — Replay envelope edge case**
+On replay, `OrderCreateResponse(**replay)` fails with missing required fields if `response_json` is ever `null`/empty (e.g. legacy or malformed row).
+
+---
+
+## 8. Recommended Fix Order (updated)
+
+1. **Fix outbox delivery** — wire `flush_pending` into a background loop (config + service + lifespan) (S1)
+2. **Fix admin pending filters** — match both `pending` and `pending_approval` in `AdminDashboard` + `NotificationMenu` (S2)
+3. **Implement admin reject-with-reason flow** — API client + dashboard UI (S3, resolves M2)
+4. Fix the Vitest NODE_ENV / test-script issue (B1)
+5. Add `order-confirmation` and `order-status-update` to `isMailTemplate` allowlist (B2)
+6. Align CORS header names on `Idempotency-Key` (M1)
+7. Address L1–L10 and S4–S10 before production sign-off
