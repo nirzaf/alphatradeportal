@@ -39,15 +39,11 @@ export default function LoginScreen() {
   const title = mode === "login" ? "Welcome back" : mode === "register" ? "Create a buyer account" : "Reset your password";
   return (
     <main className="loginPage">
-      <section className="loginStory">
-        <a className="brand loginBrand" href="#"><span className="brandMark">A</span><span><b>ALPHA</b><small>TRADE CENTER</small></span></a>
-        <div className="storyContent"><span>WHOLESALE, SIMPLIFIED</span><h1>One platform.<br /><em>Two powerful views.</em></h1><p>Manage purchasing as a verified trade buyer or oversee the marketplace as an administrator.</p></div>
-        <small className="storyFoot">Secure trade portal</small>
-      </section>
       <section className="loginPanel"><div className="loginBox">
+        <a className="brand loginBrandCol" href="#"><span className="brandMark">A</span><span><b>ALPHA</b><small>TRADE CENTER</small></span></a>
         <span className="dashEyebrow">SECURE PORTAL</span>
         <h2>{title}</h2>
-        <p>{mode === "login" ? "Sign in with your business email and password." : mode === "register" ? "Verify your email before submitting your buyer profile." : "We will send a secure, single-use link if the account exists."}</p>
+        <p>{mode === "login" ? "Sign in with your business email and password to access your trade account." : mode === "register" ? "Verify your email before submitting your buyer profile." : "We will send a secure, single-use link if the account exists."}</p>
         <form onSubmit={submit}>
           {mode === "register" && <label>Contact name<div className="loginInput"><input required value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></div></label>}
           <label>Business email<div className="loginInput"><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div></label>
