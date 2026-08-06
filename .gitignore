@@ -26,5 +26,11 @@ __pycache__/
 # Nginx runtime cache
 nginx/cache
 
+# Generated analysis artifacts (graphify, better-harness, etc.)
+.graphify_*.json
+.graphify_*/
+graphify-out/
+.better-harness/
+
 # macOS
 .DS_Store
