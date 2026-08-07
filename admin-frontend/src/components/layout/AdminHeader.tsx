@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
-import { Activity, Bell, LogOut, ShieldCheck } from "lucide-react";
+import { Activity, Bell, LogOut, Menu, ShieldCheck } from "lucide-react";
 
 type Props = {
   user: User;
   portalData: PortalData;
   onLogout: () => void;
   onProfile: () => void;
+  onMenu: () => void;
 };
 
-export default function AdminHeader({ user, portalData, onLogout, onProfile }: Props) {
+export default function AdminHeader({ user, portalData, onLogout, onProfile, onMenu }: Props) {
   const { t } = useLanguage();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
@@ -23,7 +24,8 @@ export default function AdminHeader({ user, portalData, onLogout, onProfile }: P
       </div>
 
       <header>
-        <a className="brand" href="/"><span className="brandMark">A</span><span><b>ALPHA</b><small>TRADE CENTER</small></span></a>
+        <button className="adminNavTrigger" type="button" aria-label={t("openMenu")} onClick={onMenu}><Menu aria-hidden="true" /></button>
+        <a className="brand" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a>
         <nav>
           <button className="iconButton" aria-label={t("notifications")} onClick={() => setNotificationsOpen(v => !v)}>
             <Bell size={21} aria-hidden="true" />{!notificationsOpen && <i />}
