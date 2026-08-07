@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import type { Product } from "@alphatrade/shared";
 import { localizeCategory, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -21,13 +21,31 @@ type Props = {
 export default function CatalogView({ products, onProductClick, onDeliveryPolicy, onSupplierAssurance, searchQuery, setSearchQuery }: Props) {
   const { add, decrease, items: cart, getProductQty } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
-  const [category, setCategory] = useState("All products");
-  const [sort, setSort] = useState("Featured");
-  const [inStockOnly, setInStockOnly] = useState(false);
-  const [specialOffersOnly, setSpecialOffersOnly] = useState(false);
+  const queryState = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return { category: params.get("category") ?? "All products", sort: params.get("sort") ?? "Featured", inStock: params.get("stock") === "1", offers: params.get("offers") === "1" };
+  }, []);
+  const [category, setCategoryState] = useState(queryState.category);
+  const [sort, setSortState] = useState(queryState.sort);
+  const [inStockOnly, setInStockOnlyState] = useState(queryState.inStock);
+  const [specialOffersOnly, setSpecialOffersOnlyState] = useState(queryState.offers);
   const [favorites, setFavorites] = useState<number[]>([]);
   const [mobileFilters, setMobileFilters] = useState(false);
   const [visibleCount, setVisibleCount] = useState(8);
+
+  function updateCatalogQuery(updates: Record<string, string | undefined>) {
+    const params = new URLSearchParams(window.location.search);
+    Object.entries(updates).forEach(([key, value]) => value ? params.set(key, value) : params.delete(key));
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }
+
+  function setCategory(value: string) { setCategoryState(value); updateCatalogQuery({ category: value === "All products" ? undefined : value }); }
+  function setSort(value: string) { setSortState(value); updateCatalogQuery({ sort: value === "Featured" ? undefined : value }); }
+  function setInStockOnly(value: boolean) { setInStockOnlyState(value); updateCatalogQuery({ stock: value ? "1" : undefined }); }
+  function setSpecialOffersOnly(value: boolean) { setSpecialOffersOnlyState(value); updateCatalogQuery({ offers: value ? "1" : undefined }); }
+
+  useEffect(() => { setVisibleCount(8); }, [category, sort, inStockOnly, specialOffersOnly, searchQuery]);
 
   const visible = useMemo(() => {
     const result = products.filter(p =>
@@ -61,15 +79,15 @@ export default function CatalogView({ products, onProductClick, onDeliveryPolicy
         </div>
         <div className="heroArt">
           <div className="heroImage" />
-          <div className="floatingCard" style={{ cursor: "pointer" }} onClick={onSupplierAssurance}>
+          <button className="floatingCard" type="button" onClick={onSupplierAssurance}>
             <PackageCheck size={22} aria-hidden="true" /><span><b>{t("verifiedSuppliers")}</b><small>{t("qualityTrust")}</small></span>
-          </div>
+          </button>
         </div>
       </section>
 
       <section className="catalog">
         <aside className={mobileFilters ? "show" : ""}>
-          <div className="asideTitle"><h3>{t("categories")}</h3><button aria-label={t("close")} onClick={() => setMobileFilters(false)}><X /></button></div>
+          <div className="asideTitle"><h3>{t("categories")}</h3><button type="button" aria-label={t("close")} onClick={() => setMobileFilters(false)}><X aria-hidden="true" /></button></div>
           <div className="categoryList">
             {categories.map(c => (
               <button key={c} className={category === c ? "active" : ""} onClick={() => { setCategory(c); setMobileFilters(false); }}>
@@ -105,31 +123,33 @@ export default function CatalogView({ products, onProductClick, onDeliveryPolicy
           </div>
 
           {displayed.length > 0 ? (
-            <div className="productGrid">
+              <div className="productGrid">
               {displayed.map(p => (
                 <article className="productCard" key={p.id}>
-                  <div className="productImage" style={{ backgroundImage: `url("${p.image}")`, cursor: "pointer" }} role="img" aria-label={p.name} onClick={() => onProductClick(p)}>
+                  <div className="productImage">
+                    {p.image ? <img src={p.image} alt="" width={640} height={480} loading="lazy" decoding="async" /> : <div className="productImagePlaceholder" aria-hidden="true" />}
+                    <button className="productImageAction" type="button" aria-label={`${t("viewDetails")}: ${p.name}`} onClick={() => onProductClick(p)} />
                     {p.badge && <span className={p.badge.includes("off") ? "sale badge" : "badge"}>{p.badge}</span>}
-                    <button className={favorites.includes(p.id) ? "favorite active" : "favorite"} aria-label={t("favorite")} onClick={e => { e.stopPropagation(); setFavorites(f => f.includes(p.id) ? f.filter(x => x !== p.id) : [...f, p.id]); }}>
-                      <Heart size={18} />
+                    <button type="button" className={favorites.includes(p.id) ? "favorite active" : "favorite"} aria-label={`${t("favorite")}: ${p.name}`} aria-pressed={favorites.includes(p.id)} onClick={e => { e.stopPropagation(); setFavorites(f => f.includes(p.id) ? f.filter(x => x !== p.id) : [...f, p.id]); }}>
+                      <Heart size={18} aria-hidden="true" />
                     </button>
-                    <div className="quickAdd"><button onClick={e => { e.stopPropagation(); add(p.id); }}><Plus size={15} aria-hidden="true" /> {t("addToCart")}</button></div>
+                    <div className="quickAdd"><button type="button" onClick={() => add(p.id)}><Plus size={15} aria-hidden="true" /> {t("addToCart")}</button></div>
                   </div>
                   <div className="productInfo">
                     <span className="productCategory">{localizeCategory(p.category, language)}</span>
-                    <h3 style={{ cursor: "pointer" }} onClick={() => onProductClick(p)}>{p.name}</h3>
+                    <h3><button className="productTitle" type="button" onClick={() => onProductClick(p)}>{p.name}</button></h3>
                     <p>{p.pack}</p>
                     <div className="stock"><i /> {t("inStock")} - {formatNumber(p.stock)} {t("cases")}</div>
                     <div className="priceRow">
                       <div><b>{formatCurrency(p.price)}</b>{p.oldPrice && <del>{formatCurrency(p.oldPrice)}</del>}<small>{t("perCase")}</small></div>
                       {getProductQty(p.id) ? (
                         <div className="stepper">
-                          <button aria-label={`${t("decrease")} ${p.name}`} onClick={() => decrease(p.id)}><Minus size={15} aria-hidden="true" /></button>
+                          <button type="button" aria-label={`${t("decrease")} ${p.name}`} onClick={() => decrease(p.id)}><Minus size={15} aria-hidden="true" /></button>
                           <b>{getProductQty(p.id)}</b>
-                          <button aria-label={`${t("add")} ${p.name}`} onClick={() => add(p.id)}><Plus size={15} aria-hidden="true" /></button>
+                          <button type="button" aria-label={`${t("add")} ${p.name}`} onClick={() => add(p.id)}><Plus size={15} aria-hidden="true" /></button>
                         </div>
                       ) : (
-                        <button className="addButton" onClick={() => add(p.id)}><Plus size={17} aria-hidden="true" /> {t("add")}</button>
+                        <button type="button" className="addButton" onClick={() => add(p.id)}><Plus size={17} aria-hidden="true" /> {t("add")}</button>
                       )}
                     </div>
                     <small className="minimum">{t("minimumOrder", { count: formatNumber(p.min), unit: p.min === 1 ? t("case") : t("cases") })}</small>
@@ -146,7 +166,7 @@ export default function CatalogView({ products, onProductClick, onDeliveryPolicy
           {visible.length > displayed.length ? (
             <button className="loadMore" onClick={() => setVisibleCount(c => c + 4)}>{t("loadMore", { count: formatNumber(visible.length - displayed.length) })}</button>
           ) : (
-            <p style={{ textAlign: "center", fontSize: 12, color: "#8a95a4", marginTop: 24 }}>{t("showingAll", { count: formatNumber(visible.length) })}</p>
+              <p className="showingAll">{t("showingAll", { count: formatNumber(visible.length) })}</p>
           )}
         </div>
       </section>
