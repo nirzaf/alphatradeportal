@@ -17,10 +17,16 @@ export default function ProfileModal({ user, onClose }: Props) {
   const [message, setMessage] = useState("");
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
+  const [revoking, setRevoking] = useState(false);
 
   async function revokeOtherSessions() {
-    const result = await authClient.revokeSessions();
-    setMessage(result.error ? t("sessionsRevokeFailed") : t("sessionsRevoked"));
+    if (revoking) return;
+    setRevoking(true);
+    try {
+      const result = await authClient.revokeSessions();
+      setMessage(result.error ? t("sessionsRevokeFailed") : t("sessionsRevoked"));
+    } catch { setMessage(t("sessionsRevokeFailed")); }
+    finally { setRevoking(false); }
   }
 
   async function saveProfile(event: React.FormEvent) {
@@ -61,7 +67,7 @@ export default function ProfileModal({ user, onClose }: Props) {
           </div>
 
           {user.role === "buyer" && (
-            <form onSubmit={saveProfile} className="profileForm">
+            <form onSubmit={saveProfile} className="profileForm" aria-busy={saving}>
               <span className="dashEyebrow">{t("businessProfile")}</span>
               <label>{t("businessName")} <input name="business-name" autoComplete="organization" value={form.business_name} onChange={setField("business_name")} maxLength={160} /></label>
               <div className="formTwo">
@@ -79,7 +85,7 @@ export default function ProfileModal({ user, onClose }: Props) {
           )}
 
           <div className="modalActions">
-            <button type="button" onClick={() => void revokeOtherSessions()}>{t("signOutOtherSessions")}</button>
+            <button type="button" disabled={revoking} onClick={() => void revokeOtherSessions()}>{revoking ? t("submitting") : t("signOutOtherSessions")}</button>
             <button type="button" onClick={onClose}>{t("closeProfile")}</button>
           </div>
           {message && <div className="loginMessage" role="status" aria-live="polite">{message}</div>}

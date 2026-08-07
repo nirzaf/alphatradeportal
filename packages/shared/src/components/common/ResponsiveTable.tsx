@@ -27,7 +27,10 @@ export default function ResponsiveTable<Row>({ columns, rows, getRowKey, empty, 
         </thead>
         <tbody>
           {loading ? (
-            <tr><td colSpan={columns.length}><div className="empty" role="status" aria-live="polite">{loadingLabel}</div></td></tr>
+            <>
+              <tr><td colSpan={columns.length}><span className="srOnly" role="status" aria-live="polite">{loadingLabel}</span></td></tr>
+              {Array.from({ length: 4 }, (_, rowIndex) => <tr className="skeletonTableRow" key={`loading-${rowIndex}`} aria-hidden="true">{columns.map(column => <td key={column.key}><span /></td>)}</tr>)}
+            </>
           ) : rows.length ? rows.map((row, index) => (
             <tr key={getRowKey(row, index)}>
               {columns.map(column => <td className={column.className} data-label={column.label} key={column.key}>{column.render(row)}</td>)}
