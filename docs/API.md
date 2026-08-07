@@ -44,6 +44,12 @@ dependencies).
   `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`.
 - **Admin routes** (`/api/admin/**`) additionally require the `admin` role
   **and** the `mfa: true` claim (`ADMIN_MFA_REQUIRED` otherwise).
+- **Super Admin routes** (`/api/super-admin/**`) additionally require the
+  `super_admin` role, `mfa: true`, and a valid `super_admin_elevated` claim
+  with a 15-minute expiry (`SUPER_ADMIN_ELEVATION_REQUIRED` otherwise).
+  Elevation is obtained via an OTP email flow:
+  1. `POST /api/auth/super-admin/request-otp` — sends a 6-digit code
+  2. `POST /api/auth/super-admin/verify-otp` — verifies code, returns elevated session JWT
 
 ## Endpoint inventory
 
@@ -106,6 +112,34 @@ dependencies).
 | --- | --- | --- |
 | GET | `/api/notifications` | Notifications for the current user |
 | PATCH | `/api/notifications/{notification_id}/read` | Mark one as read |
+
+### Auth — Super Admin OTP (auth-service)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/super-admin/request-otp` | Request OTP email (requires super_admin + mfa) |
+| POST | `/api/auth/super-admin/verify-otp` | Verify OTP, returns elevated session (15-min expiry) |
+
+### Super Admin (backend)
+
+All `/api/super-admin/*` routes require `super_admin` role + `mfa: true` + valid `super_admin_elevated` claim.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/super-admin/users` | List users with search, status filter, pagination |
+| PATCH | `/api/super-admin/users/{user_id}/status` | Change user status (active/suspended/pending/disabled) |
+| POST | `/api/super-admin/users/{user_id}/mfa-reset` | Reset a user's MFA (revokes sessions) |
+| POST | `/api/super-admin/users/{user_id}/password-reset` | Emergency password reset (returns temp password) |
+| POST | `/api/super-admin/users/{user_id}/sessions/revoke` | Revoke all sessions for a user |
+| PATCH | `/api/super-admin/users/{user_id}/role` | Change user role (admin/buyer) |
+| POST | `/api/super-admin/users/bulk-status` | Bulk status change (up to 100 users) |
+| POST | `/api/super-admin/orders/{order_id}/override-decision` | Override approved/rejected order back to pending |
+| GET | `/api/super-admin/settings` | Get runtime system settings |
+| PATCH | `/api/super-admin/settings` | Update runtime system settings |
+| GET | `/api/super-admin/audit-logs` | Combined audit logs (backend + auth-service) with filters |
+| GET | `/api/super-admin/audit-logs/export` | Export audit logs as CSV |
+| GET | `/api/super-admin/system/health` | System health checks (DB, auth-service, disk, memory) |
+| POST | `/api/super-admin/maintenance/outbox/retry` | Retry failed outbox email entries |
 
 ## Notes
 
