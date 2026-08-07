@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createOnboardingProfile } from "@alphatrade/shared/api";
+import { BrandLogo } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 
 export default function ProfileSetupScreen() {
@@ -26,6 +27,7 @@ export default function ProfileSetupScreen() {
     <main className="loginPage">
       <section className="loginPanel profileSetupPanel">
         <div className="loginBox">
+          <a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
           <span className="dashEyebrow">BUYER REGISTRATION</span>
           <h2>Complete your trade profile</h2>
           <p>Your email is verified. Submit your business details for administrator approval.</p>
