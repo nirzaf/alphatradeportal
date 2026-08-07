@@ -149,6 +149,17 @@ body{color:#05070a}
 
 .appLoading{min-height:100vh;display:grid;place-items:center;color:#17335f;font-weight:700}
 .apiError{margin:14px auto;padding:12px 16px;max-width:760px;border:1px solid #f0c4c4;border-radius:8px;background:#fff3f3;color:#a72e2e;font-size:12px}
+.asyncButton{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.asyncButton.isPending,.asyncButton:disabled{cursor:wait}
+.asyncSpinner{animation:loginSpin .75s linear infinite;flex:none}
+.asyncRegion{display:flex;align-items:center;justify-content:center;gap:9px;min-height:96px;padding:24px;color:var(--muted);font-size:13px}
+.asyncError{justify-content:space-between;gap:16px;margin:14px 0;padding:14px 16px;border:1px solid #efc6c9;border-radius:9px;background:#fff2f3;color:#8f151c}
+.asyncError button{display:inline-flex;align-items:center;gap:6px;border:1px solid #d9a2a6;border-radius:7px;background:#fff;color:#8f151c;padding:7px 10px;font-weight:700}
+.skeletonTableRow td{padding:15px 16px;border-bottom:1px solid #edf0f3}
+.skeletonTableRow td span{display:block;width:72%;height:12px;border-radius:5px;background:linear-gradient(90deg,#edf0f4 25%,#f8f9fa 50%,#edf0f4 75%);background-size:200% 100%;animation:skeletonSweep 1.3s ease-in-out infinite}
+.skeletonTableRow:nth-child(odd) td span{width:54%}
+@keyframes skeletonSweep{to{background-position:-200% 0}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* ==========================================================================
    Responsive, accessibility, and localization refinements
