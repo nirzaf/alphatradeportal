@@ -1,7 +1,7 @@
 import { database } from "./auth.js";
 
-await database.query(`ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ`);
-await database.query(`ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS super_admin_verified_at TIMESTAMPTZ`);
+await database.query(`ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS "mfaVerifiedAt" TIMESTAMPTZ`);
+await database.query(`ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS "superAdminVerifiedAt" TIMESTAMPTZ`);
 await database.query(`
   CREATE TABLE IF NOT EXISTS auth_super_admin_challenges (
     id VARCHAR(64) PRIMARY KEY,

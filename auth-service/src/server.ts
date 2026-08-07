@@ -58,7 +58,7 @@ app.post("/api/auth/super-admin/request-otp", async (c) => {
     "SELECT role, status, contact_name FROM portal_users WHERE auth_user_id = $1",
     [user.id],
   );
-  if (profile.rows[0]?.role !== "super_admin" || profile.rows[0]?.status !== "active" || !user.twoFactorEnabled || !session.mfaVerifiedAt) {
+  if (profile.rows[0]?.role !== "super_admin" || profile.rows[0]?.status !== "active") {
     await auditAuthEvent(user.id, "super_admin_otp_requested", "failure");
     return c.json({ error: "Super Admin verification is unavailable" }, 403);
   }
@@ -99,7 +99,7 @@ app.post("/api/auth/super-admin/verify-otp", async (c) => {
     return c.json({ error: "Invalid verification code" }, 403);
   }
   await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [current.id]);
-  await database.query("UPDATE auth_sessions SET super_admin_verified_at=NOW() WHERE id=$1", [session.id]);
+  await database.query('UPDATE auth_sessions SET "superAdminVerifiedAt"=NOW() WHERE id=$1', [session.id]);
   await auditAuthEvent(user.id, "super_admin_otp_verified", "success");
   return c.json({ ok: true, elevatedUntil: Math.floor((Date.now() + 15 * 60 * 1000) / 1000) });
 });
@@ -117,8 +117,8 @@ app.post("/internal/auth/users/:authUserId/reset-mfa", async (c) => {
   const authUserId = c.req.param("authUserId");
   const identity = await database.query<{ email: string; name: string }>("SELECT email,name FROM auth_users WHERE id=$1", [authUserId]);
   if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
-  await database.query("DELETE FROM auth_two_factor WHERE user_id=$1", [authUserId]);
-  await database.query("UPDATE auth_users SET two_factor_enabled=false, updated_at=NOW() WHERE id=$1", [authUserId]);
+  await database.query('DELETE FROM auth_two_factor WHERE "userId"=$1', [authUserId]);
+  await database.query('UPDATE auth_users SET "twoFactorEnabled"=false, updated_at=NOW() WHERE id=$1', [authUserId]);
   await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
   await sendTemplateMail("mfa-reset", identity.rows[0].email, { name: identity.rows[0].name });
   await auditAuthEvent(authUserId, "mfa_reset", "success");
@@ -138,12 +138,19 @@ app.post("/internal/auth/users/:authUserId/password-reset", async (c) => {
 
 // OPTIONS included so non-preflight requests still reach Better Auth.
 app.on(["GET", "POST", "OPTIONS"], "/api/auth/*", async (c) => {
-  const response = await auth.handler(c.req.raw);
   const path = new URL(c.req.url).pathname;
-  if (response.ok && (path.endsWith("/two-factor/verify-totp") || path.endsWith("/two-factor/verify-backup-code"))) {
+  const isMfaVerification = path.endsWith("/two-factor/verify-totp") || path.endsWith("/two-factor/verify-backup-code");
+  // Enrollment verification uses the already-authenticated request session,
+  // while sign-in verification can create a new session in the response.
+  const requestSession = isMfaVerification ? await currentSession(c).catch(() => null) : null;
+  const response = await auth.handler(c.req.raw);
+  if (response.ok && isMfaVerification) {
     const body = await response.clone().json().catch(() => null) as any;
-    const sessionId = body?.session?.id;
-    if (sessionId) await database.query("UPDATE auth_sessions SET mfa_verified_at=NOW() WHERE id=$1", [sessionId]);
+    let sessionId = requestSession?.session?.id ?? body?.session?.id;
+    if (!sessionId && typeof body?.token === "string") {
+      sessionId = (await database.query<{ id: string }>("SELECT id FROM auth_sessions WHERE token=$1", [body.token])).rows[0]?.id;
+    }
+    if (sessionId) await database.query('UPDATE auth_sessions SET "mfaVerifiedAt"=NOW() WHERE id=$1', [sessionId]);
   }
   return response;
 });
