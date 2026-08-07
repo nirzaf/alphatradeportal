@@ -3,7 +3,8 @@ import { useLanguage } from "../../i18n";
 import { authClient } from "../../auth/auth-client";
 import { updateProfile, type ProfileFields } from "../../api/auth";
 import type { User } from "../../types";
-import { useState } from "react";
+import { useAuth } from "../../contexts/AuthContext";
+import { useEffect, useState } from "react";
 
 type Props = {
   user: User;
@@ -12,12 +13,27 @@ type Props = {
 
 const EMPTY_FORM = { business_name: "", contact_name: "", phone: "", district: "", business_type: "" };
 
+function profileFormFromUser(user: User) {
+  return {
+    business_name: user.business_name ?? "",
+    contact_name: user.contact_name ?? user.name ?? "",
+    phone: user.phone ?? "",
+    district: user.district ?? "",
+    business_type: user.business_type ?? "",
+  };
+}
+
 export default function ProfileModal({ user, onClose }: Props) {
   const { t } = useLanguage();
+  const { refreshUser } = useAuth();
   const [message, setMessage] = useState("");
-  const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [form, setForm] = useState(() => profileFormFromUser(user));
   const [saving, setSaving] = useState(false);
   const [revoking, setRevoking] = useState(false);
+
+  useEffect(() => {
+    setForm(profileFormFromUser(user));
+  }, [user]);
 
   async function revokeOtherSessions() {
     if (revoking) return;
@@ -39,8 +55,8 @@ export default function ProfileModal({ user, onClose }: Props) {
     setMessage("");
     try {
       await updateProfile(fields);
+      await refreshUser();
       setMessage(t("profileSaved"));
-      setForm({ ...EMPTY_FORM });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t("unableLoad"));
     } finally {
