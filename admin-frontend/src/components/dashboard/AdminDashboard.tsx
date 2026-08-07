@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Dialog, ResponsiveTable } from "@alphatrade/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AsyncButton, Dialog, ResponsiveTable } from "@alphatrade/shared";
 import type { AdminOrderRow, BuyerRow, PortalData, Product } from "@alphatrade/shared";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { createCategory, listCategories, patchProduct, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
@@ -35,7 +35,7 @@ function PanelHead({ kicker, title, action }: { kicker: string; title: string; a
 type Props = {
   portalData: PortalData;
   isFetching: boolean;
-  onPortalRefresh: () => void;
+  onPortalRefresh: () => void | Promise<void>;
   products: Product[];
   navOpen: boolean;
   onCloseNav: () => void;
@@ -78,14 +78,21 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [imageUploading, setImageUploading] = useState(false);
   const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(false);
+  const categoriesRequestId = useRef(0);
   const [showCategories, setShowCategories] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [buyers, setBuyers] = useState<BuyerRow[]>([]);
   const [buyersLoading, setBuyersLoading] = useState(false);
+  const buyersRequestId = useRef(0);
+  const [buyerActionId, setBuyerActionId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [categoryActionId, setCategoryActionId] = useState<number | null>(null);
 
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const ordersRequestId = useRef(0);
   const [orderStatusFilter, setOrderStatusFilterState] = useState(queryState.orderStatus);
   const [orderSearch, setOrderSearchState] = useState(queryState.orderSearch);
   const [orderTotalCount, setOrderTotalCount] = useState(0);
@@ -139,35 +146,46 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   }, []);
 
   async function loadBuyers() {
+    const requestId = ++buyersRequestId.current;
     setBuyersLoading(true);
     setActionError("");
     try {
       const response = await getBuyers();
+      if (requestId !== buyersRequestId.current) return;
       setBuyers(response.buyers.map(b => ({ ...b, spend: Number(b.spend), orders: Number(b.orders), lastActive: b.lastActive || "" })));
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableLoadBuyers"));
+      if (requestId === buyersRequestId.current) setActionError(error instanceof Error ? error.message : t("unableLoadBuyers"));
     } finally {
-      setBuyersLoading(false);
+      if (requestId === buyersRequestId.current) setBuyersLoading(false);
     }
   }
 
   useEffect(() => {
-    if (section === "buyers") void loadBuyers();
+    if (section !== "buyers") return;
+    void loadBuyers();
+    return () => { buyersRequestId.current += 1; };
   }, [section]);
 
   async function loadCategories() {
+    const requestId = ++categoriesRequestId.current;
+    setCategoriesLoading(true);
     try {
       const rows = await listCategories();
+      if (requestId !== categoriesRequestId.current) return;
       setCategories(rows);
       const firstActive = rows.find(category => category.active)?.name ?? "";
       setNewProduct(product => ({ ...product, category: product.category || firstActive }));
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableLoad"));
+      if (requestId === categoriesRequestId.current) setActionError(error instanceof Error ? error.message : t("unableLoad"));
+    } finally {
+      if (requestId === categoriesRequestId.current) setCategoriesLoading(false);
     }
   }
 
   useEffect(() => {
-    if (section === "catalog") void loadCategories();
+    if (section !== "catalog") return;
+    void loadCategories();
+    return () => { categoriesRequestId.current += 1; };
   }, [section]);
 
   useEffect(() => {
@@ -175,6 +193,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   }, [pendingPreviews]);
 
   async function loadOrders(page = 1) {
+    const requestId = ++ordersRequestId.current;
     setOrdersLoading(true);
     setActionError("");
     try {
@@ -184,32 +203,37 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         status: orderStatusFilter || undefined,
         search: orderSearch.trim() || undefined,
       });
+      if (requestId !== ordersRequestId.current) return;
       setOrders(response.items);
       setOrderTotalCount(response.totalCount);
       setOrderNextPage(response.nextPage);
       setOrderPage(response.page);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableLoad"));
+      if (requestId === ordersRequestId.current) setActionError(error instanceof Error ? error.message : t("unableLoad"));
     } finally {
-      setOrdersLoading(false);
+      if (requestId === ordersRequestId.current) setOrdersLoading(false);
     }
   }
 
   useEffect(() => {
     if (section !== "orders") return;
     const timer = setTimeout(() => void loadOrders(1), orderSearch ? 350 : 0);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); ordersRequestId.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, orderStatusFilter, orderSearch]);
 
   async function applyBuyerStatus(id: number, status: "active" | "suspended" | "rejected", reason?: string) {
+    if (buyerActionId !== null) return;
+    setBuyerActionId(id);
     try {
       setActionError("");
       await updateBuyerStatus(id, status, reason);
       await loadBuyers();
-      onPortalRefresh();
+      await onPortalRefresh();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableUpdateBuyer"));
+    } finally {
+      setBuyerActionId(null);
     }
   }
 
@@ -239,7 +263,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       await upsertProduct(newProduct);
       setShowAddProduct(false);
       setNewProduct({ sku: "", name: "", category: categories.find(category => category.active)?.name ?? "", pack: "", price: 0, stock: 0, image_urls: [] });
-      onPortalRefresh();
+      await onPortalRefresh();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
     } finally {
@@ -285,12 +309,16 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     event.preventDefault();
     const name = newCategoryName.trim();
     if (!name) return;
+    if (categorySaving) return;
+    setCategorySaving(true);
     try {
       await createCategory(name);
       setNewCategoryName("");
       await loadCategories();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveCategory"));
+    } finally {
+      setCategorySaving(false);
     }
   }
 
@@ -313,7 +341,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         image_urls: editingProduct.images,
       });
       setEditingProduct(null);
-      onPortalRefresh();
+      await onPortalRefresh();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
     } finally {
@@ -357,11 +385,15 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   }
 
   async function toggleCategory(category: ProductCategory) {
+    if (categoryActionId !== null) return;
+    setCategoryActionId(category.id);
     try {
       await updateCategory(category.id, { active: !category.active });
       await loadCategories();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveCategory"));
+    } finally {
+      setCategoryActionId(null);
     }
   }
 
@@ -444,8 +476,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                   <div className="approval" key={b.id}>
                     <span className="avatar">{b.contact.split(" ").map(w => w[0]).join("").slice(0, 2)}</span>
                     <div><b>{b.business}</b><small>{b.contact} - {b.lastActive}</small></div>
-                    <button className="approve" onClick={() => requestBuyerStatus(b.id, "active", b.business)} aria-label={`${t("approve")} ${b.business}`}><Check size={14} aria-hidden="true" /></button>
-                    <button className="reject" onClick={() => requestBuyerStatus(b.id, "rejected", b.business)} aria-label={`${t("reject")} ${b.business}`}><X size={14} aria-hidden="true" /></button>
+                    <button className="approve" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "active", b.business)} aria-label={`${t("approve")} ${b.business}`}><Check size={14} aria-hidden="true" /></button>
+                    <button className="reject" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "rejected", b.business)} aria-label={`${t("reject")} ${b.business}`}><X size={14} aria-hidden="true" /></button>
                   </div>
                 ))}
                 <button className="outlineButton" onClick={() => setSection("buyers")}>{t("buyerManagement")}</button>
@@ -559,11 +591,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     className: "actionsCell",
                     render: b => <div className="tableActions">
                       {isPendingApproval(b.status) && <>
-                        <button className="approve" onClick={() => requestBuyerStatus(b.id, "active", b.business)}>{t("approve")}</button>
-                        <button className="reject" onClick={() => requestBuyerStatus(b.id, "rejected", b.business)}>{t("reject")}</button>
+                        <button className="approve" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "active", b.business)}>{buyerActionId === b.id ? t("submitting") : t("approve")}</button>
+                        <button className="reject" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "rejected", b.business)}>{t("reject")}</button>
                       </>}
-                      {b.status === "active" && <button className="reject" onClick={() => requestBuyerStatus(b.id, "suspended", b.business)}>{t("suspend")}</button>}
-                      {b.status === "suspended" && <button className="approve" onClick={() => requestBuyerStatus(b.id, "active", b.business)}>{t("reactivate")}</button>}
+                      {b.status === "active" && <button className="reject" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "suspended", b.business)}>{buyerActionId === b.id ? t("submitting") : t("suspend")}</button>}
+                      {b.status === "suspended" && <button className="approve" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "active", b.business)}>{buyerActionId === b.id ? t("submitting") : t("reactivate")}</button>}
                     </div>,
                   },
                 ]}
@@ -638,7 +670,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     </div>
                     <div className="modalActions">
                       <button type="button" onClick={() => setShowAddProduct(false)}>{t("cancel")}</button>
-                      <button type="submit" disabled={productSaving}><Plus size={14} aria-hidden="true" /> {productSaving ? t("saving") : t("saveProduct")}</button>
+                      <AsyncButton type="submit" pending={productSaving} pendingLabel={t("saving")}><Plus size={14} aria-hidden="true" /> {t("saveProduct")}</AsyncButton>
                     </div>
                   </form>
               </Dialog>
@@ -675,12 +707,12 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     </div>
                     <div className="modalActions">
                       <button type="button" onClick={() => { setEditingProduct(null); setPendingPreviews([]); }}>{t("cancel")}</button>
-                      <button type="submit" disabled={productSaving}><Check size={14} aria-hidden="true" /> {productSaving ? t("saving") : t("saveChanges")}</button>
+                      <AsyncButton type="submit" pending={productSaving} pendingLabel={t("saving")}><Check size={14} aria-hidden="true" /> {t("saveChanges")}</AsyncButton>
                     </div>
                   </form>
               </Dialog>
             )}
-            {showCategories && <Dialog kicker={t("catalogManagement")} title={t("manageCategories")} closeLabel={t("close")} onClose={() => setShowCategories(false)}><div className="categoryManager"><form className="categoryCreateRow" onSubmit={handleCreateCategory}><label><span>{t("newCategory")}</span><input name="category-name" autoComplete="off" value={newCategoryName} onChange={event => setNewCategoryName(event.target.value)} placeholder={t("categoryNamePlaceholder")} maxLength={100} required /></label><button type="submit" disabled={!newCategoryName.trim()}><Plus size={14} aria-hidden="true" />{t("addCategory")}</button></form><div className="categoryManageList">{categories.map(category => <div key={category.id}><span><b>{category.name}</b><small>{category.active ? t("active") : t("disabled")}</small></span><button type="button" onClick={() => void toggleCategory(category)}>{category.active ? t("disable") : t("reactivate")}</button></div>)}</div></div></Dialog>}
+            {showCategories && <Dialog kicker={t("catalogManagement")} title={t("manageCategories")} closeLabel={t("close")} onClose={() => setShowCategories(false)}><div className="categoryManager"><form className="categoryCreateRow" onSubmit={handleCreateCategory} aria-busy={categorySaving}><label><span>{t("newCategory")}</span><input name="category-name" autoComplete="off" value={newCategoryName} onChange={event => setNewCategoryName(event.target.value)} placeholder={t("categoryNamePlaceholder")} maxLength={100} required /></label><button type="submit" disabled={!newCategoryName.trim() || categorySaving}>{categorySaving ? t("saving") : <><Plus size={14} aria-hidden="true" />{t("addCategory")}</>}</button></form>{categoriesLoading && <div className="asyncRegion" role="status" aria-live="polite">{t("loadingPortal")}</div>}<div className="categoryManageList">{categories.map(category => <div key={category.id}><span><b>{category.name}</b><small>{category.active ? t("active") : t("disabled")}</small></span><button type="button" disabled={categoryActionId !== null} onClick={() => void toggleCategory(category)}>{categoryActionId === category.id ? t("saving") : category.active ? t("disable") : t("reactivate")}</button></div>)}</div></div></Dialog>}
           </div>
         )}
 

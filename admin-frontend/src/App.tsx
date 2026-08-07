@@ -1,21 +1,23 @@
 import { useState } from "react";
-import { BrandLogo, Toast, useLanguage, useToast } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, Toast, useLanguage, useToast } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import { usePortalData, ProfileModal } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
-import MfaSetupScreen from "@/components/auth/MfaSetupScreen";
+import AdminEmailOtpScreen from "@/components/auth/AdminEmailOtpScreen";
+import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 import AdminHeader from "@/components/layout/AdminHeader";
 import AdminDashboard from "@/components/dashboard/AdminDashboard";
 
 function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
   const { t } = useLanguage();
+  const [loggingOut, setLoggingOut] = useState(false);
   return (
     <main className="loginPage"><section className="loginPanel"><div className="loginBox">
       <a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
       <span className="dashEyebrow">{t("adminConsole")}</span>
       <h2>Admin access only</h2>
       <p>This console is restricted to ALPHA TRADE CENTRE administrators. Sign in with an administrator account to continue.</p>
-      <div className="authLinks"><button type="button" onClick={onLogout}>{t("logout")}</button></div>
+      <div className="authLinks"><AsyncButton type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void Promise.resolve(onLogout()).finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton></div>
     </div></section></main>
   );
 }
@@ -28,10 +30,11 @@ export default function App() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
 
+  if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
   if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
   if (user.role !== "admin" && user.role !== "super_admin") return <AccessDeniedScreen onLogout={() => void logout()} />;
-  if (!mfaEnabled) return <MfaSetupScreen />;
+  if (user.role === "admin" && !mfaEnabled) return <AdminEmailOtpScreen email={user.email} />;
 
   return (
     <>

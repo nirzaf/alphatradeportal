@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAuth } from "@alphatrade/shared/auth";
+import { authClient, useAuth } from "@alphatrade/shared/auth";
 import { BrandLogo, PasswordField, useLanguage } from "@alphatrade/shared";
 
 export default function LoginScreen() {
@@ -9,6 +9,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [resetSent, setResetSent] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -30,6 +32,19 @@ export default function LoginScreen() {
     }
   }
 
+  async function requestPasswordReset() {
+    if (resetting) return;
+    setError("");
+    if (!email.trim()) return setError(t("businessEmail"));
+    setResetting(true);
+    try {
+      const result = await authClient.requestPasswordReset({ email: email.trim().toLowerCase(), redirectTo: `${window.location.origin}/reset-password` });
+      if (result.error) setError(result.error.message || t("otpSendFailed"));
+      else setResetSent(true);
+    } catch { setError(t("otpSendFailed")); }
+    finally { setResetting(false); }
+  }
+
   return (
     <main className="loginPage">
       <section className="loginPanel"><div className="loginBox">
@@ -48,7 +63,9 @@ export default function LoginScreen() {
           <label>{t("businessEmail")}<div className="loginInput"><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div></label>
           <label>{t("password")}<PasswordField required name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
           {error && <div className="loginError">{error}</div>}
+          {resetSent && <div className="loginMessage">{t("passwordResetSentNotice")}</div>}
           <button className="loginSubmit" disabled={loading}>{loading ? t("signingIn") : t("signInToPortal")}</button>
+          <div className="authLinks"><button type="button" disabled={resetting || loading} onClick={() => void requestPasswordReset()}>{resetting ? t("sendingLink") : t("forgotPassword")}</button></div>
           </form>
         )}
       </div></section>
