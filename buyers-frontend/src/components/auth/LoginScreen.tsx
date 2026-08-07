@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrandLogo } from "@alphatrade/shared";
+import { BrandLogo, PasswordField } from "@alphatrade/shared";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
 
 type Mode = "login" | "register" | "forgot";
@@ -58,7 +58,7 @@ export default function LoginScreen() {
         <form onSubmit={submit} aria-busy={busy}>
           {mode === "register" && <label>Contact name<div className="loginInput"><input required value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" disabled={busy} /></div></label>}
           <label>Business email<div className="loginInput"><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" disabled={busy} /></div></label>
-          {mode !== "forgot" && <label>Password<div className="loginInput"><input required minLength={12} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} disabled={busy} /></div></label>}
+          {mode !== "forgot" && <label>Password<PasswordField required minLength={12} name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} disabled={busy} /></label>}
           {error && <div className="loginError" role="alert">{error}</div>}
           {message && <div className="loginMessage" role="status">{message}</div>}
           <button className="loginSubmit" type="submit" disabled={busy}>

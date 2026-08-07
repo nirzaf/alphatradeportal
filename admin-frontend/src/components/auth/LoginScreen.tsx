@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "@alphatrade/shared/auth";
-import { BrandLogo, useLanguage } from "@alphatrade/shared";
+import { BrandLogo, PasswordField, useLanguage } from "@alphatrade/shared";
 
 export default function LoginScreen() {
   const { t } = useLanguage();
@@ -46,7 +46,7 @@ export default function LoginScreen() {
         ) : (
           <form onSubmit={submit}>
           <label>{t("businessEmail")}<div className="loginInput"><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div></label>
-          <label>{t("password")}<div className="loginInput"><input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></div></label>
+          <label>{t("password")}<PasswordField required name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
           {error && <div className="loginError">{error}</div>}
           <button className="loginSubmit" disabled={loading}>{loading ? t("signingIn") : t("signInToPortal")}</button>
           </form>

@@ -3,6 +3,7 @@ import { BrandLogo, useLanguage } from "@alphatrade/shared";
 
 export default function AdminRedirectScreen() {
   const { t } = useLanguage();
+  const baseDomain = import.meta.env.VITE_BASE_DOMAIN || window.location.hostname.replace(/^www\./, "");
   const { logout } = useAuth();
   return (
     <main className="loginPage"><section className="loginPanel"><div className="loginBox">
@@ -10,7 +11,7 @@ export default function AdminRedirectScreen() {
       <span className="dashEyebrow">{t("adminConsole")}</span>
       <h2>{t("adminPortalTitle")}</h2>
       <p>{t("adminPortalMessage")}</p>
-      <a className="loginSubmit" href="https://admin.ckc-solution.com" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>{t("adminConsole")}</a>
+      <a className="loginSubmit" href={`https://admin.${baseDomain}`} style={{ display: "block", textAlign: "center", textDecoration: "none" }}>{t("adminConsole")}</a>
       <button className="logoutButton" style={{ justifyContent: "center" }} onClick={() => void logout()}>{t("logout")}</button>
     </div></section></main>
   );

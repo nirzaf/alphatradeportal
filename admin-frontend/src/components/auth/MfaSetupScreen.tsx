@@ -1,6 +1,6 @@
 import { useState } from "react";
 import QRCode from "react-qr-code";
-import { BrandLogo } from "@alphatrade/shared";
+import { BrandLogo, PasswordField } from "@alphatrade/shared";
 import { authClient, clearAccessToken, useAuth } from "@alphatrade/shared/auth";
 
 export default function MfaSetupScreen() {
@@ -40,7 +40,7 @@ export default function MfaSetupScreen() {
       <span className="dashEyebrow">ADMINISTRATOR SECURITY</span>
       <h2>Set up authenticator MFA</h2>
       <p>Administrator access requires a TOTP authenticator and one-time backup codes.</p>
-      {!uri ? <form onSubmit={enable}><label>Current password<div className="loginInput"><input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></div></label><button className="loginSubmit">Generate setup code</button></form> : <form onSubmit={verify}>
+      {!uri ? <form onSubmit={enable}><label>Current password<PasswordField required name="current-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label><button className="loginSubmit">Generate setup code</button></form> : <form onSubmit={verify}>
         <p>Open Google Authenticator (or any TOTP app), scan the QR code below, then enter the six-digit code it shows.</p>
         <div style={{ background: "#fff", border: "1px solid #e4e8ef", borderRadius: 8, padding: 14, marginTop: 10, display: "flex", justifyContent: "center" }}>
           <QRCode value={uri} size={180} aria-label="Authenticator setup QR code" />
