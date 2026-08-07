@@ -20,6 +20,11 @@ def test_users_me_returns_linked_portal_user(client, valid_identity):
 
     assert response.status_code == 200
     assert response.json()["email"] == user.email
+    assert response.json()["business_name"] == user.business_name
+    assert response.json()["contact_name"] == user.contact_name
+    assert response.json()["phone"] == user.phone
+    assert response.json()["district"] == user.district
+    assert response.json()["business_type"] == user.business_type
     assert response.json()["language_preference"] == "en"
 
 
