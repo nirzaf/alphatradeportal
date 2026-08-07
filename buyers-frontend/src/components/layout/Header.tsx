@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
   Bell, Headphones, LayoutDashboard,
-  LogOut, Menu, Search, ShoppingCart, Store, X,
+  LogOut, Search, ShoppingCart, Store, X,
 } from "lucide-react";
 
 type Props = {
@@ -34,12 +34,11 @@ export default function Header({ user, portalData, setCartOpen, view, setView, o
       </div>
 
       <header>
-        <button className="iconButton mobileOnly" aria-label={t("openMenu")}><Menu aria-hidden="true" /></button>
-        <a className="brand" href="/"><span className="brandMark">A</span><span><b>ALPHA</b><small>TRADE CENTER</small></span></a>
+        <a className="brand" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a>
         <label className="search" aria-label={t("searchProducts")}>
-          <Search size={19} />
+          <Search size={19} aria-hidden="true" />
           <input name="catalog-search" value={searchQuery} onChange={e => onSearchChange(e.target.value)} placeholder={t("searchProducts")} />
-          {searchQuery && <button aria-label={t("clearSearch")} onClick={() => onSearchChange("")}><X size={16} /></button>}
+          {searchQuery && <button type="button" aria-label={t("clearSearch")} onClick={() => onSearchChange("")}><X size={16} aria-hidden="true" /></button>}
         </label>
         <div className="viewSwitch">
           <button className={view === "catalog" ? "active" : ""} onClick={() => setView("catalog")}>
