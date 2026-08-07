@@ -10,6 +10,7 @@ from app.models.product import Product
 from app.models.user import User
 from app.schemas.product import BulkMutationResponse, MutationResponse, ProductBulkImport, ProductCreate
 from app.services.product_catalog import ensure_category, normalized_image_urls, sync_product_images
+from app.services.image_enhancement import enqueue_product_images
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -40,6 +41,7 @@ async def upsert_product(
     product = await db.get(Product, product_id)
     await sync_product_images(db, product, image_urls)
     await ensure_category(db, body.category)
+    await enqueue_product_images(db, product_id)
     return MutationResponse(ok=True)
 
 
@@ -72,5 +74,6 @@ async def bulk_upsert_products(
         product = await db.get(Product, result.scalar_one())
         await sync_product_images(db, product, image_urls)
         await ensure_category(db, p.category)
+        await enqueue_product_images(db, product.id)
         count += 1
     return BulkMutationResponse(ok=True, count=count)

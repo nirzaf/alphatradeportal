@@ -50,6 +50,11 @@ class SettingPatch(ReasonRequest):
     values: dict[str, Any] = Field(min_length=1)
 
 
+class ImageEnhancementReprocessRequest(ReasonRequest):
+    product_ids: list[int] = Field(min_length=1, max_length=100)
+    force: bool = False
+
+
 class AuditLogOut(BaseModel):
     source: str
     event_type: str

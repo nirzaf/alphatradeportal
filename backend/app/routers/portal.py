@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.database import get_db
 from app.security.permissions import ActiveUser
@@ -26,39 +27,30 @@ async def get_portal_data(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: ActiveUser,
 ) -> PortalResponse:
-    products_result = await db.execute(
-        select(
-            Product.id,
-            Product.name,
-            Product.category,
-            Product.pack,
-            Product.price,
-            Product.old_price.label("oldPrice"),
-            Product.stock,
-            Product.image_url.label("image"),
-            Product.badge,
-            Product.minimum_order.label("min"),
-        )
-        .where(Product.active.is_(True))
-        .order_by(Product.featured_rank, Product.id)
-        .limit(1000)
-    )
-    product_rows = products_result.all()
-    product_ids = [row.id for row in product_rows]
-    image_rows = (
+    product_records = (
         await db.execute(
-            select(ProductImage.product_id, ProductImage.url)
-            .where(ProductImage.product_id.in_(product_ids))
-            .order_by(ProductImage.product_id, ProductImage.position)
+            select(Product)
+            .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
+            .where(Product.active.is_(True))
+            .order_by(Product.featured_rank, Product.id)
+            .limit(1000)
         )
-    ).all() if product_ids else []
-    images_by_product: dict[int, list[str]] = {}
-    for image_row in image_rows:
-        images_by_product.setdefault(image_row.product_id, []).append(image_row.url)
+    ).scalars().all()
     products = []
-    for row in product_rows:
-        values = dict(row._mapping)
-        images = images_by_product.get(row.id, [])
+    for product in product_records:
+        images = product.preferred_image_urls
+        values = {
+            "id": product.id,
+            "name": product.name,
+            "category": product.category,
+            "pack": product.pack,
+            "price": product.price,
+            "oldPrice": product.old_price,
+            "stock": product.stock,
+            "image": images[0] if images else product.image_url,
+            "badge": product.badge,
+            "min": product.minimum_order or 1,
+        }
         legacy_image = values.get("image")
         if legacy_image and legacy_image not in images:
             images.insert(0, legacy_image)
