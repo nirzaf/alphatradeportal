@@ -13,7 +13,7 @@
 ## 1. What this system is
 
 ALPHA TRADE CENTRE is a **B2B wholesale ordering platform for the Sri Lankan
-market**. Two web portals share one backend and one database:
+market**. Three web portals share one backend and one database:
 
 - **Buyer Portal** (`ckc-solution.com`) — business customers browse a
   catalog, build a cart, submit orders, and track order history.
@@ -21,12 +21,17 @@ market**. Two web portals share one backend and one database:
 - **Admin Console** (`admin.ckc-solution.com`) — ALPHA TRADE CENTRE staff manage
   orders, approve buyers, curate the catalog, and view KPIs.
   `admin-frontend/` (React 19 + Vite).
-- Both portals share `packages/shared` (`@alphatrade/shared`): auth client,
+- **Super Admin Portal** (`superadmin.ckc-solution.com`) — platform operators
+  manage users, override order decisions, view system settings, audit logs,
+  and health checks. Requires OTP elevation.
+  `super-admin-frontend/` (React 19 + Vite).
+- All portals share `packages/shared` (`@alphatrade/shared`): auth client,
   API client, i18n (EN / SI / TA), types, and common UI components.
   *(high — README, AGENTS.md, monorepo layout)*
 
-The business domain has two core actors: **Buyer** (registered business
-customer) and **Administrator** (staff, MFA-protected).
+The business domain has three actors: **Buyer** (registered business
+customer), **Administrator** (staff, MFA-protected), and **Super Administrator**
+(elevated admin with OTP, platform-level controls).
 
 ## 2. System context (L1)
 
@@ -35,6 +40,7 @@ Buyer ── browser ── Cloudflare edge (TLS) ── cloudflared (outbound-o
    └────────────────────────────────────────────► nginx 127.0.0.1:8081
                                                    ├─ buyer SPA
                                                    ├─ admin SPA
+                                                   ├─ super-admin SPA
                                                    └─ api (auth-service :3000 / FastAPI :8000)
 ```
 
