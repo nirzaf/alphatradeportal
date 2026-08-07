@@ -26,6 +26,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [twoFactorRequired, setTwoFactorRequired] = useState(false);
 
   const refreshUser = useCallback(async () => {
+    // Avoid probing the JWT endpoint before Better Auth has established a
+    // session. During first-factor and MFA challenge screens, /token is
+    // expected to return 401 and should not create a misleading console error.
+    const session = await authClient.getSession();
+    if (!session.data?.user) {
+      clearAccessToken();
+      setUser(null);
+      setMfaEnabled(false);
+      return;
+    }
     const token = await getAccessToken();
     if (!token) {
       setUser(null);
@@ -36,8 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const currentUser = await getMe();
       setUser(currentUser);
     } catch {
-      const session = await authClient.getSession();
-      const sessionUser = session.data?.user;
+      const sessionUser = session.data.user;
       if (!sessionUser) throw new Error("No portal session");
       setUser({
         id: 0,
