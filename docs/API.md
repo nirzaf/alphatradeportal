@@ -75,9 +75,10 @@ dependencies).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/portal` | Aggregated payload (products, orders, retention, stats, unread count); admin-only sections populated for admins |
-| GET | `/api/catalog` | Active product list (paginated) |
-| GET | `/api/catalog/{product_id}` | Single product |
+| GET | `/api/portal` | Aggregated payload (products with `images[]`, active `categories`, orders, retention, stats, unread count); admin-only sections populated for admins |
+| GET | `/api/catalog` | Active product list (paginated); each product includes ordered `images[]` and legacy `image` |
+| GET | `/api/catalog/categories` | Active configurable product categories |
+| GET | `/api/catalog/{product_id}` | Single product with ordered `images[]` and legacy `image` |
 
 ### Orders (buyer)
 
@@ -105,6 +106,9 @@ dependencies).
 | POST | `/api/admin/products` | Create product |
 | PATCH / PUT | `/api/admin/products/{product_id}` | Partial / full product update |
 | POST | `/api/admin/products/bulk-upsert` | Spreadsheet bulk import |
+| GET / POST | `/api/admin/categories` | List or create configurable product categories |
+| PATCH | `/api/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category |
+| POST | `/api/admin/upload/product-images` | Upload 1–12 product images (`files` multipart fields, 5 MB each) |
 
 ### Notifications
 
