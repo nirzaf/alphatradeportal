@@ -62,6 +62,13 @@ services:
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
       RUSTFS_BUCKET: ${RUSTFS_BUCKET:-products}
       RUSTFS_PUBLIC_URL: ${RUSTFS_PUBLIC_URL:?RUSTFS_PUBLIC_URL is required}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-image}
+      GEMINI_ALLOWED_MODELS: ${GEMINI_ALLOWED_MODELS:-gemini-3.1-flash-image}
+      GEMINI_WORKER_ENABLED: ${GEMINI_WORKER_ENABLED:-true}
+      GEMINI_MAX_ATTEMPTS: ${GEMINI_MAX_ATTEMPTS:-3}
+      GEMINI_OUTPUT_SIZE: ${GEMINI_OUTPUT_SIZE:-1200}
+      GEMINI_OUTPUT_QUALITY: ${GEMINI_OUTPUT_QUALITY:-88}
     volumes: !override []
     command: ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
     deploy:
