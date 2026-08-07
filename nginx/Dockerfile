@@ -3,7 +3,9 @@ ARG NGINX_BASE_IMAGE=nginx:1.27.4-alpine
 FROM node:22.14.0-alpine AS apps-build
 
 ARG VITE_API_URL=
+ARG VITE_BASE_DOMAIN=localhost
 ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_BASE_DOMAIN=${VITE_BASE_DOMAIN}
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 WORKDIR /build
 
@@ -24,7 +26,9 @@ RUN pnpm --filter alpha-trade-portal run build && pnpm --filter alpha-trade-admi
 
 FROM ${NGINX_BASE_IMAGE}
 
-COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
+ARG BASE_DOMAIN=localhost
+COPY nginx/nginx.conf /tmp/default.conf
+RUN sed "s/__BASE_DOMAIN__/${BASE_DOMAIN}/g" /tmp/default.conf > /etc/nginx/conf.d/default.conf && rm /tmp/default.conf
 COPY nginx/snippets/ /etc/nginx/snippets/
 COPY --from=apps-build /build/buyers-frontend/dist/ /usr/share/nginx/html/
 COPY --from=apps-build /build/admin-frontend/dist/ /usr/share/nginx/admin/
