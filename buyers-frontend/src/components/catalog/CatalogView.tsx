@@ -64,6 +64,8 @@ export default function CatalogView({ products, categories, onProductClick, onDe
   }, [products, searchQuery, category, sort, inStockOnly, specialOffersOnly]);
 
   const displayed = useMemo(() => visible.slice(0, visibleCount), [visible, visibleCount]);
+  const inStockProducts = useMemo(() => products.filter(product => product.stock > 0).length, [products]);
+  const categoryCount = Math.max(availableCategories.length - 1, 0);
 
   return (
     <>
@@ -75,16 +77,15 @@ export default function CatalogView({ products, categories, onProductClick, onDe
           <h1>{t("stockBusiness")}<br /><em>{t("growConfidence")}</em></h1>
           <p>{t("marketplaceDesc")}</p>
           <div className="heroStats">
-            <span><b>100K+</b><small>{t("products")}</small></span>
-            <span><b>24-48h</b><small>{t("dispatch")}</small></span>
-            <span><b>1,200+</b><small>{t("tradeBuyers")}</small></span>
+            <span><b>{formatNumber(products.length)}</b><small>{t("products")}</small></span>
+            <span><b>{formatNumber(inStockProducts)}</b><small>{t("inStock")}</small></span>
+            <span><b>{formatNumber(categoryCount)}</b><small>{t("categories")}</small></span>
           </div>
-        </div>
-        <div className="heroArt">
-          <div className="heroImage" />
-          <button className="floatingCard" type="button" onClick={onSupplierAssurance}>
-            <PackageCheck size={22} aria-hidden="true" /><span><b>{t("verifiedSuppliers")}</b><small>{t("qualityTrust")}</small></span>
-          </button>
+          <div className="heroActions">
+            <button className="heroLink" type="button" onClick={onSupplierAssurance}>
+              <PackageCheck size={17} aria-hidden="true" /> {t("verifiedSuppliers")}
+            </button>
+          </div>
         </div>
       </section>
 
