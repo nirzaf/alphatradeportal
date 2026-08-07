@@ -1,10 +1,11 @@
 #!/usr/bin/env sh
 set -eu
 
-domain="${PORTAL_DOMAIN:?PORTAL_DOMAIN is required}"
+base_domain="${BASE_DOMAIN:?BASE_DOMAIN is required}"
+domain="${PORTAL_DOMAIN:-$base_domain}"
 email="${CERTBOT_EMAIL:?CERTBOT_EMAIL is required}"
 # Space-separated extra SANs (e.g. the admin portal domain).
-extra_domains="${CERT_EXTRA_DOMAINS:-admin.ckc-solution.com}"
+extra_domains="${CERT_EXTRA_DOMAINS:-www.$base_domain admin.$base_domain superadmin.$base_domain api.$base_domain cdn.$base_domain}"
 compose="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 
 domain_flags="-d $domain"

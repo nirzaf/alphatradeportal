@@ -88,6 +88,8 @@ services:
       args:
         NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-nginx:1.27.4-alpine}
         VITE_API_URL: ${VITE_API_URL:-}
+        VITE_BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
+        BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
     image: alphatrade-nginx:production
     volumes: !override
       - ./nginx/ssl:/etc/nginx/ssl:ro
