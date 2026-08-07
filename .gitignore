@@ -34,3 +34,10 @@ graphify-out/
 
 # macOS
 .DS_Store
+
+# opencode / agent skills (global, not project)
+.agents/
+
+# Super admin build output
+super-admin-frontend/dist
+super-admin-frontend/.vite

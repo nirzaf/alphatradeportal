@@ -65,11 +65,11 @@ dependencies).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/users/me` | Current user profile |
+| GET | `/api/users/me` | Current user profile, including `language_preference` (`en`, `ta`, or `si`; defaults to `en`) |
 | GET | `/api/users/active` | Whether the current account is active |
-| PATCH | `/api/users/me/profile` | Update own profile fields |
+| PATCH | `/api/users/me/profile` | Update own profile fields, including the persisted `language_preference` |
 | GET | `/api/onboarding/status` | Onboarding state for the current identity |
-| POST | `/api/onboarding/profile` | Submit business onboarding profile |
+| POST | `/api/onboarding/profile` | Submit business onboarding profile; optional `language_preference` defaults to `en` |
 
 ### Portal & catalog
 

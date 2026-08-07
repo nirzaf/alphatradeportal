@@ -1,6 +1,6 @@
 import pytest
 
-from .conftest import FakeResult, FakeRow, make_user, queue_session
+from .conftest import FakeResult, FakeRow, FakeSession, make_user, queue_session
 from app.models.product import Product, ProductImage
 
 
@@ -20,6 +20,60 @@ def test_users_me_returns_linked_portal_user(client, valid_identity):
 
     assert response.status_code == 200
     assert response.json()["email"] == user.email
+    assert response.json()["language_preference"] == "en"
+
+
+def test_users_me_returns_saved_language_preference(client, valid_identity):
+    user = make_user()
+    user.language_preference = "ta"
+    queue_session(client, FakeResult(user))
+
+    response = client.get("/api/users/me", headers={"Authorization": "Bearer valid-token"})
+
+    assert response.status_code == 200
+    assert response.json()["language_preference"] == "ta"
+
+
+def test_profile_update_persists_language_preference(client, valid_identity):
+    user = make_user()
+    queue_session(client, FakeResult(user))
+
+    response = client.patch(
+        "/api/users/me/profile",
+        headers={"Authorization": "Bearer valid-token"},
+        json={"language_preference": "si"},
+    )
+
+    assert response.status_code == 200
+    assert user.language_preference == "si"
+    assert response.json()["language_preference"] == "si"
+
+
+def test_profile_update_rejects_unsupported_language(client, valid_identity):
+    user = make_user()
+    queue_session(client, FakeResult(user))
+
+    response = client.patch(
+        "/api/users/me/profile",
+        headers={"Authorization": "Bearer valid-token"},
+        json={"language_preference": "fr"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_onboarding_profile_defaults_language_to_english(client, valid_identity):
+    session = FakeSession([FakeResult(None)])
+    client.sessions.append(session)
+
+    response = client.post(
+        "/api/onboarding/profile",
+        headers={"Authorization": "Bearer valid-token"},
+        json={"business_name": "New Business", "contact_name": "New Buyer"},
+    )
+
+    assert response.status_code == 201
+    assert session.added[0].language_preference == "en"
 
 
 def test_missing_token_is_rejected(client):

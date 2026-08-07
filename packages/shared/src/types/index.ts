@@ -1,3 +1,5 @@
+import type { Language } from "../i18n";
+
 export type Product = {
   id: number;
   sku: string;
@@ -32,6 +34,7 @@ export type User = {
   name: string;
   role: "buyer" | "admin" | "super_admin";
   status: string;
+  language_preference: Language;
 };
 
 export type PortalStats = {

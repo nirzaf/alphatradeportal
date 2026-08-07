@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -27,3 +29,4 @@ class ProfileUpdate(BaseModel):
     phone: str | None = Field(default=None, max_length=40)
     district: str | None = Field(default=None, max_length=80)
     business_type: str | None = Field(default=None, max_length=80)
+    language_preference: Literal["en", "ta", "si"] | None = None

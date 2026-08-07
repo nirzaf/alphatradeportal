@@ -4,7 +4,7 @@ import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 
 export default function ProfileSetupScreen() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { refreshUser } = useAuth();
   const [form, setForm] = useState({ business_name: "", contact_name: "", phone: "", district: "", business_type: "" });
   const [error, setError] = useState("");
@@ -15,7 +15,7 @@ export default function ProfileSetupScreen() {
     setError("");
     setSaving(true);
     try {
-      await createOnboardingProfile(form);
+      await createOnboardingProfile({ ...form, language_preference: language });
       await refreshUser();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to submit your profile");

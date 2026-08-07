@@ -1,5 +1,6 @@
 import { request } from "./client";
 import type { User } from "../types";
+import type { Language } from "../i18n";
 
 export function getMe() {
   return request<User>("/users/me");
@@ -15,6 +16,7 @@ export function createOnboardingProfile(body: {
   phone?: string;
   district?: string;
   business_type?: string;
+  language_preference?: Language;
 }) {
   return request<{ status: string; profile_required: boolean }>("/onboarding/profile", {
     method: "POST",
@@ -22,9 +24,14 @@ export function createOnboardingProfile(body: {
   });
 }
 
-export type ProfileFields = Partial<
-  Record<"business_name" | "contact_name" | "phone" | "district" | "business_type", string>
->;
+export type ProfileFields = Partial<{
+  business_name: string;
+  contact_name: string;
+  phone: string;
+  district: string;
+  business_type: string;
+  language_preference: Language;
+}>;
 
 export function updateProfile(fields: ProfileFields) {
   return request<User>("/users/me/profile", {

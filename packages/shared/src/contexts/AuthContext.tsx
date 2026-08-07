@@ -56,6 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         name: sessionUser.name,
         role: "buyer",
         status: "profile_required",
+        language_preference: "en",
       });
     }
     setMfaEnabled(getAccessTokenClaims().mfa === true);
@@ -134,4 +135,8 @@ export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
+}
+
+export function useOptionalAuth() {
+  return useContext(AuthContext);
 }

@@ -48,6 +48,7 @@ async def create_profile(
         phone=body.phone,
         district=body.district,
         business_type=body.business_type,
+        language_preference=body.language_preference,
         role="buyer",
         status="pending_approval",
     )

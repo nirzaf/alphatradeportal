@@ -416,7 +416,7 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 |--------|------|------|---------|--------|
 | ANY | `/api/auth/*` | Public | Better Auth: sign-in/up, verification, reset, MFA, sessions, token issuance | Implemented |
 | GET | `/api/users/me` | Session | Current profile and statuses | Implemented |
-| PATCH | `/api/users/me/profile` | Session | Update own profile fields | Planned |
+| PATCH | `/api/users/me/profile` | Session | Update own profile fields, including persisted language preference | Implemented |
 | GET | `/api/onboarding/status` | Session | Onboarding state | Implemented |
 | POST | `/api/onboarding/profile` | Verified | Submit buyer application | Implemented |
 | GET | `/api/portal` | Session | Lightweight bootstrap payload (§13.3) | Partial — see migration note |
@@ -674,7 +674,7 @@ The release is production-ready when:
 | Admin catalog filters | Implemented | `AdminDashboard.tsx`: search input, category dropdown, "in stock only" checkbox; client-side filtering on `filteredProducts` |
 | Admin buyer status filter | Implemented | `AdminDashboard.tsx`: status dropdown (`active`/`pending_approval`/`suspended`/`rejected`); client-side filtering on `filteredBuyers` |
 | Admin mobile nav | Implemented | `AdminDashboard.tsx` + `AdminHeader.tsx`: hamburger `Menu` trigger, `.adminNavScrim` overlay, `.dashNav.show` slide-in; `onCloseNav` callback on section change |
-| Accessible responsive UI foundation | Partial | Shared dialog focus management, keyboard-visible focus, localized async states, semantic tables with mobile card rendering, and reduced-motion support; full WCAG 2.2 AA audit remains planned |
+| Accessible responsive UI foundation | Implemented | Shared dialog focus management, keyboard-visible focus, localized async states, semantic tables with mobile card rendering, 44px action targets, reduced-motion support, responsive search flow, safe-area handling, and trilingual responsive navigation |
 | URL-synchronized portal navigation and filters | Implemented | Admin and buyer SPA query state for sections, search, filters, sorting, stock state, and order pagination |
 | Super Admin OTP elevation flow | Implemented | 6-digit email OTP, HMAC-SHA256 hashed, 5-min expiry, 5 attempts, 60s cooldown, 15-min elevation window; `auth_super_admin_challenges` table; `POST /api/auth/super-admin/request-otp` + `POST /api/auth/super-admin/verify-otp` in auth-service; `super_admin_verified_at` session field |
 | Super Admin backend endpoints | Implemented | `routers/super_admin.py`: user list/status/role/MFA-reset/password-reset/sessions-revoke, bulk status, order decision override, settings get/patch, audit logs + export, system health, outbox retry — all gated by `SuperAdmin` dependency |
@@ -817,10 +817,10 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | KPI dashboard & retention analytics | §10.1 | `routers/portal.py`, `models/retention.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `packages/shared/src/hooks/usePortalData.ts` |
 | Pagination contract | §13.4 | `services/pagination.py` (`page_params`: default 25, max 100) | applied in `routers/orders.py`, `admin_orders.py`, `products.py`, `notifications.py` |
 | Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx` (single trilingual dictionary for both SPAs) |
-| Responsive portal navigation and accessible list patterns | §12.2 | — | `AdminDashboard.tsx`, `CatalogView.tsx`, `BuyerDashboard.tsx`, `packages/shared/src/components/common/Dialog.tsx`, `ResponsiveTable.tsx`, and shared `globals.css`; sections and filters are synchronized through `URLSearchParams` |
+| Responsive portal navigation and accessible list patterns | §12.2 | — | `AdminDashboard.tsx`, `CatalogView.tsx`, `BuyerDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `packages/shared/src/components/common/Dialog.tsx`, `ResponsiveTable.tsx`, and shared `globals.css`; mobile navigation uses drawers, tables become labeled cards, search remains in document flow, action targets are at least 44px, and sections/filters are synchronized through `URLSearchParams` |
 | Shared brand logo & assets | — | — | `packages/shared/src/components/common/BrandLogo.tsx` (SVG, `variant` prop), `packages/shared/src/assets/atc-logo-transparent.png`, `atc-logo-white.png`, `packages/shared/src/assets.d.ts` |
 | Brand color system (CSS variables) | — | — | `packages/shared/src/styles/globals.css`: `--brand-red`, `--brand-red-dark`, `--brand-red-soft`, `--brand-black`; applied to hero, metrics, charts, focus rings, active states, skip link, badges, buttons |
-| Admin mobile navigation | — | — | `admin-frontend/src/components/layout/AdminHeader.tsx` (hamburger `Menu` trigger), `admin-frontend/src/components/dashboard/AdminDashboard.tsx` (`.adminNavScrim`, `.dashNav.show`), `admin-frontend/src/App.tsx` (`adminNavOpen` state) |
+| Admin mobile navigation | — | — | `admin-frontend/src/components/layout/AdminHeader.tsx` (hamburger `Menu` trigger), `admin-frontend/src/components/dashboard/AdminDashboard.tsx` (`.adminNavScrim`, `.dashNav.show`), `admin-frontend/src/App.tsx` (`adminNavOpen` state); responsive toolbars and touch-sized actions are shared through `globals.css` |
 | Admin catalog search, category & stock filters | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `catalogSearch`, `catalogCategory`, `catalogStock` state; `filteredProducts` computation; `listSearch` + category `<select>` + checkbox |
 | Admin buyer status filter | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `buyerStatus` state; status `<select>` with active/pending/suspended/rejected options; `filteredBuyers` computation |
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
