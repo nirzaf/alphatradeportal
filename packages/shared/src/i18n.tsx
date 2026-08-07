@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { updateProfile } from "./api/auth";
 import { useOptionalAuth } from "./contexts/AuthContext";
 
@@ -604,10 +604,29 @@ export function localizeStatus(status: string, language: Language) {
 
 export function LanguageSwitcher() {
   const { language, setLanguage, t, languageLabels: labels } = useLanguage();
+  const [switching, setSwitching] = useState(false);
+  const transitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (transitionTimer.current) clearTimeout(transitionTimer.current);
+  }, []);
+
+  function handleLanguageChange(next: Language) {
+    if (next === language) return;
+    setSwitching(true);
+    document.documentElement.dataset.languageSwitching = "true";
+    setLanguage(next);
+    if (transitionTimer.current) clearTimeout(transitionTimer.current);
+    transitionTimer.current = setTimeout(() => {
+      delete document.documentElement.dataset.languageSwitching;
+      setSwitching(false);
+    }, 220);
+  }
+
   return (
-    <label className="languageSwitcher">
+    <label className={`languageSwitcher${switching ? " isSwitching" : ""}`}>
       <span className="srOnly">{t("language")}</span>
-      <select value={language} onChange={event => setLanguage(event.target.value as Language)} aria-label={t("language")}>
+      <select value={language} onChange={event => handleLanguageChange(event.target.value as Language)} aria-label={t("language")} aria-busy={switching}>
         {(Object.keys(labels) as Language[]).map(option => <option key={option} value={option}>{labels[option]}</option>)}
       </select>
     </label>

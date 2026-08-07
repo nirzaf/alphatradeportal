@@ -501,3 +501,41 @@ button:disabled{cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){
   .superAdminSidebar{transition:none}
 }
+
+/* UI Pro Max readability, interaction, and motion refinement. Brand tokens are
+   intentionally unchanged; these rules improve hierarchy and state clarity. */
+:root{--motion-fast:150ms;--motion-standard:220ms;--motion-ease:cubic-bezier(.22,1,.36,1)}
+body{line-height:1.5;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+button,a{transition:color var(--motion-standard) var(--motion-ease),background-color var(--motion-standard) var(--motion-ease),border-color var(--motion-standard) var(--motion-ease),box-shadow var(--motion-standard) var(--motion-ease),transform var(--motion-fast) var(--motion-ease),opacity var(--motion-standard) var(--motion-ease)}
+button:not(:disabled):active{transform:translateY(1px) scale(.99)}
+.languageSwitcher{position:relative;display:flex;align-items:center;min-height:44px}
+.languageSwitcher select{min-height:44px;min-width:104px;padding:0 30px 0 11px;font-size:12px;line-height:1.4;transition:border-color var(--motion-standard) var(--motion-ease),box-shadow var(--motion-standard) var(--motion-ease),background-color var(--motion-standard) var(--motion-ease)}
+.languageSwitcher.isSwitching select{border-color:var(--brand-red);background:#fffafa;box-shadow:0 0 0 3px rgba(237,28,36,.10)}
+main#main-content{transition:opacity var(--motion-standard) var(--motion-ease),transform var(--motion-standard) var(--motion-ease)}
+html[data-language-switching="true"] main#main-content{opacity:.72;transform:translateY(2px)}
+.loginBox>p,.superAdminLogin h1+p,.superAdminOtpBody>p{font-size:14px;line-height:1.6;max-width:65ch}
+.loginBox form>label{font-size:13px;line-height:1.4}
+.loginOptions label,.loginOptions button{font-size:12px}
+.loginError,.loginMessage{font-size:12px;line-height:1.5}
+.dataTable,.metricCard,.superAdminMetric,.enhancementSummary strong{font-variant-numeric:tabular-nums}
+.dataTable th{font-size:11px;letter-spacing:.08em}
+.dataTable td{font-size:14px;line-height:1.5}
+.primaryCell{overflow-wrap:anywhere}
+.asyncRegion{min-height:128px;line-height:1.5}
+.asyncError{font-size:13px;line-height:1.5}
+.listPage,.superAdminPageHeader,.superAdminPanel{animation:contentEnter var(--motion-standard) var(--motion-ease) both}
+@keyframes contentEnter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.superAdminHeaderActions{gap:12px}
+.superAdminHeaderActions .languageSwitcher select{min-width:100px}
+.superAdminSearch{height:44px}
+@media(max-width:560px){
+  .languageSwitcher select{min-width:96px;font-size:12px}
+  header .languageSwitcher select{max-width:112px;padding-left:9px;padding-right:24px;font-size:12px}
+  .superAdminHeaderActions{gap:8px}
+  .superAdminHeaderActions .secureSession{display:none}
+  .superAdminHeaderActions .languageSwitcher select{min-width:88px}
+}
+@media(prefers-reduced-motion:reduce){
+  html[data-language-switching="true"] main#main-content{opacity:1;transform:none}
+  .listPage,.superAdminPageHeader,.superAdminPanel{animation:none}
+}
