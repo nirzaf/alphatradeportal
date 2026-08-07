@@ -59,7 +59,7 @@ export default function App() {
   if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
   if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
-  if (user.status === "profile_required") return <ProfileSetupScreen />;
+  if (user.status === "profile_required") return <ProfileSetupScreen onSwitchToSignIn={logout} />;
   if (user.status !== "active") return <AccountStatusScreen status={user.status} />;
   if (user.role === "admin") return <AdminRedirectScreen />;
 
