@@ -91,7 +91,7 @@ async def list_users(
     rows = (await db.execute(text(f"""
       SELECT p.id, a.id AS auth_user_id, a.email, COALESCE(p.contact_name, a.name) AS name,
              p.business_name, p.role, p.status, COALESCE(a.email_verified,false) AS email_verified,
-             COALESCE(a.two_factor_enabled,false) AS mfa_enabled, COALESCE(s.session_count,0) AS session_count,
+             COALESCE(a."twoFactorEnabled",false) AS mfa_enabled, COALESCE(s.session_count,0) AS session_count,
              p.last_active_at
       {base}
       ORDER BY COALESCE(p.last_active_at, p.created_at, a.created_at) DESC

@@ -101,6 +101,24 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     )
 
 
+@app.exception_handler(Exception)
+async def unhandled_error_handler(request: Request, exc: Exception):
+    """Return a safe JSON error through the CORS middleware.
+
+    Keeping unhandled failures inside the normal response pipeline prevents a
+    browser from misreporting an API failure as a cross-origin policy error.
+    Details remain server-side and are never exposed to clients.
+    """
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "detail": "INTERNAL_SERVER_ERROR",
+            "message": "The service could not complete the request. Please try again.",
+            "request_id": request.headers.get("x-request-id"),
+        },
+    )
+
+
 @app.get("/api/health", tags=["system"])
 async def health(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, str]:
     try:

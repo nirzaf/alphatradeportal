@@ -4,6 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     environment: str = "development"
+    base_domain: str = "localhost"
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
     auth_jwks_url: str = "http://auth-service:3000/api/auth/jwks"
     auth_jwt_issuer: str = "http://localhost:8080"
@@ -11,7 +12,7 @@ class Settings(BaseSettings):
     auth_service_url: str = "http://auth-service:3000"
     internal_mail_token: str = "local-mail-token"
     internal_auth_admin_token: str = "local-auth-admin-token"
-    cors_origins: str = "http://localhost:5173,http://localhost:5174,https://admin.ckc-solution.com"
+    cors_origins: str = "http://localhost:5173,http://localhost:5174,http://localhost:5175"
     database_pool_size: int = 10
     database_max_overflow: int = 20
     # Optional inventory module (spec §7): stock checks/reservations apply only when enabled
@@ -33,7 +34,7 @@ class Settings(BaseSettings):
     rustfs_access_key: str = "alphatrade"
     rustfs_secret_key: str = "alphatrade-secret"
     rustfs_bucket: str = "products"
-    rustfs_public_url: str = "https://cdn.ckc-solution.com"
+    rustfs_public_url: str = "http://localhost:9000"
 
     model_config = SettingsConfigDict(
         env_file=".env",

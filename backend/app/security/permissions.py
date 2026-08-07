@@ -28,7 +28,11 @@ def require_role(role: str) -> Callable[..., object]:
             accepted_roles.add("super_admin")
         if current_user.role not in accepted_roles:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
-        if role == "admin" and identity.get("mfa") is not True:
+        super_admin_has_email_elevation = (
+            current_user.role == "super_admin"
+            and identity.get("super_admin_elevated") is True
+        )
+        if role == "admin" and identity.get("mfa") is not True and not super_admin_has_email_elevation:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN_MFA_REQUIRED")
         return current_user
 
@@ -39,8 +43,6 @@ async def require_super_admin(current_user: ActiveUser, identity: CurrentIdentit
     elevated_until = identity.get("super_admin_elevated_until")
     if current_user.role != "super_admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
-    if identity.get("mfa") is not True:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN_MFA_REQUIRED")
     if identity.get("super_admin_elevated") is not True or not isinstance(elevated_until, int):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SUPER_ADMIN_ELEVATION_REQUIRED")
     import time
