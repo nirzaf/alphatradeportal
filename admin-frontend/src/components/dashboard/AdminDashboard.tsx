@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Dialog, ResponsiveTable } from "@alphatrade/shared";
 import type { AdminOrderRow, BuyerRow, PortalData, Product } from "@alphatrade/shared";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
-import { upsertProduct, uploadProductImage } from "@/api/catalog";
+import { createCategory, listCategories, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
+import type { ProductCategory } from "@/api/catalog";
 import { listAdminOrders } from "@/api/adminOrders";
 import AdminOrderDetailModal from "./AdminOrderDetailModal";
 import { localizeCategory, localizeStatus, useLanguage } from "@alphatrade/shared";
@@ -72,8 +73,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [catalogStock, setCatalogStockState] = useState(queryState.catalogStock);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [productSaving, setProductSaving] = useState(false);
-  const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0, image_url: "" });
+  const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "", pack: "", price: 0, stock: 0, image_urls: [] as string[] });
   const [imageUploading, setImageUploading] = useState(false);
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [showCategories, setShowCategories] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
   const [buyers, setBuyers] = useState<BuyerRow[]>([]);
   const [buyersLoading, setBuyersLoading] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -149,6 +153,21 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     if (section === "buyers") void loadBuyers();
   }, [section]);
 
+  async function loadCategories() {
+    try {
+      const rows = await listCategories();
+      setCategories(rows);
+      const firstActive = rows.find(category => category.active)?.name ?? "";
+      setNewProduct(product => ({ ...product, category: product.category || firstActive }));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableLoad"));
+    }
+  }
+
+  useEffect(() => {
+    if (section === "catalog") void loadCategories();
+  }, [section]);
+
   async function loadOrders(page = 1) {
     setOrdersLoading(true);
     setActionError("");
@@ -213,7 +232,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setActionError("");
       await upsertProduct(newProduct);
       setShowAddProduct(false);
-      setNewProduct({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0, image_url: "" });
+      setNewProduct({ sku: "", name: "", category: categories.find(category => category.active)?.name ?? "", pack: "", price: 0, stock: 0, image_urls: [] });
       onPortalRefresh();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
@@ -223,25 +242,52 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   }
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
+    if (newProduct.image_urls.length + files.length > 12) {
+      setActionError(t("tooManyProductImages"));
+      return;
+    }
+    if (files.some(file => file.size > 5 * 1024 * 1024)) {
       setActionError(t("imageTooLarge"));
       return;
     }
-    if (!file.type.match(/^image\/(jpeg|png|webp)$/)) {
+    if (files.some(file => !file.type.match(/^image\/(jpeg|png|webp)$/))) {
       setActionError(t("invalidImageType"));
       return;
     }
     try {
       setActionError("");
       setImageUploading(true);
-      const { url } = await uploadProductImage(file);
-      setNewProduct(p => ({ ...p, image_url: url }));
+      const { urls } = await uploadProductImages(files);
+      setNewProduct(product => ({ ...product, image_urls: [...product.image_urls, ...urls] }));
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
     } finally {
       setImageUploading(false);
+      e.target.value = "";
+    }
+  }
+
+  async function handleCreateCategory(event: React.FormEvent) {
+    event.preventDefault();
+    const name = newCategoryName.trim();
+    if (!name) return;
+    try {
+      await createCategory(name);
+      setNewCategoryName("");
+      await loadCategories();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableSaveCategory"));
+    }
+  }
+
+  async function toggleCategory(category: ProductCategory) {
+    try {
+      await updateCategory(category.id, { active: !category.active });
+      await loadCategories();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableSaveCategory"));
     }
   }
 
@@ -457,6 +503,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             <div className="pageToolbar">
               <div><span className="dashEyebrow">{t("adminConsole")}</span><h1>{t("catalogManagement")}</h1><p>{t("catalogManagementDesc")}</p></div>
               <div className="toolbarActions">
+                <button className="secondaryAction" type="button" onClick={() => setShowCategories(true)}>{t("manageCategories")}</button>
                 <button className="catalogActions" onClick={() => setShowAddProduct(true)}><Plus size={15} aria-hidden="true" /> {t("saveProduct")}</button>
               </div>
             </div>
@@ -491,8 +538,9 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     <label>{t("productName")} <input name="product-name" value={newProduct.name} onChange={e => setNewProduct(p => ({ ...p, name: e.target.value }))} required /></label>
                     <div className="formTwo">
                       <label>{t("category")}
-                        <select name="category" value={newProduct.category} onChange={e => setNewProduct(p => ({ ...p, category: e.target.value }))}>
-                          <option>Beverages</option><option>Cooking Essentials</option><option>Dairy</option><option>Pantry</option><option>Rice & Grains</option><option>Snacks</option>
+                        <select name="category" value={newProduct.category} onChange={e => setNewProduct(p => ({ ...p, category: e.target.value }))} required>
+                          <option value="" disabled>{t("selectCategory")}</option>
+                          {categories.filter(category => category.active).map(category => <option key={category.id} value={category.name}>{category.name}</option>)}
                         </select>
                       </label>
                       <label>{t("packSize")} <input name="pack" value={newProduct.pack} onChange={e => setNewProduct(p => ({ ...p, pack: e.target.value }))} /></label>
@@ -502,19 +550,15 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                       <label>{t("stock")} <input name="stock" type="number" min="0" value={newProduct.stock} onChange={e => setNewProduct(p => ({ ...p, stock: +e.target.value }))} /></label>
                     </div>
                     <div className="uploadField">
-                      <span className="formLabel">{t("productImage")}</span>
+                      <span className="formLabel">{t("productImages")}</span>
+                      <small className="fieldHint">{t("productImagesHint")}</small>
                       <div className="uploadRow">
                         <label className="uploadButton">
                           <Upload size={14} aria-hidden="true" />
-                          {imageUploading ? t("uploading") : t("uploadImage")}
-                          <input type="file" name="product-image" accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} disabled={imageUploading} />
+                          {imageUploading ? t("uploading") : t("uploadImages")}
+                          <input type="file" name="product-images" accept="image/jpeg,image/png,image/webp" multiple onChange={handleImageUpload} disabled={imageUploading} />
                         </label>
-                        {newProduct.image_url && (
-                          <div className="imagePreview">
-                            <img src={newProduct.image_url} alt={t("productImage")} width={56} height={56} />
-                            <button type="button" onClick={() => setNewProduct(p => ({ ...p, image_url: "" }))} aria-label={t("remove")}><X size={10} aria-hidden="true" /></button>
-                          </div>
-                        )}
+                        <div className="imagePreviewList">{newProduct.image_urls.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setNewProduct(product => ({ ...product, image_urls: product.image_urls.filter(image => image !== url) }))} aria-label={`${t("remove")}: ${index + 1}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
                       </div>
                     </div>
                     <div className="modalActions">
@@ -524,6 +568,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                   </form>
               </Dialog>
             )}
+            {showCategories && <Dialog kicker={t("catalogManagement")} title={t("manageCategories")} closeLabel={t("close")} onClose={() => setShowCategories(false)}><div className="categoryManager"><form className="categoryCreateRow" onSubmit={handleCreateCategory}><label><span>{t("newCategory")}</span><input name="category-name" autoComplete="off" value={newCategoryName} onChange={event => setNewCategoryName(event.target.value)} placeholder={t("categoryNamePlaceholder")} maxLength={100} required /></label><button type="submit" disabled={!newCategoryName.trim()}><Plus size={14} aria-hidden="true" />{t("addCategory")}</button></form><div className="categoryManageList">{categories.map(category => <div key={category.id}><span><b>{category.name}</b><small>{category.active ? t("active") : t("disabled")}</small></span><button type="button" onClick={() => void toggleCategory(category)}>{category.active ? t("disable") : t("reactivate")}</button></div>)}</div></div></Dialog>}
           </div>
         )}
 
