@@ -11,6 +11,19 @@ export type Product = {
   images: string[];
   badge?: string;
   min: number;
+  imageAssets?: ProductImageAsset[];
+};
+
+export type ProductImageAsset = {
+  imageId: number;
+  position: number;
+  originalUrl: string;
+  optimizedUrl?: string | null;
+  status: "not_started" | "queued" | "processing" | "ready" | "failed" | "paused";
+  model?: string | null;
+  attempts: number;
+  lastError?: string | null;
+  processedAt?: string | null;
 };
 
 export type User = {

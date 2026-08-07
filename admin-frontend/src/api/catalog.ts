@@ -1,4 +1,5 @@
 import { request, requestFormData } from "@alphatrade/shared/api";
+import type { ProductImageAsset } from "@alphatrade/shared";
 
 export function upsertProduct(product: {
   sku: string; name: string; category: string;
@@ -6,7 +7,7 @@ export function upsertProduct(product: {
   image_url?: string;
   image_urls?: string[];
 }) {
-  return request<{ ok: boolean }>("/admin/catalog", {
+  return request<{ ok: boolean; product?: { id: number; imageAssets?: ProductImageAsset[] } }>("/admin/catalog", {
     method: "POST",
     body: JSON.stringify(product),
   });
@@ -43,6 +44,16 @@ export function patchProduct(productId: number, updates: {
     method: "PATCH",
     body: JSON.stringify(updates),
   });
+}
+
+export function queueImageEnhancements(productId: number, options: { image_ids?: number[]; force?: boolean } = {}) {
+  return request<{ ok: boolean; queued: number; items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`, {
+    method: "POST", body: JSON.stringify(options),
+  });
+}
+
+export function getImageEnhancements(productId: number) {
+  return request<{ items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`);
 }
 
 export type ProductCategory = { id: number; name: string; sortOrder: number; active: boolean };

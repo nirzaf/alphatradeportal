@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AsyncButton, Dialog, ResponsiveTable } from "@alphatrade/shared";
-import type { AdminOrderRow, BuyerRow, PortalData, Product } from "@alphatrade/shared";
+import type { AdminOrderRow, BuyerRow, PortalData, Product, ProductImageAsset } from "@alphatrade/shared";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
-import { createCategory, listCategories, patchProduct, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
+import { createCategory, getImageEnhancements, listCategories, patchProduct, queueImageEnhancements, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
 import type { ProductCategory } from "@/api/catalog";
 import { listAdminOrders } from "@/api/adminOrders";
 import AdminOrderDetailModal from "./AdminOrderDetailModal";
@@ -89,6 +89,9 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [actionError, setActionError] = useState("");
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryActionId, setCategoryActionId] = useState<number | null>(null);
+  const [imageEnhancements, setImageEnhancements] = useState<ProductImageAsset[]>([]);
+  const [enhancementLoading, setEnhancementLoading] = useState(false);
+  const [enhancementAction, setEnhancementAction] = useState(false);
 
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -322,8 +325,49 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     }
   }
 
+  async function loadImageEnhancements(productId: number) {
+    setEnhancementLoading(true);
+    try {
+      const response = await getImageEnhancements(productId);
+      setImageEnhancements(response.items);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableLoadImageEnhancements"));
+    } finally {
+      setEnhancementLoading(false);
+    }
+  }
+
+  async function requestImageEnhancements(force = false) {
+    if (!editingProduct || enhancementAction) return;
+    setEnhancementAction(true);
+    try {
+      setActionError("");
+      const response = await queueImageEnhancements(editingProduct.id, { force });
+      setImageEnhancements(response.items);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableQueueImageEnhancements"));
+    } finally {
+      setEnhancementAction(false);
+    }
+  }
+
   function openEditProduct(product: Product) {
     setEditingProduct(product);
+    setImageEnhancements(product.imageAssets ?? []);
+    void loadImageEnhancements(product.id);
+  }
+
+  useEffect(() => {
+    if (!editingProduct || !imageEnhancements.some(item => item.status === "queued" || item.status === "processing")) return;
+    const timer = window.setInterval(() => { void loadImageEnhancements(editingProduct.id); }, 4000);
+    return () => window.clearInterval(timer);
+  }, [editingProduct?.id, imageEnhancements.some(item => item.status === "queued" || item.status === "processing")]);
+
+  function enhancementStatusLabel(status: ProductImageAsset["status"]) {
+    const labels: Record<ProductImageAsset["status"], string> = {
+      not_started: t("enhancementNotStarted"), queued: t("enhancementQueued"), processing: t("enhancementProcessing"), ready: t("enhancementReady"), failed: t("enhancementFailed"), paused: t("enhancementPaused"),
+    };
+    return labels[status];
   }
 
   async function handleSaveEditProduct(e: React.FormEvent) {
@@ -676,7 +720,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               </Dialog>
             )}
             {editingProduct && (
-              <Dialog kicker={t("editProduct")} title={editingProduct.name} closeLabel={t("close")} onClose={() => { setEditingProduct(null); setPendingPreviews([]); }}>
+              <Dialog kicker={t("editProduct")} title={editingProduct.name} closeLabel={t("close")} onClose={() => { setEditingProduct(null); setPendingPreviews([]); setImageEnhancements([]); }}>
                   <form onSubmit={handleSaveEditProduct}>
                     <label>{t("sku")} <input value={editingProduct.sku} disabled /></label>
                     <label>{t("productName")} <input value={editingProduct.name} onChange={e => setEditingProduct(p => p ? { ...p, name: e.target.value } : null)} required /></label>
@@ -705,6 +749,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                         <div className="imagePreviewList">{pendingPreviews.map(url => <div className="imagePreview uploading" key={url}><img src={url} alt={t("uploading")} width={64} height={64} /><span>{t("uploading")}</span></div>)}{editingProduct.images.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setEditingProduct(product => product ? { ...product, images: product.images.filter(image => image !== url) } : null)} aria-label={`${t("remove")}: ${index + 1}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
                       </div>
                     </div>
+                    <section className="imageEnhancementPanel" aria-live="polite">
+                      <div className="imageEnhancementHeader"><div><b>{t("imageEnhancement")}</b><small>{t("imageEnhancementDesc")}</small></div><AsyncButton type="button" pending={enhancementAction} pendingLabel={t("queueingEnhancement")} onClick={() => void requestImageEnhancements()}>{t("enhanceImages")}</AsyncButton></div>
+                      {enhancementLoading ? <div className="fieldHint">{t("loadingImageEnhancements")}</div> : imageEnhancements.length === 0 ? <div className="fieldHint">{t("enhancementNotStarted")}</div> : <div className="imageEnhancementStatuses">{imageEnhancements.map(item => <span key={item.imageId} className={`dataStatus enhancement-${item.status}`}>{t("productImageNumber", { number: item.position + 1 })}: {enhancementStatusLabel(item.status)}</span>)}</div>}
+                      {imageEnhancements.some(item => item.status === "failed") && <button type="button" className="textLink" onClick={() => void requestImageEnhancements(true)} disabled={enhancementAction}>{t("retryEnhancements")}</button>}
+                    </section>
                     <div className="modalActions">
                       <button type="button" onClick={() => { setEditingProduct(null); setPendingPreviews([]); }}>{t("cancel")}</button>
                       <AsyncButton type="submit" pending={productSaving} pendingLabel={t("saving")}><Check size={14} aria-hidden="true" /> {t("saveChanges")}</AsyncButton>
