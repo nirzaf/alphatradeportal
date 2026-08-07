@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Activity, ClipboardList, Settings, ShieldAlert, Users } from "lucide-react";
+import QRCode from "react-qr-code";
 import { BrandLogo, Dialog, ResponsiveTable, Toast, useLanguage, useToast } from "@alphatrade/shared";
-import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
+import { authClient, clearAccessToken, getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
 import * as api from "@/api/superAdmin";
 
 type Section = "overview" | "users" | "audit" | "settings" | "health";
@@ -34,7 +35,19 @@ export default function App() {
 }
 
 function Denied({ onLogout }: { onLogout: () => void }) { const { t } = useLanguage(); return <main className="loginPage"><section className="loginPanel"><div className="loginBox"><h1>{t("superAdminAccess")}</h1><p>Only designated Super Administrators can access this portal.</p><button onClick={onLogout}>{t("logout")}</button></div></section></main>; }
-function MfaRequired() { const { t } = useLanguage(); return <main className="loginPage"><section className="loginPanel"><div className="loginBox"><h1>MFA enrollment required</h1><p>Set up TOTP from the Admin Console before using Super Admin access.</p><a href="https://admin.ckc-solution.com">{t("adminConsole")}</a></div></section></main>; }
+function MfaRequired() {
+  const { logout, refreshUser } = useAuth();
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [uri, setUri] = useState("");
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [working, setWorking] = useState(false);
+  const manualKey = uri ? new URL(uri).searchParams.get("secret") ?? "" : "";
+  const startSetup = async (event: React.FormEvent) => { event.preventDefault(); setWorking(true); setError(""); try { const result = await authClient.twoFactor.enable({ password, issuer: "ALPHA TRADE CENTRE" }); if (result.error) throw new Error(result.error.message || "Unable to start MFA setup"); setUri(result.data.totpURI); setBackupCodes(result.data.backupCodes); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to start MFA setup"); } finally { setWorking(false); } };
+  const verify = async (event: React.FormEvent) => { event.preventDefault(); setWorking(true); setError(""); try { const result = await authClient.twoFactor.verifyTotp({ code }); if (result.error) throw new Error(result.error.message || "Invalid authenticator code"); clearAccessToken(); await refreshUser(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Invalid authenticator code"); } finally { setWorking(false); } };
+  return <main className="loginPage"><section className="loginPanel"><div className="loginBox superAdminLogin"><BrandLogo variant="white" /><span className="dashEyebrow">SUPER ADMIN SECURITY</span><h1>Set Up Authenticator MFA</h1><p>Set up your authenticator here to continue securely to the Super Admin portal.</p>{!uri ? <form onSubmit={startSetup}><label>Current password<input name="current-password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label><button type="submit" disabled={working}>{working ? "Generating…" : "Generate Setup Code"}</button></form> : <form onSubmit={verify}><div className="superAdminQr"><QRCode value={uri} size={180} aria-label="Authenticator setup QR code" /></div><p className="superAdminManualKey">Can’t scan the code? Enter this key in your authenticator: <strong>{manualKey}</strong></p><label>Authenticator code<input name="authenticator-code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} maxLength={6} required /></label><button type="submit" disabled={working || code.length !== 6}>{working ? "Verifying…" : "Verify & Continue"}</button><div className="loginMessage"><b>Save these backup codes:</b><br />{backupCodes.join(" · ")}</div></form>}{error && <div className="apiError" role="alert" aria-live="polite">{error}</div>}<div className="authLinks"><button type="button" onClick={() => void logout()}>Sign out</button></div></div></section></main>;
+}
 
 function Portal({ onLogout, showToast, toast }: { onLogout: () => void; showToast: (message: string) => void; toast: string | null }) {
   const { t, formatDate } = useLanguage();
