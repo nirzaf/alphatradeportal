@@ -81,7 +81,7 @@ Enforcement (Implemented):
 - Backend `require_role(...)` dependency rejects mismatched roles with `403 INSUFFICIENT_PERMISSION`. The admin role check accepts `super_admin` as a superset.
 - `require_active_user` rejects non-`active` portal statuses with typed `403` details (`ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`, `ACCOUNT_PENDING_APPROVAL`).
 - Admin endpoints additionally require a recently MFA-verified session (§11, step-up).
-- Super Admin endpoints require **three conditions**: (1) `super_admin` role, (2) valid MFA session, (3) OTP elevation within the last 15 minutes (`SUPER_ADMIN_ELEVATION_REQUIRED` / `SUPER_ADMIN_ELEVATION_EXPIRED`). Elevation is granted via the auth-service OTP flow (§5.4).
+- Super Admin endpoints require **two conditions**: (1) an active `super_admin` role and (2) email-OTP elevation within the last 15 minutes (`SUPER_ADMIN_ELEVATION_REQUIRED` / `SUPER_ADMIN_ELEVATION_EXPIRED`). Authenticator MFA is not required for Super Admin access.
 
 Role changes are admin-only and audited (§16). Super Admin can promote active admins to `super_admin` and demote `super_admin` back to `admin`. Self-action restrictions prevent a Super Admin from disabling or demoting themselves, and the last active Super Admin cannot be demoted or disabled (`LAST_SUPER_ADMIN_PROTECTED`).
 
@@ -123,15 +123,14 @@ Because Better Auth session cookies are browser-facing:
 
 ### 5.4 Super Admin OTP elevation (Implemented)
 
-Super Admin access requires a step-up beyond standard MFA. After sign-in and TOTP verification, a Super Admin must request and verify a one-time code to gain time-limited elevated privileges.
+Super Admin access uses email/password followed by a session-bound email one-time code. Authenticator TOTP is not used for Super Admin portal access.
 
 | Step | Detail | Status |
 |------|--------|--------|
 | 1. Sign-in | Email/password via Better Auth (same as admin) | Implemented |
-| 2. MFA verify | TOTP code — sets `mfa_verified_at` on session | Implemented |
-| 3. Request OTP | `POST /api/auth/super-admin/request-otp` — validates role=MFA, generates 6-digit code, hashes with HMAC-SHA256, stores in `auth_super_admin_challenges`, sends email via template | Implemented |
-| 4. Verify OTP | `POST /api/auth/super-admin/verify-otp` — compares timing-safe hash, marks challenge consumed, sets `super_admin_verified_at` on session, returns `elevatedUntil` timestamp | Implemented |
-| 5. Elevated session | JWT payload includes `super_admin_elevated: true` and `super_admin_elevated_until` (Unix epoch seconds); backend checks freshness on every `/api/super-admin/*` request | Implemented |
+| 2. Request OTP | `POST /api/auth/super-admin/request-otp` — validates the active Super Admin session, generates a 6-digit code, hashes with HMAC-SHA256, stores it, and sends email | Implemented |
+| 3. Verify OTP | `POST /api/auth/super-admin/verify-otp` — compares the timing-safe hash, consumes the challenge, and sets `super_admin_verified_at` | Implemented |
+| 4. Elevated session | JWT includes `super_admin_elevated: true` and an expiry; backend checks freshness on every Super Admin request | Implemented |
 
 OTP constraints: 6-digit numeric, 5-minute expiry, max 5 verification attempts per code, 60-second cooldown between OTP requests per session. On verify success the challenge is consumed and the session is stamped with `super_admin_verified_at`. The elevation window is **15 minutes** from the verification time; after expiry the Super Admin portal requires re-verification (`SUPER_ADMIN_ELEVATION_EXPIRED`).
 
@@ -674,7 +673,8 @@ The release is production-ready when:
 | Super Admin OTP elevation flow | Implemented | 6-digit email OTP, HMAC-SHA256 hashed, 5-min expiry, 5 attempts, 60s cooldown, 15-min elevation window; `auth_super_admin_challenges` table; `POST /api/auth/super-admin/request-otp` + `POST /api/auth/super-admin/verify-otp` in auth-service; `super_admin_verified_at` session field |
 | Super Admin backend endpoints | Implemented | `routers/super_admin.py`: user list/status/role/MFA-reset/password-reset/sessions-revoke, bulk status, order decision override, settings get/patch, audit logs + export, system health, outbox retry — all gated by `SuperAdmin` dependency |
 | Super Admin frontend (dedicated SPA) | Implemented | `super-admin-frontend/`: login → role check → MFA check → OTP elevation → dashboard with Overview/Users/Audit/Settings/Health sections; uses `@alphatrade/shared` auth + `BrandLogo` + `Dialog` + `ResponsiveTable` |
-| Super Admin nginx routing | Implemented | `superadmin.ckc-solution.com` server block in `nginx/nginx.conf` (HTTP + HTTPS), `snippets/super-admin-static.conf` serving `/usr/share/nginx/super-admin/` |
+| Super Admin nginx routing | Implemented | `superadmin.<BASE_DOMAIN>` server blocks generated from `nginx/nginx.conf` (HTTP + HTTPS), `snippets/super-admin-static.conf` serving `/usr/share/nginx/super-admin/` |
+| Base-domain portability | Implemented | Runtime hostnames are generated from `BASE_DOMAIN`; frontend cross-portal links use build-time `VITE_BASE_DOMAIN`; no production base domain is embedded in executable source or Nginx configuration |
 | Super Admin docker-compose service | Implemented | `super-admin-frontend` service in `docker-compose.prod.yml` (build + static serve), exposed via nginx |
 | Runtime system settings | Implemented | `system_settings` table; `services/runtime_settings.py` (`SETTING_DEFAULTS`, `SETTING_VALIDATORS`, `get_values`); `GET/PATCH /api/super-admin/settings` for buyer_maintenance_mode, enable_inventory, outbox settings, idempotency TTL |
 | Auth-service internal admin endpoints | Implemented | `POST /internal/auth/users/{id}/revoke-sessions`, `POST /internal/auth/users/{id}/reset-mfa`, `POST /internal/auth/users/{id}/password-reset`; guarded by `x-internal-auth-admin-token`; called by `services/auth_admin_service.py` |
@@ -820,6 +820,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py`, `002_production_auth.py`, `003_phase2_ordering.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
 | Tests | §20 | `backend/tests/conftest.py` (FakeSession/FakeResult fixtures, `make_user`), `test_api.py`, `test_orders.py`, `test_security.py`; `pytest.ini` | admin Vitest suite: `admin-frontend/src/test/admin.test.tsx` (`vitest.config.ts`, jsdom + @testing-library/react) |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
+| Base-domain configuration | §18, §19 | — | `.env` `BASE_DOMAIN` is the single hostname root; `nginx/Dockerfile` generates host routing; Vite receives `VITE_BASE_DOMAIN`; certificate SAN defaults derive from the same value |
 
 ### 24.3 Conventions for navigating
 

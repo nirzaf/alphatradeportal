@@ -44,8 +44,8 @@ dependencies).
   `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`.
 - **Admin routes** (`/api/admin/**`) additionally require the `admin` role
   **and** the `mfa: true` claim (`ADMIN_MFA_REQUIRED` otherwise).
-- **Super Admin routes** (`/api/super-admin/**`) additionally require the
-  `super_admin` role, `mfa: true`, and a valid `super_admin_elevated` claim
+- **Super Admin routes** (`/api/super-admin/**`) require the `super_admin`
+  role and a valid email-OTP `super_admin_elevated` claim
   with a 15-minute expiry (`SUPER_ADMIN_ELEVATION_REQUIRED` otherwise).
   Elevation is obtained via an OTP email flow:
   1. `POST /api/auth/super-admin/request-otp` — sends a 6-digit code
@@ -117,12 +117,12 @@ dependencies).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/api/auth/super-admin/request-otp` | Request OTP email (requires super_admin + mfa) |
+| POST | `/api/auth/super-admin/request-otp` | Request OTP email (requires an active Super Admin session) |
 | POST | `/api/auth/super-admin/verify-otp` | Verify OTP, returns elevated session (15-min expiry) |
 
 ### Super Admin (backend)
 
-All `/api/super-admin/*` routes require `super_admin` role + `mfa: true` + valid `super_admin_elevated` claim.
+All `/api/super-admin/*` routes require the `super_admin` role and a valid email-OTP `super_admin_elevated` claim.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
