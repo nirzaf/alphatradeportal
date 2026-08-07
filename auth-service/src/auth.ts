@@ -88,7 +88,10 @@ export const auth = betterAuth({
             : 0;
           return {
             email: user.email,
-            mfa: user.twoFactorEnabled === true && Boolean(mfaVerifiedAt),
+            // Admin email OTP and legacy TOTP both record a verified timestamp
+            // on the session. The JWT only needs to assert completed second-factor
+            // verification, not the factor type.
+            mfa: Boolean(mfaVerifiedAt),
             super_admin_elevated: elevatedUntil > Date.now(),
             super_admin_elevated_until: elevatedUntil ? Math.floor(elevatedUntil / 1000) : undefined,
           };

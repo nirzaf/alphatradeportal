@@ -19,6 +19,9 @@ services:
       AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
       AUTH_BASE_URL: ${AUTH_BASE_URL:?AUTH_BASE_URL is required}
+      BUYER_BASE_URL: https://${BASE_DOMAIN:?BASE_DOMAIN is required}
+      ADMIN_BASE_URL: https://admin.${BASE_DOMAIN:?BASE_DOMAIN is required}
+      SUPER_ADMIN_BASE_URL: https://superadmin.${BASE_DOMAIN:?BASE_DOMAIN is required}
       AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?AUTH_JWT_ISSUER is required}
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
       INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:?INTERNAL_MAIL_TOKEN is required}

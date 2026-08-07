@@ -39,6 +39,9 @@ services:
       AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:-alphatrade}@db:5432/alphatrade
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-change-me}
       AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:8080}
+      BUYER_BASE_URL: ${BUYER_BASE_URL:-http://localhost:5173}
+      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:5174}
+      SUPER_ADMIN_BASE_URL: ${SUPER_ADMIN_BASE_URL:-http://localhost:5175}
       AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-http://localhost:8080}
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
       ENVIRONMENT: ${ENVIRONMENT:-development}

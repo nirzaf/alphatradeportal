@@ -11,6 +11,7 @@ export type MailTemplate =
   | "order-confirmation"
   | "order-status-update"
   | "super-admin-otp"
+  | "admin-otp"
   | "mfa-reset";
 
 type TemplateData = Record<string, string | number | undefined>;
@@ -40,6 +41,7 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
     "order-confirmation": "Your ALPHA TRADE CENTRE order was received",
     "order-status-update": "Your ALPHA TRADE CENTRE order status changed",
     "super-admin-otp": "Your ALPHA TRADE CENTRE Super Admin verification code",
+    "admin-otp": "Your ALPHA TRADE CENTRE Admin verification code",
     "mfa-reset": "Your ALPHA TRADE CENTRE MFA was reset",
   };
   const messages: Record<MailTemplate, string> = {
@@ -54,6 +56,7 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
     "order-confirmation": "Thank you for your order. Our team will review and confirm it shortly.",
     "order-status-update": "The status of your order has changed. Sign in to the portal for details.",
     "super-admin-otp": `Use verification code ${escapeHtml(String(data.code ?? ""))} to continue to the Super Admin Portal. This code expires in five minutes.`,
+    "admin-otp": `Use verification code ${escapeHtml(String(data.code ?? ""))} to continue to the Admin Console. This code expires in five minutes.`,
     "mfa-reset": "Your authenticator and backup codes were reset by a Super Administrator. Sign in and set up MFA again before accessing administrator features.",
     "account-reactivated": "Your portal access has been reactivated.",
   };
@@ -71,6 +74,6 @@ export function isMailTemplate(value: unknown): value is MailTemplate {
     "application-received", "application-approved", "application-rejected",
     "account-suspended", "account-reactivated",
     "order-confirmation", "order-status-update",
-    "super-admin-otp", "mfa-reset",
+    "super-admin-otp", "admin-otp", "mfa-reset",
   ].includes(value);
 }

@@ -50,6 +50,56 @@ app.use(
   }),
 );
 
+app.post("/api/auth/admin/request-otp", async (c) => {
+  const sessionResult = await currentSession(c);
+  if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
+  const { session, user } = sessionResult;
+  const profile = await database.query<{ role: string; status: string; contact_name: string | null }>(
+    "SELECT role, status, contact_name FROM portal_users WHERE auth_user_id = $1", [user.id],
+  );
+  if (profile.rows[0]?.role !== "admin" || profile.rows[0]?.status !== "active") {
+    await auditAuthEvent(user.id, "admin_email_otp_requested", "failure");
+    return c.json({ error: "Administrator verification is unavailable" }, 403);
+  }
+  const previous = await database.query<{ last_sent_at: Date }>(
+    "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1", [session.id],
+  );
+  if (previous.rows[0] && Date.now() - new Date(previous.rows[0].last_sent_at).getTime() < 60_000) {
+    return c.json({ error: "Please wait before requesting another code" }, 429);
+  }
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await database.query(
+    "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
+    [crypto.randomUUID(), user.id, session.id, codeHash(session.id, code)],
+  );
+  await sendTemplateMail("admin-otp", user.email, { name: profile.rows[0]?.contact_name ?? user.name, code });
+  await auditAuthEvent(user.id, "admin_email_otp_requested", "success");
+  return c.json({ ok: true, expiresIn: 300 });
+});
+
+app.post("/api/auth/admin/verify-otp", async (c) => {
+  const sessionResult = await currentSession(c);
+  if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
+  const code = String((await c.req.json().catch(() => ({})) as { code?: unknown }).code ?? "");
+  if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
+  const { session, user } = sessionResult;
+  const challenge = await database.query<{ id: string; code_hash: string; attempts: number }>(
+    "SELECT id, code_hash, attempts FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 AND consumed_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1", [user.id, session.id],
+  );
+  const current = challenge.rows[0];
+  const suppliedHash = codeHash(session.id, code);
+  const valid = current && current.attempts < 5 && timingSafeEqual(Buffer.from(current.code_hash), Buffer.from(suppliedHash));
+  if (!valid) {
+    if (current) await database.query("UPDATE auth_super_admin_challenges SET attempts = attempts + 1 WHERE id=$1", [current.id]);
+    await auditAuthEvent(user.id, "admin_email_otp_verified", "failure");
+    return c.json({ error: "Invalid verification code" }, 403);
+  }
+  await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [current.id]);
+  await database.query('UPDATE auth_sessions SET "mfaVerifiedAt"=NOW() WHERE id=$1', [session.id]);
+  await auditAuthEvent(user.id, "admin_email_otp_verified", "success");
+  return c.json({ ok: true });
+});
+
 app.post("/api/auth/super-admin/request-otp", async (c) => {
   const sessionResult = await currentSession(c);
   if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
@@ -130,7 +180,12 @@ app.post("/internal/auth/users/:authUserId/password-reset", async (c) => {
   const authUserId = c.req.param("authUserId");
   const identity = await database.query<{ email: string }>("SELECT email FROM auth_users WHERE id=$1", [authUserId]);
   if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
-  await (auth.api as any).requestPasswordReset({ body: { email: identity.rows[0].email, redirectTo: `${config.baseUrl}/reset-password` } });
+  const profile = await database.query<{ role: string }>("SELECT role FROM portal_users WHERE auth_user_id=$1", [authUserId]);
+  const role = profile.rows[0]?.role;
+  const portalBaseUrl = role === "super_admin"
+    ? config.superAdminBaseUrl
+    : role === "admin" ? config.adminBaseUrl : config.buyerBaseUrl;
+  await (auth.api as any).requestPasswordReset({ body: { email: identity.rows[0].email, redirectTo: `${portalBaseUrl}/reset-password` } });
   await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
   await auditAuthEvent(authUserId, "emergency_password_reset", "success");
   return c.json({ ok: true });
