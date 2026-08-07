@@ -10,6 +10,7 @@ unknown (per `architecture-evidence-model.md`).
 |---|---|---|
 | nginx serves buyer SPA at `ckc-solution.com` + `www` | high | `nginx/nginx.conf` server_name blocks; `nginx/snippets/static.conf` |
 | nginx serves admin SPA at `admin.ckc-solution.com` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/admin-static.conf` |
+| nginx serves super-admin SPA at `superadmin.ckc-solution.com` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/super-admin-static.conf` |
 | `/api/auth/*` → auth-service :3000 | high | `nginx/snippets/api.conf` (`proxy_pass http://better_auth`) |
 | `/api/*` → FastAPI :8000; `/health` → :8000/api/health | high | `nginx/snippets/api.conf` |
 | Rate limiting on `/api/` + `/api/auth/` | high | `nginx/snippets/api.conf` (`limit_req zone=api_limit`) |
