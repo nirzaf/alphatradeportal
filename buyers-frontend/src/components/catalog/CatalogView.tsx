@@ -7,10 +7,9 @@ import {
   Plus, Search, SlidersHorizontal, Truck, X,
 } from "lucide-react";
 
-const categories = ["All products", "Beverages", "Cooking Essentials", "Dairy", "Pantry", "Rice & Grains", "Snacks"];
-
 type Props = {
   products: Product[];
+  categories: string[];
   onProductClick: (p: Product) => void;
   onDeliveryPolicy: () => void;
   onSupplierAssurance: () => void;
@@ -18,7 +17,7 @@ type Props = {
   setSearchQuery: (query: string) => void;
 };
 
-export default function CatalogView({ products, onProductClick, onDeliveryPolicy, onSupplierAssurance, searchQuery, setSearchQuery }: Props) {
+export default function CatalogView({ products, categories, onProductClick, onDeliveryPolicy, onSupplierAssurance, searchQuery, setSearchQuery }: Props) {
   const { add, decrease, items: cart, getProductQty } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const queryState = useMemo(() => {
@@ -32,6 +31,10 @@ export default function CatalogView({ products, onProductClick, onDeliveryPolicy
   const [favorites, setFavorites] = useState<number[]>([]);
   const [mobileFilters, setMobileFilters] = useState(false);
   const [visibleCount, setVisibleCount] = useState(8);
+  const availableCategories = useMemo(() => {
+    const source = categories.length > 0 ? categories : products.map(product => product.category);
+    return ["All products", ...Array.from(new Set(source.filter(Boolean)))];
+  }, [categories, products]);
 
   function updateCatalogQuery(updates: Record<string, string | undefined>) {
     const params = new URLSearchParams(window.location.search);
@@ -89,7 +92,7 @@ export default function CatalogView({ products, onProductClick, onDeliveryPolicy
         <aside className={mobileFilters ? "show" : ""}>
           <div className="asideTitle"><h3>{t("categories")}</h3><button type="button" aria-label={t("close")} onClick={() => setMobileFilters(false)}><X aria-hidden="true" /></button></div>
           <div className="categoryList">
-            {categories.map(c => (
+            {availableCategories.map(c => (
               <button key={c} className={category === c ? "active" : ""} onClick={() => { setCategory(c); setMobileFilters(false); }}>
                 <span>{localizeCategory(c, language)}</span>
                 <small>{c === "All products" ? products.length : products.filter(p => p.category === c).length}</small>
@@ -127,7 +130,7 @@ export default function CatalogView({ products, onProductClick, onDeliveryPolicy
               {displayed.map(p => (
                 <article className="productCard" key={p.id}>
                   <div className="productImage">
-                    {p.image ? <img src={p.image} alt="" width={640} height={480} loading="lazy" decoding="async" /> : <div className="productImagePlaceholder" aria-hidden="true" />}
+                    {(p.images?.[0] ?? p.image) ? <img src={p.images?.[0] ?? p.image ?? ""} alt={p.name} width={640} height={480} loading="lazy" decoding="async" /> : <div className="productImagePlaceholder" aria-hidden="true" />}
                     <button className="productImageAction" type="button" aria-label={`${t("viewDetails")}: ${p.name}`} onClick={() => onProductClick(p)} />
                     {p.badge && <span className={p.badge.includes("off") ? "sale badge" : "badge"}>{p.badge}</span>}
                     <button type="button" className={favorites.includes(p.id) ? "favorite active" : "favorite"} aria-label={`${t("favorite")}: ${p.name}`} aria-pressed={favorites.includes(p.id)} onClick={e => { e.stopPropagation(); setFavorites(f => f.includes(p.id) ? f.filter(x => x !== p.id) : [...f, p.id]); }}>
