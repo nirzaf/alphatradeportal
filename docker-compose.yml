@@ -99,6 +99,13 @@ services:
       INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:-local-mail-token}
       INTERNAL_AUTH_ADMIN_TOKEN: ${INTERNAL_AUTH_ADMIN_TOKEN:-local-auth-admin-token}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:8080}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-image}
+      GEMINI_ALLOWED_MODELS: ${GEMINI_ALLOWED_MODELS:-gemini-3.1-flash-image}
+      GEMINI_WORKER_ENABLED: ${GEMINI_WORKER_ENABLED:-true}
+      GEMINI_MAX_ATTEMPTS: ${GEMINI_MAX_ATTEMPTS:-3}
+      GEMINI_OUTPUT_SIZE: ${GEMINI_OUTPUT_SIZE:-1200}
+      GEMINI_OUTPUT_QUALITY: ${GEMINI_OUTPUT_QUALITY:-88}
     depends_on:
       migrate:
         condition: service_completed_successfully
