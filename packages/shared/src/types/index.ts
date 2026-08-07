@@ -32,6 +32,11 @@ export type User = {
   id: number;
   email: string;
   name: string;
+  business_name: string;
+  contact_name: string;
+  phone: string | null;
+  district: string | null;
+  business_type: string | null;
   role: "buyer" | "admin" | "super_admin";
   status: string;
   language_preference: Language;
