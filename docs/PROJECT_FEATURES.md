@@ -629,6 +629,8 @@ The release is production-ready when:
 
 ## 22. Implementation-Status Matrix
 
+All repeating catalog, order, buyer, user, and audit lists use server-backed pages of up to 10 records. Responses include `page`, `limit`, `totalCount`, and `nextPage`; portal controls preserve active filters and page state in the URL. Dashboard summary widgets remain intentionally bounded previews.
+
 | Feature | Status | Evidence / Notes |
 |---------|--------|------------------|
 | Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth.ts`); test_security.py |
@@ -773,6 +775,8 @@ Auth emails (verification, reset, MFA, **super-admin OTP**) are sent directly by
 ---
 
 ## 24. Codebase Navigation Guide
+
+List screens share the accessible pagination pattern: localized previous/next and numbered controls, disabled boundary states, live “showing X–Y of Z” feedback, and responsive wrapping for narrow screens.
 
 Locate any feature by domain. Paths are relative to the repository root. When a feature changes, update this table in the same merge (see §1 maintenance rule).
 
