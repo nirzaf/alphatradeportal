@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -284,8 +284,8 @@ async def create_order(
 async def list_orders(
     db: Annotated[AsyncSession, Depends(get_db)],
     buyer: Annotated[User, Depends(require_role("buyer"))],
-    page: int = 1,
-    limit: int = 25,
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=10),
 ) -> OrderListResponse:
     offset, limit = page_params(page, limit)
     count_result = await db.execute(
@@ -312,7 +312,7 @@ async def list_orders(
         for order in orders_page
     ]
     has_more = page * limit < total
-    return OrderListResponse(orders=orders, totalCount=total, nextPage=page + 1 if has_more else None)
+    return OrderListResponse(orders=orders, page=page, limit=limit, totalCount=total, nextPage=page + 1 if has_more else None)
 
 
 async def _get_owned_order(db: AsyncSession, buyer: User, order_number: str) -> Order:

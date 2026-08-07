@@ -100,7 +100,7 @@ async def list_orders_admin(
     db: Annotated[AsyncSession, Depends(get_db)],
     _admin: Annotated[User, Depends(require_role("admin"))],
     page: int = 1,
-    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    limit: Annotated[int, Query(ge=1, le=10)] = 10,
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     buyer_id: int | None = None,
     search: str | None = None,

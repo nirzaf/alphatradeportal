@@ -28,3 +28,7 @@ class BuyerStatusUpdate(BaseModel):
 
 class BuyerListResponse(BaseModel):
     buyers: list[BuyerOut]
+    page: int = 1
+    limit: int = 10
+    totalCount: int = 0
+    nextPage: int | None = None

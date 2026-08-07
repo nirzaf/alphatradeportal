@@ -60,7 +60,7 @@ async def list_catalog(
     db: Annotated[AsyncSession, Depends(get_db)],
     _user: Annotated[User, Depends(require_active_user)],
     page: int = 1,
-    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    limit: Annotated[int, Query(ge=1, le=10)] = 10,
     search: str | None = None,
     category: str | None = None,
     on_offer: bool | None = None,
