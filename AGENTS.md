@@ -16,10 +16,11 @@ Multi-service monorepo sharing one PostgreSQL 16 database (`db` service in `dock
 | --- | --- | --- | --- |
 | `buyers-frontend` | TypeScript / React 19 + Vite | `buyers-frontend/src/main.tsx` | Buyer portal SPA (catalog, cart, order history) |
 | `admin-frontend` | TypeScript / React 19 + Vite | `admin-frontend/src/main.tsx` | Admin console SPA (orders, buyers, catalog, KPIs) |
+| `super-admin-frontend` | TypeScript / React 19 + Vite | `super-admin-frontend/src/main.tsx` | Super Admin portal SPA (user mgmt, bulk ops, overrides, settings, audit, health) |
 | `packages/shared` | TypeScript (`@alphatrade/shared`) | `packages/shared/src/index.ts` | Shared auth, API, i18n, types, common UI components |
 | `backend` | Python / FastAPI | `backend/app/main.py` (`app.main:app`) | Portal API served via uvicorn |
-| `auth-service` | TypeScript / Better Auth + Hono | `auth-service/src/server.ts` | Issues EdDSA JWTs; JWKS at `/api/auth/jwks` |
-| `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` |
+| `auth-service` | TypeScript / Better Auth + Hono | `auth-service/src/server.ts` | Issues EdDSA JWTs; JWKS at `/api/auth/jwks`, OTP endpoints |
+| `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist` |
 
 - The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile; `/api/admin/**` routes additionally require the admin role and MFA. Endpoint reference: [docs/API.md](docs/API.md).
 - Backend schema migrations live in `backend/app/migrations` (Alembic, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
@@ -44,8 +45,8 @@ All commands below are declared verbatim in the listed manifests.
 | Command | Source | Purpose |
 | --- | --- | --- |
 | `npm run dev` | root `package.json` | Frontend dev server (Vite) |
-| `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend, backend (compileall), auth-service |
-| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), buyers-frontend typecheck (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), auth-service typecheck (`test:auth`) |
+| `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend + super-admin-frontend, backend (compileall), auth-service |
+| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), buyers-frontend typecheck (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), super-admin-frontend typecheck (`test:super-admin-frontend`), auth-service typecheck (`test:auth`) |
 | `npm run db:migrate` | root `package.json` | Alembic migrations for the backend |
 | `npm run db:seed` | root `package.json` | Seed PostgreSQL via `scripts/seed-db.py` |
 | `npm run start` | root `package.json` | Production stack via docker compose |
@@ -53,4 +54,4 @@ All commands below are declared verbatim in the listed manifests.
 | `npm run build` / `npm run dev` / `npm run start` | `auth-service/package.json` | Auth-service build / dev / run (`typecheck` runs `tsc --noEmit`) |
 | `npm run auth:migrate` / `npm run auth:generate` / `npm run seed:admin` | `auth-service/package.json` | Better Auth schema migrate / generate / admin seed |
 
-Typical local flow: start the compose stack (`docker compose up -d`) for db/auth/backend/nginx, run `npm run dev` for the frontend, and validate backend changes with `npm run test`. See [README.md](README.md) for the project overview and [docs/API.md](docs/API.md) for the API reference.
+Typical local flow: start the compose stack (`docker compose up -d`) for db/auth/backend/nginx, run `npm run dev` for the buyers frontend (or `npm run dev:super-admin-frontend` / `npm run dev:admin-frontend` for the other SPAs), and validate backend changes with `npm run test`. See [README.md](README.md) for the project overview and [docs/API.md](docs/API.md) for the API reference.
