@@ -1,6 +1,7 @@
 import pytest
 
 from .conftest import FakeResult, FakeRow, make_user, queue_session
+from app.models.product import Product, ProductImage
 
 
 @pytest.fixture
@@ -37,11 +38,23 @@ def test_buyer_cannot_access_admin_buyers(client, valid_identity):
 
 def test_portal_contains_only_buyer_orders(client, valid_identity):
     buyer = make_user()
+    product = Product(
+        id=10,
+        sku="TEA-10",
+        name="Tea",
+        category="Beverages",
+        pack="12 boxes",
+        price=100,
+        stock=5,
+    )
+    product.images = [
+        ProductImage(product_id=10, url="https://cdn.example/tea-front.webp", position=0),
+        ProductImage(product_id=10, url="https://cdn.example/tea-back.webp", position=1),
+    ]
     queue_session(
         client,
         FakeResult(buyer),
-        FakeResult(rows=[FakeRow(id=10, name="Tea", category="Beverages", pack="12 boxes", price=100, oldPrice=None, stock=5, image=None, badge=None, min=1)]),
-        FakeResult(rows=[FakeRow(product_id=10, url="https://cdn.example/tea-front.webp"), FakeRow(product_id=10, url="https://cdn.example/tea-back.webp")]),
+        FakeResult(rows=[product]),
         FakeResult(rows=["Beverages"]),
         FakeResult(value=0),
         FakeResult(rows=[FakeRow(id="AT-1", date="03 Aug 2026", amount=100, status="processing", items=1, buyer="Test Buyer")]),
