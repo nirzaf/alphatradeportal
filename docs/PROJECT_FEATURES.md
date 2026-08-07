@@ -25,6 +25,7 @@ This document is the authoritative specification for implementation, testing, an
 | 1.3 | 2026-08-06 | — | Workspace directories renamed for clarity: `frontend` → `buyers-frontend`, `admin` → `admin-frontend`; root aggregate scripts renamed to match (`dev/build/test:buyers-frontend`, `dev/build/test:admin-frontend`) |
 | 1.4 | 2026-08-06 | — | Review fixes: buyer app's admin MFA gate replaced with an admin redirect screen (`AdminRedirectScreen.tsx`; buyer `MfaSetupScreen.tsx` removed); admin host nginx blocks gain the `/api` proxy snippet; stale npm lockfile removed and root aggregate scripts switched to `pnpm --filter`; shared grid/panel CSS classes renamed to neutral `list*` names |
 | 1.5 | 2026-08-07 | — | Brand rebrand (blue → red `--brand-red: #ed1c24`); new shared components (`BrandLogo`, `Dialog`, `ResponsiveTable`); brand assets (`atc-logo-transparent.png`, `atc-logo-white.png`); admin dashboard URL-based state, buyer status Dialog (replaces `window.prompt`), catalog/buyer search+filter panels, mobile nav with scrim; all data tables migrated to `ResponsiveTable` with mobile card layout; accessibility: skip link, `aria-current`, `aria-hidden`, `aria-label`, reduced-motion media query; favicon + theme-color updated to red |
+| 1.6 | 2026-08-07 | — | Super Admin feature: third role (`super_admin`) with OTP elevation flow; dedicated SPA at `superadmin.ckc-solution.com` (`super-admin-frontend/`); backend endpoints (`/api/super-admin/*`) for user management, bulk actions, order decision override, runtime system settings, audit log viewing/export, system health checks, outbox retry; auth-service OTP challenge endpoints (`/api/auth/super-admin/request-otp`, `/api/auth/super-admin/verify-otp`) with 6-digit email OTP, 15-minute elevation window, 5 max attempts, 60s rate limit; internal auth-service endpoints for session revocation, MFA reset, emergency password reset; new `system_settings` table for runtime-tunable config; `auth_super_admin_challenges` table for OTP state; JWT payload extended with `super_admin_elevated` and `super_admin_elevated_until` claims; permissions module (`SuperAdmin` dependency) requires role + MFA + active OTP elevation; nginx `superadmin.ckc-solution.com` server block with static SPA; docker-compose `super-admin-frontend` service; seed profiles for super-admin accounts |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -53,6 +54,7 @@ This document is the authoritative specification for implementation, testing, an
 - Catalog browsing, search, filtering; cart and order submission
 - Buyer dashboard with order history, spend stats, and retention metrics
 - Admin console: KPI overview, buyer approval/management, catalog management
+- Super Admin portal: user management, bulk actions, order decision overrides, runtime system settings, audit log viewing/export, system health checks
 - Trilingual UI (English, Sinhala, Tamil) with Sri Lankan locale formatting
 - Single-server Docker Compose production deployment behind Nginx with TLS
 - **Inventory & stock management — optional module**, enabled per deployment via feature flag; the platform is fully functional without it (see §7)
@@ -72,14 +74,16 @@ This document is the authoritative specification for implementation, testing, an
 |------|--------------|
 | **Buyer** | Sign in, complete onboarding, browse catalog, manage cart, submit own orders, view own order history and dashboard, update profile |
 | **Admin** | All buyer-facing data is **not** accessible; instead: approve/reject buyer applications, suspend/restore buyers, manage products and prices, process and fulfill orders (§10), view platform analytics, export data |
+| **Super Admin** | Everything an Admin can do (admin endpoints accept `super_admin` role), plus: OTP-elevated access to the Super Admin portal (`superadmin.ckc-solution.com`) for cross-cutting system operations — user status changes, role changes, bulk actions, MFA resets, emergency password resets, session revocation, order decision overrides, runtime system settings, audit log viewing/export, system health checks, outbox retry (§10.3) |
 
 Enforcement (Implemented):
 - Frontend routes users by role; this is presentation only.
-- Backend `require_role(...)` dependency rejects mismatched roles with `403 INSUFFICIENT_PERMISSION`.
+- Backend `require_role(...)` dependency rejects mismatched roles with `403 INSUFFICIENT_PERMISSION`. The admin role check accepts `super_admin` as a superset.
 - `require_active_user` rejects non-`active` portal statuses with typed `403` details (`ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`, `ACCOUNT_PENDING_APPROVAL`).
 - Admin endpoints additionally require a recently MFA-verified session (§11, step-up).
+- Super Admin endpoints require **three conditions**: (1) `super_admin` role, (2) valid MFA session, (3) OTP elevation within the last 15 minutes (`SUPER_ADMIN_ELEVATION_REQUIRED` / `SUPER_ADMIN_ELEVATION_EXPIRED`). Elevation is granted via the auth-service OTP flow (§5.4).
 
-Role changes are admin-only and audited (§16).
+Role changes are admin-only and audited (§16). Super Admin can promote active admins to `super_admin` and demote `super_admin` back to `admin`. Self-action restrictions prevent a Super Admin from disabling or demoting themselves, and the last active Super Admin cannot be demoted or disabled (`LAST_SUPER_ADMIN_PROTECTED`).
 
 ---
 
@@ -116,6 +120,30 @@ Because Better Auth session cookies are browser-facing:
 - `HttpOnly`, `Secure`, `SameSite=Lax`, cookie domain restricted to the portal domain.
 - CSRF protection for state-changing Better Auth routes; `Origin`/`Referer` validation at Nginx for `/api/auth/*`.
 - Session rotation after sign-in (provided by Better Auth), and after MFA enable/disable.
+
+### 5.4 Super Admin OTP elevation (Implemented)
+
+Super Admin access requires a step-up beyond standard MFA. After sign-in and TOTP verification, a Super Admin must request and verify a one-time code to gain time-limited elevated privileges.
+
+| Step | Detail | Status |
+|------|--------|--------|
+| 1. Sign-in | Email/password via Better Auth (same as admin) | Implemented |
+| 2. MFA verify | TOTP code — sets `mfa_verified_at` on session | Implemented |
+| 3. Request OTP | `POST /api/auth/super-admin/request-otp` — validates role=MFA, generates 6-digit code, hashes with HMAC-SHA256, stores in `auth_super_admin_challenges`, sends email via template | Implemented |
+| 4. Verify OTP | `POST /api/auth/super-admin/verify-otp` — compares timing-safe hash, marks challenge consumed, sets `super_admin_verified_at` on session, returns `elevatedUntil` timestamp | Implemented |
+| 5. Elevated session | JWT payload includes `super_admin_elevated: true` and `super_admin_elevated_until` (Unix epoch seconds); backend checks freshness on every `/api/super-admin/*` request | Implemented |
+
+OTP constraints: 6-digit numeric, 5-minute expiry, max 5 verification attempts per code, 60-second cooldown between OTP requests per session. On verify success the challenge is consumed and the session is stamped with `super_admin_verified_at`. The elevation window is **15 minutes** from the verification time; after expiry the Super Admin portal requires re-verification (`SUPER_ADMIN_ELEVATION_EXPIRED`).
+
+Auth-service internal endpoints (called by the FastAPI backend via `x-internal-auth-admin-token`):
+
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /internal/auth/users/{authUserId}/revoke-sessions` | Delete all sessions for a user |
+| `POST /internal/auth/users/{authUserId}/reset-mfa` | Clear 2FA enrollment + revoke sessions |
+| `POST /internal/auth/users/{authUserId/password-reset` | Trigger password reset email + revoke sessions |
+
+All OTP and internal auth-service actions are recorded in `auth_audit_logs`.
 
 ---
 
@@ -412,6 +440,22 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | PATCH | `/api/notifications/{id}/read` | Session | Mark read | Implemented |
 | GET | `/api/health/live` | Public | Process liveness only | Implemented |
 | GET | `/api/health/ready` | Public | PostgreSQL dependency check | Implemented |
+| POST | `/api/auth/super-admin/request-otp` | Session (Super Admin + MFA) | Request OTP email for elevation | Implemented |
+| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin + MFA) | Verify OTP, grant 15-min elevation | Implemented |
+| GET | `/api/super-admin/users` | Super Admin (elevated) | List users with search/filter/pagination | Implemented |
+| PATCH | `/api/super-admin/users/{user_id}/status` | Super Admin (elevated) | Change user status (active/suspended/disabled) | Implemented |
+| POST | `/api/super-admin/users/{user_id}/mfa-reset` | Super Admin (elevated) | Reset a user's MFA enrollment | Implemented |
+| POST | `/api/super-admin/users/{user_id}/password-reset` | Super Admin (elevated) | Trigger emergency password reset | Implemented |
+| POST | `/api/super-admin/users/{user_id}/sessions/revoke` | Super Admin (elevated) | Revoke all sessions for a user | Implemented |
+| PATCH | `/api/super-admin/users/{user_id}/role` | Super Admin (elevated) | Change user role (admin ↔ super_admin) | Implemented |
+| POST | `/api/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change (up to 100 users) | Implemented |
+| POST | `/api/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order decision | Implemented |
+| GET | `/api/super-admin/settings` | Super Admin (elevated) | Get runtime system settings + defaults | Implemented |
+| PATCH | `/api/super-admin/settings` | Super Admin (elevated) | Update runtime system settings | Implemented |
+| GET | `/api/super-admin/audit-logs` | Super Admin (elevated) | Combined business + auth audit logs | Implemented |
+| GET | `/api/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV | Implemented |
+| GET | `/api/super-admin/system/health` | Super Admin (elevated) | System health (DB, auth, storage, outbox) | Implemented |
+| POST | `/api/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry failed outbox entries | Implemented |
 
 `GET /api/health` remains as a compatibility alias until Nginx probes are switched over.
 
@@ -438,8 +482,8 @@ Bulk product upsert is **validate-before-execute**: all rows are validated first
 
 | Schema area | Owner service | Tables |
 |-------------|---------------|--------|
-| Identity & sessions | Better Auth | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`, `auth_two_factor` |
-| Portal domain | FastAPI | `portal_users`, `products`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `notifications`, `email_outbox`, `audit_events`, `retention_snapshots`, `stock_adjustments` |
+| Identity & sessions | Better Auth | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`, `auth_two_factor`, `auth_super_admin_challenges` |
+| Portal domain | FastAPI | `portal_users`, `products`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `notifications`, `email_outbox`, `audit_events`, `retention_snapshots`, `stock_adjustments`, `system_settings` |
 
 **Key rule:** FastAPI never writes to `auth_*` tables; Better Auth never writes to portal tables. Linking is by `portal_users.auth_user_id → auth_users.id` (read-only from FastAPI's perspective).
 
@@ -509,7 +553,7 @@ Proposed initial targets — **pending sign-off against expected traffic and hos
 
 Implemented:
 - Docker Compose stack: PostgreSQL 16, auth service, FastAPI (Uvicorn), Nginx (static build + reverse proxy), Alembic migrate step, optional seed profile.
-- Two SPA builds served by one Nginx container: buyer portal from `/usr/share/nginx/html/` (`ckc-solution.com`) and Admin Console from `/usr/share/nginx/admin/` (`admin.ckc-solution.com`), built in a single pnpm workspace stage (`nginx/Dockerfile`).
+- Three SPA builds served by one Nginx container: buyer portal from `/usr/share/nginx/html/` (`ckc-solution.com`) and Admin Console from `/usr/share/nginx/admin/` (`admin.ckc-solution.com`), Super Admin portal from `/usr/share/nginx/super-admin/` (`superadmin.ckc-solution.com`), all built in a single pnpm workspace stage (`nginx/Dockerfile`).
 - TLS via certbot/Let's Encrypt with ACME challenge serving; HTTP/2; gzip; immutable caching for hashed static assets. The certificate covers the portal domains plus `admin.ckc-solution.com` (extra SANs via `CERT_EXTRA_DOMAINS` in `scripts/issue-cert.sh`).
 - Health check endpoint used by Nginx/Docker monitoring.
 
@@ -627,6 +671,16 @@ The release is production-ready when:
 | Admin mobile nav | Implemented | `AdminDashboard.tsx` + `AdminHeader.tsx`: hamburger `Menu` trigger, `.adminNavScrim` overlay, `.dashNav.show` slide-in; `onCloseNav` callback on section change |
 | Accessible responsive UI foundation | Partial | Shared dialog focus management, keyboard-visible focus, localized async states, semantic tables with mobile card rendering, and reduced-motion support; full WCAG 2.2 AA audit remains planned |
 | URL-synchronized portal navigation and filters | Implemented | Admin and buyer SPA query state for sections, search, filters, sorting, stock state, and order pagination |
+| Super Admin OTP elevation flow | Implemented | 6-digit email OTP, HMAC-SHA256 hashed, 5-min expiry, 5 attempts, 60s cooldown, 15-min elevation window; `auth_super_admin_challenges` table; `POST /api/auth/super-admin/request-otp` + `POST /api/auth/super-admin/verify-otp` in auth-service; `super_admin_verified_at` session field |
+| Super Admin backend endpoints | Implemented | `routers/super_admin.py`: user list/status/role/MFA-reset/password-reset/sessions-revoke, bulk status, order decision override, settings get/patch, audit logs + export, system health, outbox retry — all gated by `SuperAdmin` dependency |
+| Super Admin frontend (dedicated SPA) | Implemented | `super-admin-frontend/`: login → role check → MFA check → OTP elevation → dashboard with Overview/Users/Audit/Settings/Health sections; uses `@alphatrade/shared` auth + `BrandLogo` + `Dialog` + `ResponsiveTable` |
+| Super Admin nginx routing | Implemented | `superadmin.ckc-solution.com` server block in `nginx/nginx.conf` (HTTP + HTTPS), `snippets/super-admin-static.conf` serving `/usr/share/nginx/super-admin/` |
+| Super Admin docker-compose service | Implemented | `super-admin-frontend` service in `docker-compose.prod.yml` (build + static serve), exposed via nginx |
+| Runtime system settings | Implemented | `system_settings` table; `services/runtime_settings.py` (`SETTING_DEFAULTS`, `SETTING_VALIDATORS`, `get_values`); `GET/PATCH /api/super-admin/settings` for buyer_maintenance_mode, enable_inventory, outbox settings, idempotency TTL |
+| Auth-service internal admin endpoints | Implemented | `POST /internal/auth/users/{id}/revoke-sessions`, `POST /internal/auth/users/{id}/reset-mfa`, `POST /internal/auth/users/{id}/password-reset`; guarded by `x-internal-auth-admin-token`; called by `services/auth_admin_service.py` |
+| Super Admin seed profiles | Implemented | `SEED_SUPER_ADMIN_EMAIL`, `SEED_SUPER_ADMIN_PASSWORD`, `SEED_SUPER_ADMIN_NAME`, `SEED_SUPER_ADMIN_BUSINESS` in `.env.example`; seed scripts create super-admin identity |
+| JWT extended payload (super_admin_elevated) | Implemented | `auth-service/src/auth.ts` `definePayload` hook adds `super_admin_elevated` (boolean) and `super_admin_elevated_until` (epoch seconds) based on `superAdminVerifiedAt` session field |
+| Permissions: SuperAdmin dependency | Implemented | `backend/app/security/permissions.py`: `require_super_admin` checks role=super_admin + MFA + elevation flag + elevation expiry; `require_role("admin")` accepts super_admin as superset |
 
 ---
 
@@ -638,13 +692,14 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 
 | Component | Technology | Role | Source |
 |-----------|------------|------|--------|
-| **nginx** | Nginx + certbot | TLS termination, static SPA hosting (buyer + admin roots), reverse proxy (`/api/auth/*` → auth-service, `/api/*` → FastAPI), caching | `nginx/nginx.conf`, `nginx/snippets/`, `nginx/ssl/`, `scripts/issue-cert.sh` |
+| **nginx** | Nginx + certbot | TLS termination, static SPA hosting (buyer + admin + super-admin roots), reverse proxy (`/api/auth/*` → auth-service, `/api/*` → FastAPI), caching | `nginx/nginx.conf`, `nginx/snippets/`, `nginx/ssl/`, `scripts/issue-cert.sh` |
 | **buyers-frontend** | React 19 + Vite + TypeScript | Buyer portal SPA (catalog, cart, buyer dashboard); trilingual (en/si/ta) | `buyers-frontend/src/` |
 | **admin-frontend** | React 19 + Vite + Vitest + TypeScript | Admin Console SPA (orders, buyers, catalog management, KPI overview); served at `admin.ckc-solution.com`; unit-tested with Vitest | `admin-frontend/src/` |
-| **packages/shared** | TypeScript source package (`@alphatrade/shared`) | Shared auth client/token manager, API client, types, i18n dictionary, common UI (BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal), brand assets (logo PNGs), globals stylesheet; consumed by both SPAs via pnpm `workspace:*`. Subpath exports (`./auth`, `./api`, `./i18n`, `./types`, `./styles`) keep auth-client init out of i18n/types-only imports | `packages/shared/src/` |
-| **auth-service** | Hono + Better Auth (TypeScript) | Authentication authority: sign-in/up, email verification, password reset, TOTP MFA, EdDSA JWT issuance via JWKS; owns auth mail | `auth-service/src/` |
-| **app** | FastAPI + async SQLAlchemy 2 + asyncpg | Business API: onboarding, catalog, orders, admin operations, notifications, audit | `backend/app/` |
-| **db** | PostgreSQL 16 | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14) | `backend/app/migrations/` |
+| **super-admin-frontend** | React 19 + Vite + TypeScript | Super Admin portal SPA (user management, bulk actions, order overrides, system settings, audit logs, system health); served at `superadmin.ckc-solution.com`; OTP elevation required | `super-admin-frontend/src/` |
+| **packages/shared** | TypeScript source package (`@alphatrade/shared`) | Shared auth client/token manager, API client, types, i18n dictionary, common UI (BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal), brand assets (logo PNGs), globals stylesheet; consumed by all three SPAs via pnpm `workspace:*`. Subpath exports (`./auth`, `./api`, `./i18n`, `./types`, `./styles`) keep auth-client init out of i18n/types-only imports | `packages/shared/src/` |
+| **auth-service** | Hono + Better Auth (TypeScript) | Authentication authority: sign-in/up, email verification, password reset, TOTP MFA, EdDSA JWT issuance via JWKS, Super Admin OTP challenge endpoints, internal admin endpoints (session revocation, MFA reset, password reset); owns auth mail | `auth-service/src/` |
+| **app** | FastAPI + async SQLAlchemy 2 + asyncpg | Business API: onboarding, catalog, orders, admin operations, notifications, audit, **super-admin operations** (user management, bulk actions, order overrides, system settings, audit log viewing) | `backend/app/` |
+| **db** | PostgreSQL 16 | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14); includes `auth_super_admin_challenges` and `system_settings` | `backend/app/migrations/` |
 | **migrate / auth-migrate** | Alembic / Better Auth migrate | One-shot migration jobs that run before `app` / `auth-service` start | `docker-compose.prod.yml` |
 | **certbot** | certbot | Let's Encrypt certificate issuance/renewal | `scripts/renew-cert.sh` |
 
@@ -659,14 +714,17 @@ main.py (FastAPI app, router registration, health endpoints)
         ├── catalog.py, products.py                 catalog (legacy + new contract §13)
         ├── orders.py                               buyer order submission/list/detail
         ├── admin_orders.py, buyers.py              admin console operations
+        ├── super_admin.py                          super-admin: user mgmt, bulk actions, order overrides, settings, audit, health
         └── notifications.py                        in-app notifications
-  └── security/           jwt_verifier.py (EdDSA/JWKS) → permissions.py (role/status/MFA gates)
+  └── security/           jwt_verifier.py (EdDSA/JWKS) → permissions.py (role/status/MFA/SuperAdmin gates)
   └── dependencies.py     get_current_portal_user: JWT sub → portal_users row
   └── services/           order_state.py, audit_service.py, outbox_service.py,
-                          mail_service.py, pagination.py
+                          mail_service.py, pagination.py,
+                          auth_admin_service.py (auth-service internal API),
+                          runtime_settings.py (system_settings read/write)
   └── models/             SQLAlchemy ORM (one file per entity)
   └── schemas/            Pydantic request/response contracts (one file per domain)
-  └── migrations/         Alembic: 001_initial, 002_production_auth, 003_phase2_ordering
+  └── migrations/         Alembic: 001_initial, 002_production_auth, 003_phase2_ordering, 004_super_admin
 ```
 
 Configuration is centralized in `config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`).
@@ -676,7 +734,7 @@ Configuration is centralized in `config.py` (feature flags: `enable_inventory`, 
 1. Browser holds a Better Auth session; `packages/shared/src/auth/token-manager.ts` exchanges it for an EdDSA access token (`auth-service`).
 2. `packages/shared/src/api/client.ts` attaches `Authorization: Bearer <token>` to `/api/*` calls.
 3. Nginx routes `/api/*` to FastAPI; `security/jwt_verifier.py` validates signature (JWKS cached by `jwks_cache.py`), `kid`, `iss`, `aud`, `exp`.
-4. `dependencies.get_current_portal_user` maps the token `sub` to a `portal_users` row; `security/permissions.py` enforces live account status, role, and admin MFA on every request.
+4. `dependencies.get_current_portal_user` maps the token `sub` to a `portal_users` row; `security/permissions.py` enforces live account status, role, and admin MFA on every request. For `/api/super-admin/*` routes, the `SuperAdmin` dependency additionally requires the `super_admin_elevated` JWT claim and checks that the elevation timestamp is within 15 minutes.
 5. Router runs business logic through `services/*`, appends audit/notification/outbox rows in the same transaction, then commits.
 
 ### 23.4 Order submission flow (`POST /api/orders`)
@@ -697,12 +755,12 @@ Admin decisions (`approve` / `reject` / `PATCH status`) pass through the same pa
 
 ### 23.5 Email flow
 
-Auth emails (verification, reset, MFA) are sent directly by `auth-service/src/mailer.ts`. Business emails are written to `email_outbox` in the business transaction and delivered best-effort by `services/outbox_service.py` through the shared O365 STARTTLS mailer (`services/mail_service.py`); failures stay `pending` and retry up to 5 attempts, so SMTP outages never break ordering.
+Auth emails (verification, reset, MFA, **super-admin OTP**) are sent directly by `auth-service/src/mailer.ts`. Business emails are written to `email_outbox` in the business transaction and delivered best-effort by `services/outbox_service.py` through the shared O365 STARTTLS mailer (`services/mail_service.py`); failures stay `pending` and retry up to 5 attempts, so SMTP outages never break ordering.
 
 ### 23.6 Data ownership
 
-- **Better Auth** owns `user`, `session`, `account`, `verification`, `twoFactor*`, `jwks`, `auth_audit_logs` (managed by auth-service migrations).
-- **FastAPI** owns `portal_users`, `products`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `notifications`, `email_outbox`, `audit_events`, `retention_snapshots`, `stock_adjustments` (managed by Alembic).
+- **Better Auth** owns `user`, `session`, `account`, `verification`, `twoFactor*`, `jwks`, `auth_audit_logs`, `auth_super_admin_challenges` (managed by auth-service migrations).
+- **FastAPI** owns `portal_users`, `products`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `notifications`, `email_outbox`, `audit_events`, `retention_snapshots`, `stock_adjustments`, `system_settings` (managed by Alembic).
 - Cross-service joins are by `portal_users.auth_user_id → user.id`; the FastAPI app never writes to Better Auth tables.
 
 ---
@@ -719,17 +777,22 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `backend/app/routers/__init__.py` | All business routers |
 | `buyers-frontend/src/App.tsx` | Buyer SPA root: auth gating, onboarding routing, catalog + buyer dashboard |
 | `admin-frontend/src/App.tsx` | Admin SPA root: login → role check ("Admin access only" for non-admins) → MFA gate → Admin Console shell |
-| `packages/shared/src/index.ts` | Barrel of shared auth/API/i18n/UI building blocks consumed by both SPAs |
+| `super-admin-frontend/src/App.tsx` | Super Admin SPA root: login → role check → MFA check → OTP elevation → Super Admin portal (Overview/Users/Audit/Settings/Health) |
+| `packages/shared/src/index.ts` | Barrel of shared auth/API/i18n/UI building blocks consumed by all three SPAs |
 | `packages/shared/src/components/common/` | Shared accessible UI primitives including `Dialog`, `ResponsiveTable`, `BrandLogo`, profile/session UI, and localized feedback patterns |
-| `auth-service/src/server.ts` | Hono server mounting Better Auth + `/health` |
-| `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot |
-| `nginx/nginx.conf` | Routing rules: buyer + admin static roots, `/api/auth/*`, `/api/*` |
+| `auth-service/src/server.ts` | Hono server mounting Better Auth, `/health`, super-admin OTP endpoints, internal admin endpoints |
+| `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot; super-admin-frontend served via nginx |
+| `nginx/nginx.conf` | Routing rules: buyer + admin + super-admin static roots, `/api/auth/*`, `/api/*` |
 
 ### 24.2 Feature → files
 
 | Feature | Spec | Backend | Frontend / Other |
 |---------|------|---------|------------------|
 | Sign-in, sessions, email verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth.ts` (Better Auth config), `auth-service/src/mailer.ts`; `packages/shared/src/auth/auth-client.ts`; buyer `buyers-frontend/src/components/auth/LoginScreen.tsx`, `AdminRedirectScreen.tsx`, `ResetPasswordScreen.tsx`; admin `admin-frontend/src/components/auth/LoginScreen.tsx`, `MfaSetupScreen.tsx` |
+| Super Admin OTP elevation flow | §5.4 | `auth-service/src/server.ts` (request-otp, verify-otp endpoints), `auth-service/src/templates.ts` (super-admin-otp template) | `super-admin-frontend/src/App.tsx` (OTP elevation UI), `packages/shared/src/auth/auth-client.ts` (requestSuperAdminOtp, verifySuperAdminOtp methods) |
+| Super Admin backend endpoints (user mgmt, bulk, order overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/schemas/super_admin.py`, `backend/app/services/auth_admin_service.py`, `backend/app/services/runtime_settings.py`, `backend/app/models/system_setting.py` | `super-admin-frontend/src/api/superAdmin.ts` |
+| Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login → role → MFA → OTP → portal), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` (all API methods) |
+| Super Admin nginx + deployment | — | — | `nginx/nginx.conf` (superadmin server blocks), `nginx/snippets/super-admin-static.conf`, `docker-compose.prod.yml` (super-admin-frontend service), `.env.example` (SEED_SUPER_ADMIN_* vars) |
 | JWT/JWKS validation & permission gates | §5 | `backend/app/security/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |
 | Onboarding & profile submission | §6 | `routers/onboarding.py`, `routers/users.py` | `buyers-frontend/src/components/auth/ProfileSetupScreen.tsx`, `AccountStatusScreen.tsx`, `packages/shared/src/api/portal.ts` |
 | Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx` (status Dialog with reason textarea, `requestBuyerStatus`/`confirmBuyerStatus`), `admin-frontend/src/api/buyers.ts` |
@@ -752,10 +815,11 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin mobile navigation | — | — | `admin-frontend/src/components/layout/AdminHeader.tsx` (hamburger `Menu` trigger), `admin-frontend/src/components/dashboard/AdminDashboard.tsx` (`.adminNavScrim`, `.dashNav.show`), `admin-frontend/src/App.tsx` (`adminNavOpen` state) |
 | Admin catalog search, category & stock filters | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `catalogSearch`, `catalogCategory`, `catalogStock` state; `filteredProducts` computation; `listSearch` + category `<select>` + checkbox |
 | Admin buyer status filter | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `buyerStatus` state; status `<select>` with active/pending/suspended/rejected options; `filteredBuyers` computation |
-| Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
+| Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
+| Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
 | Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py`, `002_production_auth.py`, `003_phase2_ordering.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
 | Tests | §20 | `backend/tests/conftest.py` (FakeSession/FakeResult fixtures, `make_user`), `test_api.py`, `test_orders.py`, `test_security.py`; `pytest.ini` | admin Vitest suite: `admin-frontend/src/test/admin.test.tsx` (`vitest.config.ts`, jsdom + @testing-library/react) |
-| Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
+| Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 
 ### 24.3 Conventions for navigating
 
