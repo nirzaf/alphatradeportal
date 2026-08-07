@@ -615,6 +615,16 @@ The release is production-ready when:
 | Pagination contract | Implemented | `services/pagination.py`; offset-based, default 25, max 100 (§13.4) |
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Planned | §19 |
+| Shared `BrandLogo` component | Implemented | `packages/shared/src/components/common/BrandLogo.tsx`; SVG logo with `variant` prop ("white" or default); used across all auth screens and headers |
+| Shared `Dialog` component | Implemented | `packages/shared/src/components/common/Dialog.tsx`; accessible modal with kicker/title/close label; replaces ad-hoc product modal and buyer status `window.prompt` |
+| Shared `ResponsiveTable` component | Implemented | `packages/shared/src/components/common/ResponsiveTable.tsx`; type-safe columns, mobile card layout via `data-label`, empty/loading states |
+| Brand assets (logo PNGs) | Implemented | `packages/shared/src/assets/atc-logo-transparent.png`, `atc-logo-white.png`; `assets.d.ts` for module resolution |
+| Brand color rebrand (blue → red) | Implemented | CSS variables `--brand-red: #ed1c24`, `--brand-red-dark`, `--brand-red-soft`, `--brand-black` in `globals.css`; hero, metric cards, charts, focus rings, active states, skip link, badges |
+| Favicon + theme-color | Implemented | Both `index.html` files: `theme-color` → `#ed1c24`, `<link rel="icon">` → `atc-logo-transparent.png` |
+| Buyer status Dialog (replaces prompt) | Implemented | `AdminDashboard.tsx`: rejection/suspension reason captured via `Dialog` component with `textarea` + form validation; replaces `window.prompt` |
+| Admin catalog filters | Implemented | `AdminDashboard.tsx`: search input, category dropdown, "in stock only" checkbox; client-side filtering on `filteredProducts` |
+| Admin buyer status filter | Implemented | `AdminDashboard.tsx`: status dropdown (`active`/`pending_approval`/`suspended`/`rejected`); client-side filtering on `filteredBuyers` |
+| Admin mobile nav | Implemented | `AdminDashboard.tsx` + `AdminHeader.tsx`: hamburger `Menu` trigger, `.adminNavScrim` overlay, `.dashNav.show` slide-in; `onCloseNav` callback on section change |
 | Accessible responsive UI foundation | Partial | Shared dialog focus management, keyboard-visible focus, localized async states, semantic tables with mobile card rendering, and reduced-motion support; full WCAG 2.2 AA audit remains planned |
 | URL-synchronized portal navigation and filters | Implemented | Admin and buyer SPA query state for sections, search, filters, sorting, stock state, and order pagination |
 
