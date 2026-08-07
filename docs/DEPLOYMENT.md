@@ -24,6 +24,7 @@ Browser ─► Cloudflare edge (TLS terminated)
                    └─► http://127.0.0.1:8081 (alphatrade-nginx)
                          ├─ ckc-solution.com / www       → buyer SPA  (Vite build)
                          ├─ admin.ckc-solution.com       → admin SPA  (Vite build)
+                         ├─ superadmin.ckc-solution.com  → super-admin SPA  (Vite build)
                          ├─ api.ckc-solution.com
                          │    ├─ /api/auth/* → alphatrade-auth  (Better Auth, :3000)
                          │    └─ /api/*      → alphatrade-app   (FastAPI, :8000)
@@ -40,7 +41,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94`, remote-managed config, systemd unit `cloudflared.service` |
 | DNS | Proxied CNAMEs `@`, `www`, `api`, `admin`, `cdn` → `<tunnel-id>.cfargotunnel.com` |
 | Object storage | `alphatrade-rustfs` (RustFS, S3-compatible), data in `rustfs_data` volume, bucket `products` |
-| Monorepo toolchain | `pnpm` workspaces: `buyers-frontend` (`alpha-trade-portal`), `admin-frontend` (`alpha-trade-admin`), `packages/shared` (`@alphatrade/shared`), `auth-service` (`alpha-trade-auth-service`) |
+| Monorepo toolchain | `pnpm` workspaces: `buyers-frontend` (`alpha-trade-portal`), `admin-frontend` (`alpha-trade-admin`), `super-admin-frontend` (`alpha-trade-super-admin`), `packages/shared` (`@alphatrade/shared`), `auth-service` (`alpha-trade-auth-service`) |
 
 ---
 
@@ -51,16 +52,17 @@ Run through **every** item before touching the VPS.
 ### 2.1 Local code health
 
 ```bash
-# aggregate test (runs pytest + both typechecks + auth build + Vitest)
+# aggregate test (runs pytest + all three typechecks + auth build + Vitest)
 pnpm test
 # explicit per-app checks
 pnpm run build:buyers-frontend     # tsc -b + vite build
 pnpm run build:admin-frontend      # tsc -b + vite build
+pnpm run build:super-admin-frontend  # tsc -b + vite build
 pnpm --filter alpha-trade-admin run test
 pnpm --filter alpha-trade-auth-service run build
 ```
 
-- [ ] `pnpm test` green — pytest 26, Vitest 4, both typechecks, auth build
+- [ ] `pnpm test` green — pytest 26, Vitest 4, all three typechecks, auth build
 - [ ] `git status` clean or changes committed; you know exactly which files will ship
 - [ ] If you changed frontend env-dependent code, confirm `VITE_API_URL` handling
       (`packages/shared/src/auth/auth-client.ts` reads it; nginx Dockerfile bakes it
@@ -75,7 +77,7 @@ pnpm --filter alpha-trade-auth-service run build
 The deployment ships **only** these paths:
 
 ```
-backend/  buyers-frontend/  admin-frontend/  packages/  auth-service/
+backend/  buyers-frontend/  admin-frontend/  super-admin-frontend/  packages/  auth-service/
 nginx/    scripts/          docs/
 docker-compose.yml  docker-compose.prod.yml
 pnpm-workspace.yaml  pnpm-lock.yaml  package.json
@@ -100,6 +102,10 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `VITE_API_URL` | Baked into frontend bundle | `https://api.ckc-solution.com/api` |
 | `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM/DISPLAY_NAME` | Outbound mail | Office365 `mail@quadrate.lk` configured; display name `QTS Mail Service` |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | One-shot admin seed | Used by `seed-auth` only |
+| `INTERNAL_AUTH_ADMIN_TOKEN` | Auth-service admin API token | Session revocation, MFA reset, password reset — used by backend |
+| `SEED_SUPER_ADMIN_EMAIL` / `SEED_SUPER_ADMIN_PASSWORD` | One-shot super admin seed | Used by `seed-auth` only |
+| `SEED_SUPER_ADMIN_NAME` | Super admin display name | Default `Super Administrator` |
+| `SEED_SUPER_ADMIN_BUSINESS` | Super admin business name | Default `ALPHA TRADE CENTRE` |
 | `RUSTFS_ACCESS_KEY` | RustFS S3 access key | `alphatrade` |
 | `RUSTFS_SECRET_KEY` | RustFS S3 secret key | Must match across `rustfs`, `rustfs-init`, and `app` services |
 | `RUSTFS_BUCKET` | Object storage bucket name | `products` |
@@ -122,7 +128,7 @@ ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUST
 - [ ] `cloudflared` service active: `systemctl is-active cloudflared` → `active`
 - [ ] Tunnel ingress includes every public hostname (CF Zero Trust dashboard →
       `ckc-portal` → Public Hostnames): `ckc-solution.com`, `www.ckc-solution.com`,
-      `api.ckc-solution.com`, `admin.ckc-solution.com`, `cdn.ckc-solution.com`
+      `api.ckc-solution.com`, `admin.ckc-solution.com`, `superadmin.ckc-solution.com`, `cdn.ckc-solution.com`
       — all → `http://127.0.0.1:8081`
 - [ ] DNS for every hostname is a **proxied** CNAME to `<tunnel-id>.cfargotunnel.com`
 - [ ] Origin CA cert present and unexpired:
@@ -162,7 +168,7 @@ root and corrupts the layout.
 export SSHPASS='<vps-root-password>'
 RSYNC_RSH='sshpass -e ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no'
 
-for d in backend buyers-frontend admin-frontend packages auth-service scripts docs nginx; do
+for d in backend buyers-frontend admin-frontend super-admin-frontend packages auth-service scripts docs nginx; do
   RSYNC_RSH="$RSYNC_RSH" rsync -az --delete \
     --exclude node_modules --exclude dist --exclude .vite --exclude '*.tsbuildinfo' \
     --exclude '/ssl/' --exclude '/acme/' --exclude '/cache/' \
