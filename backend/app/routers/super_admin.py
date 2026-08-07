@@ -256,9 +256,14 @@ async def _audit_rows(db: AsyncSession, limit: int, event_type: str | None = Non
     return sorted(rows, key=lambda row: row.created_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:limit]
 
 
-@router.get("/audit-logs", response_model=list[AuditLogOut])
-async def audit_logs(db: Annotated[AsyncSession, Depends(get_db)], _super_admin: SuperAdmin, limit: Annotated[int, Query(ge=1, le=200)] = 100, event_type: str | None = None) -> list[AuditLogOut]:
-    return await _audit_rows(db, limit, event_type)
+@router.get("/audit-logs")
+async def audit_logs(db: Annotated[AsyncSession, Depends(get_db)], _super_admin: SuperAdmin, page: Annotated[int, Query(ge=1)] = 1, limit: Annotated[int, Query(ge=1, le=10)] = 10, event_type: str | None = None) -> dict[str, Any]:
+    rows = await _audit_rows(db, page * limit, event_type)
+    total_business = await db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.event_type == event_type)) if event_type else await db.scalar(select(func.count()).select_from(AuditEvent))
+    total_auth = await db.scalar(select(func.count()).select_from(AuthAuditLog).where(AuthAuditLog.event_type == event_type)) if event_type else await db.scalar(select(func.count()).select_from(AuthAuditLog))
+    total = int(total_business or 0) + int(total_auth or 0)
+    start = (page - 1) * limit
+    return {"items": rows[start:start + limit], "page": page, "limit": limit, "totalCount": total, "nextPage": page + 1 if page * limit < total else None}
 
 
 @router.get("/audit-logs/export")

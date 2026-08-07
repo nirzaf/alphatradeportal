@@ -52,6 +52,8 @@ class OrderCreateResponse(BaseModel):
 
 class OrderListResponse(BaseModel):
     orders: list[OrderOut]
+    page: int = 1
+    limit: int = 10
     totalCount: int | None = None
     nextPage: int | None = None
 

@@ -1,7 +1,7 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, text
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -21,8 +21,23 @@ REASON_REQUIRED_STATUSES = {"rejected", "suspended"}
 async def list_buyers(
     db: Annotated[AsyncSession, Depends(get_db)],
     _admin: Annotated[User, Depends(require_role("admin"))],
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=10),
+    search: str | None = None,
+    status_filter: str | None = Query(None, alias="status"),
 ) -> BuyerListResponse:
-    sql = text("""
+    filters = ["u.role = 'buyer'"]
+    params: dict[str, object] = {"offset": (page - 1) * limit, "limit": limit}
+    if search:
+        filters.append("(u.business_name ILIKE :search OR u.contact_name ILIKE :search OR u.email ILIKE :search)")
+        params["search"] = f"%{search}%"
+    if status_filter:
+        filters.append("u.status = :status")
+        params["status"] = status_filter
+    where_clause = " AND ".join(filters)
+    count_result = await db.execute(text(f"SELECT COUNT(*) FROM portal_users u WHERE {where_clause}"), params)
+    total = int(count_result.scalar_one())
+    sql = text(f"""
         SELECT u.id, u.business_name AS business, u.contact_name AS contact, u.email,
                u.district, u.business_type AS type, u.status,
                (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE buyer_id = u.id) AS spend,
@@ -30,11 +45,12 @@ async def list_buyers(
                TO_CHAR(COALESCE(MAX(o.created_at), u.last_active_at), 'DD Mon YYYY') AS "lastActive"
         FROM portal_users u
         LEFT JOIN orders o ON o.buyer_id = u.id
-        WHERE u.role = 'buyer'
+        WHERE {where_clause}
         GROUP BY u.id
         ORDER BY u.created_at DESC
+        OFFSET :offset LIMIT :limit
     """)
-    result = await db.execute(sql)
+    result = await db.execute(sql, params)
     buyers = [
         {
             "id": r.id,
@@ -49,7 +65,7 @@ async def list_buyers(
         }
         for r in result.all()
     ]
-    return BuyerListResponse(buyers=[BuyerOut(**buyer) for buyer in buyers])
+    return BuyerListResponse(buyers=[BuyerOut(**buyer) for buyer in buyers], page=page, limit=limit, totalCount=total, nextPage=page + 1 if page * limit < total else None)
 
 
 @router.patch("/buyers/{buyer_id}/status")
