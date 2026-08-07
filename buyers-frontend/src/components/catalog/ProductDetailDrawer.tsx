@@ -1,7 +1,7 @@
 import type { Product } from "@alphatrade/shared";
-import { localizeCategory, useLanguage } from "@alphatrade/shared";
+import { Dialog, localizeCategory, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
-import { Minus, Plus, X } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 
 type Props = {
   product: Product;
@@ -13,46 +13,39 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
 
   return (
-    <>
-      <div className="scrim" onClick={onClose} aria-hidden="true" />
-      <aside className="cartDrawer productDetailDrawer">
-        <div className="drawerHead">
-          <div><span>{t("productDetails")}</span><h2>{p.name}</h2></div>
-          <button aria-label={t("close")} onClick={onClose}><X /></button>
-        </div>
-        <div className="drawerItems" style={{ padding: 0 }}>
-          <div style={{ height: 300, backgroundImage: `url("${p.image}")`, backgroundSize: "cover", backgroundPosition: "center" }} />
-          <div style={{ padding: 26 }}>
+    <Dialog variant="drawer" kicker={t("productDetails")} title={p.name} closeLabel={t("close")} onClose={onClose} className="productDetailDialog">
+        <div className="drawerItems productDetailContent">
+          <img className="productDetailImage" src={p.image ?? ""} alt="" width={720} height={520} />
+          <div className="productDetailBody">
             <span className="productCategory">{localizeCategory(p.category, language)}</span>
-            <h3 style={{ fontSize: 22, margin: "8px 0" }}>{p.name}</h3>
-            <p style={{ color: "#7e8999", margin: 0 }}>{p.pack}</p>
-            <div className="stock" style={{ margin: "16px 0", fontSize: 12 }}><i /> {t("inStock")} - {formatNumber(p.stock)} {t("cases")}</div>
-            <div style={{ background: "#f8f9fb", padding: 16, borderRadius: 8, margin: "20px 0" }}>
-              <div className="priceRow" style={{ border: 0, padding: 0 }}>
-                <div><b style={{ fontSize: 20 }}>{formatCurrency(p.price)}</b>{p.oldPrice && <del style={{ marginLeft: 8 }}>{formatCurrency(p.oldPrice)}</del>}<small style={{ marginLeft: 8 }}>{t("perCase")}</small></div>
+            <h3>{p.name}</h3>
+            <p className="productPack">{p.pack}</p>
+            <div className="stock productDetailStock"><i /> {t("inStock")} - {formatNumber(p.stock)} {t("cases")}</div>
+            <div className="productPriceCard">
+              <div className="priceRow">
+                <div><b>{formatCurrency(p.price)}</b>{p.oldPrice && <del>{formatCurrency(p.oldPrice)}</del>}<small>{t("perCase")}</small></div>
               </div>
-              <small className="minimum" style={{ marginTop: 10 }}>{t("minimumOrder", { count: formatNumber(p.min), unit: p.min === 1 ? t("case") : t("cases") })}</small>
+              <small className="minimum">{t("minimumOrder", { count: formatNumber(p.min), unit: p.min === 1 ? t("case") : t("cases") })}</small>
             </div>
-            <div>
-              <h4 style={{ fontSize: 14, margin: "0 0 10px" }}>{t("productDescription")}</h4>
-              <p style={{ fontSize: 12, color: "#687487", lineHeight: 1.6 }}>
+            <div className="productDescription">
+              <h4>{t("productDescription")}</h4>
+              <p>
                 {t("productDescriptionText")}
               </p>
             </div>
           </div>
         </div>
-        <div className="drawerFoot" style={{ display: "flex", gap: 10 }}>
+        <div className="drawerFoot productDetailFoot">
           {getProductQty(p.id) ? (
-            <div className="stepper" style={{ flex: 1, height: 46, background: "#fff" }}>
-              <button aria-label={`${t("decrease")} ${p.name}`} style={{ flex: 1, height: "100%" }} onClick={() => decrease(p.id)}><Minus size={16} aria-hidden="true" /></button>
-              <b style={{ fontSize: 14, flex: 1, textAlign: "center" }}>{formatNumber(getProductQty(p.id))}</b>
-              <button aria-label={`${t("add")} ${p.name}`} style={{ flex: 1, height: "100%" }} onClick={() => add(p.id)}><Plus size={16} aria-hidden="true" /></button>
+            <div className="stepper productDetailStepper">
+              <button aria-label={`${t("decrease")} ${p.name}`} onClick={() => decrease(p.id)}><Minus size={16} aria-hidden="true" /></button>
+              <b>{formatNumber(getProductQty(p.id))}</b>
+              <button aria-label={`${t("add")} ${p.name}`} onClick={() => add(p.id)}><Plus size={16} aria-hidden="true" /></button>
             </div>
           ) : (
-            <button onClick={() => add(p.id)} style={{ flex: 1 }}>{t("addToCart")}</button>
+            <button onClick={() => add(p.id)}>{t("addToCart")}</button>
           )}
         </div>
-      </aside>
-    </>
+    </Dialog>
   );
 }
