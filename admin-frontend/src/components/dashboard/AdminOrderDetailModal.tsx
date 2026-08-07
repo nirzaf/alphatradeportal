@@ -3,7 +3,7 @@ import type { OrderDetail } from "@alphatrade/shared";
 import {
   approveOrder, getAdminOrder, recordShipment, rejectOrder, updateFulfillment, updateOrderStatus,
 } from "@/api/adminOrders";
-import { localizeStatus, useLanguage } from "@alphatrade/shared";
+import { Dialog, localizeStatus, useLanguage } from "@alphatrade/shared";
 import { Check, X } from "lucide-react";
 
 type Props = {
@@ -29,6 +29,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   const [cancelReason, setCancelReason] = useState("");
   const [fulfillment, setFulfillment] = useState<Record<number, number>>({});
   const [shipment, setShipment] = useState({ carrier: "", tracking_reference: "" });
+  const [pendingAction, setPendingAction] = useState<{ label: string; action: () => Promise<unknown> } | null>(null);
 
   const loadDetail = useCallback(async () => {
     try {
@@ -61,19 +62,19 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
     }
   }
 
+  function requestConfirmation(label: string, action: () => Promise<unknown>) {
+    setPendingAction({ label, action });
+  }
+
+  async function confirmPendingAction() {
+    if (!pendingAction) return;
+    const action = pendingAction.action;
+    setPendingAction(null);
+    await run(action);
+  }
+
   if (!detail) {
-    return (
-      <>
-        <div className="scrim" onClick={onClose} aria-hidden="true" />
-        <div className="productModal" style={{ maxWidth: 760 }}>
-          <div className="drawerHead">
-            <div><span>{t("orderDetail")}</span><h2>…</h2></div>
-            <button aria-label={t("close")} onClick={onClose}><X /></button>
-          </div>
-          <div style={{ padding: 24 }}>{error || t("loadingOrders")}</div>
-        </div>
-      </>
-    );
+    return <Dialog kicker={t("orderDetail")} title="…" closeLabel={t("close")} onClose={onClose} className="orderDetailDialog"><div className="dialogSummary" role={error ? "alert" : "status"} aria-live="polite">{error || t("loadingOrders")}</div></Dialog>;
   }
 
   const status = detail.status;
@@ -83,17 +84,8 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
 
   return (
     <>
-      <div className="scrim" onClick={onClose} aria-hidden="true" />
-      <div className="productModal" style={{ maxWidth: 760 }}>
-        <div className="drawerHead">
-          <div>
-            <span>{t("orderDetail")}</span>
-            <h2>#{detail.order_number} · {localizeStatus(status, language)}</h2>
-          </div>
-          <button aria-label={t("close")} onClick={onClose}><X /></button>
-        </div>
-
-        <div style={{ padding: 24, display: "grid", gap: 18 }}>
+      <Dialog kicker={t("orderDetail")} title={`#${detail.order_number} · ${localizeStatus(status, language)}`} closeLabel={t("close")} onClose={onClose} className="orderDetailDialog">
+        <div className="orderDetailContent">
           {error && <div className="apiError" role="alert">{error}</div>}
 
           <div style={{ fontSize: 12, display: "grid", gap: 8, color: "#4a5668" }}>
@@ -149,7 +141,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                 <textarea name="reject-reason" rows={2} maxLength={500} value={rejectReason} onChange={e => setRejectReason(e.target.value)} />
               </label>
               <div className="modalActions">
-                <button className="reject" disabled={busy || !rejectReason.trim()} onClick={() => void run(() => rejectOrder(orderId, rejectReason.trim()))}>
+                <button className="reject" disabled={busy || !rejectReason.trim()} onClick={() => requestConfirmation(t("reject"), () => rejectOrder(orderId, rejectReason.trim()))}>
                   <X size={14} /> {t("reject")}
                 </button>
               </div>
@@ -171,11 +163,11 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
               <div className="modalActions">
                 <button
                   disabled={busy || !nextStatus || (nextStatus === "cancelled" && !cancelReason.trim())}
-                  onClick={() => void run(() => updateOrderStatus(
-                    orderId,
-                    nextStatus as "processing" | "dispatched" | "delivered" | "cancelled",
-                    nextStatus === "cancelled" ? cancelReason.trim() : undefined,
-                  ))}
+                  onClick={() => {
+                    const action = () => updateOrderStatus(orderId, nextStatus as "processing" | "dispatched" | "delivered" | "cancelled", nextStatus === "cancelled" ? cancelReason.trim() : undefined);
+                    if (nextStatus === "cancelled") requestConfirmation(t("cancel"), action);
+                    else void run(action);
+                  }}
                 >
                   {t("updateStatus")}
                 </button>
@@ -218,7 +210,16 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
             <button type="button" onClick={onClose}>{t("close")}</button>
           </div>
         </div>
-      </div>
+      </Dialog>
+      {pendingAction && (
+        <Dialog kicker={t("confirmAction")} title={pendingAction.label} closeLabel={t("close")} onClose={() => setPendingAction(null)} className="confirmDialog">
+          <div className="dialogNotice">{t("orderActionWarning")}</div>
+          <div className="modalActions">
+            <button type="button" onClick={() => setPendingAction(null)}>{t("cancel")}</button>
+            <button type="button" className="reject" onClick={() => void confirmPendingAction()}>{t("confirm")}</button>
+          </div>
+        </Dialog>
+      )}
     </>
   );
 }
