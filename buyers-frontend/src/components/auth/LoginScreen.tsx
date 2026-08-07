@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { authClient } from "@alphatrade/shared/auth";
-import { useAuth } from "@alphatrade/shared/auth";
+import { BrandLogo } from "@alphatrade/shared";
+import { authClient, useAuth } from "@alphatrade/shared/auth";
 
 type Mode = "login" | "register" | "forgot";
 
@@ -51,7 +51,7 @@ export default function LoginScreen() {
   return (
     <main className="loginPage">
       <section className="loginPanel"><div className="loginBox">
-        <a className="brand loginBrandCol" href="#"><span className="brandMark">A</span><span><b>ALPHA</b><small>TRADE CENTER</small></span></a>
+        <a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
         <span className="dashEyebrow">SECURE PORTAL</span>
         <h2>{title}</h2>
         <p>{mode === "login" ? "Sign in with your business email and password to access your trade account." : mode === "register" ? "Verify your email before submitting your buyer profile." : "We will send a secure, single-use link if the account exists."}</p>
