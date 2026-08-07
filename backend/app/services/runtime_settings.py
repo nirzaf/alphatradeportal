@@ -20,6 +20,12 @@ def default_values() -> dict[str, Any]:
         "outbox_flush_interval_seconds": settings.outbox_flush_interval_seconds,
         "outbox_flush_batch_size": settings.outbox_flush_batch_size,
         "idempotency_ttl_hours": settings.idempotency_ttl_hours,
+        "image_enhancement_enabled": bool(settings.gemini_api_key) and settings.gemini_worker_enabled,
+        "image_enhancement_model": settings.gemini_model,
+        "image_enhancement_output_size": settings.gemini_output_size,
+        "image_enhancement_quality": settings.gemini_output_quality,
+        "image_enhancement_max_attempts": settings.gemini_max_attempts,
+        "image_enhancement_worker_enabled": settings.gemini_worker_enabled,
     }
 
 
@@ -32,6 +38,12 @@ SETTING_VALIDATORS = {
     "outbox_flush_interval_seconds": lambda value: isinstance(value, int) and 5 <= value <= 300,
     "outbox_flush_batch_size": lambda value: isinstance(value, int) and 1 <= value <= 100,
     "idempotency_ttl_hours": lambda value: isinstance(value, int) and 1 <= value <= 168,
+    "image_enhancement_enabled": lambda value: isinstance(value, bool),
+    "image_enhancement_model": lambda value: isinstance(value, str) and value in settings.gemini_allowed_model_list,
+    "image_enhancement_output_size": lambda value: isinstance(value, int) and value in {1024, 1200, 2048, 4096},
+    "image_enhancement_quality": lambda value: isinstance(value, int) and 60 <= value <= 95,
+    "image_enhancement_max_attempts": lambda value: isinstance(value, int) and 1 <= value <= 5,
+    "image_enhancement_worker_enabled": lambda value: isinstance(value, bool),
 }
 
 

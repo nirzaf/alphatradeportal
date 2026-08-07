@@ -15,6 +15,7 @@ from app.config import settings
 from app.database import async_session, engine, get_db
 from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, super_admin, uploads, users
 from app.services import outbox_service
+from app.services.image_enhancement import worker_loop as image_enhancement_worker_loop
 
 
 async def _outbox_flush_loop() -> None:
@@ -43,13 +44,21 @@ async def _outbox_flush_loop() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     flush_task: asyncio.Task[None] | None = None
+    image_task: asyncio.Task[None] | None = None
     flush_task = asyncio.create_task(_outbox_flush_loop())
+    image_task = asyncio.create_task(image_enhancement_worker_loop())
     yield
     # Shutdown: stop the flusher, then release pooled connections cleanly
     if flush_task is not None:
         flush_task.cancel()
         try:
             await flush_task
+        except asyncio.CancelledError:
+            pass
+    if image_task is not None:
+        image_task.cancel()
+        try:
+            await image_task
         except asyncio.CancelledError:
             pass
     await engine.dispose()
