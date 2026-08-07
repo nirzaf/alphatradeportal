@@ -13,3 +13,6 @@ export {
 export { useToast } from "./hooks/useToast";
 
 export { default as Toast } from "./components/common/Toast";
+export { default as BrandLogo } from "./components/common/BrandLogo";
+export { default as Dialog } from "./components/common/Dialog";
+export { default as ResponsiveTable, type ResponsiveTableColumn } from "./components/common/ResponsiveTable";
