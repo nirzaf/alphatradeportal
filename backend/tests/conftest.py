@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.main import app
+from app.models.system_setting import SystemSetting
 from app.models.user import User
 
 
@@ -47,6 +48,13 @@ class FakeSession:
         self.deleted = []
 
     async def execute(self, *_args, **_kwargs):
+        statement = _args[0] if _args else None
+        column_descriptions = getattr(statement, "column_descriptions", ())
+        is_runtime_settings_query = any(
+            description.get("entity") is SystemSetting for description in column_descriptions
+        )
+        if is_runtime_settings_query:
+            return FakeResult(rows=[])
         if not self.results:
             raise AssertionError("Unexpected database query in test")
         return self.results.pop(0)

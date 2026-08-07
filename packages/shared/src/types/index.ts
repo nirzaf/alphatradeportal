@@ -15,7 +15,7 @@ export type User = {
   id: number;
   email: string;
   name: string;
-  role: "buyer" | "admin";
+  role: "buyer" | "admin" | "super_admin";
   status: string;
 };
 

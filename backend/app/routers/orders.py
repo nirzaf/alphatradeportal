@@ -38,6 +38,7 @@ from app.schemas.order import (
 )
 from app.security.permissions import require_role
 from app.services import audit_service, outbox_service
+from app.services.runtime_settings import buyer_writes_blocked, get_values
 from app.services.pagination import page_params
 
 router = APIRouter(prefix="/api", tags=["orders"])
@@ -100,6 +101,9 @@ async def create_order(
     buyer: Annotated[User, Depends(require_role("buyer"))],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=100)] = None,
 ) -> OrderCreateResponse:
+    if await buyer_writes_blocked(db):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE")
+    runtime_values = await get_values(db)
     request_hash = _payload_hash(body)
 
     if idempotency_key:
@@ -144,7 +148,7 @@ async def create_order(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Product {product.name} has a maximum order quantity of {product.max_quantity}",
             )
-        if settings.enable_inventory and item.quantity > product.available_stock:
+        if runtime_values["enable_inventory"] and item.quantity > product.available_stock:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Insufficient stock for {product.name}",
@@ -161,7 +165,7 @@ async def create_order(
         line_total = product.price * item.quantity
         total += line_total
         total_items += item.quantity
-        if settings.enable_inventory:
+        if runtime_values["enable_inventory"]:
             product.reserved_stock += item.quantity
         order_items_data.append(
             {
@@ -228,7 +232,7 @@ async def create_order(
             order_id=order.id,
             response_status=200,
             response_json=response_payload.model_dump(mode="json"),
-            expires_at=datetime.now(timezone.utc) + timedelta(hours=settings.idempotency_ttl_hours),
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=runtime_values["idempotency_ttl_hours"]),
         )
         db.add(new_entry)
         try:

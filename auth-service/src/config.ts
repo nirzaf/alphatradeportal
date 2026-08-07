@@ -19,6 +19,9 @@ export const config = {
   internalMailToken: production
     ? required("INTERNAL_MAIL_TOKEN")
     : (process.env.INTERNAL_MAIL_TOKEN ?? "local-mail-token"),
+  internalAuthAdminToken: production
+    ? required("INTERNAL_AUTH_ADMIN_TOKEN")
+    : (process.env.INTERNAL_AUTH_ADMIN_TOKEN ?? "local-auth-admin-token"),
   smtp: {
     host: process.env.SMTP_HOST ?? "smtp.office365.com",
     port: Number(process.env.SMTP_PORT ?? 587),

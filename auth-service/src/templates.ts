@@ -9,7 +9,9 @@ export type MailTemplate =
   | "account-suspended"
   | "account-reactivated"
   | "order-confirmation"
-  | "order-status-update";
+  | "order-status-update"
+  | "super-admin-otp"
+  | "mfa-reset";
 
 type TemplateData = Record<string, string | number | undefined>;
 
@@ -37,6 +39,8 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
     "account-reactivated": "Your ALPHA TRADE CENTRE account is active again",
     "order-confirmation": "Your ALPHA TRADE CENTRE order was received",
     "order-status-update": "Your ALPHA TRADE CENTRE order status changed",
+    "super-admin-otp": "Your ALPHA TRADE CENTRE Super Admin verification code",
+    "mfa-reset": "Your ALPHA TRADE CENTRE MFA was reset",
   };
   const messages: Record<MailTemplate, string> = {
     "verify-email": "Please verify your email address before signing in.",
@@ -49,6 +53,8 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
     "account-suspended": "Your portal access has been suspended. Contact an administrator for assistance.",
     "order-confirmation": "Thank you for your order. Our team will review and confirm it shortly.",
     "order-status-update": "The status of your order has changed. Sign in to the portal for details.",
+    "super-admin-otp": `Use verification code ${escapeHtml(String(data.code ?? ""))} to continue to the Super Admin Portal. This code expires in five minutes.`,
+    "mfa-reset": "Your authenticator and backup codes were reset by a Super Administrator. Sign in and set up MFA again before accessing administrator features.",
     "account-reactivated": "Your portal access has been reactivated.",
   };
   const text = `Hello ${String(data.name ?? "there")},\n\n${messages[template]}${data.url ? `\n\n${String(data.url)}` : ""}\n\n${business}`;
@@ -65,5 +71,6 @@ export function isMailTemplate(value: unknown): value is MailTemplate {
     "application-received", "application-approved", "application-rejected",
     "account-suspended", "account-reactivated",
     "order-confirmation", "order-status-update",
+    "super-admin-otp", "mfa-reset",
   ].includes(value);
 }

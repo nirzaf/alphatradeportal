@@ -6,12 +6,12 @@ The production stack is a single VPS deployment:
 
 The frontend is compiled into the production Nginx image. Better Auth owns authentication migrations; Alembic owns portal and audit tables. Production seeding creates the catalog and one administrator from deployment secrets; it does not create demo buyers or sample orders.
 
-The Nginx image builds both SPAs from the pnpm workspace: the buyer portal (`buyers-frontend/`) is served from `/usr/share/nginx/html/` and the Admin Console (`admin-frontend/`) from `/usr/share/nginx/admin/`. Host the Admin Console on a dedicated hostname (for example `admin.ckc-solution.com`) and route it to the same Nginx container (Cloudflare Tunnel hostname route or DNS record).
+The Nginx image builds three independent SPAs from the pnpm workspace: the buyer portal (`buyers-frontend/`) is served from `/usr/share/nginx/html/`, the Admin Console (`admin-frontend/`) from `/usr/share/nginx/admin/`, and the Super Admin portal (`super-admin-frontend/`) from `/usr/share/nginx/super-admin/`. Route both staff hostnames to the same Nginx container; Super Admin remains an independent workspace and hostname.
 
 ## Prerequisites
 
 - A VPS with Docker Engine and Docker Compose v2.24.4 or newer (`!override` is used in the production override).
-- DNS `A`/`AAAA` records for `PORTAL_DOMAIN` pointing to the VPS, plus the admin hostname (e.g. `admin.ckc-solution.com`) routed to the same Nginx container.
+- DNS or Cloudflare Tunnel public-hostname routes for `PORTAL_DOMAIN`, `admin.ckc-solution.com`, and `superadmin.ckc-solution.com`, all routed to the same Nginx container.
 - Ports 80 and 443 available for certificate issuance and HTTPS.
 - A protected `.env` file created from `.env.example` with strong `DB_PASSWORD`, `BETTER_AUTH_SECRET`, `INTERNAL_MAIL_TOKEN`, `SMTP_PASSWORD`, `SEED_ADMIN_PASSWORD`, `PORTAL_DOMAIN`, and `CERTBOT_EMAIL` values.
 - A verified Nginx base image if HTTP/3 and Brotli are mandatory. The default `nginx:1.27.4-alpine` image supports the HTTPS/HTTP2/gzip baseline but does not provide those optional modules.
@@ -26,7 +26,7 @@ chmod 600 .env
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 sh scripts/verify-nginx-features.sh
 # Issues a certificate for PORTAL_DOMAIN plus CERT_EXTRA_DOMAINS (default:
-# admin.ckc-solution.com). Set AUTH_TRUSTED_ORIGINS/CORS_ORIGINS to include the
+# admin.ckc-solution.com and superadmin.ckc-solution.com). Set AUTH_TRUSTED_ORIGINS/CORS_ORIGINS to include the
 # admin origin before starting the stack.
 sh scripts/issue-cert.sh
 
@@ -44,6 +44,7 @@ curl -fsS "https://${PORTAL_DOMAIN}/health"
 curl -fsS "https://${PORTAL_DOMAIN}/api/health"
 curl -fsS "https://${PORTAL_DOMAIN}/api/auth/jwks"
 curl -fsS "https://admin.ckc-solution.com/"   # Admin Console SPA
+curl -fsS "https://superadmin.ckc-solution.com/" # Super Admin SPA
 ```
 
 Then verify in a browser: buyer registration and email verification, profile submission, admin password + TOTP login **on the Admin Console hostname**, buyer approval mail, buyer catalog, buyer checkout, buyer order history, admin catalog update, password reset, session revocation, invalid-session rejection, and separation of buyer/admin portal data (a buyer account signed into the Admin Console must see the "Admin access only" screen). Restart the stack and confirm the database-backed records remain available.

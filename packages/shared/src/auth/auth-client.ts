@@ -25,3 +25,17 @@ export const authClient: any = createAuthClient({
   baseURL: resolveAuthBaseURL(API_BASE),
   plugins: [jwtClient() as any, twoFactorClient() as any],
 });
+
+export async function requestSuperAdminOtp(): Promise<{ expiresIn: number }> {
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}/super-admin/request-otp`, { method: "POST", credentials: "include" });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Unable to send verification code");
+  return body;
+}
+
+export async function verifySuperAdminOtp(code: string): Promise<{ elevatedUntil: number }> {
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}/super-admin/verify-otp`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Invalid verification code");
+  return body;
+}

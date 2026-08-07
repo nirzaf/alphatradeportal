@@ -70,6 +70,28 @@ async def seed_admin(conn: asyncpg.Connection) -> None:
     )
 
 
+async def seed_super_admin(conn: asyncpg.Connection) -> None:
+    email = os.environ.get("SEED_SUPER_ADMIN_EMAIL", "").strip().lower()
+    if not email:
+        return
+    auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
+    if not auth_user_id:
+        raise RuntimeError("Better Auth Super Admin identity is missing; run the auth seed first")
+    await conn.execute(
+        """
+        INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
+        VALUES ($1,$2,$3,$4,NULL,'super_admin','active',NULL,'Administration',NOW())
+        ON CONFLICT (email) DO UPDATE SET
+            business_name=EXCLUDED.business_name, contact_name=EXCLUDED.contact_name,
+            auth_user_id=EXCLUDED.auth_user_id, role='super_admin', status='active', last_active_at=NOW()
+        """,
+        auth_user_id,
+        os.environ.get("SEED_SUPER_ADMIN_BUSINESS", "ALPHA TRADE CENTRE"),
+        os.environ.get("SEED_SUPER_ADMIN_NAME", "Super Administrator"),
+        email,
+    )
+
+
 async def seed_demo_fixtures(conn: asyncpg.Connection) -> None:
     """Create non-production fixtures only when explicitly enabled."""
     email = required("SEED_BUYER_EMAIL").lower()
@@ -136,7 +158,9 @@ async def main() -> None:
     try:
         async with conn.transaction():
             await seed_catalog(conn)
-            await seed_admin(conn)
+            if os.environ.get("SEED_ONLY_SUPER_ADMIN", "false").lower() != "true":
+                await seed_admin(conn)
+            await seed_super_admin(conn)
             if os.environ.get("SEED_INCLUDE_DEMO_DATA", "false").lower() == "true":
                 await seed_demo_fixtures(conn)
     finally:

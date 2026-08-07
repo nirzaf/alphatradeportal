@@ -10,7 +10,7 @@ export type ResponsiveTableColumn<Row> = {
 type ResponsiveTableProps<Row> = {
   columns: ResponsiveTableColumn<Row>[];
   rows: Row[];
-  getRowKey: (row: Row) => string | number;
+  getRowKey: (row: Row, index?: number) => string | number;
   empty: ReactNode;
   loading?: boolean;
   loadingLabel?: string;
@@ -28,8 +28,8 @@ export default function ResponsiveTable<Row>({ columns, rows, getRowKey, empty, 
         <tbody>
           {loading ? (
             <tr><td colSpan={columns.length}><div className="empty" role="status" aria-live="polite">{loadingLabel}</div></td></tr>
-          ) : rows.length ? rows.map(row => (
-            <tr key={getRowKey(row)}>
+          ) : rows.length ? rows.map((row, index) => (
+            <tr key={getRowKey(row, index)}>
               {columns.map(column => <td className={column.className} data-label={column.label} key={column.key}>{column.render(row)}</td>)}
             </tr>
           )) : (

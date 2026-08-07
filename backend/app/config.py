@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     auth_jwt_audience: str = "alpha-trade-fastapi"
     auth_service_url: str = "http://auth-service:3000"
     internal_mail_token: str = "local-mail-token"
+    internal_auth_admin_token: str = "local-auth-admin-token"
     cors_origins: str = "http://localhost:5173,http://localhost:5174,https://admin.ckc-solution.com"
     database_pool_size: int = 10
     database_max_overflow: int = 20
