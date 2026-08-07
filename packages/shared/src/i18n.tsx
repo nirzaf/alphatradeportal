@@ -73,6 +73,7 @@ const translations = {
     loadMore: "Load more products ({count} remaining)",
     showingAll: "Showing all {count} available products.",
     favorite: "Favorite",
+    viewDetails: "View details",
     add: "Add",
     decrease: "Decrease",
     addToCart: "Add to cart",
@@ -211,13 +212,30 @@ const translations = {
     userRetention: "USER RETENTION",
     buyerActivityMatrix: "Buyer activity matrix",
     buyerManagement: "Buyer management",
+    buyerManagementDesc: "Review buyer applications, account health, and access status.",
     totalBuyers: "Total buyers",
     active: "Active",
+    suspended: "Suspended",
+    rejected: "Rejected",
     searchBuyers: "Search buyers…",
+    filterByStatus: "Filter by status",
     loadingBuyers: "Loading buyers…",
     noBuyers: "No buyers found.",
     approve: "Approve",
+    suspend: "Suspend",
+    reactivate: "Reactivate",
+    confirm: "Confirm",
+    confirmAction: "Confirm action",
+    confirmStatusChange: "Confirm status change",
+    statusChangeWarning: "This changes the buyer’s portal access. Add a reason so the action can be audited.",
+    reasonPlaceholder: "Explain this status change…",
+    orderActionWarning: "This changes the order lifecycle and may affect fulfillment. Continue only if you have reviewed the order.",
     catalogManagement: "Catalog management",
+    catalogManagementDesc: "Keep products, pricing, and stock information accurate for buyers.",
+    searchCatalog: "Search catalog…",
+    filterByCategory: "Filter by category",
+    allCategories: "All categories",
+    inStockOnly: "In stock only",
     newProduct: "NEW PRODUCT",
     addToCatalog: "Add to catalog",
     sku: "SKU",
@@ -237,6 +255,7 @@ const translations = {
     unableSaveProduct: "Unable to save product. Check the fields and try again.",
     quantity: "Quantity",
     orderManagement: "Order management",
+    orderManagementDesc: "Review order activity and move each order through fulfillment.",
     loadingOrders: "Loading orders…",
     allStatuses: "All statuses",
     loadMoreOrders: "Load more orders",
@@ -262,6 +281,9 @@ const translations = {
     businessType: "Business type",
     saveProfile: "Save profile",
     profileSaved: "Profile saved.",
+    signOutOtherSessions: "Sign out other sessions",
+    sessionsRevoked: "Other sessions were revoked.",
+    sessionsRevokeFailed: "Unable to revoke other sessions. Try again.",
     productImage: "Product image",
     uploadImage: "Upload image",
     uploading: "Uploading…",
@@ -288,7 +310,8 @@ const supplementalTranslations: Record<Language, Partial<Record<TranslationKey, 
     skipToContent: "உள்ளடக்கத்திற்குச் செல்லவும்", openMenu: "மெனுவைத் திறக்கவும்", clearSearch: "தேடலை அழிக்கவும்",
     needHelp: "உதவி தேவையா?", searchOrders: "ஆர்டர்களைத் தேடுங்கள்…",
     productImage: "தயாரிப்பு படம்", uploadImage: "படத்தைப் பதிவேற்றவும்", uploading: "பதிவேற்றுகிறது…",
-    imageTooLarge: "படம் மிகவும் பெரியது (அதிகபட்சம் 5MB)", invalidImageType: "JPEG, PNG, WebP மட்டுமே அனுமதிக்கப்படும்", remove: "அகற்று",
+    imageTooLarge: "படம் மிகவும் பெரியது (அதிகபட்சம் 5MB)", invalidImageType: "JPEG, PNG, WebP மட்டுமே அனுமதிக்கப்படும்", remove: "அகற்று", viewDetails: "விவரங்களைக் காண்க", signOutOtherSessions: "மற்ற அமர்வுகளிலிருந்து வெளியேறு", sessionsRevoked: "மற்ற அமர்வுகள் நிறுத்தப்பட்டன.", sessionsRevokeFailed: "மற்ற அமர்வுகளை நிறுத்த முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    buyerManagementDesc: "வாங்குபவர் விண்ணப்பங்கள், கணக்கு நிலை மற்றும் அணுகல் நிலையை மதிப்பாய்வு செய்யவும்.", suspended: "இடைநிறுத்தப்பட்டது", rejected: "நிராகரிக்கப்பட்டது", filterByStatus: "நிலைப்படி வடிகட்டு", suspend: "இடைநிறுத்து", reactivate: "மீண்டும் செயல்படுத்து", confirm: "உறுதிப்படுத்து", confirmAction: "செயலை உறுதிப்படுத்து", confirmStatusChange: "நிலை மாற்றத்தை உறுதிப்படுத்து", statusChangeWarning: "இது வாங்குபவரின் போர்டல் அணுகலை மாற்றும். தணிக்கைக்காக காரணத்தைச் சேர்க்கவும்.", reasonPlaceholder: "இந்த நிலை மாற்றத்தை விளக்கவும்…", orderActionWarning: "இது ஆர்டர் செயல்முறையை மாற்றும் மற்றும் நிறைவேற்றலை பாதிக்கலாம். ஆர்டரை மதிப்பாய்வு செய்த பின் தொடரவும்.", catalogManagementDesc: "வாங்குபவர்களுக்கான தயாரிப்புகள், விலை மற்றும் கையிருப்பு தகவல்களைத் துல்லியமாக வைத்திருங்கள்.", searchCatalog: "பட்டியலைத் தேடுங்கள்…", filterByCategory: "வகைப்படி வடிகட்டு", allCategories: "அனைத்து வகைகள்", inStockOnly: "கையிருப்பில் உள்ளவை மட்டும்", orderManagementDesc: "ஆர்டர் செயல்பாட்டை மதிப்பாய்வு செய்து ஒவ்வொரு ஆர்டரையும் நிறைவேற்றல் நிலைக்கு நகர்த்தவும்.",
   },
   si: {
     systemAdmin: "පද්ධති පරිපාලක", administrator: "පරිපාලක", buyer: "ගැනුම්කරු", business: "ව්‍යාපාරය",
@@ -296,7 +319,8 @@ const supplementalTranslations: Record<Language, Partial<Record<TranslationKey, 
     skipToContent: "අන්තර්ගතයට යන්න", openMenu: "මෙනුව විවෘත කරන්න", clearSearch: "සෙවීම මකන්න",
     needHelp: "උදව් අවශ්‍යද?", searchOrders: "ඇණවුම් සොයන්න…",
     productImage: "නිෂ්පාදන පින්තූරය", uploadImage: "පින්තූරය උඩුගත කරන්න", uploading: "උඩුගත කරමින්…",
-    imageTooLarge: "පින්තූරය ඉතා විශාලයි (උපරම 5MB)", invalidImageType: "JPEG, PNG, WebP පමණක් අනුමතයි", remove: "ඉවත් කරන්න",
+    imageTooLarge: "පින්තූරය ඉතා විශාලයි (උපරම 5MB)", invalidImageType: "JPEG, PNG, WebP පමණක් අනුමතයි", remove: "ඉවත් කරන්න", viewDetails: "විස්තර බලන්න", signOutOtherSessions: "අනෙකුත් සැසිවලින් ඉවත් වන්න", sessionsRevoked: "අනෙකුත් සැසි අවලංගු කරන ලදී.", sessionsRevokeFailed: "අනෙකුත් සැසි අවලංගු කළ නොහැක. නැවත උත්සාහ කරන්න.",
+    buyerManagementDesc: "ගැනුම්කරු අයදුම්පත්, ගිණුම් තත්ත්වය සහ ප්‍රවේශ තත්ත්වය සමාලෝචනය කරන්න.", suspended: "අත්හිටුවා ඇත", rejected: "ප්‍රතික්ෂේපිතයි", filterByStatus: "තත්ත්වය අනුව පෙරන්න", suspend: "අත්හිටුවන්න", reactivate: "නැවත සක්‍රීය කරන්න", confirm: "තහවුරු කරන්න", confirmAction: "ක්‍රියාව තහවුරු කරන්න", confirmStatusChange: "තත්ත්ව වෙනස තහවුරු කරන්න", statusChangeWarning: "මෙය ගැනුම්කරුගේ පෝර්ටල් ප්‍රවේශය වෙනස් කරයි. විගණනය සඳහා හේතුවක් එක් කරන්න.", reasonPlaceholder: "මෙම තත්ත්ව වෙනස පැහැදිලි කරන්න…", orderActionWarning: "මෙය ඇණවුම් ක්‍රියාවලිය වෙනස් කර පිරවුමට බලපානු ඇත. සමාලෝචනයෙන් පසු පමණක් ඉදිරියට යන්න.", catalogManagementDesc: "ගැනුම්කරුවන් සඳහා නිෂ්පාදන, මිල සහ තොග තොරතුරු නිවැරදිව තබාගන්න.", searchCatalog: "නාමාවලිය සොයන්න…", filterByCategory: "ප්‍රවර්ගය අනුව පෙරන්න", allCategories: "සියලු ප්‍රවර්ග", inStockOnly: "තොගයේ ඇති ඒවා පමණයි", orderManagementDesc: "ඇණවුම් ක්‍රියාකාරකම් සමාලෝචනය කර සෑම ඇණවුමක්ම පිරවුම් ක්‍රියාවලිය හරහා ගෙන යන්න.",
   },
 };
 
@@ -321,6 +345,10 @@ function detectLanguage(): Language {
   return "en";
 }
 
+function normalizeBrandName(text: string) {
+  return text.replace(/ALPHA TRADE CENTER|Alpha Trade Center/g, "ALPHA TRADE CENTRE");
+}
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>(() => detectLanguage());
   useEffect(() => {
@@ -337,7 +365,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     t: (key, values) => {
       const localized = translations[language] as Partial<Record<TranslationKey, string>>;
       const source = supplementalTranslations[language][key] ?? localized[key] ?? translations.en[key] ?? key;
-      return values ? source.replace(/\{(\w+)\}/g, (_match: string, name: string) => String(values[name] ?? "")) : source;
+      const rendered = values ? source.replace(/\{(\w+)\}/g, (_match: string, name: string) => String(values[name] ?? "")) : source;
+      return normalizeBrandName(rendered);
     },
     formatCurrency: value => new Intl.NumberFormat(languageLocales[language], { style: "currency", currency: "LKR", currencyDisplay: "code", minimumFractionDigits: 2 }).format(value).replace("LKR", "Rs."),
     formatNumber: value => new Intl.NumberFormat(languageLocales[language]).format(value),
