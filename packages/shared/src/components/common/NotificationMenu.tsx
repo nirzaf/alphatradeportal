@@ -58,7 +58,8 @@ export default function NotificationMenu({ user, portalData, onClose }: Props) {
       ) : (
         <>
           {notifications.slice(0, 5).map(notification => (
-            <div
+            <button
+              type="button"
               className={`notificationItem${notification.read ? "" : " unread"}`}
               key={notification.id}
               onClick={() => void markRead(notification)}
@@ -72,7 +73,7 @@ export default function NotificationMenu({ user, portalData, onClose }: Props) {
                 <b>{notification.title}</b>
                 <small>{notification.body ?? formatDate(notification.created_at)}</small>
               </div>
-            </div>
+            </button>
           ))}
           {!notifications.length && <div className="empty">{t("noOrderUpdates")}</div>}
         </>
