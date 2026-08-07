@@ -12,6 +12,7 @@ class ProductOut(BaseModel):
     oldPrice: Decimal | None = None
     stock: int
     image: str | None = None
+    images: list[str] = Field(default_factory=list)
     badge: str | None = None
     min: int = 1
 
@@ -26,6 +27,7 @@ class ProductCreate(BaseModel):
     price: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
     stock: int = Field(default=0, ge=0)
     image_url: str | None = None
+    image_urls: list[str] = Field(default_factory=list, max_length=12)
 
 
 class ProductBulkImport(BaseModel):

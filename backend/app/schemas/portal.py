@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ProductRow(BaseModel):
@@ -12,6 +12,7 @@ class ProductRow(BaseModel):
     oldPrice: Decimal | None = None
     stock: int
     image: str | None = None
+    images: list[str] = Field(default_factory=list)
     badge: str | None = None
     min: int
 
@@ -54,6 +55,7 @@ class PortalStats(BaseModel):
 
 class PortalResponse(BaseModel):
     products: list[ProductRow]
+    categories: list[str] = Field(default_factory=list)
     retention: list[RetentionRow]
     userRetention: list[UserRetentionRow]
     orders: list[OrderRow]

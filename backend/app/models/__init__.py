@@ -1,6 +1,6 @@
 from app.models.user import User
 from app.models.auth_audit_log import AuthAuditLog
-from app.models.product import Product, StockAdjustment
+from app.models.product import Product, ProductCategory, ProductImage, StockAdjustment
 from app.models.order import Order, OrderItem, OrderStatusHistory, IdempotencyKey
 from app.models.retention import RetentionSnapshot
 from app.models.notification import Notification
@@ -11,6 +11,8 @@ __all__ = [
     "User",
     "AuthAuditLog",
     "Product",
+    "ProductCategory",
+    "ProductImage",
     "StockAdjustment",
     "Order",
     "OrderItem",
@@ -23,4 +25,4 @@ __all__ = [
 ]
 from app.models.system_setting import SystemSetting
 
-__all__ = ["SystemSetting"]
+__all__.append("SystemSetting")
