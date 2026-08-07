@@ -1,11 +1,12 @@
 import { useAuth } from "@alphatrade/shared/auth";
-import { useLanguage } from "@alphatrade/shared";
+import { BrandLogo, useLanguage } from "@alphatrade/shared";
 
 export default function AdminRedirectScreen() {
   const { t } = useLanguage();
   const { logout } = useAuth();
   return (
     <main className="loginPage"><section className="loginPanel"><div className="loginBox">
+      <a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
       <span className="dashEyebrow">{t("adminConsole")}</span>
       <h2>{t("adminPortalTitle")}</h2>
       <p>{t("adminPortalMessage")}</p>
