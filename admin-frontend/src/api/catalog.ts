@@ -1,12 +1,10 @@
-import { request } from "@alphatrade/shared/api";
-import { getAccessToken } from "@alphatrade/shared/auth";
-
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
+import { request, requestFormData } from "@alphatrade/shared/api";
 
 export function upsertProduct(product: {
   sku: string; name: string; category: string;
   pack: string; price: number; stock: number;
   image_url?: string;
+  image_urls?: string[];
 }) {
   return request<{ ok: boolean }>("/admin/catalog", {
     method: "POST",
@@ -25,18 +23,23 @@ export function bulkImportProducts(products: Array<{
 }
 
 export async function uploadProductImage(file: File): Promise<{ ok: boolean; url: string }> {
-  const token = await getAccessToken();
   const formData = new FormData();
   formData.append("file", file);
-  const res = await fetch(`${API_BASE}/admin/upload/product-image`, {
-    method: "POST",
-    body: formData,
-    credentials: "include",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: "Upload failed" }));
-    throw new Error(err.detail || "Upload failed");
-  }
-  return res.json();
+  return requestFormData("/admin/upload/product-image", formData);
 }
+
+export async function uploadProductImages(files: File[]): Promise<{ ok: boolean; urls: string[] }> {
+  const formData = new FormData();
+  files.forEach(file => formData.append("files", file));
+  return requestFormData("/admin/upload/product-images", formData);
+}
+
+export type ProductCategory = { id: number; name: string; sortOrder: number; active: boolean };
+
+export const listCategories = () => request<ProductCategory[]>("/admin/categories");
+export const createCategory = (name: string) => request<{ ok: boolean; category: ProductCategory }>("/admin/categories", {
+  method: "POST", body: JSON.stringify({ name }),
+});
+export const updateCategory = (id: number, updates: { name?: string; sort_order?: number; active?: boolean }) => request<{ ok: boolean }>(`/admin/categories/${id}`, {
+  method: "PATCH", body: JSON.stringify(updates),
+});
