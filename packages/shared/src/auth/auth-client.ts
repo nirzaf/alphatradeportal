@@ -39,3 +39,16 @@ export async function verifySuperAdminOtp(code: string): Promise<{ elevatedUntil
   if (!response.ok) throw new Error(body.error || "Invalid verification code");
   return body;
 }
+
+export async function requestAdminOtp(): Promise<{ expiresIn: number }> {
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}/admin/request-otp`, { method: "POST", credentials: "include" });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Unable to send verification code");
+  return body;
+}
+
+export async function verifyAdminOtp(code: string): Promise<void> {
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}/admin/verify-otp`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Invalid verification code");
+}

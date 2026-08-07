@@ -13,23 +13,29 @@ type Props = {
 export default function NotificationMenu({ user, portalData, onClose }: Props) {
   const { t, formatDate } = useLanguage();
   const [notifications, setNotifications] = useState<NotificationItem[] | null>(null);
+  const [notificationError, setNotificationError] = useState(false);
+  const [markingId, setMarkingId] = useState<number | null>(null);
 
   useEffect(() => {
     if (user.role !== "buyer") return;
     let active = true;
+    setNotificationError(false);
     getNotifications(10)
       .then(data => { if (active) setNotifications(data.notifications); })
-      .catch(() => { if (active) setNotifications([]); });
+      .catch(() => { if (active) { setNotifications([]); setNotificationError(true); } });
     return () => { active = false; };
   }, [user.role]);
 
   async function markRead(notification: NotificationItem) {
     if (notification.read) return;
+    if (markingId !== null) return;
+    setMarkingId(notification.id);
     setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: true } : n)) ?? current);
     try {
       await markNotificationRead(notification.id);
     } catch {
       setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: false } : n)) ?? current);
+    } finally { setMarkingId(null);
     }
   }
 
@@ -57,11 +63,13 @@ export default function NotificationMenu({ user, portalData, onClose }: Props) {
         <div className="empty" role="status">{t("loadingOrders")}</div>
       ) : (
         <>
+          {notificationError && <div className="loginError" role="alert">{t("unableLoad")}</div>}
           {notifications.slice(0, 5).map(notification => (
             <button
               type="button"
               className={`notificationItem${notification.read ? "" : " unread"}`}
               key={notification.id}
+              disabled={markingId !== null}
               onClick={() => void markRead(notification)}
             >
               <span className="noticeIcon">
