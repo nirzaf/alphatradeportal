@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, CheckCircle2, ClipboardList, Clock3, ImagePlus, LogOut, Mail, Search, Settings, ShieldAlert, ShieldCheck, Users } from "lucide-react";
-import { AsyncButton, BrandLogo, Dialog, PasswordField, ResponsiveTable, Toast, useLanguage, useToast } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, Dialog, LanguageSwitcher, PasswordField, ResponsiveTable, Toast, useLanguage, useToast } from "@alphatrade/shared";
 import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
 import * as api from "@/api/superAdmin";
 import SuperAdminNavigation, { SuperAdminNavTrigger } from "@/components/SuperAdminNavigation";
@@ -164,7 +164,7 @@ function Portal({ onLogout, showToast, toast }: { onLogout: () => void; showToas
     <header className="superAdminHeader">
       <SuperAdminNavTrigger mobileNavOpen={mobileNavOpen} triggerRef={navTriggerRef} onToggle={() => setMobileNavOpen(value => !value)} />
       <a className="superAdminBrand" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo /><span><b>ALPHA TRADE CENTRE</b><small>{t("superAdminPortal")}</small></span></a>
-      <div className="superAdminHeaderActions"><span className="secureSession"><ShieldAlert size={15} aria-hidden="true" /> {t("elevatedSession")}</span><AsyncButton className="secondaryButton" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void Promise.resolve(onLogout()).finally(() => setLoggingOut(false)); }}><LogOut size={16} aria-hidden="true" />{t("logout")}</AsyncButton></div>
+      <div className="superAdminHeaderActions"><span className="secureSession"><ShieldAlert size={15} aria-hidden="true" /> {t("elevatedSession")}</span><LanguageSwitcher /><AsyncButton className="secondaryButton" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void Promise.resolve(onLogout()).finally(() => setLoggingOut(false)); }}><LogOut size={16} aria-hidden="true" />{t("logout")}</AsyncButton></div>
     </header>
     <div className="superAdminShell">
       <SuperAdminNavigation section={section} navigation={navigation} baseDomain={baseDomain} mobileNavOpen={mobileNavOpen} onClose={closeMobileNav} onNavigate={next => { if (isSection(next)) navigate(next); }} />
