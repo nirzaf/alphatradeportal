@@ -14,19 +14,21 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                ├── api.ckc-solution.com/api/* ──▶ FastAPI (Uvicorn) :8000
                │                                        │
                │                                        └──▶ PostgreSQL :5432
+               ├── cdn.ckc-solution.com ──▶ RustFS (S3-compatible object storage) :9000
                │
                └── /* ──▶ Static SPA builds (buyer + admin + super-admin)
 ```
 
 | Layer | Technology | Purpose |
 |-------|-----------|---------|
-| Reverse proxy | Nginx 1.27 (Alpine) | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, rate limiting |
+| Reverse proxy | Nginx 1.27 (Alpine) | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, CDN proxy, rate limiting |
 | Buyer Portal | React 19 + Vite 6 | Buyer SPA: catalog, cart, order history, dashboard |
 | Admin Console | React 19 + Vite 6 | Admin SPA: order management, buyer approval, catalog, KPIs |
 | Super Admin Portal | React 19 + Vite 6 | Super Admin SPA: user management, bulk actions, order overrides, system settings, audit logs, health checks; OTP elevation required |
 | Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
 | Authentication | Better Auth + TypeScript | Email/password, sessions, verification, reset, TOTP, JWT/JWKS, Super Admin OTP |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
+| Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
 | Database | PostgreSQL 16.4 | Primary data store |
 | Migrations | Alembic | Async schema management |
 | Certificates | Certbot (Let's Encrypt) | Automated TLS via ACME |
@@ -41,6 +43,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 - **Pydantic v2** + `pydantic-settings` for config/validation
 - **PyJWT** with cryptographic verification of Better Auth EdDSA tokens
 - **email-validator** for email format validation
+- **boto3** for RustFS/S3-compatible product image uploads
 
 ### Frontend (Buyer Portal + Admin Console)
 - **React 19** with TypeScript
@@ -108,16 +111,17 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── retention.py        # retention_snapshots
 │   │   │   └── system_setting.py   # system_settings (runtime-tunable config)
 │   │   ├── schemas/                # Pydantic v2 request/response schemas (8 files)
-│   │   ├── routers/                # API route handlers (11 files)
-│   │   │   ├── users.py            # GET /api/users/me, /api/users/active
+│   │   ├── routers/                # API route handlers (12 files)
+│   │   │   ├── users.py            # GET /api/users/me, /api/users/active, PATCH /api/users/me/profile
 │   │   │   ├── onboarding.py       # GET/POST /api/onboarding/status, /api/onboarding/profile
 │   │   │   ├── portal.py           # GET /api/portal (aggregated data)
 │   │   │   ├── buyers.py           # GET/PATCH /api/admin/buyers
-│   │   │   ├── catalog.py          # POST/PUT /api/admin/catalog
+│   │   │   ├── catalog.py          # POST/PUT /api/admin/catalog (legacy upsert)
 │   │   │   ├── orders.py           # POST/GET /api/orders (buyer-facing, idempotent)
 │   │   │   ├── admin_orders.py     # GET/POST/PATCH/PUT /api/admin/orders/*
-│   │   │   ├── products.py         # Catalog + admin product routers
+│   │   │   ├── products.py         # Catalog + admin product CRUD + bulk-upsert
 │   │   │   ├── notifications.py    # Notification endpoints
+│   │   │   ├── uploads.py          # POST /api/admin/upload/product-image (RustFS)
 │   │   │   └── super_admin.py      # Super Admin: user mgmt, bulk, order overrides, settings, audit, health
 │   │   ├── services/               # Business logic (8 files)
 │   │   │   ├── order_state.py      # Order state machine
@@ -179,6 +183,7 @@ AlphaTradeBuyersPortal/
 ├── scripts/
 │   ├── seed-db.py                  # Database seed script
 │   ├── export_openapi.py           # OpenAPI spec export
+│   ├── init-rustfs-bucket.py       # RustFS bucket + public-read policy setup
 │   ├── issue-cert.sh               # TLS certificate issuance
 │   ├── renew-cert.sh               # TLS certificate renewal
 │   ├── verify-nginx-features.sh    # Nginx feature gate check
@@ -199,17 +204,18 @@ AlphaTradeBuyersPortal/
 | GET | `/api/health/ready` | Public | PostgreSQL + auth-service dependency check |
 | GET | `/api/users/me` | Session | Current portal profile and status |
 | GET | `/api/users/active` | Session | Whether the current account is active |
+| PATCH | `/api/users/me/profile` | Session | Update own profile fields |
 | GET | `/api/onboarding/status` | Session | Buyer onboarding state |
 | POST | `/api/onboarding/profile` | Verified session | Submit buyer profile for approval |
 | GET | `/api/portal` | Active session | Aggregated portal data (products, stats, retention, orders) |
-| GET | `/api/catalog` | Session | Active product list |
+| GET | `/api/catalog` | Session | Active product list (paginated) |
 | GET | `/api/catalog/{product_id}` | Session | Single product |
 | POST | `/api/orders` | Buyer | Submit an order from cart (idempotency-key aware) |
 | GET | `/api/orders` | Buyer | Current user's order history |
 | GET | `/api/orders/{order_number}` | Buyer | Single order detail |
 | GET | `/api/admin/buyers` | Admin | List buyers with spend metrics |
-| PATCH | `/api/admin/buyers/{id}/status` | Admin + MFA | Update buyer status (approve/suspend/disable) |
-| POST / PUT | `/api/admin/catalog` | Admin | Catalog sync (bulk upsert) |
+| PATCH | `/api/admin/buyers/{id}/status` | Admin + MFA | Update buyer status (approve/suspend/disable/reject) |
+| POST / PUT | `/api/admin/catalog` | Admin | Catalog sync (legacy bulk upsert) |
 | GET | `/api/admin/catalog` | Admin | Admin catalog view (incl. inactive) |
 | GET | `/api/admin/orders` | Admin | All orders with search/filters |
 | GET | `/api/admin/orders/{order_id}` | Admin | Order detail with timeline |
@@ -219,8 +225,10 @@ AlphaTradeBuyersPortal/
 | PUT | `/api/admin/orders/{order_id}/items` | Admin | Replace order line items |
 | POST | `/api/admin/orders/{order_id}/shipment` | Admin | Record shipment |
 | POST | `/api/admin/products` | Admin | Create product |
-| PATCH / PUT | `/api/admin/products/{product_id}` | Admin | Partial / full product update |
-| POST | `/api/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import |
+| PATCH | `/api/admin/products/{product_id}` | Admin | Partial product update |
+| PUT | `/api/admin/products/{product_id}` | Admin | Full idempotent replace |
+| POST | `/api/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import (validate-then-execute) |
+| POST | `/api/admin/upload/product-image` | Admin + MFA | Upload product image to RustFS (5MB, JPEG/PNG/WebP) |
 | GET | `/api/notifications` | Session | Notifications for the current user |
 | PATCH | `/api/notifications/{notification_id}/read` | Session | Mark one as read |
 | POST | `/api/auth/super-admin/request-otp` | Session (Super Admin + MFA) | Request OTP email for elevation |
@@ -298,7 +306,7 @@ Edit `.env` and set all required values. At minimum you need:
 docker compose up -d
 ```
 
-This starts PostgreSQL, runs Alembic migrations, starts the FastAPI backend with hot-reload, and serves the frontend via Nginx on port **8080**.
+This starts PostgreSQL, runs Alembic migrations, starts the FastAPI backend with hot-reload, starts RustFS for product image storage, and serves the frontend via Nginx on port **8080**.
 
 ### 3. Seed the database
 
@@ -329,6 +337,9 @@ pnpm run dev:buyers-frontend   # → http://localhost:5173 (proxies /api to :800
 
 # Admin console (port 5174)
 pnpm run dev:admin-frontend    # → http://localhost:5174 (proxies /api to :8000)
+
+# Super Admin portal (port 5175)
+pnpm run dev:super-admin-frontend  # → http://localhost:5175 (proxies /api to :8000)
 ```
 
 ## Production Deployment
@@ -358,7 +369,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 Production overrides:
 - PostgreSQL port hidden from external access
 - Backend runs with 4 Uvicorn workers via `fastapi run`
-- Nginx builds both buyer and admin SPAs in a multi-stage build and serves them with SSL
+- Nginx builds all three SPA frontends in a multi-stage build and serves them with SSL
+- RustFS provides S3-compatible object storage for product images via CDN
 - All services set to `restart: always`
 - Resource limits on all containers
 
@@ -377,16 +389,18 @@ The production Nginx configuration provides:
 - **Gzip compression** for text, CSS, JS, JSON, SVG, and fonts
 - **Static asset caching** – 1 year for content-hashed `/assets/`, 1 hour for HTML
 - **Three-domain routing** – buyer portal at `ckc-solution.com`, admin console at `admin.ckc-solution.com`, and the separately built Super Admin portal at `superadmin.ckc-solution.com`
+- **CDN proxy** – product images served from `cdn.ckc-solution.com` via RustFS (S3-compatible object storage) with 30-day image caching
 - **API reverse proxy** with rate limiting (30 req/s, burst 50)
 - **Security headers** – X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
 - **ACME challenge** serving for Let's Encrypt renewal
 - **Health check** endpoint at `/health`
+- **Unknown host dropping** – returns 444 for unrecognized Host headers
 
 ## Authentication
 
 Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that all three buyer, admin, and super-admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, MFA, and ownership.
 
-Super Admin access requires an additional OTP step: after sign-in and MFA verification, a Super Admin must request and verify a 6-digit email code to gain a 15-minute elevated session. The `super_admin_elevated` claim is embedded in the JWT payload and checked on every `/api/super-admin/*` request.
+Super Admin access uses email/password followed by a required 6-digit email OTP, granting a 15-minute elevated session. Authenticator MFA is not required for the Super Admin portal. The `super_admin_elevated` claim is embedded in the JWT payload and checked on every `/api/super-admin/*` request.
 
 All verification, password, approval, suspension, MFA reset, super-admin OTP, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Never commit the SMTP password or expose it to the browser.
 
@@ -411,6 +425,8 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `ENVIRONMENT` | Runtime environment | `development` |
+| `BASE_DOMAIN` | Base domain for all subdomains | `localhost` |
+| `PORTAL_DOMAIN` | Primary portal domain | `${BASE_DOMAIN}` |
 | `DB_PASSWORD` | PostgreSQL password | `alphatrade` (dev) |
 | `DATABASE_URL` | Async connection string | Auto-constructed |
 | `BETTER_AUTH_SECRET` | Better Auth secret | – |
@@ -419,10 +435,11 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `AUTH_JWT_ISSUER` | JWT `iss` claim | `alpha-trade-fastapi` |
 | `AUTH_JWT_AUDIENCE` | JWT `aud` claim | `alpha-trade-fastapi` |
 | `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `http://localhost:5173,http://localhost:8080` |
+| `AUTH_SERVICE_URL` | Internal auth-service URL | `http://auth-service:3000` |
 | `INTERNAL_MAIL_TOKEN` | Internal mail API token | – |
+| `INTERNAL_AUTH_ADMIN_TOKEN` | Internal auth-service admin token (session revocation, MFA reset, password reset) | – |
 | `SMTP_PASSWORD` | Office 365 SMTP secret | – |
 | `CORS_ORIGINS` | Allowed CORS origins | `http://localhost:5173,http://localhost:8080` |
-| `PORTAL_DOMAIN` | Production domain | – |
 | `SEED_ADMIN_EMAIL` | Initial admin email | – |
 | `SEED_ADMIN_PASSWORD` | Initial admin password | – |
 | `SEED_INCLUDE_DEMO_DATA` | Seed demo products/buyers | `false` |
@@ -430,5 +447,10 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `SEED_SUPER_ADMIN_PASSWORD` | Initial super admin password | – |
 | `SEED_SUPER_ADMIN_NAME` | Initial super admin display name | `Super Administrator` |
 | `SEED_SUPER_ADMIN_BUSINESS` | Initial super admin business name | `ALPHA TRADE CENTRE` |
-| `INTERNAL_AUTH_ADMIN_TOKEN` | Internal auth-service admin token (session revocation, MFA reset, password reset) | – |
 | `VITE_API_URL` | Frontend API base URL (empty = relative /api) | `''` |
+| `VITE_BASE_DOMAIN` | Frontend base domain for cross-portal links | `${BASE_DOMAIN}` |
+| `RUSTFS_ACCESS_KEY` | RustFS S3 access key | `alphatrade` |
+| `RUSTFS_SECRET_KEY` | RustFS S3 secret key | – |
+| `RUSTFS_BUCKET` | Object storage bucket name | `products` |
+| `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` |
+| `RUSTFS_PUBLIC_URL` | Public CDN base URL | `http://localhost:9000` |
