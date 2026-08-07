@@ -45,4 +45,4 @@ app.post("/internal/mail/send", async (c) => {
 });
 
 serve({ fetch: app.fetch, port: config.port });
-console.log(`Alpha Trade Auth listening on ${config.port}`);
+console.log(`ALPHA TRADE CENTRE Auth listening on ${config.port}`);

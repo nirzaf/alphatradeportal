@@ -1,4 +1,4 @@
-# Alpha Trade Buyers Portal — Full-Project Review
+# ALPHA TRADE CENTRE — Full-Project Review
 
 **Date:** 2026-08-06
 **Scope:** Entire codebase audited against the authoritative spec (`docs/PROJECT_FEATURES.md`): backend (FastAPI), auth-service (Better Auth), shared package (`@alphatrade/shared`), buyer SPA, admin SPA, nginx, docker-compose, scripts, migrations, and test suites.

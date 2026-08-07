@@ -13,7 +13,7 @@ function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
     <main className="loginPage"><section className="loginPanel"><div className="loginBox">
       <span className="dashEyebrow">{t("adminConsole")}</span>
       <h2>Admin access only</h2>
-      <p>This console is restricted to Alpha Trade Center administrators. Sign in with an administrator account to continue.</p>
+      <p>This console is restricted to ALPHA TRADE CENTRE administrators. Sign in with an administrator account to continue.</p>
       <div className="authLinks"><button type="button" onClick={onLogout}>{t("logout")}</button></div>
     </div></section></main>
   );

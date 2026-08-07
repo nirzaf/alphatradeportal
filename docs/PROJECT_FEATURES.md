@@ -1,4 +1,4 @@
-# Alpha Trade Center – Buyers Portal: Production Specification
+# ALPHA TRADE CENTRE – Buyers Portal: Production Specification
 
 A B2B wholesale ordering platform for the Sri Lankan market, built on a **React frontend**, **FastAPI backend**, **Better Auth service**, and **PostgreSQL database**.
 

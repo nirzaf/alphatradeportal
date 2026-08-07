@@ -1,4 +1,4 @@
-# Architecture Health Report — Alpha Trade Center Model
+# Architecture Health Report — ALPHA TRADE CENTRE Model
 
 **Date:** 2026-08-06 · **Skill:** `architecture-health` (architecture-visualization plugin)
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`

@@ -1,4 +1,4 @@
-// Alpha Trade Center — Containers (L2)
+// ALPHA TRADE CENTRE — Containers (L2)
 // Current state, evidence-backed. Skill: system-modeler + graphviz
 // Deployable units inside the system boundary (docker compose + nginx routing).
 digraph containers {

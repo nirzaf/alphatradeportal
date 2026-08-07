@@ -1,4 +1,4 @@
-// Alpha Trade Center — Buyer Journey (business flow, current state)
+// ALPHA TRADE CENTRE — Buyer Journey (business flow, current state)
 // Skill: system-modeler + graphviz (business-flow view)
 // Confirmed structure from routers/models/services; inferred/unknown steps are labeled.
 digraph buyer_journey {

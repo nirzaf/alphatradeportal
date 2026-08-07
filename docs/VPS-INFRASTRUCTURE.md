@@ -68,7 +68,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 
 ## 4. Running Projects
 
-### 4.1 CKC Portal (Alpha Trade Center)
+### 4.1 CKC Portal (ALPHA TRADE CENTRE)
 
 **Compose project:** `ckc`
 **Location:** `/opt/ckc`

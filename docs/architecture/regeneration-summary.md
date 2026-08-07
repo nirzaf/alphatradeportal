@@ -1,4 +1,4 @@
-# Regeneration Summary — Alpha Trade Center Architecture Model
+# Regeneration Summary — ALPHA TRADE CENTRE Architecture Model
 
 How to safely refresh `docs/architecture/` after architecture-affecting changes.
 

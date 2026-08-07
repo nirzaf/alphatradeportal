@@ -1,1 +1,1 @@
-"""Alpha Trade Center API."""
+"""ALPHA TRADE CENTRE API."""

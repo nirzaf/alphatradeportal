@@ -1,4 +1,4 @@
-// Alpha Trade Center — System Context (L1)
+// ALPHA TRADE CENTRE — System Context (L1)
 // Current state, evidence-backed. Skill: system-modeler + graphviz
 // View: who interacts with the system and which external systems it touches.
 digraph system_context {
@@ -9,13 +9,13 @@ digraph system_context {
 
   // ---- Actors ----
   buyer  [label="Buyer\n(business customer)", shape=ellipse, style=filled, fillcolor="#dbe7fb", color="#1557d6"];
-  admin  [label="Administrator\n(Alpha Trade staff)", shape=ellipse, style=filled, fillcolor="#fde9d9", color="#c05621"];
+  admin  [label="Administrator\n(ALPHA TRADE CENTRE staff)", shape=ellipse, style=filled, fillcolor="#fde9d9", color="#c05621"];
 
   // ---- System under discussion ----
   subgraph cluster_system {
-    label="Alpha Trade Center Buyers Portal  (current state)";
+    label="ALPHA TRADE CENTRE Buyers Portal  (current state)";
     style="rounded,filled"; fillcolor="#f4f7fb"; color="#c7d2e0";
-    portal [label="Alpha Trade Center\nPortal", shape=box, style="rounded,filled", fillcolor="#ffffff", color="#1557d6"];
+    portal [label="ALPHA TRADE CENTRE\nPortal", shape=box, style="rounded,filled", fillcolor="#ffffff", color="#1557d6"];
   }
 
   // ---- External systems ----

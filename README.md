@@ -1,4 +1,4 @@
-# Alpha Trade Center – Buyers Portal
+# ALPHA TRADE CENTRE – Buyers Portal
 
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
