@@ -41,6 +41,8 @@ def test_portal_contains_only_buyer_orders(client, valid_identity):
         client,
         FakeResult(buyer),
         FakeResult(rows=[FakeRow(id=10, name="Tea", category="Beverages", pack="12 boxes", price=100, oldPrice=None, stock=5, image=None, badge=None, min=1)]),
+        FakeResult(rows=[FakeRow(product_id=10, url="https://cdn.example/tea-front.webp"), FakeRow(product_id=10, url="https://cdn.example/tea-back.webp")]),
+        FakeResult(rows=["Beverages"]),
         FakeResult(value=0),
         FakeResult(rows=[FakeRow(id="AT-1", date="03 Aug 2026", amount=100, status="processing", items=1, buyer="Test Buyer")]),
     )
@@ -50,6 +52,8 @@ def test_portal_contains_only_buyer_orders(client, valid_identity):
     assert response.status_code == 200
     body = response.json()
     assert body["products"][0]["name"] == "Tea"
+    assert body["products"][0]["images"] == ["https://cdn.example/tea-front.webp", "https://cdn.example/tea-back.webp"]
+    assert body["categories"] == ["Beverages"]
     assert body["orders"][0]["id"] == "AT-1"
     assert body["userRetention"] == []
     assert body["stats"] is None
