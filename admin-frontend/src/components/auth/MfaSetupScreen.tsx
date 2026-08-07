@@ -1,5 +1,6 @@
 import { useState } from "react";
 import QRCode from "react-qr-code";
+import { BrandLogo } from "@alphatrade/shared";
 import { authClient, clearAccessToken, useAuth } from "@alphatrade/shared/auth";
 
 export default function MfaSetupScreen() {
@@ -35,6 +36,7 @@ export default function MfaSetupScreen() {
 
   return (
     <main className="loginPage"><section className="loginPanel"><div className="loginBox">
+      <a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
       <span className="dashEyebrow">ADMINISTRATOR SECURITY</span>
       <h2>Set up authenticator MFA</h2>
       <p>Administrator access requires a TOTP authenticator and one-time backup codes.</p>
