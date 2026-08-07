@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { authClient } from "@alphatrade/shared/auth";
-import { BrandLogo, LanguageSwitcher, PasswordField, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, LanguageSwitcher, PasswordField, useLanguage } from "@alphatrade/shared";
 
 export default function ResetPasswordScreen() {
   const { t } = useLanguage();
@@ -9,6 +9,7 @@ export default function ResetPasswordScreen() {
   const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -16,9 +17,13 @@ export default function ResetPasswordScreen() {
     setMessage("");
     if (!token) return setError(t("resetLinkMissingToken"));
     if (password !== confirmation) return setError(t("passwordsDoNotMatch"));
-    const result = await authClient.resetPassword({ newPassword: password, token });
-    if (result.error) setError(result.error.message || t("resetLinkInvalid"));
-    else setMessage(t("passwordChangedSuccess"));
+    setSaving(true);
+    try {
+      const result = await authClient.resetPassword({ newPassword: password, token });
+      if (result.error) setError(result.error.message || t("resetLinkInvalid"));
+      else setMessage(t("passwordChangedSuccess"));
+    } catch { setError(t("resetLinkInvalid")); }
+    finally { setSaving(false); }
   }
 
   return (
@@ -39,7 +44,7 @@ export default function ResetPasswordScreen() {
             <label>{t("confirmPassword")}<PasswordField required minLength={12} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} /></label>
             {error && <div className="loginError">{error}</div>}
             {message && <div className="loginMessage">{message}</div>}
-            <button className="loginSubmit">{t("updatePassword")}</button>
+            <AsyncButton className="loginSubmit" type="submit" pending={saving} pendingLabel={t("saving")}>{t("updatePassword")}</AsyncButton>
           </form>
           <div className="authLinks"><button type="button" onClick={() => { window.location.href = "/"; }}>{t("backToSignIn")}</button></div>
         </div>
@@ -47,4 +52,3 @@ export default function ResetPasswordScreen() {
     </main>
   );
 }
-

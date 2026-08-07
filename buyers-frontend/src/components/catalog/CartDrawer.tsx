@@ -3,7 +3,7 @@ import { useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart } from "lucide-react";
 import { submitOrder } from "@/api/orders";
-import { Dialog } from "@alphatrade/shared";
+import { AsyncButton, Dialog, useAsyncAction } from "@alphatrade/shared";
 
 type Props = {
   products: Product[];
@@ -14,15 +14,17 @@ type Props = {
 export default function CartDrawer({ products, onClose, showToast }: Props) {
   const { items: cart, cartCount, cartTotal, add, decrease, clear } = useCart();
   const { t, formatCurrency, formatNumber } = useLanguage();
+  const submitAction = useAsyncAction();
 
   async function handleSubmitOrder() {
-    if (cartCount === 0) return;
+    if (cartCount === 0 || submitAction.isPending) return;
     const orderItems = Object.entries(cart).map(([id, qty]) => ({
       product_id: Number(id),
       quantity: qty,
     }));
     try {
-      const res = await submitOrder(orderItems);
+      const res = await submitAction.run(() => submitOrder(orderItems));
+      if (!res) return;
       clear();
       onClose();
       showToast(t("orderSubmitted", { id: res.order_number }));
@@ -62,7 +64,7 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
           <div className="drawerFoot">
             <div><span>{t("subtotal")}</span><b>{formatCurrency(cartTotal)}</b></div>
             <p>{t("paymentSeparately")}</p>
-            <button onClick={handleSubmitOrder}>{t("submitOrder")} <ChevronRight size={18} aria-hidden="true" /></button>
+            <AsyncButton className="drawerSubmitButton" type="button" pending={submitAction.isPending} pendingLabel={t("submitting")} onClick={() => void handleSubmitOrder()}>{t("submitOrder")} <ChevronRight size={18} aria-hidden="true" /></AsyncButton>
           </div>
         )}
     </Dialog>

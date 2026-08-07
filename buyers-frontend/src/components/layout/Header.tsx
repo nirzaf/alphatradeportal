@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -14,7 +14,7 @@ type Props = {
   setCartOpen: (v: boolean) => void;
   view: string;
   setView: (v: "catalog" | "buyer") => void;
-  onLogout: () => void;
+  onLogout: () => void | Promise<void>;
   onProfile: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
@@ -24,6 +24,8 @@ export default function Header({ user, portalData, setCartOpen, view, setView, o
   const { cartCount } = useCart();
   const { t } = useLanguage();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  async function handleLogout() { if (loggingOut) return; setLoggingOut(true); try { await onLogout(); } finally { setLoggingOut(false); } }
   const initials = user.name.split(" ").map(word => word[0]).join("").slice(0, 2).toUpperCase() || "TB";
 
   return (
@@ -59,9 +61,9 @@ export default function Header({ user, portalData, setCartOpen, view, setView, o
               <b>{user.name}</b>
             </span>
           </button>
-          <button className="logoutButton" onClick={onLogout} title={t("logout")}>
+          <AsyncButton className="logoutButton" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => void handleLogout()} title={t("logout")}>
             <LogOut size={18} aria-hidden="true" /><span>{t("logout")}</span>
-          </button>
+          </AsyncButton>
           <button className="cartButton" onClick={() => setCartOpen(true)} aria-label={t("shoppingCart")}>
             <ShoppingCart size={21} aria-hidden="true" />
             <span className="cartText">{t("shoppingCart")}<small>{cartCount} {cartCount === 1 ? t("item") : t("items")}</small></span>
