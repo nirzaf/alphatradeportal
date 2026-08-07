@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { Activity, ClipboardList, Settings, ShieldAlert, Users } from "lucide-react";
-import QRCode from "react-qr-code";
-import { BrandLogo, Dialog, ResponsiveTable, Toast, useLanguage, useToast } from "@alphatrade/shared";
-import { authClient, clearAccessToken, getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
+import { Activity, ArrowUpRight, CheckCircle2, ClipboardList, Clock3, LogOut, Mail, RefreshCw, Search, Settings, ShieldAlert, ShieldCheck, Users } from "lucide-react";
+import { BrandLogo, Dialog, PasswordField, ResponsiveTable, Toast, useLanguage, useToast } from "@alphatrade/shared";
+import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
 import * as api from "@/api/superAdmin";
 
 type Section = "overview" | "users" | "audit" | "settings" | "health";
@@ -14,8 +13,6 @@ export default function App() {
   const { toast, showToast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
 
@@ -24,33 +21,82 @@ export default function App() {
     return <main className="loginPage"><section className="loginPanel"><form className="loginBox superAdminLogin" onSubmit={async event => {
       event.preventDefault(); setWorking(true); setError("");
       try { await auth.login(email, password); } catch (cause) { setError(cause instanceof Error ? cause.message : t("invalidCredentials")); } finally { setWorking(false); }
-    }}><BrandLogo variant="white" /><span className="dashEyebrow">{t("superAdminPortal")}</span><h1>{t("superAdminAccess")}</h1><p>Use your authorized administrator credentials to continue.</p><label>{t("businessEmail")}<input name="email" type="email" autoComplete="email" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} required /></label><label>{t("password")}<input name="password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label><button type="submit" disabled={working}>{working ? "Signing in…" : t("signIn")}</button>{error && <div className="apiError" role="alert" aria-live="polite">{error}</div>}</form></section></main>;
+    }}><BrandLogo variant="white" /><span className="dashEyebrow">{t("superAdminPortal")}</span><h1>{t("superAdminAccess")}</h1><p>Use your authorized administrator credentials to continue.</p><label>{t("businessEmail")}<input name="email" type="email" autoComplete="email" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} required /></label><label>{t("password")}<PasswordField name="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label><button type="submit" disabled={working}>{working ? "Signing in…" : t("signIn")}</button>{error && <div className="apiError" role="alert" aria-live="polite">{error}</div>}</form></section></main>;
   }
   if (auth.user.role !== "super_admin") return <Denied onLogout={() => void auth.logout()} />;
-  if (!auth.mfaEnabled) return <MfaRequired />;
   if (getAccessTokenClaims().super_admin_elevated !== true) {
-    return <main className="loginPage"><section className="loginPanel"><div className="loginBox"><BrandLogo variant="white" /><h1>{t("superAdminVerification")}</h1><p>{t("superAdminVerificationDesc")}</p>{!otpSent ? <button disabled={working} onClick={() => void (async () => { setWorking(true); setError(""); try { await auth.requestSuperAdminOtp(); setOtpSent(true); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to send code"); } finally { setWorking(false); } })()}>{t("sendVerificationCode")}</button> : <form onSubmit={event => void (async () => { event.preventDefault(); setWorking(true); setError(""); try { await auth.verifySuperAdminOtp(code); } catch (cause) { setError(cause instanceof Error ? cause.message : "Invalid code"); } finally { setWorking(false); } })()}><label>Verification code<input name="super-admin-otp" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} maxLength={6} required /></label><button disabled={working || code.length !== 6}>{t("verifyAndContinue")}</button></form>}{error && <div className="apiError" role="alert">{error}</div>}</div></section></main>;
+    return <EmailOtpGate email={auth.user.email} />;
   }
   return <Portal onLogout={() => void auth.logout()} showToast={showToast} toast={toast} />;
 }
 
-function Denied({ onLogout }: { onLogout: () => void }) { const { t } = useLanguage(); return <main className="loginPage"><section className="loginPanel"><div className="loginBox"><h1>{t("superAdminAccess")}</h1><p>Only designated Super Administrators can access this portal.</p><button onClick={onLogout}>{t("logout")}</button></div></section></main>; }
-function MfaRequired() {
-  const { logout, refreshUser } = useAuth();
-  const [password, setPassword] = useState("");
+function EmailOtpGate({ email }: { email: string }) {
+  const { t } = useLanguage();
+  const { requestSuperAdminOtp, verifySuperAdminOtp, logout } = useAuth();
   const [code, setCode] = useState("");
-  const [uri, setUri] = useState("");
-  const [backupCodes, setBackupCodes] = useState<string[]>([]);
-  const [error, setError] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
   const [working, setWorking] = useState(false);
-  const manualKey = uri ? new URL(uri).searchParams.get("secret") ?? "" : "";
-  const startSetup = async (event: React.FormEvent) => { event.preventDefault(); setWorking(true); setError(""); try { const result = await authClient.twoFactor.enable({ password, issuer: "ALPHA TRADE CENTRE" }); if (result.error) throw new Error(result.error.message || "Unable to start MFA setup"); setUri(result.data.totpURI); setBackupCodes(result.data.backupCodes); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to start MFA setup"); } finally { setWorking(false); } };
-  const verify = async (event: React.FormEvent) => { event.preventDefault(); setWorking(true); setError(""); try { const result = await authClient.twoFactor.verifyTotp({ code }); if (result.error) throw new Error(result.error.message || "Invalid authenticator code"); clearAccessToken(); await refreshUser(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Invalid authenticator code"); } finally { setWorking(false); } };
-  return <main className="loginPage"><section className="loginPanel"><div className="loginBox superAdminLogin"><BrandLogo variant="white" /><span className="dashEyebrow">SUPER ADMIN SECURITY</span><h1>Set Up Authenticator MFA</h1><p>Set up your authenticator here to continue securely to the Super Admin portal.</p>{!uri ? <form onSubmit={startSetup}><label>Current password<input name="current-password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label><button type="submit" disabled={working}>{working ? "Generating…" : "Generate Setup Code"}</button></form> : <form onSubmit={verify}><div className="superAdminQr"><QRCode value={uri} size={180} aria-label="Authenticator setup QR code" /></div><p className="superAdminManualKey">Can’t scan the code? Enter this key in your authenticator: <strong>{manualKey}</strong></p><label>Authenticator code<input name="authenticator-code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} maxLength={6} required /></label><button type="submit" disabled={working || code.length !== 6}>{working ? "Verifying…" : "Verify & Continue"}</button><div className="loginMessage"><b>Save these backup codes:</b><br />{backupCodes.join(" · ")}</div></form>}{error && <div className="apiError" role="alert" aria-live="polite">{error}</div>}<div className="authLinks"><button type="button" onClick={() => void logout()}>Sign out</button></div></div></section></main>;
+  const [cooldown, setCooldown] = useState(0);
+  const [error, setError] = useState("");
+  const maskedEmail = email.replace(/^(.{2}).*(@.*)$/, "$1••••$2");
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown > 0]);
+
+  const sendCode = async () => {
+    if (working || cooldown > 0) return;
+    setWorking(true);
+    setCooldown(5);
+    setError("");
+    try {
+      await requestSuperAdminOtp();
+      setOtpSent(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("otpSendFailed"));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const verifyCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setWorking(true);
+    setError("");
+    try {
+      await verifySuperAdminOtp(code);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("otpInvalid"));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return <main className="superAdminAuthPage">
+    <section className="superAdminOtpCard" aria-labelledby="otp-title">
+      <header className="superAdminOtpBrand"><BrandLogo variant="white" /><span><b>ALPHA TRADE CENTRE</b><small>{t("superAdminPortal")}</small></span></header>
+      <div className="superAdminOtpBody">
+        <div className="otpSecurityMark" aria-hidden="true"><ShieldCheck size={27} /></div>
+        <span className="dashEyebrow">{t("secureVerification")}</span>
+        <h1 id="otp-title">{otpSent ? t("checkYourEmail") : t("verifyYourIdentity")}</h1>
+        <p>{otpSent ? t("otpSentDesc") : t("superAdminVerificationDesc")}</p>
+        <div className="otpDestination"><Mail size={18} aria-hidden="true" /><div><small>{t("codeDeliveryAddress")}</small><b>{maskedEmail}</b></div>{otpSent && <CheckCircle2 size={19} aria-label={t("codeSent")} />}</div>
+        {!otpSent ? <button className="otpPrimaryButton" type="button" disabled={working || cooldown > 0} onClick={() => void sendCode()}>{working ? t("sendingCode") : cooldown > 0 ? t("resendIn", { seconds: cooldown }) : t("sendVerificationCode")}</button> : <form className="otpForm" onSubmit={verifyCode}><label htmlFor="super-admin-otp">{t("verificationCode")}</label><input id="super-admin-otp" name="super-admin-otp" type="text" inputMode="numeric" autoComplete="one-time-code" spellCheck={false} pattern="[0-9]{6}" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} maxLength={6} placeholder="000000" required /><button className="otpPrimaryButton" type="submit" disabled={working}>{working ? t("verifyingCode") : t("verifyAndContinue")}</button><div className="otpResendRow"><span>{t("didNotReceiveCode")}</span><button type="button" disabled={working || cooldown > 0} onClick={() => void sendCode()}>{cooldown > 0 ? t("resendIn", { seconds: cooldown }) : t("resendCode")}</button></div></form>}
+        {error && <div className="superAdminOtpError" role="alert" aria-live="polite">{error}</div>}
+        <div className="otpSecurityNote"><Clock3 size={16} aria-hidden="true" /><span>{t("otpExpiryNotice")}</span></div>
+      </div>
+      <footer className="superAdminOtpFooter"><span><ShieldCheck size={14} aria-hidden="true" />{t("secureSessionNotice")}</span><button type="button" onClick={() => void logout()}>{t("logout")}</button></footer>
+    </section>
+  </main>;
 }
+
+function Denied({ onLogout }: { onLogout: () => void }) { const { t } = useLanguage(); return <main className="loginPage"><section className="loginPanel"><div className="loginBox"><h1>{t("superAdminAccess")}</h1><p>Only designated Super Administrators can access this portal.</p><button onClick={onLogout}>{t("logout")}</button></div></section></main>; }
 
 function Portal({ onLogout, showToast, toast }: { onLogout: () => void; showToast: (message: string) => void; toast: string | null }) {
   const { t, formatDate } = useLanguage();
+  const baseDomain = import.meta.env.VITE_BASE_DOMAIN || window.location.hostname.replace(/^superadmin\./, "");
   const querySection = new URLSearchParams(window.location.search).get("section");
   const [section, setSection] = useState<Section>(isSection(querySection) ? querySection : "overview");
   const [userRows, setUserRows] = useState<api.ManagedUser[]>([]);
@@ -60,13 +106,36 @@ function Portal({ onLogout, showToast, toast }: { onLogout: () => void; showToas
   const [search, setSearch] = useState("");
   const [action, setAction] = useState<{ title: string; run: (reason: string) => Promise<unknown> } | null>(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
-  const load = async () => { setError(""); try { if (section === "users" || section === "overview") setUserRows((await api.users(search)).items); if (section === "audit") setAudits(await api.audit()); if (section === "health" || section === "overview") setSystem(await api.health()); if (section === "settings") setValues((await api.settings()).values); } catch (cause) { setError(cause instanceof Error ? cause.message : t("unableLoad")); } };
+  const load = async () => { setLoading(true); setError(""); try { if (section === "users" || section === "overview") setUserRows((await api.users(search)).items); if (section === "audit") setAudits(await api.audit()); if (section === "health" || section === "overview") setSystem(await api.health()); if (section === "settings") setValues((await api.settings()).values); } catch (cause) { setError(cause instanceof Error ? cause.message : t("unableLoad")); } finally { setLoading(false); } };
   useEffect(() => { void load(); }, [section]);
   const navigate = (next: Section) => { setSection(next); window.history.replaceState(null, "", `?section=${next}`); };
   const navigation: Array<[Section, typeof Activity, string]> = [["overview", Activity, t("overview")], ["users", Users, t("allUsers")], ["audit", ShieldAlert, t("auditLogs")], ["settings", Settings, t("systemSettings")], ["health", ClipboardList, t("systemHealth")]];
 
-  return <><a className="skipLink" href="#main-content">{t("skipToContent")}</a><header><a className="brand" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a><span className="dashEyebrow">{t("superAdminPortal")}</span><button onClick={onLogout}>{t("logout")}</button></header><main id="main-content" className="superAdminShell"><nav className="superAdminNav" aria-label={t("superAdminPortal")}>{navigation.map(([key, Icon, label]) => <button type="button" key={key} className={section === key ? "active" : ""} onClick={() => navigate(key)}><Icon size={16} aria-hidden="true" />{label}</button>)}<a href="https://admin.ckc-solution.com">{t("adminConsole")}</a></nav><section className="superAdminContent"><div className="pageTitle"><span className="dashEyebrow">{t("superAdminPortal")}</span><h1>{navigation.find(item => item[0] === section)?.[2]}</h1></div>{error && <div className="apiError" role="alert">{error}</div>}{section === "overview" && <div className="metricsGrid"><article className="metricCard"><p>{t("allUsers")}</p><h3>{userRows.length}</h3></article><article className="metricCard"><p>{t("systemHealth")}</p><h3>{system?.status ?? "…"}</h3></article><article className="metricCard"><p>Outbox</p><h3>{system?.outboxPending ?? "…"}</h3></article></div>}{section === "users" && <><div className="listToolbar"><input name="user-search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t("searchBuyers")} /><button type="button" onClick={() => void load()}>{t("refresh")}</button></div><ResponsiveTable<api.ManagedUser> rows={userRows} getRowKey={row => row.auth_user_id} loading={false} empty={<span>{t("noBuyers")}</span>} columns={[{ key: "identity", label: t("contact"), render: row => <><b>{row.name || row.email}</b><small>{row.email}</small></> }, { key: "role", label: t("role"), render: row => row.role || "unlinked" }, { key: "status", label: t("status"), render: row => row.status || "profile required" }, { key: "mfa", label: "MFA", render: row => row.mfa_enabled ? "Enabled" : "Not enrolled" }, { key: "actions", label: t("actions"), render: row => row.id ? <div className="tableActions"><button onClick={() => setAction({ title: t("disableAccount"), run: reason => api.statusChange(row.id!, "disabled", reason) })}>{t("disableAccount")}</button><button onClick={() => setAction({ title: t("resetMfa"), run: reason => api.mfaReset(row.id!, reason) })}>{t("resetMfa")}</button><button onClick={() => setAction({ title: t("resetPassword"), run: reason => api.passwordReset(row.id!, reason) })}>{t("resetPassword")}</button><button onClick={() => setAction({ title: t("revokeSessions"), run: reason => api.sessionsRevoke(row.id!, reason) })}>{t("revokeSessions")}</button></div> : null }]} /></>}{section === "audit" && <ResponsiveTable<api.Audit> rows={audits} getRowKey={(row, index) => `${row.event_type}-${row.created_at}-${index}`} loading={false} empty={<span>{t("noOrders")}</span>} columns={[{ key: "date", label: t("date"), render: row => row.created_at ? formatDate(row.created_at) : "" }, { key: "event", label: "Event", render: row => row.event_type }, { key: "source", label: "Source", render: row => row.source }, { key: "reason", label: t("superAdminReason"), render: row => row.reason || "—" }]} />}{section === "settings" && <form className="settingsForm" onSubmit={event => { event.preventDefault(); setAction({ title: t("saveSettings"), run: reason => api.saveSettings(values, reason) }); }}><label><input type="checkbox" checked={Boolean(values.buyer_maintenance_mode)} onChange={event => setValues(current => ({ ...current, buyer_maintenance_mode: event.target.checked }))} />{t("maintenanceMode")}</label><label><input type="checkbox" checked={Boolean(values.enable_inventory)} onChange={event => setValues(current => ({ ...current, enable_inventory: event.target.checked }))} />Inventory enforcement</label><label><input type="checkbox" checked={Boolean(values.outbox_flush_enabled)} onChange={event => setValues(current => ({ ...current, outbox_flush_enabled: event.target.checked }))} />Mail outbox delivery</label><button>{t("saveSettings")}</button></form>}{section === "health" && <><button type="button" onClick={() => void load()}>{t("refresh")}</button><div className="healthStats">{Object.entries(system?.checks ?? {}).map(([key, value]) => <span key={key}><b>{key}</b><small>{value}</small></span>)}</div><button type="button" onClick={() => setAction({ title: "Retry failed mail", run: reason => api.outboxRetry(reason) })}>Retry failed mail</button></>}</section></main>{action && <ReasonDialog title={action.title} onClose={() => setAction(null)} onConfirm={async reason => { try { await action.run(reason); setAction(null); showToast(t("profileSaved")); await load(); } catch (cause) { setError(cause instanceof Error ? cause.message : t("unableLoad")); } }} />}{toast && <Toast message={toast} />}</>;
+  const currentTitle = navigation.find(item => item[0] === section)?.[2];
+  const statusClass = (value: string | null) => `superAdminStatus ${value?.replaceAll("_", "-") || "unlinked"}`;
+
+  return <div className="superAdminApp">
+    <a className="skipLink" href="#main-content">{t("skipToContent")}</a>
+    <header className="superAdminHeader">
+      <a className="superAdminBrand" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo /><span><b>ALPHA TRADE CENTRE</b><small>{t("superAdminPortal")}</small></span></a>
+      <div className="superAdminHeaderActions"><span className="secureSession"><ShieldAlert size={15} aria-hidden="true" /> Elevated session</span><button className="secondaryButton" onClick={onLogout}><LogOut size={16} aria-hidden="true" />{t("logout")}</button></div>
+    </header>
+    <div className="superAdminShell">
+      <aside className="superAdminSidebar"><span className="superAdminNavLabel">CONTROL CENTRE</span><nav className="superAdminNav" aria-label={t("superAdminPortal")}>{navigation.map(([key, Icon, label]) => <button type="button" key={key} className={section === key ? "active" : ""} aria-current={section === key ? "page" : undefined} onClick={() => navigate(key)}><Icon size={18} aria-hidden="true" /><span>{label}</span></button>)}</nav><a className="adminConsoleLink" href={"https://admin." + baseDomain}>{t("adminConsole")}<ArrowUpRight size={16} aria-hidden="true" /></a></aside>
+      <main id="main-content" className="superAdminContent">
+        <div className="superAdminPageHeader"><div><span className="dashEyebrow">{t("superAdminPortal")}</span><h1>{currentTitle}</h1><p>Secure system administration and operational control.</p></div><button className="secondaryButton" type="button" onClick={() => void load()} disabled={loading}><RefreshCw size={16} aria-hidden="true" />{t("refresh")}</button></div>
+        {error && <div className="superAdminError" role="alert"><div><b>Unable to load this workspace</b><span>{error}</span></div><button type="button" onClick={() => void load()}>{t("refresh")}</button></div>}
+        {section === "overview" && <div className="metricsGrid"><article className="superAdminMetric"><span>{t("allUsers")}</span><strong>{loading ? "—" : userRows.length}</strong><small>Across every role and account state</small></article><article className="superAdminMetric"><span>{t("systemHealth")}</span><strong className={system?.status === "healthy" ? "healthy" : ""}>{loading ? "—" : system?.status ?? "Unknown"}</strong><small>Live infrastructure readiness</small></article><article className="superAdminMetric"><span>Mail outbox</span><strong>{loading ? "—" : system?.outboxPending ?? 0}</strong><small>Messages awaiting delivery</small></article></div>}
+        {section === "users" && <section className="superAdminPanel"><form className="superAdminToolbar" onSubmit={event => { event.preventDefault(); void load(); }}><label className="superAdminSearch"><Search size={17} aria-hidden="true" /><span className="srOnly">Search all users</span><input name="user-search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search name, business or email…" /></label><button className="primaryButton" type="submit">Search users</button></form><ResponsiveTable<api.ManagedUser> rows={userRows} getRowKey={row => row.auth_user_id} loading={loading} loadingLabel="Loading users…" empty={<span>No users match the current search.</span>} columns={[{ key: "identity", label: t("contact"), render: row => <div className="identityCell"><span>{(row.name || row.email).slice(0, 1).toUpperCase()}</span><div><b>{row.name || row.email}</b><small>{row.email}</small></div></div> }, { key: "role", label: t("role"), render: row => <span className="roleLabel">{row.role?.replaceAll("_", " ") || "Unlinked"}</span> }, { key: "status", label: t("status"), render: row => <span className={statusClass(row.status)}>{row.status?.replaceAll("_", " ") || "Profile required"}</span> }, { key: "mfa", label: "MFA", render: row => <span className={statusClass(row.mfa_enabled ? "active" : "pending")}>{row.mfa_enabled ? "Enabled" : "Not enrolled"}</span> }, { key: "actions", label: t("actions"), className: "actionsCell", render: row => row.id ? <div className="tableActions"><button className="dangerGhost" onClick={() => setAction({ title: t("disableAccount"), run: reason => api.statusChange(row.id!, "disabled", reason) })}>{t("disableAccount")}</button><button onClick={() => setAction({ title: t("resetMfa"), run: reason => api.mfaReset(row.id!, reason) })}>{t("resetMfa")}</button><button onClick={() => setAction({ title: t("resetPassword"), run: reason => api.passwordReset(row.id!, reason) })}>{t("resetPassword")}</button><button onClick={() => setAction({ title: t("revokeSessions"), run: reason => api.sessionsRevoke(row.id!, reason) })}>{t("revokeSessions")}</button></div> : null }]} /></section>}
+        {section === "audit" && <section className="superAdminPanel"><ResponsiveTable<api.Audit> rows={audits} getRowKey={(row, index) => `${row.event_type}-${row.created_at}-${index}`} loading={loading} loadingLabel="Loading audit activity…" empty={<span>No audit activity is available.</span>} columns={[{ key: "date", label: t("date"), render: row => row.created_at ? formatDate(row.created_at) : "" }, { key: "event", label: "Event", render: row => <b>{row.event_type.replaceAll("_", " ")}</b> }, { key: "source", label: "Source", render: row => row.source }, { key: "reason", label: t("superAdminReason"), render: row => row.reason || "—" }]} /></section>}
+        {section === "settings" && <form className="settingsForm" onSubmit={event => { event.preventDefault(); setAction({ title: t("saveSettings"), run: reason => api.saveSettings(values, reason) }); }}><div><h2>Runtime controls</h2><p>Changes take effect immediately and are recorded in the audit trail.</p></div><label><input type="checkbox" checked={Boolean(values.buyer_maintenance_mode)} onChange={event => setValues(current => ({ ...current, buyer_maintenance_mode: event.target.checked }))} /><span><b>{t("maintenanceMode")}</b><small>Temporarily make buyer operations read-only.</small></span></label><label><input type="checkbox" checked={Boolean(values.enable_inventory)} onChange={event => setValues(current => ({ ...current, enable_inventory: event.target.checked }))} /><span><b>Inventory enforcement</b><small>Require stock availability for order submission.</small></span></label><label><input type="checkbox" checked={Boolean(values.outbox_flush_enabled)} onChange={event => setValues(current => ({ ...current, outbox_flush_enabled: event.target.checked }))} /><span><b>Mail outbox delivery</b><small>Allow queued business mail to be delivered.</small></span></label><button className="primaryButton">{t("saveSettings")}</button></form>}
+        {section === "health" && <section className="superAdminPanel healthPanel"><div className="healthGrid">{Object.entries(system?.checks ?? {}).map(([key, value]) => <article key={key}><span className={value === "ok" ? "healthDot ok" : "healthDot"} aria-hidden="true" /><div><b>{key.replaceAll("_", " ")}</b><small>{value}</small></div></article>)}</div><button className="secondaryButton" type="button" onClick={() => setAction({ title: "Retry failed mail", run: reason => api.outboxRetry(reason) })}>Retry failed mail</button></section>}
+      </main>
+    </div>
+    {action && <ReasonDialog title={action.title} onClose={() => setAction(null)} onConfirm={async reason => { try { await action.run(reason); setAction(null); showToast(t("profileSaved")); await load(); } catch (cause) { setError(cause instanceof Error ? cause.message : t("unableLoad")); } }} />}{toast && <Toast message={toast} />}
+  </div>;
 }
 
 function ReasonDialog({ title, onClose, onConfirm }: { title: string; onClose: () => void; onConfirm: (reason: string) => void }) { const { t } = useLanguage(); const [reason, setReason] = useState(""); return <Dialog kicker={t("superAdminPortal")} title={title} closeLabel={t("close")} onClose={onClose}><form onSubmit={event => { event.preventDefault(); onConfirm(reason); }}><label>{t("superAdminReason")}<textarea name="reason" required value={reason} onChange={event => setReason(event.target.value)} rows={4} /></label><div className="modalActions"><button type="button" onClick={onClose}>{t("cancel")}</button><button className="reject" disabled={!reason.trim()}>{t("confirm")}</button></div></form></Dialog>; }
