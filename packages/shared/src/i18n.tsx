@@ -22,6 +22,11 @@ const translations = {
     skipToContent: "Skip to content",
     openMenu: "Open menu",
     clearSearch: "Clear search",
+    pagination: "Pagination",
+    paginationPrevious: "Previous",
+    paginationNext: "Next",
+    paginationPageNumber: "Go to page {page}",
+    paginationShowing: "Showing {start}–{end} of {total}",
     needHelp: "Need help?",
     announcementMessage: "Islandwide delivery on wholesale orders over Rs. 50,000",
     portalNavigation: "Portal navigation",
@@ -403,6 +408,7 @@ const translations = {
   },
   ta: {
     announcementMessage: "ரூ. 50,000க்கு மேற்பட்ட மொத்த ஆர்டர்களுக்கு தீவு முழுவதும் விநியோகம்.",
+    pagination: "பக்க வழிசெலுத்தல்", paginationPrevious: "முந்தையது", paginationNext: "அடுத்தது", paginationPageNumber: "பக்கம் {page} செல்லவும்", paginationShowing: "{total} இல் {start}–{end} காட்டப்படுகிறது",
     portalNavigation: "போர்டல் வழிசெலுத்தல்",
     controlCentre: "கட்டுப்பாட்டு மையம்",
     superAdminMenu: "சூப்பர் நிர்வாகி வழிசெலுத்தல்",
@@ -438,6 +444,7 @@ const translations = {
   },
   si: {
     announcementMessage: "රු. 50,000ට වැඩි තොග ඇණවුම් සඳහා දිවයින පුරා බෙදාහැරීම.",
+    pagination: "පිටු සංචාලනය", paginationPrevious: "පෙර", paginationNext: "ඊළඟ", paginationPageNumber: "පිටුව {page} වෙත යන්න", paginationShowing: "{total} න් {start}–{end} පෙන්වයි",
     portalNavigation: "පෝර්ටල් සංචාලනය",
     controlCentre: "පාලන මධ්‍යස්ථානය",
     superAdminMenu: "සුපිරි පරිපාලක සංචාලනය",
