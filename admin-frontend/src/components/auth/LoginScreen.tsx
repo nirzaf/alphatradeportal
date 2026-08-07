@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "@alphatrade/shared/auth";
-import { useLanguage } from "@alphatrade/shared";
+import { BrandLogo, useLanguage } from "@alphatrade/shared";
 
 export default function LoginScreen() {
   const { t } = useLanguage();
@@ -33,7 +33,7 @@ export default function LoginScreen() {
   return (
     <main className="loginPage">
       <section className="loginPanel"><div className="loginBox">
-        <a className="brand loginBrandCol" href="#"><span className="brandMark">A</span><span><b>ALPHA</b><small>TRADE CENTER</small></span></a>
+        <a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
         <span className="dashEyebrow">{t("adminConsole")}</span>
         <h2>{twoFactorRequired ? "Two-factor verification" : t("welcomeBack")}</h2>
         <p>{twoFactorRequired ? "Enter the 6-digit code from Google Authenticator." : t("issuedCredentials")}</p>
