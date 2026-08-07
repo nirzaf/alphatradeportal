@@ -1,8 +1,9 @@
 import type { Product } from "@alphatrade/shared";
 import { useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
-import { ChevronRight, Minus, Plus, ShoppingCart, X } from "lucide-react";
+import { ChevronRight, Minus, Plus, ShoppingCart } from "lucide-react";
 import { submitOrder } from "@/api/orders";
+import { Dialog } from "@alphatrade/shared";
 
 type Props = {
   products: Product[];
@@ -31,13 +32,7 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
   }
 
   return (
-    <>
-      <div className="scrim" onClick={onClose} aria-hidden="true" />
-      <aside className="cartDrawer">
-        <div className="drawerHead">
-          <div><span>{t("yourOrder")}</span><h2>{t("shoppingCart")}</h2></div>
-          <button aria-label={t("close")} onClick={onClose}><X /></button>
-        </div>
+    <Dialog variant="drawer" kicker={t("yourOrder")} title={t("shoppingCart")} closeLabel={t("close")} onClose={onClose} className="cartDialog">
         <div className="drawerItems">
           {cartCount === 0 ? (
             <div className="emptyCart"><ShoppingCart aria-hidden="true" /><h3>{t("cartEmpty")}</h3><p>{t("cartEmptyDesc")}</p></div>
@@ -47,7 +42,7 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
               if (!p) return null;
               return (
                 <div className="drawerItem" key={id}>
-                  <div className="thumb" style={{ backgroundImage: `url("${p.image}")` }} />
+                  <img className="thumb" src={p.image ?? ""} alt="" width={82} height={82} loading="lazy" />
                   <div>
                     <h4>{p.name}</h4>
                     <small>{p.pack}</small>
@@ -70,7 +65,6 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
             <button onClick={handleSubmitOrder}>{t("submitOrder")} <ChevronRight size={18} aria-hidden="true" /></button>
           </div>
         )}
-      </aside>
-    </>
+    </Dialog>
   );
 }
