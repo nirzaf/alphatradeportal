@@ -3,12 +3,17 @@ import { createOnboardingProfile } from "@alphatrade/shared/api";
 import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 
-export default function ProfileSetupScreen() {
+type ProfileSetupScreenProps = {
+  onSwitchToSignIn: () => Promise<void>;
+};
+
+export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScreenProps) {
   const { t, language } = useLanguage();
   const { refreshUser } = useAuth();
   const [form, setForm] = useState({ business_name: "", contact_name: "", phone: "", district: "", business_type: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [switchingToSignIn, setSwitchingToSignIn] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -21,6 +26,19 @@ export default function ProfileSetupScreen() {
       setError(err instanceof Error ? err.message : "Unable to submit your profile");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function switchToSignIn() {
+    if (saving || switchingToSignIn) return;
+    setError("");
+    setSwitchingToSignIn(true);
+    try {
+      await onSwitchToSignIn();
+    } catch {
+      setError(t("switchToSignInFailed"));
+    } finally {
+      setSwitchingToSignIn(false);
     }
   }
 
@@ -52,6 +70,12 @@ export default function ProfileSetupScreen() {
             {error && <div className="loginError" role="alert" aria-live="assertive">{error}</div>}
             <button className="loginSubmit" disabled={saving}>{saving ? t("submitting") : t("submitForApproval")}</button>
           </form>
+          <div className="profileSigninPrompt">
+            <span>{t("alreadyRegistered")}</span>
+            <button type="button" onClick={() => void switchToSignIn()} disabled={saving || switchingToSignIn}>
+              {switchingToSignIn ? t("switchingToSignIn") : t("signIn")}
+            </button>
+          </div>
         </div>
       </section>
     </main>
