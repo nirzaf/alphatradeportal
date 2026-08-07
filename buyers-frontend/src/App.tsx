@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { usePortalData } from "@alphatrade/shared/api";
@@ -24,14 +24,37 @@ export default function App() {
   const { user, loading: authLoading, logout } = useAuth();
   const { products, portalData, isFetching, error, refetch } = usePortalData(!!user);
   const { toast, showToast } = useToast();
-  const [view, setView] = useState<"catalog" | "buyer">("catalog");
+  const [view, setViewState] = useState<"catalog" | "buyer">(() => new URLSearchParams(window.location.search).get("view") === "buyer" ? "buyer" : "catalog");
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQueryState] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
+
+  function updateQuery(updates: Record<string, string | undefined>) {
+    const params = new URLSearchParams(window.location.search);
+    Object.entries(updates).forEach(([key, value]) => {
+      if (!value) params.delete(key);
+      else params.set(key, value);
+    });
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }
+
+  function setView(next: "catalog" | "buyer") { setViewState(next); updateQuery({ view: next === "buyer" ? next : undefined }); }
+  function setSearchQuery(next: string) { setSearchQueryState(next); updateQuery({ q: next }); }
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      setViewState(params.get("view") === "buyer" ? "buyer" : "catalog");
+      setSearchQueryState(params.get("q") ?? "");
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
   if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
@@ -43,19 +66,19 @@ export default function App() {
   return (
     <CartProvider products={products}>
       <a className="skipLink" href="#main-content">{t("skipToContent")}</a>
-      <main id="main-content">
-        <Header
-          user={user}
-          portalData={portalData}
-          setCartOpen={setCartOpen}
-          view={view}
-          setView={setView}
-          onLogout={logout}
-          onProfile={() => setShowProfileModal(true)}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-        />
+      <Header
+        user={user}
+        portalData={portalData}
+        setCartOpen={setCartOpen}
+        view={view}
+        setView={setView}
+        onLogout={logout}
+        onProfile={() => setShowProfileModal(true)}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+      />
 
+      <main id="main-content">
         {view === "catalog" && (
           <CatalogView
             products={products}
