@@ -207,13 +207,13 @@ Every transition records: previous status, new status, reason, acting admin ID, 
 | Area | Fields | Status |
 |------|--------|--------|
 | Identity | id, **sku** (unique), slug | Implemented (sku); slug Planned |
-| Classification | **category**, badge, featured_rank; brand, tags | Implemented (category, badge); brand/tags Planned |
+| Classification | **category**, badge, featured_rank; brand, tags | Implemented (admin-configurable category, badge); brand/tags Planned |
 | Packaging | **pack** description; numeric pack size, case size | Partial |
 | Ordering | **minimum_order** (MOQ); order increment; max quantity | Implemented (MOQ, `order_increment`, `max_quantity`) |
 | Pricing | **price**, **old_price** (offer); scheduled offer start/end | Partial |
 | Inventory *(optional module)* | **stock** (on-hand); reserved; available; low-stock threshold | Implemented (`reserved_stock`, `available_stock`, `low_stock_threshold`); logic gated by `ENABLE_INVENTORY` — see §7.2 |
 | Content | English name/description; Sinhala & Tamil names/descriptions | English Implemented; si/ta Planned |
-| Media | image_url; gallery, alt text | Partial |
+| Media | legacy `image_url`; ordered `product_images` gallery (max 12); alt text | Gallery Implemented with legacy fallback; authored alt text Planned |
 | Lifecycle | `active` boolean; draft/discontinued states | Partial |
 | Audit | created_at; created_by, updated_by, version | Partial |
 
@@ -540,7 +540,7 @@ Proposed initial targets — **pending sign-off against expected traffic and hos
 | Accessibility | WCAG 2.2 AA |
 | Browser support | Latest 2 versions of Chrome, Safari, Firefox, Edge; Android WebView for common retail devices |
 | Mobile support | Minimum viewport 360 px; touch targets ≥ 44 px |
-| Upload limits | Product images JPEG/WebP/PNG, max 2 MB, max 2048 px longest edge |
+| Upload limits | Product images JPEG/WebP/PNG, max 5 MB each, max 12 images per product |
 | Localization | English fallback for any missing si/ta string |
 | Timezone/currency | All storage UTC; display Asia/Colombo; amounts LKR, Decimal end-to-end |
 
@@ -647,6 +647,8 @@ The release is production-ready when:
 | Admin order cancellation | Implemented | `PATCH /api/admin/orders/{id}/status` with reason; releases reserved stock when inventory enabled; test_orders.py |
 | Admin KPI dashboard & retention analytics | Implemented | `retention_snapshots` + portal endpoint |
 | Product management (add + bulk upsert) | Implemented | `routers/products.py`: admin CRUD + validate-before-execute bulk-upsert (§13) |
+| Multi-image product gallery | Implemented | Ordered `product_images`, 1–12 image upload API, admin previews, buyer gallery/slider, and legacy `image_url` fallback |
+| Configurable product categories | Implemented | `product_categories`; active public list plus admin create/rename/reorder/enable/disable APIs and UI |
 | Extended product model (barcode, MOQ increment, si/ta content) | Partial | `order_increment`, `max_quantity`, `low_stock_threshold` done; barcode + si/ta fields planned (§7.1) |
 | Trilingual UI shell | Implemented | i18n in frontend |
 | si/ta product content & emails | Planned | §12.1 |
@@ -796,13 +798,13 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | JWT/JWKS validation & permission gates | §5 | `backend/app/security/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |
 | Onboarding & profile submission | §6 | `routers/onboarding.py`, `routers/users.py` | `buyers-frontend/src/components/auth/ProfileSetupScreen.tsx`, `AccountStatusScreen.tsx`, `packages/shared/src/api/portal.ts` |
 | Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx` (status Dialog with reason textarea, `requestBuyerStatus`/`confirmBuyerStatus`), `admin-frontend/src/api/buyers.ts` |
-| Catalog browse & product detail | §7, §13 | `routers/catalog.py` (legacy portal feed), `routers/products.py` (`GET /api/catalog`, paginated) | buyer: `buyers-frontend/src/components/catalog/CatalogView.tsx`, `ProductDetailDrawer.tsx`; admin upsert: `admin-frontend/src/api/catalog.ts` |
+| Catalog browse, categories & product gallery | §7, §13 | `models/product.py` (`ProductImage`, `ProductCategory`), `services/product_catalog.py`, `routers/portal.py`, `routers/products.py`, `routers/uploads.py` | buyer gallery: `CatalogView.tsx`, `ProductDetailDrawer.tsx`; admin multi-upload/category management: `AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
 | Cart | §8.1 | — (client-side only) | `buyers-frontend/src/contexts/CartContext.tsx`, `buyers-frontend/src/components/catalog/CartDrawer.tsx` |
 | Order submission: idempotency, locking, snapshots, price warnings | §8.2, §8.3 | `routers/orders.py` (`create_order`, `_payload_hash`, `_lookup_idempotency`), `schemas/order.py` (`OrderCreate`) | `buyers-frontend/src/api/orders.ts`; tests: `backend/tests/test_orders.py` (creation + idempotency blocks) |
 | Order state machine & stock effects | §9, §7.2 | `services/order_state.py` (`ORDER_TRANSITIONS`, `validate_transition`, `transition_order`, `_apply_stock_effects`) | tests: `backend/tests/test_orders.py` (transition blocks) |
 | Buyer order history & detail | §9 | `routers/orders.py` (`list_orders`, `order_detail`, `_get_owned_order`) | `buyers-frontend/src/components/dashboard/buyer/BuyerDashboard.tsx`, `buyers-frontend/src/components/common/TrackingDrawer.tsx` |
 | Admin order review: list, detail, approve, reject, fulfilment, shipment | §10.2 | `routers/admin_orders.py` (`POST .../approve`, `POST .../reject`, `PATCH .../status`, `PUT .../items`, `POST .../shipment`) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `AdminOrderDetailModal.tsx`, `admin-frontend/src/api/adminOrders.ts` |
-| Admin product management & bulk upsert | §13 | `routers/products.py` (`admin_products_router`: create/patch/replace/`bulk-upsert`) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
+| Admin product management, categories & bulk upsert | §13 | `routers/products.py` (`admin_products_router`, `admin_categories_router`), `routers/uploads.py` (single + multi-image compatibility endpoints) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
 | In-app notifications | §11.3 | `routers/notifications.py`, `models/notification.py`, unread count in `routers/portal.py` | `packages/shared/src/components/common/NotificationMenu.tsx` |
 | Transactional email & outbox | §11 | `services/outbox_service.py`, `services/mail_service.py`, `models/email_outbox.py` | auth mail: `auth-service/src/mailer.ts`, `auth-service/src/templates.ts` |
 | Business audit trail | §16 | `services/audit_service.py`, `models/audit_event.py` | auth audit: Better Auth `auth_audit_logs` (§14) |
