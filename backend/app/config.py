@@ -35,6 +35,15 @@ class Settings(BaseSettings):
     rustfs_secret_key: str = "alphatrade-secret"
     rustfs_bucket: str = "products"
     rustfs_public_url: str = "http://localhost:9000"
+    # Gemini image enhancement. The API key is supplied only through deployment secrets.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.1-flash-image"
+    gemini_allowed_models: str = "gemini-3.1-flash-image"
+    gemini_prompt_version: str = "product-white-background-v1"
+    gemini_worker_enabled: bool = True
+    gemini_max_attempts: int = 3
+    gemini_output_size: int = 1200
+    gemini_output_quality: int = 88
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -46,6 +55,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def gemini_allowed_model_list(self) -> list[str]:
+        return [model.strip() for model in self.gemini_allowed_models.split(",") if model.strip()]
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
