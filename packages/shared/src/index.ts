@@ -20,3 +20,4 @@ export { default as Dialog } from "./components/common/Dialog";
 export { default as ResponsiveTable, type ResponsiveTableColumn } from "./components/common/ResponsiveTable";
 export { default as AsyncButton } from "./components/common/AsyncButton";
 export { default as AsyncState } from "./components/common/AsyncState";
+export { default as Pagination } from "./components/common/Pagination";
