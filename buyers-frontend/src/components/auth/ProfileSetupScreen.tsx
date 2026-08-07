@@ -37,7 +37,7 @@ export default function ProfileSetupScreen() {
           <span className="dashEyebrow">{t("buyerRegistration")}</span>
           <h2>{t("completeTradeProfile")}</h2>
           <p>{t("profileSetupDesc")}</p>
-          <form onSubmit={submit}>
+          <form onSubmit={submit} aria-busy={saving}>
             {([
               ["business_name", t("businessName"), true],
               ["contact_name", t("contactName"), true],
@@ -49,7 +49,7 @@ export default function ProfileSetupScreen() {
                 <div className="loginInput"><input required={required} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></div>
               </label>
             ))}
-            {error && <div className="loginError">{error}</div>}
+            {error && <div className="loginError" role="alert" aria-live="assertive">{error}</div>}
             <button className="loginSubmit" disabled={saving}>{saving ? t("submitting") : t("submitForApproval")}</button>
           </form>
         </div>
@@ -57,4 +57,3 @@ export default function ProfileSetupScreen() {
     </main>
   );
 }
-

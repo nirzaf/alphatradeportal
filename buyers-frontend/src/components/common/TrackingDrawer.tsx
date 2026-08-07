@@ -12,12 +12,16 @@ type Props = {
 export default function TrackingDrawer({ order, onClose }: Props) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setLoading(true); setError(false); setDetail(null);
     getOrderDetail(order.id)
       .then(data => { if (active) setDetail(data); })
-      .catch(() => undefined);
+      .catch(() => { if (active) setError(true); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [order.id]);
 
@@ -33,7 +37,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
             <p>{shipment || t("trackingUnavailable")}</p>
           </div>
           <h4>{t("packageBreakdown")}</h4>
-          {detail ? (
+          {loading ? <p className="asyncRegion" role="status" aria-live="polite">{t("loadingOrders")}</p> : error ? <div className="loginError" role="alert">{t("trackingUnavailable")}</div> : detail ? (
             <>
               {detail.items.map(item => (
                 <div className="drawerItem" key={item.id}>
