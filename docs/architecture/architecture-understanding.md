@@ -1,4 +1,4 @@
-# Alpha Trade Center — Architecture Understanding (Current State)
+# ALPHA TRADE CENTRE — Architecture Understanding (Current State)
 
 > Produced by the **Architecture Visualization** plugin: `explore` router →
 > `system-modeler` (primary) + `graphviz` (diagram foundation), with the
@@ -12,13 +12,13 @@
 
 ## 1. What this system is
 
-Alpha Trade Center is a **B2B wholesale ordering platform for the Sri Lankan
+ALPHA TRADE CENTRE is a **B2B wholesale ordering platform for the Sri Lankan
 market**. Two web portals share one backend and one database:
 
 - **Buyer Portal** (`ckc-solution.com`) — business customers browse a
   catalog, build a cart, submit orders, and track order history.
   `buyers-frontend/` (React 19 + Vite).
-- **Admin Console** (`admin.ckc-solution.com`) — Alpha Trade staff manage
+- **Admin Console** (`admin.ckc-solution.com`) — ALPHA TRADE CENTRE staff manage
   orders, approve buyers, curate the catalog, and view KPIs.
   `admin-frontend/` (React 19 + Vite).
 - Both portals share `packages/shared` (`@alphatrade/shared`): auth client,

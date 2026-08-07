@@ -54,7 +54,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Alpha Trade Center API",
+    title="ALPHA TRADE CENTRE API",
     version="1.0.0",
     lifespan=lifespan,
 )

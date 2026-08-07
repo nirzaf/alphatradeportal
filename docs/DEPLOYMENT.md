@@ -1,4 +1,4 @@
-# Deployment Guide — Alpha Trade Center Portal
+# Deployment Guide — ALPHA TRADE CENTRE Portal
 
 Target: **VPS `DEPLOYMENT_HOST_REDACTED`** (`/opt/ckc`) behind a **Cloudflare Tunnel**.
 
@@ -386,7 +386,7 @@ curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://cdn.ckc-solution.com/p
 
 - [ ] All three UI hosts → `200` with valid TLS
 - [ ] API health → `{"status":"ok"}`
-- [ ] Admin page contains `<title>Alpha Trade Center | Admin Console</title>`
+- [ ] Admin page contains `<title>ALPHA TRADE CENTRE | Admin Console</title>`
 - [ ] CDN → `200` for a known image key (or `404` for a valid-but-missing key;
       `403` if the bucket policy wasn't applied; `501` at root `/` is normal —
       S3 API doesn't serve a webpage there)

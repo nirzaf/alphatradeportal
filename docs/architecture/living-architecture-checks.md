@@ -1,4 +1,4 @@
-# Living Architecture Checks — Alpha Trade Center
+# Living Architecture Checks — ALPHA TRADE CENTRE
 
 Deterministic checks to keep `docs/architecture/` aligned with the codebase.
 Run locally as a pre-commit hook or in CI (e.g. GitHub Actions on push to main).

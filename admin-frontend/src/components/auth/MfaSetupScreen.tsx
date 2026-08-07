@@ -20,7 +20,7 @@ export default function MfaSetupScreen() {
   async function enable(event: React.FormEvent) {
     event.preventDefault();
     setError("");
-    const result = await authClient.twoFactor.enable({ password, issuer: "Alpha Trade Center" });
+    const result = await authClient.twoFactor.enable({ password, issuer: "ALPHA TRADE CENTRE" });
     if (result.error) setError(result.error.message || "Unable to start MFA setup");
     else { setUri(result.data.totpURI); setBackupCodes(result.data.backupCodes); }
   }

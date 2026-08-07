@@ -1,5 +1,5 @@
 # =============================================================================
-# Alpha Trade Center – Backend Dockerfile
+# ALPHA TRADE CENTRE – Backend Dockerfile
 # Multi-stage build: install deps → production image
 # =============================================================================
 

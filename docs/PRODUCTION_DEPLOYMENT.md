@@ -1,4 +1,4 @@
-# Alpha Trade Center production deployment
+# ALPHA TRADE CENTRE production deployment
 
 The production stack is a single VPS deployment:
 

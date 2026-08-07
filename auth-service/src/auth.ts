@@ -84,7 +84,7 @@ export const auth = betterAuth({
       },
     }),
     twoFactor({
-      issuer: "Alpha Trade Center",
+      issuer: "ALPHA TRADE CENTRE",
       twoFactorTable: "auth_two_factor",
     }),
   ],

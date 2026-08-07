@@ -1,6 +1,6 @@
 # System Model — Summary
 
-**Scope:** Alpha Trade Center Buyers Portal + Admin Console — current state,
+**Scope:** ALPHA TRADE CENTRE Buyers Portal + Admin Console — current state,
 monorepo at `/Users/qts/Repos/AlphaTradeBuyersPortal`, live on VPS
 `DEPLOYMENT_HOST_REDACTED` behind Cloudflare Tunnel.
 **Skills:** `explore` → `system-modeler` (primary) + `graphviz` (foundation);

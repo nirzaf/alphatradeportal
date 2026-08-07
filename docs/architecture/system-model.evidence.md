@@ -1,6 +1,6 @@
 # System Model — Evidence Index
 
-Current-state architecture model for Alpha Trade Center. Each claim maps to
+Current-state architecture model for ALPHA TRADE CENTRE. Each claim maps to
 code, config, docs, or runtime evidence. Confidence: high / medium / low /
 unknown (per `architecture-evidence-model.md`).
 

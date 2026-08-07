@@ -52,9 +52,9 @@ def main() -> None:
 
     spec["info"] = {
         **spec.get("info", {}),
-        "title": "Alpha Trade Center API",
+        "title": "ALPHA TRADE CENTRE API",
         "description": (
-            "Backend API for the Alpha Trade Center wholesale buyers portal. "
+            "Backend API for the ALPHA TRADE CENTRE wholesale buyers portal. "
             "Authentication uses EdDSA JWTs issued by the auth-service "
             "(Better Auth), verified against its JWKS endpoint. Protected routes "
             "require a valid bearer token; admin routes additionally require the "

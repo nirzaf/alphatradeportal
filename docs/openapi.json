@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Alpha Trade Center API",
+    "title": "ALPHA TRADE CENTRE API",
     "version": "1.0.0",
-    "description": "Backend API for the Alpha Trade Center wholesale buyers portal. Authentication uses EdDSA JWTs issued by the auth-service (Better Auth), verified against its JWKS endpoint. Protected routes require a valid bearer token; admin routes additionally require the admin role and MFA (`mfa: true` claim)."
+    "description": "Backend API for the ALPHA TRADE CENTRE wholesale buyers portal. Authentication uses EdDSA JWTs issued by the auth-service (Better Auth), verified against its JWKS endpoint. Protected routes require a valid bearer token; admin routes additionally require the admin role and MFA (`mfa: true` claim)."
   },
   "paths": {
     "/api/admin/buyers": {

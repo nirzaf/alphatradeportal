@@ -1,5 +1,5 @@
 #!/bin/sh
-# Alpha Trade Center: nightly snapshot of the alphatrade DB into an external
+# ALPHA TRADE CENTRE: nightly snapshot of the alphatrade DB into an external
 # Postgres (Neon) backup target. Idempotent full restore: drops and recreates
 # every dumped object on each run.
 #

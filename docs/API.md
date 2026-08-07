@@ -1,4 +1,4 @@
-# Alpha Trade Center API — OpenAPI Documentation
+# ALPHA TRADE CENTRE API — OpenAPI Documentation
 
 The backend (`backend/app`) is a FastAPI service. The canonical OpenAPI 3.1
 spec is checked in at [docs/openapi.json](./openapi.json) and is generated

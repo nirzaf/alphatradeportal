@@ -1,4 +1,4 @@
-"""Seed a migrated Alpha Trade Center PostgreSQL database.
+"""Seed a migrated ALPHA TRADE CENTRE PostgreSQL database.
 
 Production mode creates the catalog and one administrator from environment
 variables. Demo buyer/order fixtures are opt-in for staging only.
@@ -64,7 +64,7 @@ async def seed_admin(conn: asyncpg.Connection) -> None:
             last_active_at=NOW()
         """,
         auth_user_id,
-        os.environ.get("SEED_ADMIN_BUSINESS", "Alpha Trade Center"),
+        os.environ.get("SEED_ADMIN_BUSINESS", "ALPHA TRADE CENTRE"),
         os.environ.get("SEED_ADMIN_NAME", "System Administrator"),
         email,
     )

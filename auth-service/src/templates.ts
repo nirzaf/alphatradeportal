@@ -23,20 +23,20 @@ const escapeHtml = (value: string): string => value
 export function renderTemplate(template: MailTemplate, to: string, data: TemplateData): { subject: string; html: string; text: string } {
   const name = escapeHtml(String(data.name ?? "there"));
   const url = data.url ? escapeHtml(String(data.url)) : "";
-  const business = escapeHtml(String(data.businessName ?? "Alpha Trade Center"));
+  const business = escapeHtml(String(data.businessName ?? "ALPHA TRADE CENTRE"));
   const action = url ? `<p><a href="${url}">Continue securely</a></p>` : "";
   const subjects: Record<MailTemplate, string> = {
-    "verify-email": "Verify your Alpha Trade Center email",
-    "reset-password": "Reset your Alpha Trade Center password",
-    "password-changed": "Your Alpha Trade Center password was changed",
-    "new-session": "New Alpha Trade Center sign-in",
-    "application-received": "Your Alpha Trade Center application was received",
-    "application-approved": "Your Alpha Trade Center account is approved",
-    "application-rejected": "Update about your Alpha Trade Center application",
-    "account-suspended": "Your Alpha Trade Center account is suspended",
-    "account-reactivated": "Your Alpha Trade Center account is active again",
-    "order-confirmation": "Your Alpha Trade Center order was received",
-    "order-status-update": "Your Alpha Trade Center order status changed",
+    "verify-email": "Verify your ALPHA TRADE CENTRE email",
+    "reset-password": "Reset your ALPHA TRADE CENTRE password",
+    "password-changed": "Your ALPHA TRADE CENTRE password was changed",
+    "new-session": "New ALPHA TRADE CENTRE sign-in",
+    "application-received": "Your ALPHA TRADE CENTRE application was received",
+    "application-approved": "Your ALPHA TRADE CENTRE account is approved",
+    "application-rejected": "Update about your ALPHA TRADE CENTRE application",
+    "account-suspended": "Your ALPHA TRADE CENTRE account is suspended",
+    "account-reactivated": "Your ALPHA TRADE CENTRE account is active again",
+    "order-confirmation": "Your ALPHA TRADE CENTRE order was received",
+    "order-status-update": "Your ALPHA TRADE CENTRE order status changed",
   };
   const messages: Record<MailTemplate, string> = {
     "verify-email": "Please verify your email address before signing in.",
@@ -55,7 +55,7 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
   return {
     subject: subjects[template],
     text,
-    html: `<main style="font-family:Arial,sans-serif;max-width:600px;margin:32px auto;color:#17233b"><h1>Alpha Trade Center</h1><p>Hello ${name},</p><p>${messages[template]}</p>${action}<p style="color:#667085">${business}</p></main>`,
+    html: `<main style="font-family:Arial,sans-serif;max-width:600px;margin:32px auto;color:#17233b"><h1>ALPHA TRADE CENTRE</h1><p>Hello ${name},</p><p>${messages[template]}</p>${action}<p style="color:#667085">${business}</p></main>`,
   };
 }
 
