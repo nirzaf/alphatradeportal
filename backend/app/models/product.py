@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -26,7 +26,7 @@ class Product(Base):
     low_stock_threshold: Mapped[int | None] = mapped_column(Integer, nullable=True)
     image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     images: Mapped[list["ProductImage"]] = relationship(
-        back_populates="product", cascade="all, delete-orphan", order_by="ProductImage.position"
+        back_populates="product", cascade="all, delete-orphan", order_by="ProductImage.position",
     )
     badge: Mapped[str | None] = mapped_column(String(40), nullable=True)
     minimum_order: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -46,6 +46,20 @@ class Product(Base):
             urls.insert(0, self.image_url)
         return urls
 
+    @property
+    def preferred_image_urls(self) -> list[str]:
+        urls = [
+            image.__dict__.get("enhancement").optimized_url
+            if image.__dict__.get("enhancement")
+            and image.__dict__["enhancement"].status == "ready"
+            and image.__dict__["enhancement"].optimized_url
+            else image.url
+            for image in self.images
+        ]
+        if self.image_url and not urls:
+            urls.insert(0, self.image_url)
+        return [url for url in urls if url]
+
 
 class ProductImage(Base):
     __tablename__ = "product_images"
@@ -58,6 +72,60 @@ class ProductImage(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     product: Mapped[Product] = relationship(back_populates="images")
+    enhancement: Mapped["ProductImageEnhancement | None"] = relationship(
+        back_populates="product_image", cascade="all, delete-orphan", uselist=False
+    )
+
+
+class ProductImageEnhancement(Base):
+    """The preferred derived image for one immutable original image."""
+
+    __tablename__ = "product_image_enhancements"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    product_image_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("product_images.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
+    optimized_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mime_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    leased_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    product_image: Mapped[ProductImage] = relationship(back_populates="enhancement")
+    jobs: Mapped[list["ProductImageJob"]] = relationship(
+        back_populates="enhancement", cascade="all, delete-orphan"
+    )
+
+
+class ProductImageJob(Base):
+    """Durable, idempotent queue entry for an enhancement attempt."""
+
+    __tablename__ = "product_image_jobs"
+    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_product_image_jobs_idempotency"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    enhancement_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("product_image_enhancements.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    enhancement: Mapped[ProductImageEnhancement] = relationship(back_populates="jobs")
 
 
 class ProductCategory(Base):
