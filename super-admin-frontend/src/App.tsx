@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, CheckCircle2, ClipboardList, Clock3, ImagePlus, LogOut, Mail, Search, Settings, ShieldAlert, ShieldCheck, Users } from "lucide-react";
-import { AsyncButton, BrandLogo, Dialog, LanguageSwitcher, PasswordField, ResponsiveTable, Toast, useLanguage, useToast } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, Dialog, LanguageSwitcher, Pagination, PasswordField, ResponsiveTable, Toast, useLanguage, useToast } from "@alphatrade/shared";
 import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
 import * as api from "@/api/superAdmin";
 import SuperAdminNavigation, { SuperAdminNavTrigger } from "@/components/SuperAdminNavigation";
@@ -103,6 +103,10 @@ function Portal({ onLogout, showToast, toast }: { onLogout: () => void; showToas
   const [section, setSection] = useState<Section>(isSection(querySection) ? querySection : "overview");
   const [userRows, setUserRows] = useState<api.ManagedUser[]>([]);
   const [audits, setAudits] = useState<api.Audit[]>([]);
+  const [userPage, setUserPage] = useState(1);
+  const [auditPage, setAuditPage] = useState(1);
+  const [userTotal, setUserTotal] = useState(0);
+  const [auditTotal, setAuditTotal] = useState(0);
   const [system, setSystem] = useState<Awaited<ReturnType<typeof api.health>> | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [search, setSearch] = useState("");
@@ -122,11 +126,11 @@ function Portal({ onLogout, showToast, toast }: { onLogout: () => void; showToas
     setLoading(true); if (isSearch) setSearching(true); setError("");
     try {
       if (section === "overview") {
-        const [users, health] = await Promise.all([api.users(search), api.health()]);
+        const [users, health] = await Promise.all([api.users({ search, page: userPage }), api.health()]);
         if (currentLoad !== loadId.current) return;
-        setUserRows(users.items); setSystem(health);
-      } else if (section === "users") setUserRows((await api.users(search)).items);
-      else if (section === "audit") setAudits(await api.audit());
+        setUserRows(users.items); setUserTotal(users.totalCount); setSystem(health);
+      } else if (section === "users") { const users = await api.users({ search, page: userPage }); setUserRows(users.items); setUserTotal(users.totalCount); }
+      else if (section === "audit") { const auditPageData = await api.audit(auditPage); setAudits(auditPageData.items); setAuditTotal(auditPageData.totalCount); }
       else if (section === "health") setSystem(await api.health());
       else if (section === "settings") setValues((await api.settings()).values);
       else if (section === "enhancement") { const health = await api.health(); setSystem(health); setValues(health.settings); }
@@ -136,7 +140,7 @@ function Portal({ onLogout, showToast, toast }: { onLogout: () => void; showToas
   useEffect(() => {
     void load();
     return () => { loadId.current += 1; };
-  }, [section]);
+  }, [section, userPage, auditPage]);
   useEffect(() => {
     if (!mobileNavOpen) return;
     const handleEscape = (event: KeyboardEvent) => {
@@ -177,6 +181,8 @@ function Portal({ onLogout, showToast, toast }: { onLogout: () => void; showToas
         {section === "settings" && <form className="settingsForm" onSubmit={event => { event.preventDefault(); setAction({ title: t("saveSettings"), run: reason => api.saveSettings(values, reason) }); }}><div><h2>Runtime controls</h2><p>Changes take effect immediately and are recorded in the audit trail.</p></div><label><input type="checkbox" checked={Boolean(values.buyer_maintenance_mode)} onChange={event => setValues(current => ({ ...current, buyer_maintenance_mode: event.target.checked }))} /><span><b>{t("maintenanceMode")}</b><small>Temporarily make buyer operations read-only.</small></span></label><label><input type="checkbox" checked={Boolean(values.enable_inventory)} onChange={event => setValues(current => ({ ...current, enable_inventory: event.target.checked }))} /><span><b>Inventory enforcement</b><small>Require stock availability for order submission.</small></span></label><label><input type="checkbox" checked={Boolean(values.outbox_flush_enabled)} onChange={event => setValues(current => ({ ...current, outbox_flush_enabled: event.target.checked }))} /><span><b>Mail outbox delivery</b><small>Allow queued business mail to be delivered.</small></span></label><button className="primaryButton">{t("saveSettings")}</button></form>}
         {section === "enhancement" && <section className="superAdminPanel imageEnhancementWorkspace"><div className="workspaceIntro"><div><span className="dashEyebrow">{t("imageEnhancement")}</span><h2>{t("imageEnhancementControl")}</h2><p>{t("imageEnhancementControlDesc")}</p></div><span className={`superAdminStatus ${system?.checks.gemini === "configured" ? "active" : "pending"}`}>{system?.checks.gemini ?? t("loadingPortal")}</span></div><form className="enhancementConfigForm" onSubmit={event => { event.preventDefault(); setAction({ title: t("saveImageEnhancementSettings"), run: reason => api.saveSettings({ image_enhancement_enabled: Boolean(values.image_enhancement_enabled), image_enhancement_worker_enabled: Boolean(values.image_enhancement_worker_enabled), image_enhancement_model: String(values.image_enhancement_model || "gemini-3.1-flash-image"), image_enhancement_output_size: Number(values.image_enhancement_output_size || 1200), image_enhancement_quality: Number(values.image_enhancement_quality || 88), image_enhancement_max_attempts: Number(values.image_enhancement_max_attempts || 3) }, reason) }); }}><label><input type="checkbox" checked={Boolean(values.image_enhancement_enabled)} onChange={event => setValues(current => ({ ...current, image_enhancement_enabled: event.target.checked }))} /><span><b>{t("imageEnhancementEnabled")}</b><small>{t("imageEnhancementEnabledDesc")}</small></span></label><label><input type="checkbox" checked={Boolean(values.image_enhancement_worker_enabled)} onChange={event => setValues(current => ({ ...current, image_enhancement_worker_enabled: event.target.checked }))} /><span><b>{t("imageEnhancementWorker")}</b><small>{t("imageEnhancementWorkerDesc")}</small></span></label><div className="enhancementConfigGrid"><label><span>{t("geminiModel")}</span><select name="gemini-model" value={String(values.image_enhancement_model || "gemini-3.1-flash-image")} onChange={event => setValues(current => ({ ...current, image_enhancement_model: event.target.value }))}><option value="gemini-3.1-flash-image">gemini-3.1-flash-image</option></select></label><label><span>{t("outputSize")}</span><select name="output-size" value={String(values.image_enhancement_output_size || 1200)} onChange={event => setValues(current => ({ ...current, image_enhancement_output_size: Number(event.target.value) }))}><option value="1024">1024 × 1024</option><option value="1200">1200 × 1200</option><option value="2048">2048 × 2048</option></select></label><label><span>{t("webpQuality")}</span><input name="webp-quality" type="number" min="60" max="95" value={Number(values.image_enhancement_quality || 88)} onChange={event => setValues(current => ({ ...current, image_enhancement_quality: Number(event.target.value) }))} /></label><label><span>{t("maxRetries")}</span><input name="max-retries" type="number" min="1" max="5" value={Number(values.image_enhancement_max_attempts || 3)} onChange={event => setValues(current => ({ ...current, image_enhancement_max_attempts: Number(event.target.value) }))} /></label></div><AsyncButton className="primaryButton" type="submit" pending={actionPending} pendingLabel={t("saving")}>{t("saveImageEnhancementSettings")}</AsyncButton></form><div className="enhancementSummary"><article><span>{t("enhancementQueued")}</span><strong>{system?.imageEnhancement.queued ?? "—"}</strong></article><article><span>{t("enhancementProcessing")}</span><strong>{system?.imageEnhancement.processing ?? "—"}</strong></article><article><span>{t("enhancementFailed")}</span><strong>{system?.imageEnhancement.failed ?? "—"}</strong></article></div><form className="enhancementReprocessForm" onSubmit={event => { event.preventDefault(); const ids = enhancementTargets.split(",").map(value => Number(value.trim())).filter(value => Number.isInteger(value) && value > 0); if (!ids.length) { setError(t("enterProductIds")); return; } setAction({ title: t("reprocessImageEnhancements"), run: reason => api.reprocessImageEnhancements([...new Set(ids)], reason) }); }}><label><span>{t("productIds")}</span><input name="product-ids" inputMode="numeric" value={enhancementTargets} onChange={event => setEnhancementTargets(event.target.value)} placeholder={t("productIdsPlaceholder")} /><small>{t("productIdsHint")}</small></label><AsyncButton className="primaryButton" type="submit" pending={actionPending} pendingLabel={t("queueingEnhancement")}>{t("reprocessImageEnhancements")}</AsyncButton></form>{system?.imageEnhancement.lastError && <div className="superAdminError" role="status"><span>{t("lastEnhancementFailure")}: {system.imageEnhancement.lastError}</span></div>}</section>}
         {section === "health" && <section className="superAdminPanel healthPanel"><div className="healthGrid">{Object.entries(system?.checks ?? {}).map(([key, value]) => <article key={key}><span className={value === "ok" || value === "configured" ? "healthDot ok" : "healthDot"} aria-hidden="true" /><div><b>{key.replaceAll("_", " ")}</b><small>{value}</small></div></article>)}</div><button className="secondaryButton" type="button" onClick={() => setAction({ title: t("retryFailedMail"), run: reason => api.outboxRetry(reason) })}>{t("retryFailedMail")}</button></section>}
+        {section === "users" && <Pagination page={userPage} pageSize={10} totalCount={userTotal} onPageChange={setUserPage} disabled={loading} />}
+        {section === "audit" && <Pagination page={auditPage} pageSize={10} totalCount={auditTotal} onPageChange={setAuditPage} disabled={loading} />}
       </main>
     </div>
     {action && <ReasonDialog title={action.title} pending={actionPending} onClose={() => { if (!actionPending) setAction(null); }} onConfirm={async reason => { if (actionPending) return; setActionPending(true); try { await action.run(reason); setAction(null); showToast(t("profileSaved")); await load(); } catch (cause) { setError(cause instanceof Error ? cause.message : t("unableLoad")); } finally { setActionPending(false); } }} />}{toast && <Toast message={toast} />}
