@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Dialog, ResponsiveTable } from "@alphatrade/shared";
 import type { AdminOrderRow, BuyerRow, PortalData, Product } from "@alphatrade/shared";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
-import { createCategory, listCategories, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
+import { createCategory, listCategories, patchProduct, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
 import type { ProductCategory } from "@/api/catalog";
 import { listAdminOrders } from "@/api/adminOrders";
 import AdminOrderDetailModal from "./AdminOrderDetailModal";
 import { localizeCategory, localizeStatus, useLanguage } from "@alphatrade/shared";
 import {
   BarChart3, Boxes, Check, ChevronRight,
-  ClipboardList, Clock3, PackageCheck, Plus, Search, ShieldCheck,
+  ClipboardList, Clock3, PackageCheck, Pencil, Plus, Search, ShieldCheck,
   Store, Upload, Users, X,
 } from "lucide-react";
 
@@ -72,9 +72,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [catalogCategory, setCatalogCategoryState] = useState(queryState.catalogCategory);
   const [catalogStock, setCatalogStockState] = useState(queryState.catalogStock);
   const [showAddProduct, setShowAddProduct] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [productSaving, setProductSaving] = useState(false);
   const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "", pack: "", price: 0, stock: 0, image_urls: [] as string[] });
   const [imageUploading, setImageUploading] = useState(false);
+  const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [showCategories, setShowCategories] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
@@ -168,6 +170,10 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     if (section === "catalog") void loadCategories();
   }, [section]);
 
+  useEffect(() => {
+    return () => { pendingPreviews.forEach(url => URL.revokeObjectURL(url)); };
+  }, [pendingPreviews]);
+
   async function loadOrders(page = 1) {
     setOrdersLoading(true);
     setActionError("");
@@ -244,7 +250,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
-    if (newProduct.image_urls.length + files.length > 12) {
+    if (newProduct.image_urls.length + pendingPreviews.length + files.length > 12) {
       setActionError(t("tooManyProductImages"));
       return;
     }
@@ -256,12 +262,18 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setActionError(t("invalidImageType"));
       return;
     }
+    const blobs = files.map(file => URL.createObjectURL(file));
+    setPendingPreviews(prev => [...prev, ...blobs]);
     try {
       setActionError("");
       setImageUploading(true);
       const { urls } = await uploadProductImages(files);
+      setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
+      blobs.forEach(url => URL.revokeObjectURL(url));
       setNewProduct(product => ({ ...product, image_urls: [...product.image_urls, ...urls] }));
     } catch (error) {
+      setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
+      blobs.forEach(url => URL.revokeObjectURL(url));
       setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
     } finally {
       setImageUploading(false);
@@ -279,6 +291,68 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       await loadCategories();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveCategory"));
+    }
+  }
+
+  function openEditProduct(product: Product) {
+    setEditingProduct(product);
+  }
+
+  async function handleSaveEditProduct(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingProduct) return;
+    setProductSaving(true);
+    try {
+      setActionError("");
+      await patchProduct(editingProduct.id, {
+        name: editingProduct.name,
+        category: editingProduct.category,
+        pack: editingProduct.pack,
+        price: editingProduct.price,
+        stock: editingProduct.stock,
+        image_urls: editingProduct.images,
+      });
+      setEditingProduct(null);
+      onPortalRefresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+    } finally {
+      setProductSaving(false);
+    }
+  }
+
+  async function handleEditImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!editingProduct) return;
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
+    if (editingProduct.images.length + files.length > 12) {
+      setActionError(t("tooManyProductImages"));
+      return;
+    }
+    if (files.some(file => file.size > 5 * 1024 * 1024)) {
+      setActionError(t("imageTooLarge"));
+      return;
+    }
+    if (files.some(file => !file.type.match(/^image\/(jpeg|png|webp)$/))) {
+      setActionError(t("invalidImageType"));
+      return;
+    }
+    const blobs = files.map(file => URL.createObjectURL(file));
+    setPendingPreviews(prev => [...prev, ...blobs]);
+    try {
+      setActionError("");
+      setImageUploading(true);
+      const { urls } = await uploadProductImages(files);
+      setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
+      blobs.forEach(url => URL.revokeObjectURL(url));
+      setEditingProduct(product => product ? { ...product, images: [...product.images, ...urls] } : null);
+    } catch (error) {
+      setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
+      blobs.forEach(url => URL.revokeObjectURL(url));
+      setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+    } finally {
+      setImageUploading(false);
+      e.target.value = "";
     }
   }
 
@@ -527,6 +601,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                   { key: "price", label: t("price"), render: product => formatCurrency(product.price) },
                   { key: "stock", label: t("stock"), render: product => formatNumber(product.stock) },
                   { key: "status", label: t("status"), render: product => <span className={`dataStatus ${product.stock > 0 ? "active" : "low-stock"}`}>{product.stock > 0 ? t("active") : t("outOfStock")}</span> },
+                  { key: "actions", label: t("actions"), className: "actionsCell", render: product => <div className="tableActions"><button className="approve" onClick={() => openEditProduct(product)}><Pencil size={13} aria-hidden="true" /> {t("edit")}</button></div> },
                 ]}
               />
             </section>
@@ -558,12 +633,49 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                           {imageUploading ? t("uploading") : t("uploadImages")}
                           <input type="file" name="product-images" accept="image/jpeg,image/png,image/webp" multiple onChange={handleImageUpload} disabled={imageUploading} />
                         </label>
-                        <div className="imagePreviewList">{newProduct.image_urls.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setNewProduct(product => ({ ...product, image_urls: product.image_urls.filter(image => image !== url) }))} aria-label={`${t("remove")}: ${index + 1}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
+                        <div className="imagePreviewList">{pendingPreviews.map(url => <div className="imagePreview uploading" key={url}><img src={url} alt={t("uploading")} width={64} height={64} /><span>{t("uploading")}</span></div>)}{newProduct.image_urls.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setNewProduct(product => ({ ...product, image_urls: product.image_urls.filter(image => image !== url) }))} aria-label={`${t("remove")}: ${index + 1}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
                       </div>
                     </div>
                     <div className="modalActions">
                       <button type="button" onClick={() => setShowAddProduct(false)}>{t("cancel")}</button>
                       <button type="submit" disabled={productSaving}><Plus size={14} aria-hidden="true" /> {productSaving ? t("saving") : t("saveProduct")}</button>
+                    </div>
+                  </form>
+              </Dialog>
+            )}
+            {editingProduct && (
+              <Dialog kicker={t("editProduct")} title={editingProduct.name} closeLabel={t("close")} onClose={() => { setEditingProduct(null); setPendingPreviews([]); }}>
+                  <form onSubmit={handleSaveEditProduct}>
+                    <label>{t("sku")} <input value={editingProduct.sku} disabled /></label>
+                    <label>{t("productName")} <input value={editingProduct.name} onChange={e => setEditingProduct(p => p ? { ...p, name: e.target.value } : null)} required /></label>
+                    <div className="formTwo">
+                      <label>{t("category")}
+                        <select value={editingProduct.category} onChange={e => setEditingProduct(p => p ? { ...p, category: e.target.value } : null)} required>
+                          <option value="" disabled>{t("selectCategory")}</option>
+                          {categories.filter(category => category.active).map(category => <option key={category.id} value={category.name}>{category.name}</option>)}
+                        </select>
+                      </label>
+                      <label>{t("packSize")} <input value={editingProduct.pack} onChange={e => setEditingProduct(p => p ? { ...p, pack: e.target.value } : null)} /></label>
+                    </div>
+                    <div className="formTwo">
+                      <label>{t("price")} <input type="number" min="0" value={editingProduct.price} onChange={e => setEditingProduct(p => p ? { ...p, price: +e.target.value } : null)} /></label>
+                      <label>{t("stock")} <input type="number" min="0" value={editingProduct.stock} onChange={e => setEditingProduct(p => p ? { ...p, stock: +e.target.value } : null)} /></label>
+                    </div>
+                    <div className="uploadField">
+                      <span className="formLabel">{t("productImages")}</span>
+                      <small className="fieldHint">{t("productImagesHint")}</small>
+                      <div className="uploadRow">
+                        <label className="uploadButton">
+                          <Upload size={14} aria-hidden="true" />
+                          {imageUploading ? t("uploading") : t("uploadImages")}
+                          <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleEditImageUpload} disabled={imageUploading} />
+                        </label>
+                        <div className="imagePreviewList">{pendingPreviews.map(url => <div className="imagePreview uploading" key={url}><img src={url} alt={t("uploading")} width={64} height={64} /><span>{t("uploading")}</span></div>)}{editingProduct.images.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setEditingProduct(product => product ? { ...product, images: product.images.filter(image => image !== url) } : null)} aria-label={`${t("remove")}: ${index + 1}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
+                      </div>
+                    </div>
+                    <div className="modalActions">
+                      <button type="button" onClick={() => { setEditingProduct(null); setPendingPreviews([]); }}>{t("cancel")}</button>
+                      <button type="submit" disabled={productSaving}><Check size={14} aria-hidden="true" /> {productSaving ? t("saving") : t("saveChanges")}</button>
                     </div>
                   </form>
               </Dialog>

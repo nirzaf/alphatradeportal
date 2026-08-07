@@ -34,6 +34,17 @@ export async function uploadProductImages(files: File[]): Promise<{ ok: boolean;
   return requestFormData("/admin/upload/product-images", formData);
 }
 
+export function patchProduct(productId: number, updates: {
+  name?: string; category?: string; pack?: string;
+  price?: number; stock?: number; image_url?: string;
+  image_urls?: string[]; active?: boolean;
+}) {
+  return request<{ ok: boolean; product: { id: number } }>(`/admin/products/${productId}`, {
+    method: "PATCH",
+    body: JSON.stringify(updates),
+  });
+}
+
 export type ProductCategory = { id: number; name: string; sortOrder: number; active: boolean };
 
 export const listCategories = () => request<ProductCategory[]>("/admin/categories");
