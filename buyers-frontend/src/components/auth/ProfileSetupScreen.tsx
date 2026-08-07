@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { createOnboardingProfile } from "@alphatrade/shared/api";
-import { BrandLogo } from "@alphatrade/shared";
+import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 
 export default function ProfileSetupScreen() {
+  const { t } = useLanguage();
   const { refreshUser } = useAuth();
   const [form, setForm] = useState({ business_name: "", contact_name: "", phone: "", district: "", business_type: "" });
   const [error, setError] = useState("");
@@ -27,27 +28,33 @@ export default function ProfileSetupScreen() {
     <main className="loginPage">
       <section className="loginPanel profileSetupPanel">
         <div className="loginBox">
-          <a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
-          <span className="dashEyebrow">BUYER REGISTRATION</span>
-          <h2>Complete your trade profile</h2>
-          <p>Your email is verified. Submit your business details for administrator approval.</p>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+            <a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE" style={{ marginBottom: 0 }}>
+              <BrandLogo variant="white" />
+            </a>
+            <LanguageSwitcher />
+          </div>
+          <span className="dashEyebrow">{t("buyerRegistration")}</span>
+          <h2>{t("completeTradeProfile")}</h2>
+          <p>{t("profileSetupDesc")}</p>
           <form onSubmit={submit}>
             {([
-              ["business_name", "Business name", true],
-              ["contact_name", "Contact name", true],
-              ["phone", "Telephone", false],
-              ["district", "District", false],
-              ["business_type", "Business type", false],
+              ["business_name", t("businessName"), true],
+              ["contact_name", t("contactName"), true],
+              ["phone", t("phone"), false],
+              ["district", t("district"), false],
+              ["business_type", t("businessType"), false],
             ] as const).map(([key, label, required]) => (
               <label key={key}>{label}
                 <div className="loginInput"><input required={required} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></div>
               </label>
             ))}
             {error && <div className="loginError">{error}</div>}
-            <button className="loginSubmit" disabled={saving}>{saving ? "Submitting…" : "Submit for approval"}</button>
+            <button className="loginSubmit" disabled={saving}>{saving ? t("submitting") : t("submitForApproval")}</button>
           </form>
         </div>
       </section>
     </main>
   );
 }
+

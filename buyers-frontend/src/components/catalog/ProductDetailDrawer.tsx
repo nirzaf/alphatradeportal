@@ -1,7 +1,8 @@
+import { useEffect, useMemo, useState } from "react";
 import type { Product } from "@alphatrade/shared";
 import { Dialog, localizeCategory, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
-import { Minus, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 
 type Props = {
   product: Product;
@@ -11,11 +12,26 @@ type Props = {
 export default function ProductDetailDrawer({ product: p, onClose }: Props) {
   const { add, decrease, getProductQty } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
+  const images = useMemo(() => {
+    const candidates = [...(p.images ?? []), ...(p.image ? [p.image] : [])];
+    return Array.from(new Set(candidates.filter(Boolean)));
+  }, [p.image, p.images]);
+  const [selectedImage, setSelectedImage] = useState(0);
+  useEffect(() => setSelectedImage(0), [p.id]);
+  const currentImage = images[selectedImage];
+
+  function showImage(offset: number) {
+    setSelectedImage(index => (index + offset + images.length) % images.length);
+  }
 
   return (
     <Dialog variant="drawer" kicker={t("productDetails")} title={p.name} closeLabel={t("close")} onClose={onClose} className="productDetailDialog">
         <div className="drawerItems productDetailContent">
-          <img className="productDetailImage" src={p.image ?? ""} alt="" width={720} height={520} />
+          <div className="productGallery">
+            {currentImage ? <img className="productDetailImage" src={currentImage} alt={`${p.name} ${selectedImage + 1}`} width={720} height={520} /> : <div className="productDetailImage productImagePlaceholder" aria-hidden="true" />}
+            {images.length > 1 && <><button className="galleryArrow galleryPrevious" type="button" aria-label={t("previousImage")} onClick={() => showImage(-1)}><ChevronLeft aria-hidden="true" /></button><button className="galleryArrow galleryNext" type="button" aria-label={t("nextImage")} onClick={() => showImage(1)}><ChevronRight aria-hidden="true" /></button></>}
+          </div>
+          {images.length > 1 && <div className="productThumbnails" role="list" aria-label={t("productImages")}>{images.map((image, index) => <button key={image} type="button" role="listitem" className={selectedImage === index ? "active" : ""} aria-label={t("productImageNumber", { number: index + 1 })} aria-current={selectedImage === index ? "true" : undefined} onClick={() => setSelectedImage(index)}><img src={image} alt="" width={72} height={72} /></button>)}</div>}
           <div className="productDetailBody">
             <span className="productCategory">{localizeCategory(p.category, language)}</span>
             <h3>{p.name}</h3>

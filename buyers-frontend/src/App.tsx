@@ -82,6 +82,7 @@ export default function App() {
         {view === "catalog" && (
           <CatalogView
             products={products}
+            categories={portalData?.categories ?? []}
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
             onProductClick={setSelectedProduct}
