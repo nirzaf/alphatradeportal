@@ -23,6 +23,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState("");
+  const [loadingDetail, setLoadingDetail] = useState(true);
   const [busy, setBusy] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [nextStatus, setNextStatus] = useState("");
@@ -32,6 +33,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   const [pendingAction, setPendingAction] = useState<{ label: string; action: () => Promise<unknown> } | null>(null);
 
   const loadDetail = useCallback(async () => {
+    setLoadingDetail(true);
     try {
       setError("");
       const data = await getAdminOrder(orderId);
@@ -41,6 +43,8 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
       setNextStatus("");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("unableLoad"));
+    } finally {
+      setLoadingDetail(false);
     }
   }, [orderId, t]);
 
@@ -73,8 +77,8 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
     await run(action);
   }
 
-  if (!detail) {
-    return <Dialog kicker={t("orderDetail")} title="…" closeLabel={t("close")} onClose={onClose} className="orderDetailDialog"><div className="dialogSummary" role={error ? "alert" : "status"} aria-live="polite">{error || t("loadingOrders")}</div></Dialog>;
+    if (!detail) {
+      return <Dialog kicker={t("orderDetail")} title="…" closeLabel={t("close")} onClose={onClose} className="orderDetailDialog"><div className="dialogSummary" role={error ? "alert" : "status"} aria-live="polite">{error || t("loadingOrders")}</div></Dialog>;
   }
 
   const status = detail.status;
@@ -86,6 +90,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
     <>
       <Dialog kicker={t("orderDetail")} title={`#${detail.order_number} · ${localizeStatus(status, language)}`} closeLabel={t("close")} onClose={onClose} className="orderDetailDialog">
         <div className="orderDetailContent">
+          {loadingDetail && <div className="asyncRegion" role="status" aria-live="polite">{t("loadingOrders")}</div>}
           {error && <div className="apiError" role="alert">{error}</div>}
 
           <div style={{ fontSize: 12, display: "grid", gap: 8, color: "#4a5668" }}>

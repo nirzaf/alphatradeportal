@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
 import { Activity, Bell, LogOut, Menu, ShieldCheck } from "lucide-react";
@@ -7,7 +7,7 @@ import { Activity, Bell, LogOut, Menu, ShieldCheck } from "lucide-react";
 type Props = {
   user: User;
   portalData: PortalData;
-  onLogout: () => void;
+  onLogout: () => void | Promise<void>;
   onProfile: () => void;
   onMenu: () => void;
 };
@@ -15,6 +15,8 @@ type Props = {
 export default function AdminHeader({ user, portalData, onLogout, onProfile, onMenu }: Props) {
   const { t } = useLanguage();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  async function handleLogout() { if (loggingOut) return; setLoggingOut(true); try { await onLogout(); } finally { setLoggingOut(false); } }
 
   return (
     <>
@@ -37,9 +39,9 @@ export default function AdminHeader({ user, portalData, onLogout, onProfile, onM
               <b>{user.name}</b>
             </span>
           </button>
-          <button className="logoutButton" onClick={onLogout} title={t("logout")}>
+          <AsyncButton className="logoutButton" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => void handleLogout()} title={t("logout")}>
             <LogOut size={18} aria-hidden="true" /><span>{t("logout")}</span>
-          </button>
+          </AsyncButton>
         </nav>
         <LanguageSwitcher />
         {notificationsOpen && (
