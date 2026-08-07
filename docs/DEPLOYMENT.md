@@ -111,6 +111,11 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `RUSTFS_BUCKET` | Object storage bucket name | `products` |
 | `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` (Docker network) |
 | `RUSTFS_PUBLIC_URL` | Public CDN base URL | `https://cdn.ckc-solution.com` — baked into `image_url` stored in DB |
+| `GEMINI_API_KEY` | Server-side Gemini API secret for image enhancement | Required in production secrets; never expose to the browser or commit |
+| `GEMINI_MODEL` | Approved Gemini image model | `gemini-3.1-flash-image` |
+| `GEMINI_WORKER_ENABLED` | Enable the background enhancement worker | `true` |
+| `GEMINI_OUTPUT_SIZE` | Square output size in pixels | `1200` |
+| `GEMINI_OUTPUT_QUALITY` | WebP quality | `88` |
 
 Before deploying, sanity-check the live file:
 

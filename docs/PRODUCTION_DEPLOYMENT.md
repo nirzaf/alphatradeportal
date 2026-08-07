@@ -8,6 +8,12 @@ The frontend is compiled into the production Nginx image. Better Auth owns authe
 
 The Nginx image builds three independent SPAs from the pnpm workspace: the buyer portal (`buyers-frontend/`) is served from `/usr/share/nginx/html/`, the Admin Console (`admin-frontend/`) from `/usr/share/nginx/admin/`, and the Super Admin portal (`super-admin-frontend/`) from `/usr/share/nginx/super-admin/`. Route both staff hostnames to the same Nginx container; Super Admin remains an independent workspace and hostname.
 
+## Gemini product-image enhancement
+
+The image enhancement worker is server-side only. Set `GEMINI_API_KEY` in the deployment secret environment after revoking any key shared during development. Do not place it in source control, Vite variables, runtime settings, browser responses, or logs. The safe production defaults are `GEMINI_MODEL=gemini-3.1-flash-image`, `GEMINI_OUTPUT_SIZE=1200`, and `GEMINI_OUTPUT_QUALITY=88`. The Super Admin portal can disable processing and adjust approved non-secret settings; it cannot read or change the API key.
+
+Apply the Alembic migration before starting the application workers. New uploads queue automatically when enhancement is enabled. Existing images require explicit admin or Super Admin reprocessing. Original objects are never overwritten; buyers use a validated optimized WebP only after the job reaches `ready`.
+
 ## Prerequisites
 
 - A VPS with Docker Engine and Docker Compose v2.24.4 or newer (`!override` is used in the production override).
