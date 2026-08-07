@@ -11,14 +11,16 @@ WORKDIR /build
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY buyers-frontend/package.json buyers-frontend/package.json
 COPY admin-frontend/package.json admin-frontend/package.json
+COPY super-admin-frontend/package.json super-admin-frontend/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY auth-service/package.json auth-service/package.json
-RUN pnpm install --frozen-lockfile --filter alpha-trade-portal --filter alpha-trade-admin --filter @alphatrade/shared
+RUN pnpm install --frozen-lockfile --filter alpha-trade-portal --filter alpha-trade-admin --filter alpha-trade-super-admin --filter @alphatrade/shared
 
 COPY packages/shared/ packages/shared/
 COPY buyers-frontend/ buyers-frontend/
 COPY admin-frontend/ admin-frontend/
-RUN pnpm --filter alpha-trade-portal run build && pnpm --filter alpha-trade-admin run build
+COPY super-admin-frontend/ super-admin-frontend/
+RUN pnpm --filter alpha-trade-portal run build && pnpm --filter alpha-trade-admin run build && pnpm --filter alpha-trade-super-admin run build
 
 FROM ${NGINX_BASE_IMAGE}
 
@@ -26,5 +28,6 @@ COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
 COPY nginx/snippets/ /etc/nginx/snippets/
 COPY --from=apps-build /build/buyers-frontend/dist/ /usr/share/nginx/html/
 COPY --from=apps-build /build/admin-frontend/dist/ /usr/share/nginx/admin/
+COPY --from=apps-build /build/super-admin-frontend/dist/ /usr/share/nginx/super-admin/
 
 EXPOSE 80 443

@@ -10,6 +10,7 @@ from app.database import Base
 class UserRole(str, enum.Enum):
     buyer = "buyer"
     admin = "admin"
+    super_admin = "super_admin"
 
 
 class UserStatus(str, enum.Enum):
@@ -30,7 +31,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(190), nullable=False, unique=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     auth_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
-    role: Mapped[str] = mapped_column(String(10), nullable=False, default="buyer")
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="buyer")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     district: Mapped[str | None] = mapped_column(String(80), nullable=True)
     business_type: Mapped[str | None] = mapped_column(String(80), nullable=True)

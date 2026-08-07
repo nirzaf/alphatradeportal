@@ -1,5 +1,6 @@
 packages:
   - buyers-frontend
   - admin-frontend
+  - super-admin-frontend
   - packages/shared
   - auth-service

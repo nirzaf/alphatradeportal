@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User } from "../types";
 import { getMe } from "../api/auth";
-import { authClient } from "../auth/auth-client";
+import { authClient, requestSuperAdminOtp, verifySuperAdminOtp } from "../auth/auth-client";
 import { clearAccessToken, getAccessToken, getAccessTokenClaims } from "../auth/token-manager";
 
 type AuthContextType = {
@@ -13,6 +13,8 @@ type AuthContextType = {
   verifyTwoFactor: (code: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  requestSuperAdminOtp: () => Promise<void>;
+  verifySuperAdminOtp: (code: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -94,8 +96,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setTwoFactorRequired(false);
   }, []);
 
+  const requestElevation = useCallback(async () => {
+    await requestSuperAdminOtp();
+  }, []);
+
+  const verifyElevation = useCallback(async (code: string) => {
+    await verifySuperAdminOtp(code);
+    clearAccessToken();
+    await refreshUser();
+  }, [refreshUser]);
+
   return (
-    <AuthContext.Provider value={{ user, loading, mfaEnabled, twoFactorRequired, login, verifyTwoFactor, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, mfaEnabled, twoFactorRequired, login, verifyTwoFactor, logout, refreshUser, requestSuperAdminOtp: requestElevation, verifySuperAdminOtp: verifyElevation }}>
       {children}
     </AuthContext.Provider>
   );

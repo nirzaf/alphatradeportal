@@ -21,6 +21,10 @@ export const auth = betterAuth({
     fields: { userId: "user_id", expiresAt: "expires_at", createdAt: "created_at", updatedAt: "updated_at", ipAddress: "ip_address", userAgent: "user_agent" },
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
+    additionalFields: {
+      mfaVerifiedAt: { type: "date", required: false, input: false },
+      superAdminVerifiedAt: { type: "date", required: false, input: false },
+    },
   },
   account: {
     modelName: "auth_accounts",
@@ -69,16 +73,24 @@ export const auth = betterAuth({
           // type suggesting { user, session }). Handle both shapes defensively.
           const r: any = raw as any;
           const user = r?.user ?? (r?.email ? r : undefined);
+          const session = r?.session ?? (r?.id && r?.userId ? r : undefined);
           if (!user?.email) {
             console.error(
               "[jwt] definePayload: user missing; arg keys =",
               r ? Object.keys(r) : "null",
             );
-            return { email: "", mfa: false };
+            return { email: "", mfa: false, super_admin_elevated: false };
           }
+          const mfaVerifiedAt = session?.mfaVerifiedAt ?? session?.mfa_verified_at;
+          const superAdminVerifiedAt = session?.superAdminVerifiedAt ?? session?.super_admin_verified_at;
+          const elevatedUntil = superAdminVerifiedAt
+            ? new Date(superAdminVerifiedAt).getTime() + 15 * 60 * 1000
+            : 0;
           return {
             email: user.email,
-            mfa: user.twoFactorEnabled === true,
+            mfa: user.twoFactorEnabled === true && Boolean(mfaVerifiedAt),
+            super_admin_elevated: elevatedUntil > Date.now(),
+            super_admin_elevated_until: elevatedUntil ? Math.floor(elevatedUntil / 1000) : undefined,
           };
         },
       },

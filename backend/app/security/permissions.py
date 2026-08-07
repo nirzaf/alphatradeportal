@@ -23,10 +23,30 @@ ActiveUser = Annotated[User, Depends(require_active_user)]
 
 def require_role(role: str) -> Callable[..., object]:
     async def _check(current_user: ActiveUser, identity: CurrentIdentity) -> User:
-        if current_user.role != role:
+        accepted_roles = {role}
+        if role == "admin":
+            accepted_roles.add("super_admin")
+        if current_user.role not in accepted_roles:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
         if role == "admin" and identity.get("mfa") is not True:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN_MFA_REQUIRED")
         return current_user
 
     return _check
+
+
+async def require_super_admin(current_user: ActiveUser, identity: CurrentIdentity) -> User:
+    elevated_until = identity.get("super_admin_elevated_until")
+    if current_user.role != "super_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
+    if identity.get("mfa") is not True:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN_MFA_REQUIRED")
+    if identity.get("super_admin_elevated") is not True or not isinstance(elevated_until, int):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SUPER_ADMIN_ELEVATION_REQUIRED")
+    import time
+    if elevated_until <= int(time.time()):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SUPER_ADMIN_ELEVATION_EXPIRED")
+    return current_user
+
+
+SuperAdmin = Annotated[User, Depends(require_super_admin)]

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import async_session, engine, get_db
-from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, uploads, users
+from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, super_admin, uploads, users
 from app.services import outbox_service
 
 
@@ -23,25 +23,27 @@ async def _outbox_flush_loop() -> None:
     Runs until the app shuts down. Each iteration drains a batch of pending
     outbox rows; failures stay pending and are retried on later ticks.
     """
+    interval_seconds = settings.outbox_flush_interval_seconds
     while True:
         try:
             async with async_session() as session:
-                await outbox_service.flush_pending(
-                    session, max_items=settings.outbox_flush_batch_size
-                )
+                from app.services.runtime_settings import get_values
+                values = await get_values(session)
+                if values["outbox_flush_enabled"]:
+                    await outbox_service.flush_pending(session, max_items=values["outbox_flush_batch_size"])
                 await session.commit()
+                interval_seconds = values["outbox_flush_interval_seconds"]
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - the loop must survive transient failures
             pass
-        await asyncio.sleep(settings.outbox_flush_interval_seconds)
+        await asyncio.sleep(interval_seconds)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     flush_task: asyncio.Task[None] | None = None
-    if settings.outbox_flush_enabled:
-        flush_task = asyncio.create_task(_outbox_flush_loop())
+    flush_task = asyncio.create_task(_outbox_flush_loop())
     yield
     # Shutdown: stop the flusher, then release pooled connections cleanly
     if flush_task is not None:
@@ -78,6 +80,7 @@ app.include_router(products.catalog_router)
 app.include_router(products.admin_products_router)
 app.include_router(notifications.router)
 app.include_router(uploads.router)
+app.include_router(super_admin.router)
 
 
 @app.exception_handler(RequestValidationError)

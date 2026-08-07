@@ -1,0 +1,13 @@
+import { request } from "@alphatrade/shared/api";
+export type ManagedUser = { id: number | null; auth_user_id: string; email: string; name: string | null; business_name: string | null; role: string | null; status: string | null; email_verified: boolean; mfa_enabled: boolean; session_count: number };
+export type Audit = { source: string; event_type: string; target_id?: string | null; reason?: string | null; created_at?: string | null };
+export const users = (search = "") => request<{items: ManagedUser[]}>(`/super-admin/users${search ? `?search=${encodeURIComponent(search)}` : ""}`);
+export const audit = () => request<Audit[]>("/super-admin/audit-logs");
+export const health = () => request<{status:string;checks:Record<string,string>;outboxPending:number;settings:Record<string,unknown>}>("/super-admin/system/health");
+export const settings = () => request<{values:Record<string,unknown>}>("/super-admin/settings");
+export const statusChange = (id:number,status:string,reason:string) => request(`/super-admin/users/${id}/status`,{method:"PATCH",body:JSON.stringify({status,reason})});
+export const mfaReset = (id:number,reason:string) => request(`/super-admin/users/${id}/mfa-reset`,{method:"POST",body:JSON.stringify({reason})});
+export const passwordReset = (id:number,reason:string) => request(`/super-admin/users/${id}/password-reset`,{method:"POST",body:JSON.stringify({reason})});
+export const sessionsRevoke = (id:number,reason:string) => request(`/super-admin/users/${id}/sessions/revoke`,{method:"POST",body:JSON.stringify({reason})});
+export const saveSettings = (values:Record<string,unknown>,reason:string) => request("/super-admin/settings",{method:"PATCH",body:JSON.stringify({values,reason})});
+export const outboxRetry = (reason:string) => request("/super-admin/maintenance/outbox/retry",{method:"POST",body:JSON.stringify({reason})});

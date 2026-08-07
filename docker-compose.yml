@@ -64,6 +64,7 @@ services:
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
       AUTH_TRUSTED_ORIGINS: ${AUTH_TRUSTED_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:8080}
       INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:-local-mail-token}
+      INTERNAL_AUTH_ADMIN_TOKEN: ${INTERNAL_AUTH_ADMIN_TOKEN:-local-auth-admin-token}
       SMTP_HOST: ${SMTP_HOST:-smtp.office365.com}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-mail@quadrate.lk}
@@ -93,6 +94,7 @@ services:
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth-service:3000}
       INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:-local-mail-token}
+      INTERNAL_AUTH_ADMIN_TOKEN: ${INTERNAL_AUTH_ADMIN_TOKEN:-local-auth-admin-token}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:8080}
     depends_on:
       migrate:
@@ -123,6 +125,9 @@ services:
       SEED_INCLUDE_DEMO_DATA: ${SEED_INCLUDE_DEMO_DATA:-false}
       SEED_BUYER_EMAIL: ${SEED_BUYER_EMAIL:-}
       SEED_BUYER_PASSWORD: ${SEED_BUYER_PASSWORD:-}
+      SEED_SUPER_ADMIN_EMAIL: ${SEED_SUPER_ADMIN_EMAIL:-}
+      SEED_SUPER_ADMIN_NAME: ${SEED_SUPER_ADMIN_NAME:-Super Administrator}
+      SEED_SUPER_ADMIN_BUSINESS: ${SEED_SUPER_ADMIN_BUSINESS:-ALPHA TRADE CENTRE}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -146,6 +151,9 @@ services:
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?SEED_ADMIN_EMAIL is required}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD is required}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-System Administrator}
+      SEED_SUPER_ADMIN_EMAIL: ${SEED_SUPER_ADMIN_EMAIL:-}
+      SEED_SUPER_ADMIN_PASSWORD: ${SEED_SUPER_ADMIN_PASSWORD:-}
+      SEED_SUPER_ADMIN_NAME: ${SEED_SUPER_ADMIN_NAME:-Super Administrator}
     depends_on:
       auth-migrate:
         condition: service_completed_successfully
