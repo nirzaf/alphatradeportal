@@ -13,6 +13,68 @@
         ],
         "summary": "List Buyers",
         "operationId": "list_buyers_api_admin_buyers_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -23,13 +85,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "description": "**Requires admin role and MFA.**"
       }
     },
@@ -355,9 +422,9 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
+              "maximum": 10,
               "minimum": 1,
-              "default": 25,
+              "default": 10,
               "title": "Limit"
             }
           },
@@ -1291,9 +1358,9 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
+              "maximum": 10,
               "minimum": 1,
-              "default": 25,
+              "default": 10,
               "title": "Limit"
             }
           },
@@ -1821,6 +1888,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "minimum": 1,
               "default": 1,
               "title": "Page"
             }
@@ -1831,7 +1899,9 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "default": 25,
+              "maximum": 10,
+              "minimum": 1,
+              "default": 10,
               "title": "Limit"
             }
           }
@@ -1947,14 +2017,25 @@
         ],
         "parameters": [
           {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 200,
+              "maximum": 10,
               "minimum": 1,
-              "default": 100,
+              "default": 10,
               "title": "Limit"
             }
           },
@@ -1981,10 +2062,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AuditLogOut"
-                  },
+                  "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Audit Logs Api Super Admin Audit Logs Get"
                 }
               }
@@ -2884,92 +2963,6 @@
         ],
         "title": "AdminOrderStatusUpdate"
       },
-      "AuditLogOut": {
-        "properties": {
-          "source": {
-            "type": "string",
-            "title": "Source"
-          },
-          "event_type": {
-            "type": "string",
-            "title": "Event Type"
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome"
-          },
-          "actor_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Actor Id"
-          },
-          "target_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target Id"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "metadata": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Metadata"
-          }
-        },
-        "type": "object",
-        "required": [
-          "source",
-          "event_type"
-        ],
-        "title": "AuditLogOut"
-      },
       "Body_upload_product_image_api_admin_upload_product_image_post": {
         "properties": {
           "file": {
@@ -3082,6 +3075,32 @@
             },
             "type": "array",
             "title": "Buyers"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "default": 1
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "default": 10
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "Totalcount",
+            "default": 0
+          },
+          "nextPage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextpage"
           }
         },
         "type": "object",
@@ -4044,6 +4063,16 @@
             },
             "type": "array",
             "title": "Orders"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "default": 1
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "default": 10
           },
           "totalCount": {
             "anyOf": [
@@ -5032,6 +5061,47 @@
             "type": "string",
             "title": "Name"
           },
+          "business_name": {
+            "type": "string",
+            "title": "Business Name"
+          },
+          "contact_name": {
+            "type": "string",
+            "title": "Contact Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "district": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "District"
+          },
+          "business_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Type"
+          },
           "role": {
             "type": "string",
             "title": "Role"
@@ -5056,6 +5126,8 @@
           "id",
           "email",
           "name",
+          "business_name",
+          "contact_name",
           "role",
           "status"
         ],
