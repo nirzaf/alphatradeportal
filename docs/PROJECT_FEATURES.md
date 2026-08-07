@@ -24,6 +24,7 @@ This document is the authoritative specification for implementation, testing, an
 | 1.2 | 2026-08-06 | — | Monorepo split: Admin Console moved to a separate React app (`admin-frontend/`, served at `admin.ckc-solution.com`); shared auth/API/i18n/UI code extracted to `packages/shared` (`@alphatrade/shared`); buyer portal (`buyers-frontend/`) stripped of admin code; nginx gains an admin static root, cert gains an admin SAN |
 | 1.3 | 2026-08-06 | — | Workspace directories renamed for clarity: `frontend` → `buyers-frontend`, `admin` → `admin-frontend`; root aggregate scripts renamed to match (`dev/build/test:buyers-frontend`, `dev/build/test:admin-frontend`) |
 | 1.4 | 2026-08-06 | — | Review fixes: buyer app's admin MFA gate replaced with an admin redirect screen (`AdminRedirectScreen.tsx`; buyer `MfaSetupScreen.tsx` removed); admin host nginx blocks gain the `/api` proxy snippet; stale npm lockfile removed and root aggregate scripts switched to `pnpm --filter`; shared grid/panel CSS classes renamed to neutral `list*` names |
+| 1.5 | 2026-08-07 | — | Brand rebrand (blue → red `--brand-red: #ed1c24`); new shared components (`BrandLogo`, `Dialog`, `ResponsiveTable`); brand assets (`atc-logo-transparent.png`, `atc-logo-white.png`); admin dashboard URL-based state, buyer status Dialog (replaces `window.prompt`), catalog/buyer search+filter panels, mobile nav with scrim; all data tables migrated to `ResponsiveTable` with mobile card layout; accessibility: skip link, `aria-current`, `aria-hidden`, `aria-label`, reduced-motion media query; favicon + theme-color updated to red |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -614,7 +615,8 @@ The release is production-ready when:
 | Pagination contract | Implemented | `services/pagination.py`; offset-based, default 25, max 100 (§13.4) |
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Planned | §19 |
-| WCAG 2.2 AA audit | Planned | §12.2 |
+| Accessible responsive UI foundation | Partial | Shared dialog focus management, keyboard-visible focus, localized async states, semantic tables with mobile card rendering, and reduced-motion support; full WCAG 2.2 AA audit remains planned |
+| URL-synchronized portal navigation and filters | Implemented | Admin and buyer SPA query state for sections, search, filters, sorting, stock state, and order pagination |
 
 ---
 
@@ -708,6 +710,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `buyers-frontend/src/App.tsx` | Buyer SPA root: auth gating, onboarding routing, catalog + buyer dashboard |
 | `admin-frontend/src/App.tsx` | Admin SPA root: login → role check ("Admin access only" for non-admins) → MFA gate → Admin Console shell |
 | `packages/shared/src/index.ts` | Barrel of shared auth/API/i18n/UI building blocks consumed by both SPAs |
+| `packages/shared/src/components/common/` | Shared accessible UI primitives including `Dialog`, `ResponsiveTable`, `BrandLogo`, profile/session UI, and localized feedback patterns |
 | `auth-service/src/server.ts` | Hono server mounting Better Auth + `/health` |
 | `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot |
 | `nginx/nginx.conf` | Routing rules: buyer + admin static roots, `/api/auth/*`, `/api/*` |
@@ -733,6 +736,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | KPI dashboard & retention analytics | §10.1 | `routers/portal.py`, `models/retention.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `packages/shared/src/hooks/usePortalData.ts` |
 | Pagination contract | §13.4 | `services/pagination.py` (`page_params`: default 25, max 100) | applied in `routers/orders.py`, `admin_orders.py`, `products.py`, `notifications.py` |
 | Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx` (single trilingual dictionary for both SPAs) |
+| Responsive portal navigation and accessible list patterns | §12.2 | — | `AdminDashboard.tsx`, `CatalogView.tsx`, `BuyerDashboard.tsx`, `packages/shared/src/components/common/Dialog.tsx`, `ResponsiveTable.tsx`, and shared `globals.css`; sections and filters are synchronized through `URLSearchParams` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
 | Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py`, `002_production_auth.py`, `003_phase2_ordering.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
 | Tests | §20 | `backend/tests/conftest.py` (FakeSession/FakeResult fixtures, `make_user`), `test_api.py`, `test_orders.py`, `test_security.py`; `pytest.ini` | admin Vitest suite: `admin-frontend/src/test/admin.test.tsx` (`vitest.config.ts`, jsdom + @testing-library/react) |
