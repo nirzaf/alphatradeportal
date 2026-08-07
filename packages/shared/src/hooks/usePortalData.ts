@@ -6,7 +6,7 @@ import type { TranslationKey } from "../i18n";
 export function usePortalData(authenticated: boolean) {
   const [products, setProducts] = useState<Product[]>([]);
   const [portalData, setPortalData] = useState<PortalData>({
-    products: [],
+    products: [], categories: [],
     retention: [], userRetention: [], orders: [], stats: null,
   });
   const [isFetching, setIsFetching] = useState(false);
@@ -25,10 +25,12 @@ export function usePortalData(authenticated: boolean) {
           oldPrice: p.oldPrice == null ? undefined : Number(p.oldPrice),
           stock: Number(p.stock),
           min: Number(p.min),
+          images: Array.isArray(p.images) ? p.images : (p.image ? [p.image] : []),
         })) : [];
         setProducts(liveProducts);
         setPortalData({
           products: liveProducts,
+          categories: Array.isArray(data.categories) ? data.categories : [],
           retention: Array.isArray(data.retention) ? data.retention : [],
           userRetention: Array.isArray(data.userRetention) ? data.userRetention : [],
           orders: Array.isArray(data.orders) ? data.orders : [],
