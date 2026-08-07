@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Dialog, ResponsiveTable } from "@alphatrade/shared";
 import type { AdminOrderRow, BuyerRow, PortalData, Product } from "@alphatrade/shared";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { upsertProduct, uploadProductImage } from "@/api/catalog";
@@ -6,15 +7,15 @@ import { listAdminOrders } from "@/api/adminOrders";
 import AdminOrderDetailModal from "./AdminOrderDetailModal";
 import { localizeCategory, localizeStatus, useLanguage } from "@alphatrade/shared";
 import {
-  Activity, ArrowUpRight, BarChart3, Boxes, Check, ChevronRight,
-  ClipboardList, Clock3, ImageIcon, PackageCheck, Plus, RefreshCw, Search, ShieldCheck,
-  SlidersHorizontal, Store, Upload, Users, X,
+  BarChart3, Boxes, Check, ChevronRight,
+  ClipboardList, Clock3, PackageCheck, Plus, Search, ShieldCheck,
+  Store, Upload, Users, X,
 } from "lucide-react";
 
 function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode; highlight?: boolean }) {
   return (
     <div className={`metricCard${highlight ? " highlight" : ""}`}>
-      <div className="metricTop"><span>{icon}</span><small>{label.toUpperCase()}</small></div>
+      <div className="metricTop"><span aria-hidden="true">{icon}</span><small>{label.toUpperCase()}</small></div>
       <p>{label}</p><h3>{value}</h3>
       <div className="metricFoot">{foot}</div>
     </div>
@@ -25,7 +26,7 @@ function PanelHead({ kicker, title, action }: { kicker: string; title: string; a
   return (
     <div className="panelHead">
       <div><span>{kicker}</span><h2>{title}</h2></div>
-      {action && <button>{action} <ChevronRight size={14} /></button>}
+      {action && <span className="panelMeta">{action}</span>}
     </div>
   );
 }
@@ -35,15 +36,42 @@ type Props = {
   isFetching: boolean;
   onPortalRefresh: () => void;
   products: Product[];
+  navOpen: boolean;
+  onCloseNav: () => void;
 };
+
+type AdminSection = "overview" | "orders" | "buyers" | "catalog";
 
 const isPendingApproval = (status: string) => status === "pending" || status === "pending_approval";
 
-export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, products }: Props) {
+function readAdminQuery() {
+  const params = new URLSearchParams(window.location.search);
+  const requestedSection = params.get("section");
+  const validSections: AdminSection[] = ["overview", "orders", "buyers", "catalog"];
+  return {
+    section: validSections.includes(requestedSection as AdminSection) ? requestedSection as AdminSection : "overview",
+    buyerSearch: params.get("buyerSearch") ?? "",
+    buyerStatus: params.get("buyerStatus") ?? "",
+    orderSearch: params.get("orderSearch") ?? "",
+    orderStatus: params.get("orderStatus") ?? "",
+    orderPage: Number(params.get("orderPage") ?? "1") || 1,
+    catalogSearch: params.get("catalogSearch") ?? "",
+    catalogCategory: params.get("catalogCategory") ?? "",
+    catalogStock: params.get("catalogStock") === "in",
+  };
+}
+
+export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, products, navOpen, onCloseNav }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
-  const [section, setSection] = useState<"overview" | "orders" | "buyers" | "catalog">("overview");
-  const [buyerSearch, setBuyerSearch] = useState("");
+  const queryState = useMemo(readAdminQuery, []);
+  const [section, setSectionState] = useState<AdminSection>(queryState.section);
+  const [buyerSearch, setBuyerSearchState] = useState(queryState.buyerSearch);
+  const [buyerStatus, setBuyerStatusState] = useState(queryState.buyerStatus);
+  const [catalogSearch, setCatalogSearchState] = useState(queryState.catalogSearch);
+  const [catalogCategory, setCatalogCategoryState] = useState(queryState.catalogCategory);
+  const [catalogStock, setCatalogStockState] = useState(queryState.catalogStock);
   const [showAddProduct, setShowAddProduct] = useState(false);
+  const [productSaving, setProductSaving] = useState(false);
   const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "Beverages", pack: "", price: 0, stock: 0, image_url: "" });
   const [imageUploading, setImageUploading] = useState(false);
   const [buyers, setBuyers] = useState<BuyerRow[]>([]);
@@ -52,14 +80,57 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
-  const [orderStatusFilter, setOrderStatusFilter] = useState("");
-  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatusFilter, setOrderStatusFilterState] = useState(queryState.orderStatus);
+  const [orderSearch, setOrderSearchState] = useState(queryState.orderSearch);
   const [orderTotalCount, setOrderTotalCount] = useState(0);
   const [orderNextPage, setOrderNextPage] = useState<number | null>(null);
-  const [orderPage, setOrderPage] = useState(1);
+  const [orderPage, setOrderPage] = useState(queryState.orderPage);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
+  const [statusRequest, setStatusRequest] = useState<{ id: number; status: "suspended" | "rejected"; business: string } | null>(null);
+  const [statusReason, setStatusReason] = useState("");
 
   const stats = portalData.stats;
+
+  function updateQuery(updates: Record<string, string | number | boolean | undefined>) {
+    const params = new URLSearchParams(window.location.search);
+    Object.entries(updates).forEach(([key, value]) => {
+      const empty = value === undefined || value === "" || value === false || (key === "section" && value === "overview") || (key === "orderPage" && value === 1);
+      if (empty) params.delete(key);
+      else params.set(key, String(value));
+    });
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }
+
+  function setSection(next: AdminSection) {
+    setSectionState(next);
+    updateQuery({ section: next, orderPage: next === "orders" ? 1 : undefined });
+  }
+
+  function setBuyerSearch(value: string) { setBuyerSearchState(value); updateQuery({ buyerSearch: value }); }
+  function setBuyerStatus(value: string) { setBuyerStatusState(value); updateQuery({ buyerStatus: value }); }
+  function setOrderSearch(value: string) { setOrderSearchState(value); updateQuery({ orderSearch: value, orderPage: 1 }); }
+  function setOrderStatusFilter(value: string) { setOrderStatusFilterState(value); updateQuery({ orderStatus: value, orderPage: 1 }); }
+  function setCatalogSearch(value: string) { setCatalogSearchState(value); updateQuery({ catalogSearch: value }); }
+  function setCatalogCategory(value: string) { setCatalogCategoryState(value); updateQuery({ catalogCategory: value }); }
+  function setCatalogStock(value: boolean) { setCatalogStockState(value); updateQuery({ catalogStock: value }); }
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = readAdminQuery();
+      setSectionState(next.section);
+      setBuyerSearchState(next.buyerSearch);
+      setBuyerStatusState(next.buyerStatus);
+      setOrderSearchState(next.orderSearch);
+      setOrderStatusFilterState(next.orderStatus);
+      setOrderPage(next.orderPage);
+      setCatalogSearchState(next.catalogSearch);
+      setCatalogCategoryState(next.catalogCategory);
+      setCatalogStockState(next.catalogStock);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   async function loadBuyers() {
     setBuyersLoading(true);
@@ -106,16 +177,9 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, orderStatusFilter, orderSearch]);
 
-  async function handleBuyerStatus(id: number, status: "active" | "suspended" | "rejected") {
+  async function applyBuyerStatus(id: number, status: "active" | "suspended" | "rejected", reason?: string) {
     try {
       setActionError("");
-      let reason: string | undefined;
-      if (status === "suspended" || status === "rejected") {
-        // Backend mandates a reason for rejections and suspensions (spec §6.2).
-        const entered = window.prompt(t("rejectReason"));
-        if (!entered || !entered.trim()) return;
-        reason = entered.trim();
-      }
       await updateBuyerStatus(id, status, reason);
       await loadBuyers();
       onPortalRefresh();
@@ -124,8 +188,27 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     }
   }
 
+  function requestBuyerStatus(id: number, status: "active" | "suspended" | "rejected", business: string) {
+    if (status === "active") {
+      void applyBuyerStatus(id, status);
+      return;
+    }
+    setStatusReason("");
+    setStatusRequest({ id, status, business });
+  }
+
+  async function confirmBuyerStatus(event: React.FormEvent) {
+    event.preventDefault();
+    if (!statusRequest || !statusReason.trim()) return;
+    const request = statusRequest;
+    setStatusRequest(null);
+    await applyBuyerStatus(request.id, request.status, statusReason.trim());
+    setStatusReason("");
+  }
+
   async function handleAddProduct(e: React.FormEvent) {
     e.preventDefault();
+    setProductSaving(true);
     try {
       setActionError("");
       await upsertProduct(newProduct);
@@ -134,6 +217,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       onPortalRefresh();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+    } finally {
+      setProductSaving(false);
     }
   }
 
@@ -160,25 +245,35 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     }
   }
 
-  const filteredBuyers = buyers.filter(b =>
-    b.business.toLowerCase().includes(buyerSearch.toLowerCase()) ||
-    b.contact.toLowerCase().includes(buyerSearch.toLowerCase())
-  );
+  const filteredBuyers = buyers.filter(b => {
+    const matchesSearch = b.business.toLowerCase().includes(buyerSearch.toLowerCase()) || b.contact.toLowerCase().includes(buyerSearch.toLowerCase());
+    const matchesStatus = !buyerStatus || b.status === buyerStatus;
+    return matchesSearch && matchesStatus;
+  });
+  const filteredProducts = products.filter(product => {
+    const query = catalogSearch.trim().toLowerCase();
+    const matchesSearch = !query || [product.name, product.category, product.pack].some(value => value.toLowerCase().includes(query));
+    const matchesCategory = !catalogCategory || product.category === catalogCategory;
+    const matchesStock = !catalogStock || product.stock > 0;
+    return matchesSearch && matchesCategory && matchesStock;
+  });
+  const catalogCategories = Array.from(new Set(products.map(product => product.category))).sort();
 
   return (
     <div className="dashboardShell">
-      <aside className="dashNav">
+      {navOpen && <button type="button" className="adminNavScrim" onClick={onCloseNav} aria-label={t("close")} />}
+      <aside className={`dashNav${navOpen ? " show" : ""}`} aria-label={t("adminConsole")}>
         <div>
           <span className="navLabel">{t("adminConsole")}</span>
-          <button className={section === "overview" ? "active" : ""} onClick={() => setSection("overview")}><BarChart3 size={17} /> {t("overview")}</button>
-          <button className={section === "orders" ? "active" : ""} onClick={() => setSection("orders")}><ClipboardList size={17} /> {t("orderManagement")}</button>
-          <button className={section === "buyers" ? "active" : ""} onClick={() => setSection("buyers")}><Users size={17} /> {t("buyerManagement")}</button>
-          <button className={section === "catalog" ? "active" : ""} onClick={() => setSection("catalog")}><Store size={17} /> {t("catalog")}</button>
+          <button className={section === "overview" ? "active" : ""} aria-current={section === "overview" ? "page" : undefined} onClick={() => { setSection("overview"); onCloseNav(); }}><BarChart3 size={17} aria-hidden="true" /> {t("overview")}</button>
+          <button className={section === "orders" ? "active" : ""} aria-current={section === "orders" ? "page" : undefined} onClick={() => { setSection("orders"); onCloseNav(); }}><ClipboardList size={17} aria-hidden="true" /> {t("orderManagement")}</button>
+          <button className={section === "buyers" ? "active" : ""} aria-current={section === "buyers" ? "page" : undefined} onClick={() => { setSection("buyers"); onCloseNav(); }}><Users size={17} aria-hidden="true" /> {t("buyerManagement")}</button>
+          <button className={section === "catalog" ? "active" : ""} aria-current={section === "catalog" ? "page" : undefined} onClick={() => { setSection("catalog"); onCloseNav(); }}><Store size={17} aria-hidden="true" /> {t("catalog")}</button>
         </div>
         <div className="adminIdentity">
           <span>SA</span>
           <div><b>{t("systemAdmin")}</b><small>{t("administrator")}</small></div>
-          <ShieldCheck size={17} />
+          <ShieldCheck size={17} aria-hidden="true" />
         </div>
       </aside>
 
@@ -229,8 +324,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                   <div className="approval" key={b.id}>
                     <span className="avatar">{b.contact.split(" ").map(w => w[0]).join("").slice(0, 2)}</span>
                     <div><b>{b.business}</b><small>{b.contact} - {b.lastActive}</small></div>
-                    <button className="approve" onClick={() => handleBuyerStatus(b.id, "active")}><Check size={14} /></button>
-                    <button className="reject" onClick={() => handleBuyerStatus(b.id, "rejected")}><X size={14} /></button>
+                    <button className="approve" onClick={() => requestBuyerStatus(b.id, "active", b.business)} aria-label={`${t("approve")} ${b.business}`}><Check size={14} aria-hidden="true" /></button>
+                    <button className="reject" onClick={() => requestBuyerStatus(b.id, "rejected", b.business)} aria-label={`${t("reject")} ${b.business}`}><X size={14} aria-hidden="true" /></button>
                   </div>
                 ))}
                 <button className="outlineButton" onClick={() => setSection("buyers")}>{t("buyerManagement")}</button>
@@ -261,8 +356,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
         {section === "orders" && (
           <div className="listPage">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
-              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("orderManagement")}</h1></div>
+            <div className="pageToolbar">
+              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1>{t("orderManagement")}</h1><p>{t("orderManagementDesc")}</p></div>
             </div>
             <div className="sectionMetrics">
               <span><b>{formatNumber(orderTotalCount)}</b><small>{t("totalOrders")}</small></span>
@@ -271,7 +366,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             <section className="panel listPanel">
               {actionError && <div className="apiError" role="alert">{actionError}</div>}
               <div className="listToolbar">
-                <div className="listSearch"><Search size={16} /><input name="order-search" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder={t("searchOrders")} aria-label={t("searchOrders")} /></div>
+                <label className="listSearch"><Search size={16} aria-hidden="true" /><span className="srOnly">{t("searchOrders")}</span><input name="order-search" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder={t("searchOrders")} autoComplete="off" spellCheck={false} /></label>
                 <select name="order-status-filter" value={orderStatusFilter} onChange={e => setOrderStatusFilter(e.target.value)} aria-label={t("status")}>
                   <option value="">{t("allStatuses")}</option>
                   {["submitted", "approved", "processing", "dispatched", "delivered", "rejected", "cancelled"].map(s => (
@@ -279,23 +374,25 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                   ))}
                 </select>
               </div>
-              <div className="listGridRow listGridHead" style={{ "--columns": 6 } as React.CSSProperties}>
-                {[t("order"), t("business"), t("date"), t("items"), t("amount"), t("status")].map(h => <span key={h}>{h}</span>)}
-              </div>
-              {ordersLoading ? <div className="empty" role="status">{t("loadingOrders")}</div> : orders.map(o => (
-                <div className="listGridRow" key={o.id} style={{ cursor: "pointer" }} onClick={() => setSelectedOrderId(o.id)}>
-                  <span className="primaryCell">{o.order_number}</span>
-                  <span>{o.business ?? "—"}</span>
-                  <span>{formatDate(o.created_at)}</span>
-                  <span>{formatNumber(o.items)}</span>
-                  <span>{formatCurrency(Number(o.total))}</span>
-                  <span className={`dataStatus ${o.status}`}>{localizeStatus(o.status, language)}</span>
-                </div>
-              ))}
-              {!ordersLoading && !orders.length && <div className="empty">{t("noOrders")}</div>}
+              <ResponsiveTable<AdminOrderRow>
+                caption={t("orderManagement")}
+                loading={ordersLoading}
+                loadingLabel={t("loadingOrders")}
+                rows={orders}
+                getRowKey={order => order.id}
+                empty={<><h3>{t("noOrders")}</h3><p>{t("tryAnother")}</p></>}
+                columns={[
+                  { key: "order", label: t("order"), render: o => <button className="tableLink" onClick={() => setSelectedOrderId(o.id)} aria-label={`${t("orderDetail")} ${o.order_number}`}>{o.order_number}</button> },
+                  { key: "business", label: t("business"), render: o => o.business ?? "—" },
+                  { key: "date", label: t("date"), render: o => formatDate(o.created_at) },
+                  { key: "items", label: t("items"), render: o => formatNumber(o.items) },
+                  { key: "amount", label: t("amount"), render: o => formatCurrency(Number(o.total)) },
+                  { key: "status", label: t("status"), render: o => <span className={`dataStatus ${o.status}`}>{localizeStatus(o.status, language)}</span> },
+                ]}
+              />
               {orderNextPage !== null && (
                 <div className="modalActions">
-                  <button type="button" disabled={ordersLoading} onClick={() => void loadOrders(orderNextPage)}>{t("loadMoreOrders")}</button>
+                  <button type="button" disabled={ordersLoading} onClick={() => { updateQuery({ orderPage: orderNextPage }); void loadOrders(orderNextPage); }}>{ordersLoading ? t("loadingOrders") : t("loadMoreOrders")}</button>
                 </div>
               )}
             </section>
@@ -304,8 +401,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
         {section === "buyers" && (
           <div className="listPage">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
-              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("buyerManagement")}</h1></div>
+            <div className="pageToolbar">
+              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1>{t("buyerManagement")}</h1><p>{t("buyerManagementDesc")}</p></div>
             </div>
             <div className="sectionMetrics">
               <span><b>{formatNumber(portalData.userRetention.length)}</b><small>{t("totalBuyers")}</small></span>
@@ -315,63 +412,80 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             <section className="panel listPanel">
               {actionError && <div className="apiError" role="alert">{actionError}</div>}
               <div className="listToolbar">
-                <div className="listSearch"><Search size={16} /><input name="buyer-search" value={buyerSearch} onChange={e => setBuyerSearch(e.target.value)} placeholder={t("searchBuyers")} aria-label={t("searchBuyers")} /></div>
+                <label className="listSearch"><Search size={16} aria-hidden="true" /><span className="srOnly">{t("searchBuyers")}</span><input name="buyer-search" value={buyerSearch} onChange={e => setBuyerSearch(e.target.value)} placeholder={t("searchBuyers")} autoComplete="off" spellCheck={false} /></label>
+                <select name="buyer-status-filter" value={buyerStatus} onChange={e => setBuyerStatus(e.target.value)} aria-label={t("filterByStatus")}>
+                  <option value="">{t("allStatuses")}</option>
+                  {[
+                    ["active", t("active")], ["pending_approval", t("pending")], ["suspended", t("suspended")], ["rejected", t("rejected")],
+                  ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
               </div>
-              <div className="listGridRow listGridHead" style={{ "--columns": 6 } as React.CSSProperties}>
-                {[t("business"), t("contact"), t("orders"), t("status"), t("lastActive"), t("actions")].map(h => <span key={h}>{h}</span>)}
-              </div>
-              {buyersLoading ? <div className="empty" role="status">{t("loadingBuyers")}</div> : filteredBuyers.map(b => (
-                <div className="listGridRow" key={b.id}>
-                  <span className="primaryCell">{b.business}</span>
-                  <span>{b.contact}</span>
-                  <span>{formatNumber(b.orders)}</span>
-                  <span className={`dataStatus ${b.status}`}>{localizeStatus(b.status, language)}</span>
-                  <span>{b.lastActive}</span>
-                  <span>
-                    {isPendingApproval(b.status) && (
-                      <>
-                        <button className="approve" style={{ width: "auto", padding: "4px 10px", fontSize: 9 }} onClick={() => handleBuyerStatus(b.id, "active")}>{t("approve")}</button>
-                        <button className="reject" style={{ width: "auto", padding: "4px 10px", fontSize: 9, marginLeft: 6 }} onClick={() => handleBuyerStatus(b.id, "rejected")}>{t("reject")}</button>
-                      </>
-                    )}
-                  </span>
-                </div>
-              ))}
+              <ResponsiveTable<BuyerRow>
+                caption={t("buyerManagement")}
+                loading={buyersLoading}
+                loadingLabel={t("loadingBuyers")}
+                rows={filteredBuyers}
+                getRowKey={buyer => buyer.id}
+                empty={<><h3>{t("noBuyers")}</h3><p>{t("tryAnother")}</p></>}
+                columns={[
+                  { key: "business", label: t("business"), render: b => <span className="primaryCell">{b.business}</span> },
+                  { key: "contact", label: t("contact"), render: b => b.contact },
+                  { key: "orders", label: t("orders"), render: b => formatNumber(b.orders) },
+                  { key: "status", label: t("status"), render: b => <span className={`dataStatus ${b.status}`}>{localizeStatus(b.status, language)}</span> },
+                  { key: "lastActive", label: t("lastActive"), render: b => b.lastActive || "—" },
+                  {
+                    key: "actions",
+                    label: t("actions"),
+                    className: "actionsCell",
+                    render: b => <div className="tableActions">
+                      {isPendingApproval(b.status) && <>
+                        <button className="approve" onClick={() => requestBuyerStatus(b.id, "active", b.business)}>{t("approve")}</button>
+                        <button className="reject" onClick={() => requestBuyerStatus(b.id, "rejected", b.business)}>{t("reject")}</button>
+                      </>}
+                      {b.status === "active" && <button className="reject" onClick={() => requestBuyerStatus(b.id, "suspended", b.business)}>{t("suspend")}</button>}
+                      {b.status === "suspended" && <button className="approve" onClick={() => requestBuyerStatus(b.id, "active", b.business)}>{t("reactivate")}</button>}
+                    </div>,
+                  },
+                ]}
+              />
             </section>
           </div>
         )}
 
         {section === "catalog" && (
           <div className="listPage">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
-              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1 style={{ font: "800 27px Manrope", margin: "5px 0" }}>{t("catalogManagement")}</h1></div>
-              <div className="catalogActions">
-                <button onClick={() => setShowAddProduct(true)}><Plus size={15} /> {t("saveProduct")}</button>
+            <div className="pageToolbar">
+              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1>{t("catalogManagement")}</h1><p>{t("catalogManagementDesc")}</p></div>
+              <div className="toolbarActions">
+                <button className="catalogActions" onClick={() => setShowAddProduct(true)}><Plus size={15} aria-hidden="true" /> {t("saveProduct")}</button>
               </div>
             </div>
             <section className="panel listPanel">
-              <div className="listGridRow listGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
-                {[t("productName"), t("category"), t("price"), t("stock"), t("status")].map(h => <span key={h}>{h}</span>)}
+              <div className="listToolbar">
+                <label className="listSearch"><Search size={16} aria-hidden="true" /><span className="srOnly">{t("searchCatalog")}</span><input name="catalog-search" value={catalogSearch} onChange={e => setCatalogSearch(e.target.value)} placeholder={t("searchCatalog")} autoComplete="off" spellCheck={false} /></label>
+                <select name="catalog-category" value={catalogCategory} onChange={e => setCatalogCategory(e.target.value)} aria-label={t("filterByCategory")}>
+                  <option value="">{t("allCategories")}</option>
+                  {catalogCategories.map(category => <option key={category} value={category}>{localizeCategory(category, language)}</option>)}
+                </select>
+                <label className="checkFilter"><input type="checkbox" checked={catalogStock} onChange={e => setCatalogStock(e.target.checked)} /> {t("inStockOnly")}</label>
               </div>
-              {products.length ? products.map(product => (
-                  <div className="listGridRow" key={product.id}>
-                    <span className="primaryCell">{product.name}</span>
-                    <span>{localizeCategory(product.category, language)}</span>
-                    <span>{formatCurrency(product.price)}</span>
-                    <span>{formatNumber(product.stock)}</span>
-                    <span className={`dataStatus ${product.stock > 0 ? "active" : "low-stock"}`}>{product.stock > 0 ? t("active") : t("outOfStock")}</span>
-                  </div>
-                )) : <div className="empty">{t("noCatalogProducts")}</div>}
+              <ResponsiveTable<Product>
+                caption={t("catalogManagement")}
+                rows={filteredProducts}
+                getRowKey={product => product.id}
+                empty={<><h3>{t("noCatalogProducts")}</h3><p>{t("tryAnother")}</p></>}
+                columns={[
+                  { key: "name", label: t("productName"), render: product => <span className="primaryCell">{product.name}<small className="tableSubtext">{product.pack}</small></span> },
+                  { key: "category", label: t("category"), render: product => localizeCategory(product.category, language) },
+                  { key: "price", label: t("price"), render: product => formatCurrency(product.price) },
+                  { key: "stock", label: t("stock"), render: product => formatNumber(product.stock) },
+                  { key: "status", label: t("status"), render: product => <span className={`dataStatus ${product.stock > 0 ? "active" : "low-stock"}`}>{product.stock > 0 ? t("active") : t("outOfStock")}</span> },
+                ]}
+              />
             </section>
 
             {showAddProduct && (
-              <>
-                <div className="scrim" onClick={() => setShowAddProduct(false)} />
-                <div className="productModal">
-                  <div className="drawerHead">
-                    <div><span>{t("newProduct")}</span><h2>{t("addToCatalog")}</h2></div>
-                    <button onClick={() => setShowAddProduct(false)} aria-label={t("close")}><X /></button>
-                  </div>
+              <Dialog kicker={t("newProduct")} title={t("addToCatalog")} closeLabel={t("close")} onClose={() => setShowAddProduct(false)}>
                   <form onSubmit={handleAddProduct}>
                     <label>{t("sku")} <input name="sku" value={newProduct.sku} onChange={e => setNewProduct(p => ({ ...p, sku: e.target.value }))} required /></label>
                     <label>{t("productName")} <input name="product-name" value={newProduct.name} onChange={e => setNewProduct(p => ({ ...p, name: e.target.value }))} required /></label>
@@ -387,29 +501,28 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                       <label>{t("price")} <input name="price" type="number" min="0" value={newProduct.price} onChange={e => setNewProduct(p => ({ ...p, price: +e.target.value }))} /></label>
                       <label>{t("stock")} <input name="stock" type="number" min="0" value={newProduct.stock} onChange={e => setNewProduct(p => ({ ...p, stock: +e.target.value }))} /></label>
                     </div>
-                    <label style={{ display: "block", marginTop: 12 }}>
-                      {t("productImage")}
-                      <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 6 }}>
-                        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#f0f2f5", borderRadius: 6, cursor: "pointer", fontSize: 13 }}>
-                          <Upload size={14} />
+                    <div className="uploadField">
+                      <span className="formLabel">{t("productImage")}</span>
+                      <div className="uploadRow">
+                        <label className="uploadButton">
+                          <Upload size={14} aria-hidden="true" />
                           {imageUploading ? t("uploading") : t("uploadImage")}
-                          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} disabled={imageUploading} style={{ display: "none" }} />
+                          <input type="file" name="product-image" accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} disabled={imageUploading} />
                         </label>
                         {newProduct.image_url && (
-                          <div style={{ position: "relative" }}>
-                            <img src={newProduct.image_url} alt="Preview" style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 6, border: "1px solid #e0e3e8" }} />
-                            <button type="button" onClick={() => setNewProduct(p => ({ ...p, image_url: "" }))} style={{ position: "absolute", top: -6, right: -6, width: 18, height: 18, borderRadius: "50%", background: "#ff4444", color: "#fff", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, fontSize: 10 }} aria-label={t("remove")}><X size={10} /></button>
+                          <div className="imagePreview">
+                            <img src={newProduct.image_url} alt={t("productImage")} width={56} height={56} />
+                            <button type="button" onClick={() => setNewProduct(p => ({ ...p, image_url: "" }))} aria-label={t("remove")}><X size={10} aria-hidden="true" /></button>
                           </div>
                         )}
                       </div>
-                    </label>
+                    </div>
                     <div className="modalActions">
                       <button type="button" onClick={() => setShowAddProduct(false)}>{t("cancel")}</button>
-                      <button type="submit"><Plus size={14} /> {t("saveProduct")}</button>
+                      <button type="submit" disabled={productSaving}><Plus size={14} aria-hidden="true" /> {productSaving ? t("saving") : t("saveProduct")}</button>
                     </div>
                   </form>
-                </div>
-              </>
+              </Dialog>
             )}
           </div>
         )}
@@ -420,6 +533,18 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             onClose={() => setSelectedOrderId(null)}
             onMutated={() => { void loadOrders(orderPage); onPortalRefresh(); }}
           />
+        )}
+        {statusRequest && (
+          <Dialog kicker={t("confirmStatusChange")} title={`${statusRequest.status === "rejected" ? t("reject") : t("suspend")}: ${statusRequest.business}`} closeLabel={t("close")} onClose={() => setStatusRequest(null)}>
+            <form onSubmit={confirmBuyerStatus}>
+              <p className="dialogNotice">{t("statusChangeWarning")}</p>
+              <label>{t("rejectReason")}<textarea name="status-reason" value={statusReason} onChange={event => setStatusReason(event.target.value)} required maxLength={500} rows={4} placeholder={t("reasonPlaceholder")} /></label>
+              <div className="modalActions">
+                <button type="button" onClick={() => setStatusRequest(null)}>{t("cancel")}</button>
+                <button type="submit" className="reject" disabled={!statusReason.trim()}>{t("confirm")}</button>
+              </div>
+            </form>
+          </Dialog>
         )}
       </div>
     </div>
