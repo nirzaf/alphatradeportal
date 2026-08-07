@@ -9,12 +9,13 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                │
                ├── ckc-solution.com ──▶ Buyer Portal SPA (React + Vite)
                ├── admin.ckc-solution.com ──▶ Admin Console SPA (React + Vite)
+               ├── superadmin.ckc-solution.com ──▶ Super Admin SPA (React + Vite)
                ├── api.ckc-solution.com/api/auth/* ──▶ Better Auth :3000
                ├── api.ckc-solution.com/api/* ──▶ FastAPI (Uvicorn) :8000
                │                                        │
                │                                        └──▶ PostgreSQL :5432
                │
-               └── /* ──▶ Static SPA builds (buyer + admin)
+               └── /* ──▶ Static SPA builds (buyer + admin + super-admin)
 ```
 
 | Layer | Technology | Purpose |
@@ -22,9 +23,10 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Reverse proxy | Nginx 1.27 (Alpine) | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, rate limiting |
 | Buyer Portal | React 19 + Vite 6 | Buyer SPA: catalog, cart, order history, dashboard |
 | Admin Console | React 19 + Vite 6 | Admin SPA: order management, buyer approval, catalog, KPIs |
+| Super Admin Portal | React 19 + Vite 6 | Super Admin SPA: user management, bulk actions, order overrides, system settings, audit logs, health checks; OTP elevation required |
 | Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
-| Authentication | Better Auth + TypeScript | Email/password, sessions, verification, reset, TOTP, JWT/JWKS |
-| Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy |
+| Authentication | Better Auth + TypeScript | Email/password, sessions, verification, reset, TOTP, JWT/JWKS, Super Admin OTP |
+| Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
 | Database | PostgreSQL 16.4 | Primary data store |
 | Migrations | Alembic | Async schema management |
 | Certificates | Certbot (Let's Encrypt) | Automated TLS via ACME |
@@ -70,6 +72,14 @@ AlphaTradeBuyersPortal/
 │   ├── vite.config.ts
 │   ├── vitest.config.ts
 │   └── package.json
+├── super-admin-frontend/           # Super Admin Portal SPA (dedicated React app)
+│   ├── src/
+│   │   ├── App.tsx                 # Super Admin root: login → role → MFA → OTP elevation → portal
+│   │   ├── main.tsx                # React root entry
+│   │   ├── api/superAdmin.ts       # Super Admin API client (users, audit, settings, health)
+│   │   └── vite-env.d.ts
+│   ├── vite.config.ts
+│   └── package.json
 ├── auth-service/                   # Authentication authority
 │   ├── src/
 │   │   ├── server.ts               # Hono app, CORS, route handlers, /health
@@ -87,7 +97,7 @@ AlphaTradeBuyersPortal/
 │   │   ├── database.py             # Async engine, session factory, Base class
 │   │   ├── dependencies.py         # get_current_portal_user, CurrentUser type
 │   │   ├── security/               # JWKS cache, token validation, permissions
-│   │   ├── models/                 # SQLAlchemy ORM models (9 files)
+│   │   ├── models/                 # SQLAlchemy ORM models (10 files)
 │   │   │   ├── user.py             # portal_users, UserRole, UserStatus enums
 │   │   │   ├── product.py          # products, StockAdjustment
 │   │   │   ├── order.py            # orders, order_items, order_status_history, idempotency_keys
@@ -95,9 +105,10 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── email_outbox.py     # email_outbox (transactional outbox pattern)
 │   │   │   ├── audit_event.py      # audit_events (append-only)
 │   │   │   ├── auth_audit_log.py   # auth_audit_logs
-│   │   │   └── retention.py        # retention_snapshots
-│   │   ├── schemas/                # Pydantic v2 request/response schemas (7 files)
-│   │   ├── routers/                # API route handlers (10 files)
+│   │   │   ├── retention.py        # retention_snapshots
+│   │   │   └── system_setting.py   # system_settings (runtime-tunable config)
+│   │   ├── schemas/                # Pydantic v2 request/response schemas (8 files)
+│   │   ├── routers/                # API route handlers (11 files)
 │   │   │   ├── users.py            # GET /api/users/me, /api/users/active
 │   │   │   ├── onboarding.py       # GET/POST /api/onboarding/status, /api/onboarding/profile
 │   │   │   ├── portal.py           # GET /api/portal (aggregated data)
@@ -106,14 +117,17 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── orders.py           # POST/GET /api/orders (buyer-facing, idempotent)
 │   │   │   ├── admin_orders.py     # GET/POST/PATCH/PUT /api/admin/orders/*
 │   │   │   ├── products.py         # Catalog + admin product routers
-│   │   │   └── notifications.py    # Notification endpoints
-│   │   ├── services/               # Business logic (6 files)
+│   │   │   ├── notifications.py    # Notification endpoints
+│   │   │   └── super_admin.py      # Super Admin: user mgmt, bulk, order overrides, settings, audit, health
+│   │   ├── services/               # Business logic (8 files)
 │   │   │   ├── order_state.py      # Order state machine
 │   │   │   ├── outbox_service.py   # Transactional email outbox with retry
 │   │   │   ├── mail_service.py     # HTTP client to auth-service /internal/mail/send
 │   │   │   ├── audit_service.py    # Append-only audit event recording
-│   │   │   └── pagination.py       # Page parameter normalization
-│   │   └── migrations/versions/    # Alembic: 001_initial, 002_production_auth, 003_phase2_ordering
+│   │   │   ├── pagination.py       # Page parameter normalization
+│   │   │   ├── auth_admin_service.py  # Auth-service internal API (revoke-sessions, reset-mfa, password-reset)
+│   │   │   └── runtime_settings.py    # System settings read/write + buyer maintenance mode
+│   │   └── migrations/versions/    # Alembic: 001_initial, 002_production_auth, 003_phase2_ordering, 004_super_admin
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -151,9 +165,15 @@ AlphaTradeBuyersPortal/
 │       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
 │       └── styles/globals.css      # Global styles (imported as @alphatrade/shared/styles)
 ├── nginx/
-│   ├── Dockerfile                  # Multi-stage: builds both SPA frontends, serves via Nginx
-│   ├── nginx.conf                  # Production config (SSL, caching, proxy, dual-domain)
+│   ├── Dockerfile                  # Multi-stage: builds all three SPA frontends, serves via Nginx
+│   ├── nginx.conf                  # Production config (SSL, caching, proxy, triple-domain)
 │   ├── nginx.dev.conf              # Dev config (plain HTTP, proxy only)
+│   ├── snippets/
+│   │   ├── static.conf             # Buyer SPA static files
+│   │   ├── admin-static.conf       # Admin SPA static files
+│   │   ├── super-admin-static.conf # Super Admin SPA static files
+│   │   ├── api.conf                # API proxy rules
+│   │   └── security-headers.conf   # Security headers
 │   ├── ssl/                        # TLS certificate mount point
 │   └── letsencrypt/                # Certbot output mount point
 ├── scripts/
@@ -203,6 +223,22 @@ AlphaTradeBuyersPortal/
 | POST | `/api/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import |
 | GET | `/api/notifications` | Session | Notifications for the current user |
 | PATCH | `/api/notifications/{notification_id}/read` | Session | Mark one as read |
+| POST | `/api/auth/super-admin/request-otp` | Session (Super Admin + MFA) | Request OTP email for elevation |
+| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin + MFA) | Verify OTP, grant 15-min elevation |
+| GET | `/api/super-admin/users` | Super Admin (elevated) | List users with search/filter/pagination |
+| PATCH | `/api/super-admin/users/{user_id}/status` | Super Admin (elevated) | Change user status |
+| POST | `/api/super-admin/users/{user_id}/mfa-reset` | Super Admin (elevated) | Reset a user's MFA |
+| POST | `/api/super-admin/users/{user_id}/password-reset` | Super Admin (elevated) | Emergency password reset |
+| POST | `/api/super-admin/users/{user_id}/sessions/revoke` | Super Admin (elevated) | Revoke all sessions |
+| PATCH | `/api/super-admin/users/{user_id}/role` | Super Admin (elevated) | Change user role |
+| POST | `/api/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change |
+| POST | `/api/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order |
+| GET | `/api/super-admin/settings` | Super Admin (elevated) | Get runtime system settings |
+| PATCH | `/api/super-admin/settings` | Super Admin (elevated) | Update runtime system settings |
+| GET | `/api/super-admin/audit-logs` | Super Admin (elevated) | Combined audit logs |
+| GET | `/api/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV |
+| GET | `/api/super-admin/system/health` | Super Admin (elevated) | System health checks |
+| POST | `/api/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry failed outbox entries |
 
 ## Database Schema
 
@@ -220,15 +256,17 @@ AlphaTradeBuyersPortal/
 - **auth_audit_logs** – Security and authorization audit events
 - **retention_snapshots** – Periodic buyer retention metrics (7/30/90-day)
 - **stock_adjustments** – Manual/automatic stock change audit trail
+- **system_settings** – Runtime-tunable configuration (buyer maintenance mode, inventory flag, outbox settings)
 
 ### Auth tables (managed by Better Auth):
 
 - **auth_users** – Auth identities (email, password, verified status)
-- **auth_sessions** – Browser sessions (7-day expiry)
+- **auth_sessions** – Browser sessions (7-day expiry, MFA and super-admin elevation timestamps)
 - **auth_accounts** – OAuth provider accounts
 - **auth_verifications** – Email verification tokens
 - **auth_jwks** – EdDSA key pairs for JWT signing
 - **auth_two_factor** – TOTP 2FA secrets
+- **auth_super_admin_challenges** – Super Admin OTP challenge state (hash, expiry, attempts)
 
 ## Getting Started
 
@@ -338,7 +376,7 @@ The production Nginx configuration provides:
 - **HTTP/2** for multiplexed connections
 - **Gzip compression** for text, CSS, JS, JSON, SVG, and fonts
 - **Static asset caching** – 1 year for content-hashed `/assets/`, 1 hour for HTML
-- **Dual-domain routing** – buyer portal at `ckc-solution.com`, admin console at `admin.ckc-solution.com`
+- **Three-domain routing** – buyer portal at `ckc-solution.com`, admin console at `admin.ckc-solution.com`, and the separately built Super Admin portal at `superadmin.ckc-solution.com`
 - **API reverse proxy** with rate limiting (30 req/s, burst 50)
 - **Security headers** – X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
 - **ACME challenge** serving for Let's Encrypt renewal
@@ -346,9 +384,11 @@ The production Nginx configuration provides:
 
 ## Authentication
 
-Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that both buyer and admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, MFA, and ownership.
+Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that all three buyer, admin, and super-admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, MFA, and ownership.
 
-All verification, password, approval, suspension, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Never commit the SMTP password or expose it to the browser.
+Super Admin access requires an additional OTP step: after sign-in and MFA verification, a Super Admin must request and verify a 6-digit email code to gain a 15-minute elevated session. The `super_admin_elevated` claim is embedded in the JWT payload and checked on every `/api/super-admin/*` request.
+
+All verification, password, approval, suspension, MFA reset, super-admin OTP, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Never commit the SMTP password or expose it to the browser.
 
 ## Scripts
 
@@ -359,7 +399,7 @@ All verification, password, approval, suspension, and future business mail is se
 | `docker compose exec app alembic downgrade -1` | Roll back the last migration |
 | `pnpm --filter alpha-trade-portal run build` | Build buyer portal for production |
 | `pnpm --filter alpha-trade-admin run build` | Build admin console for production |
-| `npm run build` | Build all services (both frontends, backend, auth-service) |
+| `npm run build` | Build all services (all three frontends, backend, auth-service) |
 | `npm run test` | Run all tests (backend pytest, buyers-frontend typecheck, admin-frontend Vitest, auth typecheck) |
 | `npm run db:seed` | Seed PostgreSQL via `scripts/seed-db.py` |
 | `PYTHONPATH=backend python scripts/export_openapi.py` | Regenerate OpenAPI spec |
@@ -386,4 +426,9 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `SEED_ADMIN_EMAIL` | Initial admin email | – |
 | `SEED_ADMIN_PASSWORD` | Initial admin password | – |
 | `SEED_INCLUDE_DEMO_DATA` | Seed demo products/buyers | `false` |
+| `SEED_SUPER_ADMIN_EMAIL` | Initial super admin email | – |
+| `SEED_SUPER_ADMIN_PASSWORD` | Initial super admin password | – |
+| `SEED_SUPER_ADMIN_NAME` | Initial super admin display name | `Super Administrator` |
+| `SEED_SUPER_ADMIN_BUSINESS` | Initial super admin business name | `ALPHA TRADE CENTRE` |
+| `INTERNAL_AUTH_ADMIN_TOKEN` | Internal auth-service admin token (session revocation, MFA reset, password reset) | – |
 | `VITE_API_URL` | Frontend API base URL (empty = relative /api) | `''` |
