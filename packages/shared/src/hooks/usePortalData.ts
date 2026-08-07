@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PortalData, Product } from "../types";
 import { getPortalData } from "../api/portal";
 import type { TranslationKey } from "../i18n";
@@ -11,12 +11,14 @@ export function usePortalData(authenticated: boolean) {
   });
   const [isFetching, setIsFetching] = useState(false);
   const [error, setError] = useState<TranslationKey | "">("");
+  const requestId = useRef(0);
 
   const fetchPortalData = useCallback(() => {
-    if (!authenticated) return;
+    if (!authenticated) return Promise.resolve();
+    const currentRequest = ++requestId.current;
     setIsFetching(true);
     setError("");
-    getPortalData()
+    return getPortalData()
       .then(data => {
         const liveProducts = Array.isArray(data.products) ? data.products.map(p => ({
           ...p,
@@ -27,6 +29,7 @@ export function usePortalData(authenticated: boolean) {
           min: Number(p.min),
           images: Array.isArray(p.images) ? p.images : (p.image ? [p.image] : []),
         })) : [];
+        if (currentRequest !== requestId.current) return;
         setProducts(liveProducts);
         setPortalData({
           products: liveProducts,
@@ -37,12 +40,13 @@ export function usePortalData(authenticated: boolean) {
           stats: data.stats ?? null,
         });
       })
-      .catch(() => setError("unableLoad"))
-      .finally(() => setIsFetching(false));
+      .catch(() => { if (currentRequest === requestId.current) setError("unableLoad"); })
+      .finally(() => { if (currentRequest === requestId.current) setIsFetching(false); });
   }, [authenticated]);
 
   useEffect(() => {
     fetchPortalData();
+    return () => { requestId.current += 1; };
   }, [fetchPortalData]);
 
   return { products, portalData, isFetching, error, refetch: fetchPortalData };

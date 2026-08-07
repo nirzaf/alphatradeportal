@@ -1,4 +1,4 @@
-export { request, requestFormData } from "./client";
+export { request, requestFormData, RequestError } from "./client";
 export * from "./auth";
 export * from "./portal";
 export * from "./notifications";

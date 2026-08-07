@@ -2,49 +2,74 @@ const API_BASE = import.meta.env.VITE_API_URL || "/api";
 import { authClient } from "../auth/auth-client";
 import { clearAccessToken, getAccessToken } from "../auth/token-manager";
 
+export class RequestError extends Error {
+  readonly status: number;
+  readonly kind: "network" | "unauthorized" | "validation" | "server";
+
+  constructor(message: string, status = 0) {
+    super(message);
+    this.name = "RequestError";
+    this.status = status;
+    this.kind = status === 401 ? "unauthorized" : status >= 500 ? "server" : status >= 400 ? "validation" : "network";
+  }
+}
+
+async function parseError(response: Response, fallback: string) {
+  const body = await response.json().catch(() => ({}));
+  const detail = typeof body.detail === "string" ? body.detail : typeof body.message === "string" ? body.message : fallback;
+  return new RequestError(detail, response.status);
+}
+
 export async function request<T>(path: string, options?: RequestInit, retried = false): Promise<T> {
   const token = await getAccessToken(retried);
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options?.headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options?.headers,
+      },
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    throw new RequestError(cause instanceof Error ? cause.message : "Network request failed");
+  }
   if (res.status === 401 && !retried) return request<T>(path, options, true);
   if (res.status === 401) {
     clearAccessToken();
     await authClient.signOut().catch(() => undefined);
     window.location.href = "/";
-    throw new Error("Unauthorized");
+    throw new RequestError("Unauthorized", 401);
   }
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: "Request failed" }));
-    throw new Error(err.detail || "Request failed");
-  }
+  if (!res.ok) throw await parseError(res, "Request failed");
   return res.json();
 }
 
-export async function requestFormData<T>(path: string, body: FormData, retried = false): Promise<T> {
+export async function requestFormData<T>(path: string, body: FormData, options?: RequestInit, retried = false): Promise<T> {
   const token = await getAccessToken(retried);
-  const response = await fetch(`${API_BASE}${path}`, {
-    method: "POST",
-    body,
-    credentials: "include",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (response.status === 401 && !retried) return requestFormData<T>(path, body, true);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      method: "POST",
+      body,
+      credentials: "include",
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options?.headers },
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    throw new RequestError(cause instanceof Error ? cause.message : "Network request failed");
+  }
+  if (response.status === 401 && !retried) return requestFormData<T>(path, body, options, true);
   if (response.status === 401) {
     clearAccessToken();
     await authClient.signOut().catch(() => undefined);
     window.location.href = "/";
-    throw new Error("Unauthorized");
+    throw new RequestError("Unauthorized", 401);
   }
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: "Upload failed" }));
-    throw new Error(typeof error.detail === "string" ? error.detail : "Upload failed");
-  }
+  if (!response.ok) throw await parseError(response, "Upload failed");
   return response.json();
 }
