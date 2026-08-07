@@ -18,10 +18,11 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.database import get_db
-from app.models.product import Product, ProductCategory
+from app.models.product import Product, ProductCategory, ProductImage
 from app.models.user import User
 from app.security.permissions import require_active_user, require_role
 from app.services import audit_service
+from app.services.image_enhancement import enqueue_product_images, enhancement_status
 from app.services.pagination import page_params
 from app.services.product_catalog import ensure_category, normalized_image_urls, sync_product_images
 
@@ -41,8 +42,8 @@ def _product_row(product: Product) -> dict[str, Any]:
         "pack": product.pack,
         "price": product.price,
         "oldPrice": product.old_price,
-        "image": product.image_url,
-        "images": product.image_urls,
+        "image": product.preferred_image_urls[0] if product.preferred_image_urls else product.image_url,
+        "images": product.preferred_image_urls,
         "badge": product.badge,
         "min": product.minimum_order,
         "increment": product.order_increment,
@@ -67,7 +68,7 @@ async def list_catalog(
     sort: str = "featured_rank",
 ) -> dict[str, Any]:
     offset, limit = page_params(page, limit)
-    query = select(Product).options(selectinload(Product.images)).where(Product.active.is_(True))
+    query = select(Product).options(selectinload(Product.images).selectinload(ProductImage.enhancement)).where(Product.active.is_(True))
     count_query = select(func.count()).select_from(Product).where(Product.active.is_(True))
 
     conditions = []
@@ -201,7 +202,7 @@ async def catalog_detail(
     _user: Annotated[User, Depends(require_active_user)],
 ) -> dict[str, Any]:
     product = (
-        await db.execute(select(Product).options(selectinload(Product.images)).where(Product.id == product_id, Product.active.is_(True)))
+        await db.execute(select(Product).options(selectinload(Product.images).selectinload(ProductImage.enhancement)).where(Product.id == product_id, Product.active.is_(True)))
     ).scalar_one_or_none()
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -254,8 +255,21 @@ def _product_out(product: Product) -> dict[str, Any]:
         "oldPrice": product.old_price,
         "stock": product.stock,
         "reservedStock": product.reserved_stock,
-        "image": product.image_url,
-        "images": product.image_urls,
+        "image": product.preferred_image_urls[0] if product.preferred_image_urls else product.image_url,
+        "images": product.preferred_image_urls,
+        "imageAssets": [
+            {
+                "imageId": image.id,
+                "position": image.position,
+                "originalUrl": image.url,
+                "optimizedUrl": image.__dict__.get("enhancement").optimized_url if image.__dict__.get("enhancement") else None,
+                "status": image.__dict__.get("enhancement").status if image.__dict__.get("enhancement") else "not_started",
+                "model": image.__dict__.get("enhancement").model if image.__dict__.get("enhancement") else None,
+                "attempts": image.__dict__.get("enhancement").attempts if image.__dict__.get("enhancement") else 0,
+                "lastError": image.__dict__.get("enhancement").last_error if image.__dict__.get("enhancement") else None,
+            }
+            for image in product.images
+        ],
         "badge": product.badge,
         "min": product.minimum_order,
         "increment": product.order_increment,
@@ -297,6 +311,7 @@ async def create_product(
     image_urls = normalized_image_urls(body.image_urls, body.image_url)
     await sync_product_images(db, product, image_urls)
     await ensure_category(db, body.category)
+    await enqueue_product_images(db, product.id)
     await audit_service.record_event(
         db,
         event_type="product_created",
@@ -310,7 +325,7 @@ async def create_product(
 
 
 async def _get_product_or_404(db: AsyncSession, product_id: int) -> Product:
-    product = (await db.execute(select(Product).options(selectinload(Product.images)).where(Product.id == product_id))).scalar_one_or_none()
+    product = (await db.execute(select(Product).options(selectinload(Product.images).selectinload(ProductImage.enhancement)).where(Product.id == product_id))).scalar_one_or_none()
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
     return product
@@ -341,6 +356,8 @@ async def patch_product(
         )
     if "category" in updates and updates["category"]:
         await ensure_category(db, updates["category"])
+    if requested_image_urls is not None or "image_url" in updates:
+        await enqueue_product_images(db, product.id)
     await audit_service.record_event(
         db,
         event_type="price_changed" if price_changed else "product_updated",
@@ -386,6 +403,7 @@ async def replace_product(
     product.active = body.active
     await sync_product_images(db, product, normalized_image_urls(body.image_urls, body.image_url))
     await ensure_category(db, body.category)
+    await enqueue_product_images(db, product.id, force=True)
     await audit_service.record_event(
         db,
         event_type="product_replaced",
@@ -397,6 +415,40 @@ async def replace_product(
         request_id=request.headers.get("x-request-id"),
     )
     return {"ok": True, "product": _product_out(product)}
+
+
+class ImageEnhancementRequest(BaseModel):
+    image_ids: list[int] | None = Field(default=None, min_length=1, max_length=12)
+    force: bool = False
+
+
+@admin_products_router.post("/{product_id}/image-enhancements")
+async def queue_image_enhancements(
+    product_id: int,
+    body: ImageEnhancementRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, Any]:
+    product = await _get_product_or_404(db, product_id)
+    valid_image_ids = {image.id for image in product.images}
+    if body.image_ids is not None:
+        selected_ids = list(dict.fromkeys(body.image_ids))
+        if any(image_id not in valid_image_ids for image_id in selected_ids):
+            raise HTTPException(status_code=404, detail="One or more product images were not found")
+    else:
+        selected_ids = None
+    queued = await enqueue_product_images(db, product_id, image_ids=selected_ids, force=body.force)
+    return {"ok": True, "queued": queued, "items": await enhancement_status(db, product_id)}
+
+
+@admin_products_router.get("/{product_id}/image-enhancements")
+async def get_image_enhancements(
+    product_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, Any]:
+    await _get_product_or_404(db, product_id)
+    return {"items": await enhancement_status(db, product_id)}
 
 
 class BulkProductsRequest(BaseModel):
@@ -451,6 +503,7 @@ async def bulk_upsert(
             db.add(product)
             await db.flush()
             await sync_product_images(db, product, normalized_image_urls(row.image_urls, row.image_url))
+            await enqueue_product_images(db, product.id)
             created += 1
         else:
             product.name = row.name
@@ -467,6 +520,7 @@ async def bulk_upsert(
             product.featured_rank = row.featured_rank
             product.active = row.active
             await sync_product_images(db, product, normalized_image_urls(row.image_urls, row.image_url))
+            await enqueue_product_images(db, product.id)
             updated += 1
         await ensure_category(db, row.category)
 

@@ -17,16 +17,17 @@ from app.models.auth_audit_log import AuthAuditLog
 from app.models.email_outbox import EmailOutbox
 from app.models.notification import Notification
 from app.models.order import Order, OrderItem, OrderStatusHistory
-from app.models.product import Product
+from app.models.product import Product, ProductImageEnhancement, ProductImageJob
 from app.models.system_setting import SystemSetting
 from app.models.user import User
 from app.schemas.super_admin import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
-    SettingPatch, StatusRequest, SuperAdminUserList, SuperAdminUserOut,
+    ImageEnhancementReprocessRequest, SettingPatch, StatusRequest, SuperAdminUserList, SuperAdminUserOut,
 )
 from app.security.permissions import SuperAdmin
 from app.services import audit_service, outbox_service
 from app.services.auth_admin_service import AuthAdminServiceError, invoke as auth_invoke
+from app.services.image_enhancement import enqueue_product_images
 from app.services.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values
 
 router = APIRouter(prefix="/api/super-admin", tags=["super-admin"])
@@ -281,8 +282,52 @@ async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_adm
     except Exception:
         checks["auth_service"] = checks.get("auth_service", "unavailable")
         checks["object_storage"] = checks.get("object_storage", "unavailable")
+    values = await get_values(db)
+    if values["image_enhancement_enabled"] and not settings.gemini_api_key:
+        checks["gemini"] = "not_configured"
+    elif not values["image_enhancement_enabled"]:
+        checks["gemini"] = "disabled"
+    else:
+        checks["gemini"] = "configured"
     pending = (await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status.in_(["pending", "failed"])))).scalar_one()
-    return {"status": "ok" if all(value == "ok" for value in checks.values()) else "degraded", "checks": checks, "outboxPending": pending, "settings": await get_values(db)}
+    queued = (await db.execute(select(func.count()).select_from(ProductImageJob).where(ProductImageJob.status == "queued"))).scalar_one()
+    processing = (await db.execute(select(func.count()).select_from(ProductImageJob).where(ProductImageJob.status == "processing"))).scalar_one()
+    failed = (await db.execute(select(func.count()).select_from(ProductImageEnhancement).where(ProductImageEnhancement.status == "failed"))).scalar_one()
+    failure = (await db.execute(select(ProductImageEnhancement.last_error).where(ProductImageEnhancement.status == "failed", ProductImageEnhancement.last_error.is_not(None)).order_by(ProductImageEnhancement.updated_at.desc()).limit(1))).scalar_one_or_none()
+    critical_checks = {key: value for key, value in checks.items() if key != "gemini" or values["image_enhancement_enabled"]}
+    return {
+        "status": "ok" if all(value in {"ok", "configured", "disabled"} for value in critical_checks.values()) else "degraded",
+        "checks": checks,
+        "outboxPending": pending,
+        "settings": values,
+        "imageEnhancement": {"queued": queued, "processing": processing, "failed": failed, "lastError": failure},
+    }
+
+
+@router.post("/image-enhancements/reprocess")
+async def reprocess_image_enhancements(
+    body: ImageEnhancementReprocessRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: SuperAdmin,
+) -> dict[str, Any]:
+    requested_ids = sorted(set(body.product_ids))
+    products = (await db.execute(select(Product.id).where(Product.id.in_(requested_ids)))).scalars().all()
+    if len(products) != len(requested_ids):
+        raise HTTPException(status_code=404, detail="One or more products were not found")
+    queued = 0
+    for product_id in products:
+        queued += await enqueue_product_images(db, product_id, force=body.force)
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_image_enhancement_reprocess",
+        actor_id=super_admin.id,
+        target_type="products",
+        new={"product_ids": products, "queued": queued, "force": body.force},
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id"),
+    )
+    return {"ok": True, "queued": queued, "products": len(products)}
 
 
 @router.post("/maintenance/outbox/retry")
