@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr
 
 
@@ -7,6 +9,7 @@ class UserOut(BaseModel):
     name: str
     role: str
     status: str
+    language_preference: Literal["en", "ta", "si"] = "en"
 
 
 class OnboardingProfile(BaseModel):
@@ -15,6 +18,7 @@ class OnboardingProfile(BaseModel):
     phone: str | None = None
     district: str | None = None
     business_type: str | None = None
+    language_preference: Literal["en", "ta", "si"] = "en"
 
 
 class OnboardingStatus(BaseModel):

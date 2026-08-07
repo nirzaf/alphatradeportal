@@ -4,7 +4,7 @@ import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
-  Bell, Headphones, LayoutDashboard,
+  Bell, Headphones, LayoutDashboard, Sparkles,
   LogOut, Search, ShoppingCart, Store, X,
 } from "lucide-react";
 
@@ -31,7 +31,7 @@ export default function Header({ user, portalData, setCartOpen, view, setView, o
   return (
     <>
       <div className="announcement">
-        <span className="announcementText" />
+        <span className="announcementText" aria-live="polite"><Sparkles size={13} aria-hidden="true" />{t("announcementMessage")}</span>
         <span className="announcementHelp"><Headphones size={14} aria-hidden="true" /> {t("needHelp")} +94 77 123 4567</span>
       </div>
 
@@ -43,10 +43,10 @@ export default function Header({ user, portalData, setCartOpen, view, setView, o
           {searchQuery && <button type="button" aria-label={t("clearSearch")} onClick={() => onSearchChange("")}><X size={16} aria-hidden="true" /></button>}
         </label>
         <div className="viewSwitch">
-          <button className={view === "catalog" ? "active" : ""} onClick={() => setView("catalog")}>
+          <button type="button" className={view === "catalog" ? "active" : ""} aria-label={t("catalog")} aria-pressed={view === "catalog"} onClick={() => setView("catalog")}>
             <Store size={15} aria-hidden="true" /> {t("catalog")}
           </button>
-          <button className={view === "buyer" ? "active" : ""} onClick={() => setView("buyer")}>
+          <button type="button" className={view === "buyer" ? "active" : ""} aria-label={t("dashboard")} aria-pressed={view === "buyer"} onClick={() => setView("buyer")}>
             <LayoutDashboard size={15} aria-hidden="true" /> {t("dashboard")}
           </button>
         </div>

@@ -1,4 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { updateProfile } from "./api/auth";
+import { useOptionalAuth } from "./contexts/AuthContext";
 
 export type Language = "en" | "ta" | "si";
 
@@ -21,6 +23,8 @@ const translations = {
     openMenu: "Open menu",
     clearSearch: "Clear search",
     needHelp: "Need help?",
+    announcementMessage: "Islandwide delivery on wholesale orders over Rs. 50,000",
+    portalNavigation: "Portal navigation",
     searchOrders: "Search orders…",
     english: "English",
     tamil: "தமிழ்",
@@ -185,6 +189,17 @@ const translations = {
     allSystemsOperational: "All systems operational",
     catalog: "Catalog",
     dashboard: "Dashboard",
+    controlCentre: "CONTROL CENTRE",
+    superAdminMenu: "Super Admin navigation",
+    elevatedSession: "Elevated session",
+    secureOpsDesc: "Secure system administration and operational control.",
+    searchUsers: "Search users",
+    loadingUsers: "Loading users…",
+    noUsersMatch: "No users match the current search.",
+    mfa: "MFA",
+    enabled: "Enabled",
+    notEnrolled: "Not enrolled",
+    profileRequired: "Profile required",
     logout: "Logout",
     searchProducts: "Search products…",
     item: "item",
@@ -384,6 +399,19 @@ const translations = {
     maxRetries: "Maximum retries",
   },
   ta: {
+    announcementMessage: "ரூ. 50,000க்கு மேற்பட்ட மொத்த ஆர்டர்களுக்கு தீவு முழுவதும் விநியோகம்.",
+    portalNavigation: "போர்டல் வழிசெலுத்தல்",
+    controlCentre: "கட்டுப்பாட்டு மையம்",
+    superAdminMenu: "சூப்பர் நிர்வாகி வழிசெலுத்தல்",
+    elevatedSession: "உயர்த்தப்பட்ட அமர்வு",
+    secureOpsDesc: "பாதுகாப்பான அமைப்பு நிர்வாகம் மற்றும் செயல்பாட்டு கட்டுப்பாடு.",
+    searchUsers: "பயனர்களைத் தேடவும்",
+    loadingUsers: "பயனர்கள் ஏற்றப்படுகின்றனர்…",
+    noUsersMatch: "தற்போதைய தேடலுக்கு பயனர்கள் இல்லை.",
+    mfa: "MFA",
+    enabled: "இயக்கப்பட்டது",
+    notEnrolled: "பதிவு செய்யப்படவில்லை",
+    profileRequired: "சுயவிவரம் தேவை",
     imageEnhancementControl: "பட மேம்பாட்டுக் கட்டுப்பாடு",
     imageEnhancementControlDesc: "புதிய அல்லது ஏற்கனவே உள்ள பட்டியல் படங்களை அசல் படங்களைப் பாதுகாத்து செயலாக்கவும்.",
     reprocessImageEnhancements: "தேர்ந்தெடுத்த தயாரிப்புகளை மீண்டும் செயலாக்கவும்",
@@ -406,6 +434,19 @@ const translations = {
     language: "மொழி", adminPortalTitle: "நிர்வாகி அணுகல்", adminPortalMessage: "இந்த போர்டல் சரிபார்க்கப்பட்ட வர்த்தக வாங்குபவர்களுக்கு மட்டுமே. உங்கள் நிர்வாக பணியிடம் தனி நிர்வாக கன்சோலுக்கு மாற்றப்பட்டுள்ளது — ஆர்டர்கள், வாங்குபவர்கள் மற்றும் பட்டியலை நிர்வகிக்க அங்கு தொடரவும்.", english: "English", tamil: "தமிழ்", sinhala: "සිංහල", loadingPortal: "பாதுகாப்பான போர்டல் ஏற்றப்படுகிறது…", signIn: "உள்நுழை", wholesaleSimplified: "மொத்த விற்பனை, எளிமையாக்கப்பட்டது", onePlatform: "ஒரே தளம்.", twoPowerfulViews: "இரண்டு சக்திவாய்ந்த பார்வைகள்.", loginStory: "சரிபார்க்கப்பட்ட வணிக வாங்குபவராக கொள்முதலை நிர்வகிக்கவும் அல்லது நிர்வாகியாக முழு சந்தையையும் மேற்பார்வையிடவும்.", buyerWorkspace: "வாங்குபவர் பணியிடம்", buyerWorkspaceDesc: "ஆர்டர்கள், விநியோகங்கள் மற்றும் கொள்முதல் வரலாறு", adminCommandCenter: "நிர்வாக கட்டுப்பாட்டு மையம்", adminCommandCenterDesc: "தக்கவைப்பு, ஒப்புதல்கள், பட்டியல் மற்றும் செயல்பாட்டு தகவல்கள்", secureTradePortal: "ALPHA TRADE CENTRE - பாதுகாப்பான வர்த்தக போர்டல்", securePortal: "பாதுகாப்பான போர்டல்", welcomeBack: "மீண்டும் வரவேற்கிறோம்", signInContinue: "உங்கள் பணியிடத்திற்குத் தொடர உள்நுழையவும்.", businessEmail: "வணிக மின்னஞ்சல்", password: "கடவுச்சொல்", enterPassword: "கடவுச்சொல்லை உள்ளிடவும்…", rememberMe: "என்னை நினைவில் வைத்துக்கொள்", forgotPassword: "கடவுச்சொல் மறந்துவிட்டதா?", signingIn: "உள்நுழைகிறது…", signInToPortal: "போர்டலில் உள்நுழை", invalidCredentials: "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறாக உள்ளது. சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", issuedCredentials: "ALPHA TRADE CENTRE நிர்வாகி வழங்கிய உள்நுழைவு தகவலைப் பயன்படுத்தவும்.", wholesaleMarketplace: "மொத்த விற்பனை சந்தை", stockBusiness: "உங்கள் வணிகத்தை நிரப்புங்கள்.", growConfidence: "நம்பிக்கையுடன் வளருங்கள்.", marketplaceDesc: "நம்பகமான தயாரிப்புகள், வெளிப்படையான விலைகள் மற்றும் தீவு முழுவதும் விநியோகம் — அனைத்தும் ஒரே இடத்தில்.", products: "தயாரிப்புகள்", dispatch: "அனுப்புதல்", tradeBuyers: "வணிக வாங்குபவர்கள்", verifiedSuppliers: "சரிபார்க்கப்பட்ட வழங்குநர்கள்", qualityTrust: "நம்பக்கூடிய தரம்", categories: "வகைகள்", allProducts: "அனைத்து தயாரிப்புகள்", availability: "கிடைக்கும் நிலை", inStock: "கையிருப்பில்", specialOffers: "சிறப்பு சலுகைகள்", freeDelivery: "தீவு முழுவதும் இலவச விநியோகம்", overAmount: "{amount} க்கும் அதிகமான ஆர்டர்களுக்கு", viewDeliveryPolicy: "விநியோக கொள்கையைப் பார்க்கவும்", tradeCatalog: "வர்த்தக பட்டியல்", matchingProducts: "{count} பொருத்தமான தயாரிப்புகள்", availableProducts: "{count} தயாரிப்புகள் கிடைக்கின்றன", sortBy: "வரிசைப்படுத்து", featured: "சிறப்பு", priceLowHigh: "விலை: குறைவிலிருந்து அதிகம்", priceHighLow: "விலை: அதிகத்திலிருந்து குறைவு", filters: "வடிகட்டிகள்", clearFilters: "வடிகட்டிகளை அழிக்கவும்", noProducts: "தயாரிப்புகள் இல்லை", tryAnother: "வேறு தேடல் அல்லது வகையை முயற்சிக்கவும்.", loadMore: "மேலும் தயாரிப்புகளை ஏற்றவும் ({count} மீதம்)", showingAll: "கிடைக்கும் {count} தயாரிப்புகளும் காட்டப்படுகின்றன.", favorite: "விருப்பம்", add: "சேர்", addToCart: "கூடையில் சேர்", perCase: "ஒரு பெட்டிக்கு", cases: "பெட்டிகள்", case: "பெட்டி", minimumOrder: "குறைந்தபட்ச ஆர்டர்: {count} {unit}", yourOrder: "உங்கள் ஆர்டர்", shoppingCart: "ஷாப்பிங் கூடை", cartEmpty: "உங்கள் கூடை காலியாக உள்ளது", cartEmptyDesc: "ஆர்டரைத் தொடங்க மொத்த தயாரிப்புகளைச் சேர்க்கவும்.", subtotal: "மொத்த இடைக்கணக்கு", paymentSeparately: "ஆர்டர் சமர்ப்பித்த பின் பணம் தனியாக ஏற்பாடு செய்யப்படும்.", submitOrder: "ஆர்டரை சமர்ப்பிக்கவும்", orderSubmitted: "ஆர்டர் #{id} வெற்றிகரமாக சமர்ப்பிக்கப்பட்டது!", orderFailed: "ஆர்டரை சமர்ப்பிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", productDetails: "தயாரிப்பு விவரங்கள்", productDescription: "தயாரிப்பு விளக்கம்", productDescriptionText: "இந்த மொத்த தயாரிப்பு சரிபார்க்கப்பட்ட வழங்குநர்களிடமிருந்து பெறப்படுகிறது.", orderConfirmed: "ஆர்டர் உறுதி செய்யப்பட்டது", preparingOrder: "ஆர்டர் தயாராகிறது", packingItems: "கிடங்கு உங்கள் பொருட்களைப் பொதி செய்கிறது", outForDelivery: "விநியோகத்திற்கு வெளியே", expectedTomorrow: "நாளை எதிர்பார்க்கப்படுகிறது", delivered: "வழங்கப்பட்டது", close: "மூடு", closeTracking: "கண்காணிப்பை மூடு", orderStatus: "ஆர்டர் நிலை", tracking: "கண்காணிப்பு #{id}", currentStatus: "தற்போதைய நிலை", trackingUnavailable: "இந்த ஆர்டருக்கான நேரடி கேரியர் தகவல் இன்னும் கிடைக்கவில்லை.", packageBreakdown: "ஆர்டர் தொகுப்பு விவரம்", totalOrder: "மொத்த மொத்த ஆர்டர்: {count} பெட்டிகள்.", account: "வர்த்தக கணக்கு", accountStatus: "கணக்கு நிலை", systemAdministrator: "கணினி நிர்வாகி", verifiedBuyer: "சரிபார்க்கப்பட்ட வணிக வாங்குபவர்", role: "பங்கு", status: "நிலை", contact: "தொடர்பு", closeProfile: "சுயவிவரத்தை மூடு", logisticsTerms: "தளவாட விதிமுறைகள்", deliveryPolicy: "விநியோகம் மற்றும் கப்பல் கொள்கை", islandwideLogistics: "தீவு முழுவதும் மொத்த தளவாடம்", deliveryPolicyDesc: "இலங்கையின் 25 மாவட்டங்களுக்கும் நம்பகமான மொத்த விநியோகம் செய்கிறோம்.", freeDeliveryRule: "இலவச விநியோகம்: ரூ. 50,000-ஐ மீறும் மொத்த ஆர்டர்களுக்கு.", metroDispatch: "மெட்ரோ அனுப்புதல்: மேற்கு மற்றும் மத்திய மாகாணங்களுக்கு 24 முதல் 48 மணி நேரம்.", outstationDispatch: "வெளிமாவட்ட அனுப்புதல்: 48 முதல் 72 மணி நேரம்.", selfPickup: "சுய சேகரிப்பு: வார நாட்களில் மத்திய கிடங்கில் சேகரிக்கலாம்.", gotIt: "சரி", qualityGuarantee: "தர உத்தரவாதம்", supplierAssurance: "சரிபார்க்கப்பட்ட வழங்குநர் உறுதி", supplierAssuranceDesc: "ALPHA TRADE CENTRE பட்டியலிலுள்ள ஒவ்வொரு பிராண்டும் சரிபார்க்கப்படுகிறது.", warehouseInspection: "கிடங்கு தர ஆய்வு", warehouseInspectionDesc: "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் பரிசோதிக்கப்படுகிறது.", damagedReplacement: "சேதமான பொருள் மாற்றம்", damagedReplacementDesc: "சேதமான பொருட்களுக்கு ஏழு நாள் மாற்றம் அல்லது கடன் குறிப்பு.", batchTraceability: "தொகுதி கண்காணிப்பு", batchTraceabilityDesc: "தர மற்றும் இணக்கப் பதிவுகள் பராமரிக்கப்படுகின்றன.", notifications: "அறிவிப்புகள்", adminAlerts: "நிர்வாக எச்சரிக்கைகள்", newApprovalRequests: "புதிய ஒப்புதல் கோரிக்கைகள்", yourUpdates: "உங்கள் புதுப்பிப்புகள்", noApprovalRequests: "புதிய ஒப்புதல் கோரிக்கைகள் இல்லை.", reviewApprovals: "ஒப்புதல்களைப் பார்வையிடவும்", noOrderUpdates: "ஆர்டர் புதுப்பிப்புகள் இல்லை.", adminConsole: "நிர்வாக கன்சோல்", allSystemsOperational: "அனைத்து அமைப்புகளும் இயங்குகின்றன", catalog: "பட்டியல்", dashboard: "டாஷ்போர்டு", logout: "வெளியேறு", searchProducts: "தயாரிப்புகளைத் தேடுங்கள்…", item: "பொருள்", items: "பொருட்கள்", buyerPortal: "வாங்குபவர் போர்டல்", overview: "கண்ணோட்டம்", myOrders: "எனது ஆர்டர்கள்", savedProducts: "சேமித்த தயாரிப்புகள்", reorderLists: "மறுஆர்டர் பட்டியல்கள்", activeTradeAccount: "வர்த்தக கணக்கு செயலில்", buyerDashboard: "வாங்குபவர் டாஷ்போர்டு", goodMorning: "காலை வணக்கம், {name}", buyerDashboardDesc: "உங்கள் வர்த்தக கணக்கில் நடப்பவை இங்கே.", createNewOrder: "புதிய ஆர்டரை உருவாக்கவும்", recordedSpend: "பதிவான செலவு", submittedOrders: "சமர்ப்பிக்கப்பட்ட ஆர்டர்கள்", ordersOnRecord: "பதிவிலுள்ள ஆர்டர்கள்", inTransit: "பயணத்தில்", estimatedArrival: "48 மணி நேரத்திற்குள் வருகை", buyerAccountStatus: "கணக்கு நிலை", contactFinance: "கட்டண விதிமுறைகளுக்கு நிதிப் பிரிவைத் தொடர்புகொள்ளவும்", purchasing: "கொள்முதல்", monthlySpend: "மாதச் செலவு", totalSpend: "மொத்த செலவு", lastSixMonths: "கடந்த ஆறு மாதங்கள்", liveOrder: "நேரடி ஆர்டர்", deliveryProgress: "விநியோக முன்னேற்றம்", noDeliveries: "விநியோகங்கள் இல்லை", ordersWillAppear: "உங்கள் சமர்ப்பித்த ஆர்டர்கள் இங்கே தோன்றும்.", orderHistory: "ஆர்டர் வரலாறு", recentOrders: "சமீபத்திய ஆர்டர்கள்", viewAllOrders: "அனைத்து ஆர்டர்களையும் பார்க்கவும்", order: "ஆர்டர்", date: "தேதி", amount: "தொகை", noOrders: "இன்னும் ஆர்டர்கள் சமர்ப்பிக்கப்படவில்லை.", noSavedProducts: "சேமித்த தயாரிப்புகள் இல்லை", saveProductsDesc: "இந்த அம்சம் உங்கள் கணக்கில் கிடைக்கும் போது பட்டியலிலிருந்து தயாரிப்புகளைச் சேமிக்கலாம்.", noReorderLists: "மறுஆர்டர் பட்டியல்கள் இல்லை", reorderListsDesc: "சேமித்த பின் மறுஆர்டர் பட்டியல்கள் தோன்றும்.", adminDashboard: "நிர்வாக டாஷ்போர்டு", platformOverview: "தள கண்ணோட்டம்", platformOverviewDesc: "வாங்குபவர் செயல்பாடு, பட்டியல் நிலை மற்றும் ஆர்டர் ஓட்டத்தை கண்காணிக்கவும்.", lastUpdated: "கடைசியாக புதுப்பிக்கப்பட்டது", activeBuyers: "செயலில் உள்ள வாங்குபவர்கள்", currentActiveAccounts: "தற்போதைய செயலில் உள்ள கணக்குகள்", pendingApprovals: "நிலுவை ஒப்புதல்கள்", awaitingReview: "மதிப்பாய்வுக்காக காத்திருக்கிறது", totalOrders: "மொத்த ஆர்டர்கள்", grossValue: "{amount} மொத்த மதிப்பு", inStockCount: "{count} கையிருப்பில்", retention: "தக்கவைப்பு", buyerRetention: "வாங்குபவர் தக்கவைப்பு", retentionDescription: "கொடுக்கப்பட்ட காலத்தில் குறைந்தது ஒரு ஆர்டரை வைத்த வாங்குபவர்களின் சதவீதம்.", healthy: "நல்ல நிலை", approvals: "ஒப்புதல்கள்", pendingApprovalCount: "{count} ஒப்புதல்கள் நிலுவையில்", updatedNow: "இப்போது புதுப்பிக்கப்பட்டது", userRetention: "பயனர் தக்கவைப்பு", buyerActivityMatrix: "வாங்குபவர் செயல்பாட்டு அட்டவணை", buyerManagement: "வாங்குபவர் மேலாண்மை", totalBuyers: "மொத்த வாங்குபவர்கள்", active: "செயலில்", searchBuyers: "வாங்குபவர்களைத் தேடுங்கள்…", loadingBuyers: "வாங்குபவர்கள் ஏற்றப்படுகின்றனர்…", noBuyers: "வாங்குபவர்கள் இல்லை.", approve: "ஒப்புதல்", catalogManagement: "பட்டியல் மேலாண்மை", newProduct: "புதிய தயாரிப்பு", addToCatalog: "பட்டியலில் சேர்", sku: "SKU", productName: "தயாரிப்பு பெயர்", category: "வகை", packSize: "பொதி அளவு", price: "விலை (ரூ.)", stock: "கையிருப்பு", outOfStock: "கையிருப்பில் இல்லை", cancel: "ரத்து", saving: "சேமிக்கிறது…", saveProduct: "தயாரிப்பைச் சேர்", noCatalogProducts: "பட்டியல் தயாரிப்புகள் இல்லை.", unableLoad: "போர்டல் தரவை ஏற்ற முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", unableLoadBuyers: "வாங்குபவர்களை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", unableUpdateBuyer: "வாங்குபவரை புதுப்பிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", unableSaveProduct: "தயாரிப்பைச் சேமிக்க முடியவில்லை. புலங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", quantity: "அளவு", orderManagement: "ஆர்டர் மேலாண்மை", loadingOrders: "ஆர்டர்கள் ஏற்றப்படுகின்றன…", allStatuses: "அனைத்து நிலைகளும்", loadMoreOrders: "மேலும் ஆர்டர்களை ஏற்றவும்", orderDetail: "ஆர்டர் விவரம்", deliveryAddress: "விநியோக முகவரி", poReference: "PO குறிப்பு", paymentTerms: "கட்டண விதிமுறைகள்", reject: "நிராகரி", rejectReason: "காரணம்", fulfilled: "நிறைவேற்றப்பட்டது", saveFulfillment: "நிறைவேற்றலை சேமி", updateStatus: "நிலையை புதுப்பி", shipment: "அனுப்புதல்", carrier: "கேரியர்", trackingRef: "கண்காணிப்பு குறிப்பு", recordShipment: "அனுப்புதலை பதிவு செய்", statusHistory: "நிலை வரலாறு", businessProfile: "வணிக சுயவிவரம்", businessName: "வணிக பெயர்", contactName: "தொடர்பு நபர்", phone: "தொலைபேசி", district: "மாவட்டம்", businessType: "வணிக வகை", saveProfile: "சுயவிவரத்தை சேமி", profileSaved: "சுயவிவரம் சேமிக்கப்பட்டது.",
   },
   si: {
+    announcementMessage: "රු. 50,000ට වැඩි තොග ඇණවුම් සඳහා දිවයින පුරා බෙදාහැරීම.",
+    portalNavigation: "පෝර්ටල් සංචාලනය",
+    controlCentre: "පාලන මධ්‍යස්ථානය",
+    superAdminMenu: "සුපිරි පරිපාලක සංචාලනය",
+    elevatedSession: "උසස් කළ සැසිය",
+    secureOpsDesc: "ආරක්ෂිත පද්ධති පරිපාලනය සහ මෙහෙයුම් පාලනය.",
+    searchUsers: "පරිශීලකයන් සොයන්න",
+    loadingUsers: "පරිශීලකයන් පූරණය වෙමින්…",
+    noUsersMatch: "වත්මන් සෙවුමට පරිශීලකයන් නොමැත.",
+    mfa: "MFA",
+    enabled: "සක්‍රීයයි",
+    notEnrolled: "ලියාපදිංචි වී නැත",
+    profileRequired: "පැතිකඩ අවශ්‍යයි",
     imageEnhancementControl: "පින්තූර වැඩිදියුණු කිරීමේ පාලනය",
     imageEnhancementControlDesc: "මුල් පින්තූර සුරකිමින් නව හෝ පවතින නාමාවලි පින්තූර අසමමුහුර්තව සකසන්න.",
     reprocessImageEnhancements: "තෝරාගත් නිෂ්පාදන නැවත සකසන්න",
@@ -479,20 +520,42 @@ function detectLanguage(): Language {
   return "en";
 }
 
+function isLanguage(value: string | null | undefined): value is Language {
+  return value === "en" || value === "ta" || value === "si";
+}
+
 function normalizeBrandName(text: string) {
   return text.replace(/ALPHA TRADE CENTER|Alpha Trade Center/g, "ALPHA TRADE CENTRE");
 }
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const auth = useOptionalAuth();
+  const user = auth?.user;
   const [language, setLanguageState] = useState<Language>(() => detectLanguage());
+
+  useEffect(() => {
+    // A profile returned by the API is authoritative. The id check avoids
+    // replacing a signed-out or profile-required user's local choice with the
+    // fallback identity used while onboarding.
+    if (user?.id && isLanguage(user.language_preference)) {
+      setLanguageState(user.language_preference);
+      localStorage.setItem("alpha-language", user.language_preference);
+    }
+  }, [user?.id, user?.language_preference]);
+
   useEffect(() => {
     document.documentElement.lang = language === "en" ? "en-LK" : `${language}-LK`;
   }, [language]);
-  const setLanguage = (next: Language) => {
+
+  const setLanguage = useCallback((next: Language) => {
     setLanguageState(next);
     localStorage.setItem("alpha-language", next);
     document.documentElement.lang = next === "en" ? "en-LK" : `${next}-LK`;
-  };
+    if (user?.id && user.status === "active" && user.language_preference !== next) {
+      void updateProfile({ language_preference: next }).catch(() => undefined);
+    }
+  }, [user?.id, user?.status, user?.language_preference]);
+
   const value = useMemo<LanguageContextValue>(() => ({
     language,
     setLanguage,

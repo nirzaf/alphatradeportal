@@ -17,7 +17,7 @@
     "test:backend": "python3 -m pytest backend/tests",
     "test:buyers-frontend": "pnpm --filter alpha-trade-portal run typecheck",
     "test:admin-frontend": "pnpm --filter alpha-trade-admin run test",
-    "test:super-admin-frontend": "pnpm --filter alpha-trade-super-admin run typecheck",
+    "test:super-admin-frontend": "pnpm --filter alpha-trade-super-admin run test",
     "test:auth": "pnpm --filter alpha-trade-auth-service run typecheck",
     "db:migrate": "alembic -c backend/alembic.ini upgrade head",
     "db:seed": "python3 scripts/seed-db.py",

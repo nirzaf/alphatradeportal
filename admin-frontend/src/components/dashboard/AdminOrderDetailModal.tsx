@@ -106,26 +106,29 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
             {status === "cancelled" && detail.cancel_reason && <div><b>{t("status")}:</b> {detail.cancel_reason}</div>}
           </div>
 
-          <div className="listGridRow listGridHead" style={{ "--columns": 5 } as React.CSSProperties}>
-            {[t("productName"), t("quantity"), t("price"), t("amount"), t("fulfilled")].map((h, i) => <span key={i}>{h}</span>)}
+          <div className="responsiveTableWrap">
+            <table className="dataTable orderItemsTable">
+              <caption className="srOnly">{t("orderDetail")}</caption>
+              <thead><tr>{[t("productName"), t("quantity"), t("price"), t("amount"), t("fulfilled")].map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
+              <tbody>{detail.items.map(item => (
+                <tr key={item.id}>
+                  <td className="primaryCell" data-label={t("productName")}>{item.name ?? item.sku}{item.pack ? <small className="tableSubtext"> · {item.pack}</small> : null}</td>
+                  <td data-label={t("quantity")}>{formatNumber(item.quantity)}</td>
+                  <td data-label={t("price")}>{formatCurrency(Number(item.unit_price))}</td>
+                  <td data-label={t("amount")}>{formatCurrency(Number(item.line_total ?? Number(item.unit_price) * item.quantity))}</td>
+                  <td data-label={t("fulfilled")}>
+                    <input
+                      type="number" min={0} max={item.quantity}
+                      value={fulfillment[item.id] ?? 0}
+                      disabled={!fulfillmentEditable || busy}
+                      aria-label={`${t("fulfilled")} ${item.name ?? item.sku}`}
+                      onChange={e => setFulfillment(current => ({ ...current, [item.id]: Math.max(0, Math.min(item.quantity, +e.target.value || 0)) }))}
+                    />
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
           </div>
-          {detail.items.map(item => (
-            <div className="listGridRow" key={item.id} style={{ "--columns": 5 } as React.CSSProperties}>
-              <span className="primaryCell">{item.name ?? item.sku}{item.pack ? <small> · {item.pack}</small> : null}</span>
-              <span>{formatNumber(item.quantity)}</span>
-              <span>{formatCurrency(Number(item.unit_price))}</span>
-              <span>{formatCurrency(Number(item.line_total ?? Number(item.unit_price) * item.quantity))}</span>
-              <span>
-                <input
-                  type="number" min={0} max={item.quantity} style={{ width: 72 }}
-                  value={fulfillment[item.id] ?? 0}
-                  disabled={!fulfillmentEditable || busy}
-                  aria-label={`${t("fulfilled")} ${item.name ?? item.sku}`}
-                  onChange={e => setFulfillment(current => ({ ...current, [item.id]: Math.max(0, Math.min(item.quantity, +e.target.value || 0)) }))}
-                />
-              </span>
-            </div>
-          ))}
 
           {fulfillmentEditable && fulfillmentDirty && (
             <div className="modalActions">

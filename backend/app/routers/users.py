@@ -20,6 +20,7 @@ def to_user_out(user: object) -> UserOut:
         name=user.contact_name,
         role=user.role,
         status=user.status,
+        language_preference=getattr(user, "language_preference", None) or "en",
     )
 
 
@@ -39,6 +40,7 @@ UPDATABLE_PROFILE_FIELDS = {
     "phone",
     "district",
     "business_type",
+    "language_preference",
 }
 
 
@@ -56,6 +58,8 @@ async def update_profile(
         raise HTTPException(status_code=422, detail=f"Unsupported fields: {sorted(unknown)}")
     if not updates:
         raise HTTPException(status_code=422, detail="No fields provided")
+    if "language_preference" in updates and updates["language_preference"] is None:
+        updates["language_preference"] = "en"
     previous = {field: getattr(current_user, field) for field in updates}
     for field, value in updates.items():
         setattr(current_user, field, value)

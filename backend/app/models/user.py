@@ -33,6 +33,9 @@ class User(Base):
     auth_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="buyer")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    language_preference: Mapped[str] = mapped_column(
+        String(2), nullable=False, default="en", server_default="en"
+    )
     district: Mapped[str | None] = mapped_column(String(80), nullable=True)
     business_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

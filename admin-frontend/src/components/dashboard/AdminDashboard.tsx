@@ -536,13 +536,13 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                 </div>
                 {portalData.userRetention.slice(0, 5).map(b => (
                   <div className="retentionUserRow" key={b.id}>
-                    <span><b>{b.business}</b><small>{b.contact}</small></span>
-                    <span>{formatNumber(b.orders)}</span>
-                    <span className="retentionValue">{b.retention7}%</span>
-                    <span className="retentionValue">{b.retention30}%</span>
-                    <span className="retentionValue">{b.retention90}%</span>
-                    <span className={`userHealth ${b.status === "active" ? "" : isPendingApproval(b.status) ? "new-approval" : "at-risk"}`}>{localizeStatus(b.status, language)}</span>
-                    <span className="mutedCell">{b.lastActive}</span>
+                    <span data-label={t("buyer")}><b>{b.business}</b><small>{b.contact}</small></span>
+                    <span data-label={t("orders")}>{formatNumber(b.orders)}</span>
+                    <span data-label="7-day" className="retentionValue">{b.retention7}%</span>
+                    <span data-label="30-day" className="retentionValue">{b.retention30}%</span>
+                    <span data-label="90-day" className="retentionValue">{b.retention90}%</span>
+                    <span data-label={t("status")} className={`userHealth ${b.status === "active" ? "" : isPendingApproval(b.status) ? "new-approval" : "at-risk"}`}>{localizeStatus(b.status, language)}</span>
+                    <span data-label={t("lastActive")} className="mutedCell">{b.lastActive}</span>
                   </div>
                 ))}
               </div>

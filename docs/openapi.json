@@ -3529,6 +3529,16 @@
               }
             ],
             "title": "Business Type"
+          },
+          "language_preference": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ta",
+              "si"
+            ],
+            "title": "Language Preference",
+            "default": "en"
           }
         },
         "type": "object",
@@ -4652,6 +4662,22 @@
               }
             ],
             "title": "Business Type"
+          },
+          "language_preference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "ta",
+                  "si"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Preference"
           }
         },
         "type": "object",
@@ -5013,6 +5039,16 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "language_preference": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ta",
+              "si"
+            ],
+            "title": "Language Preference",
+            "default": "en"
           }
         },
         "type": "object",

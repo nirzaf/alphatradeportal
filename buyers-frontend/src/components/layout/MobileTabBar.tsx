@@ -14,7 +14,7 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
   const { t } = useLanguage();
 
   return (
-    <div className="mobileTabBar">
+    <nav className="mobileTabBar" aria-label={t("portalNavigation")}>
       <button type="button" className={view === "catalog" ? "active" : ""} onClick={() => setView("catalog")}>
         <Store size={18} aria-hidden="true" />{t("catalog")}
       </button>
@@ -24,6 +24,6 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
       <button type="button" onClick={() => setCartOpen(true)}>
         <ShoppingCart size={18} aria-hidden="true" />{t("shoppingCart")}{cartCount > 0 ? ` (${cartCount})` : ""}
       </button>
-    </div>
+    </nav>
   );
 }
