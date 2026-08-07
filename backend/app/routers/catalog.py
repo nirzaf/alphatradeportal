@@ -9,6 +9,7 @@ from app.security.permissions import require_role
 from app.models.product import Product
 from app.models.user import User
 from app.schemas.product import BulkMutationResponse, MutationResponse, ProductBulkImport, ProductCreate
+from app.services.product_catalog import ensure_category, normalized_image_urls, sync_product_images
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -27,12 +28,18 @@ async def upsert_product(
             name = EXCLUDED.name, category = EXCLUDED.category,
             pack = EXCLUDED.pack, price = EXCLUDED.price,
             stock = EXCLUDED.stock, image_url = EXCLUDED.image_url, active = true
+        RETURNING id
     """)
-    await db.execute(sql, {
+    image_urls = normalized_image_urls(body.image_urls, body.image_url)
+    result = await db.execute(sql, {
         "sku": body.sku, "name": body.name, "category": body.category,
         "pack": body.pack, "price": body.price, "stock": body.stock,
-        "image_url": body.image_url,
+        "image_url": image_urls[0] if image_urls else None,
     })
+    product_id = result.scalar_one()
+    product = await db.get(Product, product_id)
+    await sync_product_images(db, product, image_urls)
+    await ensure_category(db, body.category)
     return MutationResponse(ok=True)
 
 
@@ -50,15 +57,20 @@ async def bulk_upsert_products(
             name = EXCLUDED.name, category = EXCLUDED.category,
             pack = EXCLUDED.pack, price = EXCLUDED.price,
             stock = EXCLUDED.stock, image_url = EXCLUDED.image_url, active = true
+        RETURNING id
     """)
     count = 0
     for p in body.products:
         if not p.sku or not p.name:
             continue
-        await db.execute(sql, {
+        image_urls = normalized_image_urls(p.image_urls, p.image_url)
+        result = await db.execute(sql, {
             "sku": p.sku, "name": p.name, "category": p.category,
             "pack": p.pack, "price": p.price, "stock": p.stock,
-            "image_url": p.image_url,
+            "image_url": image_urls[0] if image_urls else None,
         })
+        product = await db.get(Product, result.scalar_one())
+        await sync_product_images(db, product, image_urls)
+        await ensure_category(db, p.category)
         count += 1
     return BulkMutationResponse(ok=True, count=count)

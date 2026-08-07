@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.security.permissions import ActiveUser
 from app.models.notification import Notification
-from app.models.product import Product
+from app.models.product import Product, ProductCategory, ProductImage
 from app.models.retention import RetentionSnapshot
 from app.schemas.portal import (
     OrderRow,
@@ -43,7 +43,33 @@ async def get_portal_data(
         .order_by(Product.featured_rank, Product.id)
         .limit(1000)
     )
-    products = [ProductRow(**dict(row._mapping)) for row in products_result.all()]
+    product_rows = products_result.all()
+    product_ids = [row.id for row in product_rows]
+    image_rows = (
+        await db.execute(
+            select(ProductImage.product_id, ProductImage.url)
+            .where(ProductImage.product_id.in_(product_ids))
+            .order_by(ProductImage.product_id, ProductImage.position)
+        )
+    ).all() if product_ids else []
+    images_by_product: dict[int, list[str]] = {}
+    for image_row in image_rows:
+        images_by_product.setdefault(image_row.product_id, []).append(image_row.url)
+    products = []
+    for row in product_rows:
+        values = dict(row._mapping)
+        images = images_by_product.get(row.id, [])
+        legacy_image = values.get("image")
+        if legacy_image and legacy_image not in images:
+            images.insert(0, legacy_image)
+        values["images"] = images
+        products.append(ProductRow(**values))
+
+    categories = list((await db.execute(
+        select(ProductCategory.name)
+        .where(ProductCategory.active.is_(True))
+        .order_by(ProductCategory.sort_order, ProductCategory.name)
+    )).scalars().all())
 
     unread_result = await db.execute(
         select(func.count())
@@ -153,6 +179,7 @@ async def get_portal_data(
 
     return PortalResponse(
         products=products,
+        categories=categories,
         retention=retention,
         userRetention=user_retention,
         orders=orders,
