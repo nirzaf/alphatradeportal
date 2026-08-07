@@ -109,6 +109,8 @@ dependencies).
 | GET / POST | `/api/admin/categories` | List or create configurable product categories |
 | PATCH | `/api/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category |
 | POST | `/api/admin/upload/product-images` | Upload 1–12 product images (`files` multipart fields, 5 MB each) |
+| POST | `/api/admin/products/{product_id}/image-enhancements` | Queue selected or all original product images for asynchronous enhancement |
+| GET | `/api/admin/products/{product_id}/image-enhancements` | Read enhancement status and original/optimized URLs for every product image |
 
 ### Notifications
 
@@ -133,7 +135,7 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid email
 | GET | `/api/super-admin/users` | List users with search, status filter, pagination |
 | PATCH | `/api/super-admin/users/{user_id}/status` | Change user status (active/suspended/pending/disabled) |
 | POST | `/api/super-admin/users/{user_id}/mfa-reset` | Reset a user's MFA (revokes sessions) |
-| POST | `/api/super-admin/users/{user_id}/password-reset` | Emergency password reset (returns temp password) |
+| POST | `/api/super-admin/users/{user_id}/password-reset` | Send a one-time password-reset link and revoke sessions |
 | POST | `/api/super-admin/users/{user_id}/sessions/revoke` | Revoke all sessions for a user |
 | PATCH | `/api/super-admin/users/{user_id}/role` | Change user role (admin/buyer) |
 | POST | `/api/super-admin/users/bulk-status` | Bulk status change (up to 100 users) |
@@ -144,6 +146,7 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid email
 | GET | `/api/super-admin/audit-logs/export` | Export audit logs as CSV |
 | GET | `/api/super-admin/system/health` | System health checks (DB, auth-service, disk, memory) |
 | POST | `/api/super-admin/maintenance/outbox/retry` | Retry failed outbox email entries |
+| POST | `/api/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |
 
 ## Notes
 
