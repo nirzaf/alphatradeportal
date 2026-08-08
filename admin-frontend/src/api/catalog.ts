@@ -1,6 +1,19 @@
 import { request, requestFormData } from "@alphatrade/shared/api";
 import type { ProductImageAsset } from "@alphatrade/shared";
 
+export type AdminProductDetail = {
+  id: number;
+  sku?: string;
+  name: string;
+  category: string;
+  pack: string;
+  price: number;
+  stock: number;
+  image?: string | null;
+  images: string[];
+  imageAssets?: ProductImageAsset[];
+};
+
 export function upsertProduct(product: {
   sku: string; name: string; category: string;
   pack: string; price: number; stock: number;
@@ -33,6 +46,10 @@ export async function uploadProductImages(files: File[]): Promise<{ ok: boolean;
   const formData = new FormData();
   files.forEach(file => formData.append("files", file));
   return requestFormData("/admin/upload/product-images", formData);
+}
+
+export function getProductDetail(productId: number) {
+  return request<AdminProductDetail>(`/catalog/${productId}`);
 }
 
 export function patchProduct(productId: number, updates: {

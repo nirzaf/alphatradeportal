@@ -12,19 +12,20 @@ type Props = {
 
 export default function NotificationMenu({ user, portalData, onClose }: Props) {
   const { t, formatDate } = useLanguage();
+  const isStaff = user.role === "admin" || user.role === "super_admin";
   const [notifications, setNotifications] = useState<NotificationItem[] | null>(null);
   const [notificationError, setNotificationError] = useState(false);
   const [markingId, setMarkingId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (user.role !== "buyer") return;
+    if (isStaff) return;
     let active = true;
     setNotificationError(false);
     getNotifications(10)
       .then(data => { if (active) setNotifications(data.notifications); })
       .catch(() => { if (active) { setNotifications([]); setNotificationError(true); } });
     return () => { active = false; };
-  }, [user.role]);
+  }, [isStaff, user.role]);
 
   async function markRead(notification: NotificationItem) {
     if (notification.read) return;
@@ -43,12 +44,12 @@ export default function NotificationMenu({ user, portalData, onClose }: Props) {
     <div className="notificationMenu">
       <div className="notificationHead">
         <div>
-          <span>{user.role === "admin" ? t("adminAlerts") : t("notifications")}</span>
-          <h3>{user.role === "admin" ? t("newApprovalRequests") : t("yourUpdates")}</h3>
+          <span>{isStaff ? t("adminAlerts") : t("notifications")}</span>
+          <h3>{isStaff ? t("newApprovalRequests") : t("yourUpdates")}</h3>
         </div>
         <button aria-label={t("close")} onClick={onClose}><X size={16} aria-hidden="true" /></button>
       </div>
-      {user.role === "admin" ? (
+      {isStaff ? (
         <>
           {portalData.userRetention.filter(b => b.status === "pending" || b.status === "pending_approval").slice(0, 3).map(b => (
             <div className="notificationItem unread" key={b.id}>

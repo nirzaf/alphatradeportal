@@ -35,7 +35,6 @@ export default function App() {
   if (!user) return <LoginScreen />;
   if (user.role !== "admin" && user.role !== "super_admin") return <AccessDeniedScreen onLogout={() => void logout()} />;
   if (user.role === "admin" && !mfaEnabled) return <AdminEmailOtpScreen email={user.email} />;
-
   return (
     <>
       <a className="skipLink" href="#main-content">{t("skipToContent")}</a>

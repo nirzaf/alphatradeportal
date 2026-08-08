@@ -26,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.models.product import ProductImage, ProductImageEnhancement, ProductImageJob
-from app.services.runtime_settings import get_values
+from app.services.runtime_settings import get_gemini_api_key, get_values
 
 STATUS_QUEUED = "queued"
 STATUS_PROCESSING = "processing"
@@ -35,17 +35,10 @@ STATUS_FAILED = "failed"
 STATUS_PAUSED = "paused"
 JOB_DONE = "completed"
 JOB_FAILED = "failed"
-PROMPT = """Edit the supplied product photograph for an ecommerce catalog.
 
-Preserve the exact product and its original aspects: geometry, proportions,
-packaging, labels, logos, printed text, colors, quantity, and brand identity.
-Do not invent, remove, repaint, or redesign any product detail. Remove only
-the existing background. Place the unchanged product centered on a pure white
-background with balanced whitespace. Produce a clean square 1:1 catalog image
-with no props, added text, decorative elements, reflections, or dramatic
-shadows. If any requested change would alter the product, preserve the product
-and leave that detail unchanged.
-"""
+
+def _prompt_version(prompt: str) -> str:
+    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
 
 
 class ImageEnhancementError(RuntimeError):
@@ -58,7 +51,7 @@ def _utcnow() -> datetime:
 
 def _idempotency_key(image: ProductImage, values: dict[str, Any]) -> str:
     source_identity = hashlib.sha256(image.url.encode("utf-8")).hexdigest()
-    prompt_version = settings.gemini_prompt_version
+    prompt_version = _prompt_version(str(values["image_enhancement_prompt"]))
     model = str(values["image_enhancement_model"])
     return f"{image.id}:{source_identity}:{model}:{prompt_version}:{values['image_enhancement_output_size']}:{values['image_enhancement_quality']}"
 
@@ -72,7 +65,7 @@ async def enqueue_product_images(
 ) -> int:
     """Create idempotent queue entries for the product's original images."""
     values = await get_values(db)
-    if not values["image_enhancement_enabled"] or not settings.gemini_api_key:
+    if not values["image_enhancement_enabled"] or not await get_gemini_api_key(db):
         return 0
     query = select(ProductImage).options(selectinload(ProductImage.enhancement)).where(ProductImage.product_id == product_id)
     if image_ids:
@@ -87,7 +80,7 @@ async def enqueue_product_images(
                 source_sha256=hashlib.sha256(image.url.encode("utf-8")).hexdigest(),
                 status=STATUS_QUEUED,
                 model=str(values["image_enhancement_model"]),
-                prompt_version=settings.gemini_prompt_version,
+                prompt_version=_prompt_version(str(values["image_enhancement_prompt"])),
             )
             db.add(enhancement)
             await db.flush()
@@ -96,7 +89,7 @@ async def enqueue_product_images(
         else:
             enhancement.status = STATUS_QUEUED
             enhancement.model = str(values["image_enhancement_model"])
-            enhancement.prompt_version = settings.gemini_prompt_version
+            enhancement.prompt_version = _prompt_version(str(values["image_enhancement_prompt"]))
             enhancement.next_attempt_at = _utcnow()
             enhancement.last_error = None
 
@@ -213,14 +206,14 @@ async def _upload_optimized(data: bytes) -> str:
     return f"{settings.rustfs_public_url.rstrip('/')}/{key}"
 
 
-async def _generate_image(data: bytes, mime_type: str, model: str) -> bytes:
-    if not settings.gemini_api_key:
+async def _generate_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
+    if not api_key:
         raise ImageEnhancementError("GEMINI_NOT_CONFIGURED")
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = genai.Client(api_key=api_key)
     response = await asyncio.to_thread(
         client.models.generate_content,
         model=model,
-        contents=[types.Part.from_bytes(data=data, mime_type=mime_type), PROMPT],
+        contents=[types.Part.from_bytes(data=data, mime_type=mime_type), prompt],
         config=types.GenerateContentConfig(
             response_modalities=["IMAGE"],
             image_config=types.ImageConfig(aspect_ratio="1:1"),
@@ -247,7 +240,13 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
         original, mime_type = await _download_original(image.url)
         source_sha256 = hashlib.sha256(original).hexdigest()
         enhancement.source_sha256 = source_sha256
-        generated = await _generate_image(original, mime_type, enhancement.model)
+        generated = await _generate_image(
+            original,
+            mime_type,
+            enhancement.model,
+            await get_gemini_api_key(db),
+            str(values["image_enhancement_prompt"]),
+        )
         optimized, width, height = _prepare_web_image(
             generated,
             int(values["image_enhancement_output_size"]),
@@ -295,7 +294,7 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
 
 async def process_one_available_job(db: AsyncSession) -> bool:
     values = await get_values(db)
-    if not settings.gemini_api_key or not values["image_enhancement_enabled"] or not values["image_enhancement_worker_enabled"]:
+    if not await get_gemini_api_key(db) or not values["image_enhancement_enabled"] or not values["image_enhancement_worker_enabled"]:
         return False
     now = _utcnow()
     job = (

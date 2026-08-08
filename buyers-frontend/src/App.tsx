@@ -61,7 +61,7 @@ export default function App() {
   if (!user) return <LoginScreen />;
   if (user.status === "profile_required") return <ProfileSetupScreen onSwitchToSignIn={logout} />;
   if (user.status !== "active") return <AccountStatusScreen status={user.status} />;
-  if (user.role === "admin") return <AdminRedirectScreen />;
+  if (user.role === "admin" || user.role === "super_admin") return <AdminRedirectScreen />;
 
   return (
     <CartProvider products={products}>

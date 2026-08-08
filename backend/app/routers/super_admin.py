@@ -28,7 +28,8 @@ from app.security.permissions import SuperAdmin
 from app.services import audit_service, outbox_service
 from app.services.auth_admin_service import AuthAdminServiceError, invoke as auth_invoke
 from app.services.image_enhancement import enqueue_product_images
-from app.services.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values
+from app.services.runtime_secrets import encrypt_secret
+from app.services.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_gemini_api_key, get_values
 
 router = APIRouter(prefix="/api/super-admin", tags=["super-admin"])
 
@@ -229,7 +230,24 @@ async def get_settings(db: Annotated[AsyncSession, Depends(get_db)], _super_admi
 
 @router.patch("/settings")
 async def patch_settings(body: SettingPatch, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: SuperAdmin) -> dict[str, Any]:
+    audit_values: dict[str, Any] = {}
     for key, value in body.values.items():
+        if key == "image_enhancement_api_key":
+            if not isinstance(value, str) or len(value) > 500:
+                raise HTTPException(status_code=422, detail="Invalid setting 'image_enhancement_api_key'")
+            existing_secret = (await db.execute(select(SystemSetting).where(SystemSetting.key == key))).scalar_one_or_none()
+            if value:
+                encrypted_value = encrypt_secret(value)
+                if existing_secret:
+                    existing_secret.value_json = encrypted_value
+                    existing_secret.updated_by = super_admin.id
+                else:
+                    db.add(SystemSetting(key=key, value_json=encrypted_value, updated_by=super_admin.id))
+                audit_values[key] = "updated"
+            elif existing_secret:
+                await db.delete(existing_secret)
+                audit_values[key] = "cleared"
+            continue
         validator = SETTING_VALIDATORS.get(key)
         if validator is None or not validator(value):
             raise HTTPException(status_code=422, detail=f"Invalid setting '{key}'")
@@ -239,7 +257,8 @@ async def patch_settings(body: SettingPatch, request: Request, db: Annotated[Asy
             existing.updated_by = super_admin.id
         else:
             db.add(SystemSetting(key=key, value_json=value, updated_by=super_admin.id))
-    await audit_service.record_event(db, event_type="super_admin_settings_changed", actor_id=super_admin.id, target_type="system_settings", new=body.values, reason=body.reason, request_id=request.headers.get("x-request-id"))
+        audit_values[key] = value
+    await audit_service.record_event(db, event_type="super_admin_settings_changed", actor_id=super_admin.id, target_type="system_settings", new=audit_values, reason=body.reason, request_id=request.headers.get("x-request-id"))
     return {"values": await get_values(db)}
 
 
@@ -288,7 +307,7 @@ async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_adm
         checks["auth_service"] = checks.get("auth_service", "unavailable")
         checks["object_storage"] = checks.get("object_storage", "unavailable")
     values = await get_values(db)
-    if values["image_enhancement_enabled"] and not settings.gemini_api_key:
+    if values["image_enhancement_enabled"] and not await get_gemini_api_key(db):
         checks["gemini"] = "not_configured"
     elif not values["image_enhancement_enabled"]:
         checks["gemini"] = "disabled"
