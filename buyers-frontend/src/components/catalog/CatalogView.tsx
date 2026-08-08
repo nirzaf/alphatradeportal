@@ -142,6 +142,7 @@ export default function CatalogView({ products, categories, onProductClick, onDe
                   <div className="productInfo">
                     <span className="productCategory">{localizeCategory(p.category, language)}</span>
                     <h3><button className="productTitle" type="button" onClick={() => onProductClick(p)}>{p.name}</button></h3>
+                    <button className="productViewDetails" type="button" onClick={() => onProductClick(p)}>{t("viewDetails")} <ChevronRight size={14} aria-hidden="true" /></button>
                     <p>{p.pack}</p>
                     <div className="stock"><i /> {t("inStock")} - {formatNumber(p.stock)} {t("cases")}</div>
                     <div className="priceRow">

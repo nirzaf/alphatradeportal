@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     gemini_max_attempts: int = 3
     gemini_output_size: int = 1200
     gemini_output_quality: int = 88
+    runtime_settings_encryption_key: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

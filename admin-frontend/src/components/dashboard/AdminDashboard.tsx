@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AsyncButton, Dialog, ResponsiveTable } from "@alphatrade/shared";
 import type { AdminOrderRow, BuyerRow, PortalData, Product, ProductImageAsset } from "@alphatrade/shared";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
-import { createCategory, getImageEnhancements, listCategories, patchProduct, queueImageEnhancements, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
+import { createCategory, getImageEnhancements, getProductDetail, listCategories, patchProduct, queueImageEnhancements, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
 import type { ProductCategory } from "@/api/catalog";
 import { listAdminOrders } from "@/api/adminOrders";
 import AdminOrderDetailModal from "./AdminOrderDetailModal";
@@ -10,7 +10,7 @@ import { localizeCategory, localizeStatus, useLanguage } from "@alphatrade/share
 import {
   BarChart3, Boxes, Check, ChevronRight,
   ClipboardList, Clock3, PackageCheck, Pencil, Plus, Search, ShieldCheck,
-  Store, Upload, Users, X,
+  Package, Store, Upload, Users, X,
 } from "lucide-react";
 
 function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode; highlight?: boolean }) {
@@ -73,6 +73,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [catalogStock, setCatalogStockState] = useState(queryState.catalogStock);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [productDetailLoading, setProductDetailLoading] = useState(false);
   const [productSaving, setProductSaving] = useState(false);
   const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "", pack: "", price: 0, stock: 0, image_urls: [] as string[] });
   const [imageUploading, setImageUploading] = useState(false);
@@ -202,7 +203,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     try {
       const response = await listAdminOrders({
         page,
-        limit: 25,
+        limit: 10,
         status: orderStatusFilter || undefined,
         search: orderSearch.trim() || undefined,
       });
@@ -351,9 +352,34 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     }
   }
 
-  function openEditProduct(product: Product) {
-    setEditingProduct(product);
+  function normalizeProductImages(product: Product, detail?: { image?: string | null; images?: string[] }) {
+    return Array.from(new Set([
+      ...(detail?.images ?? []),
+      detail?.image,
+      ...(product.images ?? []),
+      product.image,
+    ].filter((url): url is string => Boolean(url))));
+  }
+
+  async function openEditProduct(product: Product) {
+    setActionError("");
+    setProductDetailLoading(true);
+    setEditingProduct({ ...product, images: normalizeProductImages(product) });
     setImageEnhancements(product.imageAssets ?? []);
+    try {
+      const detail = await getProductDetail(product.id);
+      setEditingProduct(current => current?.id === product.id ? {
+        ...current,
+        ...detail,
+        sku: detail.sku ?? current.sku,
+        images: normalizeProductImages(current, detail),
+      } : current);
+      if (detail.imageAssets) setImageEnhancements(detail.imageAssets);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("unableLoadProductImages"));
+    } finally {
+      setProductDetailLoading(false);
+    }
     void loadImageEnhancements(product.id);
   }
 
@@ -672,7 +698,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                 getRowKey={product => product.id}
                 empty={<><h3>{t("noCatalogProducts")}</h3><p>{t("tryAnother")}</p></>}
                 columns={[
-                  { key: "name", label: t("productName"), render: product => <span className="primaryCell">{product.name}<small className="tableSubtext">{product.pack}</small></span> },
+                  { key: "name", label: t("productName"), render: product => <div className="catalogProductCell"><span className="catalogProductThumb">{(product.images?.[0] ?? product.image) ? <img src={product.images?.[0] ?? product.image ?? ""} alt="" width={52} height={52} loading="lazy" decoding="async" /> : <span aria-hidden="true"><Package size={19} /></span>}</span><span className="primaryCell">{product.name}<small className="tableSubtext">{product.pack}</small></span></div> },
                   { key: "category", label: t("category"), render: product => localizeCategory(product.category, language) },
                   { key: "price", label: t("price"), render: product => formatCurrency(product.price) },
                   { key: "stock", label: t("stock"), render: product => formatNumber(product.stock) },
@@ -703,6 +729,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     <div className="uploadField">
                       <span className="formLabel">{t("productImages")}</span>
                       <small className="fieldHint">{t("productImagesHint")}</small>
+                      <small className="imageCount" aria-live="polite">{t("attachedImageCount", { count: newProduct.image_urls.length })}</small>
                       <div className="uploadRow">
                         <label className="uploadButton">
                           <Upload size={14} aria-hidden="true" />
@@ -740,13 +767,14 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     <div className="uploadField">
                       <span className="formLabel">{t("productImages")}</span>
                       <small className="fieldHint">{t("productImagesHint")}</small>
+                      <small className="imageCount" aria-live="polite">{productDetailLoading ? t("loadingProductImages") : t("attachedImageCount", { count: editingProduct.images.length })}</small>
                       <div className="uploadRow">
                         <label className="uploadButton">
                           <Upload size={14} aria-hidden="true" />
                           {imageUploading ? t("uploading") : t("uploadImages")}
                           <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleEditImageUpload} disabled={imageUploading} />
                         </label>
-                        <div className="imagePreviewList">{pendingPreviews.map(url => <div className="imagePreview uploading" key={url}><img src={url} alt={t("uploading")} width={64} height={64} /><span>{t("uploading")}</span></div>)}{editingProduct.images.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setEditingProduct(product => product ? { ...product, images: product.images.filter(image => image !== url) } : null)} aria-label={`${t("remove")}: ${index + 1}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
+                        <div className="imagePreviewList" aria-busy={productDetailLoading}>{pendingPreviews.map(url => <div className="imagePreview uploading" key={url}><img src={url} alt={t("uploading")} width={64} height={64} /><span>{t("uploading")}</span></div>)}{editingProduct.images.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setEditingProduct(product => product ? { ...product, images: product.images.filter(image => image !== url) } : null)} aria-label={`${t("removeProductImage", { number: index + 1 })}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
                       </div>
                     </div>
                     <section className="imageEnhancementPanel" aria-live="polite">
@@ -756,7 +784,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     </section>
                     <div className="modalActions">
                       <button type="button" onClick={() => { setEditingProduct(null); setPendingPreviews([]); }}>{t("cancel")}</button>
-                      <AsyncButton type="submit" pending={productSaving} pendingLabel={t("saving")}><Check size={14} aria-hidden="true" /> {t("saveChanges")}</AsyncButton>
+                      <AsyncButton type="submit" pending={productSaving} disabled={productDetailLoading} pendingLabel={t("saving")}><Check size={14} aria-hidden="true" /> {t("saveChanges")}</AsyncButton>
                     </div>
                   </form>
               </Dialog>
