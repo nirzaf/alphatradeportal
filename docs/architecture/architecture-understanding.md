@@ -57,7 +57,7 @@ Buyer ── browser ── Cloudflare edge (TLS) ── cloudflared (outbound-o
 
 | Container | Tech | Role | Ports |
 |---|---|---|---|
-| `alphatrade-nginx` | nginx 1.27-alpine | Reverse proxy; serves both built SPAs; `/api/auth/*` → auth, `/api/*` → app; rate limiting; TLS origin cert | host `127.0.0.1:8081/8443` |
+| `alphatrade-nginx` | nginx 1.27-alpine | Reverse proxy; serves all three built SPAs and the CDN; `/api/auth/*` → auth, `/api/*` → app; rate limiting; Origin CA TLS | host `127.0.0.1:8081/8443` |
 | `alphatrade-auth` | Node 22, Better Auth 1.6 + Hono | Email/password auth, sessions, JWT/JWKS (EdDSA), TOTP 2FA, verification/reset mail | `:3000` (internal) |
 | `alphatrade-app` | Python FastAPI + Uvicorn | REST API: catalog, products, orders, buyers, users, onboarding, notifications, portal; SQLAlchemy 2.0 async; outbox flusher task | `:8000` (internal) |
 | `alphatrade-db` | PostgreSQL 16 | Single primary datastore (`alphatrade`) | `:5432` (internal) |
@@ -136,16 +136,16 @@ cancel) run **only** when the optional inventory module is enabled.
 
 ## 6. Data topology
 
-Single Postgres `alphatrade` database, Alembic-managed (3 versions:
-`001_initial`, `002_production_auth`, `003_phase2_ordering`).
+Single Postgres `alphatrade` database, Alembic-managed (current head:
+`009_image_enhancement_approval`; migrations `001_initial` through `009`).
 
 | Store group | Tables | Owner |
 |---|---|---|
 | Identity | `auth_users`, `auth_accounts`, `auth_sessions`, `auth_jwks`, `auth_two_factor` | auth-service (Better Auth) |
 | Portal | `portal_users`, `auth_audit_logs` | app (FastAPI) |
-| Commerce | `products`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `stock_adjustments` | app |
+| Commerce | `products`, `product_images`, `product_image_enhancements`, `product_categories`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `stock_adjustments` | app |
 | Engagement | `notifications`, `email_outbox` | app |
-| Audit/analytics | `audit_events`, `retention_snapshots` | app |
+| Audit/analytics | `audit_events`, `retention_snapshots`, `system_settings` | app |
 
 Transactional boundary for orders: submission is idempotency-keyed
 (24h replay window); order transitions write `order_status_history` rows in

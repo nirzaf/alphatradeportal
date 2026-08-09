@@ -27,6 +27,7 @@ This document is the authoritative specification for implementation, testing, an
 | 1.5 | 2026-08-07 | — | Brand rebrand (blue → red `--brand-red: #ed1c24`); new shared components (`BrandLogo`, `Dialog`, `ResponsiveTable`); brand assets (`atc-logo-transparent.png`, `atc-logo-white.png`); admin dashboard URL-based state, buyer status Dialog (replaces `window.prompt`), catalog/buyer search+filter panels, mobile nav with scrim; all data tables migrated to `ResponsiveTable` with mobile card layout; accessibility: skip link, `aria-current`, `aria-hidden`, `aria-label`, reduced-motion media query; favicon + theme-color updated to red |
 | 1.6 | 2026-08-07 | — | Super Admin feature: third role (`super_admin`) with session-bound email OTP elevation; dedicated SPA at `superadmin.<BASE_DOMAIN>` (`super-admin-frontend/`); backend endpoints (`/api/super-admin/*`) for user management, bulk actions, order decision override, runtime system settings, audit log viewing/export, system health checks, outbox retry; auth-service OTP challenge endpoints with 6-digit email OTP, 15-minute elevation window, 5 max attempts, 60s rate limit; internal auth-service endpoints for session revocation, MFA reset, emergency password reset; `system_settings` and `auth_super_admin_challenges` tables; JWT payload extended with elevation claims; permissions module requires role + active OTP elevation; nginx hostname and deployment seed variables remain BASE_DOMAIN-driven |
 | 1.7 | 2026-08-07 | — | Gemini product-image enhancement: explicit Admin/Super Admin queueing, server-side `gemini-3.1-flash-image` processing, durable PostgreSQL jobs, retry/pause behavior, immutable originals, candidate review with per-image/bulk approval, approved-only catalog activation, and Super Admin configuration/health/bulk reprocessing |
+| 1.8 | 2026-08-09 | — | Production documentation sync: six-host Cloudflare Tunnel topology, Cloudflare Origin CA on the VPS origin, current Alembic head `009_image_enhancement_approval`, key-only SSH operations, and npm-root/pnpm-workspace command conventions |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -558,7 +559,7 @@ Proposed initial targets — **pending sign-off against expected traffic and hos
 Implemented:
 - Docker Compose stack: PostgreSQL 16, auth service, FastAPI (Uvicorn), Nginx (static build + reverse proxy), Alembic migrate step, optional seed profile.
 - Three SPA builds served by one Nginx container: buyer portal from `/usr/share/nginx/html/` (`alphatradecentre.com`) and Admin Console from `/usr/share/nginx/admin/` (`admin.alphatradecentre.com`), Super Admin portal from `/usr/share/nginx/super-admin/` (`superadmin.alphatradecentre.com`), all built in a single pnpm workspace stage (`nginx/Dockerfile`).
-- TLS via certbot/Let's Encrypt with ACME challenge serving; HTTP/2; gzip; immutable caching for hashed static assets. The certificate covers the portal domains plus `admin.alphatradecentre.com` (extra SANs via `CERT_EXTRA_DOMAINS` in `scripts/issue-cert.sh`).
+- Production TLS uses a Cloudflare Tunnel at the edge and a Cloudflare Origin CA certificate on the VPS for the apex and wildcard hostnames; HTTP/2, gzip, immutable caching for hashed static assets, and an optional ACME challenge path remain available for direct-origin/reference deployments.
 - Health check endpoint used by Nginx/Docker monitoring.
 
 Planned operational controls:
@@ -598,15 +599,15 @@ Existing automated suites: `backend/tests/test_api.py`, `backend/tests/test_secu
 | 1 | Cookie + JWT end-to-end authentication flow | Partial |
 | 2 | Expired JWT rejected | Implemented |
 | 3 | Invalid issuer/audience rejected | Implemented |
-| 4 | JWKS rotation: unknown `kid` triggers refresh then verifies | Planned |
+| 4 | JWKS rotation: unknown `kid` triggers refresh then verifies | Implemented |
 | 5 | Suspended/disabled user rejected despite valid JWT | Implemented |
-| 6 | Buyer cannot access another buyer's order | Planned |
+| 6 | Buyer cannot access another buyer's order | Implemented |
 | 7 | Admin endpoints rejected without MFA | Implemented |
 | 8 | Concurrent orders competing for final stock units — no oversell *(inventory module enabled)* | Partial (locking implemented; concurrent test Planned) |
-| 9 | Duplicate submission with same idempotency key returns original order | Planned |
-| 10 | Cancellation releases reserved stock exactly *(inventory module enabled)* | Planned |
-| 11 | Price change while item in cart surfaces `PRICE_CHANGED` | Planned |
-| 12 | Invalid order-state transitions rejected | Planned |
+| 9 | Duplicate submission with same idempotency key returns original order | Implemented |
+| 10 | Cancellation releases reserved stock exactly *(inventory module enabled)* | Implemented |
+| 11 | Price change while item in cart surfaces `PRICE_CHANGED` | Implemented |
+| 12 | Invalid order-state transitions rejected | Implemented |
 | 13 | Bulk product import partial-failure reporting | Planned |
 | 14 | Sinhala/Tamil input round-trips correctly | Planned |
 | 15 | Currency/date formatting in `si-LK`, `ta-LK`, `en-LK` | Planned |
@@ -630,7 +631,11 @@ The release is production-ready when:
 
 ## 22. Implementation-Status Matrix
 
-All repeating catalog, order, buyer, user, and audit lists use server-backed pages of up to 10 records. Responses include `page`, `limit`, `totalCount`, and `nextPage`; portal controls preserve active filters and page state in the URL. Dashboard summary widgets remain intentionally bounded previews.
+All repeating catalog, order, buyer, user, and audit lists use server-backed
+pagination (default 25, maximum 100). Responses include `page`, `limit`,
+`totalCount`, and `nextPage`; portal controls preserve active filters and page
+state in the URL. Dashboard summary widgets remain intentionally bounded
+previews.
 
 | Feature | Status | Evidence / Notes |
 |---------|--------|------------------|
@@ -703,7 +708,7 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 
 | Component | Technology | Role | Source |
 |-----------|------------|------|--------|
-| **nginx** | Nginx + certbot | TLS termination, static SPA hosting (buyer + admin + super-admin roots), reverse proxy (`/api/auth/*` → auth-service, `/api/*` → FastAPI), caching | `nginx/nginx.conf`, `nginx/snippets/`, `nginx/ssl/`, `scripts/issue-cert.sh` |
+| **nginx** | Nginx 1.27-alpine | Cloudflare Origin CA origin TLS, static SPA hosting (buyer + admin + super-admin roots), reverse proxy (`/api/auth/*` → auth-service, `/api/*` → FastAPI), CDN proxy, caching | `nginx/nginx.conf`, `nginx/snippets/`, `nginx/ssl/` |
 | **buyers-frontend** | React 19 + Vite + TypeScript | Buyer portal SPA (catalog, cart, buyer dashboard); trilingual (en/si/ta) | `buyers-frontend/src/` |
 | **admin-frontend** | React 19 + Vite + Vitest + TypeScript | Admin Console SPA (orders, buyers, catalog management, KPI overview); served at `admin.alphatradecentre.com`; unit-tested with Vitest | `admin-frontend/src/` |
 | **super-admin-frontend** | React 19 + Vite + TypeScript | Super Admin portal SPA (user management, bulk actions, order overrides, system settings, audit logs, system health); served at `superadmin.alphatradecentre.com`; OTP elevation required | `super-admin-frontend/src/` |
@@ -712,7 +717,7 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 | **app** | FastAPI + async SQLAlchemy 2 + asyncpg | Business API: onboarding, catalog, orders, admin operations, notifications, audit, **super-admin operations** (user management, bulk actions, order overrides, system settings, audit log viewing) | `backend/app/` |
 | **db** | PostgreSQL 16 | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14); includes `auth_super_admin_challenges` and `system_settings` | `backend/app/migrations/` |
 | **migrate / auth-migrate** | Alembic / Better Auth migrate | One-shot migration jobs that run before `app` / `auth-service` start | `docker-compose.prod.yml` |
-| **certbot** | certbot | Let's Encrypt certificate issuance/renewal | `scripts/renew-cert.sh` |
+| **TLS tooling** | Cloudflare Origin CA in production; certbot for reference deployments | Edge-to-origin certificate management; optional ACME issuance/renewal | Cloudflare dashboard; `scripts/issue-cert.sh`, `scripts/renew-cert.sh` |
 
 ### 23.2 Backend internal structure (`backend/app/`)
 
@@ -732,10 +737,12 @@ main.py (FastAPI app, router registration, health endpoints)
   └── services/           order_state.py, audit_service.py, outbox_service.py,
                           mail_service.py, pagination.py,
                           auth_admin_service.py (auth-service internal API),
-                          runtime_settings.py (system_settings read/write)
+                          runtime_settings.py (system_settings read/write),
+                          product_catalog.py, image_enhancement.py,
+                          runtime_secrets.py
   └── models/             SQLAlchemy ORM (one file per entity)
   └── schemas/            Pydantic request/response contracts (one file per domain)
-  └── migrations/         Alembic: 001_initial, 002_production_auth, 003_phase2_ordering, 004_super_admin
+  └── migrations/         Alembic: 001_initial through 009_image_enhancement_approval
 ```
 
 Configuration is centralized in `config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`).
@@ -822,7 +829,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Business audit trail | §16 | `services/audit_service.py`, `models/audit_event.py` | auth audit: Better Auth `auth_audit_logs` (§14) |
 | KPI dashboard & retention analytics | §10.1 | `routers/portal.py`, `models/retention.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `packages/shared/src/hooks/usePortalData.ts` |
 | Pagination contract | §13.4 | `services/pagination.py` (`page_params`: default 25, max 100) | applied in `routers/orders.py`, `admin_orders.py`, `products.py`, `notifications.py` |
-| Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx` (single trilingual dictionary for both SPAs) |
+| Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx` (single trilingual dictionary for all three SPAs) |
 | Responsive portal navigation and accessible list patterns | §12.2 | — | `AdminDashboard.tsx`, `CatalogView.tsx`, `BuyerDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `packages/shared/src/components/common/Dialog.tsx`, `ResponsiveTable.tsx`, and shared `globals.css`; mobile navigation uses drawers, tables become labeled cards, search remains in document flow, action targets are at least 44px, and sections/filters are synchronized through `URLSearchParams` |
 | Shared brand logo & assets | — | — | `packages/shared/src/components/common/BrandLogo.tsx` (SVG, `variant` prop), `packages/shared/src/assets/atc-logo-transparent.png`, `atc-logo-white.png`, `packages/shared/src/assets.d.ts` |
 | Brand color system (CSS variables) | — | — | `packages/shared/src/styles/globals.css`: `--brand-red`, `--brand-red-dark`, `--brand-red-soft`, `--brand-black`; applied to hero, metrics, charts, focus rings, active states, skip link, badges, buttons |
@@ -831,7 +838,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `buyerStatus` state; status `<select>` with active/pending/suspended/rejected options; `filteredBuyers` computation |
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py`, `002_production_auth.py`, `003_phase2_ordering.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
+| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py` through `009_image_enhancement_approval.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
 | Tests | §20 | `backend/tests/conftest.py` (FakeSession/FakeResult fixtures, `make_user`), `test_api.py`, `test_orders.py`, `test_security.py`; `pytest.ini` | admin Vitest suite: `admin-frontend/src/test/admin.test.tsx` (`vitest.config.ts`, jsdom + @testing-library/react) |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Base-domain configuration | §18, §19 | — | `.env` `BASE_DOMAIN` is the single hostname root; `nginx/Dockerfile` generates host routing; Vite receives `VITE_BASE_DOMAIN`; certificate SAN defaults derive from the same value |

@@ -1,5 +1,8 @@
 # Regeneration Summary — ALPHA TRADE CENTRE Architecture Model
 
+**Current baseline:** three frontends, six Cloudflare public hostnames, and
+Alembic head `009_image_enhancement_approval` (updated 2026-08-09).
+
 How to safely refresh `docs/architecture/` after architecture-affecting changes.
 
 ## Trigger conditions
@@ -11,7 +14,8 @@ when any of these change:
 2. **Auth chain** — `auth-service/src/auth.ts`, `server.ts`, `mailer.ts`, `config.ts`; backend `security/`.
 3. **Business rules** — `backend/app/services/order_state.py`, routers (`orders`, `buyers`, `onboarding`, `products`, `admin_orders`, `notifications`), models, migrations.
 4. **Mail topology** — `outbox_service.py`, `mail_service.py`, `main.py` lifespan, auth mailer.
-5. **Deployment** — tunnel hostnames, DNS, cert, backup scripts, VPS layout.
+5. **Deployment** — six tunnel hostnames, proxied DNS, Cloudflare Origin CA
+   certificate, backup scripts, VPS layout, and key-only SSH access.
 
 ## Required evidence before regenerating
 

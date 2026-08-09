@@ -31,7 +31,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
 | Database | PostgreSQL 16.4 | Primary data store |
 | Migrations | Alembic | Async schema management |
-| Certificates | Certbot (Let's Encrypt) | Automated TLS via ACME |
+| Certificates | Cloudflare Origin CA (production); Certbot available for direct-origin/reference deployments | TLS on the tunnel origin and optional ACME renewal |
 
 ## Tech Stack
 
@@ -45,7 +45,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 - **email-validator** for email format validation
 - **boto3** for RustFS/S3-compatible product image uploads
 
-### Frontend (Buyer Portal + Admin Console)
+### Frontend (Buyer, Admin, and Super Admin portals)
 - **React 19** with TypeScript
 - **Vite 6** for dev server and production builds
 - **lucide-react** for icons
@@ -121,9 +121,9 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── admin_orders.py     # GET/POST/PATCH/PUT /api/admin/orders/*
 │   │   │   ├── products.py         # Catalog + admin product CRUD + bulk-upsert
 │   │   │   ├── notifications.py    # Notification endpoints
-│   │   │   ├── uploads.py          # POST /api/admin/upload/product-image (RustFS)
+│   │   │   ├── uploads.py          # POST /api/admin/upload/product-images (RustFS; singular compatibility route retained)
 │   │   │   └── super_admin.py      # Super Admin: user mgmt, bulk, order overrides, settings, audit, health
-│   │   ├── services/               # Business logic (8 files)
+│   │   ├── services/               # Business logic (11 modules)
 │   │   │   ├── order_state.py      # Order state machine
 │   │   │   ├── outbox_service.py   # Transactional email outbox with retry
 │   │   │   ├── mail_service.py     # HTTP client to auth-service /internal/mail/send
@@ -131,7 +131,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── pagination.py       # Page parameter normalization
 │   │   │   ├── auth_admin_service.py  # Auth-service internal API (revoke-sessions, reset-mfa, password-reset)
 │   │   │   └── runtime_settings.py    # System settings read/write + buyer maintenance mode
-│   │   └── migrations/versions/    # Alembic: 001_initial, 002_production_auth, 003_phase2_ordering, 004_super_admin
+│   │   └── migrations/versions/    # Alembic migrations 001_initial through 009_image_enhancement_approval
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -141,7 +141,7 @@ AlphaTradeBuyersPortal/
 │   │   ├── App.tsx                 # Root component: auth flow, view routing, layout
 │   │   ├── api/orders.ts           # Order API client
 │   │   ├── components/
-│   │   │   ├── auth/               # LoginScreen, ProfileSetupScreen, AccountStatusScreen, MfaSetupScreen, ResetPasswordScreen
+│   │   │   ├── auth/               # LoginScreen, phone OTP, ProfileSetupScreen, AccountStatusScreen, ResetPasswordScreen
 │   │   │   ├── catalog/            # CatalogView, CartDrawer, ProductDetailDrawer
 │   │   │   ├── dashboard/buyer/    # BuyerDashboard
 │   │   │   ├── layout/             # Header, MobileTabBar
@@ -165,7 +165,7 @@ AlphaTradeBuyersPortal/
 │       ├── hooks/
 │       │   ├── usePortalData.ts    # Portal data fetching hook
 │       │   └── useToast.ts         # Toast notification hook
-│       ├── components/common/      # Toast, NotificationMenu, ProfileModal
+│       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal
 │       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
 │       └── styles/globals.css      # Global styles (imported as @alphatrade/shared/styles)
 ├── nginx/
@@ -178,8 +178,8 @@ AlphaTradeBuyersPortal/
 │   │   ├── super-admin-static.conf # Super Admin SPA static files
 │   │   ├── api.conf                # API proxy rules
 │   │   └── security-headers.conf   # Security headers
-│   ├── ssl/                        # TLS certificate mount point
-│   └── letsencrypt/                # Certbot output mount point
+│   ├── ssl/                        # Production origin certificate mount point (not committed)
+│   └── letsencrypt/                # Optional Certbot output mount point
 ├── scripts/
 │   ├── seed-db.py                  # Database seed script
 │   ├── export_openapi.py           # OpenAPI spec export
@@ -190,11 +190,15 @@ AlphaTradeBuyersPortal/
 │   └── backup-to-neon.sh           # Nightly backup to Neon Postgres
 ├── docker-compose.yml              # Local development stack
 ├── docker-compose.prod.yml         # Production overrides
-├── pnpm-workspace.yaml             # Monorepo: buyers-frontend, admin-frontend, packages/shared, auth-service
+├── pnpm-workspace.yaml             # Monorepo: three frontends, packages/shared, auth-service
 └── .env.example                    # Environment variable template
 ```
 
 ## API Endpoints
+
+The complete route contract is maintained in [`docs/API.md`](docs/API.md) and
+the generated [`docs/openapi.json`](docs/openapi.json). The summary below calls
+out the primary application flows.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
@@ -293,8 +297,8 @@ cp .env.example .env
 Edit `.env` and set all required values. At minimum you need:
 - `DB_PASSWORD` – PostgreSQL password
 - `BETTER_AUTH_SECRET` – Auth-service encryption/signing secret
-- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` – Public HTTPS portal URL used by auth links and JWT validation
-- `AUTH_JWKS_URL` – Internal Better Auth JWKS endpoint
+- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` – Public `https://api.alphatradecentre.com` URL used by auth links and JWT validation in production
+- `AUTH_JWKS_URL` – Internal Better Auth JWKS endpoint in local Compose; public API hostname in production
 - `INTERNAL_MAIL_TOKEN` – FastAPI-to-auth-service mail token
 - `SMTP_PASSWORD` – Office 365 SMTP credential, stored only in deployment secrets
 - `CORS_ORIGINS` – Comma-separated allowed origins
@@ -327,7 +331,7 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 
 ### Local frontend development
 
-For faster iteration, run the Vite dev servers separately (pnpm workspace, run from the repo root):
+For faster iteration, run the Vite dev servers separately from the pnpm workspace (commands run from the repo root):
 
 ```bash
 pnpm install
@@ -344,9 +348,17 @@ pnpm run dev:super-admin-frontend  # → http://localhost:5175 (proxies /api to 
 
 ## Production Deployment
 
-### 1. Configure TLS certificates
+### 1. Configure production TLS
 
-Use the certbot profile to obtain Let's Encrypt certificates:
+The live deployment uses a Cloudflare Tunnel and a Cloudflare Origin CA
+certificate for `alphatradecentre.com` and `*.alphatradecentre.com`. Keep the
+certificate and private key in the VPS-only `nginx/ssl/` mount; never commit
+them. Issue or renew the certificate from the authenticated Cloudflare
+dashboard, then rebuild/restart Nginx after replacing the files. See
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the tunnel-aware runbook.
+
+For a direct-origin deployment outside the current tunnel topology, the
+repository also includes a Certbot profile:
 
 ```bash
 docker compose --profile certificates run --rm certbot certonly \
@@ -388,11 +400,11 @@ The production Nginx configuration provides:
 - **HTTP/2** for multiplexed connections
 - **Gzip compression** for text, CSS, JS, JSON, SVG, and fonts
 - **Static asset caching** – 1 year for content-hashed `/assets/`, 1 hour for HTML
-- **Three-domain routing** – buyer portal at `alphatradecentre.com`, admin console at `admin.alphatradecentre.com`, and the separately built Super Admin portal at `superadmin.alphatradecentre.com`
+- **Multi-host routing** – buyer portal at `alphatradecentre.com`/`www`, Admin Console at `admin.alphatradecentre.com`, Super Admin portal at `superadmin.alphatradecentre.com`, API/auth at `api.alphatradecentre.com`, and CDN at `cdn.alphatradecentre.com`
 - **CDN proxy** – product images served from `cdn.alphatradecentre.com` via RustFS (S3-compatible object storage) with 30-day image caching
 - **API reverse proxy** with rate limiting (30 req/s, burst 50)
 - **Security headers** – X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
-- **ACME challenge** serving for Let's Encrypt renewal
+- **ACME challenge** serving for optional Certbot renewal; production edge routing uses Cloudflare Tunnel
 - **Health check** endpoint at `/health`
 - **Unknown host dropping** – returns 444 for unrecognized Host headers
 
@@ -411,10 +423,11 @@ All verification, password, approval, suspension, MFA reset, super-admin OTP, an
 | `docker compose --profile seed run --rm seed` | Seed database with admin + optional demo data |
 | `docker compose exec app alembic upgrade head` | Run pending database migrations |
 | `docker compose exec app alembic downgrade -1` | Roll back the last migration |
-| `pnpm --filter alpha-trade-portal run build` | Build buyer portal for production |
-| `pnpm --filter alpha-trade-admin run build` | Build admin console for production |
-| `npm run build` | Build all services (all three frontends, backend, auth-service) |
-| `npm run test` | Run all tests (backend pytest, buyers-frontend typecheck, admin-frontend Vitest, auth typecheck) |
+| `npm run build` | Build all services (three frontends, backend, auth-service) |
+| `npm run test` | Run backend pytest, buyer/admin/super-admin frontend checks, and auth checks |
+| `npm run build:buyers-frontend` | Build the buyer SPA through the pnpm workspace |
+| `npm run build:admin-frontend` | Build the Admin Console SPA through the pnpm workspace |
+| `npm run build:super-admin-frontend` | Build the Super Admin SPA through the pnpm workspace |
 | `npm run db:seed` | Seed PostgreSQL via `scripts/seed-db.py` |
 | `PYTHONPATH=backend python scripts/export_openapi.py` | Regenerate OpenAPI spec |
 
@@ -431,8 +444,8 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `DATABASE_URL` | Async connection string | Auto-constructed |
 | `BETTER_AUTH_SECRET` | Better Auth secret | – |
 | `AUTH_BASE_URL` | Public auth/link URL | – |
-| `AUTH_JWKS_URL` | Internal JWKS URL | `http://auth-service:3000/api/auth/jwks` |
-| `AUTH_JWT_ISSUER` | JWT `iss` claim | `alpha-trade-fastapi` |
+| `AUTH_JWKS_URL` | JWKS URL used by FastAPI | Internal `http://auth-service:3000/api/auth/jwks` in local Compose; public `https://api.alphatradecentre.com/api/auth/jwks` in production |
+| `AUTH_JWT_ISSUER` | JWT `iss` claim | `https://api.${BASE_DOMAIN}` |
 | `AUTH_JWT_AUDIENCE` | JWT `aud` claim | `alpha-trade-fastapi` |
 | `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `http://localhost:5173,http://localhost:8080` |
 | `AUTH_SERVICE_URL` | Internal auth-service URL | `http://auth-service:3000` |

@@ -38,7 +38,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 | App root on VPS | `/opt/ckc` (canonical layout — see §3.2) |
 | Compose files | `docker-compose.yml` + `docker-compose.prod.yml` + `docker-compose.ports.yml` (host-only, remaps nginx to `127.0.0.1:8081` / `127.0.0.1:8443`) |
 | Secrets | `/opt/ckc/.env` (mode `0600`, never committed) |
-| TLS (edge→origin) | Cloudflare Origin CA cert at `nginx/ssl/fullchain.pem` + `privkey.pem` (expires 2041-08-02) |
+| TLS (edge→origin) | Cloudflare Origin CA cert at `nginx/ssl/fullchain.pem` + `privkey.pem` (current certificate expires 2041-08-05) |
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94`, remote-managed config, systemd unit `cloudflared.service` |
 | DNS | Proxied CNAMEs `@`, `www`, `api`, `admin`, `superadmin`, `cdn` → `<tunnel-id>.cfargotunnel.com` |
 | Object storage | `alphatrade-rustfs` (RustFS, S3-compatible), data in `rustfs_data` volume, bucket `products` |
@@ -53,8 +53,8 @@ Run through **every** item before touching the VPS.
 ### 2.1 Local code health
 
 ```bash
-# aggregate test (runs pytest + all three typechecks + auth build + Vitest)
-pnpm test
+# aggregate test (runs backend pytest, frontend checks, and auth checks)
+npm run test
 # explicit per-app checks
 pnpm run build:buyers-frontend     # tsc -b + vite build
 pnpm run build:admin-frontend      # tsc -b + vite build
@@ -63,7 +63,7 @@ pnpm --filter alpha-trade-admin run test
 pnpm --filter alpha-trade-auth-service run build
 ```
 
-- [ ] `pnpm test` green — pytest 26, Vitest 4, all three typechecks, auth build
+- [ ] `npm run test` green; do not rely on hard-coded test counts in this runbook
 - [ ] `git status` clean or changes committed; you know exactly which files will ship
 - [ ] If you changed frontend env-dependent code, confirm `VITE_API_URL` handling
       (`packages/shared/src/auth/auth-client.ts` reads it; nginx Dockerfile bakes it
@@ -155,8 +155,8 @@ ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUST
 1. Upload the file set (§3.2) to `/opt/ckc`
 2. Create `.env` with generated secrets (`chmod 600`)
 3. Create `docker-compose.ports.yml` (VPS-only; see §3.2)
-4. Populate `nginx/ssl/fullchain.pem` + `privkey.pem` (Origin CA or placeholder)
-5. `docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml up -d --build`
+4. Populate `nginx/ssl/fullchain.pem` + `privkey.pem` with a valid Cloudflare Origin CA certificate (never use a placeholder in production)
+5. `docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml build`, then `up -d`
 6. Run seed services (§4)
 7. Add every public hostname to the tunnel ingress (§3.4)
 
@@ -170,9 +170,9 @@ directories in one rsync invocation — rsync flattens them into the destination
 root and corrupts the layout.
 
 ```bash
-# from the repo root
-export SSHPASS='<vps-root-password>'
-RSYNC_RSH='sshpass -e ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no'
+# from the repo root; use a protected deployment key, not password auth
+export DEPLOY_KEY="$HOME/.ssh/alphatrade-vps"
+RSYNC_RSH="ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes"
 
 for d in backend buyers-frontend admin-frontend super-admin-frontend packages auth-service scripts docs nginx; do
   RSYNC_RSH="$RSYNC_RSH" rsync -az --delete \
@@ -185,6 +185,9 @@ for f in docker-compose.yml docker-compose.prod.yml pnpm-workspace.yaml pnpm-loc
   RSYNC_RSH="$RSYNC_RSH" rsync -az "$f" root@200.141.10.97:/opt/ckc/
 done
 ```
+
+Verify the host fingerprint before first use. Never put an SSH password,
+Cloudflare credential, or API key in this runbook or shell history.
 
 > **Never sync `docker-compose.ports.yml` from the repo** — it does not exist in
 > git. It is a VPS-only file that remaps nginx to `127.0.0.1:8081`/`127.0.0.1:8443`
@@ -222,24 +225,28 @@ ssh root@<vps>
 cd /opt/ckc
 FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml"
 
-# long builds — wrap with nohup and poll
-nohup docker compose $FILES up -d --build app auth-service nginx > up.log 2>&1 &
+# long builds — wrap with nohup and poll; this VPS Compose version requires
+# build and up as separate commands
+nohup sh -c "docker compose $FILES build app auth-service nginx && docker compose $FILES up -d app auth-service nginx" > up.log 2>&1 &
 tail -f up.log
 # Ctrl-C once you see "Container alphatrade-nginx Started"
 ```
 
 - Migrations run automatically as one-shot services (`ckc-migrate-1`,
   `ckc-auth-migrate-1`) **before** `app`/`auth-service` start; both must exit 0.
-- Rebuild only what changed to cut downtime, e.g. `up -d --build auth-service`
-  or `up -d --build nginx` (the frontend is built **inside** the nginx image).
+- Rebuild only what changed to cut downtime, e.g. `docker compose $FILES build
+  auth-service && docker compose $FILES up -d auth-service`, or the equivalent
+  for `nginx` (the frontend is built **inside** the nginx image).
 
 ### 3.3 Tunnel / DNS / cert (only when those change)
 
 - Tunnel config: edit in Cloudflare Zero Trust dashboard, then
   `systemctl restart cloudflared`
-- Origin cert renewal: issue a new cert from a fresh CSR (Origin CA API,
-  `request_type: origin-ecc`), write to `nginx/ssl/fullchain.pem`, keep the
-  matching private key as `privkey.pem`, rebuild/restart `nginx`
+- Origin cert renewal: issue a new certificate from the authenticated Cloudflare
+  dashboard for the apex and wildcard hostnames, install the matching files in
+  `nginx/ssl/`, validate with `openssl x509`, then rebuild/restart `nginx`.
+  Global Cloudflare API-key automation is intentionally not documented here;
+  rotate that credential separately when the owner is ready.
 
 ### 3.4 Adding a new public hostname
 
@@ -248,13 +255,9 @@ When a new subdomain (e.g. `partners.alphatradecentre.com`) needs to be served:
 1. **DNS** — Cloudflare dashboard → `alphatradecentre.com` → DNS → Add record:
    - Type: `CNAME`, Name: `<sub>`, Target: `<tunnel-id>.cfargotunnel.com`,
      Proxy status: **Proxied** (orange cloud)
-   - Or via API:
-     ```bash
-     curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records" \
-       -H "X-Auth-Email: $CF_EMAIL" -H "X-Auth-Key: $CF_KEY" \
-       -H "Content-Type: application/json" \
-       --data '{"type":"CNAME","name":"<sub>","content":"<tunnel-id>.cfargotunnel.com","proxied":true,"ttl":1}'
-     ```
+   - Use the authenticated Cloudflare dashboard for DNS changes; do not copy a
+     global API key into shell history or deployment files. A scoped API token
+     can be introduced later if DNS automation is required.
 2. **Tunnel ingress** — Zero Trust → Tunnels → `ckc-portal` → Public Hostnames
    → Add: `<sub>.alphatradecentre.com` → `http://127.0.0.1:8081`. Insert **before**
    the `http_status:404` catch-all.
@@ -460,7 +463,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 ## 6. Rollback
 
 1. `git checkout <last-known-good-commit>` locally, re-upload the file set (§3.2)
-2. `docker compose $FILES up -d --build`
+2. `docker compose $FILES build`, then `docker compose $FILES up -d`
 3. Re-run post-checks §5.1–§5.5
 4. Database migrations are forward-only (Alembic); if a migration itself is
    bad, restore from the latest `pg_dump` — which is why backups (§8) matter
@@ -483,7 +486,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 | PowerShell mangles remote commands | quote escaping | put commands in a script file instead of inline SSH |
 | Local POST to nginx gets `405` | request hit static location (wrong/no Host header) | test with `Host: api.alphatradecentre.com` or via the public domain |
 | VPS root polluted with `app/`, `src/`, `tests/`, stray `*.md` at `/opt/ckc` | multi-source rsync flattened into destination | always use **per-directory** rsync (§3.2a); never `rsync -a d1 d2 d3 dest/` |
-| `nginx: [emerg] cannot load certificate` on rebuild | `nginx/ssl/fullchain.pem` missing | recreate the Origin CA cert (or a placeholder) before rebuilding; nginx refuses to start without it |
+| `nginx: [emerg] cannot load certificate` on rebuild | `nginx/ssl/fullchain.pem` missing | install a valid Cloudflare Origin CA certificate before rebuilding; nginx refuses to start without it |
 | Admin sign-in gets `403` / CSRF error | `AUTH_TRUSTED_ORIGINS` missing the admin origin | append `https://admin.alphatradecentre.com` to both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` |
 | New subdomain returns `000` / NXDOMAIN | DNS or tunnel ingress missing | follow §3.4 step-by-step; verify with `dig @1.1.1.1 <host>` |
 | `.env` wiped after rsync | `rsync --delete` on a wrong source dir | reconstruct from `docker inspect` of the running containers (§2.3) |
@@ -491,7 +494,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 | `rustfs-init`: `python: can't open file '…/init-rustfs-bucket.py'` | `backend/Dockerfile` didn't COPY the script | add `COPY scripts/init-rustfs-bucket.py ./scripts/init-rustfs-bucket.py` to the Dockerfile; `docker compose build --no-cache rustfs-init` |
 | CDN returns `404` for uploaded objects | RustFS uses **path-style** URLs (`/<bucket>/<key>`) not virtual-hosted | nginx CDN location blocks need `rewrite ^ /products$uri break;` before `proxy_pass http://rustfs` |
 | CDN returns `403 AccessDenied` | Bucket has no public-read policy | `scripts/init-rustfs-bucket.py` sets the policy automatically; for existing buckets run the policy snippet manually via `docker exec alphatrade-app python -c "…"` |
-| CDN returns `501` at root `/` | Normal — S3 API doesn't serve a landing page | Only object paths (`/products/<key>`) return content; this is expected |
+| CDN returns `403 AccessDenied` at root `/` | Normal for the S3-compatible API surface | Test a known object path (`/products/<key>`), not the CDN root |
 | `docker compose run` uses stale image | compose reuses the previously built image | always `docker compose build` (or `build --no-cache`) before `run` after Dockerfile changes |
 
 ---
@@ -521,7 +524,7 @@ ssh root@<vps> "tail -2 /var/log/ckc-backup.log"
 | Gap | Impact | Fix |
 |---|---|---|
 | ufw inactive | Published ports exposed | Enable ufw (22 + l4l's 80/443); CKC only needs 8081 from localhost |
-| Origin cert is a placeholder (self-signed) | Edge TLS is fine (Cloudflare terminates), but the cert on disk doesn't match the Cloudflare Origin CA record | Re-issue via Cloudflare Origin CA API and replace `nginx/ssl/fullchain.pem` + `privkey.pem` |
+| Cloudflare API-key rotation is deferred | DNS/tunnel changes remain dashboard-managed until the owner rotates the exposed key | Rotate it separately, then prefer a scoped token for automation |
 
 ---
 
@@ -536,7 +539,8 @@ ssh root@<vps> "systemctl status cloudflared --no-pager | head -5"
 
 # standard compose invocation (always all three files)
 FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml"
-docker compose $FILES up -d --build
+docker compose $FILES build
+docker compose $FILES up -d
 
 # origin-side health (must carry X-Forwarded-Proto)
 H='X-Forwarded-Proto: https'

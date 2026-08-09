@@ -1,12 +1,13 @@
 # ALPHA TRADE CENTRE production deployment
 
-The production stack is a single VPS deployment:
+The production stack is a single VPS deployment at `/opt/ckc`, published through
+the `ckc-portal` Cloudflare Tunnel:
 
-`Internet → Nginx → Better Auth/FastAPI → PostgreSQL`
+`Internet → Cloudflare edge → cloudflared → Nginx → Better Auth/FastAPI → PostgreSQL`
 
 The frontend is compiled into the production Nginx image. Better Auth owns authentication migrations; Alembic owns portal and audit tables. Production seeding creates the catalog and one administrator from deployment secrets; it does not create demo buyers or sample orders.
 
-The Nginx image builds three independent SPAs from the pnpm workspace: the buyer portal (`buyers-frontend/`) is served from `/usr/share/nginx/html/`, the Admin Console (`admin-frontend/`) from `/usr/share/nginx/admin/`, and the Super Admin portal (`super-admin-frontend/`) from `/usr/share/nginx/super-admin/`. Route both staff hostnames to the same Nginx container; Super Admin remains an independent workspace and hostname.
+The Nginx image builds three independent SPAs from the pnpm workspace: the buyer portal (`buyers-frontend/`) is served from `/usr/share/nginx/html/`, the Admin Console (`admin-frontend/`) from `/usr/share/nginx/admin/`, and the Super Admin portal (`super-admin-frontend/`) from `/usr/share/nginx/super-admin/`. Route all six public hostnames to `http://127.0.0.1:8081`; Super Admin remains an independent workspace and hostname.
 
 ## Gemini product-image enhancement
 
@@ -17,9 +18,9 @@ Apply the Alembic migration before starting the application workers. Product sav
 ## Prerequisites
 
 - A VPS with Docker Engine and Docker Compose v2.24.4 or newer (`!override` is used in the production override).
-- DNS or Cloudflare Tunnel public-hostname routes for `PORTAL_DOMAIN`, `admin.alphatradecentre.com`, and `superadmin.alphatradecentre.com`, all routed to the same Nginx container.
-- Ports 80 and 443 available for certificate issuance and HTTPS.
-- A protected `.env` file created from `.env.example` with strong `DB_PASSWORD`, `BETTER_AUTH_SECRET`, `INTERNAL_MAIL_TOKEN`, `SMTP_PASSWORD`, `SEED_ADMIN_PASSWORD`, `PORTAL_DOMAIN`, and `CERTBOT_EMAIL` values.
+- Cloudflare Tunnel public-hostname routes for `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, and `cdn.alphatradecentre.com`, all routed to the same Nginx container.
+- A valid Cloudflare Origin CA certificate for the apex and wildcard hostnames installed in `nginx/ssl/`; edge DNS stays proxied through Cloudflare.
+- A protected `.env` file created from `.env.example` with strong `DB_PASSWORD`, `BETTER_AUTH_SECRET`, `INTERNAL_MAIL_TOKEN`, `SMTP_PASSWORD`, `SEED_ADMIN_PASSWORD`, and production hostname values.
 - `SMS_PROVIDER=disabled` until a production SMS gateway adapter and credentials are configured. The `console` provider is development-only and the auth service rejects it in production.
 - A verified Nginx base image if HTTP/3 and Brotli are mandatory. The default `nginx:1.27.4-alpine` image supports the HTTPS/HTTP2/gzip baseline but does not provide those optional modules.
 
@@ -32,10 +33,9 @@ chmod 600 .env
 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 sh scripts/verify-nginx-features.sh
-# Issues a certificate for PORTAL_DOMAIN plus CERT_EXTRA_DOMAINS (default:
-# admin.alphatradecentre.com and superadmin.alphatradecentre.com). Set AUTH_TRUSTED_ORIGINS/CORS_ORIGINS to include the
-# admin origin before starting the stack.
-sh scripts/issue-cert.sh
+# Install a Cloudflare Origin CA certificate for the apex and wildcard names in
+# nginx/ssl/ before starting the stack. The Certbot script is for direct-origin
+# deployments only.
 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d db auth-migrate migrate auth-service app nginx
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed
@@ -47,9 +47,9 @@ If the feature gate blocks the release, use a pinned custom Nginx image containi
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
-curl -fsS "https://${PORTAL_DOMAIN}/health"
-curl -fsS "https://${PORTAL_DOMAIN}/api/health"
-curl -fsS "https://${PORTAL_DOMAIN}/api/auth/jwks"
+curl -fsS "https://alphatradecentre.com/health"
+curl -fsS "https://api.alphatradecentre.com/api/health"
+curl -fsS "https://api.alphatradecentre.com/api/auth/jwks"
 curl -fsS "https://admin.alphatradecentre.com/"   # Admin Console SPA
 curl -fsS "https://superadmin.alphatradecentre.com/" # Super Admin SPA
 ```
@@ -83,13 +83,17 @@ Store backups outside the VPS as well and periodically perform a restore drill.
 
 ## Certificate renewal
 
-Run monthly or through a host timer:
+Issue or renew the live certificate from the authenticated Cloudflare dashboard
+for `alphatradecentre.com` and `*.alphatradecentre.com`. Copy the matching
+certificate and private key to the VPS-only `nginx/ssl/` mount, validate them,
+then rebuild/restart Nginx. The repository's Certbot script is retained only for
+direct-origin/reference deployments; it is not the current tunnel renewal path.
 
 ```sh
-PORTAL_DOMAIN=portal.example.com sh scripts/renew-cert.sh
+openssl x509 -in nginx/ssl/fullchain.pem -noout -subject -issuer -enddate
+docker compose -f docker-compose.yml -f docker-compose.prod.yml build nginx
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d nginx
 ```
-
-The renewal script runs Certbot, copies the renewed certificate into the Nginx mount, and reloads Nginx without stopping the application.
 
 ## Rollback
 

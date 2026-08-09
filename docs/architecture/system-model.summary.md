@@ -1,15 +1,16 @@
 # System Model — Summary
 
-**Scope:** ALPHA TRADE CENTRE Buyers Portal + Admin Console — current state,
-monorepo at `/Users/qts/Repos/AlphaTradeBuyersPortal`, live on VPS
+**Scope:** ALPHA TRADE CENTRE Buyer, Admin, and Super Admin portals — current
+state, monorepo at `C:\Users\mfmfazrin\repos\AlphaTradeBuyersPortal`, live on VPS
 `200.141.10.97` behind Cloudflare Tunnel.
 **Skills:** `explore` → `system-modeler` (primary) + `graphviz` (foundation);
 Business Application Fitness applied.
-**Date:** 2026-08-06
+**Date:** 2026-08-09
 
 ## The model in one paragraph
 
-A B2B wholesale ordering platform served as two React SPAs (buyer + admin)
+A B2B wholesale ordering platform served as three React SPAs (buyer, admin,
+and super admin)
 through a single nginx reverse proxy, with Better Auth (Node) handling
 identity/sessions/JWTs and FastAPI (Python) handling commerce and portal
 business logic, both backed by one PostgreSQL database. All inbound traffic
@@ -68,7 +69,7 @@ Regenerate SVGs: `dot -Tsvg <file>.dot -o <file>.svg` (graphviz CLI).
 
 ## Maintenance note
 
-This model is a **current-state snapshot** (2026-08-06). Re-run
-`/plugin:architecture-visualization` after any architecture-affecting change
+This model is a **current-state snapshot** (2026-08-09). Re-run the architecture
+graph workflow after any architecture-affecting change
 (new container, routing change, auth change, schema migration) to keep it
 fresh.

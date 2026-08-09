@@ -2,7 +2,7 @@
 
 **Host:** `200.141.10.97` (Hostinger VPS)
 **IPv6:** `2a02:4780:63:295e::1/48`
-**Last updated:** 2026-08-06
+**Last updated:** 2026-08-09
 **Status:** ALPHA TRADE CENTRE portal (`alphatradecentre.com`) deployed alongside pre-existing L4L stack.
 
 ---
@@ -23,7 +23,7 @@
 | Docker Compose | v5.3.1 |
 | Firewall (ufw) | **Inactive** — ports are open by default |
 | Auto-updates | Enabled (unattended-upgrades active) |
-| Access | SSH `root@200.141.10.97` (password auth) |
+| Access | SSH `root@200.141.10.97` (key-only; password and keyboard-interactive auth disabled) |
 
 ---
 
@@ -61,8 +61,8 @@ Browser ─► Cloudflare edge (TLS terminated)
 |---|---|
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94` |
 | Ingress | `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, `cdn.alphatradecentre.com` → `http://127.0.0.1:8081`; catch-all → 404 |
-| DNS | Proxied CNAMEs for `@`, `www`, `admin`, `api` → `<tunnel-id>.cfargotunnel.com` |
-| Edge→origin TLS | Cloudflare Origin CA cert (ECC, expires **2041-08-02**) at `nginx/ssl/fullchain.pem` + `privkey.pem` |
+| DNS | Proxied CNAMEs for `@`, `www`, `admin`, `superadmin`, `api`, `cdn` → `<tunnel-id>.cfargotunnel.com` |
+| Edge→origin TLS | Cloudflare Origin CA cert (ECC, apex + wildcard, expires **2041-08-05**) at `nginx/ssl/fullchain.pem` + `privkey.pem` |
 | Host service | `cloudflared` (deb, systemd unit `cloudflared.service`, token-based) |
 
 ---
@@ -95,7 +95,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 ├── docker-compose.yml        # base stack (from repo)
 ├── docker-compose.prod.yml   # production overrides (from repo)
 ├── docker-compose.ports.yml  # host-only: nginx 8081/8443, unpublish app
-├── nginx/ssl/                # Cloudflare Origin CA cert (ECC, expires 2041-08-02)
+├── nginx/ssl/                # Cloudflare Origin CA cert (ECC, expires 2041-08-05)
 ├── nginx/snippets/           # api.conf / static.conf / admin-static.conf / super-admin-static.conf / security-headers.conf
 ├── backend/ buyers-frontend/ admin-frontend/ super-admin-frontend/ packages/ auth-service/ nginx/ scripts/ docs/
 └── build.log, up.log         # last build/up output
@@ -111,7 +111,9 @@ Key `.env` values for the domain split:
 ```bash
 cd /opt/ckc
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  -f docker-compose.ports.yml up -d --build
+  -f docker-compose.ports.yml build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.ports.yml up -d
 ```
 
 #### Re-seeding (idempotent)
@@ -194,8 +196,8 @@ Operational notes:
 
 | Issue | Severity | Status |
 |-------|----------|--------|
-| **Root SSH with password** | HIGH | Open — `PermitRootLogin yes` with password auth |
-| **No firewall** | HIGH | Open — UFW inactive, ports open |
+| **Root SSH with password** | HIGH | Resolved — key-only SSH; `passwordauthentication no`, `permitrootlogin without-password` |
+| **No firewall** | HIGH | Open — UFW remains inactive; review before exposing any additional host ports |
 
 ### Moderate Issues
 
@@ -221,6 +223,7 @@ Operational notes:
 | Gap | Impact | Fix |
 |---|---|---|
 | ufw inactive | All container-published ports exposed | Enable ufw (22/80/443); CKC only needs 8081 from localhost (tunnel) |
+| Cloudflare API-key rotation deferred | DNS/tunnel automation remains dashboard-managed | Owner will rotate the exposed key later; prefer a scoped token afterward |
 | Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if suspected |
 
 **Resolved:** DNS live, Cloudflare Origin CA cert installed, SMTP configured (`mail@quadrate.lk`), nightly backups to Neon Postgres.
@@ -241,5 +244,5 @@ Operational notes:
 See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the full runbook.
 
 1. Build archive of `backend/ buyers-frontend/ admin-frontend/ super-admin-frontend/ packages/ auth-service/ nginx/ scripts/ docs/` + compose files → upload to `/opt/ckc`
-2. On the host: `docker compose ... up -d --build`
+2. On the host: `docker compose ... build`, then `docker compose ... up -d`
 3. Migrations run automatically as one-shot services before `app`/`auth-service` start

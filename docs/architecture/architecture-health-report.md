@@ -1,6 +1,6 @@
 # Architecture Health Report — ALPHA TRADE CENTRE Model
 
-**Date:** 2026-08-06 · **Skill:** `architecture-health` (architecture-visualization plugin)
+**Date:** 2026-08-09 · **Skill:** `architecture-health` (architecture-visualization plugin)
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`
 **Controlling evidence:** backend routers/services/models, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md, VPS-INFRASTRUCTURE.md), git history
 
@@ -37,7 +37,7 @@ routing, outbox, audit, retention, and deployment topology. See
 
 1. `business-flow.dot` — auth→verify edge relabeled "nodemailer → SMTP (direct)"; verify-mail node label corrected; outbox node label now shows the full path `email_outbox → flusher → POST /internal/mail/send → SMTP`; new node `admin_approve_mail` for direct approval/rejection mail.
 2. `system-context.dot` — SMTP edge now shows both paths (auth direct + app via internal endpoint).
-3. `architecture-understanding.md` §5.1/§5.2 — rewritten with the two-path (actually three-path) mail topology.
+3. `architecture-understanding.md` §5.1/§5.2 — rewritten with the three-path mail topology and current three-portal deployment.
 4. `system-model.evidence.md` — outbox rows corrected; approval-mail row added; retention writer gap added; unknowns U1/U2/U3 updated; U6 reworded.
 5. `system-model.summary.md` — mail paragraph corrected.
 
