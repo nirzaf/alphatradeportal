@@ -51,7 +51,6 @@ class Product(Base):
         urls = [
             image.__dict__.get("enhancement").optimized_url
             if image.__dict__.get("enhancement")
-            and image.__dict__["enhancement"].status == "ready"
             and image.__dict__["enhancement"].optimized_url
             else image.url
             for image in self.images
@@ -78,7 +77,7 @@ class ProductImage(Base):
 
 
 class ProductImageEnhancement(Base):
-    """The preferred derived image for one immutable original image."""
+    """A generated candidate and the approved derivative for an immutable original."""
 
     __tablename__ = "product_image_enhancements"
 
@@ -89,6 +88,7 @@ class ProductImageEnhancement(Base):
     source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
     optimized_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    candidate_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     model: Mapped[str] = mapped_column(String(120), nullable=False)
     prompt_version: Mapped[str] = mapped_column(String(80), nullable=False)
     width: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -101,6 +101,10 @@ class ProductImageEnhancement(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="SET NULL"), nullable=True
+    )
     product_image: Mapped[ProductImage] = relationship(back_populates="enhancement")
     jobs: Mapped[list["ProductImageJob"]] = relationship(
         back_populates="enhancement", cascade="all, delete-orphan"

@@ -1,7 +1,7 @@
 """Asynchronous Gemini product-image enhancement.
 
 Original product images remain the source of truth. Gemini output is stored as
-an independent derived asset and is only selected for buyers after validation.
+an independent candidate and is selected for buyers only after admin approval.
 """
 from __future__ import annotations
 
@@ -30,7 +30,9 @@ from app.services.runtime_settings import get_gemini_api_key, get_values
 
 STATUS_QUEUED = "queued"
 STATUS_PROCESSING = "processing"
-STATUS_READY = "ready"
+STATUS_PENDING_APPROVAL = "pending_approval"
+STATUS_APPROVED = "approved"
+STATUS_REJECTED = "rejected"
 STATUS_FAILED = "failed"
 STATUS_PAUSED = "paused"
 JOB_DONE = "completed"
@@ -84,7 +86,9 @@ async def enqueue_product_images(
             )
             db.add(enhancement)
             await db.flush()
-        elif not force and enhancement.status in {STATUS_QUEUED, STATUS_PROCESSING, STATUS_READY}:
+        elif not force and enhancement.status in {
+            STATUS_QUEUED, STATUS_PROCESSING, STATUS_PENDING_APPROVAL, STATUS_APPROVED
+        }:
             continue
         else:
             enhancement.status = STATUS_QUEUED
@@ -92,16 +96,20 @@ async def enqueue_product_images(
             enhancement.prompt_version = _prompt_version(str(values["image_enhancement_prompt"]))
             enhancement.next_attempt_at = _utcnow()
             enhancement.last_error = None
+            enhancement.reviewed_at = None
+            enhancement.reviewed_by = None
 
         key = _idempotency_key(image, values)
         existing_job = (await db.execute(select(ProductImageJob).where(ProductImageJob.idempotency_key == key))).scalar_one_or_none()
         if existing_job is None:
             db.add(ProductImageJob(enhancement_id=enhancement.id, idempotency_key=key, status=STATUS_QUEUED))
             queued += 1
-        elif existing_job.status in {STATUS_FAILED, STATUS_PAUSED} or force:
+        elif existing_job.status in {STATUS_FAILED, STATUS_PAUSED, JOB_DONE} or force:
             existing_job.status = STATUS_QUEUED
             existing_job.available_at = _utcnow()
+            existing_job.attempts = 0
             existing_job.last_error = None
+            enhancement.attempts = 0
             queued += 1
     return queued
 
@@ -121,11 +129,14 @@ async def enhancement_status(db: AsyncSession, product_id: int) -> list[dict[str
             "position": image.position,
             "originalUrl": image.url,
             "optimizedUrl": image.enhancement.optimized_url if image.enhancement else None,
+            "candidateUrl": image.enhancement.candidate_url if image.enhancement else None,
             "status": image.enhancement.status if image.enhancement else "not_started",
             "model": image.enhancement.model if image.enhancement else None,
             "attempts": image.enhancement.attempts if image.enhancement else 0,
             "lastError": image.enhancement.last_error if image.enhancement else None,
             "processedAt": image.enhancement.processed_at if image.enhancement else None,
+            "reviewedAt": image.enhancement.reviewed_at if image.enhancement else None,
+            "reviewedBy": image.enhancement.reviewed_by if image.enhancement else None,
         }
         for image in images
     ]
@@ -133,7 +144,7 @@ async def enhancement_status(db: AsyncSession, product_id: int) -> list[dict[str
 
 def preferred_image_url(image: ProductImage) -> str:
     enhancement = image.__dict__.get("enhancement")
-    if enhancement and enhancement.status == STATUS_READY and enhancement.optimized_url:
+    if enhancement and enhancement.optimized_url:
         return enhancement.optimized_url
     return image.url
 
@@ -206,6 +217,20 @@ async def _upload_optimized(data: bytes) -> str:
     return f"{settings.rustfs_public_url.rstrip('/')}/{key}"
 
 
+async def delete_derived_asset(url: str) -> None:
+    """Best-effort cleanup for a superseded or rejected generated object."""
+    prefix = f"{settings.rustfs_public_url.rstrip('/')}/"
+    if not url.startswith(prefix):
+        return
+    key = url.removeprefix(prefix)
+    if not key.startswith("products/optimized/"):
+        return
+    try:
+        await run_in_threadpool(_get_s3_client().delete_object, Bucket=settings.rustfs_bucket, Key=key)
+    except Exception:  # noqa: BLE001 - cleanup must never fail the review or worker
+        return
+
+
 async def _generate_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
     if not api_key:
         raise ImageEnhancementError("GEMINI_NOT_CONFIGURED")
@@ -253,11 +278,12 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
             int(values["image_enhancement_quality"]),
         )
         optimized_url = await _upload_optimized(optimized)
-        enhancement.optimized_url = optimized_url
+        previous_candidate_url = enhancement.candidate_url
+        enhancement.candidate_url = optimized_url
         enhancement.width = width
         enhancement.height = height
         enhancement.mime_type = "image/webp"
-        enhancement.status = STATUS_READY
+        enhancement.status = STATUS_PENDING_APPROVAL
         enhancement.processed_at = _utcnow()
         enhancement.leased_until = None
         enhancement.last_error = None
@@ -265,6 +291,8 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
         job.locked_until = None
         job.last_error = None
         await db.commit()
+        if previous_candidate_url and previous_candidate_url != optimized_url:
+            await delete_derived_asset(previous_candidate_url)
     except Exception as exc:  # noqa: BLE001 - provider/storage failures are isolated per job
         await db.rollback()
         job = await db.get(ProductImageJob, job_id)
@@ -328,6 +356,46 @@ async def process_one_available_job(db: AsyncSession) -> bool:
     await db.commit()
     await _process_job(db, job.id)
     return True
+
+
+async def review_product_images(
+    db: AsyncSession,
+    product_id: int,
+    image_ids: list[int],
+    decision: str,
+    reviewer_id: int,
+) -> list[str]:
+    """Atomically approve or reject pending candidates and return stale assets to clean up."""
+    enhancements = (
+        await db.execute(
+            select(ProductImageEnhancement)
+            .join(ProductImage, ProductImage.id == ProductImageEnhancement.product_image_id)
+            .where(ProductImage.product_id == product_id, ProductImage.id.in_(image_ids))
+            .with_for_update()
+        )
+    ).scalars().all()
+    if len(enhancements) != len(image_ids) or any(
+        item.status != STATUS_PENDING_APPROVAL or not item.candidate_url for item in enhancements
+    ):
+        raise ImageEnhancementError("IMAGE_ENHANCEMENT_REVIEW_CONFLICT")
+
+    discarded_urls: list[str] = []
+    reviewed_at = _utcnow()
+    for enhancement in enhancements:
+        candidate_url = enhancement.candidate_url
+        if decision == "approve":
+            if enhancement.optimized_url and enhancement.optimized_url != candidate_url:
+                discarded_urls.append(enhancement.optimized_url)
+            enhancement.optimized_url = candidate_url
+            enhancement.status = STATUS_APPROVED
+        else:
+            discarded_urls.append(candidate_url)
+            enhancement.status = STATUS_REJECTED
+        enhancement.candidate_url = None
+        enhancement.reviewed_at = reviewed_at
+        enhancement.reviewed_by = reviewer_id
+    await db.flush()
+    return discarded_urls
 
 
 async def worker_loop() -> None:

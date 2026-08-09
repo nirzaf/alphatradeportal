@@ -8,9 +8,9 @@ Legacy `/api/admin/catalog` endpoints remain in routers/catalog.py for
 frontend compatibility until the UI migrates.
 """
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +22,13 @@ from app.models.product import Product, ProductCategory, ProductImage
 from app.models.user import User
 from app.security.permissions import require_active_user, require_role
 from app.services import audit_service
-from app.services.image_enhancement import enqueue_product_images, enhancement_status
+from app.services.image_enhancement import (
+    ImageEnhancementError,
+    delete_derived_asset,
+    enqueue_product_images,
+    enhancement_status,
+    review_product_images,
+)
 from app.services.pagination import page_params
 from app.services.product_catalog import ensure_category, normalized_image_urls, sync_product_images
 
@@ -263,10 +269,14 @@ def _product_out(product: Product) -> dict[str, Any]:
                 "position": image.position,
                 "originalUrl": image.url,
                 "optimizedUrl": image.__dict__.get("enhancement").optimized_url if image.__dict__.get("enhancement") else None,
+                "candidateUrl": image.__dict__.get("enhancement").candidate_url if image.__dict__.get("enhancement") else None,
                 "status": image.__dict__.get("enhancement").status if image.__dict__.get("enhancement") else "not_started",
                 "model": image.__dict__.get("enhancement").model if image.__dict__.get("enhancement") else None,
                 "attempts": image.__dict__.get("enhancement").attempts if image.__dict__.get("enhancement") else 0,
                 "lastError": image.__dict__.get("enhancement").last_error if image.__dict__.get("enhancement") else None,
+                "processedAt": image.__dict__.get("enhancement").processed_at if image.__dict__.get("enhancement") else None,
+                "reviewedAt": image.__dict__.get("enhancement").reviewed_at if image.__dict__.get("enhancement") else None,
+                "reviewedBy": image.__dict__.get("enhancement").reviewed_by if image.__dict__.get("enhancement") else None,
             }
             for image in product.images
         ],
@@ -311,7 +321,6 @@ async def create_product(
     image_urls = normalized_image_urls(body.image_urls, body.image_url)
     await sync_product_images(db, product, image_urls)
     await ensure_category(db, body.category)
-    await enqueue_product_images(db, product.id)
     await audit_service.record_event(
         db,
         event_type="product_created",
@@ -356,8 +365,6 @@ async def patch_product(
         )
     if "category" in updates and updates["category"]:
         await ensure_category(db, updates["category"])
-    if requested_image_urls is not None or "image_url" in updates:
-        await enqueue_product_images(db, product.id)
     await audit_service.record_event(
         db,
         event_type="price_changed" if price_changed else "product_updated",
@@ -403,7 +410,6 @@ async def replace_product(
     product.active = body.active
     await sync_product_images(db, product, normalized_image_urls(body.image_urls, body.image_url))
     await ensure_category(db, body.category)
-    await enqueue_product_images(db, product.id, force=True)
     await audit_service.record_event(
         db,
         event_type="product_replaced",
@@ -426,8 +432,9 @@ class ImageEnhancementRequest(BaseModel):
 async def queue_image_enhancements(
     product_id: int,
     body: ImageEnhancementRequest,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     product = await _get_product_or_404(db, product_id)
     valid_image_ids = {image.id for image in product.images}
@@ -437,8 +444,66 @@ async def queue_image_enhancements(
             raise HTTPException(status_code=404, detail="One or more product images were not found")
     else:
         selected_ids = None
+    selected_image_ids = set(selected_ids or valid_image_ids)
+    selected_statuses = {
+        image.enhancement.status
+        for image in product.images
+        if image.id in selected_image_ids and image.enhancement is not None
+    }
+    is_retry = body.force and bool(selected_statuses & {"failed", "paused"})
     queued = await enqueue_product_images(db, product_id, image_ids=selected_ids, force=body.force)
+    await audit_service.record_event(
+        db,
+        event_type=(
+            "product_image_enhancement_retry"
+            if is_retry
+            else "product_image_enhancement_reprocess"
+            if body.force
+            else "product_image_enhancement_queued"
+        ),
+        actor_id=admin.id,
+        target_type="product",
+        target_id=product_id,
+        new={"image_ids": sorted(selected_image_ids), "queued": queued},
+        request_id=request.headers.get("x-request-id"),
+    )
     return {"ok": True, "queued": queued, "items": await enhancement_status(db, product_id)}
+
+
+class ImageEnhancementReviewRequest(BaseModel):
+    image_ids: list[int] = Field(min_length=1, max_length=12)
+    decision: Literal["approve", "reject"]
+
+
+@admin_products_router.post("/{product_id}/image-enhancements/review")
+async def review_image_enhancements(
+    product_id: int,
+    body: ImageEnhancementReviewRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, Any]:
+    await _get_product_or_404(db, product_id)
+    image_ids = list(dict.fromkeys(body.image_ids))
+    try:
+        discarded_urls = await review_product_images(db, product_id, image_ids, body.decision, admin.id)
+    except ImageEnhancementError as error:
+        if str(error) == "IMAGE_ENHANCEMENT_REVIEW_CONFLICT":
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        raise
+    for discarded_url in discarded_urls:
+        background_tasks.add_task(delete_derived_asset, discarded_url)
+    await audit_service.record_event(
+        db,
+        event_type="product_image_enhancement_approved" if body.decision == "approve" else "product_image_enhancement_rejected",
+        actor_id=admin.id,
+        target_type="product",
+        target_id=product_id,
+        new={"image_ids": image_ids},
+        request_id=request.headers.get("x-request-id"),
+    )
+    return {"ok": True, "items": await enhancement_status(db, product_id)}
 
 
 @admin_products_router.get("/{product_id}/image-enhancements")
@@ -503,7 +568,6 @@ async def bulk_upsert(
             db.add(product)
             await db.flush()
             await sync_product_images(db, product, normalized_image_urls(row.image_urls, row.image_url))
-            await enqueue_product_images(db, product.id)
             created += 1
         else:
             product.name = row.name
@@ -520,7 +584,6 @@ async def bulk_upsert(
             product.featured_rank = row.featured_rank
             product.active = row.active
             await sync_product_images(db, product, normalized_image_urls(row.image_urls, row.image_url))
-            await enqueue_product_images(db, product.id)
             updated += 1
         await ensure_category(db, row.category)
 
