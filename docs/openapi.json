@@ -1210,6 +1210,66 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/admin/products/{product_id}/image-enhancements/review": {
+      "post": {
+        "tags": [
+          "admin-products"
+        ],
+        "summary": "Review Image Enhancements",
+        "operationId": "review_image_enhancements_api_admin_products__product_id__image_enhancements_review_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageEnhancementReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Review Image Enhancements Api Admin Products  Product Id  Image Enhancements Review Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/admin/upload/product-image": {
       "post": {
         "tags": [
@@ -2967,7 +3027,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -2982,7 +3042,7 @@
           "files": {
             "items": {
               "type": "string",
-              "contentMediaType": "application/octet-stream"
+              "format": "binary"
             },
             "type": "array",
             "maxItems": 12,
@@ -3001,6 +3061,18 @@
           "ok": {
             "type": "boolean",
             "title": "Ok"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product"
           },
           "count": {
             "type": "integer",
@@ -3384,11 +3456,50 @@
         "type": "object",
         "title": "ImageEnhancementRequest"
       },
+      "ImageEnhancementReviewRequest": {
+        "properties": {
+          "image_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Image Ids"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "title": "Decision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_ids",
+          "decision"
+        ],
+        "title": "ImageEnhancementReviewRequest"
+      },
       "MutationResponse": {
         "properties": {
           "ok": {
             "type": "boolean",
             "title": "Ok"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product"
           }
         },
         "type": "object",
@@ -3515,17 +3626,6 @@
           "contact_name": {
             "type": "string",
             "title": "Contact Name"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
           },
           "district": {
             "anyOf": [
@@ -4656,18 +4756,6 @@
             ],
             "title": "Contact Name"
           },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 40
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
           "district": {
             "anyOf": [
               {
@@ -4964,7 +5052,14 @@
             "title": "Auth User Id"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "name": {
@@ -5041,8 +5136,7 @@
         },
         "type": "object",
         "required": [
-          "auth_user_id",
-          "email"
+          "auth_user_id"
         ],
         "title": "SuperAdminUserOut"
       },
@@ -5053,8 +5147,15 @@
             "title": "Id"
           },
           "email": {
-            "type": "string",
-            "format": "email",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "name": {
@@ -5079,6 +5180,11 @@
               }
             ],
             "title": "Phone"
+          },
+          "phone_verified": {
+            "type": "boolean",
+            "title": "Phone Verified",
+            "default": false
           },
           "district": {
             "anyOf": [
@@ -5124,7 +5230,6 @@
         "type": "object",
         "required": [
           "id",
-          "email",
           "name",
           "business_name",
           "contact_name",
