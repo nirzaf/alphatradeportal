@@ -21,20 +21,24 @@ export type ProductImageAsset = {
   position: number;
   originalUrl: string;
   optimizedUrl?: string | null;
-  status: "not_started" | "queued" | "processing" | "ready" | "failed" | "paused";
+  candidateUrl?: string | null;
+  status: "not_started" | "queued" | "processing" | "pending_approval" | "approved" | "rejected" | "failed" | "paused";
   model?: string | null;
   attempts: number;
   lastError?: string | null;
   processedAt?: string | null;
+  reviewedAt?: string | null;
+  reviewedBy?: number | null;
 };
 
 export type User = {
   id: number;
-  email: string;
+  email: string | null;
   name: string;
   business_name: string;
   contact_name: string;
   phone: string | null;
+  phone_verified: boolean;
   district: string | null;
   business_type: string | null;
   role: "buyer" | "admin" | "super_admin";

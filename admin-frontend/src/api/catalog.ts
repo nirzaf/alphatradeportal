@@ -20,7 +20,7 @@ export function upsertProduct(product: {
   image_url?: string;
   image_urls?: string[];
 }) {
-  return request<{ ok: boolean; product?: { id: number; imageAssets?: ProductImageAsset[] } }>("/admin/catalog", {
+  return request<{ ok: boolean; product: { id: number; imageAssets: ProductImageAsset[] } }>("/admin/catalog", {
     method: "POST",
     body: JSON.stringify(product),
   });
@@ -71,6 +71,12 @@ export function queueImageEnhancements(productId: number, options: { image_ids?:
 
 export function getImageEnhancements(productId: number) {
   return request<{ items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`);
+}
+
+export function reviewImageEnhancements(productId: number, imageIds: number[], decision: "approve" | "reject") {
+  return request<{ ok: boolean; items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements/review`, {
+    method: "POST", body: JSON.stringify({ image_ids: imageIds, decision }),
+  });
 }
 
 export type ProductCategory = { id: number; name: string; sortOrder: number; active: boolean };

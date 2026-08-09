@@ -36,6 +36,7 @@ class ProductBulkImport(BaseModel):
 
 class MutationResponse(BaseModel):
     ok: bool
+    product: dict | None = None
 
 
 class BulkMutationResponse(MutationResponse):
