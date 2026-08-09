@@ -7,7 +7,6 @@ tmp
 .env*
 !.env.example
 
-.vercel
 .qoder
 .commandcode/
 tsconfig.tsbuildinfo
