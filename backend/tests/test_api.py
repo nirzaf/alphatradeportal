@@ -7,7 +7,14 @@ from app.models.product import Product, ProductImage
 @pytest.fixture
 def valid_identity(monkeypatch):
     async def fake_verify(_token):
-        return {"sub": "auth-1", "email": "buyer@example.com", "mfa": True}
+        return {
+            "sub": "auth-1",
+            "email": "buyer@example.com",
+            "contact_email": "buyer@example.com",
+            "phone_number": "+94771234567",
+            "phone_number_verified": True,
+            "mfa": True,
+        }
 
     monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", fake_verify)
 
@@ -79,6 +86,41 @@ def test_onboarding_profile_defaults_language_to_english(client, valid_identity)
 
     assert response.status_code == 201
     assert session.added[0].language_preference == "en"
+    assert session.added[0].phone == "+94771234567"
+
+
+def test_onboarding_requires_verified_phone(client, monkeypatch):
+    async def fake_verify(_token):
+        return {
+            "sub": "auth-new",
+            "contact_email": None,
+            "phone_number": "+94771234567",
+            "phone_number_verified": False,
+        }
+
+    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", fake_verify)
+    client.sessions.append(FakeSession([]))
+    response = client.post(
+        "/api/onboarding/profile",
+        headers={"Authorization": "Bearer valid-token"},
+        json={"business_name": "New Business", "contact_name": "New Buyer"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "PHONE_VERIFICATION_REQUIRED"
+
+
+def test_profile_update_rejects_phone_field(client, valid_identity):
+    user = make_user()
+    queue_session(client, FakeResult(user))
+
+    response = client.patch(
+        "/api/users/me/profile",
+        headers={"Authorization": "Bearer valid-token"},
+        json={"phone": "+94770000000"},
+    )
+
+    assert response.status_code == 422
 
 
 def test_missing_token_is_rejected(client):

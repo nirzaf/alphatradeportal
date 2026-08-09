@@ -20,7 +20,13 @@ async def onboarding_status(
 ) -> OnboardingStatus:
     result = await db.execute(select(User).where(User.auth_user_id == identity["sub"]))
     user = result.scalar_one_or_none()
-    return OnboardingStatus(status=user.status if user else "email_unverified", profile_required=user is None)
+    if user is not None:
+        return OnboardingStatus(status=user.status, profile_required=False)
+    phone_verified = identity.get("phone_number_verified") is True
+    return OnboardingStatus(
+        status="profile_required" if phone_verified else "phone_verification_required",
+        profile_required=phone_verified,
+    )
 
 
 @router.post("/profile", response_model=OnboardingStatus, status_code=status.HTTP_201_CREATED)
@@ -30,10 +36,15 @@ async def create_profile(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> OnboardingStatus:
     auth_user_id = identity.get("sub")
-    email = identity.get("email")
-    if not isinstance(auth_user_id, str) or not isinstance(email, str) or "@" not in email:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Identity email is required")
-    existing = await db.execute(select(User).where((User.auth_user_id == auth_user_id) | (User.email == email.lower())))
+    email = identity.get("contact_email")
+    phone = identity.get("phone_number")
+    if not isinstance(auth_user_id, str) or not isinstance(phone, str) or identity.get("phone_number_verified") is not True:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PHONE_VERIFICATION_REQUIRED")
+    normalized_email = email.lower() if isinstance(email, str) and "@" in email else None
+    matching_identity = User.auth_user_id == auth_user_id
+    if normalized_email:
+        matching_identity = matching_identity | (User.email == normalized_email)
+    existing = await db.execute(select(User).where(matching_identity))
     user = existing.scalar_one_or_none()
     if user is not None:
         if user.auth_user_id not in (None, auth_user_id):
@@ -44,8 +55,8 @@ async def create_profile(
         auth_user_id=auth_user_id,
         business_name=body.business_name,
         contact_name=body.contact_name,
-        email=email.lower(),
-        phone=body.phone,
+        email=normalized_email,
+        phone=phone,
         district=body.district,
         business_type=body.business_type,
         language_preference=body.language_preference,

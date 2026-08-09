@@ -285,11 +285,11 @@ async def update_order_status(
     )
 
 
-async def _buyer_email(db: AsyncSession, order: Order) -> str:
+async def _buyer_email(db: AsyncSession, order: Order) -> str | None:
     buyer = (
         await db.execute(select(User).where(User.id == order.buyer_id))
     ).scalar_one_or_none()
-    return buyer.email if buyer else ""
+    return buyer.email if buyer else None
 
 
 @router.put("/{order_id}/items")

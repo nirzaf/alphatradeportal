@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import type { User } from "../types";
 import { getMe } from "../api/auth";
 import { authClient, requestAdminOtp, requestSuperAdminOtp, verifyAdminOtp, verifySuperAdminOtp } from "../auth/auth-client";
+import { isEmailIdentifier, normalizeSriLankanMobile } from "../auth/phone";
 import { clearAccessToken, getAccessToken, getAccessTokenClaims } from "../auth/token-manager";
 
 type AuthContextType = {
@@ -18,6 +19,16 @@ type AuthContextType = {
   requestAdminOtp: () => Promise<void>;
   verifyAdminOtp: (code: string) => Promise<void>;
 };
+
+export class PhoneVerificationRequiredError extends Error {
+  readonly phoneNumber: string;
+
+  constructor(phoneNumber: string) {
+    super("PHONE_NUMBER_NOT_VERIFIED");
+    this.name = "PhoneVerificationRequiredError";
+    this.phoneNumber = phoneNumber;
+  }
+}
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -38,7 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setMfaEnabled(false);
       return;
     }
-    const token = await getAccessToken();
+    const token = await getAccessToken(true);
     if (!token) {
       setUser(null);
       setMfaEnabled(false);
@@ -52,15 +63,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!sessionUser) throw new Error("No portal session");
       setUser({
         id: 0,
-        email: sessionUser.email,
+        email: sessionUser.email?.endsWith("@phone.invalid") ? null : sessionUser.email,
         name: sessionUser.name,
         business_name: "",
         contact_name: sessionUser.name,
-        phone: null,
+        phone: sessionUser.phoneNumber ?? null,
+        phone_verified: sessionUser.phoneNumberVerified === true,
         district: null,
         business_type: null,
         role: "buyer",
-        status: "profile_required",
+        status: sessionUser.phoneNumberVerified === true ? "profile_required" : "phone_verification_required",
         language_preference: "en",
       });
     }
@@ -74,11 +86,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }).finally(() => setLoading(false));
   }, [refreshUser]);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (identifier: string, password: string) => {
     setLoading(true);
     try {
-      const result = await authClient.signIn.email({ email: email.trim().toLowerCase(), password });
-      if (result.error) throw new Error(result.error.message || "Sign-in failed");
+      const trimmedIdentifier = identifier.trim();
+      const phoneNumber = isEmailIdentifier(trimmedIdentifier) ? null : normalizeSriLankanMobile(trimmedIdentifier);
+      if (!isEmailIdentifier(trimmedIdentifier) && !phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
+      const result = phoneNumber
+        ? await authClient.signIn.phoneNumber({ phoneNumber, password })
+        : await authClient.signIn.email({ email: trimmedIdentifier.toLowerCase(), password });
+      if (result.error) {
+        const code = result.error.code || result.error.message;
+        if (phoneNumber && String(code).includes("PHONE_NUMBER_NOT_VERIFIED")) {
+          throw new PhoneVerificationRequiredError(phoneNumber);
+        }
+        throw new Error(result.error.message || "Sign-in failed");
+      }
       // Accounts with MFA enabled get a pending-verification response instead
       // of a session; the authenticator code completes sign-in via verifyTotp.
       if (result.data?.twoFactorRedirect) {

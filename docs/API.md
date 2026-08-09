@@ -32,8 +32,8 @@ dependencies).
 
 ## Authentication
 
-- Tokens are issued by the separate **auth-service** (Better Auth) via
-  `POST /api/auth/sign-in/email` and signed with **EdDSA**.
+- Tokens are issued by the separate **auth-service** (Better Auth) via email
+  or verified Sri Lankan mobile-number sign-in and signed with **EdDSA**.
 - The backend verifies tokens against the auth-service JWKS endpoint
   (`AUTH_JWKS_URL`), requiring `sub`, `exp`, `iat`, `iss`, `aud` claims and a
   matching issuer/audience.
@@ -67,9 +67,9 @@ dependencies).
 | --- | --- | --- |
 | GET | `/api/users/me` | Current user profile, including `language_preference` (`en`, `ta`, or `si`; defaults to `en`) |
 | GET | `/api/users/active` | Whether the current account is active |
-| PATCH | `/api/users/me/profile` | Update own profile fields, including the persisted `language_preference` |
+| PATCH | `/api/users/me/profile` | Update own non-identity profile fields; mobile changes require auth-service OTP verification |
 | GET | `/api/onboarding/status` | Onboarding state for the current identity |
-| POST | `/api/onboarding/profile` | Submit business onboarding profile; optional `language_preference` defaults to `en` |
+| POST | `/api/onboarding/profile` | Submit business onboarding profile after mobile verification; phone is copied from trusted JWT claims |
 
 ### Portal & catalog
 
@@ -109,8 +109,9 @@ dependencies).
 | GET / POST | `/api/admin/categories` | List or create configurable product categories |
 | PATCH | `/api/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category |
 | POST | `/api/admin/upload/product-images` | Upload 1–12 product images (`files` multipart fields, 5 MB each) |
-| POST | `/api/admin/products/{product_id}/image-enhancements` | Queue selected or all original product images for asynchronous enhancement |
-| GET | `/api/admin/products/{product_id}/image-enhancements` | Read enhancement status and original/optimized URLs for every product image |
+| POST | `/api/admin/products/{product_id}/image-enhancements` | Manually queue selected original images for asynchronous enhancement |
+| GET | `/api/admin/products/{product_id}/image-enhancements` | Read original, approved, and candidate URLs plus processing/review state |
+| POST | `/api/admin/products/{product_id}/image-enhancements/review` | Atomically approve or reject selected pending candidates |
 
 ### Notifications
 
@@ -125,6 +126,18 @@ dependencies).
 | --- | --- | --- |
 | POST | `/api/auth/super-admin/request-otp` | Request OTP email (requires an active Super Admin session) |
 | POST | `/api/auth/super-admin/verify-otp` | Verify OTP, returns elevated session (15-min expiry) |
+
+### Auth — Buyer mobile (auth-service)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/buyer/register` | Create a buyer credential account and send the initial SMS OTP |
+| POST | `/api/auth/phone-number/send-otp` | Send or resend a mobile verification code |
+| POST | `/api/auth/phone-number/verify` | Verify ownership; optionally update an authenticated buyer's number |
+| POST | `/api/auth/sign-in/phone-number` | Sign in with verified mobile number and password |
+| POST | `/api/auth/phone-number/request-password-reset` | Send a password-recovery SMS OTP without account enumeration |
+| POST | `/api/auth/phone-number/reset-password` | Consume the SMS OTP and set a new password |
+| POST | `/api/auth/request-password-reset` | Send an email recovery link only when the real contact email is verified |
 
 ### Super Admin (backend)
 

@@ -28,7 +28,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     business_name: Mapped[str] = mapped_column(String(160), nullable=False)
     contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    email: Mapped[str] = mapped_column(String(190), nullable=False, unique=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(190), nullable=True, unique=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     auth_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="buyer")

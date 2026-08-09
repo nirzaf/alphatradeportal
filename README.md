@@ -198,7 +198,7 @@ AlphaTradeBuyersPortal/
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `/api/auth/*` | Public/session | Better Auth sign-in, sign-up, verification, reset, JWT, MFA, sessions |
+| `/api/auth/*` | Public/session | Better Auth email/mobile sign-in, buyer SMS OTP registration and recovery, verification, JWT, MFA, sessions |
 | GET | `/api/health` | Public | Health check (used by Docker and Nginx) |
 | GET | `/api/health/live` | Public | Process liveness only |
 | GET | `/api/health/ready` | Public | PostgreSQL + auth-service dependency check |

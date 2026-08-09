@@ -9,6 +9,7 @@ import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
 import AccountStatusScreen from "@/components/auth/AccountStatusScreen";
 import AdminRedirectScreen from "@/components/auth/AdminRedirectScreen";
 import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
+import PhoneEnrollmentScreen from "@/components/auth/PhoneEnrollmentScreen";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
@@ -59,6 +60,7 @@ export default function App() {
   if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
   if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
+  if (user.status === "phone_verification_required") return <PhoneEnrollmentScreen />;
   if (user.status === "profile_required") return <ProfileSetupScreen onSwitchToSignIn={logout} />;
   if (user.status !== "active") return <AccountStatusScreen status={user.status} />;
   if (user.role === "admin" || user.role === "super_admin") return <AdminRedirectScreen />;

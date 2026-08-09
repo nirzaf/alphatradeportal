@@ -12,7 +12,7 @@ The Nginx image builds three independent SPAs from the pnpm workspace: the buyer
 
 The image enhancement worker is server-side only. Set `GEMINI_API_KEY` in the deployment secret environment after revoking any key shared during development. Do not place it in source control, Vite variables, runtime settings, browser responses, or logs. The safe production defaults are `GEMINI_MODEL=gemini-3.1-flash-image`, `GEMINI_OUTPUT_SIZE=1200`, and `GEMINI_OUTPUT_QUALITY=88`. The Super Admin portal can disable processing and adjust approved non-secret settings; it cannot read or change the API key.
 
-Apply the Alembic migration before starting the application workers. New uploads queue automatically when enhancement is enabled. Existing images require explicit admin or Super Admin reprocessing. Original objects are never overwritten; buyers use a validated optimized WebP only after the job reaches `ready`.
+Apply the Alembic migration before starting the application workers. Product saves and uploads never queue Gemini automatically: an Admin or Super Admin must explicitly select and queue images. Generated WebP candidates remain separate from immutable originals and any previously approved derivative. Buyers use a candidate only after an Admin approves it; rejected, failed, queued, and processing candidates never affect the catalog.
 
 ## Prerequisites
 
@@ -20,6 +20,7 @@ Apply the Alembic migration before starting the application workers. New uploads
 - DNS or Cloudflare Tunnel public-hostname routes for `PORTAL_DOMAIN`, `admin.ckc-solution.com`, and `superadmin.ckc-solution.com`, all routed to the same Nginx container.
 - Ports 80 and 443 available for certificate issuance and HTTPS.
 - A protected `.env` file created from `.env.example` with strong `DB_PASSWORD`, `BETTER_AUTH_SECRET`, `INTERNAL_MAIL_TOKEN`, `SMTP_PASSWORD`, `SEED_ADMIN_PASSWORD`, `PORTAL_DOMAIN`, and `CERTBOT_EMAIL` values.
+- `SMS_PROVIDER=disabled` until a production SMS gateway adapter and credentials are configured. The `console` provider is development-only and the auth service rejects it in production.
 - A verified Nginx base image if HTTP/3 and Brotli are mandatory. The default `nginx:1.27.4-alpine` image supports the HTTPS/HTTP2/gzip baseline but does not provide those optional modules.
 
 ## First deployment
@@ -53,7 +54,9 @@ curl -fsS "https://admin.ckc-solution.com/"   # Admin Console SPA
 curl -fsS "https://superadmin.ckc-solution.com/" # Super Admin SPA
 ```
 
-Then verify in a browser: buyer registration and email verification, profile submission, admin password + TOTP login **on the Admin Console hostname**, buyer approval mail, buyer catalog, buyer checkout, buyer order history, admin catalog update, password reset, session revocation, invalid-session rejection, and separation of buyer/admin portal data (a buyer account signed into the Admin Console must see the "Admin access only" screen). Restart the stack and confirm the database-backed records remain available.
+Then verify in a browser: buyer mobile registration and SMS OTP verification, mobile/password login, optional email verification, SMS password reset, profile submission, admin password + TOTP login **on the Admin Console hostname**, buyer approval mail where an email exists, buyer catalog, buyer checkout, buyer order history, admin catalog update, session revocation, invalid-session rejection, and separation of buyer/admin portal data (a buyer account signed into the Admin Console must see the "Admin access only" screen). Restart the stack and confirm the database-backed records remain available.
+
+The `auth-migrate` job adds Better Auth phone identity fields and backfills valid unique buyer profile numbers as unverified. Review its migrated/skipped summary before enabling SMS. Missing, malformed, or duplicate legacy numbers remain email-only until the buyer verifies a number from profile settings.
 
 ## Staging fixtures
 

@@ -115,7 +115,8 @@ async def update_buyer_status(
             "disabled": "account-suspended",
             "rejected": "application-rejected",
         }[body.status]
-        await send_business_mail(template, buyer.email, {"name": buyer.contact_name, "businessName": buyer.business_name})
+        if buyer.email:
+            await send_business_mail(template, buyer.email, {"name": buyer.contact_name, "businessName": buyer.business_name})
     except Exception:
         pass
     return {"ok": True}

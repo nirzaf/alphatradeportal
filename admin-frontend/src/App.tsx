@@ -34,6 +34,7 @@ export default function App() {
   if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
   if (user.role !== "admin" && user.role !== "super_admin") return <AccessDeniedScreen onLogout={() => void logout()} />;
+  if (!user.email) return <AccessDeniedScreen onLogout={() => void logout()} />;
   if (user.role === "admin" && !mfaEnabled) return <AdminEmailOtpScreen email={user.email} />;
   return (
     <>
