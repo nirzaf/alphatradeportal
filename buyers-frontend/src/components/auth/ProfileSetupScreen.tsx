@@ -10,7 +10,7 @@ type ProfileSetupScreenProps = {
 export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScreenProps) {
   const { t, language } = useLanguage();
   const { refreshUser } = useAuth();
-  const [form, setForm] = useState({ business_name: "", contact_name: "", phone: "", district: "", business_type: "" });
+  const [form, setForm] = useState({ business_name: "", contact_name: "", district: "", business_type: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [switchingToSignIn, setSwitchingToSignIn] = useState(false);
@@ -55,11 +55,11 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
           <span className="dashEyebrow">{t("buyerRegistration")}</span>
           <h2>{t("completeTradeProfile")}</h2>
           <p>{t("profileSetupDesc")}</p>
+          <div className="loginMessage" role="status">{t("verifiedMobile")}</div>
           <form onSubmit={submit} aria-busy={saving}>
             {([
               ["business_name", t("businessName"), true],
               ["contact_name", t("contactName"), true],
-              ["phone", t("phone"), false],
               ["district", t("district"), false],
               ["business_type", t("businessType"), false],
             ] as const).map(([key, label, required]) => (
