@@ -17,7 +17,7 @@ Apply the Alembic migration before starting the application workers. Product sav
 ## Prerequisites
 
 - A VPS with Docker Engine and Docker Compose v2.24.4 or newer (`!override` is used in the production override).
-- DNS or Cloudflare Tunnel public-hostname routes for `PORTAL_DOMAIN`, `admin.ckc-solution.com`, and `superadmin.ckc-solution.com`, all routed to the same Nginx container.
+- DNS or Cloudflare Tunnel public-hostname routes for `PORTAL_DOMAIN`, `admin.alphatradecentre.com`, and `superadmin.alphatradecentre.com`, all routed to the same Nginx container.
 - Ports 80 and 443 available for certificate issuance and HTTPS.
 - A protected `.env` file created from `.env.example` with strong `DB_PASSWORD`, `BETTER_AUTH_SECRET`, `INTERNAL_MAIL_TOKEN`, `SMTP_PASSWORD`, `SEED_ADMIN_PASSWORD`, `PORTAL_DOMAIN`, and `CERTBOT_EMAIL` values.
 - `SMS_PROVIDER=disabled` until a production SMS gateway adapter and credentials are configured. The `console` provider is development-only and the auth service rejects it in production.
@@ -33,7 +33,7 @@ chmod 600 .env
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 sh scripts/verify-nginx-features.sh
 # Issues a certificate for PORTAL_DOMAIN plus CERT_EXTRA_DOMAINS (default:
-# admin.ckc-solution.com and superadmin.ckc-solution.com). Set AUTH_TRUSTED_ORIGINS/CORS_ORIGINS to include the
+# admin.alphatradecentre.com and superadmin.alphatradecentre.com). Set AUTH_TRUSTED_ORIGINS/CORS_ORIGINS to include the
 # admin origin before starting the stack.
 sh scripts/issue-cert.sh
 
@@ -50,8 +50,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
 curl -fsS "https://${PORTAL_DOMAIN}/health"
 curl -fsS "https://${PORTAL_DOMAIN}/api/health"
 curl -fsS "https://${PORTAL_DOMAIN}/api/auth/jwks"
-curl -fsS "https://admin.ckc-solution.com/"   # Admin Console SPA
-curl -fsS "https://superadmin.ckc-solution.com/" # Super Admin SPA
+curl -fsS "https://admin.alphatradecentre.com/"   # Admin Console SPA
+curl -fsS "https://superadmin.alphatradecentre.com/" # Super Admin SPA
 ```
 
 Then verify in a browser: buyer mobile registration and SMS OTP verification, mobile/password login, optional email verification, SMS password reset, profile submission, admin password + TOTP login **on the Admin Console hostname**, buyer approval mail where an email exists, buyer catalog, buyer checkout, buyer order history, admin catalog update, session revocation, invalid-session rejection, and separation of buyer/admin portal data (a buyer account signed into the Admin Console must see the "Admin access only" screen). Restart the stack and confirm the database-backed records remain available.

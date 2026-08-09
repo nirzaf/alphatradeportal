@@ -7,14 +7,14 @@ A production-grade B2B wholesale ordering platform for the Sri Lankan market, bu
 ```
 Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                │
-               ├── ckc-solution.com ──▶ Buyer Portal SPA (React + Vite)
-               ├── admin.ckc-solution.com ──▶ Admin Console SPA (React + Vite)
-               ├── superadmin.ckc-solution.com ──▶ Super Admin SPA (React + Vite)
-               ├── api.ckc-solution.com/api/auth/* ──▶ Better Auth :3000
-               ├── api.ckc-solution.com/api/* ──▶ FastAPI (Uvicorn) :8000
+               ├── alphatradecentre.com ──▶ Buyer Portal SPA (React + Vite)
+               ├── admin.alphatradecentre.com ──▶ Admin Console SPA (React + Vite)
+               ├── superadmin.alphatradecentre.com ──▶ Super Admin SPA (React + Vite)
+               ├── api.alphatradecentre.com/api/auth/* ──▶ Better Auth :3000
+               ├── api.alphatradecentre.com/api/* ──▶ FastAPI (Uvicorn) :8000
                │                                        │
                │                                        └──▶ PostgreSQL :5432
-               ├── cdn.ckc-solution.com ──▶ RustFS (S3-compatible object storage) :9000
+               ├── cdn.alphatradecentre.com ──▶ RustFS (S3-compatible object storage) :9000
                │
                └── /* ──▶ Static SPA builds (buyer + admin + super-admin)
 ```
@@ -388,8 +388,8 @@ The production Nginx configuration provides:
 - **HTTP/2** for multiplexed connections
 - **Gzip compression** for text, CSS, JS, JSON, SVG, and fonts
 - **Static asset caching** – 1 year for content-hashed `/assets/`, 1 hour for HTML
-- **Three-domain routing** – buyer portal at `ckc-solution.com`, admin console at `admin.ckc-solution.com`, and the separately built Super Admin portal at `superadmin.ckc-solution.com`
-- **CDN proxy** – product images served from `cdn.ckc-solution.com` via RustFS (S3-compatible object storage) with 30-day image caching
+- **Three-domain routing** – buyer portal at `alphatradecentre.com`, admin console at `admin.alphatradecentre.com`, and the separately built Super Admin portal at `superadmin.alphatradecentre.com`
+- **CDN proxy** – product images served from `cdn.alphatradecentre.com` via RustFS (S3-compatible object storage) with 30-day image caching
 - **API reverse proxy** with rate limiting (30 req/s, burst 50)
 - **Security headers** – X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
 - **ACME challenge** serving for Let's Encrypt renewal

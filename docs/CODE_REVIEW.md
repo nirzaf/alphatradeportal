@@ -148,7 +148,7 @@ Backend reads `request.headers.get("x-request-id")` into audit/history records, 
 `getMyOrders()` sends no `page`/`limit`; backend defaults to 25. The buyer dashboard never fetches more (unlike admin). Older orders are unreachable.
 
 **S7 — CORS default missing the buyer production origin**
-`config.py` default `cors_origins` omits `https://ckc-solution.com` (the buyer portal). Prod compose requires `CORS_ORIGINS` explicitly, so this is a footgun only if unset — but the default is wrong for prod.
+`config.py` default `cors_origins` omits `https://alphatradecentre.com` (the buyer portal). Prod compose requires `CORS_ORIGINS` explicitly, so this is a footgun only if unset — but the default is wrong for prod.
 
 ### LOW
 

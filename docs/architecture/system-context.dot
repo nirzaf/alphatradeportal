@@ -31,7 +31,7 @@ digraph system_context {
 
   // ---- Edges: network path ----
   browser -> cloudflare [label="HTTPS\n(outbound-only tunnel leg)", weight=2];
-  cloudflare -> portal [label="proxies 3 hostnames\n(ckc-solution.com,\nadmin., api.)", weight=2];
+  cloudflare -> portal [label="proxies 6 hostnames\n(alphatradecentre.com,\nadmin., superadmin., api., cdn.)", weight=2];
 
   // ---- Edges: integrations ----
   portal -> smtp [label="mail: auth-service nodemailer\n(verification/reset) + app outbox\nflusher → /internal/mail/send → SMTP", style=dashed];

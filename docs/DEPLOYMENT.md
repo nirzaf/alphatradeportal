@@ -4,10 +4,11 @@ Target: **VPS `DEPLOYMENT_HOST_REDACTED`** (`/opt/ckc`) behind a **Cloudflare Tu
 
 | Public hostname | Serves |
 |---|---|
-| `https://ckc-solution.com` (+ `www`) | Buyer portal SPA |
-| `https://admin.ckc-solution.com` | Admin Console SPA |
-| `https://api.ckc-solution.com` | API (`/api/auth/*` → auth-service, `/api/*` → FastAPI) |
-| `https://cdn.ckc-solution.com` | Product images via RustFS (S3-compatible object storage) |
+| `https://alphatradecentre.com` (+ `www`) | Buyer portal SPA |
+| `https://admin.alphatradecentre.com` | Admin Console SPA |
+| `https://superadmin.alphatradecentre.com` | Super Admin SPA |
+| `https://api.alphatradecentre.com` | API (`/api/auth/*` → auth-service, `/api/*` → FastAPI) |
+| `https://cdn.alphatradecentre.com` | Product images via RustFS (S3-compatible object storage) |
 
 > **Hard constraint:** the `l4l` stack on this VPS is live production. Never
 > modify, restart, or route through anything l4l (Caddy owns ports 80/443).
@@ -22,13 +23,13 @@ Target: **VPS `DEPLOYMENT_HOST_REDACTED`** (`/opt/ckc`) behind a **Cloudflare Tu
 Browser ─► Cloudflare edge (TLS terminated)
              └─► cloudflared (systemd, outbound QUIC dial — nothing inbound)
                    └─► http://127.0.0.1:8081 (alphatrade-nginx)
-                         ├─ ckc-solution.com / www       → buyer SPA  (Vite build)
-                         ├─ admin.ckc-solution.com       → admin SPA  (Vite build)
-                         ├─ superadmin.ckc-solution.com  → super-admin SPA  (Vite build)
-                         ├─ api.ckc-solution.com
+                         ├─ alphatradecentre.com / www       → buyer SPA  (Vite build)
+                         ├─ admin.alphatradecentre.com       → admin SPA  (Vite build)
+                         ├─ superadmin.alphatradecentre.com  → super-admin SPA  (Vite build)
+                         ├─ api.alphatradecentre.com
                          │    ├─ /api/auth/* → alphatrade-auth  (Better Auth, :3000)
                          │    └─ /api/*      → alphatrade-app   (FastAPI, :8000)
-                         └─ cdn.ckc-solution.com          → alphatrade-rustfs (:9000)
+                         └─ cdn.alphatradecentre.com          → alphatrade-rustfs (:9000)
                                  (nginx rewrites URL → /<bucket>/<key> path-style)
 ```
 
@@ -39,7 +40,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 | Secrets | `/opt/ckc/.env` (mode `0600`, never committed) |
 | TLS (edge→origin) | Cloudflare Origin CA cert at `nginx/ssl/fullchain.pem` + `privkey.pem` (expires 2041-08-02) |
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94`, remote-managed config, systemd unit `cloudflared.service` |
-| DNS | Proxied CNAMEs `@`, `www`, `api`, `admin`, `cdn` → `<tunnel-id>.cfargotunnel.com` |
+| DNS | Proxied CNAMEs `@`, `www`, `api`, `admin`, `superadmin`, `cdn` → `<tunnel-id>.cfargotunnel.com` |
 | Object storage | `alphatrade-rustfs` (RustFS, S3-compatible), data in `rustfs_data` volume, bucket `products` |
 | Monorepo toolchain | `pnpm` workspaces: `buyers-frontend` (`alpha-trade-portal`), `admin-frontend` (`alpha-trade-admin`), `super-admin-frontend` (`alpha-trade-super-admin`), `packages/shared` (`@alphatrade/shared`), `auth-service` (`alpha-trade-auth-service`) |
 
@@ -93,13 +94,13 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `DB_PASSWORD` | Postgres auth | Generated once; changing it breaks the existing volume |
 | `BETTER_AUTH_SECRET` | Better Auth sessions | Rotate = all sessions invalidated |
 | `INTERNAL_MAIL_TOKEN` | Guards `POST /internal/mail/send` | Shared by app + auth-service |
-| `AUTH_BASE_URL` | Public auth URL | `https://api.ckc-solution.com` |
+| `AUTH_BASE_URL` | Public auth URL | `https://api.alphatradecentre.com` |
 | `AUTH_JWT_ISSUER` | JWT `iss` claim | Must match backend expectation |
 | `AUTH_JWT_AUDIENCE` | JWT `aud` claim | Default `alpha-trade-fastapi` |
-| `AUTH_JWKS_URL` | Backend fetches JWKS | `https://api.ckc-solution.com/api/auth/jwks` |
-| `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `https://ckc-solution.com,https://www.ckc-solution.com,https://admin.ckc-solution.com` |
-| `CORS_ORIGINS` | FastAPI CORS allow-list | Same three UI origins |
-| `VITE_API_URL` | Baked into frontend bundle | `https://api.ckc-solution.com/api` |
+| `AUTH_JWKS_URL` | Backend fetches JWKS | `https://api.alphatradecentre.com/api/auth/jwks` |
+| `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `https://alphatradecentre.com,https://www.alphatradecentre.com,https://admin.alphatradecentre.com,https://superadmin.alphatradecentre.com` |
+| `CORS_ORIGINS` | FastAPI CORS allow-list | Same four UI origins |
+| `VITE_API_URL` | Baked into frontend bundle | `https://api.alphatradecentre.com/api` |
 | `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM/DISPLAY_NAME` | Outbound mail | Office365 `mail@quadrate.lk` configured; display name `QTS Mail Service` |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | One-shot admin seed | Used by `seed-auth` only |
 | `INTERNAL_AUTH_ADMIN_TOKEN` | Auth-service admin API token | Session revocation, MFA reset, password reset — used by backend |
@@ -110,7 +111,7 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `RUSTFS_SECRET_KEY` | RustFS S3 secret key | Must match across `rustfs`, `rustfs-init`, and `app` services |
 | `RUSTFS_BUCKET` | Object storage bucket name | `products` |
 | `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` (Docker network) |
-| `RUSTFS_PUBLIC_URL` | Public CDN base URL | `https://cdn.ckc-solution.com` — baked into `image_url` stored in DB |
+| `RUSTFS_PUBLIC_URL` | Public CDN base URL | `https://cdn.alphatradecentre.com` — baked into image URLs stored in DB |
 | `GEMINI_API_KEY` | Server-side Gemini API secret for image enhancement | Required in production secrets; never expose to the browser or commit |
 | `GEMINI_MODEL` | Approved Gemini image model | `gemini-3.1-flash-image` |
 | `GEMINI_WORKER_ENABLED` | Enable the background enhancement worker | `true` |
@@ -132,8 +133,8 @@ ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUST
 
 - [ ] `cloudflared` service active: `systemctl is-active cloudflared` → `active`
 - [ ] Tunnel ingress includes every public hostname (CF Zero Trust dashboard →
-      `ckc-portal` → Public Hostnames): `ckc-solution.com`, `www.ckc-solution.com`,
-      `api.ckc-solution.com`, `admin.ckc-solution.com`, `superadmin.ckc-solution.com`, `cdn.ckc-solution.com`
+      `ckc-portal` → Public Hostnames): `alphatradecentre.com`, `www.alphatradecentre.com`,
+      `api.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `cdn.alphatradecentre.com`
       — all → `http://127.0.0.1:8081`
 - [ ] DNS for every hostname is a **proxied** CNAME to `<tunnel-id>.cfargotunnel.com`
 - [ ] Origin CA cert present and unexpired:
@@ -242,9 +243,9 @@ tail -f up.log
 
 ### 3.4 Adding a new public hostname
 
-When a new subdomain (e.g. `partners.ckc-solution.com`) needs to be served:
+When a new subdomain (e.g. `partners.alphatradecentre.com`) needs to be served:
 
-1. **DNS** — Cloudflare dashboard → `ckc-solution.com` → DNS → Add record:
+1. **DNS** — Cloudflare dashboard → `alphatradecentre.com` → DNS → Add record:
    - Type: `CNAME`, Name: `<sub>`, Target: `<tunnel-id>.cfargotunnel.com`,
      Proxy status: **Proxied** (orange cloud)
    - Or via API:
@@ -255,16 +256,16 @@ When a new subdomain (e.g. `partners.ckc-solution.com`) needs to be served:
        --data '{"type":"CNAME","name":"<sub>","content":"<tunnel-id>.cfargotunnel.com","proxied":true,"ttl":1}'
      ```
 2. **Tunnel ingress** — Zero Trust → Tunnels → `ckc-portal` → Public Hostnames
-   → Add: `<sub>.ckc-solution.com` → `http://127.0.0.1:8081`. Insert **before**
+   → Add: `<sub>.alphatradecentre.com` → `http://127.0.0.1:8081`. Insert **before**
    the `http_status:404` catch-all.
-3. **nginx** — add a `server_name <sub>.ckc-solution.com;` block in
+3. **nginx** — add a `server_name <sub>.alphatradecentre.com;` block in
    `nginx/nginx.conf`, rebuild nginx image, restart.
 4. **CORS / auth origins** — if the new hostname is a UI origin, append it to
    both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` in `.env`, restart
    `auth-service` + `app`.
 5. **DNS propagation** — Cloudflare's authoritative DNS answers within seconds;
    your local resolver may take up to ~30 min. Verify with
-   `dig @1.1.1.1 <sub>.ckc-solution.com +short`.
+   `dig @1.1.1.1 <sub>.alphatradecentre.com +short`.
 
 ---
 
@@ -324,12 +325,12 @@ print('done')
 
 RustFS uses **path-style** S3 addressing: `http://rustfs:9000/<bucket>/<key>`.
 The nginx CDN proxy prepends the bucket name via `rewrite ^ /products$uri break;`
-so that a public URL like `https://cdn.ckc-solution.com/products/abc-123.jpg`
+so that a public URL like `https://cdn.alphatradecentre.com/products/abc-123.jpg`
 correctly maps to `http://rustfs:9000/products/products/abc-123.jpg` internally.
 
 | Layer | URL |
 |---|---|
-| Public CDN | `https://cdn.ckc-solution.com/products/abc-123.jpg` |
+| Public CDN | `https://cdn.alphatradecentre.com/products/abc-123.jpg` |
 | nginx (inside container) | `GET /products/abc-123.jpg` → rewrite → `/products/products/abc-123.jpg` |
 | RustFS S3 API | `GET /products/products/abc-123.jpg` → bucket=`products`, key=`products/abc-123.jpg` |
 
@@ -376,8 +377,8 @@ to plain HTTP so direct visitors are redirected.
 ```bash
 H='X-Forwarded-Proto: https'
 curl -s -o /dev/null -w 'buyer  -> %{http_code}\n' -H "$H" http://127.0.0.1:8081/
-curl -s -o /dev/null -w 'admin  -> %{http_code}\n' -H "$H" -H 'Host: admin.ckc-solution.com' http://127.0.0.1:8081/
-curl -s           -w 'api     -> %{http_code}\n' -H "$H" -H 'Host: api.ckc-solution.com'  http://127.0.0.1:8081/api/health
+curl -s -o /dev/null -w 'admin  -> %{http_code}\n' -H "$H" -H 'Host: admin.alphatradecentre.com' http://127.0.0.1:8081/
+curl -s           -w 'api     -> %{http_code}\n' -H "$H" -H 'Host: api.alphatradecentre.com'  http://127.0.0.1:8081/api/health
 ```
 
 - [ ] Buyer UI → `200`; Admin UI → `200`; API health → `{"status":"ok"}`
@@ -390,11 +391,12 @@ returns `403 error 1010` for `curl`/`urllib` defaults.
 
 ```bash
 UA='Mozilla/5.0'
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://ckc-solution.com/
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://www.ckc-solution.com/
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://admin.ckc-solution.com/
-curl -s -A "$UA" https://api.ckc-solution.com/api/health
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://cdn.ckc-solution.com/products/test.jpg
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://alphatradecentre.com/
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://www.alphatradecentre.com/
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://admin.alphatradecentre.com/
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://superadmin.alphatradecentre.com/
+curl -s -A "$UA" https://api.alphatradecentre.com/api/health
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://cdn.alphatradecentre.com/products/test.jpg
 ```
 
 - [ ] All three UI hosts → `200` with valid TLS
@@ -408,33 +410,33 @@ curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://cdn.ckc-solution.com/p
 
 ```bash
 # preflight
-curl -s -i -A "$UA" -X OPTIONS https://api.ckc-solution.com/api/auth/sign-in/email \
-  -H 'Origin: https://ckc-solution.com' \
+curl -s -i -A "$UA" -X OPTIONS https://api.alphatradecentre.com/api/auth/sign-in/email \
+  -H 'Origin: https://alphatradecentre.com' \
   -H 'Access-Control-Request-Method: POST' \
   -H 'Access-Control-Request-Headers: content-type' | head -8
 # admin login
-curl -s -A "$UA" https://api.ckc-solution.com/api/auth/sign-in/email \
-  -H 'Content-Type: application/json' -H 'Origin: https://ckc-solution.com' \
+curl -s -A "$UA" https://api.alphatradecentre.com/api/auth/sign-in/email \
+  -H 'Content-Type: application/json' -H 'Origin: https://alphatradecentre.com' \
   -d '{"email":"<admin-email>","password":"<admin-password>"}'
 ```
 
-- [ ] Preflight → `204` with `access-control-allow-origin: https://ckc-solution.com`
+- [ ] Preflight → `204` with `access-control-allow-origin: https://alphatradecentre.com`
       and `access-control-allow-credentials: true`
 - [ ] Login → `200` returning `token` + `user`
-- [ ] FastAPI side: `OPTIONS https://api.ckc-solution.com/api/products/` → CORS headers echoed
+- [ ] FastAPI side: `OPTIONS https://api.alphatradecentre.com/api/products/` → CORS headers echoed
 
 ### 5.6 Frontend bundle wiring
 
 ```bash
 # buyer bundle must reference the API subdomain, not same-origin "/api"
-curl -s -A "$UA" https://ckc-solution.com/ | grep -o '/assets/index-[^"]*\.js'
-curl -s -A "$UA" https://ckc-solution.com/<that-file> | grep -o 'https://api.ckc-solution.com/api'
+curl -s -A "$UA" https://alphatradecentre.com/ | grep -o '/assets/index-[^"]*\.js'
+curl -s -A "$UA" https://alphatradecentre.com/<that-file> | grep -o 'https://api.alphatradecentre.com/api'
 
 # admin bundle — same check
-curl -s -A "$UA" https://admin.ckc-solution.com/ | grep -o '/assets/index-[^"]*\.js'
+curl -s -A "$UA" https://admin.alphatradecentre.com/ | grep -o '/assets/index-[^"]*\.js'
 ```
 
-- [ ] Bundle contains `https://api.ckc-solution.com/api`
+- [ ] Bundle contains `https://api.alphatradecentre.com/api`
       (if missing: `VITE_API_URL` absent from `.env` or nginx image not rebuilt)
 
 ### 5.7 l4l non-interference proof
@@ -447,10 +449,10 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 
 ### 5.8 Browser smoke test
 
-- [ ] Load `https://ckc-solution.com`, sign in with a real buyer account
-- [ ] Load `https://admin.ckc-solution.com`, sign in with the admin account
+- [ ] Load `https://alphatradecentre.com`, sign in with a real buyer account
+- [ ] Load `https://admin.alphatradecentre.com`, sign in with the admin account
 - [ ] Catalog renders, one authenticated API call succeeds (network tab shows
-      requests to `api.ckc-solution.com` with credentials)
+      requests to `api.alphatradecentre.com` with credentials)
 - [ ] Admin dashboard loads orders/buyers/catalog sections without console errors
 
 ---
@@ -479,10 +481,10 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 | Frontend calls same-origin `/api` | `VITE_API_URL` not baked in | `ARG`/`ENV VITE_API_URL` in `nginx/Dockerfile`, rebuild nginx |
 | Public curls return `403 error 1010` | CF Browser Integrity Check | send a browser `User-Agent` |
 | PowerShell mangles remote commands | quote escaping | put commands in a script file instead of inline SSH |
-| Local POST to nginx gets `405` | request hit static location (wrong/no Host header) | test with `Host: api.ckc-solution.com` or via the public domain |
+| Local POST to nginx gets `405` | request hit static location (wrong/no Host header) | test with `Host: api.alphatradecentre.com` or via the public domain |
 | VPS root polluted with `app/`, `src/`, `tests/`, stray `*.md` at `/opt/ckc` | multi-source rsync flattened into destination | always use **per-directory** rsync (§3.2a); never `rsync -a d1 d2 d3 dest/` |
 | `nginx: [emerg] cannot load certificate` on rebuild | `nginx/ssl/fullchain.pem` missing | recreate the Origin CA cert (or a placeholder) before rebuilding; nginx refuses to start without it |
-| Admin sign-in gets `403` / CSRF error | `AUTH_TRUSTED_ORIGINS` missing the admin origin | append `https://admin.ckc-solution.com` to both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` |
+| Admin sign-in gets `403` / CSRF error | `AUTH_TRUSTED_ORIGINS` missing the admin origin | append `https://admin.alphatradecentre.com` to both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` |
 | New subdomain returns `000` / NXDOMAIN | DNS or tunnel ingress missing | follow §3.4 step-by-step; verify with `dig @1.1.1.1 <host>` |
 | `.env` wiped after rsync | `rsync --delete` on a wrong source dir | reconstruct from `docker inspect` of the running containers (§2.3) |
 | `docker-compose.ports.yml` missing | never committed; deleted by bad rsync | recreate from the template in §3.2(a) |
@@ -538,7 +540,7 @@ docker compose $FILES up -d --build
 
 # origin-side health (must carry X-Forwarded-Proto)
 H='X-Forwarded-Proto: https'
-ssh root@<vps> "curl -s -H '$H' -H 'Host: api.ckc-solution.com' http://127.0.0.1:8081/api/health"
+ssh root@<vps> "curl -s -H '$H' -H 'Host: api.alphatradecentre.com' http://127.0.0.1:8081/api/health"
 ```
 
 Related docs: [`VPS-INFRASTRUCTURE.md`](./VPS-INFRASTRUCTURE.md) — host specs,
