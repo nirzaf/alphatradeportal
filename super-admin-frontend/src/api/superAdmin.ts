@@ -1,5 +1,5 @@
 import { request } from "@alphatrade/shared/api";
-export type ManagedUser = { id: number | null; auth_user_id: string; email: string; name: string | null; business_name: string | null; role: string | null; status: string | null; email_verified: boolean; mfa_enabled: boolean; session_count: number };
+export type ManagedUser = { id: number | null; auth_user_id: string; email: string | null; name: string | null; business_name: string | null; role: string | null; status: string | null; email_verified: boolean; mfa_enabled: boolean; session_count: number };
 export type Audit = { source: string; event_type: string; target_id?: string | null; reason?: string | null; created_at?: string | null };
 export type ImageEnhancementSummary = { queued: number; processing: number; failed: number; lastError: string | null };
 export type PageMeta = { page: number; limit: number; totalCount: number; nextPage: number | null };

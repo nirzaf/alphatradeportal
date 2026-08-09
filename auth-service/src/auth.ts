@@ -1,8 +1,10 @@
 import { betterAuth } from "better-auth";
 import { Pool } from "pg";
-import { jwt, twoFactor } from "better-auth/plugins";
+import { jwt, phoneNumber, twoFactor } from "better-auth/plugins";
 import { config } from "./config.js";
 import { sendTemplateMail } from "./mailer.js";
+import { isSyntheticPhoneEmail, normalizeSriLankanMobile } from "./phone.js";
+import { smsGateway } from "./sms.js";
 
 const database = new Pool({ connectionString: config.databaseUrl });
 
@@ -12,6 +14,12 @@ export const auth = betterAuth({
   baseURL: config.baseUrl,
   basePath: "/api/auth",
   trustedOrigins: config.trustedOrigins,
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: ["x-forwarded-for", "x-real-ip"],
+      trustedProxies: config.trustedProxies,
+    },
+  },
   user: {
     modelName: "auth_users",
     fields: { emailVerified: "email_verified", createdAt: "created_at", updatedAt: "updated_at" },
@@ -47,15 +55,18 @@ export const auth = betterAuth({
     maxPasswordLength: 128,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
+      if (isSyntheticPhoneEmail(user.email)) return;
       await sendTemplateMail("reset-password", user.email, { name: user.name, url });
     },
     onPasswordReset: async ({ user }) => {
+      if (isSyntheticPhoneEmail(user.email)) return;
       await sendTemplateMail("password-changed", user.email, { name: user.name });
     },
   },
   emailVerification: {
     expiresIn: 60 * 60 * 24,
     sendVerificationEmail: async ({ user, url }) => {
+      if (isSyntheticPhoneEmail(user.email)) return;
       await sendTemplateMail("verify-email", user.email, { name: user.name, url });
     },
   },
@@ -88,6 +99,9 @@ export const auth = betterAuth({
             : 0;
           return {
             email: user.email,
+            contact_email: isSyntheticPhoneEmail(user.email) ? null : user.email,
+            phone_number: user.phoneNumber ?? null,
+            phone_number_verified: user.phoneNumberVerified === true,
             // Admin email OTP and legacy TOTP both record a verified timestamp
             // on the session. The JWT only needs to assert completed second-factor
             // verification, not the factor type.
@@ -95,6 +109,33 @@ export const auth = betterAuth({
             super_admin_elevated: elevatedUntil > Date.now(),
             super_admin_elevated_until: elevatedUntil ? Math.floor(elevatedUntil / 1000) : undefined,
           };
+        },
+      },
+    }),
+    phoneNumber({
+      otpLength: 6,
+      expiresIn: 300,
+      allowedAttempts: 3,
+      requireVerification: true,
+      phoneNumberValidator: async (value) => normalizeSriLankanMobile(value) === value,
+      sendOTP: async ({ phoneNumber: destination, code }) => {
+        await smsGateway.sendOtp(destination, code, "phone-verification");
+      },
+      sendPasswordResetOTP: async ({ phoneNumber: destination, code }) => {
+        await smsGateway.sendOtp(destination, code, "password-reset");
+      },
+      callbackOnVerification: async ({ phoneNumber: verifiedPhone, user }) => {
+        await database.query(
+          "UPDATE portal_users SET phone=$1 WHERE auth_user_id=$2 AND role='buyer'",
+          [verifiedPhone, user.id],
+        );
+      },
+      schema: {
+        user: {
+          fields: {
+            phoneNumber: "phone_number",
+            phoneNumberVerified: "phone_number_verified",
+          },
         },
       },
     }),

@@ -29,6 +29,13 @@ export const config = {
   internalAuthAdminToken: production
     ? required("INTERNAL_AUTH_ADMIN_TOKEN")
     : (process.env.INTERNAL_AUTH_ADMIN_TOKEN ?? "local-auth-admin-token"),
+  sms: {
+    provider: (process.env.SMS_PROVIDER ?? (production ? "disabled" : "console")).trim().toLowerCase(),
+  },
+  trustedProxies: (process.env.AUTH_TRUSTED_PROXIES ?? "127.0.0.1/32,::1/128,172.16.0.0/12")
+    .split(",")
+    .map((proxy) => proxy.trim())
+    .filter(Boolean),
   smtp: {
     host: process.env.SMTP_HOST ?? "smtp.office365.com",
     port: Number(process.env.SMTP_PORT ?? 587),
@@ -47,4 +54,5 @@ export function assertProductionSecrets(): void {
   if (!production) return;
   if (!config.smtp.password) throw new Error("SMTP_PASSWORD is required in production");
   if (config.secret === "local-only-change-me") throw new Error("BETTER_AUTH_SECRET must be changed in production");
+  if (config.sms.provider === "console") throw new Error("SMS_PROVIDER=console is not allowed in production");
 }

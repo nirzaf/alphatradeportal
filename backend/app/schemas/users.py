@@ -5,11 +5,12 @@ from pydantic import BaseModel, EmailStr
 
 class UserOut(BaseModel):
     id: int
-    email: EmailStr
+    email: EmailStr | None = None
     name: str
     business_name: str
     contact_name: str
     phone: str | None = None
+    phone_verified: bool = False
     district: str | None = None
     business_type: str | None = None
     role: str
@@ -20,7 +21,6 @@ class UserOut(BaseModel):
 class OnboardingProfile(BaseModel):
     business_name: str
     contact_name: str
-    phone: str | None = None
     district: str | None = None
     business_type: str | None = None
     language_preference: Literal["en", "ta", "si"] = "en"

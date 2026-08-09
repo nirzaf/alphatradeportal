@@ -8,12 +8,13 @@ from app.dependencies import CurrentUser
 from app.schemas.notification import ProfileUpdate
 from app.schemas.users import UserOut
 from app.security.permissions import ActiveUser
+from app.security.jwt_verifier import CurrentIdentity
 from app.services import audit_service
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
 
-def to_user_out(user: object) -> UserOut:
+def to_user_out(user: object, phone_verified: bool = False) -> UserOut:
     return UserOut(
         id=user.id,
         email=user.email,
@@ -21,6 +22,7 @@ def to_user_out(user: object) -> UserOut:
         business_name=user.business_name,
         contact_name=user.contact_name,
         phone=user.phone,
+        phone_verified=phone_verified,
         district=user.district,
         business_type=user.business_type,
         role=user.role,
@@ -30,19 +32,18 @@ def to_user_out(user: object) -> UserOut:
 
 
 @router.get("/me", response_model=UserOut)
-async def me(current_user: CurrentUser) -> UserOut:
-    return to_user_out(current_user)
+async def me(current_user: CurrentUser, identity: CurrentIdentity) -> UserOut:
+    return to_user_out(current_user, identity.get("phone_number_verified") is True)
 
 
 @router.get("/active", response_model=UserOut)
-async def active_me(current_user: ActiveUser) -> UserOut:
-    return to_user_out(current_user)
+async def active_me(current_user: ActiveUser, identity: CurrentIdentity) -> UserOut:
+    return to_user_out(current_user, identity.get("phone_number_verified") is True)
 
 
 UPDATABLE_PROFILE_FIELDS = {
     "business_name",
     "contact_name",
-    "phone",
     "district",
     "business_type",
     "language_preference",
@@ -54,6 +55,7 @@ async def update_profile(
     body: ProfileUpdate,
     request: Request,
     current_user: ActiveUser,
+    identity: CurrentIdentity,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> UserOut:
     """Buyer self-service profile update (spec §13.1)."""
@@ -78,4 +80,4 @@ async def update_profile(
         new={k: str(v) for k, v in updates.items()},
         request_id=request.headers.get("x-request-id"),
     )
-    return to_user_out(current_user)
+    return to_user_out(current_user, identity.get("phone_number_verified") is True)

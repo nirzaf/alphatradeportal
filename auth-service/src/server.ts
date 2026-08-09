@@ -7,6 +7,8 @@ import { database } from "./auth.js";
 import { assertProductionSecrets, config } from "./config.js";
 import { sendTemplateMail } from "./mailer.js";
 import { isMailTemplate } from "./templates.js";
+import { isSyntheticPhoneEmail, maskPhoneNumber, normalizeSriLankanMobile, syntheticEmailForPhone } from "./phone.js";
+import { SmsUnavailableError, smsGateway } from "./sms.js";
 
 assertProductionSecrets();
 
@@ -30,7 +32,7 @@ async function currentSession(c: Context): Promise<any | null> {
   return result?.session && result?.user ? result : null;
 }
 
-async function auditAuthEvent(userId: string, eventType: string, outcome: "success" | "failure", metadata: Record<string, unknown> = {}): Promise<void> {
+async function auditAuthEvent(userId: string | null, eventType: string, outcome: "success" | "failure", metadata: Record<string, unknown> = {}): Promise<void> {
   await database.query(
     "INSERT INTO auth_audit_logs (auth_user_id, event_type, outcome, metadata, created_at) VALUES ($1,$2,$3,$4,NOW())",
     [userId, eventType, outcome, metadata],
@@ -49,6 +51,68 @@ app.use(
     maxAge: 86400,
   }),
 );
+
+app.post("/api/auth/buyer/register", async (c) => {
+  if (!smsGateway.available) return c.json({ error: "SMS_UNAVAILABLE" }, 503);
+  const body = await c.req.json().catch(() => null) as {
+    name?: unknown;
+    phoneNumber?: unknown;
+    password?: unknown;
+    email?: unknown;
+  } | null;
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const phone = typeof body?.phoneNumber === "string" ? normalizeSriLankanMobile(body.phoneNumber) : null;
+  const suppliedEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const emailIsValid = !suppliedEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail);
+  if (!name || name.length > 120 || !phone || !emailIsValid || password.length < 12 || password.length > 128) {
+    return c.json({ error: "INVALID_REGISTRATION" }, 422);
+  }
+  const existing = await database.query(
+    "SELECT 1 FROM auth_users WHERE phone_number=$1 OR lower(email)=lower($2) LIMIT 1",
+    [phone, suppliedEmail || syntheticEmailForPhone(phone, config.secret)],
+  );
+  if (existing.rowCount) return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
+
+  const email = suppliedEmail || syntheticEmailForPhone(phone, config.secret);
+  try {
+    const registration = await (auth.api as any).signUpEmail({
+      body: { name, email, password, phoneNumber: phone, callbackURL: config.buyerBaseUrl },
+      headers: c.req.raw.headers,
+    });
+    await (auth.api as any).sendPhoneNumberOTP({
+      body: { phoneNumber: phone },
+      headers: c.req.raw.headers,
+    });
+    await auditAuthEvent(registration?.user?.id ?? null, "buyer_phone_registration_started", "success", { phone: maskPhoneNumber(phone) });
+    return c.json({ otpRequired: true, maskedPhoneNumber: maskPhoneNumber(phone), expiresIn: 300 }, 201);
+  } catch (error) {
+    if (error instanceof SmsUnavailableError) return c.json({ error: "SMS_UNAVAILABLE" }, 503);
+    console.error("Buyer registration failed", error);
+    return c.json({ error: "REGISTRATION_FAILED" }, 400);
+  }
+});
+
+app.post("/api/auth/request-password-reset", async (c) => {
+  const body = await c.req.json().catch(() => null) as { email?: unknown; redirectTo?: unknown } | null;
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const redirectTo = typeof body?.redirectTo === "string" ? body.redirectTo : undefined;
+  const genericResponse = {
+    status: true,
+    message: "If this email exists in our system, check your email for the reset link",
+  };
+  if (!email || isSyntheticPhoneEmail(email)) return c.json(genericResponse);
+  const user = await database.query<{ email_verified: boolean }>(
+    "SELECT email_verified FROM auth_users WHERE lower(email)=lower($1) LIMIT 1",
+    [email],
+  );
+  if (user.rows[0]?.email_verified !== true) return c.json(genericResponse);
+  const result = await auth.api.requestPasswordReset({
+    body: { email, redirectTo },
+    headers: c.req.raw.headers,
+  });
+  return c.json(result);
+});
 
 app.post("/api/auth/admin/request-otp", async (c) => {
   const sessionResult = await currentSession(c);
@@ -170,7 +234,9 @@ app.post("/internal/auth/users/:authUserId/reset-mfa", async (c) => {
   await database.query('DELETE FROM auth_two_factor WHERE "userId"=$1', [authUserId]);
   await database.query('UPDATE auth_users SET "twoFactorEnabled"=false, updated_at=NOW() WHERE id=$1', [authUserId]);
   await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
-  await sendTemplateMail("mfa-reset", identity.rows[0].email, { name: identity.rows[0].name });
+  if (!isSyntheticPhoneEmail(identity.rows[0].email)) {
+    await sendTemplateMail("mfa-reset", identity.rows[0].email, { name: identity.rows[0].name });
+  }
   await auditAuthEvent(authUserId, "mfa_reset", "success");
   return c.json({ ok: true });
 });
@@ -178,14 +244,19 @@ app.post("/internal/auth/users/:authUserId/reset-mfa", async (c) => {
 app.post("/internal/auth/users/:authUserId/password-reset", async (c) => {
   if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
   const authUserId = c.req.param("authUserId");
-  const identity = await database.query<{ email: string }>("SELECT email FROM auth_users WHERE id=$1", [authUserId]);
+  const identity = await database.query<{ email: string; phone_number: string | null }>("SELECT email,phone_number FROM auth_users WHERE id=$1", [authUserId]);
   if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
   const profile = await database.query<{ role: string }>("SELECT role FROM portal_users WHERE auth_user_id=$1", [authUserId]);
   const role = profile.rows[0]?.role;
   const portalBaseUrl = role === "super_admin"
     ? config.superAdminBaseUrl
     : role === "admin" ? config.adminBaseUrl : config.buyerBaseUrl;
-  await (auth.api as any).requestPasswordReset({ body: { email: identity.rows[0].email, redirectTo: `${portalBaseUrl}/reset-password` } });
+  if (isSyntheticPhoneEmail(identity.rows[0].email)) {
+    if (!identity.rows[0].phone_number) return c.json({ error: "Recovery unavailable" }, 409);
+    await (auth.api as any).requestPasswordResetPhoneNumber({ body: { phoneNumber: identity.rows[0].phone_number } });
+  } else {
+    await (auth.api as any).requestPasswordReset({ body: { email: identity.rows[0].email, redirectTo: `${portalBaseUrl}/reset-password` } });
+  }
   await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
   await auditAuthEvent(authUserId, "emergency_password_reset", "success");
   return c.json({ ok: true });

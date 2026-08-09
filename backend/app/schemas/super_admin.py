@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 class SuperAdminUserOut(BaseModel):
     id: int | None = None
     auth_user_id: str
-    email: str
+    email: str | None = None
     name: str | None = None
     business_name: str | None = None
     role: str | None = None

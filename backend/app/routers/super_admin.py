@@ -74,7 +74,7 @@ async def list_users(
     conditions = []
     params: dict[str, Any] = {"limit": limit, "offset": (page - 1) * limit}
     if search:
-        conditions.append("(a.email ILIKE :search OR COALESCE(p.contact_name,'') ILIKE :search OR COALESCE(p.business_name,'') ILIKE :search)")
+        conditions.append("(a.email ILIKE :search OR COALESCE(a.phone_number,'') ILIKE :search OR COALESCE(p.contact_name,'') ILIKE :search OR COALESCE(p.business_name,'') ILIKE :search)")
         params["search"] = f"%{search.strip()}%"
     if role:
         conditions.append("p.role = :role")
@@ -91,7 +91,9 @@ async def list_users(
     """
     total = (await db.execute(text(f"SELECT COUNT(*) {base}"), params)).scalar_one()
     rows = (await db.execute(text(f"""
-      SELECT p.id, a.id AS auth_user_id, a.email, COALESCE(p.contact_name, a.name) AS name,
+      SELECT p.id, a.id AS auth_user_id,
+             CASE WHEN a.email LIKE '%@phone.invalid' THEN NULL ELSE a.email END AS email,
+             COALESCE(p.contact_name, a.name) AS name,
              p.business_name, p.role, p.status, COALESCE(a.email_verified,false) AS email_verified,
              COALESCE(a."twoFactorEnabled",false) AS mfa_enabled, COALESCE(s.session_count,0) AS session_count,
              p.last_active_at

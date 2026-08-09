@@ -19,12 +19,14 @@ MAX_ATTEMPTS = 5
 async def queue_email(
     db: AsyncSession,
     template: str,
-    recipient: str,
+    recipient: str | None,
     data: dict[str, Any],
     *,
     entity_type: str | None = None,
     entity_id: str | int | None = None,
-) -> EmailOutbox:
+) -> EmailOutbox | None:
+    if not recipient:
+        return None
     entry = EmailOutbox(
         template=template,
         recipient=recipient,
@@ -69,7 +71,7 @@ async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
 async def queue_and_try_send(
     db: AsyncSession,
     template: str,
-    recipient: str,
+    recipient: str | None,
     data: dict[str, Any],
     *,
     entity_type: str | None = None,
@@ -79,4 +81,6 @@ async def queue_and_try_send(
     entry = await queue_email(
         db, template, recipient, data, entity_type=entity_type, entity_id=entity_id
     )
+    if entry is None:
+        return
     await try_deliver(entry)
