@@ -15,13 +15,13 @@
 ALPHA TRADE CENTRE is a **B2B wholesale ordering platform for the Sri Lankan
 market**. Three web portals share one backend and one database:
 
-- **Buyer Portal** (`ckc-solution.com`) — business customers browse a
+- **Buyer Portal** (`alphatradecentre.com`) — business customers browse a
   catalog, build a cart, submit orders, and track order history.
   `buyers-frontend/` (React 19 + Vite).
-- **Admin Console** (`admin.ckc-solution.com`) — ALPHA TRADE CENTRE staff manage
+- **Admin Console** (`admin.alphatradecentre.com`) — ALPHA TRADE CENTRE staff manage
   orders, approve buyers, curate the catalog, and view KPIs.
   `admin-frontend/` (React 19 + Vite).
-- **Super Admin Portal** (`superadmin.ckc-solution.com`) — platform operators
+- **Super Admin Portal** (`superadmin.alphatradecentre.com`) — platform operators
   manage users, override order decisions, view system settings, audit logs,
   and health checks. Requires OTP elevation.
   `super-admin-frontend/` (React 19 + Vite).

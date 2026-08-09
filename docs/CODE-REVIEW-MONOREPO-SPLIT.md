@@ -25,7 +25,7 @@
 **Status:** Fixed. `nginx/nginx.conf` line 57 includes `api.conf` in the admin server block:
 ```nginx
 server {
-    server_name admin.ckc-solution.com;
+    server_name admin.alphatradecentre.com;
     include /etc/nginx/snippets/api.conf;
     include /etc/nginx/snippets/admin-static.conf;
 }

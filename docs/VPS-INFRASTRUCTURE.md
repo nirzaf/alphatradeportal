@@ -3,7 +3,7 @@
 **Host:** `200.141.10.97` (Hostinger VPS)
 **IPv6:** `2a02:4780:63:295e::1/48`
 **Last updated:** 2026-08-06
-**Status:** CKC portal (`ckc-solution.com`) deployed alongside pre-existing L4L stack.
+**Status:** ALPHA TRADE CENTRE portal (`alphatradecentre.com`) deployed alongside pre-existing L4L stack.
 
 ---
 
@@ -50,17 +50,17 @@ uses an **outbound-only** Cloudflare Tunnel — nothing inbound was opened:
 Browser ─► Cloudflare edge (TLS terminated)
              └─► cloudflared (systemd, outbound QUIC dial)
                    └─► http://127.0.0.1:8081 (alphatrade-nginx)
-                         ├─ ckc-solution.com / www  → static frontend (buyer portal)
-                         ├─ admin.ckc-solution.com  → static admin console
-                         ├─ superadmin.ckc-solution.com → separate static Super Admin portal
-                         └─ api.ckc-solution.com   → /api/auth/* (Better Auth)
+                         ├─ alphatradecentre.com / www  → static frontend (buyer portal)
+                         ├─ admin.alphatradecentre.com  → static admin console
+                         ├─ superadmin.alphatradecentre.com → separate static Super Admin portal
+                         └─ api.alphatradecentre.com   → /api/auth/* (Better Auth)
                                                      /api/*      (FastAPI)
 ```
 
 | Component | Value |
 |---|---|
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94` |
-| Ingress | `ckc-solution.com`, `www.ckc-solution.com`, `admin.ckc-solution.com`, `superadmin.ckc-solution.com`, `api.ckc-solution.com` → `http://127.0.0.1:8081`; catch-all → 404 |
+| Ingress | `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, `cdn.alphatradecentre.com` → `http://127.0.0.1:8081`; catch-all → 404 |
 | DNS | Proxied CNAMEs for `@`, `www`, `admin`, `api` → `<tunnel-id>.cfargotunnel.com` |
 | Edge→origin TLS | Cloudflare Origin CA cert (ECC, expires **2041-08-02**) at `nginx/ssl/fullchain.pem` + `privkey.pem` |
 | Host service | `cloudflared` (deb, systemd unit `cloudflared.service`, token-based) |
@@ -102,9 +102,9 @@ Browser ─► Cloudflare edge (TLS terminated)
 ```
 
 Key `.env` values for the domain split:
-- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` = `https://api.ckc-solution.com`
-- `AUTH_TRUSTED_ORIGINS` / `CORS_ORIGINS` = `https://ckc-solution.com,https://www.ckc-solution.com,https://admin.ckc-solution.com,https://superadmin.ckc-solution.com`
-- `VITE_API_URL=https://api.ckc-solution.com/api` (baked into both SPA bundles at nginx image build time)
+- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` = `https://api.alphatradecentre.com`
+- `AUTH_TRUSTED_ORIGINS` / `CORS_ORIGINS` = `https://alphatradecentre.com,https://www.alphatradecentre.com,https://admin.alphatradecentre.com,https://superadmin.alphatradecentre.com`
+- `VITE_API_URL=https://api.alphatradecentre.com/api` (baked into both SPA bundles at nginx image build time)
 
 #### Compose Invocation
 
@@ -140,11 +140,11 @@ Operational notes:
 
 #### Verified Working (2026-08-06)
 
-- **`https://ckc-solution.com`** and **`https://www.ckc-solution.com`** serve the frontend (200, valid Cloudflare TLS)
-- **`https://api.ckc-solution.com/api/health`** → `{"status":"ok"}`
+- **`https://alphatradecentre.com`** and **`https://www.alphatradecentre.com`** serve the frontend (200, valid Cloudflare TLS)
+- **`https://api.alphatradecentre.com/api/health`** → `{"status":"ok"}`
 - CORS preflight from the UI origin → 204 with `access-control-allow-origin`, `allow-credentials: true`
-- Admin login `admin@ckc-solution.com` succeeds via `POST https://api.ckc-solution.com/api/auth/sign-in/email`
-- Frontend bundle references `https://api.ckc-solution.com/api`
+- Admin login succeeds via `POST https://api.alphatradecentre.com/api/auth/sign-in/email`
+- Frontend bundle references `https://api.alphatradecentre.com/api`
 - `/api/*` → FastAPI (auth-gated, 401 without token), `/api/auth/*` → Better Auth
 - Catalog seeded (8 products); admin portal user linked
 

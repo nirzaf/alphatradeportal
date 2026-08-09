@@ -16,8 +16,8 @@ digraph containers {
     nginx [label="nginx 1.27 (alphatrade-nginx)\nTLS origin cert, HTTP/2, gzip,\nstatic SPA serving, rate limiting", shape=box, style="rounded,filled", fillcolor="#ffffff", color="#1557d6"];
 
     // --- SPAs (built inside nginx image) ---
-    buyers_spa [label="Buyer Portal SPA\nReact 19 + Vite\nckc-solution.com / www", shape=box, style="rounded,filled", fillcolor="#e9f1ff", color="#1557d6"];
-    admin_spa [label="Admin Console SPA\nReact 19 + Vite\nadmin.ckc-solution.com", shape=box, style="rounded,filled", fillcolor="#e9f1ff", color="#1557d6"];
+    buyers_spa [label="Buyer Portal SPA\nReact 19 + Vite\nalphatradecentre.com / www", shape=box, style="rounded,filled", fillcolor="#e9f1ff", color="#1557d6"];
+    admin_spa [label="Admin Console SPA\nReact 19 + Vite\nadmin.alphatradecentre.com", shape=box, style="rounded,filled", fillcolor="#e9f1ff", color="#1557d6"];
     shared [label="@alphatrade/shared\nauth client, API client,\ni18n, types, UI kit", shape=box3d, style=filled, fillcolor="#eef2f7", color="#8a95a8"];
 
     // --- Backend containers ---
