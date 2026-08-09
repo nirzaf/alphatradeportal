@@ -32,6 +32,14 @@ controlling source changes:
 | Outbox flusher lifespan task | `backend/app/main.py` | `grep -q '_outbox_flush_loop' backend/app/main.py` |
 | Inventory optional (default off) | `backend/app/config.py` | `grep -q 'enable_inventory: bool = False' backend/app/config.py` |
 
+Current deployment smoke checks:
+
+| Deployment claim | Controlling source | Smoke check |
+|---|---|---|
+| Six public hosts share the Cloudflare Tunnel origin | `docs/DEPLOYMENT.md`, `docs/VPS-INFRASTRUCTURE.md` | Verify `alphatradecentre.com`, `www`, `admin`, `superadmin`, `api`, and `cdn` are present in the tunnel dashboard and route to `http://127.0.0.1:8081` |
+| Current Alembic head is image-enhancement approval | `backend/app/migrations/versions/009_image_enhancement_approval.py` | `rg -n '009_image_enhancement_approval' docs README.md AGENTS.md` |
+| Production origin certificate is Cloudflare Origin CA | `docs/DEPLOYMENT.md`, VPS `nginx/ssl/fullchain.pem` | `openssl x509 -in /opt/ckc/nginx/ssl/fullchain.pem -noout -issuer -subject -enddate` |
+
 ## 3. Git-change staleness detector
 
 When a controlling source changes, the corresponding diagram must change or the

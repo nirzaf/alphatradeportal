@@ -19,7 +19,7 @@ unknown (per `architecture-evidence-model.md`).
 | App: FastAPI + Uvicorn :8000, SQLAlchemy async | high | `backend/Dockerfile`, `backend/app/main.py`, `backend/app/db.py` |
 | Postgres 16 `alphatrade` single store | high | `docker-compose.yml` db service; DEPLOYMENT.md §1 |
 | Migrations run as one-shots before app/auth | high | `docker-compose.yml` migrate + auth-migrate services; DEPLOYMENT.md §5.1 |
-| Frontends built **inside** nginx image | high | `nginx/Dockerfile` (apps-build stage) |
+| Frontends built **inside** nginx image | high | `nginx/Dockerfile` (apps-build stage) — buyer, admin, and super-admin builds |
 
 ## B. Auth trust chain
 
@@ -62,7 +62,7 @@ unknown (per `architecture-evidence-model.md`).
 | SMTP = Office365 `mail@quadrate.lk` | high | DEPLOYMENT.md §2.3; `.env` on VPS |
 | Nightly pg_dump → Neon | high | DEPLOYMENT.md §8; `scripts/backup-to-neon.sh` |
 | l4l stack isolated (never routed/restarted) | high | DEPLOYMENT.md hard constraint |
-| Origin cert on disk is a placeholder (self-signed) | high | DEPLOYMENT.md §9 outstanding gaps; VPS `nginx/ssl` |
+| Origin cert covers the apex and wildcard production hosts | high | VPS `nginx/ssl/fullchain.pem`; Cloudflare Origin CA certificate verified in deployment checks |
 
 ## E. Assumptions (low confidence)
 

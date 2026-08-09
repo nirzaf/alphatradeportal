@@ -1,7 +1,9 @@
 # Memory
 
 ## Project Overview
-See @README.md for project overview and @package.json for available npm/pnpm commands for this project.
+See @README.md for project overview and @package.json for the root npm scripts. The
+scripts delegate frontend work to the pnpm workspace; use `npm run ...` for the
+documented aggregate workflows.
 
 ## Code Style Guidelines
 - Use descriptive variable names
@@ -23,13 +25,15 @@ Multi-service monorepo sharing one PostgreSQL 16 database (`db` service in `dock
 | `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist` |
 
 - The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile; `/api/admin/**` routes additionally require the admin role and MFA. Endpoint reference: [docs/API.md](docs/API.md).
-- Backend schema migrations live in `backend/app/migrations` (Alembic, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
+- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `009_image_enhancement_approval`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
-- Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python scripts/export_openapi.py`.
+- Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
 - Order lifecycle: `submitted → approved/rejected → processing → dispatched → delivered`. Submission requires an `Idempotency-Key` header (retained 24h); transitions live in `backend/app/services/order_state.py`, notifications fan out via `outbox_service.py`, and admin review is in `backend/app/routers/admin_orders.py`.
 - Inventory module is feature-flagged: stock checks/reservations only run when `enable_inventory` is true (`backend/app/config.py`).
 - Internal mail goes through the auth-service SMTP mailer via `INTERNAL_MAIL_TOKEN` (`backend/app/services/mail_service.py`). Never expose SMTP credentials to the browser or commit them.
 - `docs/PROJECT_FEATURES.md` is the authoritative spec; its §22 (status matrix) and §24 (navigation guide) must be updated in the same merge as any feature change.
+- Production hostnames are `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, and `cdn.alphatradecentre.com`; keep local defaults and production values distinct.
+- Production traffic uses the Cloudflare Tunnel to `127.0.0.1:8081`; the co-located `l4l` Compose project is out of scope and must not be restarted or modified.
 
 ## Code Style Guidelines
 

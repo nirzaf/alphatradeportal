@@ -6,8 +6,8 @@ straight from the application code, so it cannot drift silently.
 
 ## Viewing the docs
 
-When the backend is running locally (`pnpm dev` starts it via docker-compose,
-or `uvicorn app.main:app` from `backend/`):
+When the backend is running locally (`docker compose up -d` starts it, or
+`uvicorn app.main:app` is run from `backend/`):
 
 | Surface | URL |
 | --- | --- |
@@ -95,7 +95,8 @@ dependencies).
 | GET | `/api/admin/buyers` | List buyers with status |
 | PATCH | `/api/admin/buyers/{buyer_id}/status` | Approve / suspend a buyer |
 | GET | `/api/admin/catalog` | Admin catalog view (incl. inactive) |
-| POST / PUT | `/api/admin/catalog` | Catalog sync |
+| POST | `/api/admin/catalog` | Catalog sync |
+| PUT | `/api/admin/catalog` | Replace catalog in the legacy bulk-sync contract |
 | GET | `/api/admin/orders` | All orders |
 | GET | `/api/admin/orders/{order_id}` | Order detail |
 | POST | `/api/admin/orders/{order_id}/approve` | Approve a pending order |
@@ -104,11 +105,14 @@ dependencies).
 | PUT | `/api/admin/orders/{order_id}/items` | Replace order line items |
 | POST | `/api/admin/orders/{order_id}/shipment` | Record shipment |
 | POST | `/api/admin/products` | Create product |
-| PATCH / PUT | `/api/admin/products/{product_id}` | Partial / full product update |
+| PATCH | `/api/admin/products/{product_id}` | Partial product update |
+| PUT | `/api/admin/products/{product_id}` | Full product replacement |
 | POST | `/api/admin/products/bulk-upsert` | Spreadsheet bulk import |
-| GET / POST | `/api/admin/categories` | List or create configurable product categories |
+| GET | `/api/admin/categories` | List configurable product categories |
+| POST | `/api/admin/categories` | Create a configurable product category |
 | PATCH | `/api/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category |
 | POST | `/api/admin/upload/product-images` | Upload 1–12 product images (`files` multipart fields, 5 MB each) |
+| POST | `/api/admin/upload/product-image` | Compatibility upload route for a single image (use the plural route for new clients) |
 | POST | `/api/admin/products/{product_id}/image-enhancements` | Manually queue selected original images for asynchronous enhancement |
 | GET | `/api/admin/products/{product_id}/image-enhancements` | Read original, approved, and candidate URLs plus processing/review state |
 | POST | `/api/admin/products/{product_id}/image-enhancements/review` | Atomically approve or reject selected pending candidates |

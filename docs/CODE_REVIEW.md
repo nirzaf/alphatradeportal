@@ -4,17 +4,23 @@
 **Scope:** Entire codebase audited against the authoritative spec (`docs/PROJECT_FEATURES.md`): backend (FastAPI), auth-service (Better Auth), shared package (`@alphatrade/shared`), buyer SPA, admin SPA, nginx, docker-compose, scripts, migrations, and test suites.
 **Note:** The only open PR is a dependabot `nodemailer 7→9` bump; this is a codebase-wide audit, not a single-PR review.
 
+> **Snapshot notice:** This is a historical review captured before the current
+> production deployment and later fixes. Use `docs/PROJECT_FEATURES.md` for
+> current feature status, `docs/API.md` plus `docs/openapi.json` for routes, and
+> `npm run test` for a fresh verification. Findings below are retained as audit
+> history unless explicitly marked resolved.
+
 ---
 
 ## 1. Verification Run
 
 | Check | Result |
 |-------|--------|
-| Backend pytest (`backend/tests`) | **26 passed** |
+| Backend pytest (`backend/tests`) | Snapshot result: **26 passed** |
 | Buyer frontend typecheck + build | Pass |
 | Admin frontend typecheck + build | Pass |
 | Auth-service typecheck | Pass |
-| Admin Vitest (`admin-frontend`) | **1 failed / 3 passed** — see Blocker B1 |
+| Admin Vitest (`admin-frontend`) | Snapshot result: **1 failed / 3 passed** — see Blocker B1 |
 | Docker compose configs | Validated statically only (docker CLI unavailable on review machine) |
 
 ---

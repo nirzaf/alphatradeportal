@@ -4,6 +4,12 @@
 **Review scope:** Commit `9a9beed` ("refactor: restructure monorepo with shared package and admin console separation") — working tree was clean at review time.
 **Perspectives:** completeness, correctness, impact (three independent passes, merged and deduplicated below).
 
+> **Snapshot notice:** This document records the split review at commit
+> `9a9beed`. The repository now includes a dedicated Super Admin workspace and
+> later product-image, mobile-auth, and production-hostname changes. Treat the
+> findings as historical context; use the current package manifests,
+> `docs/PROJECT_FEATURES.md`, and `npm run test` for present-state verification.
+
 ---
 
 ## Critical Issues (MUST FIX)
@@ -85,7 +91,7 @@ Location: `packages/shared/package.json`
 
 - **Isolation verified:** zero cross-app imports; no admin dashboard/API/nav code in `buyers-frontend`, no cart/catalog/buyer-dashboard in `admin-frontend`; admin flow correctly implements login → role check → MFA gate.
 - **Sharing verified:** i18n, types, auth, API clients, and `globals.css` are single-sourced in `packages/shared` and consumed via `workspace:*` in both apps.
-- **No buyer behavior drift:** moved buyer/auth files diff to import re-pointing only; token handling, CORS parsing, proxy targets, and the buyer SPA's nginx serving contract are preserved; builds, typechecks, pytest (26), and Vitest (4) all pass.
+- **No buyer behavior drift:** moved buyer/auth files diff to import re-pointing only; token handling, CORS parsing, proxy targets, and the buyer SPA's nginx serving contract are preserved; the reviewed snapshot's builds, typechecks, pytest, and Vitest passed. Rerun `npm run build` and `npm run test` for the current tree.
 - **Critical finding #1 resolved:** admin MFA gate replaced with redirect screen.
 - **Deployment findings resolved:** stale npm lockfile removed, admin nginx includes api.conf, CSS classes renamed.
 

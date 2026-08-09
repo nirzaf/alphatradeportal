@@ -1,6 +1,6 @@
 # Responsiveness Audit Report — ALPHA TRADE CENTRE
 
-**Date:** 7 August 2026  
+**Date:** 9 August 2026
 **Scope:** buyers-frontend, admin-frontend, super-admin-frontend, packages/shared  
 **Auditor:** Automated Code Review
 
@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary
 
-The codebase demonstrates a **mature, well-structured responsive design** built entirely on custom CSS with no utility framework. A single shared stylesheet (`packages/shared/src/styles/globals.css`, 449 lines) serves all three frontend SPAs, ensuring visual consistency. The design employs **8 distinct breakpoints** and progressively transforms layouts from desktop grids to mobile-friendly single-column and card-based patterns. Key highlights include a dedicated mobile tab bar, slide-out navigation drawers, responsive table-to-card conversions, and strong accessibility foundations. Several areas could benefit from refinement, particularly around touch-target sizing consistency, font scaling at the smallest breakpoints, and super-admin mobile navigation UX.
+The codebase demonstrates a **mature, well-structured responsive design** built entirely on custom CSS with no utility framework. A single shared stylesheet (`packages/shared/src/styles/globals.css`, 590 lines at this audit) serves all three frontend SPAs, ensuring visual consistency. The design employs **8 distinct breakpoints** and progressively transforms layouts from desktop grids to mobile-friendly single-column and card-based patterns. Key highlights include a dedicated mobile tab bar, slide-out navigation drawers, responsive table-to-card conversions, and strong accessibility foundations. The Super Admin mobile navigation now uses the same menu-button, drawer, and scrim pattern as the other portals.
 
 **Overall Rating: 7.5 / 10 — Good, with targeted improvements needed.**
 
@@ -244,7 +244,7 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 
 | # | Issue | Project | Recommendation |
 |---|---|---|---|
-| H1 | Super-admin mobile navigation discoverability | super-admin-frontend | Replace horizontal scrollable nav with a hamburger + drawer pattern consistent with buyers/admin frontends, OR add a visual scroll indicator (gradient fade or arrow) |
+| H1 | Super-admin mobile navigation discoverability | super-admin-frontend | **Resolved:** `SuperAdminNavigation.tsx` now provides a menu button, drawer, scrim, focus return, and localized labels |
 | H2 | Table action button touch targets | All | Increase `.tableActions button` `min-height` from 31px to at least 40px (ideally 44px) |
 
 ### 9.2 Medium Priority
@@ -253,7 +253,7 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 |---|---|---|---|
 | M1 | Very small font sizes (8-10px) | All | Audit and increase minimum font size to 11px for body text; consider hiding non-essential metadata on mobile rather than shrinking it |
 | M2 | Search overlay at ≤520px | buyers-frontend | The `position:absolute` search bar may overlap page content; consider adding `margin-top` to content or using a search-expand-from-icon pattern |
-| M3 | Super-admin nav label hidden on mobile | super-admin-frontend | Consider showing a compact section header or `aria-label` on the horizontal nav for context |
+| M3 | Super-admin nav label hidden on mobile | super-admin-frontend | **Resolved:** the mobile drawer exposes the localized `superAdminMenu` label and semantic navigation landmark |
 | M4 | `sectionMetrics` at 620px stays 3-col | All | At ≤620px, `sectionMetrics` remains `repeat(3,1fr)` with small padding — consider going single-column here (it does at ≤420px, but the 620px variant is cramped) |
 
 ### 9.3 Low Priority
@@ -288,7 +288,7 @@ Mobile (≤820px) — MAJOR BREAKPOINT
 ├── Catalog: overlay drawer sidebar + 2-col grid
 ├── Dashboard: slide-out nav drawer + single column
 ├── Tables: card layout with data-label
-├── Super-admin: horizontal scroll nav
+├── Super-admin: menu button + slide-out drawer with scrim
 └── Toast: repositioned above tab bar
 
 Small Phone (≤520px)
@@ -309,8 +309,7 @@ Extra-Small (≤420px)
 
 The responsive design implementation is **solid and well-considered**, with a clear breakpoint strategy and consistent patterns across all three frontends via the shared stylesheet. The major mobile breakpoint at 820px handles the most critical transformations effectively. The main areas for improvement are:
 
-1. **Super-admin mobile UX** — the horizontal scrollable navigation is inconsistent with the drawer pattern used elsewhere and may confuse users
-2. **Touch target sizing** — some interactive elements fall below the recommended 44px minimum
-3. **Font size floor** — several elements use sub-11px fonts that are difficult to read on mobile devices
+1. **Touch target sizing** — some interactive elements fall below the recommended 44px minimum
+2. **Font size floor** — several elements use sub-11px fonts that are difficult to read on mobile devices
 
 The accessibility foundations (skip links, focus indicators, reduced motion, safe areas) are commendable and exceed what is typical for a project of this scope.
