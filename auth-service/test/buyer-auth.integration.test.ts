@@ -1,0 +1,365 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { createAuthApp } from "../src/app.js";
+import { createAuthService } from "../src/auth-factory.js";
+import type { SmsGateway, SmsPurpose } from "../src/sms.js";
+import { renderTemplate } from "../src/templates.js";
+
+type SmsDelivery = { phoneNumber: string; code: string; purpose: SmsPurpose };
+type EmailOtpDelivery = { email: string; code: string };
+
+type HarnessOptions = {
+  failSms?: boolean;
+  failEmailOtp?: boolean;
+  failVerificationMail?: boolean;
+  rateLimitMax?: number;
+};
+
+async function createHarness(options: HarnessOptions = {}) {
+  const database = new DatabaseSync(":memory:");
+  const smsDeliveries: SmsDelivery[] = [];
+  const emailOtpDeliveries: EmailOtpDelivery[] = [];
+  const verificationLinks: string[] = [];
+  const auditEvents: string[] = [];
+  let failSms = options.failSms ?? false;
+  let failEmailOtp = options.failEmailOtp ?? false;
+
+  const smsGateway: SmsGateway = {
+    available: true,
+    async sendOtp(phoneNumber, code, purpose) {
+      if (failSms) throw new Error("SMS_PROVIDER_FAILED");
+      smsDeliveries.push({ phoneNumber, code, purpose });
+    },
+  };
+
+  const portalDatabase = {
+    async query<T = any>(sql: string, values: any[] = []) {
+      if (sql.startsWith("SELECT 1 FROM auth_users")) {
+        const row = database.prepare(
+          "SELECT 1 AS present FROM auth_users WHERE phone_number = ? OR lower(email) = lower(?) LIMIT 1",
+        ).get(values[0], values[1]);
+        return { rows: (row ? [row] : []) as T[], rowCount: row ? 1 : 0 };
+      }
+      if (sql.startsWith("INSERT INTO auth_audit_logs")) auditEvents.push(String(values[1]));
+      return { rows: [] as T[], rowCount: 0 };
+    },
+  };
+
+  const auth = createAuthService({
+    authDatabase: database,
+    portalDatabase,
+    secret: "integration-test-secret-with-at-least-32-characters",
+    baseUrl: "http://localhost:3000",
+    trustedOrigins: ["http://localhost:5173"],
+    trustedProxies: [],
+    jwtIssuer: "integration-test",
+    jwtAudience: "integration-test",
+    smsGateway,
+    async sendEmailOtp(email, code) {
+      if (failEmailOtp) throw new Error("EMAIL_PROVIDER_FAILED");
+      emailOtpDeliveries.push({ email, code });
+    },
+    async sendVerificationMail(_email, { url }) {
+      if (options.failVerificationMail) throw new Error("VERIFICATION_LINK_PROVIDER_FAILED");
+      verificationLinks.push(url);
+    },
+    async sendPasswordResetMail() {},
+    async sendPasswordChangedMail() {},
+    rateLimit: { enabled: true, window: 60, max: options.rateLimitMax ?? 100, storage: "memory" },
+  });
+  await (await auth.$context).runMigrations();
+
+  const app = createAuthApp({
+    auth,
+    database: portalDatabase,
+    config: {
+      environment: "test",
+      port: 3000,
+      databaseUrl: "sqlite::memory:",
+      secret: "integration-test-secret-with-at-least-32-characters",
+      baseUrl: "http://localhost:3000",
+      buyerBaseUrl: "http://localhost:5173",
+      adminBaseUrl: "http://localhost:5174",
+      superAdminBaseUrl: "http://localhost:5175",
+      jwtIssuer: "integration-test",
+      jwtAudience: "integration-test",
+      internalMailToken: "mail-token",
+      internalAuthAdminToken: "admin-token",
+      sms: { provider: "test" },
+      trustedProxies: [],
+      smtp: { host: "", port: 0, user: "", password: "", from: "", displayName: "" },
+      trustedOrigins: ["http://localhost:5173"],
+    },
+    sendTemplateMail: async () => {},
+    smsGateway,
+  });
+
+  async function post(path: string, body: Record<string, unknown>, cookie?: string, ip = "127.0.0.1") {
+    const headers = new Headers({
+      "content-type": "application/json",
+      origin: "http://localhost:5173",
+      "x-forwarded-for": ip,
+    });
+    if (cookie) headers.set("cookie", cookie);
+    const response = await app.request(`http://localhost:3000${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    const payload = await response.clone().json().catch(() => null) as any;
+    const responseCookie = response.headers.getSetCookie().map((value) => value.split(";", 1)[0]).join("; ");
+    return { response, payload, cookie: responseCookie };
+  }
+
+  async function get(path: string, cookie?: string) {
+    const headers = new Headers({ origin: "http://localhost:5173" });
+    if (cookie) headers.set("cookie", cookie);
+    const response = await app.request(`http://localhost:3000${path}`, { headers });
+    return { response, payload: await response.clone().json().catch(() => null) as any };
+  }
+
+  async function register(phoneNumber: string, email?: string) {
+    return post("/api/auth/buyer/register", {
+      name: "Buyer One",
+      phoneNumber,
+      password: "StrongPassword12!",
+      ...(email ? { email } : {}),
+    });
+  }
+
+  return {
+    auth,
+    auditEvents,
+    database,
+    emailOtpDeliveries,
+    get,
+    post,
+    register,
+    setFailEmailOtp(value: boolean) { failEmailOtp = value; },
+    setFailSms(value: boolean) { failSms = value; },
+    smsDeliveries,
+    verificationLinks,
+  };
+}
+
+test("SMS-only registration verifies the phone and permits mobile sign-in", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  const registration = await harness.register("+94771234567");
+  assert.equal(registration.response.status, 201);
+  assert.deepEqual(Object.keys(registration.payload).sort(), ["expiresIn", "maskedPhoneNumber", "otpRequired"]);
+  assert.equal(harness.smsDeliveries.length, 1);
+  assert.equal(harness.smsDeliveries[0].purpose, "phone-verification");
+  assert.equal(harness.emailOtpDeliveries.length, 0);
+
+  const unverifiedSignIn = await harness.post("/api/auth/sign-in/phone-number", {
+    phoneNumber: "+94771234567",
+    password: "StrongPassword12!",
+  });
+  assert.equal(unverifiedSignIn.response.status, 401);
+  assert.equal(unverifiedSignIn.payload.code, "PHONE_NUMBER_NOT_VERIFIED");
+
+  const currentOtp = harness.smsDeliveries.at(-1)?.code;
+  assert.ok(currentOtp);
+  const verification = await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234567",
+    code: currentOtp,
+  });
+  assert.equal(verification.response.status, 200);
+  assert.equal(verification.payload.user.phoneNumberVerified, true);
+
+  const verifiedSignIn = await harness.post("/api/auth/sign-in/phone-number", {
+    phoneNumber: "+94771234567",
+    password: "StrongPassword12!",
+  });
+  assert.equal(verifiedSignIn.response.status, 200);
+  assert.equal(verifiedSignIn.payload.user.phoneNumberVerified, true);
+});
+
+test("registration delivers one identical OTP to SMS and email without verifying email", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  const registration = await harness.register("+94771234568", "buyer@example.com");
+  assert.equal(registration.response.status, 201);
+  assert.equal(harness.smsDeliveries.length, 1);
+  assert.equal(harness.emailOtpDeliveries.length, 1);
+  assert.equal(harness.emailOtpDeliveries[0].code, harness.smsDeliveries[0].code);
+  assert.equal(harness.verificationLinks.length, 1);
+
+  const verification = await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234568",
+    code: harness.emailOtpDeliveries[0].code,
+  });
+  assert.equal(verification.response.status, 200);
+  const user = harness.database.prepare(
+    "SELECT email_verified, phone_number_verified FROM auth_users WHERE phone_number = ?",
+  ).get("+94771234568") as { email_verified: number; phone_number_verified: number };
+  assert.equal(Boolean(user.phone_number_verified), true);
+  assert.equal(Boolean(user.email_verified), false);
+});
+
+test("registration and resend accept either SMS or email delivery channel", async (t) => {
+  const smsFailure = await createHarness({ failSms: true });
+  t.after(() => smsFailure.database.close());
+  assert.equal((await smsFailure.register("+94771234569", "sms-fallback@example.com")).response.status, 201);
+  assert.equal(smsFailure.emailOtpDeliveries.length, 1);
+
+  const emailFailure = await createHarness({ failEmailOtp: true });
+  t.after(() => emailFailure.database.close());
+  assert.equal((await emailFailure.register("+94771234570", "email-fallback@example.com")).response.status, 201);
+  assert.equal(emailFailure.smsDeliveries.length, 1);
+
+  emailFailure.setFailEmailOtp(false);
+  const resend = await emailFailure.post("/api/auth/phone-number/send-otp", { phoneNumber: "+94771234570" });
+  assert.equal(resend.response.status, 200);
+  assert.equal(emailFailure.smsDeliveries.at(-1)?.code, emailFailure.emailOtpDeliveries.at(-1)?.code);
+
+  const linkFailure = await createHarness({ failVerificationMail: true });
+  t.after(() => linkFailure.database.close());
+  assert.equal((await linkFailure.register("+94771234578", "link-failure@example.com")).response.status, 201);
+  assert.equal(linkFailure.emailOtpDeliveries.length, 1);
+});
+
+test("total delivery failure rolls back only the new identity and permits retry", async (t) => {
+  const harness = await createHarness({ failSms: true, failEmailOtp: true });
+  t.after(() => harness.database.close());
+
+  const failed = await harness.register("+94771234571", "retry@example.com");
+  assert.equal(failed.response.status, 503);
+  assert.equal(failed.payload.error, "OTP_DELIVERY_UNAVAILABLE");
+  for (const table of ["auth_users", "auth_accounts", "auth_verifications"]) {
+    const count = harness.database.prepare(`SELECT count(*) AS count FROM ${table}`).get() as { count: number };
+    assert.equal(count.count, 0, `${table} should be rolled back`);
+  }
+  assert.ok(harness.auditEvents.includes("buyer_phone_registration_rolled_back"));
+
+  harness.setFailSms(false);
+  const retried = await harness.register("+94771234571", "retry@example.com");
+  assert.equal(retried.response.status, 201);
+  assert.equal((harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as { count: number }).count, 1);
+  const duplicate = await harness.register("+94771234571", "retry@example.com");
+  assert.equal(duplicate.response.status, 409);
+  assert.equal((harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as { count: number }).count, 1);
+});
+
+test("buyer verification email template includes the code, expiry, and separate-link notice", () => {
+  const rendered = renderTemplate("buyer-verification-otp", "buyer@example.com", { code: "123456" });
+  assert.match(rendered.text, /123456/);
+  assert.match(rendered.text, /five minutes/i);
+  assert.match(rendered.text, /separate email verification link/i);
+});
+
+test("OTP expiry and attempt limits are enforced by the real phone plugin", async (t) => {
+  const expiredHarness = await createHarness();
+  t.after(() => expiredHarness.database.close());
+  await expiredHarness.register("+94771234572");
+  const expiredCode = expiredHarness.smsDeliveries[0].code;
+  expiredHarness.database.prepare("UPDATE auth_verifications SET expires_at = 0 WHERE identifier = ?").run("+94771234572");
+  const expired = await expiredHarness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234572",
+    code: expiredCode,
+  });
+  assert.equal(expired.response.status, 400);
+  assert.equal(expired.payload.code, "OTP_EXPIRED");
+
+  const attemptsHarness = await createHarness();
+  t.after(() => attemptsHarness.database.close());
+  await attemptsHarness.register("+94771234573");
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const invalid = await attemptsHarness.post("/api/auth/phone-number/verify", {
+      phoneNumber: "+94771234573",
+      code: "000000",
+    });
+    assert.equal(invalid.response.status, 400);
+  }
+  const exhausted = await attemptsHarness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234573",
+    code: attemptsHarness.smsDeliveries[0].code,
+  });
+  assert.equal(exhausted.response.status, 403);
+  assert.equal(exhausted.payload.code, "TOO_MANY_ATTEMPTS");
+});
+
+test("route throttling limits repeated OTP requests", async (t) => {
+  const harness = await createHarness({ rateLimitMax: 2 });
+  t.after(() => harness.database.close());
+  await harness.register("+94771234574");
+
+  for (let request = 0; request < 10; request += 1) {
+    const allowed = await harness.post(
+      "/api/auth/phone-number/send-otp",
+      { phoneNumber: "+94771234574" },
+      undefined,
+      "192.0.2.44",
+    );
+    assert.equal(allowed.response.status, 200);
+  }
+  const throttled = await harness.post(
+    "/api/auth/phone-number/send-otp",
+    { phoneNumber: "+94771234574" },
+    undefined,
+    "192.0.2.44",
+  );
+  assert.equal(throttled.response.status, 429);
+});
+
+test("phone password recovery is SMS-only, resets credentials, and revokes sessions", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  await harness.register("+94771234575", "reset@example.com");
+  const verification = await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234575",
+    code: harness.smsDeliveries[0].code,
+  });
+  const sessionCookie = verification.cookie;
+  assert.ok(sessionCookie);
+  assert.ok((await harness.get("/api/auth/get-session", sessionCookie)).payload?.user);
+
+  const emailCountBeforeReset = harness.emailOtpDeliveries.length;
+  const resetRequest = await harness.post("/api/auth/phone-number/request-password-reset", {
+    phoneNumber: "+94771234575",
+  });
+  assert.equal(resetRequest.response.status, 200);
+  assert.equal(harness.emailOtpDeliveries.length, emailCountBeforeReset);
+  const resetDelivery = harness.smsDeliveries.at(-1);
+  assert.equal(resetDelivery?.purpose, "password-reset");
+
+  const reset = await harness.post("/api/auth/phone-number/reset-password", {
+    phoneNumber: "+94771234575",
+    otp: resetDelivery?.code,
+    newPassword: "ChangedPassword12!",
+  });
+  assert.equal(reset.response.status, 200);
+  assert.equal((await harness.get("/api/auth/get-session", sessionCookie)).payload, null);
+  assert.equal((await harness.post("/api/auth/sign-in/phone-number", {
+    phoneNumber: "+94771234575",
+    password: "StrongPassword12!",
+  }, undefined, "192.0.2.75")).response.status, 401);
+  assert.equal((await harness.post("/api/auth/sign-in/phone-number", {
+    phoneNumber: "+94771234575",
+    password: "ChangedPassword12!",
+  }, undefined, "192.0.2.76")).response.status, 200);
+});
+
+test("OTP for a later phone change is not copied to the registered email", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  await harness.register("+94771234576", "change@example.com");
+  const verification = await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234576",
+    code: harness.smsDeliveries[0].code,
+  });
+  const emailCountBeforeChange = harness.emailOtpDeliveries.length;
+
+  const sendChangeOtp = await harness.post(
+    "/api/auth/phone-number/send-otp",
+    { phoneNumber: "+94771234577" },
+    verification.cookie,
+  );
+  assert.equal(sendChangeOtp.response.status, 200);
+  assert.equal(harness.emailOtpDeliveries.length, emailCountBeforeChange);
+  assert.equal(harness.smsDeliveries.at(-1)?.phoneNumber, "+94771234577");
+});

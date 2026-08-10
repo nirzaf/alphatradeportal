@@ -15,7 +15,7 @@ export default function AccountStatusScreen({ status }: { status: string }) {
       </div>
       <span className="dashEyebrow">{t("accountStatus")}</span>
       <h2>{pending ? t("approvalPendingTitle") : t("accessUnavailableTitle")}</h2>
-      <p>{pending ? t("approvalPendingDesc") : t("accessUnavailableDesc")}</p>
+      <p>{pending ? t("buyerApprovalPendingDesc") : t("accessUnavailableDesc")}</p>
       <AsyncButton className="loginSubmit" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void logout().finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton>
     </div></section></main>
   );

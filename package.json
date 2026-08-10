@@ -15,7 +15,7 @@
     "build:auth": "pnpm --filter alpha-trade-auth-service run build",
     "test": "npm run test:backend && npm run test:buyers-frontend && npm run test:admin-frontend && npm run test:super-admin-frontend && npm run test:auth",
     "test:backend": "python3 -m pytest backend/tests",
-    "test:buyers-frontend": "pnpm --filter alpha-trade-portal run typecheck",
+    "test:buyers-frontend": "pnpm --filter alpha-trade-portal run typecheck && pnpm --filter alpha-trade-portal run test",
     "test:admin-frontend": "pnpm --filter alpha-trade-admin run test",
     "test:super-admin-frontend": "pnpm --filter alpha-trade-super-admin run test",
     "test:auth": "pnpm --filter alpha-trade-auth-service run typecheck && pnpm --filter alpha-trade-auth-service run test",

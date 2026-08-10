@@ -54,7 +54,7 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
           </div>
           <span className="dashEyebrow">{t("buyerRegistration")}</span>
           <h2>{t("completeTradeProfile")}</h2>
-          <p>{t("profileSetupDesc")}</p>
+          <p>{t("buyerProfileSetupDesc")}</p>
           <div className="loginMessage" role="status">{t("verifiedMobile")}</div>
           <form onSubmit={submit} aria-busy={saving}>
             {([
