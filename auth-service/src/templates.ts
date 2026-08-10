@@ -1,5 +1,6 @@
 export type MailTemplate =
   | "verify-email"
+  | "buyer-verification-otp"
   | "reset-password"
   | "password-changed"
   | "new-session"
@@ -30,6 +31,7 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
   const action = url ? `<p><a href="${url}">Continue securely</a></p>` : "";
   const subjects: Record<MailTemplate, string> = {
     "verify-email": "Verify your ALPHA TRADE CENTRE email",
+    "buyer-verification-otp": "Your ALPHA TRADE CENTRE buyer verification code",
     "reset-password": "Reset your ALPHA TRADE CENTRE password",
     "password-changed": "Your ALPHA TRADE CENTRE password was changed",
     "new-session": "New ALPHA TRADE CENTRE sign-in",
@@ -46,6 +48,7 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
   };
   const messages: Record<MailTemplate, string> = {
     "verify-email": "Please verify your email address before signing in.",
+    "buyer-verification-otp": `Use verification code ${escapeHtml(String(data.code ?? ""))} to complete your mobile-based buyer registration. This code expires in five minutes. Email sign-in remains unavailable until you use the separate email verification link.`,
     "reset-password": "Use the secure link below to choose a new password.",
     "password-changed": "Your password was changed successfully. If this was not you, contact an administrator immediately.",
     "new-session": "A new session was created for your account.",
@@ -70,7 +73,7 @@ export function renderTemplate(template: MailTemplate, to: string, data: Templat
 
 export function isMailTemplate(value: unknown): value is MailTemplate {
   return typeof value === "string" && [
-    "verify-email", "reset-password", "password-changed", "new-session",
+    "verify-email", "buyer-verification-otp", "reset-password", "password-changed", "new-session",
     "application-received", "application-approved", "application-rejected",
     "account-suspended", "account-reactivated",
     "order-confirmation", "order-status-update",

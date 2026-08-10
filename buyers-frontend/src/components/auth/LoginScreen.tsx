@@ -60,7 +60,9 @@ export default function LoginScreen() {
         if (!normalizedPhone) throw new Error("INVALID_PHONE_NUMBER");
         const result = await registerBuyer({ name, phoneNumber: normalizedPhone, password, email });
         setPhoneNumber(normalizedPhone);
-        setMessage(t("otpSentTo", { destination: result.maskedPhoneNumber }));
+        setMessage(email.trim()
+          ? t("registrationOtpSent")
+          : t("otpSentTo", { destination: result.maskedPhoneNumber }));
         setResendSeconds(60);
         setMode("verify-phone");
       } else if (mode === "verify-phone") {
@@ -90,16 +92,38 @@ export default function LoginScreen() {
         setMessage(t("passwordChangedSuccess"));
       }
     } catch (caught) {
-      if (caught instanceof PhoneVerificationRequiredError) {
-        setPhoneNumber(caught.phoneNumber);
+      let authenticationFailure = caught;
+      const registrationError = caught as Error & { status?: number; code?: string };
+      const isExistingRegistration = mode === "register"
+        && (registrationError.status === 409 || registrationError.code === "ACCOUNT_ALREADY_EXISTS");
+
+      if (isExistingRegistration) {
+        try {
+          await login(phoneNumber, password);
+          return;
+        } catch (existingAccountError) {
+          authenticationFailure = existingAccountError;
+          if (!(existingAccountError instanceof PhoneVerificationRequiredError)) {
+            setError(t("accountAlreadyExistsSignIn"));
+            return;
+          }
+        }
+      }
+
+      if (authenticationFailure instanceof PhoneVerificationRequiredError) {
+        setPhoneNumber(authenticationFailure.phoneNumber);
         setResendSeconds(60);
         setMode("verify-phone");
         setMessage(t("otpSent"));
       } else {
-        const detail = caught instanceof Error ? caught.message : "AUTHENTICATION_FAILED";
+        const detail = authenticationFailure instanceof Error ? authenticationFailure.message : "AUTHENTICATION_FAILED";
         const key = detail === "INVALID_PHONE_NUMBER"
           ? "invalidMobileNumber"
-          : detail === "PASSWORDS_DO_NOT_MATCH" ? "passwordsDoNotMatch" : "authenticationFailed";
+          : detail === "PASSWORDS_DO_NOT_MATCH"
+            ? "passwordsDoNotMatch"
+            : registrationError.code === "OTP_DELIVERY_UNAVAILABLE" || detail === "OTP_DELIVERY_UNAVAILABLE"
+              ? "otpDeliveryUnavailable"
+              : "authenticationFailed";
         setError(t(key));
       }
     } finally {

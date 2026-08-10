@@ -641,7 +641,7 @@ previews.
 |---------|--------|------------------|
 | Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth.ts`); test_security.py |
 | Email verification enforced | Implemented | `requireEmailVerification: true` |
-| Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Better Auth phone plugin; Sri Lankan E.164 normalization; provider-neutral SMS adapter; auth phone tests |
+| Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Testable Hono/Better Auth factories; shared registration OTP over SMS plus optional email with all-channel rollback; Sri Lankan E.164 normalization; SQLite route integration tests and buyer UI tests |
 | Password reset + session revocation | Implemented | `revokeSessionsOnPasswordReset: true` |
 | Admin MFA (TOTP) enforcement | Implemented | `twoFactor` plugin + `require_role` MFA check |
 | MFA backup codes & recovery workflow | Partial | Plugin available; workflow untested/unspecified |
@@ -800,7 +800,9 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `super-admin-frontend/src/App.tsx` | Super Admin SPA root: login → role check → email OTP elevation → Super Admin portal (Overview/Users/Audit/Image enhancement/Settings/Health) |
 | `packages/shared/src/index.ts` | Barrel of shared auth/API/i18n/UI building blocks consumed by all three SPAs |
 | `packages/shared/src/components/common/` | Shared accessible UI primitives including `Dialog`, `ResponsiveTable`, `BrandLogo`, profile/session UI, and localized feedback patterns |
-| `auth-service/src/server.ts` | Hono server mounting Better Auth, `/health`, super-admin OTP endpoints, internal admin endpoints |
+| `auth-service/src/server.ts` | Production entrypoint composing the injected Hono app and Better Auth service |
+| `auth-service/src/app.ts`, `auth-service/src/auth-factory.ts` | Testable Hono and Better Auth factories; buyer registration rollback, dual-channel verification delivery, auth routes, and internal admin endpoints |
+| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts` | Concurrent SMS/email buyer OTP delivery policy and dedicated five-minute buyer verification email template |
 | `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot; super-admin-frontend served via nginx |
 | `nginx/nginx.conf` | Routing rules: buyer + admin + super-admin static roots, `/api/auth/*`, `/api/*` |
 
@@ -808,7 +810,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 
 | Feature | Spec | Backend | Frontend / Other |
 |---------|------|---------|------------------|
-| Sign-in, sessions, email/mobile verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth.ts`, `auth-service/src/sms.ts`; `packages/shared/src/auth/auth-client.ts`; buyer mobile registration/login/OTP/recovery in `buyers-frontend/src/components/auth/`; admin email login and MFA remain separate |
+| Sign-in, sessions, email/mobile verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts`, `auth-service/src/templates.ts`; route coverage in `auth-service/test/buyer-auth.integration.test.ts`; `packages/shared/src/auth/auth-client.ts`; buyer duplicate-registration login/OTP recovery and localized pending status in `buyers-frontend/src/components/auth/`, covered by `buyers-frontend/src/test/`; admin email login and MFA remain separate |
 | Super Admin OTP elevation flow | §5.4 | `auth-service/src/server.ts` (request-otp, verify-otp endpoints), `auth-service/src/templates.ts` (super-admin-otp template) | `super-admin-frontend/src/App.tsx` (OTP elevation UI), `packages/shared/src/auth/auth-client.ts` (requestSuperAdminOtp, verifySuperAdminOtp methods) |
 | Super Admin backend endpoints (user mgmt, bulk, order overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/schemas/super_admin.py`, `backend/app/services/auth_admin_service.py`, `backend/app/services/runtime_settings.py`, `backend/app/models/system_setting.py` | `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login → role → MFA → OTP → portal), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` (all API methods) |
