@@ -355,7 +355,7 @@ docker ps -a --format '{{.Names}} | {{.Status}}' | sort
 - [ ] No restart loops: `docker ps -a` shows stable uptimes
 - [ ] If SMTP changed: send a test mail via the internal endpoint and confirm
       no nodemailer errors in `docker logs alphatrade-auth`
-- [ ] Confirm `SMS_PROVIDER=disabled` until the real gateway is configured; never use `console` in production
+- [ ] Configure `SMS_PROVIDER=textlk`, `TEXTLK_API_TOKEN`, and an approved `TEXTLK_SENDER_ID`; never use `console` or the Text.lk demo sender for production OTPs
 - [ ] Review the `Buyer phone backfill` migrated/skipped summary from `auth-migrate`
 
 ### 5.2 Logs

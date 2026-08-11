@@ -641,7 +641,7 @@ previews.
 |---------|--------|------------------|
 | Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth.ts`); test_security.py |
 | Email verification enforced | Implemented | `requireEmailVerification: true` |
-| Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Testable Hono/Better Auth factories; shared registration OTP over SMS plus optional email with all-channel rollback; Sri Lankan E.164 normalization; SQLite route integration tests and buyer UI tests |
+| Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Testable Hono/Better Auth factories; shared registration OTP over SMS plus optional email with all-channel rollback; Sri Lankan E.164 normalization; Text.lk OAuth SMS adapter with secret-backed token, approved sender ID, timeout and safe provider errors; SQLite route integration tests, auth phone/SMS tests, and buyer UI tests |
 | Password reset + session revocation | Implemented | `revokeSessionsOnPasswordReset: true` |
 | Admin MFA (TOTP) enforcement | Implemented | `twoFactor` plugin + `require_role` MFA check |
 | MFA backup codes & recovery workflow | Partial | Plugin available; workflow untested/unspecified |
@@ -810,7 +810,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 
 | Feature | Spec | Backend | Frontend / Other |
 |---------|------|---------|------------------|
-| Sign-in, sessions, email/mobile verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts`, `auth-service/src/templates.ts`; route coverage in `auth-service/test/buyer-auth.integration.test.ts`; `packages/shared/src/auth/auth-client.ts`; buyer duplicate-registration login/OTP recovery and localized pending status in `buyers-frontend/src/components/auth/`, covered by `buyers-frontend/src/test/`; admin email login and MFA remain separate |
+| Sign-in, sessions, email/mobile verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts` (Text.lk OAuth adapter), `auth-service/src/templates.ts`; route coverage in `auth-service/test/buyer-auth.integration.test.ts`; `packages/shared/src/auth/auth-client.ts`; buyer duplicate-registration login/OTP recovery and localized pending status in `buyers-frontend/src/components/auth/`, covered by `buyers-frontend/src/test/`; admin email login and MFA remain separate |
 | Super Admin OTP elevation flow | §5.4 | `auth-service/src/server.ts` (request-otp, verify-otp endpoints), `auth-service/src/templates.ts` (super-admin-otp template) | `super-admin-frontend/src/App.tsx` (OTP elevation UI), `packages/shared/src/auth/auth-client.ts` (requestSuperAdminOtp, verifySuperAdminOtp methods) |
 | Super Admin backend endpoints (user mgmt, bulk, order overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/schemas/super_admin.py`, `backend/app/services/auth_admin_service.py`, `backend/app/services/runtime_settings.py`, `backend/app/models/system_setting.py` | `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login → role → MFA → OTP → portal), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` (all API methods) |

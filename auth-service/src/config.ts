@@ -31,6 +31,10 @@ export const config = {
     : (process.env.INTERNAL_AUTH_ADMIN_TOKEN ?? "local-auth-admin-token"),
   sms: {
     provider: (process.env.SMS_PROVIDER ?? (production ? "disabled" : "console")).trim().toLowerCase(),
+    textLkApiBaseUrl: process.env.TEXTLK_API_BASE_URL?.trim() || "https://app.text.lk/api/v3/",
+    textLkApiToken: process.env.TEXTLK_API_TOKEN?.trim() || "",
+    textLkSenderId: process.env.TEXTLK_SENDER_ID?.trim() || "",
+    requestTimeoutMs: Number(process.env.SMS_REQUEST_TIMEOUT_MS ?? 10_000),
   },
   trustedProxies: (process.env.AUTH_TRUSTED_PROXIES ?? "127.0.0.1/32,::1/128,172.16.0.0/12")
     .split(",")
@@ -55,4 +59,11 @@ export function assertProductionSecrets(): void {
   if (!config.smtp.password) throw new Error("SMTP_PASSWORD is required in production");
   if (config.secret === "local-only-change-me") throw new Error("BETTER_AUTH_SECRET must be changed in production");
   if (config.sms.provider === "console") throw new Error("SMS_PROVIDER=console is not allowed in production");
+  if (!new Set(["disabled", "textlk"]).has(config.sms.provider)) {
+    throw new Error("SMS_PROVIDER must be disabled or textlk in production");
+  }
+  if (config.sms.provider === "textlk") {
+    if (!config.sms.textLkApiToken) throw new Error("TEXTLK_API_TOKEN is required when SMS_PROVIDER=textlk");
+    if (!config.sms.textLkSenderId) throw new Error("TEXTLK_SENDER_ID is required when SMS_PROVIDER=textlk");
+  }
 }
