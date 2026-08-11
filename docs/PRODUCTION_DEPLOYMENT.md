@@ -21,7 +21,7 @@ Apply the Alembic migration before starting the application workers. Product sav
 - Cloudflare Tunnel public-hostname routes for `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, and `cdn.alphatradecentre.com`, all routed to the same Nginx container.
 - A valid Cloudflare Origin CA certificate for the apex and wildcard hostnames installed in `nginx/ssl/`; edge DNS stays proxied through Cloudflare.
 - A protected `.env` file created from `.env.example` with strong `DB_PASSWORD`, `BETTER_AUTH_SECRET`, `INTERNAL_MAIL_TOKEN`, `SMTP_PASSWORD`, `SEED_ADMIN_PASSWORD`, and production hostname values.
-- `SMS_PROVIDER=disabled` until a production SMS gateway adapter and credentials are configured. The `console` provider is development-only and the auth service rejects it in production.
+- `SMS_PROVIDER=textlk`, `TEXTLK_API_TOKEN`, and an approved `TEXTLK_SENDER_ID` enable buyer phone verification and password-recovery OTPs through Text.lk's OAuth API. Keep the token only in the VPS environment. The `console` provider is development-only and is rejected in production; Text.lk's demo sender must not be used for production OTPs.
 - A verified Nginx base image if HTTP/3 and Brotli are mandatory. The default `nginx:1.27.4-alpine` image supports the HTTPS/HTTP2/gzip baseline but does not provide those optional modules.
 
 ## First deployment

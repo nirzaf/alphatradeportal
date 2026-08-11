@@ -112,9 +112,15 @@ export default function LoginScreen() {
 
       if (authenticationFailure instanceof PhoneVerificationRequiredError) {
         setPhoneNumber(authenticationFailure.phoneNumber);
-        setResendSeconds(60);
         setMode("verify-phone");
-        setMessage(t("otpSent"));
+        try {
+          await sendPhoneOtp(authenticationFailure.phoneNumber);
+          setResendSeconds(60);
+          setMessage(t("otpSent"));
+        } catch {
+          setResendSeconds(0);
+          setError(t("otpSendFailed"));
+        }
       } else {
         const detail = authenticationFailure instanceof Error ? authenticationFailure.message : "AUTHENTICATION_FAILED";
         const key = detail === "INVALID_PHONE_NUMBER"
