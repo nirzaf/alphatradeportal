@@ -21,16 +21,17 @@ Multi-service monorepo sharing one PostgreSQL 16 database (`db` service in `dock
 | `super-admin-frontend` | TypeScript / React 19 + Vite | `super-admin-frontend/src/main.tsx` | Super Admin portal SPA (user mgmt, bulk ops, overrides, settings, audit, health) |
 | `packages/shared` | TypeScript (`@alphatrade/shared`) | `packages/shared/src/index.ts` | Shared auth, API, i18n, types, common UI components |
 | `backend` | Python / FastAPI | `backend/app/main.py` (`app.main:app`) | Portal API served via uvicorn |
-| `auth-service` | TypeScript / Better Auth + Hono | `auth-service/src/server.ts` | Issues EdDSA JWTs; JWKS at `/api/auth/jwks`, OTP endpoints |
+| `auth-service` | TypeScript / Better Auth + Hono | `auth-service/src/server.ts` | Issues EdDSA JWTs; JWKS at `/api/auth/jwks`; buyer mobile, Admin email, and Super Admin email OTP endpoints; centralized mail delivery |
 | `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist` |
 
-- The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile; `/api/admin/**` routes additionally require the admin role and MFA. Endpoint reference: [docs/API.md](docs/API.md).
+- The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile. `/api/admin/**` routes require an active Admin whose current session has completed the Admin **email OTP** gate; the JWT still exposes this compatibility state as `mfa: true` and the backend's legacy failure code remains `ADMIN_MFA_REQUIRED`. Authenticator TOTP is not the current Admin login gate. Endpoint reference: [docs/API.md](docs/API.md).
 - Backend schema migrations live in `backend/app/migrations` (Alembic, current head `011_catalog_performance_indexes`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
 - Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
 - Order lifecycle: `submitted → approved/rejected → processing → dispatched → delivered`. Submission requires an `Idempotency-Key` header (retained 24h); transitions live in `backend/app/services/order_state.py`, notifications fan out via `outbox_service.py`, and admin review is in `backend/app/routers/admin_orders.py`.
 - Inventory module is feature-flagged: stock checks/reservations only run when `enable_inventory` is true (`backend/app/config.py`).
-- Internal mail goes through the auth-service SMTP mailer via `INTERNAL_MAIL_TOKEN` (`backend/app/services/mail_service.py`). Never expose SMTP credentials to the browser or commit them.
+- All auth and business email is centralized in `auth-service/src/mailer.ts`. FastAPI calls `/internal/mail/send` via `INTERNAL_MAIL_TOKEN` (`backend/app/services/mail_service.py`); the auth service selects `MAIL_PROVIDER=resend` or the supported SMTP fallback. Production currently uses the Resend HTTPS API. Never expose provider credentials to the browser or commit them.
+- Nginx must match `/api/auth/*` before the general `/api/*` location: auth traffic proxies to `auth-service:3000`, all other application API traffic proxies to FastAPI. Frontends derive the API origin from `VITE_API_URL` or `VITE_BASE_DOMAIN`; do not hard-code a base domain in executable source.
 - `docs/PROJECT_FEATURES.md` is the authoritative spec; its §22 (status matrix) and §24 (navigation guide) must be updated in the same merge as any feature change.
 - Production hostnames are `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, and `cdn.alphatradecentre.com`; keep local defaults and production values distinct.
 - Production traffic uses the Cloudflare Tunnel to `127.0.0.1:8081`; the co-located `l4l` Compose project is out of scope and must not be restarted or modified.

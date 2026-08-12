@@ -37,13 +37,20 @@ dependencies).
 - The backend verifies tokens against the auth-service JWKS endpoint
   (`AUTH_JWKS_URL`), requiring `sub`, `exp`, `iat`, `iss`, `aud` claims and a
   matching issuer/audience.
-- Every `/api/**` route except the health probes requires
+- Nginx routes `/api/auth/*` to the auth service before the broader `/api/*`
+  location, which routes to FastAPI. Browser clients use the shared API
+  base-URL resolver, so production calls use the configured `api.<base-domain>`
+  host rather than a hard-coded hostname.
+- Every FastAPI `/api/**` route except the health probes requires
   `Authorization: Bearer <token>`; the token's `sub` must map to an existing
   portal profile.
 - Non-active accounts receive `403` with one of
   `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`.
 - **Admin routes** (`/api/admin/**`) additionally require the `admin` role
-  **and** the `mfa: true` claim (`ADMIN_MFA_REQUIRED` otherwise).
+  and completion of the current session's **Admin email OTP** gate. The auth
+  service records this in `mfaVerifiedAt` and emits the compatibility JWT claim
+  `mfa: true`; FastAPI retains `ADMIN_MFA_REQUIRED` as the failure code.
+  Authenticator TOTP is not the current Admin Console gate.
 - **Super Admin routes** (`/api/super-admin/**`) require the `super_admin`
   role and a valid email-OTP `super_admin_elevated` claim
   with a 15-minute expiry (`SUPER_ADMIN_ELEVATION_REQUIRED` otherwise).
@@ -54,6 +61,11 @@ dependencies).
   Elevation is obtained via an OTP email flow:
   1. `POST /api/auth/super-admin/request-otp` — sends a 6-digit code
   2. `POST /api/auth/super-admin/verify-otp` — verifies code, returns elevated session JWT
+
+Admin session verification is likewise email based:
+
+1. `POST /api/auth/admin/request-otp` — sends a 6-digit code to the active Admin
+2. `POST /api/auth/admin/verify-otp` — consumes the code and stamps the current session
 
 ## Endpoint inventory
 
@@ -101,7 +113,7 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | --- | --- | --- |
 | GET | `/api/portal` | Aggregated payload (products with `images[]`, active `categories`, orders, retention, stats, unread count); admin-only sections populated for admins |
 | GET | `/api/catalog` | Active product list (paginated); each product includes ordered `images[]` and legacy `image` |
-| GET | `/api/catalog/v2` | Cursor-paginated catalog with `sku`, ordered preferred images, and category filtering |
+| GET | `/api/catalog/v2` | Cursor-paginated catalog (default 24, max 100) with `sku`, facets, stable ordered preferred images, approved enhancements when available, and legacy-image fallback |
 | GET | `/api/catalog/categories` | Active configurable product categories |
 | GET | `/api/catalog/{product_id}` | Single product with ordered `images[]` and legacy `image` |
 
@@ -156,6 +168,13 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | POST | `/api/auth/super-admin/request-otp` | Request OTP email (requires an active Super Admin session) |
 | POST | `/api/auth/super-admin/verify-otp` | Verify OTP, returns elevated session (15-min expiry) |
 
+### Auth — Admin email OTP (auth-service)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/admin/request-otp` | Request a session-bound Admin email OTP (active Admin session required) |
+| POST | `/api/auth/admin/verify-otp` | Verify the Admin email OTP and stamp `mfaVerifiedAt` on the current session |
+
 ### Auth — Buyer mobile (auth-service)
 
 | Method | Path | Purpose |
@@ -205,6 +224,13 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-mi
 
 ## Notes
 
+- Authentication and business emails are rendered and sent by the auth
+  service. Production currently uses the Resend HTTPS API; SMTP is a supported
+  fallback selected with `MAIL_PROVIDER`. Provider secrets are deployment-only.
+- `/api/health` and `/api/health/live` are process-liveness probes.
+  `/api/health/ready` checks PostgreSQL and the auth service and returns `503`
+  when either dependency is unavailable; Docker, Nginx `/health`, deployment,
+  and acceptance checks use readiness.
 - The order lifecycle, idempotency keys, and reservation expiry are described
   in [PROJECT_FEATURES.md](./PROJECT_FEATURES.md).
 - Deployment endpoints and environment variables are covered in

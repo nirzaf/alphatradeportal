@@ -26,7 +26,8 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Admin Console | React 19 + Vite 6 | Admin SPA: order management, buyer approval, catalog, KPIs |
 | Super Admin Portal | React 19 + Vite 6 | Super Admin SPA: user management, bulk actions, order overrides, system settings, audit logs, health checks; OTP elevation required |
 | Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
-| Authentication | Better Auth + TypeScript | Email/password, sessions, verification, reset, TOTP, JWT/JWKS, Super Admin OTP |
+| Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
+| Email delivery | Resend HTTPS API (production); SMTP fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
 | Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
 | Database | PostgreSQL 16.4 | Primary data store |
@@ -68,7 +69,7 @@ AlphaTradeBuyersPortal/
 │   │   ├── App.tsx                 # Admin root: auth gating, onboarding routing
 │   │   ├── api/                    # Admin API clients (adminOrders, buyers, catalog)
 │   │   ├── components/
-│   │   │   ├── auth/               # LoginScreen, MfaSetupScreen
+│   │   │   ├── auth/               # LoginScreen, AdminEmailOtpScreen, ResetPasswordScreen (legacy TOTP setup component retained but not used by App)
 │   │   │   ├── dashboard/          # AdminDashboard, AdminOrderDetailModal
 │   │   │   └── layout/             # AdminHeader
 │   │   └── test/                   # Vitest tests
@@ -77,7 +78,7 @@ AlphaTradeBuyersPortal/
 │   └── package.json
 ├── super-admin-frontend/           # Super Admin Portal SPA (dedicated React app)
 │   ├── src/
-│   │   ├── App.tsx                 # Super Admin root: login → role → MFA → OTP elevation → portal
+│   │   ├── App.tsx                 # Super Admin root: login → role → email OTP elevation → portal
 │   │   ├── main.tsx                # React root entry
 │   │   ├── api/superAdmin.ts       # Super Admin API client (users, audit, settings, health)
 │   │   └── vite-env.d.ts
@@ -87,10 +88,10 @@ AlphaTradeBuyersPortal/
 │   ├── src/
 │   │   ├── server.ts               # Production entrypoint composing the Hono app and Better Auth service
 │   │   ├── app.ts                  # Testable Hono app factory: CORS, route handlers, /health, internal endpoints
-│   │   ├── auth-factory.ts         # Testable Better Auth factory: JWT, 2FA, sessions, elevation claims
+│   │   ├── auth-factory.ts         # Better Auth factory: JWT, sessions, mobile auth, compatibility 2FA plugin, elevation claims
 │   │   ├── auth.ts                 # Better Auth config (delegates to factory)
 │   │   ├── config.ts               # Env-based config (required vars, production assertions)
-│   │   ├── mailer.ts               # Nodemailer SMTP transport (Office 365 STARTTLS)
+│   │   ├── mailer.ts               # Central mailer: Resend HTTPS API or SMTP fallback
 │   │   ├── templates.ts            # Email template definitions
 │   │   ├── otp-delivery.ts         # Mandatory SMS + supplemental-email buyer OTP policy
 │   │   ├── phone.ts                # Phone number masking and validation helpers
@@ -227,7 +228,7 @@ out the primary application flows.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `/api/auth/*` | Public/session | Better Auth email/mobile sign-in, buyer SMS OTP registration and recovery, verification, JWT, MFA, sessions |
+| ANY | `/api/auth/*` | Public/session | Better Auth email/mobile sign-in, buyer registration/recovery, email verification, Admin/Super Admin email OTP, JWT and sessions; Nginx routes this prefix to auth-service before `/api/*` |
 | GET | `/api/health` | Public | Compatibility process-liveness check |
 | GET | `/api/health/live` | Public | Process liveness only |
 | GET | `/api/health/ready` | Public | PostgreSQL + auth-service dependency check |
@@ -244,7 +245,7 @@ out the primary application flows.
 | GET | `/api/orders` | Buyer | Current user's order history |
 | GET | `/api/orders/{order_number}` | Buyer | Single order detail |
 | GET | `/api/admin/buyers` | Admin | List buyers with spend metrics |
-| PATCH | `/api/admin/buyers/{id}/status` | Admin + MFA | Update buyer status (approve/suspend/disable/reject) |
+| PATCH | `/api/admin/buyers/{id}/status` | Admin + email OTP | Update buyer status (approve/suspend/disable/reject) |
 | POST / PUT | `/api/admin/catalog` | Admin | Catalog sync (legacy bulk upsert) |
 | GET | `/api/admin/catalog` | Admin | Admin catalog view (incl. inactive) |
 | GET | `/api/admin/orders` | Admin | All orders with search/filters |
@@ -258,11 +259,13 @@ out the primary application flows.
 | PATCH | `/api/admin/products/{product_id}` | Admin | Partial product update |
 | PUT | `/api/admin/products/{product_id}` | Admin | Full idempotent replace |
 | POST | `/api/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import (validate-then-execute) |
-| POST | `/api/admin/upload/product-image` | Admin + MFA | Upload product image to RustFS (5MB, JPEG/PNG/WebP) |
+| POST | `/api/admin/upload/product-image` | Admin + email OTP | Compatibility upload for one product image to RustFS (5MB, JPEG/PNG/WebP); new clients use `/product-images` |
 | GET | `/api/notifications` | Session | Notifications for the current user |
 | PATCH | `/api/notifications/{notification_id}/read` | Session | Mark one as read |
-| POST | `/api/auth/super-admin/request-otp` | Session (Super Admin + MFA) | Request OTP email for elevation |
-| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin + MFA) | Verify OTP, grant 15-min elevation |
+| POST | `/api/auth/admin/request-otp` | Session (Admin) | Request the Admin Console email OTP |
+| POST | `/api/auth/admin/verify-otp` | Session (Admin) | Verify the Admin email OTP and stamp the current session |
+| POST | `/api/auth/super-admin/request-otp` | Session (Super Admin) | Request OTP email for elevation |
+| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin) | Verify OTP, grant 15-min elevation |
 | GET | `/api/super-admin/users` | Super Admin (elevated) | List users with search/filter/pagination |
 | PATCH | `/api/super-admin/users/{user_id}/status` | Super Admin (elevated) | Change user status |
 | POST | `/api/super-admin/users/{user_id}/mfa-reset` | Super Admin (elevated) | Reset a user's MFA |
@@ -304,12 +307,12 @@ out the primary application flows.
 ### Auth tables (managed by Better Auth):
 
 - **auth_users** – Auth identities (email, password, verified status)
-- **auth_sessions** – Browser sessions (7-day expiry, MFA and super-admin elevation timestamps)
+- **auth_sessions** – Browser sessions (7-day expiry, Admin email-OTP verification and Super Admin elevation timestamps)
 - **auth_accounts** – OAuth provider accounts
 - **auth_verifications** – Email verification tokens
 - **auth_jwks** – EdDSA key pairs for JWT signing
-- **auth_two_factor** – TOTP 2FA secrets
-- **auth_super_admin_challenges** – Super Admin OTP challenge state (hash, expiry, attempts)
+- **auth_two_factor** – Legacy/compatibility TOTP enrollment data retained by the Better Auth plugin; not the current Admin or Super Admin login gate
+- **auth_super_admin_challenges** – Session-bound Admin and Super Admin email-OTP challenge state (hash, expiry, attempts)
 
 ## Getting Started
 
@@ -331,7 +334,9 @@ Edit `.env` and set all required values. At minimum you need:
 - `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` – Public `https://api.alphatradecentre.com` URL used by auth links and JWT validation in production
 - `AUTH_JWKS_URL` – Internal Better Auth JWKS endpoint in local Compose; public API hostname in production
 - `INTERNAL_MAIL_TOKEN` – FastAPI-to-auth-service mail token
-- `SMTP_PASSWORD` – Office 365 SMTP credential, stored only in deployment secrets
+- `MAIL_PROVIDER` – Selects the centralized mail transport; production currently uses `resend`
+- `RESEND_API_KEY` – Resend HTTPS API credential, stored only in deployment secrets when `MAIL_PROVIDER=resend`
+- `SMTP_PASSWORD` – Fallback SMTP credential, required only by the SMTP transport (the current production Compose interpolation still expects it)
 - `CORS_ORIGINS` – Comma-separated allowed origins
 - `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` – Initial admin account
 
@@ -440,7 +445,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, filtered CSV safety, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Migration `010_super_admin_history_role` must be applied before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, filtered CSV safety, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `011_catalog_performance_indexes`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) and generate fresh database/service credentials for each run. Its databases and Mailpit mailbox are ephemeral; the fake SMS provider records only masked delivery metadata (never OTP values), external SMTP/storage is disabled, and Gemini workers do not start. Buyer browser tests retrieve the shared verification code from the optional Mailpit copy. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there. Pull requests run Chromium; scheduled CI runs Chromium, Firefox, and WebKit nightly and the restore drill weekly.
 
@@ -508,13 +513,15 @@ The production Nginx configuration provides:
 
 ## Authentication
 
-Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that all three buyer, admin, and super-admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, MFA, and ownership.
+Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that all three buyer, admin, and super-admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, session verification/elevation, and ownership. Nginx sends `/api/auth/*` to the auth service and the broader `/api/*` namespace to FastAPI; the shared base-URL resolver uses `VITE_API_URL` when supplied or derives `https://api.<VITE_BASE_DOMAIN>/api` in production.
 
 Buyer registration requires a successful Text.lk SMS delivery before the account is retained. The optional email receives the same code as a supplemental copy but cannot replace SMS. After the one-time mobile verification, normal buyer sign-in uses mobile number and password; an unverified sign-in returns to the OTP screen and requests a fresh code.
 
+Admin access uses email/password followed by a required 6-digit **email OTP** bound to the current session. Successful verification stamps `mfaVerifiedAt`; the JWT represents that compatibility field as `mfa: true`, which satisfies FastAPI's existing Admin permission gate. Authenticator TOTP is not required by the current Admin Console flow.
+
 Super Admin access uses email/password followed by a required 6-digit email OTP, granting a 15-minute read elevation. Every privileged mutation additionally requires an OTP verified within the last five minutes, a 10–500 character reason, and the endpoint-specific typed confirmation phrase. JWTs carry `super_admin_elevated`, `super_admin_elevated_at`, and `super_admin_elevated_until`. Expired mutation elevation returns `SUPER_ADMIN_STEP_UP_REQUIRED`; the SPA reopens OTP verification and requires confirmation again. Super Admin passwords can be recovered through the verified-email, one-time reset-link flow, which revokes existing sessions.
 
-Email verification, approval, suspension, MFA reset, super-admin OTP, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit either provider secret or expose it to the browser.
+Email verification, password reset, Admin OTP, Super Admin OTP, account notices, and business outbox mail all use the centralized auth-service mail endpoint. Production currently selects the Resend HTTPS API with `MAIL_PROVIDER=resend`; SMTP remains a configurable fallback for development or rollback. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit any provider secret or expose it to the browser.
 
 ## Scripts
 
@@ -556,7 +563,11 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `AUTH_SERVICE_URL` | Internal auth-service URL | `http://auth-service:3000` |
 | `INTERNAL_MAIL_TOKEN` | Internal mail API token | – |
 | `INTERNAL_AUTH_ADMIN_TOKEN` | Internal auth-service admin token (session revocation, MFA reset, password reset) | – |
-| `SMTP_PASSWORD` | Office 365 SMTP secret | – |
+| `MAIL_PROVIDER` | Centralized auth-service mail transport (`resend` or `smtp`) | `smtp` in source defaults; production currently sets `resend` |
+| `RESEND_API_KEY` | Resend HTTPS API secret, required when `MAIL_PROVIDER=resend` | – |
+| `RESEND_API_BASE_URL` | Resend API origin | `https://api.resend.com` |
+| `MAIL_REQUEST_TIMEOUT_MS` | Outbound mail API timeout | `10000` |
+| `SMTP_PASSWORD` | SMTP fallback secret, used only when `MAIL_PROVIDER=smtp` | – |
 | `CORS_ORIGINS` | Allowed CORS origins | `http://localhost:5173,http://localhost:8080` |
 | `SEED_ADMIN_EMAIL` | Initial admin email | – |
 | `SEED_ADMIN_PASSWORD` | Initial admin password | – |

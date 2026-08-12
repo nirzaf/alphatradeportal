@@ -5,22 +5,50 @@ the `ckc-portal` Cloudflare Tunnel:
 
 `Internet → Cloudflare edge → cloudflared → Nginx → Better Auth/FastAPI → PostgreSQL`
 
+All public names are variable-driven. Set `BASE_DOMAIN` in the protected
+deployment environment; production Compose and the Nginx build derive the
+buyer, `www`, Admin, Super Admin, API, CDN, auth, CORS, and frontend API names
+from it. Do not replace those expressions with a hard-coded production domain.
+
 The frontend is compiled into the production Nginx image. Better Auth owns authentication migrations; Alembic owns portal and audit tables. Production seeding creates the catalog and one administrator from deployment secrets; it does not create demo buyers or sample orders.
 
-The Nginx image builds three independent SPAs from the pnpm workspace: the buyer portal (`buyers-frontend/`) is served from `/usr/share/nginx/html/`, the Admin Console (`admin-frontend/`) from `/usr/share/nginx/admin/`, and the Super Admin portal (`super-admin-frontend/`) from `/usr/share/nginx/super-admin/`. Route all six public hostnames to `http://127.0.0.1:8081`; Super Admin remains an independent workspace and hostname.
+The Nginx image builds three independent SPAs from the pnpm workspace: the buyer portal (`buyers-frontend/`) is served from `/usr/share/nginx/html/`, the Admin Console (`admin-frontend/`) from `/usr/share/nginx/admin/`, and the Super Admin portal (`super-admin-frontend/`) from `/usr/share/nginx/super-admin/`. Route `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}` to `http://127.0.0.1:8081`; Super Admin remains an independent workspace and hostname.
+
+## Production mail delivery
+
+The auth service is the centralized mail gateway for authentication and
+business messages. Production currently uses `MAIL_PROVIDER=resend`, the
+verified sender `mail@alphatradecentre.com`, and display name `Alpha Trade
+Centre`. `RESEND_API_KEY` is a VPS-only secret and must never be committed,
+returned to a browser, or logged.
+
+SMTP remains the rollback provider. Set `MAIL_PROVIDER=smtp` to use
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and
+`SMTP_DISPLAY_NAME`; TLS verification remains enabled. Runtime validation is
+provider-aware: Resend requires `RESEND_API_KEY`, while SMTP requires
+`SMTP_PASSWORD`. The current `docker-compose.prod.yml` also interpolates
+`SMTP_PASSWORD` as required before container startup, so retain a rotated SMTP
+fallback secret even while Resend is active.
 
 ## Gemini product-image enhancement
 
 The image enhancement worker is server-side only. Set `GEMINI_API_KEY` in the deployment secret environment after revoking any key shared during development. Do not place it in source control, Vite variables, runtime settings, browser responses, or logs. The safe production defaults are `GEMINI_MODEL=gemini-3.1-flash-image`, `GEMINI_OUTPUT_SIZE=1200`, and `GEMINI_OUTPUT_QUALITY=88`. The Super Admin portal can disable processing and adjust approved non-secret settings; it cannot read or change the API key.
 
-Apply the Alembic migration before starting the application workers. Product saves and uploads never queue Gemini automatically: an Admin or Super Admin must explicitly select and queue images. Generated WebP candidates remain separate from immutable originals and any previously approved derivative. Buyers use a candidate only after an Admin approves it; rejected, failed, queued, and processing candidates never affect the catalog.
+Apply the Alembic migration before starting the application workers. The current
+backend head is `011_catalog_performance_indexes`; it adds catalog filter/sort
+indexes and the PostgreSQL full-text search index. Product saves and uploads
+never queue Gemini automatically: an Admin or Super Admin must explicitly
+select and queue images. Generated WebP candidates remain separate from
+immutable originals and any previously approved derivative. Buyers use a
+candidate only after an Admin approves it; rejected, failed, queued, and
+processing candidates never affect the catalog.
 
 ## Prerequisites
 
 - A VPS with Docker Engine and Docker Compose v2.24.4 or newer (`!override` is used in the production override).
-- Cloudflare Tunnel public-hostname routes for `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, and `cdn.alphatradecentre.com`, all routed to the same Nginx container.
+- Cloudflare Tunnel public-hostname routes for `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}`, all routed to the same Nginx container.
 - A valid Cloudflare Origin CA certificate for the apex and wildcard hostnames installed in `nginx/ssl/`; edge DNS stays proxied through Cloudflare.
-- A protected `.env` file created from `.env.example` with strong `DB_PASSWORD`, `BETTER_AUTH_SECRET`, `INTERNAL_MAIL_TOKEN`, `SMTP_PASSWORD`, `SEED_ADMIN_PASSWORD`, and production hostname values.
+- A protected `.env` file created from `.env.example` with `BASE_DOMAIN`, strong database/auth/internal tokens, RustFS and Gemini secrets, seed credentials, `GRAFANA_ADMIN_PASSWORD`, and mail secrets appropriate to `MAIL_PROVIDER`. For current Resend production configure `RESEND_API_KEY` and retain the SMTP fallback secret required by Compose interpolation.
 - `SMS_PROVIDER=textlk`, `TEXTLK_API_TOKEN`, and an approved `TEXTLK_SENDER_ID` enable buyer phone verification and password-recovery OTPs through Text.lk's OAuth API. Keep the token only in the VPS environment. The `console` provider is development-only and is rejected in production; Text.lk's demo sender must not be used for production OTPs.
 - A verified Nginx base image if HTTP/3 and Brotli are mandatory. The default `nginx:1.27.4-alpine` image supports the HTTPS/HTTP2/gzip baseline but does not provide those optional modules.
 
@@ -29,7 +57,7 @@ Apply the Alembic migration before starting the application workers. Product sav
 ```sh
 cp .env.example .env
 chmod 600 .env
-# Edit .env with the real domain and secret values.
+# Edit .env with BASE_DOMAIN and real secret values.
 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 sh scripts/verify-nginx-features.sh
@@ -41,18 +69,36 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d db auth-mi
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed
 ```
 
+Confirm the migrated backend revision:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db \
+  psql -U alphatrade -d alphatrade -Atc 'select version_num from alembic_version'
+# expected: 011_catalog_performance_indexes
+```
+
 If the feature gate blocks the release, use a pinned custom Nginx image containing both `--with-http_v3_module` and Brotli, set `NGINX_BASE_IMAGE` to that image, rebuild, and rerun the gate. Set `REQUIRE_NGINX_EXTRAS=false` only when an HTTP/2+gzip deployment has been explicitly accepted.
 
 ## Verification
 
 ```sh
+BASE_DOMAIN="<production-domain>"
+BUYER_URL="https://${BASE_DOMAIN}"
+ADMIN_URL="https://admin.${BASE_DOMAIN}"
+SUPER_ADMIN_URL="https://superadmin.${BASE_DOMAIN}"
+API_URL="https://api.${BASE_DOMAIN}"
+
 docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
-curl -fsS "https://alphatradecentre.com/health"
-curl -fsS "https://api.alphatradecentre.com/api/health/ready"
-curl -fsS "https://api.alphatradecentre.com/api/auth/jwks"
-curl -fsS "https://admin.alphatradecentre.com/"   # Admin Console SPA
-curl -fsS "https://superadmin.alphatradecentre.com/" # Super Admin SPA
+curl -fsS "${BUYER_URL}/health"
+curl -fsS "${API_URL}/api/health/ready"
+curl -fsS "${API_URL}/api/auth/jwks"
+curl -fsS "${ADMIN_URL}/"       # Admin Console SPA
+curl -fsS "${SUPER_ADMIN_URL}/" # Super Admin SPA
 ```
+
+`/api/health` and `/api/health/live` establish process liveness only. Deployment
+gates, Nginx `/health`, and container health checks use `/api/health/ready`,
+which returns HTTP `503` when PostgreSQL or the auth service is unavailable.
 
 Then verify in a browser: buyer mobile registration and SMS OTP verification, mobile/password login, optional email verification, SMS password reset, profile submission, admin password + TOTP login **on the Admin Console hostname**, buyer approval mail where an email exists, buyer catalog, buyer checkout, buyer order history, admin catalog update, session revocation, invalid-session rejection, and separation of buyer/admin portal data (a buyer account signed into the Admin Console must see the "Admin access only" screen). Restart the stack and confirm the database-backed records remain available.
 
@@ -69,9 +115,9 @@ For incident replay with a Super Admin bearer session:
 
 ```sh
 curl -H "Authorization: Bearer <super-admin-jwt>" \
-  "https://api.alphatradecentre.com/api/v1/system/logs/<correlation-id>"
+  "${API_URL}/api/v1/system/logs/<correlation-id>"
 curl -H "Authorization: Bearer <super-admin-jwt>" \
-  "https://api.alphatradecentre.com/api/super-admin/logs?service=alphatrade-app&limit=200"
+  "${API_URL}/api/super-admin/logs?service=alphatrade-app&limit=200"
 ```
 
 The `auth-migrate` job adds Better Auth phone identity fields and backfills valid unique buyer profile numbers as unverified. Review its migrated/skipped summary before enabling SMS. Missing, malformed, or duplicate legacy numbers remain email-only until the buyer verifies a number from profile settings.
@@ -102,7 +148,7 @@ Store backups outside the VPS as well and periodically perform a restore drill.
 ## Certificate renewal
 
 Issue or renew the live certificate from the authenticated Cloudflare dashboard
-for `alphatradecentre.com` and `*.alphatradecentre.com`. Copy the matching
+for `${BASE_DOMAIN}` and `*.${BASE_DOMAIN}`. Copy the matching
 certificate and private key to the VPS-only `nginx/ssl/` mount, validate them,
 then rebuild/restart Nginx. The repository's Certbot script is retained only for
 direct-origin/reference deployments; it is not the current tunnel renewal path.

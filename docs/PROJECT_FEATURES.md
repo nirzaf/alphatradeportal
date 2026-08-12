@@ -31,6 +31,7 @@ This document is the authoritative specification for implementation, testing, an
 | 1.9 | 2026-08-12 | — | Production testing gate: isolated PostgreSQL/Mailpit stack, deterministic Better Auth-compatible fixtures, real-database race and rollback coverage, cross-service JWT/OTP and critical Playwright journeys, service and changed-line coverage floors, parallel pull-request checks, nightly browser matrix, and weekly restore drill |
 | 2.0 | 2026-08-12 | — | Buyer mobile-auth reliability: Text.lk SMS is mandatory for registration/resend, optional email is supplemental, provider diagnostics are masked and secret-safe, unverified login returns to a recoverable OTP screen, and browser coverage verifies registration through later mobile/password login |
 | 2.1 | 2026-08-12 | — | Documentation sync: Alembic head updated to `011_catalog_performance_indexes` (migrations 010–011 added); backend structure in §23.2 updated with `system_logs.py`, `order_override.py`, `product_catalog.py`, `image_enhancement.py`, `runtime_secrets.py` services; §24 navigation guide migration reference updated |
+| 2.2 | 2026-08-13 | — | Documentation sync against current code/config: production Resend mail transport with SMTP fallback; Admin and Super Admin email-OTP gates (no authenticator requirement in current portal flows); explicit Nginx auth/API routing and shared API-origin resolution; Catalog V2 SKU/facets/preferred-image contract; readiness/loopback observability behavior; migration head 011 and current aggregate test/build commands |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -54,7 +55,7 @@ This document is the authoritative specification for implementation, testing, an
 
 ### In scope (current release)
 
-- Email/password authentication with email verification, password reset, and mandatory admin MFA
+- Email/password authentication with email verification and password reset; Admin and Super Admin portals use session-bound email OTP verification
 - Buyer onboarding with business profile submission and admin approval
 - Catalog browsing, search, filtering; cart and order submission
 - Buyer dashboard with order history, spend stats, and retention metrics
@@ -85,7 +86,7 @@ Enforcement (Implemented):
 - Frontend routes users by role; this is presentation only.
 - Backend `require_role(...)` dependency rejects mismatched roles with `403 INSUFFICIENT_PERMISSION`. The admin role check accepts `super_admin` as a superset.
 - `require_active_user` rejects non-`active` portal statuses with typed `403` details (`ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`, `ACCOUNT_PENDING_APPROVAL`).
-- Admin endpoints additionally require a recently MFA-verified session (§11, step-up).
+- Admin endpoints additionally require the current session's Admin email OTP verification. The session column/claim and legacy backend error retain `mfa` terminology for compatibility, but authenticator TOTP is not the current Admin Console gate.
 - Super Admin endpoints require **two conditions**: (1) an active `super_admin` role and (2) email-OTP elevation within the last 15 minutes (`SUPER_ADMIN_ELEVATION_REQUIRED` / `SUPER_ADMIN_ELEVATION_EXPIRED`). Authenticator MFA is not required for Super Admin access.
 
 Role changes are admin-only and audited (§16). Super Admin can promote active admins to `super_admin` and demote `super_admin` back to `admin`. Self-action restrictions prevent a Super Admin from disabling or demoting themselves, and the last active Super Admin cannot be demoted or disabled (`LAST_SUPER_ADMIN_PROTECTED`).
@@ -104,7 +105,7 @@ Role changes are admin-only and audited (§16). Super Admin can promote active a
 6. FastAPI then loads the user's **current role and status from PostgreSQL** (`portal_users`) — the token alone never grants access.
 7. Suspended, disabled, or deleted users are rejected even while their JWT is unexpired.
 
-> Design rule: role/status is never trusted from the token. The JWT carries only `sub`, `email`, and an `mfa` hint; authority always comes from the database row read per request.
+> Design rule: role/status is never trusted from the token. The JWT carries identity plus session-verification/elevation hints (`mfa`, `super_admin_elevated*`); authority always comes from the database row read per request. The current `mfa` hint means that Admin email OTP was completed for the session.
 
 ### 5.2 Token & key management
 
@@ -126,7 +127,14 @@ Because Better Auth session cookies are browser-facing:
 - CSRF protection for state-changing Better Auth routes; `Origin`/`Referer` validation at Nginx for `/api/auth/*`.
 - Session rotation after sign-in (provided by Better Auth), and after MFA enable/disable.
 
-### 5.4 Super Admin OTP elevation (Implemented)
+### 5.4 Admin and Super Admin email OTP (Implemented)
+
+Admin access uses email/password followed by a session-bound six-digit email
+OTP. `POST /api/auth/admin/request-otp` sends the code and
+`POST /api/auth/admin/verify-otp` consumes it, then stamps
+`auth_sessions.mfaVerifiedAt`. JWT generation maps that timestamp to the
+compatibility claim `mfa: true`, which satisfies the existing FastAPI Admin
+gate. Authenticator TOTP is not required by the current Admin Console flow.
 
 Super Admin access uses email/password followed by a session-bound email one-time code. Authenticator TOTP is not used for Super Admin portal access.
 
@@ -163,7 +171,7 @@ The previous single status field conflated verification, approval, and trading s
 | **Buyer application status** | `not_submitted`, `draft`, `pending`, `approved`, `rejected` | FastAPI onboarding |
 | **Buyer trading status** | `active`, `suspended`, `closed` | FastAPI admin |
 | **Profile completeness** | Derived boolean (business name, contact, phone, district present) | Computed |
-| **MFA status** (admins) | `setup_required`, `enabled` | Better Auth 2FA plugin |
+| **Admin session verification** | `email_otp_required`, `email_otp_verified` | Auth service session (`mfaVerifiedAt`; JWT compatibility claim `mfa`) |
 
 **Status:** Partial — the current `portal_users.status` enum (`email_unverified`, `pending_approval`, `pending`, `active`, `suspended`, `disabled`) maps onto these dimensions but is a single column. Splitting into `application_status` + `trading_status` columns is **Planned (Phase 2)** with a backfill migration. Until then, the mapping is:
 
