@@ -25,7 +25,7 @@ Multi-service monorepo sharing one PostgreSQL 16 database (`db` service in `dock
 | `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist` |
 
 - The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile; `/api/admin/**` routes additionally require the admin role and MFA. Endpoint reference: [docs/API.md](docs/API.md).
-- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `009_image_enhancement_approval`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
+- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `011_catalog_performance_indexes`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
 - Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
 - Order lifecycle: `submitted → approved/rejected → processing → dispatched → delivered`. Submission requires an `Idempotency-Key` header (retained 24h); transitions live in `backend/app/services/order_state.py`, notifications fan out via `outbox_service.py`, and admin review is in `backend/app/routers/admin_orders.py`.
@@ -49,8 +49,8 @@ All commands below are declared verbatim in the listed manifests.
 | Command | Source | Purpose |
 | --- | --- | --- |
 | `npm run dev` | root `package.json` | Frontend dev server (Vite) |
-| `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend + super-admin-frontend, backend (compileall), auth-service |
-| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), buyers-frontend typecheck (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), super-admin-frontend typecheck (`test:super-admin-frontend`), auth-service typecheck (`test:auth`) |
+| `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend + super-admin-frontend, backend (compileall), auth-service, e2e (tsc) |
+| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), buyers-frontend typecheck + Vitest (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), super-admin-frontend Vitest (`test:super-admin-frontend`), auth-service typecheck + Vitest (`test:auth`) |
 | `npm run db:migrate` | root `package.json` | Alembic migrations for the backend |
 | `npm run db:seed` | root `package.json` | Seed PostgreSQL via `scripts/seed-db.py` |
 | `npm run start` | root `package.json` | Production stack via docker compose |

@@ -101,6 +101,7 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | --- | --- | --- |
 | GET | `/api/portal` | Aggregated payload (products with `images[]`, active `categories`, orders, retention, stats, unread count); admin-only sections populated for admins |
 | GET | `/api/catalog` | Active product list (paginated); each product includes ordered `images[]` and legacy `image` |
+| GET | `/api/catalog/v2` | Cursor-paginated catalog with `sku`, ordered preferred images, and category filtering |
 | GET | `/api/catalog/categories` | Active configurable product categories |
 | GET | `/api/catalog/{product_id}` | Single product with ordered `images[]` and legacy `image` |
 

@@ -36,7 +36,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 | Component | Where |
 |---|---|
 | App root on VPS | `/opt/ckc` (canonical layout — see §3.2) |
-| Compose files | `docker-compose.yml` + `docker-compose.prod.yml` + `docker-compose.ports.yml` (host-only, remaps nginx to `127.0.0.1:8081` / `127.0.0.1:8443`) |
+| Compose files | `docker-compose.yml` + `docker-compose.prod.yml` (port overrides for nginx `127.0.0.1:8081`/`127.0.0.1:8443`, db/rustfs unpublished are in the prod override) |
 | Secrets | `/opt/ckc/.env` (mode `0600`, never committed) |
 | TLS (edge→origin) | Cloudflare Origin CA cert at `nginx/ssl/fullchain.pem` + `privkey.pem` (current certificate expires 2041-08-05) |
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94`, remote-managed config, systemd unit `cloudflared.service` |
@@ -101,7 +101,9 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `https://alphatradecentre.com,https://www.alphatradecentre.com,https://admin.alphatradecentre.com,https://superadmin.alphatradecentre.com` |
 | `CORS_ORIGINS` | FastAPI CORS allow-list | Same four UI origins |
 | `VITE_API_URL` | Baked into frontend bundle | `https://api.alphatradecentre.com/api` |
-| `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM/DISPLAY_NAME` | Outbound mail | Office365 `mail@quadrate.lk` configured; display name `QTS Mail Service` |
+| `MAIL_PROVIDER` | Centralized outbound provider | `smtp` or `resend`; keep `smtp` until the Resend domain is verified |
+| `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM/DISPLAY_NAME` | SMTP and shared sender identity | Secrets remain VPS-only; `SMTP_FROM` is also used as the Resend From address |
+| `RESEND_API_KEY` | Resend HTTPS API credential | Required only for `MAIL_PROVIDER=resend`; never commit or expose it to a frontend |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | One-shot admin seed | Used by `seed-auth` only |
 | `INTERNAL_AUTH_ADMIN_TOKEN` | Auth-service admin API token | Session revocation, MFA reset, password reset — used by backend |
 | `SEED_SUPER_ADMIN_EMAIL` / `SEED_SUPER_ADMIN_PASSWORD` | One-shot super admin seed | Used by `seed-auth` only |
@@ -154,9 +156,8 @@ ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUST
 
 1. Upload the file set (§3.2) to `/opt/ckc`
 2. Create `.env` with generated secrets (`chmod 600`)
-3. Create `docker-compose.ports.yml` (VPS-only; see §3.2)
-4. Populate `nginx/ssl/fullchain.pem` + `privkey.pem` with a valid Cloudflare Origin CA certificate (never use a placeholder in production)
-5. `docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml build`, then `up -d`
+3. Populate `nginx/ssl/fullchain.pem` + `privkey.pem` with a valid Cloudflare Origin CA certificate (never use a placeholder in production)
+4. `docker compose -f docker-compose.yml -f docker-compose.prod.yml build`, then `up -d`
 6. Run seed services (§4)
 7. Add every public hostname to the tunnel ingress (§3.4)
 
@@ -189,20 +190,8 @@ done
 Verify the host fingerprint before first use. Never put an SSH password,
 Cloudflare credential, or API key in this runbook or shell history.
 
-> **Never sync `docker-compose.ports.yml` from the repo** — it does not exist in
-> git. It is a VPS-only file that remaps nginx to `127.0.0.1:8081`/`127.0.0.1:8443`
-> and unpublishes `app`. If it's ever lost, recreate it on the VPS:
->
-> ```yaml
-> services:
->   nginx:
->     ports: !override
->       - "127.0.0.1:8081:80"
->       - "127.0.0.1:8443:443"
->       - "127.0.0.1:8443:443/udp"
->   app:
->     ports: !override []
-> ```
+> Port overrides (nginx localhost binding, db/rustfs unpublish) are in
+> `docker-compose.prod.yml`. No separate ports file is needed.
 
 #### (b) Verify the VPS layout
 
@@ -210,7 +199,7 @@ Cloudflare credential, or API key in this runbook or shell history.
 ssh root@<vps> 'cd /opt/ckc && ls -A'
 # expected (no stray files at root):
 # .env  admin-frontend  auth-service  backend  buyers-frontend
-# docker-compose.{yml,prod.yml,ports.yml}  docs  nginx
+# docker-compose.{yml,prod.yml}  docs  nginx
 # package.json  packages  pnpm-{lock.yaml,workspace.yaml}  scripts
 ```
 
@@ -223,7 +212,7 @@ rsync. Remove them; they aren't referenced by compose.
 ```bash
 ssh root@<vps>
 cd /opt/ckc
-FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml"
+FILES="-f docker-compose.yml -f docker-compose.prod.yml"
 
 # long builds — wrap with nohup and poll; this VPS Compose version requires
 # build and up as separate commands
@@ -276,7 +265,7 @@ When a new subdomain (e.g. `partners.alphatradecentre.com`) needs to be served:
 
 ```bash
 cd /opt/ckc
-FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml"
+FILES="-f docker-compose.yml -f docker-compose.prod.yml"
 docker compose $FILES --profile seed build seed-auth seed   # REQUIRED: run does not rebuild
 docker compose $FILES --profile seed run --rm seed-auth     # Better Auth admin identity
 docker compose $FILES --profile seed run --rm seed          # catalog + portal_users
@@ -295,7 +284,7 @@ on `alphatrade-rustfs` being healthy.
 
 ```bash
 cd /opt/ckc
-FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml"
+FILES="-f docker-compose.yml -f docker-compose.prod.yml"
 
 # Build (the init script lives in backend/Dockerfile — must be COPYed there)
 docker compose $FILES build --no-cache rustfs-init
@@ -508,7 +497,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 | Admin sign-in gets `403` / CSRF error | `AUTH_TRUSTED_ORIGINS` missing the admin origin | append `https://admin.alphatradecentre.com` to both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` |
 | New subdomain returns `000` / NXDOMAIN | DNS or tunnel ingress missing | follow §3.4 step-by-step; verify with `dig @1.1.1.1 <host>` |
 | `.env` wiped after rsync | `rsync --delete` on a wrong source dir | reconstruct from `docker inspect` of the running containers (§2.3) |
-| `docker-compose.ports.yml` missing | never committed; deleted by bad rsync | recreate from the template in §3.2(a) |
+| `docker-compose.ports.yml` references in old commands | Consolidated into `docker-compose.prod.yml` | Use only `-f docker-compose.yml -f docker-compose.prod.yml` |
 | `rustfs-init`: `python: can't open file '…/init-rustfs-bucket.py'` | `backend/Dockerfile` didn't COPY the script | add `COPY scripts/init-rustfs-bucket.py ./scripts/init-rustfs-bucket.py` to the Dockerfile; `docker compose build --no-cache rustfs-init` |
 | CDN returns `404` for uploaded objects | RustFS uses **path-style** URLs (`/<bucket>/<key>`) not virtual-hosted | nginx CDN location blocks need `rewrite ^ /products$uri break;` before `proxy_pass http://rustfs` |
 | CDN returns `403 AccessDenied` | Bucket has no public-read policy | `scripts/init-rustfs-bucket.py` sets the policy automatically; for existing buckets run the policy snippet manually via `docker exec alphatrade-app python -c "…"` |
@@ -555,8 +544,8 @@ ssh root@<vps> "docker ps -a --format '{{.Names}} | {{.Status}}'"
 # tunnel
 ssh root@<vps> "systemctl status cloudflared --no-pager | head -5"
 
-# standard compose invocation (always all three files)
-FILES="-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ports.yml"
+# standard compose invocation
+FILES="-f docker-compose.yml -f docker-compose.prod.yml"
 docker compose $FILES build
 docker compose $FILES up -d
 

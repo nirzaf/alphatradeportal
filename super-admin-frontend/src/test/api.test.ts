@@ -4,7 +4,10 @@ const { request, getAccessToken } = vi.hoisted(() => ({
   request: vi.fn().mockResolvedValue({ ok: true }),
   getAccessToken: vi.fn().mockResolvedValue("jwt"),
 }));
-vi.mock("@alphatrade/shared/api", () => ({ request }));
+vi.mock("@alphatrade/shared/api", () => ({
+  API_BASE_URL: "/api",
+  request,
+}));
 vi.mock("@alphatrade/shared/auth", () => ({ getAccessToken }));
 
 import * as api from "@/api/superAdmin";

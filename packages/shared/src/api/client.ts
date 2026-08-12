@@ -1,6 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
 import { authClient } from "../auth/auth-client";
 import { clearAccessToken, getAccessToken } from "../auth/token-manager";
+import { API_BASE_URL } from "./base-url";
 
 export class RequestError extends Error {
   readonly status: number;
@@ -29,7 +29,7 @@ export async function request<T>(path: string, options?: RequestInit, retried = 
   const token = await getAccessToken(retried);
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       credentials: "include",
       headers: {
@@ -57,7 +57,7 @@ export async function requestFormData<T>(path: string, body: FormData, options?:
   const token = await getAccessToken(retried);
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       method: "POST",
       body,

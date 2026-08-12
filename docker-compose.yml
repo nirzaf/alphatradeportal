@@ -85,10 +85,14 @@ services:
       AUTH_TRUSTED_PROXIES: ${AUTH_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,172.16.0.0/12}
       SMTP_HOST: ${SMTP_HOST:-smtp.office365.com}
       SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME:-mail@quadrate.lk}
+      SMTP_USERNAME: ${SMTP_USERNAME:-mail@alphatradecentre.com}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-mail@quadrate.lk}
-      SMTP_DISPLAY_NAME: ${SMTP_DISPLAY_NAME:-Quadrate Mail Service}
+      SMTP_FROM: ${SMTP_FROM:-mail@alphatradecentre.com}
+      SMTP_DISPLAY_NAME: ${SMTP_DISPLAY_NAME:-Alpha Trade Centre}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_API_BASE_URL: ${RESEND_API_BASE_URL:-https://api.resend.com}
+      MAIL_REQUEST_TIMEOUT_MS: ${MAIL_REQUEST_TIMEOUT_MS:-10000}
     depends_on:
       auth-migrate:
         condition: service_completed_successfully

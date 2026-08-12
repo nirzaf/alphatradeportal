@@ -30,6 +30,7 @@ This document is the authoritative specification for implementation, testing, an
 | 1.8 | 2026-08-09 | — | Production documentation sync: six-host Cloudflare Tunnel topology, Cloudflare Origin CA on the VPS origin, current Alembic head `009_image_enhancement_approval`, key-only SSH operations, and npm-root/pnpm-workspace command conventions |
 | 1.9 | 2026-08-12 | — | Production testing gate: isolated PostgreSQL/Mailpit stack, deterministic Better Auth-compatible fixtures, real-database race and rollback coverage, cross-service JWT/OTP and critical Playwright journeys, service and changed-line coverage floors, parallel pull-request checks, nightly browser matrix, and weekly restore drill |
 | 2.0 | 2026-08-12 | — | Buyer mobile-auth reliability: Text.lk SMS is mandatory for registration/resend, optional email is supplemental, provider diagnostics are masked and secret-safe, unverified login returns to a recoverable OTP screen, and browser coverage verifies registration through later mobile/password login |
+| 2.1 | 2026-08-12 | — | Documentation sync: Alembic head updated to `011_catalog_performance_indexes` (migrations 010–011 added); backend structure in §23.2 updated with `system_logs.py`, `order_override.py`, `product_catalog.py`, `image_enhancement.py`, `runtime_secrets.py` services; §24 navigation guide migration reference updated |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -654,7 +655,7 @@ previews.
 
 | Feature | Status | Evidence / Notes |
 |---------|--------|------------------|
-| Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth.ts`); test_security.py |
+| Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth-factory.ts`); test_security.py |
 | Email verification enforced | Implemented | `requireEmailVerification: true` |
 | Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Text.lk SMS acceptance is mandatory and optional email is supplemental; failed SMS registration rolls back the new identity; Sri Lankan E.164 normalization; masked provider diagnostics; recoverable unverified-login OTP UI; SQLite route integration, auth/SMS, buyer component, and Playwright registration-to-login coverage |
 | Password reset + session revocation | Implemented | Buyers use SMS OTP recovery; verified-email administrators can request a self-service reset link from the Admin Console, complete it at `/reset-password`, and revoke existing sessions via `revokeSessionsOnPasswordReset: true`; covered by auth integration and admin component tests |
@@ -748,18 +749,22 @@ main.py (FastAPI app, router registration, health endpoints)
         ├── orders.py                               buyer order submission/list/detail
         ├── admin_orders.py, buyers.py              admin console operations
         ├── super_admin.py                          super-admin: user mgmt, bulk actions, order overrides, settings, audit, health
-        └── notifications.py                        in-app notifications
+        ├── system_logs.py                          Loki correlation-id trace endpoint
+        ├── notifications.py                        in-app notifications
+        └── uploads.py                              RustFS product image uploads
   └── security/           jwt_verifier.py (EdDSA/JWKS) → permissions.py (role/status/MFA/SuperAdmin gates)
   └── dependencies.py     get_current_portal_user: JWT sub → portal_users row
   └── services/           order_state.py, audit_service.py, outbox_service.py,
                           mail_service.py, pagination.py,
                           auth_admin_service.py (auth-service internal API),
                           runtime_settings.py (system_settings read/write),
-                          product_catalog.py, image_enhancement.py,
-                          runtime_secrets.py
+                          runtime_secrets.py (encrypted runtime secrets),
+                          product_catalog.py (catalog query/CRUD/categories),
+                          image_enhancement.py (Gemini worker + review pipeline),
+                          order_override.py (Super Admin order decision override)
   └── models/             SQLAlchemy ORM (one file per entity)
   └── schemas/            Pydantic request/response contracts (one file per domain)
-  └── migrations/         Alembic: 001_initial through 009_image_enhancement_approval
+  └── migrations/         Alembic: 001_initial through 011_catalog_performance_indexes
 ```
 
 Configuration is centralized in `config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`).
@@ -858,7 +863,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `buyerStatus` state; status `<select>` with active/pending/suspended/rejected options; `filteredBuyers` computation |
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py` through `009_image_enhancement_approval.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
+| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py` through `011_catalog_performance_indexes.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; CI in `.github/workflows/` |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Base-domain configuration | §18, §19 | — | `.env` `BASE_DOMAIN` is the single hostname root; `nginx/Dockerfile` generates host routing; Vite receives `VITE_BASE_DOMAIN`; certificate SAN defaults derive from the same value |

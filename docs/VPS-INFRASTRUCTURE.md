@@ -39,7 +39,7 @@
 | 5432 | `alphatrade-db` | PostgreSQL host-published port (currently exposed on all host interfaces) |
 
 80/443 were already claimed by the `l4l` stack when this portal was deployed,
-so the CKC nginx publishes on 8081/8443 via `docker-compose.ports.yml`.
+so the CKC nginx publishes on 8081/8443 via `docker-compose.prod.yml` port overrides.
 
 ---
 
@@ -96,8 +96,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 /opt/ckc/
 ├── .env                      # secrets, mode 0600
 ├── docker-compose.yml        # base stack (from repo)
-├── docker-compose.prod.yml   # production overrides (from repo)
-├── docker-compose.ports.yml  # host-only: nginx 8081/8443, unpublish app ports
+├── docker-compose.prod.yml   # production overrides including port bindings (from repo)
 ├── nginx/ssl/                # Cloudflare Origin CA cert (ECC, expires 2041-08-05)
 ├── nginx/snippets/           # api.conf / static.conf / admin-static.conf / super-admin-static.conf / security-headers.conf
 ├── backend/ buyers-frontend/ admin-frontend/ super-admin-frontend/ packages/ auth-service/ nginx/ scripts/ docs/
@@ -112,10 +111,10 @@ include `/opt/backups`, `/opt/containerd`, and the isolated `/opt/l4l` project.
 ### Runtime snapshot (2026-08-12)
 
 The host currently reports `alphatrade-app` published as `0.0.0.0:8000` and
-`alphatrade-db` published as `0.0.0.0:5432`, despite the VPS-only ports overlay
-declaring the app ports empty and the production override declaring the database
-ports empty. Treat this as deployment drift and remove those public bindings on
-the next controlled Compose recreation; do not restart the live stack casually.
+`alphatrade-db` published as `0.0.0.0:5432`, despite the production override
+declaring the database ports empty. Treat this as deployment drift and remove
+those public bindings on the next controlled Compose recreation; do not restart
+the live stack casually.
 
 Key `.env` values for the domain split:
 - `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` = `https://api.alphatradecentre.com`
@@ -126,17 +125,15 @@ Key `.env` values for the domain split:
 
 ```bash
 cd /opt/ckc
-docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  -f docker-compose.ports.yml build
-docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  -f docker-compose.ports.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.prod.yml build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 #### Re-seeding (idempotent)
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  -f docker-compose.ports.yml --profile seed build seed-auth seed
+  --profile seed build seed-auth seed
 docker compose ... --profile seed run --rm seed-auth   # Better Auth identity
 docker compose ... --profile seed run --rm seed        # catalog + portal_users
 ```
