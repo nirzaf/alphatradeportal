@@ -56,6 +56,22 @@ curl -fsS "https://superadmin.alphatradecentre.com/" # Super Admin SPA
 
 Then verify in a browser: buyer mobile registration and SMS OTP verification, mobile/password login, optional email verification, SMS password reset, profile submission, admin password + TOTP login **on the Admin Console hostname**, buyer approval mail where an email exists, buyer catalog, buyer checkout, buyer order history, admin catalog update, session revocation, invalid-session rejection, and separation of buyer/admin portal data (a buyer account signed into the Admin Console must see the "Admin access only" screen). Restart the stack and confirm the database-backed records remain available.
 
+If observability is enabled for the deployment (`--profile observability`), also verify:
+
+```sh
+curl -sSf http://127.0.0.1:3001/api/health
+curl -sSf http://127.0.0.1:3100/ready
+```
+
+For incident replay with a Super Admin bearer session:
+
+```sh
+curl -H "Authorization: Bearer <super-admin-jwt>" \
+  "https://api.alphatradecentre.com/api/v1/system/logs/<correlation-id>"
+curl -H "Authorization: Bearer <super-admin-jwt>" \
+  "https://api.alphatradecentre.com/api/super-admin/logs?service=alphatrade-app&limit=200"
+```
+
 The `auth-migrate` job adds Better Auth phone identity fields and backfills valid unique buyer profile numbers as unverified. Review its migrated/skipped summary before enabling SMS. Missing, malformed, or duplicate legacy numbers remain email-only until the buyer verifies a number from profile settings.
 
 ## Staging fixtures

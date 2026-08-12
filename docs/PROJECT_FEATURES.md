@@ -571,12 +571,21 @@ Planned operational controls:
 | Liveness vs readiness | `GET /api/health/live` (process up) separate from `/api/health/ready` (PostgreSQL reachable, auth-service reachable); never expose credentials, versions, or stack traces |
 | PostgreSQL backups | Nightly `pg_dump` + off-server storage; monthly restore test (§19) |
 | Migration safety | Alembic migrations backed up; documented rollback procedure (downgrade script per release) |
-| Log aggregation | Centralized structured JSON logs with correlation IDs (`/api`, auth-service, nginx) plus correlation-based trace query in `/api/v1/system/logs/{correlation_id}` |
+| Log aggregation | Centralized structured JSON logs with correlation IDs (`/api`, auth-service, nginx), per-request reconstruction in `/api/v1/system/logs/{correlation_id}`, and Super Admin wide-query/export at `/api/super-admin/logs` + `/api/super-admin/logs/export`. For AI-debug runs, prefer scripted log APIs over UI clicks. |
 | Metrics & alerts | Disk space, DB connection count, TLS expiry, failed-login spikes, mail delivery failures |
 | Error tracking | Sentry (or equivalent) for FastAPI and auth service |
 | Graceful shutdown | Uvicorn graceful drain; worker restart policy `unless-stopped` |
 | Dependency timeouts | DB statement timeout 5 s; JWKS fetch timeout 5 s (implemented); SMTP timeout 15 s with outbox retry |
 | Auth-service degradation | If auth-service is down: existing valid JWTs continue to work for read endpoints; sign-in and token issuance fail closed with a clear maintenance message |
+
+Runbook note:
+
+- For incident correlation, first use response header `x-correlation-id` and the
+  direct trace endpoint (`/api/v1/system/logs/{correlation_id}`), then use
+  `/api/super-admin/logs*` for wider slices.
+- For deterministic incident handoffs, use Loki API directly (Grafana exposes
+  it when observability is enabled on port `3100`, while dashboards remain on
+  `3001`).
 
 ---
 

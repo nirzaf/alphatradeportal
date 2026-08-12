@@ -147,8 +147,10 @@ Backend `update_buyer_status` supports `rejected` with a mandatory reason (§6.2
 **S4 — Price-change warnings are dead**
 `CartDrawer` submits only `{product_id, quantity}`; the backend compares `expected_unit_price` to current price to emit `priceWarnings` (§8.2). The client never sends it, so `priceWarnings` is always empty and the "buyer re-confirms price changes" flow never triggers.
 
-**S5 — `x-request-id` is never generated or propagated**
-Backend reads `request.headers.get("x-request-id")` into audit/history records, but nothing emits it — no middleware, no nginx `$request_id`, no client header. Every audit/history `request_id` is `null`, making the §16 correlation field useless.
+**S5 — `x-request-id` is never generated or propagated** (resolved in current branch)
+Correlation ids are now generated in backend middleware and emitted as
+`x-correlation-id` / `x-request-id`; audit/history records now receive a request id
+for end-to-end traceability.
 
 **S6 — Buyer order history capped at 25 with no pagination UI**
 `getMyOrders()` sends no `page`/`limit`; backend defaults to 25. The buyer dashboard never fetches more (unlike admin). Older orders are unreachable.

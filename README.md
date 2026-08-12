@@ -246,12 +246,16 @@ out the primary application flows.
 | POST | `/api/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change |
 | GET | `/api/super-admin/orders` | Super Admin (elevated) | List approved/rejected orders eligible for override |
 | POST | `/api/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order |
+| GET | `/api/super-admin/logs` | Super Admin (elevated) | Query Loki logs by service/level/query |
+| GET | `/api/super-admin/logs/sources` | Super Admin (elevated) | List indexed service labels from Loki |
+| GET | `/api/super-admin/logs/export` | Super Admin (elevated) | Export log query results as JSON/CSV |
 | GET | `/api/super-admin/settings` | Super Admin (elevated) | Get runtime system settings |
 | PATCH | `/api/super-admin/settings` | Super Admin (elevated) | Update runtime system settings |
 | GET | `/api/super-admin/audit-logs` | Super Admin (elevated) | Combined audit logs |
 | GET | `/api/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV |
 | GET | `/api/super-admin/system/health` | Super Admin (elevated) | System health checks |
 | POST | `/api/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry failed outbox entries |
+| GET | `/api/v1/system/logs/{correlation_id}` | Super Admin (elevated) | Reconstruct one request by correlation ID |
 
 ## Database Schema
 
@@ -335,16 +339,41 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 Start Grafana, Loki, and Vector when you want end-to-end request tracing across `backend`, `auth-service`, and `nginx`:
 
 ```bash
+# local-only: this profile starts Loki on 3100, Grafana on 3001, and Vector ingestion
 docker compose --profile observability up -d
 ```
 
-Direct log correlation endpoint (Super Admin only):
+After startup, capture `x-correlation-id` from API responses (`x-request-id` alias is also accepted).
+
+For one request trace, use:
 
 ```bash
-GET /api/v1/system/logs/{correlation_id}
+curl -H "Authorization: Bearer <super-admin-jwt>" \
+  "http://localhost:8000/api/v1/system/logs/<correlation_id>"
 ```
 
-Use the returned `events` array for per-request trace reconstruction without opening Grafana.
+To search wider ranges from Super Admin, prefer the log proxy endpoints:
+
+```bash
+curl -H "Authorization: Bearer <super-admin-jwt>" \
+  "http://localhost:8000/api/super-admin/logs?service=alphatrade-app&level=error&q=correlation_id&limit=200"
+```
+
+AI agents can query Grafana/Loki directly when scripted:
+
+```bash
+# Query range helper in raw Loki:
+curl "http://localhost:3100/loki/api/v1/query_range?query=%7Bservice%3D~%22alphatrade-(app%7Cauth%7Cnginx)%22%7D%20%7C~%20%22correlation_id%22&limit=200"
+```
+
+```bash
+# Export matching rows for handoff
+curl -H "Authorization: Bearer <super-admin-jwt>" \
+  "http://localhost:8000/api/super-admin/logs/export?service=alphatrade-app&format=csv" \
+  -o system-logs.csv
+```
+
+Use Grafana UI for trend dashboards, and the API endpoints above for reproducible, machine-readable incident investigation.
 
 ### Local frontend development
 
