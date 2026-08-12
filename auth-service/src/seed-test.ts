@@ -80,5 +80,34 @@ await database.query(
   [seededOrderId],
 );
 
+const overrideOrder = await database.query<{ id: string }>(
+  `INSERT INTO orders (
+     order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,phone,
+     delivery_address,currency,created_at
+   )
+   SELECT 'E2E-OVERRIDE-001',u.id,1250.00,'rejected',1,u.business_name,u.contact_name,u.phone,
+     '1 Test Lane, Colombo','LKR',NOW()
+   FROM portal_users u WHERE u.auth_user_id='10000000-0000-4000-8000-000000000001'
+   ON CONFLICT (order_number) DO UPDATE SET status=EXCLUDED.status,total_amount=EXCLUDED.total_amount
+   RETURNING id`,
+);
+const overrideOrderId = overrideOrder.rows[0].id;
+await database.query("DELETE FROM order_items WHERE order_id=$1", [overrideOrderId]);
+await database.query("DELETE FROM order_status_history WHERE order_id=$1", [overrideOrderId]);
+await database.query("DELETE FROM audit_events WHERE target_type='order' AND target_id=$1", [overrideOrderId]);
+await database.query(
+  `INSERT INTO order_items (
+     order_id,product_id,quantity,unit_price,sku,product_name,pack,original_price,line_total,fulfilled_quantity
+   )
+   SELECT $1,p.id,1,p.price,p.sku,p.name,p.pack,p.price,p.price,0
+   FROM products p WHERE p.sku='E2E-TEA'`,
+  [overrideOrderId],
+);
+await database.query(
+  `INSERT INTO order_status_history (order_id,from_status,to_status,actor_role,reason,request_id)
+   VALUES ($1,'submitted','rejected','admin','Deterministic override fixture','e2e-seed')`,
+  [overrideOrderId],
+);
+
 console.info(`Seeded ${identities.length} deterministic test identities and order E2E-RESTORE-001`);
 await database.end();

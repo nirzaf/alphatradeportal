@@ -1,16 +1,45 @@
 import { request } from "@alphatrade/shared/api";
-export type ManagedUser = { id: number | null; auth_user_id: string; email: string | null; name: string | null; business_name: string | null; role: string | null; status: string | null; email_verified: boolean; mfa_enabled: boolean; session_count: number };
-export type Audit = { source: string; event_type: string; target_id?: string | null; reason?: string | null; created_at?: string | null };
+import { getAccessToken } from "@alphatrade/shared/auth";
+
+export type ManagedUser = { id: number | null; auth_user_id: string; email: string | null; name: string | null; business_name: string | null; role: string | null; status: string | null; email_verified: boolean; mfa_enabled: boolean; session_count: number; last_active_at?: string | null };
+export type Audit = { source: string; event_type: string; outcome?: string | null; actor_id?: number | null; target_id?: string | null; reason?: string | null; created_at?: string | null };
+export type EligibleOrder = { id: number; order_number: string; business: string | null; contact: string | null; status: "approved" | "rejected"; total: string; currency: string; item_count: number; created_at: string; impact: { next_status: string; inventory: string; buyer_notification: boolean; email_outbox: boolean } };
 export type ImageEnhancementSummary = { queued: number; processing: number; failed: number; lastError: string | null };
 export type PageMeta = { page: number; limit: number; totalCount: number; nextPage: number | null };
-export const users = (filters: { page?: number; search?: string } = {}) => { const params = new URLSearchParams({ page: String(filters.page ?? 1), limit: "10" }); if (filters.search) params.set("search", filters.search); return request<{items: ManagedUser[]} & PageMeta>(`/super-admin/users?${params}`); };
-export const audit = (page = 1) => request<{items: Audit[]} & PageMeta>(`/super-admin/audit-logs?page=${page}&limit=10`);
+export type Confirmation = { reason: string; confirmation: string };
+export type UserFilters = { page?: number; search?: string; role?: string; status?: string };
+export type AuditFilters = { page?: number; source?: string; event_type?: string; actor?: string; target?: string; date_from?: string; date_to?: string };
+
+function queryString(values: Record<string, string | number | undefined>) {
+  const params = new URLSearchParams();
+  Object.entries(values).forEach(([key, value]) => { if (value !== undefined && value !== "") params.set(key, String(value)); });
+  return params.toString();
+}
+
+export const users = (filters: UserFilters = {}) => request<{items: ManagedUser[]} & PageMeta>(`/super-admin/users?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
+export const audit = (filters: AuditFilters = {}) => request<{items: Audit[]} & PageMeta>(`/super-admin/audit-logs?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
+export const orders = (filters: { page?: number; search?: string; decision?: string } = {}) => request<{items: EligibleOrder[]} & PageMeta>(`/super-admin/orders?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
 export const health = () => request<{status:string;checks:Record<string,string>;outboxPending:number;settings:Record<string,unknown>;imageEnhancement: ImageEnhancementSummary}>("/super-admin/system/health");
 export const settings = () => request<{values:Record<string,unknown>}>("/super-admin/settings");
-export const statusChange = (id:number,status:string,reason:string) => request(`/super-admin/users/${id}/status`,{method:"PATCH",body:JSON.stringify({status,reason})});
-export const mfaReset = (id:number,reason:string) => request(`/super-admin/users/${id}/mfa-reset`,{method:"POST",body:JSON.stringify({reason})});
-export const passwordReset = (id:number,reason:string) => request(`/super-admin/users/${id}/password-reset`,{method:"POST",body:JSON.stringify({reason})});
-export const sessionsRevoke = (id:number,reason:string) => request(`/super-admin/users/${id}/sessions/revoke`,{method:"POST",body:JSON.stringify({reason})});
-export const saveSettings = (values:Record<string,unknown>,reason:string) => request("/super-admin/settings",{method:"PATCH",body:JSON.stringify({values,reason})});
-export const outboxRetry = (reason:string) => request("/super-admin/maintenance/outbox/retry",{method:"POST",body:JSON.stringify({reason})});
-export const reprocessImageEnhancements = (productIds: number[], reason: string, force = true) => request<{ok: boolean; queued: number; products: number}>("/super-admin/image-enhancements/reprocess", { method: "POST", body: JSON.stringify({ product_ids: productIds, reason, force }) });
+
+const confirmedBody = (confirmation: Confirmation, extra: Record<string, unknown> = {}) => JSON.stringify({ ...extra, ...confirmation });
+export const statusChange = (id:number,status:string,confirmation:Confirmation) => request(`/super-admin/users/${id}/status`,{method:"PATCH",body:confirmedBody(confirmation,{status})});
+export const roleChange = (id:number,role:string,confirmation:Confirmation) => request(`/super-admin/users/${id}/role`,{method:"PATCH",body:confirmedBody(confirmation,{role})});
+export const bulkStatusChange = (userIds:number[],status:string,confirmation:Confirmation) => request("/super-admin/users/bulk-status",{method:"POST",body:confirmedBody(confirmation,{user_ids:userIds,status})});
+export const mfaReset = (id:number,confirmation:Confirmation) => request(`/super-admin/users/${id}/mfa-reset`,{method:"POST",body:confirmedBody(confirmation)});
+export const passwordReset = (id:number,confirmation:Confirmation) => request(`/super-admin/users/${id}/password-reset`,{method:"POST",body:confirmedBody(confirmation)});
+export const sessionsRevoke = (id:number,confirmation:Confirmation) => request(`/super-admin/users/${id}/sessions/revoke`,{method:"POST",body:confirmedBody(confirmation)});
+export const overrideOrder = (id:number,decision:string,confirmation:Confirmation) => request(`/super-admin/orders/${id}/override-decision`,{method:"POST",body:confirmedBody(confirmation,{decision})});
+export const saveSettings = (values:Record<string,unknown>,confirmation:Confirmation) => request("/super-admin/settings",{method:"PATCH",body:confirmedBody(confirmation,{values})});
+export const outboxRetry = (confirmation:Confirmation) => request("/super-admin/maintenance/outbox/retry",{method:"POST",body:confirmedBody(confirmation)});
+export const reprocessImageEnhancements = (productIds: number[], confirmation: Confirmation, force = true) => request<{ok: boolean; queued: number; products: number}>("/super-admin/image-enhancements/reprocess", { method: "POST", body: confirmedBody(confirmation, { product_ids: productIds, force }) });
+
+export async function exportAudit(filters: Omit<AuditFilters, "page">): Promise<void> {
+  const token = await getAccessToken();
+  const response = await fetch(`/api/super-admin/audit-logs/export?${queryString(filters)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+  if (!response.ok) throw new Error("AUDIT_EXPORT_FAILED");
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = "super-admin-audit.csv"; anchor.click();
+  URL.revokeObjectURL(url);
+}

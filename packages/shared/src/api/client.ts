@@ -4,12 +4,14 @@ import { clearAccessToken, getAccessToken } from "../auth/token-manager";
 
 export class RequestError extends Error {
   readonly status: number;
+  readonly code: string | null;
   readonly kind: "network" | "unauthorized" | "validation" | "server";
 
-  constructor(message: string, status = 0) {
+  constructor(message: string, status = 0, code: string | null = null) {
     super(message);
     this.name = "RequestError";
     this.status = status;
+    this.code = code;
     this.kind = status === 401 ? "unauthorized" : status >= 500 ? "server" : status >= 400 ? "validation" : "network";
   }
 }
@@ -17,7 +19,10 @@ export class RequestError extends Error {
 async function parseError(response: Response, fallback: string) {
   const body = await response.json().catch(() => ({}));
   const detail = typeof body.detail === "string" ? body.detail : typeof body.message === "string" ? body.message : fallback;
-  return new RequestError(detail, response.status);
+  const code = typeof body.code === "string"
+    ? body.code
+    : typeof body.detail === "string" && /^[A-Z][A-Z0-9_]+$/.test(body.detail) ? body.detail : null;
+  return new RequestError(detail, response.status, code);
 }
 
 export async function request<T>(path: string, options?: RequestInit, retried = false): Promise<T> {

@@ -47,6 +47,10 @@ dependencies).
 - **Super Admin routes** (`/api/super-admin/**`) require the `super_admin`
   role and a valid email-OTP `super_admin_elevated` claim
   with a 15-minute expiry (`SUPER_ADMIN_ELEVATION_REQUIRED` otherwise).
+  Mutations require `super_admin_elevated_at` within five minutes and return
+  `SUPER_ADMIN_STEP_UP_REQUIRED` when a fresh OTP is needed. Mutation bodies
+  require `reason` (10–500 characters) and `confirmation`; mismatches return
+  `422 CONFIRMATION_MISMATCH`.
   Elevation is obtained via an OTP email flow:
   1. `POST /api/auth/super-admin/request-otp` — sends a 6-digit code
   2. `POST /api/auth/super-admin/verify-otp` — verifies code, returns elevated session JWT
@@ -157,23 +161,24 @@ Password-recovery and later phone-change OTPs remain SMS-only.
 
 ### Super Admin (backend)
 
-All `/api/super-admin/*` routes require the `super_admin` role and a valid email-OTP `super_admin_elevated` claim.
+All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-minute email-OTP elevation. Mutations also require five-minute freshness, reason, and server-validated typed confirmation.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/super-admin/users` | List users with search, status filter, pagination |
-| PATCH | `/api/super-admin/users/{user_id}/status` | Change user status (active/suspended/pending/disabled) |
+| PATCH | `/api/super-admin/users/{user_id}/status` | Change user status (active/suspended/disabled) |
 | POST | `/api/super-admin/users/{user_id}/mfa-reset` | Reset a user's MFA (revokes sessions) |
 | POST | `/api/super-admin/users/{user_id}/password-reset` | Send a one-time password-reset link and revoke sessions |
 | POST | `/api/super-admin/users/{user_id}/sessions/revoke` | Revoke all sessions for a user |
-| PATCH | `/api/super-admin/users/{user_id}/role` | Change user role (admin/buyer) |
+| PATCH | `/api/super-admin/users/{user_id}/role` | Promote active Admin to Super Admin or demote Super Admin to Admin |
 | POST | `/api/super-admin/users/bulk-status` | Bulk status change (up to 100 users) |
-| POST | `/api/super-admin/orders/{order_id}/override-decision` | Override approved/rejected order back to pending |
+| GET | `/api/super-admin/orders` | List approved/rejected orders eligible for override, including impact preview |
+| POST | `/api/super-admin/orders/{order_id}/override-decision` | Override an approved decision to rejected or a rejected decision to approved |
 | GET | `/api/super-admin/settings` | Get runtime system settings |
 | PATCH | `/api/super-admin/settings` | Update runtime system settings |
-| GET | `/api/super-admin/audit-logs` | Combined audit logs (backend + auth-service) with filters |
-| GET | `/api/super-admin/audit-logs/export` | Export audit logs as CSV |
-| GET | `/api/super-admin/system/health` | System health checks (DB, auth-service, disk, memory) |
+| GET | `/api/super-admin/audit-logs` | Combined audit logs filtered by source, event, actor, target, and date |
+| GET | `/api/super-admin/audit-logs/export` | Stream the same filtered logs as formula-safe CSV (50,000-row cap) |
+| GET | `/api/super-admin/system/health` | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics |
 | POST | `/api/super-admin/maintenance/outbox/retry` | Retry failed outbox email entries |
 | POST | `/api/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |
 

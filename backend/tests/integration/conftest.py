@@ -1,4 +1,5 @@
 import pytest
+import time
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
@@ -14,11 +15,21 @@ async def reset_database(monkeypatch):
             "admin-token": "integration-admin",
             "suspended-token": "integration-suspended",
             "disabled-token": "integration-disabled",
+            "super-token": "integration-super",
+            "stale-super-token": "integration-super",
         }
         subject = subjects.get(token)
         if subject is None:
             raise AssertionError(f"Unexpected integration token: {token}")
-        return {"sub": subject, "email": f"{subject}@example.test", "mfa": token == "admin-token"}
+        now = int(time.time())
+        return {
+            "sub": subject,
+            "email": f"{subject}@example.test",
+            "mfa": token == "admin-token",
+            "super_admin_elevated": token in {"super-token", "stale-super-token"},
+            "super_admin_elevated_at": now if token == "super-token" else now - 600,
+            "super_admin_elevated_until": now + 900 if token in {"super-token", "stale-super-token"} else None,
+        }
 
     monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", verify_test_token)
     async with engine.begin() as connection:
@@ -44,6 +55,7 @@ async def reset_database(monkeypatch):
               ('Integration Admin','Admin','admin@example.com','integration-admin','admin','active','en'),
               ('Suspended Buyer','Suspended','suspended@example.com','integration-suspended','buyer','suspended','en'),
               ('Disabled Buyer','Disabled','disabled@example.com','integration-disabled','buyer','disabled','en')
+              ,('Integration Super','Super','integration-super@example.test','integration-super','super_admin','active','en')
         """))
         await connection.execute(text("""
             INSERT INTO products (sku,name,category,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)

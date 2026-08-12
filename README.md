@@ -244,6 +244,7 @@ out the primary application flows.
 | POST | `/api/super-admin/users/{user_id}/sessions/revoke` | Super Admin (elevated) | Revoke all sessions |
 | PATCH | `/api/super-admin/users/{user_id}/role` | Super Admin (elevated) | Change user role |
 | POST | `/api/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change |
+| GET | `/api/super-admin/orders` | Super Admin (elevated) | List approved/rejected orders eligible for override |
 | POST | `/api/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order |
 | GET | `/api/super-admin/settings` | Super Admin (elevated) | Get runtime system settings |
 | PATCH | `/api/super-admin/settings` | Super Admin (elevated) | Update runtime system settings |
@@ -368,7 +369,9 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) and generate fresh database/service credentials for each run. Its databases and Mailpit mailbox are ephemeral; the fake SMS provider records only masked delivery metadata (never OTP values), external SMTP/storage is disabled, and Gemini workers do not start. Buyer browser tests retrieve the shared verification code from the optional Mailpit copy. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there. Pull requests run Chromium; scheduled CI runs Chromium, Firefox, and WebKit nightly and the restore drill weekly.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, filtered CSV safety, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Migration `010_super_admin_history_role` must be applied before recreating the API service.
+
+The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) and generate fresh database/service credentials for each run. Its databases and Mailpit mailbox are ephemeral; the fake SMS provider records only masked delivery metadata (never OTP values), external SMTP/storage is disabled, and Gemini workers do not start. Buyer browser tests retrieve the shared verification code from the optional Mailpit copy. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there. Pull requests run Chromium; scheduled CI runs Chromium, Firefox, and WebKit nightly and the restore drill weekly.
 
 ## Production Deployment
 
@@ -438,7 +441,7 @@ Better Auth owns credentials and browser sessions. The shared package (`@alphatr
 
 Buyer registration requires a successful Text.lk SMS delivery before the account is retained. The optional email receives the same code as a supplemental copy but cannot replace SMS. After the one-time mobile verification, normal buyer sign-in uses mobile number and password; an unverified sign-in returns to the OTP screen and requests a fresh code.
 
-Super Admin access uses email/password followed by a required 6-digit email OTP, granting a 15-minute elevated session. Authenticator MFA is not required for the Super Admin portal. The `super_admin_elevated` claim is embedded in the JWT payload and checked on every `/api/super-admin/*` request.
+Super Admin access uses email/password followed by a required 6-digit email OTP, granting a 15-minute read elevation. Every privileged mutation additionally requires an OTP verified within the last five minutes, a 10–500 character reason, and the endpoint-specific typed confirmation phrase. JWTs carry `super_admin_elevated`, `super_admin_elevated_at`, and `super_admin_elevated_until`. Expired mutation elevation returns `SUPER_ADMIN_STEP_UP_REQUIRED`; the SPA reopens OTP verification and requires confirmation again. Super Admin passwords can be recovered through the verified-email, one-time reset-link flow, which revokes existing sessions.
 
 Email verification, approval, suspension, MFA reset, super-admin OTP, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit either provider secret or expose it to the browser.
 

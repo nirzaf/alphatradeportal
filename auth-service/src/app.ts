@@ -237,7 +237,13 @@ app.post("/api/auth/super-admin/request-otp", async (c) => {
     "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
     [id, user.id, session.id, codeHash(session.id, code)],
   );
-  await sendTemplateMail("super-admin-otp", user.email, { name: profile.rows[0]?.contact_name ?? user.name, code });
+  try {
+    await sendTemplateMail("super-admin-otp", user.email, { name: profile.rows[0]?.contact_name ?? user.name, code });
+  } catch {
+    await database.query("DELETE FROM auth_super_admin_challenges WHERE id=$1", [id]);
+    await auditAuthEvent(user.id, "super_admin_otp_requested", "failure", { reason: "delivery_unavailable" });
+    return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
+  }
   await auditAuthEvent(user.id, "super_admin_otp_requested", "success");
   return c.json({ ok: true, expiresIn: 300 });
 });
@@ -272,6 +278,23 @@ app.post("/internal/auth/users/:authUserId/revoke-sessions", async (c) => {
   await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
   await auditAuthEvent(authUserId, "sessions_revoked", "success");
   return c.json({ ok: true });
+});
+
+app.post("/internal/auth/users/revoke-sessions", async (c) => {
+  if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
+  const body = await c.req.json().catch(() => ({})) as { authUserIds?: unknown };
+  const authUserIds = Array.isArray(body.authUserIds)
+    ? [...new Set(body.authUserIds.filter((value): value is string => typeof value === "string" && value.length > 0))]
+    : [];
+  if (authUserIds.length === 0 || authUserIds.length > 100) return c.json({ error: "Invalid user list" }, 422);
+  await database.query(
+    `WITH requested(auth_user_id) AS (SELECT unnest($1::text[])),
+          deleted AS (DELETE FROM auth_sessions WHERE user_id IN (SELECT auth_user_id FROM requested))
+     INSERT INTO auth_audit_logs (auth_user_id,event_type,outcome,created_at)
+     SELECT auth_user_id,'sessions_revoked','success',NOW() FROM requested`,
+    [authUserIds],
+  );
+  return c.json({ ok: true, revoked: authUserIds.length });
 });
 
 app.post("/internal/auth/users/:authUserId/reset-mfa", async (c) => {

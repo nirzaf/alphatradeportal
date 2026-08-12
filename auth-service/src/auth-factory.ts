@@ -29,6 +29,27 @@ export type AuthFactoryOptions = {
   rateLimit?: { enabled?: boolean; window?: number; max?: number; storage?: "memory" | "database" | "secondary-storage" };
 };
 
+export function buildJwtPayload(raw: unknown, now = Date.now()) {
+  const value: any = raw as any;
+  const user = value?.user ?? (value?.email ? value : undefined);
+  const session = value?.session ?? (value?.id && value?.userId ? value : undefined);
+  if (!user?.email) return { email: "", mfa: false, super_admin_elevated: false };
+  const mfaVerifiedAt = session?.mfaVerifiedAt ?? session?.mfa_verified_at;
+  const superAdminVerifiedAt = session?.superAdminVerifiedAt ?? session?.super_admin_verified_at;
+  const elevatedAt = superAdminVerifiedAt ? new Date(superAdminVerifiedAt).getTime() : 0;
+  const elevatedUntil = elevatedAt ? elevatedAt + 15 * 60 * 1000 : 0;
+  return {
+    email: user.email,
+    contact_email: isSyntheticPhoneEmail(user.email) ? null : user.email,
+    phone_number: user.phoneNumber ?? null,
+    phone_number_verified: user.phoneNumberVerified === true,
+    mfa: Boolean(mfaVerifiedAt),
+    super_admin_elevated: elevatedUntil > now,
+    super_admin_elevated_at: elevatedAt ? Math.floor(elevatedAt / 1000) : undefined,
+    super_admin_elevated_until: elevatedUntil ? Math.floor(elevatedUntil / 1000) : undefined,
+  };
+}
+
 export function createAuthService(options: AuthFactoryOptions) {
   return betterAuth({
     database: options.authDatabase as any,
@@ -101,28 +122,7 @@ export function createAuthService(options: AuthFactoryOptions) {
           issuer: options.jwtIssuer,
           audience: options.jwtAudience,
           expirationTime: "10m",
-          definePayload: (raw) => {
-            const value: any = raw as any;
-            const user = value?.user ?? (value?.email ? value : undefined);
-            const session = value?.session ?? (value?.id && value?.userId ? value : undefined);
-            if (!user?.email) {
-              return { email: "", mfa: false, super_admin_elevated: false };
-            }
-            const mfaVerifiedAt = session?.mfaVerifiedAt ?? session?.mfa_verified_at;
-            const superAdminVerifiedAt = session?.superAdminVerifiedAt ?? session?.super_admin_verified_at;
-            const elevatedUntil = superAdminVerifiedAt
-              ? new Date(superAdminVerifiedAt).getTime() + 15 * 60 * 1000
-              : 0;
-            return {
-              email: user.email,
-              contact_email: isSyntheticPhoneEmail(user.email) ? null : user.email,
-              phone_number: user.phoneNumber ?? null,
-              phone_number_verified: user.phoneNumberVerified === true,
-              mfa: Boolean(mfaVerifiedAt),
-              super_admin_elevated: elevatedUntil > Date.now(),
-              super_admin_elevated_until: elevatedUntil ? Math.floor(elevatedUntil / 1000) : undefined,
-            };
-          },
+          definePayload: buildJwtPayload,
         },
       }),
       phoneNumber({
