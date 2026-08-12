@@ -1,5 +1,17 @@
 # Text.lk Sender ID Package
 
+This folder is the current **sender-ID application/NOC evidence package** for
+ALPHA TRADE CENTRE (PVT) LTD. It is not an API credential bundle and does not
+prove that Text.lk approved or activated the sender ID. Runtime SMS remains
+disabled unless production sets `SMS_PROVIDER=textlk` with a valid
+deployment-secret token and an approved `TEXTLK_SENDER_ID`.
+
+The portal uses Text.lk only for buyer phone OTP when explicitly enabled.
+Admin verification is session-bound email OTP, and Super Admin uses a separate
+email OTP elevation. Email OTP and all other email use the auth-service's
+selected Resend HTTPS or SMTP provider; they are unrelated to this package. Do
+not add API tokens, passwords, OTP values, or provider credentials here.
+
 ## Documents
 
 - `documents/textlk_sender_id_noc_alpha_trade_centre_stamped.pdf` - completed NOC with company details, Business Owner signature, and blue company stamp.
@@ -14,3 +26,13 @@
 - `assets/mohamed-siraj-abdul-gaffoor-signature.png` - cropped transparent signature supplied for the NOC.
 - `assets/atc-logo-transparent.png` - transparent ATC logo.
 - `assets/atc-logo-white.png` - white-background ATC logo.
+
+## Submission context
+
+- Applicant/company: ALPHA TRADE CENTRE (PVT) LTD.
+- The stamped document includes the Business Owner signature and supplied
+  transparent blue company stamp.
+- Submit the NOC and only supporting company/identity documents requested by
+  Text.lk through its approved channel.
+- Record approval and the exact sender ID in deployment operations, not in this
+  artifact directory; secrets remain in the production environment only.

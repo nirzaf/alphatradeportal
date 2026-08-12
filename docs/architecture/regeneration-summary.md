@@ -3,6 +3,13 @@
 **Current baseline:** three frontends, six Cloudflare public hostnames, and
 Alembic head `011_catalog_performance_indexes` (updated 2026-08-12).
 
+**Current transport/auth baseline (2026-08-13):** `MAIL_PROVIDER` selects
+Resend HTTPS API or STARTTLS SMTP; Admin verification is session-bound email
+OTP; Super Admin email OTP grants a separate 15-minute elevation. Catalog V2,
+dependency-aware readiness, and loopback-only Grafana/Loki must be represented
+when diagrams are next regenerated. Deployment checks are manual; do not
+introduce GitHub Actions or Woodpecker assumptions.
+
 How to safely refresh `docs/architecture/` after architecture-affecting changes.
 
 ## Trigger conditions
@@ -11,11 +18,15 @@ Re-run the `system-modeler` workflow (via `/plugin:architecture-visualization`)
 when any of these change:
 
 1. **Routing/containers** — `nginx/*.conf`, `nginx/snippets/*`, `docker-compose*.yml`, new service/container.
-2. **Auth chain** — `auth-service/src/auth-factory.ts`, `auth.ts`, `server.ts`, `mailer.ts`, `config.ts`; backend `security/`.
+2. **Auth chain** — `auth-service/src/auth-factory.ts`, `auth.ts`, `app.ts`,
+   `server.ts`, `mailer.ts`, `config.ts`; backend `security/`. Distinguish the
+   retained Better Auth two-factor plugin/schema from active staff email OTP.
 3. **Business rules** — `backend/app/services/order_state.py`, routers (`orders`, `buyers`, `onboarding`, `products`, `admin_orders`, `notifications`), models, migrations.
-4. **Mail topology** — `outbox_service.py`, `mail_service.py`, `main.py` lifespan, auth mailer.
+4. **Mail topology** — `outbox_service.py`, `mail_service.py`, `main.py`
+   lifespan, auth mailer/config, and both provider branches.
 5. **Deployment** — six tunnel hostnames, proxied DNS, Cloudflare Origin CA
-   certificate, backup scripts, VPS layout, and key-only SSH access.
+   certificate, backup scripts, VPS layout, readiness probes, loopback-only
+   observability, key-only SSH access, and manual release procedure.
 
 ## Required evidence before regenerating
 
@@ -36,8 +47,13 @@ when any of these change:
 
 ## Manual review points (do not automate blindly)
 
-- **Mail topology** — three paths exist (auth direct, app outbox→internal endpoint,
-  buyers direct). Any new mail call site must be classified, not assumed.
+- **Mail topology** — three call paths exist (auth direct, app
+  outbox→internal endpoint, buyers direct), but all terminate in the same
+  configurable Resend/SMTP selector. Any new call site must be classified.
+- **Catalog V2** — preserve cursor semantics, ordered preferred images, SKU,
+  enhanced-image approval/fallback, and migration 011's indexed expression.
+- **Operations** — keep liveness separate from readiness and never describe
+  loopback Grafana/Loki as publicly exposed services.
 - **Inventory module** — `enable_inventory` gates stock effects; model both states.
 - **Retention snapshots** — reader exists in `portal.py`; the writer/cadence (U6)
   is still unidentified — do not draw the producer until found.

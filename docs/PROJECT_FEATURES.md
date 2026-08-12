@@ -661,11 +661,13 @@ The release is production-ready when:
 
 ## 22. Implementation-Status Matrix
 
-All repeating catalog, order, buyer, user, and audit lists use server-backed
-pagination (default 25, maximum 100). Responses include `page`, `limit`,
-`totalCount`, and `nextPage`; portal controls preserve active filters and page
-state in the URL. Dashboard summary widgets remain intentionally bounded
-previews.
+Offset-paginated buyer catalog/order and Admin catalog/order/buyer screens are
+fixed at a maximum of 10 rows per page. Super Admin users/orders default to 25
+(maximum 100), audit logs use 10, and notifications default to 25 (maximum
+100). Catalog V2 is cursor based (default 24, maximum 100) and returns
+`nextCursor`/`hasMore`. Offset responses expose `page`, `limit`, `totalCount`,
+and `nextPage`; portal controls preserve applicable filters and page state in
+the URL. Dashboard summary widgets remain intentionally bounded previews.
 
 | Feature | Status | Evidence / Notes |
 |---------|--------|------------------|
@@ -673,13 +675,13 @@ previews.
 | Email verification enforced | Implemented | `requireEmailVerification: true` |
 | Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Text.lk SMS acceptance is mandatory and optional email is supplemental; failed SMS registration rolls back the new identity; Sri Lankan E.164 normalization; masked provider diagnostics; recoverable unverified-login OTP UI; SQLite route integration, auth/SMS, buyer component, and Playwright registration-to-login coverage |
 | Password reset + session revocation | Implemented | Buyers use SMS OTP recovery; verified-email administrators can request a self-service reset link from the Admin Console, complete it at `/reset-password`, and revoke existing sessions via `revokeSessionsOnPasswordReset: true`; covered by auth integration and admin component tests |
-| Admin MFA (TOTP) enforcement | Implemented | `twoFactor` plugin + `require_role` MFA check |
-| MFA backup codes & recovery workflow | Partial | Plugin available; workflow untested/unspecified |
+| Admin email OTP enforcement | Implemented | `/api/auth/admin/request-otp` + `/verify-otp` stamp `mfaVerifiedAt`; JWT compatibility claim `mfa` is checked by `require_role` |
+| Authenticator TOTP / backup-code recovery workflow | Retained but inactive as a portal gate | Better Auth plugin/schema and reset endpoint remain for compatibility; Admin and Super Admin portals use email OTP |
 | JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/security/jwt_verifier.py`; unit claim/refresh tests and `e2e/cross-service-auth.spec.ts` exercise the live auth-service JWKS chain |
 | Live DB status enforcement on every request | Implemented | `backend/app/security/permissions.py` |
 | Buyer onboarding & profile submission | Implemented | `routers/onboarding.py` |
 | Buyer approval/suspend/disable | Implemented | `routers/buyers.py` incl. reject + reason capture |
-| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView` + `GET /api/catalog` (paginated) |
+| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView`; offset `GET /api/catalog`; cursor `GET /api/catalog/v2` includes SKU, facets, all ordered preferred images, approved enhancements, and legacy fallback |
 | Cart & order submission with locking | Implemented | `routers/orders.py`; row locking ordered by product id (§7.2) |
 | **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
 | **Idempotent order creation** | Implemented | `Idempotency-Key` header + SHA-256 payload hash, 24h TTL (§8.2); test_orders.py |
@@ -696,12 +698,12 @@ previews.
 | Trilingual UI shell | Implemented | i18n in frontend |
 | si/ta product content & emails | Planned | §12.1 |
 | In-app notifications (API-backed) | Implemented | `routers/notifications.py` + unread count in `/api/portal`; status updates emit notifications |
-| Transactional email transport (O365 STARTTLS) | Implemented | `services/mail_service.py` + auth mailer |
+| Transactional email transport (Resend production, SMTP fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; provider chosen by `MAIL_PROVIDER` |
 | Email outbox for reliability | Implemented | `services/outbox_service.py`; retry tracking, max 5 attempts (§11.2) |
 | Business audit trail | Implemented | `services/audit_service.py` + append-only `audit_events` (§16), alongside `auth_audit_logs` |
 | Health endpoint | Implemented | `/api/health` and `/api/health/live` provide process liveness; `/api/health/ready` probes PostgreSQL and auth service and is used by Docker/Nginx/acceptance checks |
 | Observability stack | Implemented | Optional `observability/` Compose profile for Loki, Vector, and Grafana; Loki/Grafana are loopback-only in production and Grafana requires an explicit administrator password |
-| Pagination contract | Implemented | `services/pagination.py`; offset-based, default 25, max 100 (§13.4) |
+| Pagination contract | Implemented | Endpoint-specific offset limits plus cursor-based Catalog V2; portal list pages cap buyer/Admin rows at 10 (§13.4) |
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |
 | Production testing gate | Implemented | Reproducible Python/pnpm dependencies; isolated `docker-compose.test.yml`; PostgreSQL integration, cross-service auth, Playwright, failure-path and component suites; per-service global floors and 80% changed-line coverage; PR, nightly browser, and weekly restore workflows |
@@ -788,7 +790,12 @@ Configuration is centralized in `config.py` (feature flags: `enable_inventory`, 
 1. Browser holds a Better Auth session; `packages/shared/src/auth/token-manager.ts` exchanges it for an EdDSA access token (`auth-service`).
 2. `packages/shared/src/api/client.ts` attaches `Authorization: Bearer <token>` to `/api/*` calls.
 3. Nginx routes `/api/*` to FastAPI; `security/jwt_verifier.py` validates signature (JWKS cached by `jwks_cache.py`), `kid`, `iss`, `aud`, `exp`.
-4. `dependencies.get_current_portal_user` maps the token `sub` to a `portal_users` row; `security/permissions.py` enforces live account status, role, and admin MFA on every request. For `/api/super-admin/*` routes, the `SuperAdmin` dependency additionally requires the `super_admin_elevated` JWT claim and checks that the elevation timestamp is within 15 minutes.
+4. `dependencies.get_current_portal_user` maps the token `sub` to a
+   `portal_users` row; `security/permissions.py` enforces live account status,
+   role, and the Admin session-verification claim on every protected request.
+   For `/api/super-admin/*` routes, the `SuperAdmin` dependency additionally
+   requires the `super_admin_elevated` JWT claim and checks that the elevation
+   timestamp is within 15 minutes.
 5. Router runs business logic through `services/*`, appends audit/notification/outbox rows in the same transaction, then commits.
 
 ### 23.4 Order submission flow (`POST /api/orders`)
@@ -809,7 +816,14 @@ Admin decisions (`approve` / `reject` / `PATCH status`) pass through the same pa
 
 ### 23.5 Email flow
 
-Auth emails (verification, reset, MFA, **super-admin OTP**) are sent directly by `auth-service/src/mailer.ts`. Business emails are written to `email_outbox` in the business transaction and delivered best-effort by `services/outbox_service.py` through the shared O365 STARTTLS mailer (`services/mail_service.py`); failures stay `pending` and retry up to 5 attempts, so SMTP outages never break ordering.
+Authentication emails (verification, reset, Admin OTP, and Super Admin OTP) are
+sent directly by `auth-service/src/mailer.ts`. Business emails are written to
+`email_outbox` in the business transaction and delivered best-effort by
+`services/outbox_service.py` through `services/mail_service.py` and the
+authenticated auth-service mail endpoint. The centralized mailer selects the
+Resend HTTPS API in production or the supported STARTTLS SMTP fallback;
+failures stay `pending` and retry up to five attempts, so provider outages do
+not break ordering.
 
 ### 23.6 Data ownership
 
@@ -847,8 +861,8 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 
 | Feature | Spec | Backend | Frontend / Other |
 |---------|------|---------|------------------|
-| Sign-in, sessions, email/mobile verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts` (mandatory Text.lk delivery and masked diagnostics), `auth-service/src/templates.ts`; route coverage in `auth-service/test/buyer-auth.integration.test.ts` includes verified-email admin self-service reset, token consumption, credential replacement, and session revocation; `admin-frontend/src/components/auth/LoginScreen.tsx` and `ResetPasswordScreen.tsx` with `PasswordRecovery.test.tsx`; shared phone masking/client auth helpers; recoverable buyer OTP UI and component tests; full registration-to-mobile-login journey in `e2e/critical-journeys.spec.ts`; admin email login and MFA remain separate |
-| Super Admin OTP elevation flow | §5.4 | `auth-service/src/server.ts` (request-otp, verify-otp endpoints), `auth-service/src/templates.ts` (super-admin-otp template) | `super-admin-frontend/src/App.tsx` (OTP elevation UI), `packages/shared/src/auth/auth-client.ts` (requestSuperAdminOtp, verifySuperAdminOtp methods) |
+| Sign-in, sessions, email/mobile verification, password reset, and staff email OTP | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts`, `auth-service/src/templates.ts`; `admin-frontend/src/components/auth/AdminEmailOtpScreen.tsx`; shared auth helpers and tests; Better Auth TOTP plugin/schema remains compatibility-only for portal access |
+| Admin and Super Admin OTP flows | §5.4 | `auth-service/src/app.ts` (Admin/Super Admin request and verify routes), `auth-service/src/templates.ts` | Admin UI: `AdminEmailOtpScreen.tsx`; Super Admin UI: `super-admin-frontend/src/App.tsx`; shared methods in `packages/shared/src/auth/auth-client.ts` |
 | Super Admin backend endpoints (user mgmt, bulk, order overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/schemas/super_admin.py`, `backend/app/services/auth_admin_service.py`, `backend/app/services/order_override.py`, `backend/app/services/runtime_settings.py` | `super-admin-frontend/src/api/superAdmin.ts`; PostgreSQL endpoint/concurrency coverage in `backend/tests/integration/test_super_admin_postgres.py` |
 | Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login/recovery → OTP step-up → complete control plane), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Gemini product-image enhancement | §7, §10.3 | `backend/app/services/image_enhancement.py`, `backend/app/models/product.py`, migrations `006_image_enhancement.py` and `009_image_enhancement_approval.py`, `routers/products.py`, `routers/super_admin.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `admin-frontend/src/api/catalog.ts`, `super-admin-frontend/src/api/superAdmin.ts` |
@@ -867,7 +881,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Transactional email & outbox | §11 | `services/outbox_service.py`, `services/mail_service.py`, `models/email_outbox.py` | auth mail: `auth-service/src/mailer.ts`, `auth-service/src/templates.ts` |
 | Business audit trail | §16 | `services/audit_service.py`, `models/audit_event.py` | auth audit: Better Auth `auth_audit_logs` (§14) |
 | KPI dashboard & retention analytics | §10.1 | `routers/portal.py`, `models/retention.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `packages/shared/src/hooks/usePortalData.ts` |
-| Pagination contract | §13.4 | `services/pagination.py` (`page_params`: default 25, max 100) | applied in `routers/orders.py`, `admin_orders.py`, `products.py`, `notifications.py` |
+| Pagination contract | §13.4 | `services/pagination.py` plus Catalog V2 cursor helpers in `services/product_catalog.py` | endpoint-specific limits in buyer/Admin/Super Admin routes; cursor state in buyer `CatalogView.tsx` |
 | Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx` (single trilingual dictionary for all three SPAs) |
 | Responsive portal navigation and accessible list patterns | §12.2 | — | `AdminDashboard.tsx`, `CatalogView.tsx`, `BuyerDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `packages/shared/src/components/common/Dialog.tsx`, `ResponsiveTable.tsx`, and shared `globals.css`; mobile navigation uses drawers, tables become labeled cards, search remains in document flow, action targets are at least 44px, and sections/filters are synchronized through `URLSearchParams` |
 | Shared brand logo & assets | — | — | `packages/shared/src/components/common/BrandLogo.tsx` (SVG, `variant` prop), `packages/shared/src/assets/atc-logo-transparent.png`, `atc-logo-white.png`, `packages/shared/src/assets.d.ts` |

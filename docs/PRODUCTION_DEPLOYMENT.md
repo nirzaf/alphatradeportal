@@ -103,7 +103,15 @@ curl -fsS "${SUPER_ADMIN_URL}/" # Super Admin SPA
 gates, Nginx `/health`, and container health checks use `/api/health/ready`,
 which returns HTTP `503` when PostgreSQL or the auth service is unavailable.
 
-Then verify in a browser: buyer mobile registration and SMS OTP verification, mobile/password login, optional email verification, SMS password reset, profile submission, admin password + TOTP login **on the Admin Console hostname**, buyer approval mail where an email exists, buyer catalog, buyer checkout, buyer order history, admin catalog update, session revocation, invalid-session rejection, and separation of buyer/admin portal data (a buyer account signed into the Admin Console must see the "Admin access only" screen). Restart the stack and confirm the database-backed records remain available.
+Then verify in a browser: buyer mobile registration and SMS OTP verification,
+mobile/password login, optional email verification, SMS password reset, profile
+submission, Admin email/password plus session-bound email OTP **on the Admin
+Console hostname**, Super Admin email/password plus email-OTP elevation, buyer
+approval mail where an email exists, buyer catalog, buyer checkout, buyer order
+history, admin catalog update, session revocation, invalid-session rejection,
+and separation of buyer/admin portal data (a buyer account signed into the
+Admin Console must see the "Admin access only" screen). Restart the stack and
+confirm the database-backed records remain available.
 
 If observability is enabled for the deployment (`--profile observability`), also verify:
 
