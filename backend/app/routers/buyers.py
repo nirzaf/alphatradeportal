@@ -109,14 +109,23 @@ async def update_buyer_status(
     )
     await db.commit()
     try:
+        account_was_reactivated = body.status == "active" and previous_status in {"suspended", "disabled"}
         template = {
-            "active": "application-approved",
+            "active": "account-reactivated" if account_was_reactivated else "application-approved",
             "suspended": "account-suspended",
             "disabled": "account-suspended",
             "rejected": "application-rejected",
         }[body.status]
         if buyer.email:
-            await send_business_mail(template, buyer.email, {"name": buyer.contact_name, "businessName": buyer.business_name})
+            await send_business_mail(
+                template,
+                buyer.email,
+                {
+                    "name": buyer.contact_name,
+                    "businessName": buyer.business_name,
+                    "reason": body.reason,
+                },
+            )
     except Exception:
         pass
     return {"ok": True}

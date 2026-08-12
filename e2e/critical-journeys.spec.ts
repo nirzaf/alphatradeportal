@@ -22,7 +22,7 @@ test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ p
   await expect(page.getByLabel("Verification code")).toBeVisible();
   await expect(page.getByRole("status")).toContainText("+9477****11");
   const tokenStatusBeforeVerification = await page.evaluate(async (authUrl) => {
-    const response = await fetch(`${authUrl}/api/auth/token`, { credentials: "include" });
+    const response = await fetch(`${authUrl}/api/auth/get-session`, { credentials: "include" });
     return response.status;
   }, AUTH_URL);
   expect(tokenStatusBeforeVerification).toBe(401);

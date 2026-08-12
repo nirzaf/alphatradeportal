@@ -245,7 +245,19 @@ app.post("/api/auth/admin/request-otp", async (c) => {
     "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
     [crypto.randomUUID(), user.id, session.id, codeHash(session.id, code)],
   );
-  await sendTemplateMail("admin-otp", user.email, { name: profile.rows[0]?.contact_name ?? user.name, code });
+  const challengeId = (await database.query<{ id: string }>(
+    "SELECT id FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 ORDER BY created_at DESC LIMIT 1",
+    [user.id, session.id],
+  )).rows[0]?.id;
+  try {
+    await sendTemplateMail("admin-otp", user.email, { name: profile.rows[0]?.contact_name ?? user.name, code });
+  } catch {
+    if (challengeId) {
+      await database.query("DELETE FROM auth_super_admin_challenges WHERE id=$1", [challengeId]);
+    }
+    await auditAuthEvent(user.id, "admin_email_otp_requested", "failure", { reason: "delivery_unavailable" });
+    return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
+  }
   await auditAuthEvent(user.id, "admin_email_otp_requested", "success");
   return c.json({ ok: true, expiresIn: 300 });
 });

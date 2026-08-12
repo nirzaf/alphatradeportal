@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.order import Order, OrderItem, OrderStatusHistory
+from app.services.runtime_settings import get_values
 
 ORDER_STATUSES = {
     "submitted",
@@ -64,7 +65,8 @@ async def _apply_stock_effects(db: AsyncSession, order: Order, to_status: str) -
 
     Only runs when the optional inventory module is enabled.
     """
-    if not settings.enable_inventory:
+    runtime_values = await get_values(db)
+    if not runtime_values["enable_inventory"]:
         return
     if to_status not in RELEASES_RESERVATION | DEDUCTS_ON_HAND:
         return

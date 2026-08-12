@@ -277,7 +277,12 @@ async def create_order(
         db,
         "order-confirmation",
         buyer.email,
-        {"name": buyer.contact_name, "businessName": buyer.business_name},
+        {
+            "name": buyer.contact_name,
+            "businessName": buyer.business_name,
+            "orderNumber": order_number,
+            "status": "submitted",
+        },
         entity_type="order",
         entity_id=order_number,
     )

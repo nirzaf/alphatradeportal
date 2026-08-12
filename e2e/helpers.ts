@@ -27,10 +27,13 @@ export async function apiSignIn(request: APIRequestContext, email: string): Prom
 }
 
 export async function accessToken(request: APIRequestContext): Promise<string> {
-  const response = await request.get(`${AUTH_URL}/api/auth/token`, { headers: { Origin: BUYER_URL } });
+  const response = await request.get(`${AUTH_URL}/api/auth/get-session`, { headers: { Origin: BUYER_URL } });
   expect(response.ok(), await response.text()).toBeTruthy();
-  const payload = await response.json() as { token: string };
-  return payload.token;
+  const headerToken = response.headers()["set-auth-jwt"];
+  const payload = await response.json();
+  if (headerToken) return headerToken;
+  if (typeof payload?.token === "string") return payload.token;
+  throw new Error("No auth token available in /api/auth/get-session response");
 }
 
 export async function latestOtp(recipient: string, requestedAfter: number): Promise<string> {
