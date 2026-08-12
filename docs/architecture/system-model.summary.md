@@ -1,7 +1,7 @@
 # System Model — Summary
 
 **Scope:** ALPHA TRADE CENTRE Buyer, Admin, and Super Admin portals — current
-state, monorepo at `C:\Users\mfmfazrin\repos\AlphaTradeBuyersPortal`, live on VPS
+state, monorepo at `/Users/qts/Repos/AlphaTradeBuyersPortal`, live on VPS
 `DEPLOYMENT_HOST_REDACTED` behind Cloudflare Tunnel.
 **Skills:** `explore` → `system-modeler` (primary) + `graphviz` (foundation);
 Business Application Fitness applied.

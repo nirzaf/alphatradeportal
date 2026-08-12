@@ -4,7 +4,6 @@ FROM node:22.14.0-alpine AS apps-build
 
 ARG VITE_API_URL=
 ARG VITE_BASE_DOMAIN=localhost
-ENV VITE_API_URL=${VITE_API_URL}
 ENV VITE_BASE_DOMAIN=${VITE_BASE_DOMAIN}
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 WORKDIR /build
@@ -22,7 +21,14 @@ COPY packages/shared/ packages/shared/
 COPY buyers-frontend/ buyers-frontend/
 COPY admin-frontend/ admin-frontend/
 COPY super-admin-frontend/ super-admin-frontend/
-RUN pnpm --filter alpha-trade-portal run build && pnpm --filter alpha-trade-admin run build && pnpm --filter alpha-trade-super-admin run build
+RUN resolved_api_url="${VITE_API_URL:-https://api.${VITE_BASE_DOMAIN}/api}" \
+    && case "$resolved_api_url" in https://*/api|http://localhost*/api) ;; *) echo "Invalid frontend API URL: $resolved_api_url" >&2; exit 1 ;; esac \
+    && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-portal run build \
+    && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-admin run build \
+    && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-super-admin run build \
+    && grep -RqsF "$resolved_api_url" buyers-frontend/dist/assets \
+    && grep -RqsF "$resolved_api_url" admin-frontend/dist/assets \
+    && grep -RqsF "$resolved_api_url" super-admin-frontend/dist/assets
 
 FROM ${NGINX_BASE_IMAGE}
 

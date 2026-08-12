@@ -22,7 +22,7 @@ controlling source changes:
 | Model claim | Controlling source | Smoke check |
 |---|---|---|
 | nginx routes `/api/auth/*` → auth-service, `/api/*` → app | `nginx/snippets/api.conf` | `grep -q proxy_pass http://better_auth nginx/snippets/api.conf` and `grep -q proxy_pass http://fastapi nginx/snippets/api.conf` |
-| Auth = Better Auth + JWT/JWKS + TOTP | `auth-service/src/auth.ts` | `grep -q 'jwt(' auth-service/src/auth.ts` and `grep -q 'twoFactor(' auth-service/src/auth.ts` |
+| Auth = Better Auth + JWT/JWKS + TOTP | `auth-service/src/auth-factory.ts` | `grep -q 'jwt(' auth-service/src/auth-factory.ts` and `grep -q 'twoFactor(' auth-service/src/auth-factory.ts` |
 | Order transitions (submitted→approved/rejected→processing→dispatched→delivered) | `backend/app/services/order_state.py` | `grep -q '"submitted": {"approved", "rejected"}' backend/app/services/order_state.py` |
 | Idempotency-key required | `backend/app/routers/orders.py` | `grep -q 'Idempotency' backend/app/routers/orders.py` |
 | Buyer status enum | `backend/app/models/user.py` | `grep -q 'pending_approval' backend/app/models/user.py` |
@@ -37,7 +37,7 @@ Current deployment smoke checks:
 | Deployment claim | Controlling source | Smoke check |
 |---|---|---|
 | Six public hosts share the Cloudflare Tunnel origin | `docs/DEPLOYMENT.md`, `docs/VPS-INFRASTRUCTURE.md` | Verify `alphatradecentre.com`, `www`, `admin`, `superadmin`, `api`, and `cdn` are present in the tunnel dashboard and route to `http://127.0.0.1:8081` |
-| Current Alembic head is image-enhancement approval | `backend/app/migrations/versions/009_image_enhancement_approval.py` | `rg -n '009_image_enhancement_approval' docs README.md AGENTS.md` |
+| Current Alembic head is catalog performance indexes | `backend/app/migrations/versions/011_catalog_performance_indexes.py` | `rg -n '011_catalog_performance_indexes' docs README.md AGENTS.md` |
 | Production origin certificate is Cloudflare Origin CA | `docs/DEPLOYMENT.md`, VPS `nginx/ssl/fullchain.pem` | `openssl x509 -in /opt/ckc/nginx/ssl/fullchain.pem -noout -issuer -subject -enddate` |
 
 ## 3. Git-change staleness detector
@@ -54,7 +54,7 @@ BASE="${1:-origin/main}"
 map_source_to_artifact() {
   case "$1" in
     nginx/*|docker-compose*.yml)          echo docs/architecture/system-containers.dot ;;
-    auth-service/src/auth.ts|auth-service/src/server.ts|auth-service/src/mailer.ts)
+    auth-service/src/auth-factory.ts|auth-service/src/auth.ts|auth-service/src/server.ts|auth-service/src/mailer.ts)
                                           echo docs/architecture/system-containers.dot docs/architecture/business-flow.dot ;;
     backend/app/services/order_state.py)  echo docs/architecture/business-flow.dot docs/architecture/system-model.evidence.md ;;
     backend/app/routers/orders.py|backend/app/routers/buyers.py|backend/app/routers/onboarding.py)

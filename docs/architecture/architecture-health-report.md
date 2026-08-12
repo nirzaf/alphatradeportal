@@ -27,7 +27,7 @@ routing, outbox, audit, retention, and deployment topology. See
 
 ## 3. What can be trusted now (high confidence)
 
-- **Container topology & routing** — nginx server blocks, `api.conf` upstreams (`/api/auth/*` → auth-service :3000, `/api/*` → FastAPI :8000), compose services, ports file.
+- **Container topology & routing** — nginx server blocks, `api.conf` upstreams (`/api/auth/*` → auth-service :3000, `/api/*` → FastAPI :8000), compose services, prod port overrides.
 - **Auth trust chain** — Better Auth identity tables, JWT EdDSA/JWKS (10m), TOTP 2FA, backend `jwt_verifier.py` + `jwks_cache.py`, admin role + MFA gate.
 - **Order state machine** — `ORDER_TRANSITIONS` exactly as modeled; reason-required reject/cancel; `order_status_history` per transition; idempotency-keyed submission (24h).
 - **Buyer lifecycle** — status enum, onboarding → `pending_approval`, admin status PATCH with reasons.

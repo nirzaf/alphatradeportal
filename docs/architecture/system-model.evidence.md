@@ -14,9 +14,9 @@ unknown (per `architecture-evidence-model.md`).
 | `/api/auth/*` → auth-service :3000 | high | `nginx/snippets/api.conf` (`proxy_pass http://better_auth`) |
 | `/api/*` → FastAPI :8000; `/health` → :8000/api/health/ready | high | `nginx/snippets/api.conf` |
 | Rate limiting on `/api/` + `/api/auth/` | high | `nginx/snippets/api.conf` (`limit_req zone=api_limit`) |
-| nginx listens on host 127.0.0.1:8081/8443 in production | high | `docker-compose.ports.yml` (VPS-only), DEPLOYMENT.md §1 |
-| Auth-service: Better Auth 1.6 + Hono on :3000 | high | `auth-service/package.json`, `auth-service/src/server.ts`, `auth-service/src/auth.ts` |
-| App: FastAPI + Uvicorn :8000, SQLAlchemy async | high | `backend/Dockerfile`, `backend/app/main.py`, `backend/app/db.py` |
+| nginx listens on host 127.0.0.1:8081/8443 in production | high | `docker-compose.prod.yml` nginx ports override, DEPLOYMENT.md §1 |
+| Auth-service: Better Auth 1.6 + Hono on :3000 | high | `auth-service/package.json`, `auth-service/src/server.ts`, `auth-service/src/auth-factory.ts` |
+| App: FastAPI + Uvicorn :8000, SQLAlchemy async | high | `backend/Dockerfile`, `backend/app/main.py`, `backend/app/database.py` |
 | Postgres 16 `alphatrade` single store | high | `docker-compose.yml` db service; DEPLOYMENT.md §1 |
 | Migrations run as one-shots before app/auth | high | `docker-compose.yml` migrate + auth-migrate services; DEPLOYMENT.md §5.1 |
 | Frontends built **inside** nginx image | high | `nginx/Dockerfile` (apps-build stage) — buyer, admin, and super-admin builds |
@@ -25,10 +25,10 @@ unknown (per `architecture-evidence-model.md`).
 
 | Claim | Confidence | Evidence |
 |---|---|---|
-| Better Auth owns identity tables (`auth_users`, `auth_sessions`, `auth_accounts`, `auth_jwks`, `auth_two_factor`) | high | `auth-service/src/auth.ts` modelName/fields; migration `002_production_auth.py` |
-| JWT EdDSA + JWKS, issuer/audience, 10-min expiry | high | `auth-service/src/auth.ts` jwt plugin config |
-| TOTP 2FA plugin | high | `auth-service/src/auth.ts` twoFactor plugin |
-| Backend verifies JWTs, maps `sub` → `portal_users.auth_user_id` | high | AGENTS.md; migration `002_production_auth.py` (unique `auth_user_id`); `backend/app/api` auth deps |
+| Better Auth owns identity tables (`auth_users`, `auth_sessions`, `auth_accounts`, `auth_jwks`, `auth_two_factor`) | high | `auth-service/src/auth-factory.ts` modelName/fields; migration `002_production_auth.py` |
+| JWT EdDSA + JWKS, issuer/audience, 10-min expiry | high | `auth-service/src/auth-factory.ts` jwt plugin config |
+| TOTP 2FA plugin | high | `auth-service/src/auth-factory.ts` twoFactor plugin |
+| Backend verifies JWTs, maps `sub` → `portal_users.auth_user_id` | high | AGENTS.md; migration `002_production_auth.py` (unique `auth_user_id`); `backend/app/dependencies.py` auth deps |
 | `/api/admin/**` requires admin role + MFA | high | AGENTS.md; `backend/app/routers/admin_orders.py`, `buyers.py` |
 | Outbox email queue: app writes `email_outbox`, flusher drains → internal mail endpoint | high | `backend/app/services/outbox_service.py`; `backend/app/main.py` lifespan; `backend/app/routers/orders.py` (`queue_email`) |
 | Auth-service sends verification/reset mail **directly** via nodemailer (NOT via outbox) | high | `auth-service/src/mailer.ts` (nodemailer → SMTP); `auth-service/src/auth.ts` imports `sendTemplateMail` |
@@ -40,7 +40,7 @@ unknown (per `architecture-evidence-model.md`).
 | Claim | Confidence | Evidence |
 |---|---|---|
 | Buyer lifecycle statuses: `email_unverified`, `pending_approval`, `pending`, `active`, `suspended`, `disabled` | high | `backend/app/models/user.py` UserStatus |
-| Roles: `buyer`, `admin` | high | `backend/app/models/user.py` UserRole |
+| Roles: `buyer`, `admin`, `super_admin` | high | `backend/app/models/user.py` UserRole |
 | Order transitions: submitted → approved/rejected; approved → processing/cancelled; processing → dispatched/cancelled; dispatched → delivered/cancelled | high | `backend/app/services/order_state.py` ORDER_TRANSITIONS |
 | Reason required for reject/cancel | high | `order_state.py` REASON_REQUIRED + validate_transition |
 | Order submission requires Idempotency-Key, 24h replay | high | AGENTS.md; `backend/app/models/order.py` IdempotencyKey; `backend/app/routers/orders.py` |

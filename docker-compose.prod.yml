@@ -52,10 +52,14 @@ services:
       AUTH_TRUSTED_PROXIES: ${AUTH_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,172.16.0.0/12}
       SMTP_HOST: ${SMTP_HOST:-smtp.office365.com}
       SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME:-mail@quadrate.lk}
+      SMTP_USERNAME: ${SMTP_USERNAME:-mail@alphatradecentre.com}
       SMTP_PASSWORD: ${SMTP_PASSWORD:?SMTP_PASSWORD is required}
-      SMTP_FROM: ${SMTP_FROM:-mail@quadrate.lk}
-      SMTP_DISPLAY_NAME: ${SMTP_DISPLAY_NAME:-Quadrate Mail Service}
+      SMTP_FROM: ${SMTP_FROM:-mail@alphatradecentre.com}
+      SMTP_DISPLAY_NAME: ${SMTP_DISPLAY_NAME:-Alpha Trade Centre}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_API_BASE_URL: ${RESEND_API_BASE_URL:-https://api.resend.com}
+      MAIL_REQUEST_TIMEOUT_MS: ${MAIL_REQUEST_TIMEOUT_MS:-10000}
 
   app:
     restart: always
@@ -109,6 +113,8 @@ services:
       dockerfile: nginx/Dockerfile
       args:
         NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-nginx:1.27.4-alpine}
+        # Optional override. The Dockerfile derives https://api.<BASE_DOMAIN>/api
+        # when this is empty, so production cannot silently fall back to /api.
         VITE_API_URL: ${VITE_API_URL:-}
         VITE_BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
         BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}

@@ -1,4 +1,4 @@
-import { request } from "@alphatrade/shared/api";
+import { API_BASE_URL, request } from "@alphatrade/shared/api";
 import { getAccessToken } from "@alphatrade/shared/auth";
 
 export type ManagedUser = { id: number | null; auth_user_id: string; email: string | null; name: string | null; business_name: string | null; role: string | null; status: string | null; email_verified: boolean; mfa_enabled: boolean; session_count: number; last_active_at?: string | null };
@@ -36,7 +36,7 @@ export const reprocessImageEnhancements = (productIds: number[], confirmation: C
 
 export async function exportAudit(filters: Omit<AuditFilters, "page">): Promise<void> {
   const token = await getAccessToken();
-  const response = await fetch(`/api/super-admin/audit-logs/export?${queryString(filters)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+  const response = await fetch(`${API_BASE_URL}/super-admin/audit-logs/export?${queryString(filters)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
   if (!response.ok) throw new Error("AUDIT_EXPORT_FAILED");
   const url = URL.createObjectURL(await response.blob());
   const anchor = document.createElement("a");

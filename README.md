@@ -85,12 +85,19 @@ AlphaTradeBuyersPortal/
 │   └── package.json
 ├── auth-service/                   # Authentication authority
 │   ├── src/
-│   │   ├── server.ts               # Hono app, CORS, route handlers, /health
-│   │   ├── auth.ts                 # Better Auth config: email/password, JWT, 2FA, sessions
+│   │   ├── server.ts               # Production entrypoint composing the Hono app and Better Auth service
+│   │   ├── app.ts                  # Testable Hono app factory: CORS, route handlers, /health, internal endpoints
+│   │   ├── auth-factory.ts         # Testable Better Auth factory: JWT, 2FA, sessions, elevation claims
+│   │   ├── auth.ts                 # Better Auth config (delegates to factory)
 │   │   ├── config.ts               # Env-based config (required vars, production assertions)
 │   │   ├── mailer.ts               # Nodemailer SMTP transport (Office 365 STARTTLS)
 │   │   ├── templates.ts            # Email template definitions
-│   │   └── seed-admin.ts           # Admin user seeding script
+│   │   ├── otp-delivery.ts         # Mandatory SMS + supplemental-email buyer OTP policy
+│   │   ├── phone.ts                # Phone number masking and validation helpers
+│   │   ├── sms.ts                  # Text.lk SMS provider client
+│   │   ├── seed-admin.ts           # Admin user seeding script
+│   │   ├── seed-test.ts            # E2E test fixture seeding (buyer, admin, super-admin)
+│   │   └── migrate-super-admin.ts  # Super Admin migration helper (run by auth:migrate)
 │   ├── Dockerfile
 │   └── package.json
 ├── backend/                        # FastAPI backend
@@ -100,9 +107,9 @@ AlphaTradeBuyersPortal/
 │   │   ├── database.py             # Async engine, session factory, Base class
 │   │   ├── dependencies.py         # get_current_portal_user, CurrentUser type
 │   │   ├── security/               # JWKS cache, token validation, permissions
-│   │   ├── models/                 # SQLAlchemy ORM models (10 files)
+│   │   ├── models/                 # SQLAlchemy ORM models (9 files)
 │   │   │   ├── user.py             # portal_users, UserRole, UserStatus enums
-│   │   │   ├── product.py          # products, StockAdjustment
+│   │   │   ├── product.py          # products, product_images, product_image_enhancements, product_categories, stock_adjustments
 │   │   │   ├── order.py            # orders, order_items, order_status_history, idempotency_keys
 │   │   │   ├── notification.py     # notifications
 │   │   │   ├── email_outbox.py     # email_outbox (transactional outbox pattern)
@@ -110,7 +117,14 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── auth_audit_log.py   # auth_audit_logs
 │   │   │   ├── retention.py        # retention_snapshots
 │   │   │   └── system_setting.py   # system_settings (runtime-tunable config)
-│   │   ├── schemas/                # Pydantic v2 request/response schemas (8 files)
+│   │   ├── schemas/                # Pydantic v2 request/response schemas (7 files)
+│   │   │   ├── buyer.py            # Buyer status update schemas
+│   │   │   ├── notification.py     # Notification response schemas
+│   │   │   ├── order.py            # Order create/response schemas
+│   │   │   ├── portal.py           # Portal aggregated data schemas
+│   │   │   ├── product.py          # Product/category schemas
+│   │   │   ├── super_admin.py      # Super Admin operation schemas
+│   │   │   └── users.py            # User profile schemas
 │   │   ├── routers/                # API route handlers (12 files)
 │   │   │   ├── users.py            # GET /api/users/me, /api/users/active, PATCH /api/users/me/profile
 │   │   │   ├── onboarding.py       # GET/POST /api/onboarding/status, /api/onboarding/profile
@@ -119,10 +133,11 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── catalog.py          # POST/PUT /api/admin/catalog (legacy upsert)
 │   │   │   ├── orders.py           # POST/GET /api/orders (buyer-facing, idempotent)
 │   │   │   ├── admin_orders.py     # GET/POST/PATCH/PUT /api/admin/orders/*
-│   │   │   ├── products.py         # Catalog + admin product CRUD + bulk-upsert
+│   │   │   ├── products.py         # Catalog + admin product CRUD + bulk-upsert + categories + image enhancement
 │   │   │   ├── notifications.py    # Notification endpoints
 │   │   │   ├── uploads.py          # POST /api/admin/upload/product-images (RustFS; singular compatibility route retained)
-│   │   │   └── super_admin.py      # Super Admin: user mgmt, bulk, order overrides, settings, audit, health
+│   │   │   ├── super_admin.py      # Super Admin: user mgmt, bulk, order overrides, settings, audit, health
+│   │   │   └── system_logs.py      # GET /api/v1/system/logs/{correlation_id} (Loki trace)
 │   │   ├── services/               # Business logic (11 modules)
 │   │   │   ├── order_state.py      # Order state machine
 │   │   │   ├── outbox_service.py   # Transactional email outbox with retry
@@ -130,8 +145,12 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── audit_service.py    # Append-only audit event recording
 │   │   │   ├── pagination.py       # Page parameter normalization
 │   │   │   ├── auth_admin_service.py  # Auth-service internal API (revoke-sessions, reset-mfa, password-reset)
-│   │   │   └── runtime_settings.py    # System settings read/write + buyer maintenance mode
-│   │   └── migrations/versions/    # Alembic migrations 001_initial through 009_image_enhancement_approval
+│   │   │   ├── runtime_settings.py    # System settings read/write + buyer maintenance mode
+│   │   │   ├── runtime_secrets.py     # Encrypted runtime secret management
+│   │   │   ├── product_catalog.py     # Catalog query, product CRUD, category management
+│   │   │   ├── image_enhancement.py   # Gemini image enhancement worker + review pipeline
+│   │   │   └── order_override.py      # Super Admin order decision override logic
+│   │   └── migrations/versions/    # Alembic migrations 001_initial through 011_catalog_performance_indexes
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -156,16 +175,22 @@ AlphaTradeBuyersPortal/
 │       ├── i18n.tsx                # LanguageProvider, useLanguage, translations (en/ta/si)
 │       ├── auth/
 │       │   ├── auth-client.ts      # Better Auth React client (JWT + 2FA plugins)
-│       │   └── token-manager.ts    # In-memory JWT access token management
+│       │   ├── token-manager.ts    # In-memory JWT access token management
+│       │   └── phone.ts            # Phone number masking helpers
 │       ├── api/
 │       │   ├── client.ts           # Generic fetch wrapper with auth headers + 401 retry
 │       │   ├── auth.ts             # Auth API functions
+│       │   ├── base-url.ts         # Shared API base URL resolution
+│       │   ├── catalog.ts          # Catalog API functions
 │       │   ├── portal.ts           # Portal API functions
 │       │   └── notifications.ts    # Notification API functions
+│       ├── contexts/
+│       │   └── AuthContext.tsx      # Shared authentication context provider
 │       ├── hooks/
+│       │   ├── useAsyncAction.ts   # Async action state management hook
 │       │   ├── usePortalData.ts    # Portal data fetching hook
 │       │   └── useToast.ts         # Toast notification hook
-│       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal
+│       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal, AsyncButton, AsyncState, Pagination, PasswordField
 │       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
 │       └── styles/globals.css      # Global styles (imported as @alphatrade/shared/styles)
 ├── nginx/
@@ -213,6 +238,7 @@ out the primary application flows.
 | POST | `/api/onboarding/profile` | Verified session | Submit buyer profile for approval |
 | GET | `/api/portal` | Active session | Aggregated portal data (products, stats, retention, orders) |
 | GET | `/api/catalog` | Session | Active product list (paginated) |
+| GET | `/api/catalog/v2` | Session | Cursor-paginated catalog with SKU and preferred images |
 | GET | `/api/catalog/{product_id}` | Session | Single product |
 | POST | `/api/orders` | Buyer | Submit an order from cart (idempotency-key aware) |
 | GET | `/api/orders` | Buyer | Current user's order history |
@@ -539,7 +565,7 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `SEED_SUPER_ADMIN_PASSWORD` | Initial super admin password | – |
 | `SEED_SUPER_ADMIN_NAME` | Initial super admin display name | `Super Administrator` |
 | `SEED_SUPER_ADMIN_BUSINESS` | Initial super admin business name | `ALPHA TRADE CENTRE` |
-| `VITE_API_URL` | Frontend API base URL (empty = relative /api) | `''` |
+| `VITE_API_URL` | Optional frontend API override; production derives `https://api.${BASE_DOMAIN}/api`, while local Vite uses `/api` | `''` |
 | `VITE_BASE_DOMAIN` | Frontend base domain for cross-portal links | `${BASE_DOMAIN}` |
 | `RUSTFS_ACCESS_KEY` | RustFS S3 access key | `alphatrade` |
 | `RUSTFS_SECRET_KEY` | RustFS S3 secret key | – |

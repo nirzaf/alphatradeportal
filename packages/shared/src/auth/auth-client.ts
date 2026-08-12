@@ -1,11 +1,10 @@
 import { createAuthClient } from "better-auth/react";
 import { jwtClient, phoneNumberClient, twoFactorClient } from "better-auth/client/plugins";
+import { API_BASE_URL } from "../api/base-url";
 import { normalizeSriLankanMobile } from "./phone";
 
 // Better Auth's generated client plugin types currently expose incompatible
 // generic signatures between the React and browser plugin entrypoints.
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
-
 // better-auth requires an absolute baseURL when one is provided explicitly
 // (its window.location.origin fallback only applies when baseURL is omitted).
 // When the configured API base is a relative path (dev server / same-origin
@@ -23,12 +22,12 @@ function resolveAuthBaseURL(base: string): string {
 }
 
 export const authClient: any = createAuthClient({
-  baseURL: resolveAuthBaseURL(API_BASE),
+  baseURL: resolveAuthBaseURL(API_BASE_URL),
   plugins: [jwtClient() as any, twoFactorClient() as any, phoneNumberClient() as any],
 });
 
 async function authRequest<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}${path}`, {
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}${path}`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -83,28 +82,28 @@ export async function resetPasswordByPhone(value: string, otp: string, newPasswo
 }
 
 export async function requestSuperAdminOtp(): Promise<{ expiresIn: number }> {
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}/super-admin/request-otp`, { method: "POST", credentials: "include" });
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/super-admin/request-otp`, { method: "POST", credentials: "include" });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "Unable to send verification code");
   return body;
 }
 
 export async function verifySuperAdminOtp(code: string): Promise<{ elevatedUntil: number }> {
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}/super-admin/verify-otp`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/super-admin/verify-otp`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "Invalid verification code");
   return body;
 }
 
 export async function requestAdminOtp(): Promise<{ expiresIn: number }> {
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}/admin/request-otp`, { method: "POST", credentials: "include" });
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/admin/request-otp`, { method: "POST", credentials: "include" });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "Unable to send verification code");
   return body;
 }
 
 export async function verifyAdminOtp(code: string): Promise<void> {
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE)}/admin/verify-otp`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/admin/verify-otp`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "Invalid verification code");
 }

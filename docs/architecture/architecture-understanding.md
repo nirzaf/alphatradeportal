@@ -138,11 +138,11 @@ cancel) run **only** when the optional inventory module is enabled.
 ## 6. Data topology
 
 Single Postgres `alphatrade` database, Alembic-managed (current head:
-`009_image_enhancement_approval`; migrations `001_initial` through `009`).
+`011_catalog_performance_indexes`; migrations `001_initial` through `011`).
 
 | Store group | Tables | Owner |
 |---|---|---|
-| Identity | `auth_users`, `auth_accounts`, `auth_sessions`, `auth_jwks`, `auth_two_factor` | auth-service (Better Auth) |
+| Identity | `auth_users`, `auth_accounts`, `auth_sessions`, `auth_jwks`, `auth_two_factor`, `auth_super_admin_challenges` | auth-service (Better Auth) |
 | Portal | `portal_users`, `auth_audit_logs` | app (FastAPI) |
 | Commerce | `products`, `product_images`, `product_image_enhancements`, `product_categories`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `stock_adjustments` | app |
 | Engagement | `notifications`, `email_outbox` | app |

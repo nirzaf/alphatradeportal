@@ -49,12 +49,18 @@ export const config = {
   smtp: {
     host: process.env.SMTP_HOST ?? "smtp.office365.com",
     port: Number(process.env.SMTP_PORT ?? 587),
-    user: process.env.SMTP_USERNAME ?? "mail@quadrate.lk",
+    user: process.env.SMTP_USERNAME ?? "mail@alphatradecentre.com",
     password: process.env.SMTP_PASSWORD ?? "",
-    from: process.env.SMTP_FROM ?? "mail@quadrate.lk",
-    displayName: process.env.SMTP_DISPLAY_NAME ?? "Quadrate Mail Service",
+    from: process.env.SMTP_FROM ?? "mail@alphatradecentre.com",
+    displayName: process.env.SMTP_DISPLAY_NAME ?? "Alpha Trade Centre",
     requireTls: booleanValue("SMTP_REQUIRE_TLS", true),
     rejectUnauthorized: booleanValue("SMTP_REJECT_UNAUTHORIZED", true),
+  },
+  mail: {
+    provider: (process.env.MAIL_PROVIDER ?? "smtp").trim().toLowerCase(),
+    resendApiKey: process.env.RESEND_API_KEY?.trim() || "",
+    resendApiBaseUrl: process.env.RESEND_API_BASE_URL?.trim() || "https://api.resend.com",
+    requestTimeoutMs: Number(process.env.MAIL_REQUEST_TIMEOUT_MS ?? 10_000),
   },
   trustedOrigins: (process.env.AUTH_TRUSTED_ORIGINS ?? process.env.AUTH_BASE_URL ?? "")
     .split(",")
@@ -64,7 +70,15 @@ export const config = {
 
 export function assertProductionSecrets(): void {
   if (!production) return;
-  if (!config.smtp.password) throw new Error("SMTP_PASSWORD is required in production");
+  if (!new Set(["smtp", "resend"]).has(config.mail.provider)) {
+    throw new Error("MAIL_PROVIDER must be smtp or resend in production");
+  }
+  if (config.mail.provider === "smtp" && !config.smtp.password) {
+    throw new Error("SMTP_PASSWORD is required when MAIL_PROVIDER=smtp");
+  }
+  if (config.mail.provider === "resend" && !config.mail.resendApiKey) {
+    throw new Error("RESEND_API_KEY is required when MAIL_PROVIDER=resend");
+  }
   if (config.secret === "local-only-change-me") throw new Error("BETTER_AUTH_SECRET must be changed in production");
   if (config.sms.provider === "console") throw new Error("SMS_PROVIDER=console is not allowed in production");
   if (!new Set(["disabled", "textlk"]).has(config.sms.provider)) {
