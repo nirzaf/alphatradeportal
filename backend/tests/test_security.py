@@ -6,6 +6,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.config import settings
+from app.security.jwks_cache import JwksCache
 from app.security.jwt_verifier import verify_access_token
 
 
@@ -49,6 +50,53 @@ async def test_verify_access_token_rejects_wrong_issuer(monkeypatch):
     with pytest.raises(Exception) as error:
         await verify_access_token(token)
     assert getattr(error.value, "status_code", None) == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("claim_overrides", "description"),
+    [
+        ({"exp": datetime.now(timezone.utc) - timedelta(minutes=1)}, "expired"),
+        ({"aud": "wrong-audience"}, "wrong audience"),
+    ],
+)
+async def test_verify_access_token_rejects_invalid_time_or_audience(monkeypatch, claim_overrides, description):
+    private_key = Ed25519PrivateKey.generate()
+    kid = f"test-{description}"
+    monkeypatch.setattr("app.security.jwt_verifier.jwks_cache.get", lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid))
+    now = datetime.now(timezone.utc)
+    claims = {
+        "sub": "auth-user-1",
+        "iat": now,
+        "exp": now + timedelta(minutes=5),
+        "iss": settings.auth_jwt_issuer,
+        "aud": settings.auth_jwt_audience,
+        **claim_overrides,
+    }
+    token = jwt.encode(claims, private_key, algorithm="EdDSA", headers={"kid": kid})
+
+    with pytest.raises(Exception) as error:
+        await verify_access_token(token)
+    assert getattr(error.value, "status_code", None) == 401
+
+
+@pytest.mark.asyncio
+async def test_unfamiliar_signing_key_forces_jwks_refresh(monkeypatch):
+    cache = JwksCache("https://auth.test/api/auth/jwks", ttl_seconds=900)
+    old_key = {"kid": "old-key"}
+    rotated_key = {"kid": "rotated-key"}
+    fetches = 0
+
+    async def fetch_keys():
+        nonlocal fetches
+        fetches += 1
+        return {"old-key": old_key} if fetches == 1 else {"old-key": old_key, "rotated-key": rotated_key}
+
+    monkeypatch.setattr(cache, "_fetch", fetch_keys)
+
+    assert await cache.get("old-key") == old_key
+    assert await cache.get("rotated-key") == rotated_key
+    assert fetches == 2
 
 
 async def _get_jwk(jwk: dict[str, str], kid: str) -> dict[str, str] | None:

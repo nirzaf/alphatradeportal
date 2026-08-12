@@ -28,6 +28,7 @@ This document is the authoritative specification for implementation, testing, an
 | 1.6 | 2026-08-07 | — | Super Admin feature: third role (`super_admin`) with session-bound email OTP elevation; dedicated SPA at `superadmin.<BASE_DOMAIN>` (`super-admin-frontend/`); backend endpoints (`/api/super-admin/*`) for user management, bulk actions, order decision override, runtime system settings, audit log viewing/export, system health checks, outbox retry; auth-service OTP challenge endpoints with 6-digit email OTP, 15-minute elevation window, 5 max attempts, 60s rate limit; internal auth-service endpoints for session revocation, MFA reset, emergency password reset; `system_settings` and `auth_super_admin_challenges` tables; JWT payload extended with elevation claims; permissions module requires role + active OTP elevation; nginx hostname and deployment seed variables remain BASE_DOMAIN-driven |
 | 1.7 | 2026-08-07 | — | Gemini product-image enhancement: explicit Admin/Super Admin queueing, server-side `gemini-3.1-flash-image` processing, durable PostgreSQL jobs, retry/pause behavior, immutable originals, candidate review with per-image/bulk approval, approved-only catalog activation, and Super Admin configuration/health/bulk reprocessing |
 | 1.8 | 2026-08-09 | — | Production documentation sync: six-host Cloudflare Tunnel topology, Cloudflare Origin CA on the VPS origin, current Alembic head `009_image_enhancement_approval`, key-only SSH operations, and npm-root/pnpm-workspace command conventions |
+| 1.9 | 2026-08-12 | — | Production testing gate: isolated PostgreSQL/Mailpit stack, deterministic Better Auth-compatible fixtures, real-database race and rollback coverage, cross-service JWT/OTP and critical Playwright journeys, service and changed-line coverage floors, parallel pull-request checks, nightly browser matrix, and weekly restore drill |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -583,7 +584,7 @@ Planned operational controls:
 | Item | Current | Target |
 |------|---------|--------|
 | Database backup | Manual | Nightly automated `pg_dump`, 14-day retention, off-server copy |
-| Restore testing | None | Monthly documented restore drill; result logged |
+| Restore testing | Weekly isolated CI drill plus manual dispatch | Monthly staging/production-media drill; result logged |
 | RPO / RTO | Undefined | ≤ 24 h / ≤ 4 h (§17) |
 | Migration rollback | Alembic downgrades available per migration | Rollback runbook per release |
 | Config/secrets recovery | `.env` in deployment docs | Encrypted off-server copy of deployment env |
@@ -592,27 +593,27 @@ Planned operational controls:
 
 ## 20. Testing Strategy
 
-Existing automated suites: `backend/tests/test_api.py`, `backend/tests/test_security.py` (auth, roles, token validation). The following critical tests are required before production sign-off — **Planned where not yet present**:
+The fast suite covers backend units, frontend components/typechecks, and auth-service behavior. Docker-backed suites add migrated PostgreSQL integration tests, a real Better Auth → JWKS → FastAPI chain, Mailpit OTP delivery, critical browser journeys, and a backup/restore drill. The following tests remain the production sign-off checklist — **Planned where not yet present**:
 
 | # | Test | Status |
 |---|------|--------|
-| 1 | Cookie + JWT end-to-end authentication flow | Partial |
+| 1 | Cookie + JWT end-to-end authentication flow | Implemented |
 | 2 | Expired JWT rejected | Implemented |
 | 3 | Invalid issuer/audience rejected | Implemented |
 | 4 | JWKS rotation: unknown `kid` triggers refresh then verifies | Implemented |
 | 5 | Suspended/disabled user rejected despite valid JWT | Implemented |
 | 6 | Buyer cannot access another buyer's order | Implemented |
 | 7 | Admin endpoints rejected without MFA | Implemented |
-| 8 | Concurrent orders competing for final stock units — no oversell *(inventory module enabled)* | Partial (locking implemented; concurrent test Planned) |
-| 9 | Duplicate submission with same idempotency key returns original order | Implemented |
-| 10 | Cancellation releases reserved stock exactly *(inventory module enabled)* | Implemented |
+| 8 | Concurrent orders competing for final stock units — no oversell *(inventory module enabled)* | Implemented (real PostgreSQL concurrency test) |
+| 9 | Duplicate submission with same idempotency key returns original order | Implemented (real uniqueness race and replay) |
+| 10 | Cancellation releases reserved stock exactly *(inventory module enabled)* | Implemented (real PostgreSQL, repeated cancellation checked) |
 | 11 | Price change while item in cart surfaces `PRICE_CHANGED` | Implemented |
 | 12 | Invalid order-state transitions rejected | Implemented |
-| 13 | Bulk product import partial-failure reporting | Planned |
-| 14 | Sinhala/Tamil input round-trips correctly | Planned |
+| 13 | Bulk product import partial-failure reporting | Implemented (validate-before-write/all-or-nothing test) |
+| 14 | Sinhala/Tamil input round-trips correctly | Implemented (real PostgreSQL profile and catalog data) |
 | 15 | Currency/date formatting in `si-LK`, `ta-LK`, `en-LK` | Planned |
-| 16 | Keyboard-only navigation through checkout | Planned |
-| 17 | Database backup restoration drill | Planned |
+| 16 | Keyboard-only navigation through checkout | Implemented (Chromium Playwright journey with visible focus assertions) |
+| 17 | Database backup restoration drill | Implemented (weekly and manual CI workflow) |
 
 ---
 
@@ -645,7 +646,7 @@ previews.
 | Password reset + session revocation | Implemented | `revokeSessionsOnPasswordReset: true` |
 | Admin MFA (TOTP) enforcement | Implemented | `twoFactor` plugin + `require_role` MFA check |
 | MFA backup codes & recovery workflow | Partial | Plugin available; workflow untested/unspecified |
-| JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/security/jwt_verifier.py` |
+| JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/security/jwt_verifier.py`; unit claim/refresh tests and `e2e/cross-service-auth.spec.ts` exercise the live auth-service JWKS chain |
 | Live DB status enforcement on every request | Implemented | `backend/app/security/permissions.py` |
 | Buyer onboarding & profile submission | Implemented | `routers/onboarding.py` |
 | Buyer approval/suspend/disable | Implemented | `routers/buyers.py` incl. reject + reason capture |
@@ -672,7 +673,8 @@ previews.
 | Health endpoint | Implemented | `/api/health` plus `/api/health/live` and `/api/health/ready` (DB probe) |
 | Pagination contract | Implemented | `services/pagination.py`; offset-based, default 25, max 100 (§13.4) |
 | CSRF + cookie hardening | Planned | §5.3 |
-| Automated backups + restore drills | Planned | §19 |
+| Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |
+| Production testing gate | Implemented | Reproducible Python/pnpm dependencies; isolated `docker-compose.test.yml`; PostgreSQL integration, cross-service auth, Playwright, failure-path and component suites; per-service global floors and 80% changed-line coverage; PR, nightly browser, and weekly restore workflows |
 | Shared `BrandLogo` component | Implemented | `packages/shared/src/components/common/BrandLogo.tsx`; SVG logo with `variant` prop ("white" or default); used across all auth screens and headers |
 | Shared `Dialog` component | Implemented | `packages/shared/src/components/common/Dialog.tsx`; accessible modal with kicker/title/close label; replaces ad-hoc product modal and buyer status `window.prompt` |
 | Shared `ResponsiveTable` component | Implemented | `packages/shared/src/components/common/ResponsiveTable.tsx`; type-safe columns, mobile card layout via `data-label`, empty/loading states |
@@ -804,6 +806,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `auth-service/src/app.ts`, `auth-service/src/auth-factory.ts` | Testable Hono and Better Auth factories; buyer registration rollback, dual-channel verification delivery, auth routes, and internal admin endpoints |
 | `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts` | Concurrent SMS/email buyer OTP delivery policy and dedicated five-minute buyer verification email template |
 | `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot; super-admin-frontend served via nginx |
+| `docker-compose.test.yml` | Isolated ephemeral PostgreSQL and Mailpit topology used by integration, browser, and restore tests; production services are not contacted |
 | `nginx/nginx.conf` | Routing rules: buyer + admin + super-admin static roots, `/api/auth/*`, `/api/*` |
 
 ### 24.2 Feature → files
@@ -841,7 +844,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
 | Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py` through `009_image_enhancement_approval.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
-| Tests | §20 | `backend/tests/conftest.py` (FakeSession/FakeResult fixtures, `make_user`), `test_api.py`, `test_orders.py`, `test_security.py`; `pytest.ini` | admin Vitest suite: `admin-frontend/src/test/admin.test.tsx` (`vitest.config.ts`, jsdom + @testing-library/react) |
+| Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; CI in `.github/workflows/` |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Base-domain configuration | §18, §19 | — | `.env` `BASE_DOMAIN` is the single hostname root; `nginx/Dockerfile` generates host routing; Vite receives `VITE_BASE_DOMAIN`; certificate SAN defaults derive from the same value |
 
@@ -850,5 +853,5 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 - **Routers** are thin: validation via `schemas/`, business rules in `services/`, persistence via `models/`. Search router files for endpoint paths (`@router.get/post/patch/put`).
 - **Cross-cutting effects** of order transitions (history, stock, audit, notification, email) are centralized: state in `services/order_state.py`, side effects in the calling router (`orders.py`, `admin_orders.py`).
 - **Feature flags** live in `backend/app/config.py`; optional inventory behavior is gated everywhere by `settings.enable_inventory`.
-- **Tests mirror endpoints**: each test file groups by flow; `conftest.py`'s `FakeSession` queues query results in call order, so a test documents the exact query sequence of an endpoint.
+- **Tests mirror endpoints**: fast unit tests use `conftest.py`'s queued `FakeSession`; `backend/tests/integration/` uses migrated PostgreSQL for concurrency and transaction behavior; `e2e/` owns cross-service and browser journeys without public test routes.
 - **Status vocabulary**: order statuses appear only in `services/order_state.py` (`ORDER_STATUSES`); UI rendering of delivery progress is in `BuyerDashboard.tsx`.

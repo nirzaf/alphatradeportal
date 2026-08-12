@@ -4,15 +4,20 @@ import { renderTemplate, type MailTemplate } from "./templates.js";
 
 let transporter: Transporter | undefined;
 
+export function mailTransportOptions() {
+  return {
+    host: config.smtp.host,
+    port: config.smtp.port,
+    secure: false,
+    requireTLS: config.smtp.requireTls,
+    auth: { user: config.smtp.user, pass: config.smtp.password },
+    tls: { rejectUnauthorized: config.smtp.rejectUnauthorized },
+  };
+}
+
 function getTransporter(): Transporter {
   if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: config.smtp.host,
-      port: config.smtp.port,
-      secure: false,
-      requireTLS: true,
-      auth: { user: config.smtp.user, pass: config.smtp.password },
-    });
+    transporter = nodemailer.createTransport(mailTransportOptions());
   }
   return transporter;
 }

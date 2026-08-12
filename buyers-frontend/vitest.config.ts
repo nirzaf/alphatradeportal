@@ -14,5 +14,13 @@ export default defineConfig({
     env: {
       NODE_ENV: "development",
     },
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "cobertura", "json-summary"],
+      reportsDirectory: "coverage",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/main.tsx", "src/**/*.d.ts", "src/test/**"],
+      thresholds: { lines: 25, branches: 20 },
+    },
   },
 });

@@ -1,17 +1,33 @@
+import base64
 import io
 
 import pytest
+from botocore.exceptions import ClientError
 from PIL import Image
 
 from .conftest import FakeResult, FakeSession
-from app.models.product import ProductImage, ProductImageEnhancement
+from app.config import settings
+from app.models.product import ProductImage, ProductImageEnhancement, ProductImageJob
+from app.services import image_enhancement
 from app.services.image_enhancement import (
     ImageEnhancementError,
+    JOB_DONE,
+    JOB_FAILED,
     STATUS_APPROVED,
+    STATUS_FAILED,
     STATUS_PENDING_APPROVAL,
+    STATUS_QUEUED,
+    _download_original,
     _extract_generated_image,
+    _generate_image,
     _prepare_web_image,
+    _process_job,
+    _upload_optimized,
+    delete_derived_asset,
+    enhancement_status,
+    enqueue_product_images,
     preferred_image_url,
+    process_one_available_job,
     review_product_images,
 )
 
@@ -150,3 +166,313 @@ async def test_review_rejects_stale_or_partial_selection_without_changes():
         await review_product_images(session, 10, [1], "approve", 7)
 
     assert enhancement.candidate_url == "https://cdn.example/candidate.webp"
+
+
+def enhancement_values(**overrides):
+    values = {
+        "image_enhancement_enabled": True,
+        "image_enhancement_worker_enabled": True,
+        "image_enhancement_model": "test-model",
+        "image_enhancement_prompt": "Create a faithful square catalog image",
+        "image_enhancement_output_size": 1200,
+        "image_enhancement_quality": 88,
+        "image_enhancement_max_attempts": 3,
+    }
+    values.update(overrides)
+    return values
+
+
+async def async_value(value):
+    return value
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("enabled", "api_key"), [(False, "key"), (True, "")])
+async def test_enqueue_skips_when_feature_or_credentials_are_unavailable(monkeypatch, enabled, api_key):
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values(image_enhancement_enabled=enabled)))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value(api_key))
+    assert await enqueue_product_images(FakeSession([]), 1) == 0
+
+
+@pytest.mark.asyncio
+async def test_enqueue_creates_new_enhancement_and_idempotent_job(monkeypatch):
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
+    session = FakeSession([FakeResult(rows=[image]), FakeResult(None)])
+
+    queued = await enqueue_product_images(session, 7, image_ids=[1])
+
+    assert queued == 1
+    assert any(isinstance(item, ProductImageEnhancement) for item in session.added)
+    assert any(isinstance(item, ProductImageJob) for item in session.added)
+
+
+@pytest.mark.asyncio
+async def test_enqueue_skips_active_work_and_requeues_failed_work(monkeypatch):
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
+    enhancement = ProductImageEnhancement(
+        id=2, product_image_id=1, source_sha256="a" * 64, status=STATUS_QUEUED,
+        model="old-model", prompt_version="old", attempts=2,
+    )
+    image.enhancement = enhancement
+    assert await enqueue_product_images(FakeSession([FakeResult(rows=[image])]), 7) == 0
+
+    enhancement.status = STATUS_FAILED
+    existing_job = ProductImageJob(
+        id=3, enhancement_id=2, idempotency_key="existing", status=JOB_FAILED, attempts=3,
+    )
+    session = FakeSession([FakeResult(rows=[image]), FakeResult(existing_job)])
+    assert await enqueue_product_images(session, 7, force=True) == 1
+    assert enhancement.status == STATUS_QUEUED
+    assert enhancement.attempts == 0
+    assert existing_job.status == STATUS_QUEUED
+    assert existing_job.attempts == 0
+
+
+@pytest.mark.asyncio
+async def test_enhancement_status_serializes_images_with_and_without_state():
+    original = ProductImage(id=1, product_id=7, url="https://cdn.test/one.jpg", position=0)
+    enhanced = ProductImage(id=2, product_id=7, url="https://cdn.test/two.jpg", position=1)
+    enhanced.enhancement = ProductImageEnhancement(
+        product_image_id=2, source_sha256="a" * 64, status=STATUS_APPROVED,
+        model="test", prompt_version="test", optimized_url="https://cdn.test/two.webp",
+        attempts=2, reviewed_by=9,
+    )
+    rows = await enhancement_status(FakeSession([FakeResult(rows=[original, enhanced])]), 7)
+    assert rows[0]["status"] == "not_started"
+    assert rows[0]["attempts"] == 0
+    assert rows[1]["optimizedUrl"] == "https://cdn.test/two.webp"
+    assert rows[1]["reviewedBy"] == 9
+
+
+class HttpResponse:
+    def __init__(self, status_code=200, content=b"image", content_type="image/png"):
+        self.status_code = status_code
+        self.content = content
+        self.headers = {"content-type": content_type}
+
+
+class HttpClient:
+    def __init__(self, response):
+        self.response = response
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return None
+
+    async def get(self, _url):
+        return self.response
+
+
+@pytest.mark.asyncio
+async def test_original_download_rejects_unsafe_or_unavailable_sources(monkeypatch):
+    with pytest.raises(ImageEnhancementError, match="SOURCE_IMAGE_UNAVAILABLE"):
+        await _download_original("s3://private/source.jpg")
+
+    monkeypatch.setattr(image_enhancement.httpx, "AsyncClient", lambda **_kwargs: HttpClient(HttpResponse(status_code=503)))
+    with pytest.raises(ImageEnhancementError, match="SOURCE_IMAGE_UNAVAILABLE"):
+        await _download_original("https://cdn.test/source.jpg")
+
+    monkeypatch.setattr(
+        image_enhancement.httpx,
+        "AsyncClient",
+        lambda **_kwargs: HttpClient(HttpResponse(content=b"x" * (15 * 1024 * 1024 + 1))),
+    )
+    with pytest.raises(ImageEnhancementError, match="SOURCE_IMAGE_UNAVAILABLE"):
+        await _download_original("https://cdn.test/source.jpg")
+
+
+@pytest.mark.asyncio
+async def test_original_download_normalizes_non_image_content_type(monkeypatch):
+    monkeypatch.setattr(
+        image_enhancement.httpx,
+        "AsyncClient",
+        lambda **_kwargs: HttpClient(HttpResponse(content=b"data", content_type="text/plain; charset=utf-8")),
+    )
+    data, content_type = await _download_original("http://cdn.test/source")
+    assert data == b"data"
+    assert content_type == "image/jpeg"
+
+
+def test_generated_image_handles_base64_and_missing_candidates():
+    encoded = base64.b64encode(b"decoded-image").decode()
+    response = type("Generated", (), {"candidates": [type("Candidate", (), {"content": type("Content", (), {"parts": [type("Part", (), {"inline_data": type("Data", (), {"data": encoded})()})()]})()})()]})()
+    assert _extract_generated_image(response) == b"decoded-image"
+    with pytest.raises(ImageEnhancementError, match="MODEL_RETURNED_NO_IMAGE"):
+        _extract_generated_image(type("Empty", (), {"candidates": None})())
+
+
+def test_web_output_rejects_invalid_provider_bytes():
+    with pytest.raises(ImageEnhancementError, match="MODEL_RETURNED_INVALID_IMAGE"):
+        _prepare_web_image(b"not-an-image", 1200, 88)
+
+
+@pytest.mark.asyncio
+async def test_optimized_upload_and_cleanup_cover_success_and_provider_failure(monkeypatch):
+    calls = []
+
+    async def successful_thread_call(function, **kwargs):
+        calls.append((function, kwargs))
+
+    monkeypatch.setattr(image_enhancement, "run_in_threadpool", successful_thread_call)
+    uploaded = await _upload_optimized(b"webp")
+    assert uploaded.startswith(settings.rustfs_public_url.rstrip("/") + "/products/optimized/")
+
+    await delete_derived_asset("https://elsewhere.test/file.webp")
+    await delete_derived_asset(f"{settings.rustfs_public_url.rstrip('/')}/products/original/file.jpg")
+    await delete_derived_asset(uploaded)
+    assert len(calls) == 2
+
+    async def failed_thread_call(*_args, **_kwargs):
+        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "denied"}}, "PutObject")
+
+    monkeypatch.setattr(image_enhancement, "run_in_threadpool", failed_thread_call)
+    with pytest.raises(ImageEnhancementError, match="OPTIMIZED_IMAGE_STORAGE_FAILED"):
+        await _upload_optimized(b"webp")
+    await delete_derived_asset(uploaded)
+
+
+@pytest.mark.asyncio
+async def test_generation_requires_key_and_extracts_model_response(monkeypatch):
+    with pytest.raises(ImageEnhancementError, match="GEMINI_NOT_CONFIGURED"):
+        await _generate_image(b"image", "image/png", "model", "", "prompt")
+
+    class Models:
+        def generate_content(self, **_kwargs):
+            return Response()
+
+    monkeypatch.setattr(image_enhancement.genai, "Client", lambda **_kwargs: type("Client", (), {"models": Models()})())
+
+    async def direct_thread(function, **kwargs):
+        return function(**kwargs)
+
+    monkeypatch.setattr(image_enhancement.asyncio, "to_thread", direct_thread)
+    assert await _generate_image(b"image", "image/png", "model", "key", "prompt") == b"generated-image"
+
+
+class WorkerSession(FakeSession):
+    def __init__(self, results, objects=None):
+        super().__init__(results)
+        self.objects = objects or {}
+        self.commits = 0
+        self.rollbacks = 0
+
+    async def get(self, model, object_id):
+        return self.objects.get((model, object_id))
+
+    async def commit(self):
+        self.commits += 1
+
+    async def rollback(self):
+        self.rollbacks += 1
+
+
+def make_job(attempts=1):
+    image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
+    enhancement = ProductImageEnhancement(
+        id=2, product_image_id=1, source_sha256="a" * 64, status=STATUS_QUEUED,
+        model="test", prompt_version="test", attempts=attempts,
+        candidate_url="https://cdn.test/previous.webp",
+    )
+    enhancement.product_image = image
+    job = ProductImageJob(
+        id=3, enhancement_id=2, idempotency_key="job-key", status=STATUS_QUEUED, attempts=attempts,
+    )
+    job.enhancement = enhancement
+    return job, enhancement
+
+
+@pytest.mark.asyncio
+async def test_process_job_commits_candidate_and_removes_superseded_asset(monkeypatch):
+    job, enhancement = make_job()
+    session = WorkerSession([FakeResult(job)])
+    deleted = []
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
+    monkeypatch.setattr(image_enhancement, "_generate_image", lambda *_args: async_value(b"generated"))
+    monkeypatch.setattr(image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1200, 1200))
+    monkeypatch.setattr(image_enhancement, "_upload_optimized", lambda _data: async_value("https://cdn.test/new.webp"))
+    monkeypatch.setattr(image_enhancement, "delete_derived_asset", lambda url: deleted.append(url) or async_value(None))
+
+    await _process_job(session, job.id)
+
+    assert job.status == JOB_DONE
+    assert enhancement.status == STATUS_PENDING_APPROVAL
+    assert enhancement.candidate_url == "https://cdn.test/new.webp"
+    assert deleted == ["https://cdn.test/previous.webp"]
+    assert session.commits == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("attempts", "expected_status"), [(1, STATUS_QUEUED), (3, STATUS_FAILED)])
+async def test_process_job_rolls_back_and_retries_or_exhausts(monkeypatch, attempts, expected_status):
+    job, enhancement = make_job(attempts)
+    session = WorkerSession(
+        [FakeResult(job)],
+        {(ProductImageJob, job.id): job, (ProductImageEnhancement, enhancement.id): enhancement},
+    )
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
+
+    async def fail_generation(*_args):
+        raise ImageEnhancementError("MODEL_UNAVAILABLE")
+
+    monkeypatch.setattr(image_enhancement, "_generate_image", fail_generation)
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+
+    await _process_job(session, job.id)
+
+    assert session.rollbacks == 1
+    assert job.status == (JOB_FAILED if expected_status == STATUS_FAILED else STATUS_QUEUED)
+    assert enhancement.status == expected_status
+    assert enhancement.source_sha256
+    assert enhancement.last_error == "MODEL_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "values,key",
+    [
+        (enhancement_values(), ""),
+        (enhancement_values(image_enhancement_enabled=False), "key"),
+        (enhancement_values(image_enhancement_worker_enabled=False), "key"),
+    ],
+)
+async def test_worker_skips_when_any_runtime_gate_is_closed(monkeypatch, values, key):
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(values))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value(key))
+    assert await process_one_available_job(FakeSession([])) is False
+
+
+@pytest.mark.asyncio
+async def test_worker_handles_empty_queue_and_missing_enhancement(monkeypatch):
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    assert await process_one_available_job(FakeSession([FakeResult(None)])) is False
+
+    job, _enhancement = make_job()
+    session = WorkerSession([FakeResult(job)], {})
+    assert await process_one_available_job(session) is True
+    assert job.status == JOB_DONE
+    assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_claims_enhancement_and_dispatches_processing(monkeypatch):
+    job, enhancement = make_job()
+    session = WorkerSession([FakeResult(job)], {(ProductImageEnhancement, enhancement.id): enhancement})
+    dispatched = []
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    monkeypatch.setattr(image_enhancement, "_process_job", lambda _db, job_id: dispatched.append(job_id) or async_value(None))
+
+    assert await process_one_available_job(session) is True
+    assert job.status == "processing"
+    assert enhancement.status == "processing"
+    assert dispatched == [job.id]

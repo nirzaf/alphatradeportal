@@ -1,4 +1,10 @@
+import os
+
 import pytest
+
+if os.environ.get("TEST_DATABASE_URL"):
+    os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+    os.environ.setdefault("ENABLE_INVENTORY", "true")
 from fastapi.testclient import TestClient
 
 from app.database import get_db
