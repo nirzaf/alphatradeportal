@@ -32,6 +32,7 @@ This document is the authoritative specification for implementation, testing, an
 | 2.0 | 2026-08-12 | — | Buyer mobile-auth reliability: Text.lk SMS is mandatory for registration/resend, optional email is supplemental, provider diagnostics are masked and secret-safe, unverified login returns to a recoverable OTP screen, and browser coverage verifies registration through later mobile/password login |
 | 2.1 | 2026-08-12 | — | Documentation sync: Alembic head updated to `011_catalog_performance_indexes` (migrations 010–011 added); backend structure in §23.2 updated with `system_logs.py`, `order_override.py`, `product_catalog.py`, `image_enhancement.py`, `runtime_secrets.py` services; §24 navigation guide migration reference updated |
 | 2.2 | 2026-08-13 | — | Documentation sync against current code/config: production Resend mail transport with SMTP fallback; Admin and Super Admin email-OTP gates (no authenticator requirement in current portal flows); explicit Nginx auth/API routing and shared API-origin resolution; Catalog V2 SKU/facets/preferred-image contract; readiness/loopback observability behavior; migration head 011 and current aggregate test/build commands |
+| 2.3 | 2026-08-13 | — | Professional transactional mail system: all 15 templates share the official ATC logo and red/black theme, responsive email-safe HTML and plain-text parity; SMTP and Resend embed the logo by CID; account/order messages include available decision reasons, order references, and statuses |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -385,12 +386,14 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 | Sender | Messages |
 |--------|----------|
 | **Better Auth / auth-service routes** (central mailer) | Email verification, password reset, password-changed notice, Admin email OTP, Super Admin email OTP, security notices |
-| **FastAPI business services** | Application approved/rejected, account suspended/restored, order confirmation, order status updates, delivery notices |
+| **FastAPI business services** | Enqueue application approved/rejected, account suspended/restored, order confirmation, order status updates, and delivery notices with available business context |
 
-Both use `auth-service/src/mailer.ts`: auth routes call it directly and FastAPI
-calls the authenticated `/internal/mail/send` endpoint. Production currently
-uses the Resend HTTPS API (`MAIL_PROVIDER=resend`); SMTP remains a supported
-fallback. Provider secrets remain deployment-only.
+Both groups use `auth-service/src/mailer.ts`: auth routes call it directly and
+FastAPI calls the authenticated `/internal/mail/send` endpoint. Production
+currently uses the Resend HTTPS API (`MAIL_PROVIDER=resend`); SMTP remains a
+supported fallback. All 15 English templates use the official embedded ATC
+logo, brand palette, responsive email-safe HTML, matching plain text, and
+contextual details where available. Provider secrets remain deployment-only.
 
 ### 11.2 Delivery reliability (Implemented)
 
@@ -699,6 +702,7 @@ the URL. Dashboard summary widgets remain intentionally bounded previews.
 | si/ta product content & emails | Planned | §12.1 |
 | In-app notifications (API-backed) | Implemented | `routers/notifications.py` + unread count in `/api/portal`; status updates emit notifications |
 | Transactional email transport (Resend production, SMTP fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; provider chosen by `MAIL_PROVIDER` |
+| Professional branded transactional templates | Implemented | 15 English templates in `auth-service/src/templates.ts`; official CID logo for SMTP/Resend, responsive HTML/plain-text parity, secure CTA fallbacks, and account/order context; covered by auth template/mailer and backend context tests |
 | Email outbox for reliability | Implemented | `services/outbox_service.py`; retry tracking, max 5 attempts (§11.2) |
 | Business audit trail | Implemented | `services/audit_service.py` + append-only `audit_events` (§16), alongside `auth_audit_logs` |
 | Health endpoint | Implemented | `/api/health` and `/api/health/live` provide process liveness; `/api/health/ready` probes PostgreSQL and auth service and is used by Docker/Nginx/acceptance checks |
@@ -822,8 +826,9 @@ sent directly by `auth-service/src/mailer.ts`. Business emails are written to
 `services/outbox_service.py` through `services/mail_service.py` and the
 authenticated auth-service mail endpoint. The centralized mailer selects the
 Resend HTTPS API in production or the supported STARTTLS SMTP fallback;
-failures stay `pending` and retry up to five attempts, so provider outages do
-not break ordering.
+embeds the official logo by CID, and renders the shared professional HTML and
+plain-text templates. Failures stay `pending` and retry up to five attempts, so
+provider outages do not break ordering.
 
 ### 23.6 Data ownership
 
@@ -852,7 +857,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `packages/shared/src/components/common/` | Shared accessible UI primitives including `Dialog`, `ResponsiveTable`, `BrandLogo`, profile/session UI, and localized feedback patterns |
 | `auth-service/src/server.ts` | Production entrypoint composing the injected Hono app and Better Auth service |
 | `auth-service/src/app.ts`, `auth-service/src/auth-factory.ts` | Testable Hono and Better Auth factories; buyer registration rollback, mandatory mobile verification, auth routes, and internal admin endpoints |
-| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts` | Mandatory SMS plus supplemental-email buyer OTP policy and dedicated five-minute buyer verification email template |
+| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts`, `auth-service/src/mailer.ts` | Mandatory SMS plus supplemental-email buyer OTP policy; 15 professional mail definitions, shared official branding, contextual rendering, and SMTP/Resend CID-logo delivery |
 | `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot; super-admin-frontend served via nginx |
 | `docker-compose.test.yml` | Isolated ephemeral PostgreSQL and Mailpit topology used by integration, browser, and restore tests; production services are not contacted |
 | `nginx/nginx.conf` | Routing rules: buyer + admin + super-admin static roots, `/api/auth/*`, `/api/*` |
@@ -878,7 +883,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin order review: list, detail, approve, reject, fulfilment, shipment | §10.2 | `routers/admin_orders.py` (`POST .../approve`, `POST .../reject`, `PATCH .../status`, `PUT .../items`, `POST .../shipment`) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `AdminOrderDetailModal.tsx`, `admin-frontend/src/api/adminOrders.ts` |
 | Admin product management, categories & bulk upsert | §13 | `routers/products.py` (`admin_products_router`, `admin_categories_router`), `routers/uploads.py` (single + multi-image compatibility endpoints) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
 | In-app notifications | §11.3 | `routers/notifications.py`, `models/notification.py`, unread count in `routers/portal.py` | `packages/shared/src/components/common/NotificationMenu.tsx` |
-| Transactional email & outbox | §11 | `services/outbox_service.py`, `services/mail_service.py`, `models/email_outbox.py` | auth mail: `auth-service/src/mailer.ts`, `auth-service/src/templates.ts` |
+| Transactional email & outbox | §11 | `services/outbox_service.py`, `services/mail_service.py`, `models/email_outbox.py`; order/account producers pass contextual status, reason, and reference data | `auth-service/src/mailer.ts`, `auth-service/src/templates.ts`, `auth-service/assets/atc-logo-email.png`; tests: `auth-service/test/templates.test.ts`, `auth-service/test/mailer.test.ts`, `backend/tests/test_mail_context.py`, `backend/tests/test_orders.py` |
 | Business audit trail | §16 | `services/audit_service.py`, `models/audit_event.py` | auth audit: Better Auth `auth_audit_logs` (§14) |
 | KPI dashboard & retention analytics | §10.1 | `routers/portal.py`, `models/retention.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `packages/shared/src/hooks/usePortalData.ts` |
 | Pagination contract | §13.4 | `services/pagination.py` plus Catalog V2 cursor helpers in `services/product_catalog.py` | endpoint-specific limits in buyer/Admin/Super Admin routes; cursor state in buyer `CatalogView.tsx` |

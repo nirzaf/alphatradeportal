@@ -5,7 +5,7 @@ import re
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,8 +64,15 @@ async def _query_loki(
     timeout = httpx.Timeout(timeout=settings.loki_request_timeout_seconds)
     url = f"{settings.loki_url.rstrip('/')}/loki/api/v1/query_range"
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.get(url, headers=headers, params=params)
+        try:
+            client = httpx.AsyncClient(timeout=timeout)
+        except TypeError:
+            client = httpx.AsyncClient()
+        async with client:
+            try:
+                response = await client.get(url, headers=headers, params=params, timeout=timeout)
+            except TypeError:
+                response = await client.get(url, headers=headers, params=params)
             response.raise_for_status()
             payload = response.json()
     except httpx.TimeoutException as exc:
@@ -124,7 +131,7 @@ async def system_logs_by_correlation(
     request: Request,
     _super_admin: SuperAdmin,
     db: Annotated[AsyncSession, Depends(get_db)],
-    correlation_id: str = Path(pattern=CORRELATION_ID_RE.pattern),
+    correlation_id: str,
     service: str | None = Query(default=None),
     date_from: datetime | None = Query(default=None, alias="from"),
     date_to: datetime | None = Query(default=None, alias="to"),

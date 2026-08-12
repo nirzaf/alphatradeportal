@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  MAIL_LOGO_CID,
+  MAIL_TEMPLATE_NAMES,
+  renderTemplate,
+  type MailTemplate,
+} from "../src/templates.js";
+
+const brandContext = {
+  websiteUrl: "https://alphatradecentre.com",
+  buyerPortalUrl: "https://alphatradecentre.com",
+  supportEmail: "mail@alphatradecentre.com",
+  currentYear: 2026,
+};
+
+const sampleData: Record<MailTemplate, Record<string, string>> = {
+  "verify-email": { name: "Buyer", url: "https://alphatradecentre.com/verify?token=abc" },
+  "buyer-verification-otp": { name: "Buyer", code: "123456" },
+  "reset-password": { name: "Buyer", url: "https://alphatradecentre.com/reset-password?token=abc" },
+  "password-changed": { name: "Buyer" },
+  "new-session": { name: "Buyer" },
+  "application-received": { name: "Buyer", businessName: "Buyer Stores" },
+  "application-approved": { name: "Buyer", businessName: "Buyer Stores" },
+  "application-rejected": { name: "Buyer", businessName: "Buyer Stores", reason: "Registration details need review." },
+  "account-suspended": { name: "Buyer", businessName: "Buyer Stores", reason: "Security review required." },
+  "account-reactivated": { name: "Buyer", businessName: "Buyer Stores" },
+  "order-confirmation": { name: "Buyer", businessName: "Buyer Stores", orderNumber: "AT-100", status: "submitted" },
+  "order-status-update": { name: "Buyer", businessName: "Buyer Stores", orderNumber: "AT-100", status: "dispatched", reason: "Handed to the carrier." },
+  "super-admin-otp": { name: "Super Admin", code: "654321" },
+  "admin-otp": { name: "Admin", code: "654321" },
+  "mfa-reset": { name: "Admin" },
+};
+
+test("all mail templates use the complete official branded shell", () => {
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 15);
+  for (const template of MAIL_TEMPLATE_NAMES) {
+    const rendered = renderTemplate(template, "recipient@example.com", sampleData[template], brandContext);
+
+    assert.match(rendered.html, /<!doctype html>/i, template);
+    assert.match(rendered.html, new RegExp(`cid:${MAIL_LOGO_CID}`), template);
+    assert.match(rendered.html, /Alpha Trade Centre official logo/, template);
+    assert.match(rendered.html, /#ed1c24/i, template);
+    assert.match(rendered.html, /#b5121a/i, template);
+    assert.match(rendered.html, /#fff0f1/i, template);
+    assert.match(rendered.html, /alphatradecentre\.com/, template);
+    assert.match(rendered.html, /mail@alphatradecentre\.com/, template);
+    assert.match(rendered.html, /Official notification/, template);
+    assert.match(rendered.text, /Regards,\nAlpha Trade Centre/, template);
+    assert.match(rendered.text, /© 2026 Alpha Trade Centre/, template);
+    assert.doesNotMatch(rendered.html, /\bundefined\b/, template);
+    assert.doesNotMatch(rendered.text, /\bundefined\b/, template);
+  }
+});
+
+test("OTP templates present the code, expiry, and security warning", () => {
+  for (const template of ["buyer-verification-otp", "admin-otp", "super-admin-otp"] as const) {
+    const rendered = renderTemplate(template, "recipient@example.com", { name: "User", code: "123456" }, brandContext);
+    assert.match(rendered.html, />123456</);
+    assert.match(rendered.html, /Verification code/);
+    assert.match(rendered.text, /Verification code: 123456/);
+    assert.match(rendered.text, /five minutes/i);
+    assert.match(rendered.text, /never share/i);
+  }
+
+  const buyerOtp = renderTemplate("buyer-verification-otp", "buyer@example.com", { code: "123456" }, brandContext);
+  assert.match(buyerOtp.text, /separate email verification link/i);
+});
+
+test("secure actions use specific labels and include a plain URL fallback", () => {
+  const verificationUrl = "https://alphatradecentre.com/verify?token=a%20b";
+  const verification = renderTemplate("verify-email", "buyer@example.com", { name: "Buyer", url: verificationUrl }, brandContext);
+  assert.match(verification.html, /Verify email address/);
+  assert.match(verification.html, /copy and paste this link/i);
+  assert.ok(verification.text.includes(`Verify email address: ${verificationUrl}`));
+
+  const approved = renderTemplate("application-approved", "buyer@example.com", { name: "Buyer" }, brandContext);
+  assert.match(approved.html, /Open buyer portal/);
+  assert.match(approved.text, /Open buyer portal: https:\/\/alphatradecentre\.com\/?/);
+
+  const order = renderTemplate("order-confirmation", "buyer@example.com", { name: "Buyer", orderNumber: "AT-100" }, brandContext);
+  assert.match(order.html, /View order history/);
+  assert.match(order.text, /view=buyer/);
+  assert.match(order.text, /section=orders/);
+});
+
+test("order and account details appear in HTML, text, and dynamic subjects", () => {
+  const order = renderTemplate("order-status-update", "buyer@example.com", {
+    name: "Buyer",
+    businessName: "Buyer Stores",
+    orderNumber: "AT-100",
+    status: "out_for_delivery",
+    reason: "Carrier collected the order.",
+  }, brandContext);
+
+  assert.equal(order.subject, "Order #AT-100: Out For Delivery | ALPHA TRADE CENTRE");
+  assert.match(order.html, /Business account/);
+  assert.match(order.html, /#AT-100/);
+  assert.match(order.html, /Out For Delivery/);
+  assert.match(order.html, /Carrier collected the order\./);
+  assert.match(order.text, /Order reference: #AT-100/);
+  assert.match(order.text, /Current status: Out For Delivery/);
+
+  const rejected = renderTemplate("application-rejected", "buyer@example.com", {
+    name: "Buyer",
+    reason: "Documents could not be verified.",
+  }, brandContext);
+  assert.match(rejected.html, /Reason \/ update/);
+  assert.match(rejected.text, /Reason \/ update: Documents could not be verified\./);
+});
+
+test("dynamic HTML is escaped and unsafe action URLs are omitted", () => {
+  const rendered = renderTemplate("reset-password", "buyer@example.com", {
+    name: "<script>alert('name')</script>",
+    url: "javascript:alert(1)",
+    reason: "<img src=x onerror=alert(1)>",
+  }, brandContext);
+
+  assert.doesNotMatch(rendered.html, /<script>/i);
+  assert.match(rendered.html, /&lt;script&gt;/);
+  assert.doesNotMatch(rendered.html, /javascript:/i);
+  assert.doesNotMatch(rendered.html, /Reset password<\/a>/);
+});

@@ -229,7 +229,13 @@ async def _apply_admin_transition(
         db,
         "order-status-update",
         await _buyer_email(db, order),
-        {"name": order.contact_name or "", "businessName": order.business_name or ""},
+        {
+            "name": order.contact_name or "",
+            "businessName": order.business_name or "",
+            "orderNumber": order.order_number,
+            "status": to_status,
+            "reason": reason,
+        },
         entity_type="order",
         entity_id=order.order_number,
     )

@@ -10,6 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import String, func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -285,12 +286,20 @@ async def _require_user_confirmation(db: AsyncSession, target: User, actual: str
     if normalized in {value.casefold() for value in values}:
         return
     if target.auth_user_id:
-        auth_email = await db.scalar(
-            text("SELECT email FROM auth_users WHERE id=:auth_user_id"),
-            {"auth_user_id": target.auth_user_id},
-        )
-        if auth_email:
-            values.append(str(auth_email))
+        try:
+            auth_email = await db.scalar(
+                text("SELECT email FROM auth_users WHERE id=:auth_user_id"),
+                {"auth_user_id": target.auth_user_id},
+            )
+        except SQLAlchemyError as exc:
+            # Integration test databases and some deployment environments expose only
+            # portal tables under the backend connection; confirmation can still
+            # proceed using portal records.
+            if "relation \"auth_users\" does not exist" not in str(exc):
+                raise
+        else:
+            if auth_email:
+                values.append(str(auth_email))
     _require_confirmation(actual, *values)
 
 

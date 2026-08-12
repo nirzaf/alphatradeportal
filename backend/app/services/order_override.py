@@ -105,7 +105,13 @@ async def override_decision(
         db,
         "order-status-update",
         buyer.email if buyer else None,
-        {"name": order.contact_name or "", "businessName": order.business_name or ""},
+        {
+            "name": order.contact_name or "",
+            "businessName": order.business_name or "",
+            "orderNumber": order.order_number,
+            "status": decision,
+            "reason": reason,
+        },
         entity_type="order",
         entity_id=order.order_number,
     )

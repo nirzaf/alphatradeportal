@@ -1,8 +1,13 @@
+import { readFile } from "node:fs/promises";
 import nodemailer, { type Transporter } from "nodemailer";
 import { config } from "./config.js";
-import { renderTemplate, type MailTemplate } from "./templates.js";
+import { MAIL_LOGO_CID, renderTemplate, type MailTemplate } from "./templates.js";
 
 let transporter: Transporter | undefined;
+let logoContentPromise: Promise<Buffer> | undefined;
+
+const MAIL_LOGO_FILENAME = "alpha-trade-centre-logo.png";
+const MAIL_LOGO_URL = new URL("../assets/atc-logo-email.png", import.meta.url);
 
 interface ResendSendResponse {
   id?: string;
@@ -10,7 +15,12 @@ interface ResendSendResponse {
   name?: string;
 }
 
-export function resendMessagePayload(to: string, subject: string, text: string, html: string) {
+function loadLogoContent(): Promise<Buffer> {
+  logoContentPromise ??= readFile(MAIL_LOGO_URL);
+  return logoContentPromise;
+}
+
+export function resendMessagePayload(to: string, subject: string, text: string, html: string, logoContent: Buffer) {
   return {
     from: `${config.smtp.displayName} <${config.smtp.from}>`,
     to: [to],
@@ -21,18 +31,26 @@ export function resendMessagePayload(to: string, subject: string, text: string, 
       "X-Priority": "1",
       Importance: "high",
     },
+    attachments: [{
+      content: logoContent.toString("base64"),
+      filename: MAIL_LOGO_FILENAME,
+      content_id: MAIL_LOGO_CID,
+    }],
   };
 }
 
 export function mailTransportOptions() {
-  return {
+  const transportOptions = {
     host: config.smtp.host,
     port: config.smtp.port,
     secure: false,
     requireTLS: config.smtp.requireTls,
-    auth: { user: config.smtp.user, pass: config.smtp.password },
     tls: { rejectUnauthorized: config.smtp.rejectUnauthorized },
   };
+  if (config.smtp.user || config.smtp.password) {
+    return { ...transportOptions, auth: { user: config.smtp.user, pass: config.smtp.password } };
+  }
+  return transportOptions;
 }
 
 function getTransporter(): Transporter {
@@ -48,6 +66,7 @@ async function sendWithResend(
   text: string,
   html: string,
 ): Promise<void> {
+  const logoContent = await loadLogoContent();
   const abortController = new AbortController();
   const timeout = setTimeout(() => abortController.abort(), config.mail.requestTimeoutMs);
 
@@ -59,7 +78,7 @@ async function sendWithResend(
         "Content-Type": "application/json",
         "User-Agent": "alpha-trade-auth-service/1.0",
       },
-      body: JSON.stringify(resendMessagePayload(to, subject, text, html)),
+      body: JSON.stringify(resendMessagePayload(to, subject, text, html, logoContent)),
       signal: abortController.signal,
     });
 
@@ -74,12 +93,17 @@ async function sendWithResend(
 }
 
 export async function sendTemplateMail(template: MailTemplate, to: string, data: Record<string, string | number | undefined>): Promise<void> {
-  const rendered = renderTemplate(template, to, data);
+  const rendered = renderTemplate(template, to, data, {
+    websiteUrl: config.buyerBaseUrl,
+    buyerPortalUrl: config.buyerBaseUrl,
+    supportEmail: config.smtp.from,
+  });
   if (config.mail.provider === "resend") {
     await sendWithResend(to, rendered.subject, rendered.text, rendered.html);
     return;
   }
 
+  const logoContent = await loadLogoContent();
   await getTransporter().sendMail({
     from: `${config.smtp.displayName} <${config.smtp.from}>`,
     to,
@@ -91,10 +115,18 @@ export async function sendTemplateMail(template: MailTemplate, to: string, data:
     },
     text: rendered.text,
     html: rendered.html,
+    attachments: [{
+      filename: MAIL_LOGO_FILENAME,
+      content: logoContent,
+      cid: MAIL_LOGO_CID,
+      contentType: "image/png",
+      contentDisposition: "inline",
+    }],
   });
 }
 
 export async function verifyMailer(): Promise<void> {
+  await loadLogoContent();
   if (config.mail.provider === "resend") {
     if (!config.mail.resendApiKey) throw new Error("RESEND_API_KEY is required when MAIL_PROVIDER=resend");
     return;

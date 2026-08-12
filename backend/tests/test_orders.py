@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
+from app.models.email_outbox import EmailOutbox
 from app.models.notification import Notification
 from app.models.order import IdempotencyKey, Order, OrderItem, OrderStatusHistory
 from app.models.product import Product
@@ -111,6 +112,10 @@ def test_create_order_starts_submitted_with_snapshots(client, buyer_identity):
     assert line.product_name == "Ceylon Tea"
     assert line.line_total == Decimal("1250.00")
     assert any(isinstance(item, Notification) for item in session_products.added)
+    email = next(item for item in session_products.added if isinstance(item, EmailOutbox))
+    assert email.template == "order-confirmation"
+    assert email.data_json["orderNumber"] == order.order_number
+    assert email.data_json["status"] == "submitted"
 
 
 def test_create_order_without_inventory_module_ignores_stock(client, buyer_identity):
@@ -436,6 +441,15 @@ def test_admin_reject_records_reason_visible_to_buyer(client, admin_identity):
     assert order.rejection_reason == "Items out of season"
     history = [item for item in order_session.added if isinstance(item, OrderStatusHistory)]
     assert history and history[0].from_status == "submitted" and history[0].to_status == "rejected"
+    email = next(item for item in order_session.added if isinstance(item, EmailOutbox))
+    assert email.template == "order-status-update"
+    assert email.data_json == {
+        "name": "Test Buyer",
+        "businessName": "Test Business",
+        "orderNumber": order.order_number,
+        "status": "rejected",
+        "reason": "Items out of season",
+    }
 
 
 def test_admin_approve_records_history(client, admin_identity):
