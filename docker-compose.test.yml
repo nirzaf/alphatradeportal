@@ -1,0 +1,140 @@
+name: alphatrade-test
+
+services:
+  test-db:
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_DB: alphatrade_test
+      POSTGRES_USER: alphatrade_test
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:-local-test-database-password}
+    ports:
+      - "${TEST_DB_PORT:-55432}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alphatrade_test -d alphatrade_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  test-mailpit:
+    image: axllent/mailpit:v1.27
+    environment:
+      MP_DATABASE: /tmp/mailpit.db
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "${TEST_MAILPIT_PORT:-58025}:8025"
+    tmpfs:
+      - /tmp
+
+  test-migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test
+    depends_on:
+      test-db:
+        condition: service_healthy
+    command: ["alembic", "-c", "/code/alembic.ini", "upgrade", "head"]
+    restart: "no"
+
+  test-auth-migrate:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    environment: &auth-environment
+      ENVIRONMENT: test
+      AUTH_DATABASE_URL: postgres://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test
+      BETTER_AUTH_SECRET: ${TEST_AUTH_SECRET:-local-test-auth-secret-with-at-least-32-characters}
+      AUTH_BASE_URL: http://localhost:3000
+      BUYER_BASE_URL: http://localhost:5173
+      ADMIN_BASE_URL: http://localhost:5174
+      SUPER_ADMIN_BASE_URL: http://localhost:5175
+      AUTH_JWT_ISSUER: http://localhost:3000
+      AUTH_JWT_AUDIENCE: alpha-trade-fastapi-test
+      AUTH_TRUSTED_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175
+      INTERNAL_MAIL_TOKEN: ${TEST_INTERNAL_MAIL_TOKEN:-local-test-mail-token}
+      INTERNAL_AUTH_ADMIN_TOKEN: ${TEST_INTERNAL_AUTH_TOKEN:-local-test-auth-admin-token}
+      SMS_PROVIDER: console
+      SMTP_HOST: test-mailpit
+      SMTP_PORT: "1025"
+      SMTP_USERNAME: test
+      SMTP_PASSWORD: test
+      SMTP_FROM: no-reply@e2e.test
+      SMTP_DISPLAY_NAME: ALPHA TRADE CENTRE Tests
+      SMTP_REQUIRE_TLS: "false"
+      SMTP_REJECT_UNAUTHORIZED: "false"
+    depends_on:
+      test-db:
+        condition: service_healthy
+      test-migrate:
+        condition: service_completed_successfully
+    command: ["npm", "run", "auth:migrate"]
+    restart: "no"
+
+  test-seed:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    environment:
+      <<: *auth-environment
+      E2E_PASSWORD: TestingPassword12!
+    depends_on:
+      test-migrate:
+        condition: service_completed_successfully
+      test-auth-migrate:
+        condition: service_completed_successfully
+    command: ["node", "dist/seed-test.js"]
+    restart: "no"
+
+  test-auth:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    environment: *auth-environment
+    depends_on:
+      test-seed:
+        condition: service_completed_successfully
+      test-mailpit:
+        condition: service_started
+    ports:
+      - "${TEST_AUTH_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  test-app:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+asyncpg://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test
+      AUTH_JWKS_URL: http://test-auth:3000/api/auth/jwks
+      AUTH_JWT_ISSUER: http://localhost:3000
+      AUTH_JWT_AUDIENCE: alpha-trade-fastapi-test
+      AUTH_SERVICE_URL: http://test-auth:3000
+      INTERNAL_MAIL_TOKEN: ${TEST_INTERNAL_MAIL_TOKEN:-local-test-mail-token}
+      INTERNAL_AUTH_ADMIN_TOKEN: ${TEST_INTERNAL_AUTH_TOKEN:-local-test-auth-admin-token}
+      CORS_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175
+      ENABLE_INVENTORY: "true"
+      OUTBOX_FLUSH_ENABLED: "true"
+      OUTBOX_FLUSH_INTERVAL_SECONDS: "5"
+      GEMINI_WORKER_ENABLED: "false"
+    depends_on:
+      test-auth:
+        condition: service_healthy
+      test-seed:
+        condition: service_completed_successfully
+    ports:
+      - "${TEST_APP_PORT:-8000}:8000"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/ready')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

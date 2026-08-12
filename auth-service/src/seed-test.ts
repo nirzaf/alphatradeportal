@@ -1,0 +1,84 @@
+import { hashPassword } from "better-auth/crypto";
+import { database } from "./auth.js";
+
+const password = process.env.E2E_PASSWORD ?? "TestingPassword12!";
+
+const identities = [
+  { id: "10000000-0000-4000-8000-000000000001", email: "buyer@e2e.test", name: "Active Buyer", role: "buyer", status: "active", business: "E2E Active Buyer" },
+  { id: "10000000-0000-4000-8000-000000000002", email: "pending@e2e.test", name: "Pending Buyer", role: "buyer", status: "pending_approval", business: "E2E Pending Buyer" },
+  { id: "10000000-0000-4000-8000-000000000003", email: "suspended@e2e.test", name: "Suspended Buyer", role: "buyer", status: "suspended", business: "E2E Suspended Buyer" },
+  { id: "10000000-0000-4000-8000-000000000004", email: "disabled@e2e.test", name: "Disabled Buyer", role: "buyer", status: "disabled", business: "E2E Disabled Buyer" },
+  { id: "10000000-0000-4000-8000-000000000005", email: "admin@e2e.test", name: "E2E Administrator", role: "admin", status: "active", business: "ALPHA TRADE CENTRE" },
+  { id: "10000000-0000-4000-8000-000000000006", email: "superadmin@e2e.test", name: "E2E Super Administrator", role: "super_admin", status: "active", business: "ALPHA TRADE CENTRE" },
+] as const;
+
+const passwordHash = await hashPassword(password);
+
+for (const identity of identities) {
+  await database.query(
+    `INSERT INTO auth_users (id,name,email,email_verified,created_at,updated_at)
+     VALUES ($1,$2,$3,true,NOW(),NOW())
+     ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,email=EXCLUDED.email,email_verified=true,updated_at=NOW()`,
+    [identity.id, identity.name, identity.email],
+  );
+  await database.query("DELETE FROM auth_accounts WHERE user_id=$1 AND provider_id='credential'", [identity.id]);
+  await database.query(
+    `INSERT INTO auth_accounts (id,user_id,account_id,provider_id,password,created_at,updated_at)
+     VALUES ($1,$2,$2,'credential',$3,NOW(),NOW())`,
+    [crypto.randomUUID(), identity.id, passwordHash],
+  );
+  await database.query(
+    `INSERT INTO portal_users (auth_user_id,business_name,contact_name,email,phone,role,status,district,business_type,last_active_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'Colombo','Retailer',NOW())
+     ON CONFLICT (auth_user_id) DO UPDATE SET business_name=EXCLUDED.business_name,contact_name=EXCLUDED.contact_name,
+       email=EXCLUDED.email,role=EXCLUDED.role,status=EXCLUDED.status,last_active_at=NOW()`,
+    [identity.id, identity.business, identity.name, identity.email, "+94770000000", identity.role, identity.status],
+  );
+}
+
+await database.query(
+  `INSERT INTO products (sku,name,category,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
+   VALUES ('E2E-TEA','E2E Ceylon Tea','Beverages','12 boxes',1250.00,10,0,1,1,1,true)
+   ON CONFLICT (sku) DO UPDATE SET name=EXCLUDED.name,price=EXCLUDED.price,stock=10,reserved_stock=0,active=true`,
+);
+await database.query(
+  `INSERT INTO system_settings (key,value,updated_at) VALUES ('enable_inventory','true'::jsonb,NOW())
+   ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`,
+);
+
+const seededOrder = await database.query<{ id: string }>(
+  `INSERT INTO orders (
+     order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,phone,
+     delivery_address,currency,created_at
+   )
+   SELECT 'E2E-RESTORE-001',u.id,1250.00,'delivered',1,u.business_name,u.contact_name,u.phone,
+     '1 Test Lane, Colombo','LKR',NOW()
+   FROM portal_users u WHERE u.auth_user_id='10000000-0000-4000-8000-000000000001'
+   ON CONFLICT (order_number) DO UPDATE SET status=EXCLUDED.status,total_amount=EXCLUDED.total_amount
+   RETURNING id`,
+);
+const seededOrderId = seededOrder.rows[0].id;
+await database.query("DELETE FROM order_items WHERE order_id=$1", [seededOrderId]);
+await database.query("DELETE FROM order_status_history WHERE order_id=$1", [seededOrderId]);
+await database.query("DELETE FROM audit_events WHERE target_type='order' AND target_id=$1", [seededOrderId]);
+await database.query(
+  `INSERT INTO order_items (
+     order_id,product_id,quantity,unit_price,sku,product_name,pack,original_price,line_total,fulfilled_quantity
+   )
+   SELECT $1,p.id,1,p.price,p.sku,p.name,p.pack,p.price,p.price,1
+   FROM products p WHERE p.sku='E2E-TEA'`,
+  [seededOrderId],
+);
+await database.query(
+  `INSERT INTO order_status_history (order_id,from_status,to_status,actor_role,reason,request_id)
+   VALUES ($1,'dispatched','delivered','admin','Deterministic restore-drill fixture','e2e-seed')`,
+  [seededOrderId],
+);
+await database.query(
+  `INSERT INTO audit_events (event_type,target_type,target_id,new_values,reason,request_id)
+   VALUES ('order.seeded','order',$1,'{"status":"delivered"}'::jsonb,'Deterministic restore-drill fixture','e2e-seed')`,
+  [seededOrderId],
+);
+
+console.info(`Seeded ${identities.length} deterministic test identities and order E2E-RESTORE-001`);
+await database.end();

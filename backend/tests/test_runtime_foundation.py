@@ -1,0 +1,200 @@
+from datetime import datetime, timezone
+
+import pytest
+from fastapi import HTTPException
+
+from app.config import settings
+from app.models.product import Product, ProductCategory, ProductImage, ProductImageEnhancement
+from app.models.system_setting import SystemSetting
+from app.security.permissions import require_active_user, require_role, require_super_admin
+from app.services import runtime_settings
+from app.services.product_catalog import ensure_category, normalized_image_urls
+from app.services.runtime_secrets import decrypt_secret, encrypt_secret
+
+from .conftest import FakeResult, FakeSession, make_user
+
+
+class RuntimeSession(FakeSession):
+    async def execute(self, *_args, **_kwargs):
+        if not self.results:
+            raise AssertionError("Unexpected runtime-settings query")
+        return self.results.pop(0)
+
+
+@pytest.mark.parametrize(
+    ("key", "valid", "invalid_values"),
+    [
+        ("buyer_maintenance_mode", True, ["true"]),
+        ("enable_inventory", False, [0]),
+        ("outbox_flush_enabled", True, [None]),
+        ("outbox_flush_interval_seconds", 30, ["30", 4, 301]),
+        ("outbox_flush_batch_size", 25, ["25", 0, 101]),
+        ("idempotency_ttl_hours", 24, ["24", 0, 169]),
+        ("image_enhancement_enabled", True, [1]),
+        ("image_enhancement_output_size", 1200, ["1200", 999]),
+        ("image_enhancement_quality", 88, ["88", 59, 96]),
+        ("image_enhancement_max_attempts", 3, ["3", 0, 6]),
+        ("image_enhancement_worker_enabled", False, ["false"]),
+        ("image_enhancement_prompt", "x" * 20, [20, "short", "x" * 4001]),
+    ],
+)
+def test_runtime_setting_validators_cover_valid_types_and_boundaries(key, valid, invalid_values):
+    validator = runtime_settings.SETTING_VALIDATORS[key]
+    assert validator(valid) is True
+    assert all(validator(value) is False for value in invalid_values)
+
+
+def test_model_setting_validator_uses_allow_list():
+    validator = runtime_settings.SETTING_VALIDATORS["image_enhancement_model"]
+    assert validator(settings.gemini_allowed_model_list[0]) is True
+    assert validator("not-an-allowed-model") is False
+    assert validator(123) is False
+
+
+def test_default_runtime_values_follow_gemini_configuration(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "gemini_worker_enabled", False)
+    assert runtime_settings.default_values()["image_enhancement_enabled"] is False
+
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(settings, "gemini_worker_enabled", True)
+    values = runtime_settings.default_values()
+    assert values["image_enhancement_enabled"] is True
+    assert values["image_enhancement_api_key_configured"] is True
+
+
+@pytest.mark.asyncio
+async def test_runtime_settings_merge_known_rows_and_decrypt_secret(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    secret = encrypt_secret("stored-gemini-key")
+    rows = [
+        SystemSetting(key="enable_inventory", value_json=True),
+        SystemSetting(key="image_enhancement_api_key", value_json=secret),
+        SystemSetting(key="unknown_setting", value_json="ignored"),
+    ]
+    session = RuntimeSession([FakeResult(rows=rows), FakeResult(rows=[rows[1]])])
+
+    values = await runtime_settings.get_values(session)
+    key = await runtime_settings.get_gemini_api_key(session)
+
+    assert values["enable_inventory"] is True
+    assert values["image_enhancement_api_key_configured"] is True
+    assert "unknown_setting" not in values
+    assert key == "stored-gemini-key"
+
+
+@pytest.mark.asyncio
+async def test_runtime_settings_fall_back_to_environment_and_expose_maintenance(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "environment-key")
+    session = RuntimeSession([FakeResult(rows=[]), FakeResult(rows=[SystemSetting(key="buyer_maintenance_mode", value_json=True)])])
+
+    assert await runtime_settings.get_gemini_api_key(session) == "environment-key"
+    assert await runtime_settings.buyer_writes_blocked(session) is True
+
+
+def test_runtime_secret_round_trip_and_safe_rejection():
+    encrypted = encrypt_secret("sensitive-value")
+    assert encrypted.startswith("v1:")
+    assert decrypt_secret(encrypted) == "sensitive-value"
+    assert decrypt_secret(None) is None
+    assert decrypt_secret("plain-text") is None
+    assert decrypt_secret("v1:not-valid-base64") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("account_status", "detail"),
+    [
+        ("pending", "ACCOUNT_PENDING_APPROVAL"),
+        ("pending_approval", "ACCOUNT_PENDING_APPROVAL"),
+        ("suspended", "ACCOUNT_SUSPENDED"),
+        ("disabled", "ACCOUNT_DISABLED"),
+        ("unexpected", "ACCOUNT_NOT_ACTIVE"),
+    ],
+)
+async def test_active_user_gate_reports_stable_status_codes(account_status, detail):
+    user = make_user()
+    user.status = account_status
+    with pytest.raises(HTTPException) as error:
+        await require_active_user(user)
+    assert error.value.detail == detail
+
+
+@pytest.mark.asyncio
+async def test_active_user_and_role_gates_cover_admin_and_super_admin_paths():
+    buyer = make_user(role="buyer")
+    admin = make_user(role="admin")
+    super_admin = make_user(role="super_admin")
+    assert await require_active_user(buyer) is buyer
+
+    with pytest.raises(HTTPException, match="INSUFFICIENT_PERMISSION"):
+        await require_role("admin")(buyer, {"mfa": True})
+    with pytest.raises(HTTPException, match="ADMIN_MFA_REQUIRED"):
+        await require_role("admin")(admin, {"mfa": False})
+    assert await require_role("admin")(admin, {"mfa": True}) is admin
+    assert await require_role("admin")(super_admin, {"mfa": False, "super_admin_elevated": True}) is super_admin
+    assert await require_role("buyer")(buyer, {}) is buyer
+
+
+@pytest.mark.asyncio
+async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(monkeypatch):
+    buyer = make_user(role="buyer")
+    super_admin = make_user(role="super_admin")
+    future = int(datetime.now(timezone.utc).timestamp()) + 300
+
+    with pytest.raises(HTTPException, match="INSUFFICIENT_PERMISSION"):
+        await require_super_admin(buyer, {})
+    for identity in ({}, {"super_admin_elevated": True, "super_admin_elevated_until": "later"}):
+        with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_REQUIRED"):
+            await require_super_admin(super_admin, identity)
+    with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_EXPIRED"):
+        await require_super_admin(super_admin, {"super_admin_elevated": True, "super_admin_elevated_until": 1})
+    assert await require_super_admin(
+        super_admin,
+        {"super_admin_elevated": True, "super_admin_elevated_until": future},
+    ) is super_admin
+
+
+def test_product_image_properties_cover_legacy_original_and_approved_urls():
+    product = Product(id=1, sku="SKU", name="Tea", category="Drinks", pack="", price=1, stock=7, reserved_stock=2)
+    original = ProductImage(id=1, product_id=1, url="https://cdn.test/original.jpg", position=0)
+    approved = ProductImage(id=2, product_id=1, url="https://cdn.test/second.jpg", position=1)
+    approved.enhancement = ProductImageEnhancement(
+        product_image_id=2,
+        source_sha256="a" * 64,
+        status="approved",
+        optimized_url="https://cdn.test/approved.webp",
+        model="test",
+        prompt_version="test",
+    )
+    product.images = [original, approved]
+    product.image_url = "https://cdn.test/legacy.jpg"
+
+    assert product.available_stock == 5
+    assert product.image_urls == [product.image_url, original.url, approved.url]
+    assert product.preferred_image_urls == [original.url, approved.enhancement.optimized_url]
+
+    product.images = []
+    assert product.preferred_image_urls == [product.image_url]
+
+
+def test_image_url_normalization_removes_empty_duplicates_and_caps_gallery():
+    urls = ["", " first ", "first", *[f"image-{index}" for index in range(20)]]
+    normalized = normalized_image_urls(urls, " legacy ")
+    assert normalized[:3] == ["legacy", "first", "image-0"]
+    assert len(normalized) == 12
+
+
+@pytest.mark.asyncio
+async def test_ensure_category_creates_reactivates_and_leaves_active_category():
+    missing = FakeSession([FakeResult(None)])
+    await ensure_category(missing, " Drinks ")
+    assert missing.added[0].name == "Drinks"
+
+    inactive = ProductCategory(name="Drinks", active=False)
+    await ensure_category(FakeSession([FakeResult(inactive)]), "Drinks")
+    assert inactive.active is True
+
+    active = ProductCategory(name="Drinks", active=True)
+    await ensure_category(FakeSession([FakeResult(active)]), "Drinks")
+    assert active.active is True

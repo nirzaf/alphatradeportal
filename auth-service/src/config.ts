@@ -6,6 +6,12 @@ function required(name: string): string {
   return value;
 }
 
+function booleanValue(name: string, fallback: boolean): boolean {
+  const value = process.env[name]?.trim().toLowerCase();
+  if (value === undefined || value === "") return fallback;
+  return value === "true" || value === "1" || value === "yes";
+}
+
 const production = (process.env.ENVIRONMENT ?? "development").toLowerCase() === "production";
 const authBaseUrl = required("AUTH_BASE_URL");
 const authUrl = new URL(authBaseUrl);
@@ -47,6 +53,8 @@ export const config = {
     password: process.env.SMTP_PASSWORD ?? "",
     from: process.env.SMTP_FROM ?? "mail@quadrate.lk",
     displayName: process.env.SMTP_DISPLAY_NAME ?? "Quadrate Mail Service",
+    requireTls: booleanValue("SMTP_REQUIRE_TLS", true),
+    rejectUnauthorized: booleanValue("SMTP_REJECT_UNAUTHORIZED", true),
   },
   trustedOrigins: (process.env.AUTH_TRUSTED_ORIGINS ?? process.env.AUTH_BASE_URL ?? "")
     .split(",")

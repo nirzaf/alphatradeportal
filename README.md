@@ -285,8 +285,8 @@ out the primary application flows.
 ### Prerequisites
 
 - Docker and Docker Compose v2
-- Node.js 22+ and npm (for local frontend development only)
-- Python 3.12+ (for local backend development only)
+- Node.js 22+, npm, and pnpm 11
+- Python 3.12+
 
 ### 1. Configure environment
 
@@ -345,6 +345,30 @@ pnpm run dev:admin-frontend    # → http://localhost:5174 (proxies /api to :800
 # Super Admin portal (port 5175)
 pnpm run dev:super-admin-frontend  # → http://localhost:5175 (proxies /api to :8000)
 ```
+
+## Testing
+
+Install the versioned JavaScript and Python test dependencies from a clean checkout:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r backend/requirements-test.txt
+```
+
+Run `npm run test` for the fast unit, component, typecheck, and backend suite. The production gate commands are:
+
+| Command | Purpose |
+|---------|---------|
+| `npm run test:integration` | Build an isolated PostgreSQL test stack, apply every Alembic migration, and run transactional/concurrency tests |
+| `npm run test:e2e` | Start PostgreSQL, Mailpit, Better Auth, and FastAPI test services and run the critical Chromium Playwright journeys |
+| `npm run test:coverage` | Enforce global service floors plus 80% executable changed-line coverage against `origin/main` |
+| `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
+| `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
+
+The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) and generate fresh database/service credentials for each run. Its databases and Mailpit mailbox are ephemeral; SMS is written to the console, external SMTP/storage is disabled, and Gemini workers do not start. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there. Pull requests run Chromium; scheduled CI runs Chromium, Firefox, and WebKit nightly and the restore drill weekly.
 
 ## Production Deployment
 
@@ -425,6 +449,11 @@ All verification, password, approval, suspension, MFA reset, super-admin OTP, an
 | `docker compose exec app alembic downgrade -1` | Roll back the last migration |
 | `npm run build` | Build all services (three frontends, backend, auth-service) |
 | `npm run test` | Run backend pytest, buyer/admin/super-admin frontend checks, and auth checks |
+| `npm run test:integration` | Run real-PostgreSQL migration, race, rollback, import, and Unicode tests |
+| `npm run test:e2e` | Run isolated cross-service authentication and critical Playwright journeys |
+| `npm run test:coverage` | Enforce service and changed-line coverage floors |
+| `npm run test:ci` | Run the complete pull-request testing gate |
+| `npm run test:operational` | Execute the PostgreSQL backup/restore drill |
 | `npm run build:buyers-frontend` | Build the buyer SPA through the pnpm workspace |
 | `npm run build:admin-frontend` | Build the Admin Console SPA through the pnpm workspace |
 | `npm run build:super-admin-frontend` | Build the Super Admin SPA through the pnpm workspace |

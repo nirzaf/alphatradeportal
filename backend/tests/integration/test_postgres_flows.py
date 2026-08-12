@@ -1,0 +1,164 @@
+import asyncio
+
+import pytest
+from sqlalchemy import text
+
+from app.database import async_session
+
+
+pytestmark = pytest.mark.integration
+
+BUYER_HEADERS = {"Authorization": "Bearer buyer-token"}
+ADMIN_HEADERS = {"Authorization": "Bearer admin-token"}
+
+
+async def product_id() -> int:
+    async with async_session() as session:
+        return (await session.execute(text("SELECT id FROM products WHERE sku='INT-TEA'"))).scalar_one()
+
+
+async def scalar(statement: str):
+    async with async_session() as session:
+        return (await session.execute(text(statement))).scalar_one()
+
+
+async def submit(api_client, *, quantity: int, key: str):
+    return await api_client.post(
+        "/api/orders",
+        headers={**BUYER_HEADERS, "Idempotency-Key": key},
+        json={"items": [{"product_id": await product_id(), "quantity": quantity}]},
+    )
+
+
+async def test_concurrent_orders_do_not_oversell(api_client):
+    first, second = await asyncio.gather(
+        submit(api_client, quantity=6, key="stock-race-a"),
+        submit(api_client, quantity=6, key="stock-race-b"),
+    )
+
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 6
+    assert await scalar("SELECT count(*) FROM orders") == 1
+
+
+async def test_concurrent_idempotency_replays_the_winner(api_client):
+    first, second = await asyncio.gather(
+        submit(api_client, quantity=2, key="same-submission"),
+        submit(api_client, quantity=2, key="same-submission"),
+    )
+
+    assert first.status_code == second.status_code == 200
+    assert first.json()["order_number"] == second.json()["order_number"]
+    assert await scalar("SELECT count(*) FROM orders") == 1
+    assert await scalar("SELECT count(*) FROM idempotency_keys") == 1
+
+
+async def test_order_side_effects_commit_together(api_client):
+    response = await submit(api_client, quantity=2, key="atomic-order")
+    assert response.status_code == 200
+
+    counts = {
+        table: await scalar(f"SELECT count(*) FROM {table}")
+        for table in ["orders", "order_status_history", "notifications", "email_outbox", "audit_events"]
+    }
+    assert counts == {table: 1 for table in counts}
+
+
+async def test_database_failure_rolls_back_every_order_side_effect(api_client, monkeypatch):
+    async def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("forced audit failure")
+
+    monkeypatch.setattr("app.routers.orders.audit_service.record_event", fail_audit)
+    response = await submit(api_client, quantity=2, key="rollback-order")
+    assert response.status_code == 500
+    for table in ["orders", "order_status_history", "notifications", "email_outbox", "audit_events", "idempotency_keys"]:
+        assert await scalar(f"SELECT count(*) FROM {table}") == 0
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
+
+
+async def test_cancellation_releases_reservation_once(api_client):
+    created = await submit(api_client, quantity=4, key="cancel-once")
+    assert created.status_code == 200
+    order_id = await scalar("SELECT id FROM orders")
+
+    approved = await api_client.post(f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS)
+    assert approved.status_code == 200
+    cancelled = await api_client.patch(
+        f"/api/admin/orders/{order_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"status": "cancelled", "reason": "Buyer requested cancellation"},
+    )
+    assert cancelled.status_code == 200
+    repeated = await api_client.patch(
+        f"/api/admin/orders/{order_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"status": "cancelled", "reason": "Repeated request"},
+    )
+    assert repeated.status_code == 409
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
+    assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
+
+
+async def test_bulk_import_rejects_duplicate_skus_without_writes(api_client):
+    row = {
+        "sku": "DUPLICATE-SKU",
+        "name": "තේ பொதி",
+        "category": "Beverages",
+        "pack": "case",
+        "price": "100.00",
+        "stock": 5,
+        "minimum_order": 1,
+        "order_increment": 1,
+        "featured_rank": 10,
+        "active": True,
+    }
+    response = await api_client.post(
+        "/api/admin/products/bulk-upsert",
+        headers=ADMIN_HEADERS,
+        json={"products": [row, {**row, "name": "Duplicate"}]},
+    )
+
+    assert response.status_code == 422
+    assert await scalar("SELECT count(*) FROM products WHERE sku='DUPLICATE-SKU'") == 0
+
+
+async def test_sinhala_and_tamil_profile_round_trip(api_client):
+    response = await api_client.patch(
+        "/api/users/me/profile",
+        headers=BUYER_HEADERS,
+        json={"business_name": "සිංහල වෙළඳසැල", "contact_name": "தமிழ் வணிகர்", "language_preference": "ta"},
+    )
+    assert response.status_code == 200
+    assert response.json()["business_name"] == "සිංහල වෙළඳසැල"
+    assert response.json()["contact_name"] == "தமிழ் வணிகர்"
+    assert response.json()["language_preference"] == "ta"
+
+    catalog_name = "සිංහල තේ — தமிழ் தேநீர்"
+    created = await api_client.post(
+        "/api/admin/products/bulk-upsert",
+        headers=ADMIN_HEADERS,
+        json={"products": [{
+            "sku": "UNICODE-TEA",
+            "name": catalog_name,
+            "category": "දේශීය / உள்ளூர்",
+            "pack": "පෙට්ටි 12 / 12 பெட்டிகள்",
+            "price": "250.00",
+            "stock": 5,
+            "minimum_order": 1,
+            "order_increment": 1,
+            "featured_rank": 5,
+            "active": True,
+        }]},
+    )
+    assert created.status_code == 200
+    unicode_product_id = await scalar("SELECT id FROM products WHERE sku='UNICODE-TEA'")
+    catalog = await api_client.get(f"/api/catalog/{unicode_product_id}", headers=BUYER_HEADERS)
+    assert catalog.status_code == 200
+    assert catalog.json()["name"] == catalog_name
+    assert catalog.json()["category"] == "දේශීය / உள்ளூர்"
+
+
+@pytest.mark.parametrize("token", ["suspended-token", "disabled-token"])
+async def test_inactive_buyers_are_rejected_with_valid_identity(api_client, token):
+    response = await api_client.get("/api/portal", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 403

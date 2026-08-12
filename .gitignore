@@ -4,6 +4,14 @@ package-lock.json
 buyers-frontend/dist
 tmp
 *.log
+.coverage
+coverage.xml
+coverage.json
+coverage/
+playwright-report/
+test-results/
+.test-artifacts/
+.venv/
 .env*
 !.env.example
 

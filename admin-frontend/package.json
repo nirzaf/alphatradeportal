@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@alphatrade/shared": "workspace:*",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@testing-library/react": "^16.2.0",
+    "@vitest/coverage-v8": "^3.0.0",
     "@types/react": "^19.0.3",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.3.4",

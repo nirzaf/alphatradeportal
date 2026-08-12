@@ -1,0 +1,56 @@
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+
+from app.database import engine
+from app.main import app
+
+
+@pytest.fixture(autouse=True)
+async def reset_database(monkeypatch):
+    async def verify_test_token(token: str):
+        subjects = {
+            "buyer-token": "integration-buyer",
+            "admin-token": "integration-admin",
+            "suspended-token": "integration-suspended",
+            "disabled-token": "integration-disabled",
+        }
+        subject = subjects.get(token)
+        if subject is None:
+            raise AssertionError(f"Unexpected integration token: {token}")
+        return {"sub": subject, "email": f"{subject}@example.test", "mfa": token == "admin-token"}
+
+    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", verify_test_token)
+    async with engine.begin() as connection:
+        await connection.execute(text("TRUNCATE TABLE portal_users, products, system_settings RESTART IDENTITY CASCADE"))
+        await connection.execute(text("""
+            INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
+            VALUES
+              ('Integration Buyer','Buyer','buyer@example.test','integration-buyer','buyer','active','en'),
+              ('Integration Admin','Admin','admin@example.test','integration-admin','admin','active','en'),
+              ('Suspended Buyer','Suspended','suspended@example.test','integration-suspended','buyer','suspended','en'),
+              ('Disabled Buyer','Disabled','disabled@example.test','integration-disabled','buyer','disabled','en')
+        """))
+        await connection.execute(text("""
+            INSERT INTO products (sku,name,category,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
+            VALUES ('INT-TEA','Integration Tea','Beverages','case',100.00,10,0,1,1,1,true)
+        """))
+        await connection.execute(text("""
+            INSERT INTO system_settings (key,value) VALUES
+              ('enable_inventory','true'::jsonb),
+              ('outbox_flush_enabled','false'::jsonb)
+        """))
+    yield
+
+
+@pytest.fixture
+async def api_client():
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://integration.test") as client:
+        yield client
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def dispose_engine_after_suite():
+    yield
+    await engine.dispose()
