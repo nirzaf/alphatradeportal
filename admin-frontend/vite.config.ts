@@ -13,7 +13,7 @@ export default defineConfig({
     port: 5174,
     proxy: {
       "/api/auth": {
-        target: "http://localhost:3000",
+        target: process.env.AUTH_PROXY_TARGET ?? "http://localhost:3000",
         changeOrigin: true,
       },
       "/api": {

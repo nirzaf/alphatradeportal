@@ -14,20 +14,20 @@ import {
 
 test("cookie session issues a JWT accepted by FastAPI", async () => {
   const session = await playwrightRequest.newContext();
-  await apiSignIn(session, "buyer@e2e.test");
+  await apiSignIn(session, "buyer@e2e.example.com");
   const token = await accessToken(session);
 
   const profile = await session.get(`${API_URL}/api/users/me`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   expect(profile.status()).toBe(200);
-  expect((await profile.json()).email).toBe("buyer@e2e.test");
+  expect((await profile.json()).email).toBe("buyer@e2e.example.com");
   await session.dispose();
 });
 
 test("unfamiliar signing keys refresh JWKS and invalid claims remain rejected", async () => {
   const session = await playwrightRequest.newContext();
-  await apiSignIn(session, "buyer@e2e.test");
+  await apiSignIn(session, "buyer@e2e.example.com");
   const originalToken = await accessToken(session);
   const originalClaims = decodeJwtPayload(originalToken);
 
@@ -61,7 +61,7 @@ test("unfamiliar signing keys refresh JWKS and invalid claims remain rejected", 
 for (const status of ["suspended", "disabled"] as const) {
   test(`${status} buyer is rejected despite a valid JWT`, async () => {
     const session = await playwrightRequest.newContext();
-    await apiSignIn(session, `${status}@e2e.test`);
+    await apiSignIn(session, `${status}@e2e.example.com`);
     const token = await accessToken(session);
     const portal = await session.get(`${API_URL}/api/portal`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -73,7 +73,7 @@ for (const status of ["suspended", "disabled"] as const) {
 
 test("admin email OTP elevates the session and JWT", async () => {
   const session = await playwrightRequest.newContext({ extraHTTPHeaders: { Origin: ADMIN_URL } });
-  await apiSignIn(session, "admin@e2e.test");
+  await apiSignIn(session, "admin@e2e.example.com");
 
   const beforeToken = await accessToken(session);
   const denied = await session.get(`${API_URL}/api/admin/buyers`, {
@@ -81,9 +81,10 @@ test("admin email OTP elevates the session and JWT", async () => {
   });
   expect(denied.status()).toBe(403);
 
+  const adminOtpRequestedAfter = Date.now() - 1_000;
   const requestOtp = await session.post(`${AUTH_URL}/api/auth/admin/request-otp`);
   expect(requestOtp.status()).toBe(200);
-  const code = await latestOtp("admin@e2e.test");
+  const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter);
 
   const invalid = await session.post(`${AUTH_URL}/api/auth/admin/verify-otp`, { data: { code: "000000" } });
   expect(invalid.status()).toBe(403);

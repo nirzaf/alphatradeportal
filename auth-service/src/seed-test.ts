@@ -4,12 +4,12 @@ import { database } from "./auth.js";
 const password = process.env.E2E_PASSWORD ?? "TestingPassword12!";
 
 const identities = [
-  { id: "10000000-0000-4000-8000-000000000001", email: "buyer@e2e.test", name: "Active Buyer", role: "buyer", status: "active", business: "E2E Active Buyer" },
-  { id: "10000000-0000-4000-8000-000000000002", email: "pending@e2e.test", name: "Pending Buyer", role: "buyer", status: "pending_approval", business: "E2E Pending Buyer" },
-  { id: "10000000-0000-4000-8000-000000000003", email: "suspended@e2e.test", name: "Suspended Buyer", role: "buyer", status: "suspended", business: "E2E Suspended Buyer" },
-  { id: "10000000-0000-4000-8000-000000000004", email: "disabled@e2e.test", name: "Disabled Buyer", role: "buyer", status: "disabled", business: "E2E Disabled Buyer" },
-  { id: "10000000-0000-4000-8000-000000000005", email: "admin@e2e.test", name: "E2E Administrator", role: "admin", status: "active", business: "ALPHA TRADE CENTRE" },
-  { id: "10000000-0000-4000-8000-000000000006", email: "superadmin@e2e.test", name: "E2E Super Administrator", role: "super_admin", status: "active", business: "ALPHA TRADE CENTRE" },
+  { id: "10000000-0000-4000-8000-000000000001", email: "buyer@e2e.example.com", name: "Active Buyer", role: "buyer", status: "active", business: "E2E Active Buyer" },
+  { id: "10000000-0000-4000-8000-000000000002", email: "pending@e2e.example.com", name: "Pending Buyer", role: "buyer", status: "pending_approval", business: "E2E Pending Buyer" },
+  { id: "10000000-0000-4000-8000-000000000003", email: "suspended@e2e.example.com", name: "Suspended Buyer", role: "buyer", status: "suspended", business: "E2E Suspended Buyer" },
+  { id: "10000000-0000-4000-8000-000000000004", email: "disabled@e2e.example.com", name: "Disabled Buyer", role: "buyer", status: "disabled", business: "E2E Disabled Buyer" },
+  { id: "10000000-0000-4000-8000-000000000005", email: "admin@e2e.example.com", name: "E2E Administrator", role: "admin", status: "active", business: "ALPHA TRADE CENTRE" },
+  { id: "10000000-0000-4000-8000-000000000006", email: "superadmin@e2e.example.com", name: "E2E Super Administrator", role: "super_admin", status: "active", business: "ALPHA TRADE CENTRE" },
 ] as const;
 
 const passwordHash = await hashPassword(password);

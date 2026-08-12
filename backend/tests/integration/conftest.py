@@ -22,14 +22,28 @@ async def reset_database(monkeypatch):
 
     monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", verify_test_token)
     async with engine.begin() as connection:
-        await connection.execute(text("TRUNCATE TABLE portal_users, products, system_settings RESTART IDENTITY CASCADE"))
+        table_names = (
+            await connection.execute(
+                text(
+                    "SELECT tablename FROM pg_tables "
+                    "WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+                )
+            )
+        ).scalars().all()
+        quoted_table_names = ", ".join(
+            f'"{name.replace(chr(34), chr(34) * 2)}"' for name in table_names
+        )
+        if quoted_table_names:
+            await connection.execute(
+                text(f"TRUNCATE TABLE {quoted_table_names} RESTART IDENTITY CASCADE")
+            )
         await connection.execute(text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
             VALUES
-              ('Integration Buyer','Buyer','buyer@example.test','integration-buyer','buyer','active','en'),
-              ('Integration Admin','Admin','admin@example.test','integration-admin','admin','active','en'),
-              ('Suspended Buyer','Suspended','suspended@example.test','integration-suspended','buyer','suspended','en'),
-              ('Disabled Buyer','Disabled','disabled@example.test','integration-disabled','buyer','disabled','en')
+              ('Integration Buyer','Buyer','buyer@example.com','integration-buyer','buyer','active','en'),
+              ('Integration Admin','Admin','admin@example.com','integration-admin','admin','active','en'),
+              ('Suspended Buyer','Suspended','suspended@example.com','integration-suspended','buyer','suspended','en'),
+              ('Disabled Buyer','Disabled','disabled@example.com','integration-disabled','buyer','disabled','en')
         """))
         await connection.execute(text("""
             INSERT INTO products (sku,name,category,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
