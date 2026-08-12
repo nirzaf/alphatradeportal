@@ -201,11 +201,14 @@ test("registration delivers one identical OTP to SMS and email without verifying
   assert.equal(Boolean(user.email_verified), false);
 });
 
-test("registration and resend accept either SMS or email delivery channel", async (t) => {
+test("registration and resend require SMS while optional email remains supplemental", async (t) => {
   const smsFailure = await createHarness({ failSms: true });
   t.after(() => smsFailure.database.close());
-  assert.equal((await smsFailure.register("+94771234569", "sms-fallback@example.com")).response.status, 201);
+  const rejectedRegistration = await smsFailure.register("+94771234569", "sms-fallback@example.com");
+  assert.equal(rejectedRegistration.response.status, 503);
+  assert.equal(rejectedRegistration.payload.error, "OTP_DELIVERY_UNAVAILABLE");
   assert.equal(smsFailure.emailOtpDeliveries.length, 1);
+  assert.equal((smsFailure.database.prepare("SELECT count(*) AS count FROM auth_users").get() as { count: number }).count, 0);
 
   const emailFailure = await createHarness({ failEmailOtp: true });
   t.after(() => emailFailure.database.close());
@@ -216,6 +219,10 @@ test("registration and resend accept either SMS or email delivery channel", asyn
   const resend = await emailFailure.post("/api/auth/phone-number/send-otp", { phoneNumber: "+94771234570" });
   assert.equal(resend.response.status, 200);
   assert.equal(emailFailure.smsDeliveries.at(-1)?.code, emailFailure.emailOtpDeliveries.at(-1)?.code);
+
+  emailFailure.setFailSms(true);
+  const rejectedResend = await emailFailure.post("/api/auth/phone-number/send-otp", { phoneNumber: "+94771234570" });
+  assert.equal(rejectedResend.response.status, 503);
 
   const linkFailure = await createHarness({ failVerificationMail: true });
   t.after(() => linkFailure.database.close());

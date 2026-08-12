@@ -23,6 +23,8 @@ type TextLkResponse = {
   message?: string;
 };
 
+type SmsLogger = Pick<Console, "info" | "warn">;
+
 class DisabledSmsGateway implements SmsGateway {
   readonly available = false;
 
@@ -34,8 +36,12 @@ class DisabledSmsGateway implements SmsGateway {
 class ConsoleSmsGateway implements SmsGateway {
   readonly available = true;
 
-  async sendOtp(phoneNumber: string, code: string, purpose: SmsPurpose): Promise<void> {
-    console.info(`[sms:${purpose}] ${maskPhoneNumber(phoneNumber)} OTP ${code}`);
+  async sendOtp(phoneNumber: string, _code: string, purpose: SmsPurpose): Promise<void> {
+    console.info("Simulated SMS delivery accepted", {
+      provider: "console",
+      purpose,
+      recipient: maskPhoneNumber(phoneNumber),
+    });
   }
 }
 
@@ -53,6 +59,7 @@ export class TextLkSmsGateway implements SmsGateway {
     private readonly apiBaseUrl = config.sms.textLkApiBaseUrl,
     private readonly requestTimeoutMs = config.sms.requestTimeoutMs,
     private readonly fetcher: SmsFetch = globalThis.fetch,
+    private readonly logger: SmsLogger = console,
   ) {
     if (!apiToken || !senderId) throw new Error("Text.lk SMS credentials are not configured");
     if (!/^[A-Za-z0-9 _-]{3,11}$/.test(senderId)) {
@@ -86,9 +93,26 @@ export class TextLkSmsGateway implements SmsGateway {
       });
       const payload = await response.json().catch(() => null) as TextLkResponse | null;
       const accepted = payload?.status === true || payload?.status === "success";
-      if (!response.ok || !accepted) throw new SmsUnavailableError();
+      const diagnostic = {
+        provider: "textlk",
+        purpose,
+        recipient: maskPhoneNumber(phoneNumber),
+        httpStatus: response.status,
+        providerStatus: payload?.status ?? "missing",
+      };
+      if (!response.ok || !accepted) {
+        this.logger.warn("SMS delivery rejected", diagnostic);
+        throw new SmsUnavailableError();
+      }
+      this.logger.info("SMS delivery accepted", diagnostic);
     } catch (error) {
       if (error instanceof SmsUnavailableError) throw error;
+      this.logger.warn("SMS delivery transport failure", {
+        provider: "textlk",
+        purpose,
+        recipient: maskPhoneNumber(phoneNumber),
+        failure: error instanceof DOMException && error.name === "AbortError" ? "timeout" : "transport",
+      });
       throw new SmsUnavailableError();
     } finally {
       clearTimeout(timeout);

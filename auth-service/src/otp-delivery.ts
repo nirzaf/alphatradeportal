@@ -32,7 +32,9 @@ export async function deliverBuyerVerificationOtp(input: {
     emailDelivered: emailResult.status === "fulfilled",
   };
 
-  if (!deliveryResult.smsDelivered && !deliveryResult.emailDelivered) {
+  // A buyer's phone is the authentication identity, so email may duplicate
+  // the code but must never hide a failed SMS delivery.
+  if (!deliveryResult.smsDelivered) {
     throw new OtpDeliveryUnavailableError();
   }
   return deliveryResult;

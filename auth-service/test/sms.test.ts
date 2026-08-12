@@ -10,6 +10,11 @@ const { SmsUnavailableError, TextLkSmsGateway } = await import("../src/sms.js");
 test("Text.lk sends an OTP through the OAuth endpoint without exposing the token in the URL", async () => {
   let requestUrl = "";
   let requestInit: RequestInit | undefined;
+  const diagnostics: string[] = [];
+  const logger = {
+    info(...values: unknown[]) { diagnostics.push(JSON.stringify(values)); },
+    warn(...values: unknown[]) { diagnostics.push(JSON.stringify(values)); },
+  };
   const gateway = new TextLkSmsGateway(
     "secret-token",
     "AlphaTrade",
@@ -23,6 +28,7 @@ test("Text.lk sends an OTP through the OAuth endpoint without exposing the token
         headers: { "Content-Type": "application/json" },
       });
     },
+    logger,
   );
 
   await gateway.sendOtp("+94771234567", "123456", "phone-verification");
@@ -37,21 +43,34 @@ test("Text.lk sends an OTP through the OAuth endpoint without exposing the token
     type: "plain",
     message: "ALPHA TRADE CENTRE verification code: 123456. Expires in 5 minutes. Do not share this code.",
   });
+  const renderedDiagnostics = diagnostics.join(" ");
+  assert.match(renderedDiagnostics, /SMS delivery accepted/);
+  assert.match(renderedDiagnostics, /\+9477\*\*\*\*67/);
+  assert.equal(renderedDiagnostics.includes("secret-token"), false);
+  assert.equal(renderedDiagnostics.includes("123456"), false);
+  assert.equal(renderedDiagnostics.includes("+94771234567"), false);
 });
 
 test("Text.lk gateway rejects provider-level failures even when HTTP succeeds", async () => {
+  const diagnostics: string[] = [];
   const gateway = new TextLkSmsGateway(
     "secret-token",
     "AlphaTrade",
     "https://app.text.lk/api/v3/",
     5_000,
     async () => new Response(JSON.stringify({ status: "error", message: "Rejected" }), { status: 200 }),
+    {
+      info() {},
+      warn(...values: unknown[]) { diagnostics.push(JSON.stringify(values)); },
+    },
   );
 
   await assert.rejects(
     gateway.sendOtp("+94771234567", "123456", "phone-verification"),
     SmsUnavailableError,
   );
+  assert.match(diagnostics.join(" "), /SMS delivery rejected/);
+  assert.match(diagnostics.join(" "), /"providerStatus":"error"/);
 });
 
 test("Text.lk gateway converts transport failures into a safe availability error", async () => {
@@ -61,6 +80,7 @@ test("Text.lk gateway converts transport failures into a safe availability error
     "https://app.text.lk/api/v3/",
     5_000,
     async () => { throw new Error("network contains provider details"); },
+    { info() {}, warn() {} },
   );
 
   await assert.rejects(

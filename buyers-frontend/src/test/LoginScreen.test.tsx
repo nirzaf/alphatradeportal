@@ -17,6 +17,8 @@ const authMocks = vi.hoisted(() => {
     login: vi.fn(),
     refreshUser: vi.fn(),
     registerBuyer: vi.fn(),
+    sendPhoneOtp: vi.fn(),
+    verifyPhoneOtp: vi.fn(),
   };
 });
 
@@ -27,9 +29,12 @@ vi.mock("@alphatrade/shared", async () => {
     LanguageSwitcher: () => React.createElement("span", null, "language"),
     PasswordField: (props: React.InputHTMLAttributes<HTMLInputElement>) => React.createElement("input", props),
     useLanguage: () => ({
-      t: (key: string, values?: Record<string, string | number>) => values
-        ? key.replace(/\{(\w+)\}/g, (_match, name) => String(values[name] ?? ""))
-        : key,
+      t: (key: string, values?: Record<string, string | number>) => {
+        const template = key === "otpSentTo" ? "otpSentTo:{destination}" : key;
+        return values
+          ? template.replace(/\{(\w+)\}/g, (_match, name) => String(values[name] ?? ""))
+          : template;
+      },
     }),
   };
 });
@@ -42,9 +47,9 @@ vi.mock("@alphatrade/shared/auth", () => ({
   registerBuyer: authMocks.registerBuyer,
   requestPhonePasswordReset: vi.fn(),
   resetPasswordByPhone: vi.fn(),
-  sendPhoneOtp: vi.fn(),
+  sendPhoneOtp: authMocks.sendPhoneOtp,
   useAuth: () => ({ login: authMocks.login, loading: false, refreshUser: authMocks.refreshUser }),
-  verifyPhoneOtp: vi.fn(),
+  verifyPhoneOtp: authMocks.verifyPhoneOtp,
 }));
 
 function submitRegistration() {
@@ -56,11 +61,70 @@ function submitRegistration() {
   fireEvent.click(screen.getByRole("button", { name: "sendVerificationCode" }));
 }
 
+describe("buyer phone verification", () => {
+  beforeEach(() => {
+    authMocks.login.mockReset();
+    authMocks.refreshUser.mockReset();
+    authMocks.registerBuyer.mockReset();
+    authMocks.sendPhoneOtp.mockReset();
+    authMocks.verifyPhoneOtp.mockReset();
+  });
+
+  afterEach(cleanup);
+
+  it("opens the OTP screen with a masked destination after registration", async () => {
+    authMocks.registerBuyer.mockResolvedValue({
+      otpRequired: true,
+      maskedPhoneNumber: "+9477****67",
+      expiresIn: 300,
+    });
+    render(<LoginScreen />);
+
+    submitRegistration();
+
+    expect(await screen.findByLabelText("verificationCode")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("otpSentTo:+9477****67");
+    expect(screen.getByRole("button", { name: "newMobileNumber" })).toBeTruthy();
+  });
+
+  it("keeps the OTP screen available after an invalid code", async () => {
+    authMocks.registerBuyer.mockResolvedValue({
+      otpRequired: true,
+      maskedPhoneNumber: "+9477****67",
+      expiresIn: 300,
+    });
+    authMocks.verifyPhoneOtp.mockRejectedValue(new Error("OTP_EXPIRED"));
+    render(<LoginScreen />);
+    submitRegistration();
+    const otpInput = await screen.findByLabelText("verificationCode");
+    fireEvent.change(otpInput, { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "verifyAndContinue" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("invalidOtp");
+    expect(screen.getByLabelText("verificationCode")).toBeTruthy();
+  });
+
+  it("reports mandatory SMS delivery failure without opening OTP entry", async () => {
+    authMocks.registerBuyer.mockRejectedValue(Object.assign(new Error("OTP_DELIVERY_UNAVAILABLE"), {
+      status: 503,
+      code: "OTP_DELIVERY_UNAVAILABLE",
+    }));
+    render(<LoginScreen />);
+
+    submitRegistration();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("otpDeliveryUnavailable");
+    expect(screen.queryByLabelText("verificationCode")).toBeNull();
+  });
+});
+
 describe("buyer duplicate registration", () => {
   beforeEach(() => {
     authMocks.login.mockReset();
     authMocks.refreshUser.mockReset();
     authMocks.registerBuyer.mockReset();
+    authMocks.sendPhoneOtp.mockReset();
+    authMocks.verifyPhoneOtp.mockReset();
     const existingError = Object.assign(new Error("ACCOUNT_ALREADY_EXISTS"), {
       status: 409,
       code: "ACCOUNT_ALREADY_EXISTS",
@@ -87,7 +151,8 @@ describe("buyer duplicate registration", () => {
     submitRegistration();
 
     expect(await screen.findByLabelText("verificationCode")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("otpSent");
+    expect(authMocks.sendPhoneOtp).toHaveBeenCalledWith("+94771234567");
+    expect(screen.getByRole("status").textContent).toBe("otpSentTo:+9477****67");
   });
 
   it("shows a recovery-oriented message when existing credentials are invalid", async () => {

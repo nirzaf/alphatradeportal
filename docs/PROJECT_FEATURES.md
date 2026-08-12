@@ -29,6 +29,7 @@ This document is the authoritative specification for implementation, testing, an
 | 1.7 | 2026-08-07 | — | Gemini product-image enhancement: explicit Admin/Super Admin queueing, server-side `gemini-3.1-flash-image` processing, durable PostgreSQL jobs, retry/pause behavior, immutable originals, candidate review with per-image/bulk approval, approved-only catalog activation, and Super Admin configuration/health/bulk reprocessing |
 | 1.8 | 2026-08-09 | — | Production documentation sync: six-host Cloudflare Tunnel topology, Cloudflare Origin CA on the VPS origin, current Alembic head `009_image_enhancement_approval`, key-only SSH operations, and npm-root/pnpm-workspace command conventions |
 | 1.9 | 2026-08-12 | — | Production testing gate: isolated PostgreSQL/Mailpit stack, deterministic Better Auth-compatible fixtures, real-database race and rollback coverage, cross-service JWT/OTP and critical Playwright journeys, service and changed-line coverage floors, parallel pull-request checks, nightly browser matrix, and weekly restore drill |
+| 2.0 | 2026-08-12 | — | Buyer mobile-auth reliability: Text.lk SMS is mandatory for registration/resend, optional email is supplemental, provider diagnostics are masked and secret-safe, unverified login returns to a recoverable OTP screen, and browser coverage verifies registration through later mobile/password login |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -614,6 +615,7 @@ The fast suite covers backend units, frontend components/typechecks, and auth-se
 | 15 | Currency/date formatting in `si-LK`, `ta-LK`, `en-LK` | Planned |
 | 16 | Keyboard-only navigation through checkout | Implemented (Chromium Playwright journey with visible focus assertions) |
 | 17 | Database backup restoration drill | Implemented (weekly and manual CI workflow) |
+| 18 | Buyer registration → SMS OTP → profile → logout → mobile/password login | Implemented (fake SMS plus Mailpit code retrieval in Chromium Playwright) |
 
 ---
 
@@ -622,7 +624,7 @@ The fast suite covers backend units, frontend components/typechecks, and auth-se
 The release is production-ready when:
 
 1. All **Planned (high priority)** items — idempotency, order state machine with history, admin order processing — are Implemented and covered by tests 9 and 12; where the deployment enables the inventory module, stock reservation (test 8) and cancellation stock release (test 10) additionally pass.
-2. Tests 1–17 pass in CI; tests 8 and 9 demonstrated under simulated multi-user load.
+2. Tests 1–18 pass in CI; tests 8 and 9 demonstrated under simulated multi-user load.
 3. §17 NFR targets signed off by stakeholders and measured in staging.
 4. One successful backup-restore drill documented.
 5. Security checklist §15 has no open items; VPS hardening (fail2ban, firewall, key-only SSH) closed per the infrastructure report.
@@ -642,7 +644,7 @@ previews.
 |---------|--------|------------------|
 | Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth.ts`); test_security.py |
 | Email verification enforced | Implemented | `requireEmailVerification: true` |
-| Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Testable Hono/Better Auth factories; shared registration OTP over SMS plus optional email with all-channel rollback; Sri Lankan E.164 normalization; Text.lk OAuth SMS adapter with secret-backed token, approved sender ID, timeout and safe provider errors; SQLite route integration tests, auth phone/SMS tests, and buyer UI tests |
+| Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Text.lk SMS acceptance is mandatory and optional email is supplemental; failed SMS registration rolls back the new identity; Sri Lankan E.164 normalization; masked provider diagnostics; recoverable unverified-login OTP UI; SQLite route integration, auth/SMS, buyer component, and Playwright registration-to-login coverage |
 | Password reset + session revocation | Implemented | `revokeSessionsOnPasswordReset: true` |
 | Admin MFA (TOTP) enforcement | Implemented | `twoFactor` plugin + `require_role` MFA check |
 | MFA backup codes & recovery workflow | Partial | Plugin available; workflow untested/unspecified |
@@ -803,8 +805,8 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `packages/shared/src/index.ts` | Barrel of shared auth/API/i18n/UI building blocks consumed by all three SPAs |
 | `packages/shared/src/components/common/` | Shared accessible UI primitives including `Dialog`, `ResponsiveTable`, `BrandLogo`, profile/session UI, and localized feedback patterns |
 | `auth-service/src/server.ts` | Production entrypoint composing the injected Hono app and Better Auth service |
-| `auth-service/src/app.ts`, `auth-service/src/auth-factory.ts` | Testable Hono and Better Auth factories; buyer registration rollback, dual-channel verification delivery, auth routes, and internal admin endpoints |
-| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts` | Concurrent SMS/email buyer OTP delivery policy and dedicated five-minute buyer verification email template |
+| `auth-service/src/app.ts`, `auth-service/src/auth-factory.ts` | Testable Hono and Better Auth factories; buyer registration rollback, mandatory mobile verification, auth routes, and internal admin endpoints |
+| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts` | Mandatory SMS plus supplemental-email buyer OTP policy and dedicated five-minute buyer verification email template |
 | `docker-compose.prod.yml` | Production topology: db → migrate/auth-migrate → app/auth-service → nginx → certbot; super-admin-frontend served via nginx |
 | `docker-compose.test.yml` | Isolated ephemeral PostgreSQL and Mailpit topology used by integration, browser, and restore tests; production services are not contacted |
 | `nginx/nginx.conf` | Routing rules: buyer + admin + super-admin static roots, `/api/auth/*`, `/api/*` |
@@ -813,7 +815,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 
 | Feature | Spec | Backend | Frontend / Other |
 |---------|------|---------|------------------|
-| Sign-in, sessions, email/mobile verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts` (Text.lk OAuth adapter), `auth-service/src/templates.ts`; route coverage in `auth-service/test/buyer-auth.integration.test.ts`; `packages/shared/src/auth/auth-client.ts`; buyer duplicate-registration login/OTP recovery and localized pending status in `buyers-frontend/src/components/auth/`, covered by `buyers-frontend/src/test/`; admin email login and MFA remain separate |
+| Sign-in, sessions, email/mobile verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts` (mandatory Text.lk delivery and masked diagnostics), `auth-service/src/templates.ts`; route coverage in `auth-service/test/buyer-auth.integration.test.ts`; shared phone masking/client auth helpers; recoverable buyer OTP UI and component tests; full registration-to-mobile-login journey in `e2e/critical-journeys.spec.ts`; admin email login and MFA remain separate |
 | Super Admin OTP elevation flow | §5.4 | `auth-service/src/server.ts` (request-otp, verify-otp endpoints), `auth-service/src/templates.ts` (super-admin-otp template) | `super-admin-frontend/src/App.tsx` (OTP elevation UI), `packages/shared/src/auth/auth-client.ts` (requestSuperAdminOtp, verifySuperAdminOtp methods) |
 | Super Admin backend endpoints (user mgmt, bulk, order overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/schemas/super_admin.py`, `backend/app/services/auth_admin_service.py`, `backend/app/services/runtime_settings.py`, `backend/app/models/system_setting.py` | `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login → role → MFA → OTP → portal), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` (all API methods) |

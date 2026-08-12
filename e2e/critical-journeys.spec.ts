@@ -3,6 +3,46 @@ import { ADMIN_URL, BUYER_URL, browserSignIn, latestOtp } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
+test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ page }) => {
+  const phoneNumber = "0771111111";
+  const normalizedPhoneNumber = "+94771111111";
+  const email = "mobile-buyer@e2e.test";
+
+  await page.goto(BUYER_URL);
+  await page.getByRole("button", { name: "Create buyer account" }).click();
+  await page.getByLabel("Contact name").fill("E2E Mobile Buyer");
+  await page.getByLabel("Mobile number").fill(phoneNumber);
+  await page.getByLabel("Email (optional)").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
+  await page.getByRole("button", { name: "Send verification code" }).click();
+
+  await expect(page.getByLabel("Verification code")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("+9477****11");
+  const tokenStatusBeforeVerification = await page.evaluate(async (authUrl) => {
+    const response = await fetch(`${authUrl}/api/auth/token`, { credentials: "include" });
+    return response.status;
+  }, "http://127.0.0.1:3000");
+  expect(tokenStatusBeforeVerification).toBe(401);
+
+  const code = await latestOtp(email);
+  await page.getByLabel("Verification code").fill(code);
+  await page.getByRole("button", { name: "Verify and continue" }).click();
+  await expect(page.getByRole("heading", { name: "Complete your trade profile" })).toBeVisible();
+
+  await page.getByLabel("Business name").fill("E2E Mobile Buyer Business");
+  await page.getByLabel("Contact name").fill("E2E Mobile Buyer");
+  await page.getByLabel("District").fill("Colombo");
+  await page.getByLabel("Business type").fill("Retailer");
+  await page.getByRole("button", { name: "Submit for approval" }).click();
+  await expect(page.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Logout" }).click();
+  await page.getByLabel("Email or mobile number").fill(normalizedPhoneNumber);
+  await page.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
+  await page.getByRole("button", { name: "Sign in to portal" }).click();
+  await expect(page.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
+});
+
 test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   await page.goto(BUYER_URL);
   const identifier = page.getByLabel(/Email or mobile number/i);
