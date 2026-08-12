@@ -59,6 +59,7 @@ cp .env.example .env
 chmod 600 .env
 # Edit .env with BASE_DOMAIN and real secret values.
 
+docker compose -f docker-compose.yml -f docker-compose.prod.yml config >/dev/null
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 sh scripts/verify-nginx-features.sh
 # Install a Cloudflare Origin CA certificate for the apex and wildcard names in
@@ -66,6 +67,8 @@ sh scripts/verify-nginx-features.sh
 # deployments only.
 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d db auth-migrate migrate auth-service app nginx
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed build seed-auth seed
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed-auth
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed
 ```
 
