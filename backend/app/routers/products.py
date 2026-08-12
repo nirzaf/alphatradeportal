@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Product catalog and admin product management (spec §7.1, §13).
 
 - Public (session-scoped) paginated catalog: GET /api/catalog, GET /api/catalog/{product_id}
@@ -30,7 +32,12 @@ from app.services.image_enhancement import (
     review_product_images,
 )
 from app.services.pagination import page_params
-from app.services.product_catalog import ensure_category, normalized_image_urls, sync_product_images
+from app.services.product_catalog import (
+    ensure_category,
+    list_catalog_products,
+    normalized_image_urls,
+    sync_product_images,
+)
 
 catalog_router = APIRouter(prefix="/api/catalog", tags=["catalog"])
 admin_products_router = APIRouter(prefix="/api/admin/products", tags=["admin-products"])
@@ -109,6 +116,39 @@ async def list_catalog(
         "totalCount": total,
         "nextPage": page + 1 if has_more else None,
     }
+
+
+@catalog_router.get("/v2")
+async def list_catalog_v2(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _user: Annotated[User, Depends(require_active_user)],
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 24,
+    search: str | None = None,
+    category: str | None = None,
+    on_offer: bool | None = None,
+    in_stock: bool | None = None,
+    sort: str = "featured_rank",
+) -> CatalogPageResponse:
+    items, next_cursor, total_count, metadata = await list_catalog_products(
+        db=db,
+        search=search,
+        category=category,
+        on_offer=on_offer,
+        in_stock=in_stock,
+        sort=sort,
+        cursor=cursor,
+        limit=limit,
+    )
+    return CatalogPageResponse(
+        products=items,
+        items=items,
+        nextCursor=next_cursor,
+        limit=limit,
+        totalCount=total_count,
+        hasMore=next_cursor is not None,
+        facets=metadata,
+    )
 
 
 @catalog_router.get("/categories")
@@ -248,6 +288,16 @@ class ProductPatch(BaseModel):
     stock: int | None = Field(default=None, ge=0)
     featured_rank: int | None = Field(default=None, ge=0)
     active: bool | None = None
+
+
+class CatalogPageResponse(BaseModel):
+    products: list[dict[str, Any]]
+    items: list[dict[str, Any]]
+    nextCursor: str | None = None
+    limit: int
+    totalCount: int
+    hasMore: bool
+    facets: dict[str, Any]
 
 
 def _product_out(product: Product) -> dict[str, Any]:

@@ -24,6 +24,7 @@ export default function App() {
   const { t } = useLanguage();
   const { user, loading: authLoading, logout } = useAuth();
   const { products, portalData, isFetching, error, refetch } = usePortalData(!!user);
+  const [catalogProductCache, setCatalogProductCache] = useState<Product[]>(products);
   const { toast, showToast } = useToast();
   const [view, setViewState] = useState<"catalog" | "buyer">(() => new URLSearchParams(window.location.search).get("view") === "buyer" ? "buyer" : "catalog");
   const [cartOpen, setCartOpen] = useState(false);
@@ -48,6 +49,28 @@ export default function App() {
   function setSearchQuery(next: string) { setSearchQueryState(next); updateQuery({ q: next }); }
 
   useEffect(() => {
+    setCatalogProductCache((current) => {
+      const productMap = new Map<number, Product>(current.map(item => [item.id, item]));
+      for (const product of products) {
+        if (!productMap.has(product.id)) {
+          productMap.set(product.id, product);
+        }
+      }
+      return [...productMap.values()];
+    });
+  }, [products]);
+
+  function appendCatalogProducts(nextProducts: Product[]) {
+    setCatalogProductCache((current) => {
+      const productMap = new Map<number, Product>(current.map(item => [item.id, item]));
+      for (const product of nextProducts) {
+        productMap.set(product.id, product);
+      }
+      return [...productMap.values()];
+    });
+  }
+
+  useEffect(() => {
     const handlePopState = () => {
       const params = new URLSearchParams(window.location.search);
       setViewState(params.get("view") === "buyer" ? "buyer" : "catalog");
@@ -66,7 +89,7 @@ export default function App() {
   if (user.role === "admin" || user.role === "super_admin") return <AdminRedirectScreen />;
 
   return (
-    <CartProvider products={products}>
+    <CartProvider products={catalogProductCache}>
       <a className="skipLink" href="#main-content">{t("skipToContent")}</a>
       <Header
         user={user}
@@ -83,10 +106,10 @@ export default function App() {
       <main id="main-content">
         {view === "catalog" && (
           <CatalogView
-            products={products}
             categories={portalData?.categories ?? []}
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
+            onCatalogProductsLoaded={appendCatalogProducts}
             onProductClick={setSelectedProduct}
             onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
             onSupplierAssurance={() => setShowSupplierAssurance(true)}
@@ -112,7 +135,7 @@ export default function App() {
           setCartOpen={setCartOpen}
         />
 
-        {cartOpen && <CartDrawer products={products} onClose={() => setCartOpen(false)} showToast={showToast} />}
+        {cartOpen && <CartDrawer products={catalogProductCache} onClose={() => setCartOpen(false)} showToast={showToast} />}
         {selectedProduct && <ProductDetailDrawer product={selectedProduct} onClose={() => setSelectedProduct(null)} />}
         {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
         {showDeliveryPolicy && <DeliveryPolicyModal onClose={() => setShowDeliveryPolicy(false)} />}

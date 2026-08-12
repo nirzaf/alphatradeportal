@@ -1,71 +1,428 @@
-import { useEffect, useState, useMemo } from "react";
-import type { Product } from "@alphatrade/shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { List } from "react-window";
+import type { CatalogListResponse, Product } from "@alphatrade/shared";
 import { localizeCategory, useLanguage } from "@alphatrade/shared";
+import type { RowComponentProps } from "react-window";
+import { getCatalogPage } from "@alphatrade/shared/api";
 import { useCart } from "@/contexts/CartContext";
 import {
-  ChevronRight, ChevronDown, Heart, Minus, PackageCheck,
-  Plus, Search, SlidersHorizontal, Truck, X,
+  ChevronRight, Heart, Minus, PackageCheck, Plus, Search,
+  SlidersHorizontal, Truck, X,
 } from "lucide-react";
 
 type Props = {
-  products: Product[];
   categories: string[];
   onProductClick: (p: Product) => void;
   onDeliveryPolicy: () => void;
   onSupplierAssurance: () => void;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
+  onCatalogProductsLoaded?: (items: Product[]) => void;
 };
 
-export default function CatalogView({ products, categories, onProductClick, onDeliveryPolicy, onSupplierAssurance, searchQuery, setSearchQuery }: Props) {
-  const { add, decrease, items: cart, getProductQty } = useCart();
+type CatalogFilters = {
+  category: string;
+  sort: "Featured" | "Price: low to high" | "Price: high to low";
+  inStockOnly: boolean;
+  specialOffersOnly: boolean;
+};
+
+type UrlFilterState = {
+  category: string;
+  sort: CatalogFilters["sort"];
+  inStockOnly: boolean;
+  specialOffersOnly: boolean;
+  search: string;
+};
+
+type CatalogRowProps = {
+  items: Product[];
+  favorites: number[];
+  getQuantity: (productId: number) => number;
+  onProductClick: (product: Product) => void;
+  addToCart: (productId: number) => void;
+  decreaseFromCart: (productId: number) => void;
+  onFavoriteToggle: (productId: number) => void;
+};
+
+const DEFAULT_CATEGORY = "All products";
+const PAGE_SIZE = 24;
+const ROW_HEIGHT = 470;
+
+function toBackendSort(sort: CatalogFilters["sort"]): string {
+  if (sort === "Price: low to high") return "price";
+  if (sort === "Price: high to low") return "-price";
+  return "featured_rank";
+}
+
+function normalizeProductRow(product: Product): Product {
+  return {
+    ...product,
+    price: Number(product.price),
+    oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
+    stock: Number(product.stock),
+    min: Number(product.min),
+  };
+}
+
+function parseCatalogState(): UrlFilterState {
+  const params = new URLSearchParams(window.location.search);
+  const sort = params.get("sort") ?? "Featured";
+  const sortValue = sort === "Price: low to high" || sort === "Price: high to low" || sort === "Featured"
+    ? sort
+    : "Featured";
+
+  return {
+    category: params.get("category") ?? DEFAULT_CATEGORY,
+    sort: sortValue,
+    inStockOnly: params.get("stock") === "1",
+    specialOffersOnly: params.get("offers") === "1",
+    search: params.get("q") ?? "",
+  };
+}
+
+function buildGridHeight(rows: number): number {
+  if (rows <= 0) return 0;
+  const estimate = rows * ROW_HEIGHT;
+  return Math.min(Math.max(estimate, 420), 920);
+}
+
+function getProductImage(product: Product): string {
+  return product.images?.[0] ?? product.image ?? "";
+}
+
+export default function CatalogView({
+  categories,
+  onProductClick,
+  onDeliveryPolicy,
+  onSupplierAssurance,
+  searchQuery,
+  setSearchQuery,
+  onCatalogProductsLoaded,
+}: Props) {
+  const { add, decrease, getProductQty } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
-  const queryState = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
-    return { category: params.get("category") ?? "All products", sort: params.get("sort") ?? "Featured", inStock: params.get("stock") === "1", offers: params.get("offers") === "1" };
-  }, []);
-  const [category, setCategoryState] = useState(queryState.category);
-  const [sort, setSortState] = useState(queryState.sort);
-  const [inStockOnly, setInStockOnlyState] = useState(queryState.inStock);
-  const [specialOffersOnly, setSpecialOffersOnlyState] = useState(queryState.offers);
   const [favorites, setFavorites] = useState<number[]>([]);
   const [mobileFilters, setMobileFilters] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(8);
-  const availableCategories = useMemo(() => {
-    const source = categories.length > 0 ? categories : products.map(product => product.category);
-    return ["All products", ...Array.from(new Set(source.filter(Boolean)))];
-  }, [categories, products]);
+  const [items, setItems] = useState<Product[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<"" | "unableLoad">("");
+  const [totalCount, setTotalCount] = useState(0);
+  const [inStockCount, setInStockCount] = useState(0);
+  const [offerCount, setOfferCount] = useState(0);
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
+  const [searchDebounced, setSearchDebounced] = useState(searchQuery);
+  const [filters, setFilters] = useState<CatalogFilters>({
+    category: DEFAULT_CATEGORY,
+    sort: "Featured",
+    inStockOnly: false,
+    specialOffersOnly: false,
+  });
+  const [gridWidth, setGridWidth] = useState(1200);
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
-  function updateCatalogQuery(updates: Record<string, string | undefined>) {
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setSearchDebounced(searchQuery), 420);
+    return () => window.clearTimeout(timeout);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const state = parseCatalogState();
+    setFilters({
+      category: state.category,
+      sort: state.sort,
+      inStockOnly: state.inStockOnly,
+      specialOffersOnly: state.specialOffersOnly,
+    });
+    setSearchQuery(state.search);
+  }, [setSearchQuery]);
+
+  const updateQuery = useCallback((updates: Record<string, string | undefined>) => {
     const params = new URLSearchParams(window.location.search);
-    Object.entries(updates).forEach(([key, value]) => value ? params.set(key, value) : params.delete(key));
+    Object.entries(updates).forEach(([key, value]) => {
+      if (!value) params.delete(key);
+      else params.set(key, value);
+    });
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-  }
+  }, []);
 
-  function setCategory(value: string) { setCategoryState(value); updateCatalogQuery({ category: value === "All products" ? undefined : value }); }
-  function setSort(value: string) { setSortState(value); updateCatalogQuery({ sort: value === "Featured" ? undefined : value }); }
-  function setInStockOnly(value: boolean) { setInStockOnlyState(value); updateCatalogQuery({ stock: value ? "1" : undefined }); }
-  function setSpecialOffersOnly(value: boolean) { setSpecialOffersOnlyState(value); updateCatalogQuery({ offers: value ? "1" : undefined }); }
+  const setCategory = (next: string) => {
+    setFilters(prev => ({ ...prev, category: next }));
+    updateQuery({ category: next === DEFAULT_CATEGORY ? undefined : next });
+  };
 
-  useEffect(() => { setVisibleCount(8); }, [category, sort, inStockOnly, specialOffersOnly, searchQuery]);
+  const setSort = (next: CatalogFilters["sort"]) => {
+    setFilters(prev => ({ ...prev, sort: next }));
+    updateQuery({ sort: next === "Featured" ? undefined : next });
+  };
 
-  const visible = useMemo(() => {
-    const result = products.filter(p =>
-      (category === "All products" || p.category === category) &&
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) &&
-      (!inStockOnly || p.stock > 0) &&
-      (!specialOffersOnly || Boolean(p.oldPrice || (p.badge && p.badge.toLowerCase().includes("off"))))
+  const setInStockOnly = (value: boolean) => {
+    setFilters(prev => ({ ...prev, inStockOnly: value }));
+    updateQuery({ stock: value ? "1" : undefined });
+  };
+
+  const setSpecialOffersOnly = (value: boolean) => {
+    setFilters(prev => ({ ...prev, specialOffersOnly: value }));
+    updateQuery({ offers: value ? "1" : undefined });
+  };
+
+  const clearFilters = () => {
+    setSearchQuery("");
+    const nextState: CatalogFilters = {
+      category: DEFAULT_CATEGORY,
+      sort: "Featured",
+      inStockOnly: false,
+      specialOffersOnly: false,
+    };
+    setFilters(nextState);
+    updateQuery({ q: undefined, category: undefined, sort: undefined, stock: undefined, offers: undefined });
+  };
+
+  const loadCatalog = useCallback(async (cursor: string | null, reset: boolean) => {
+    if (loading) return;
+    setLoading(true);
+    setErrorMessage("");
+
+    try {
+      const response: CatalogListResponse = await getCatalogPage({
+        cursor: cursor ?? undefined,
+        limit: PAGE_SIZE,
+        search: searchDebounced || undefined,
+        category: filters.category === DEFAULT_CATEGORY ? undefined : filters.category,
+        on_offer: filters.specialOffersOnly || undefined,
+        in_stock: filters.inStockOnly || undefined,
+        sort: toBackendSort(filters.sort),
+      });
+
+      const normalized = response.products.map(normalizeProductRow);
+      setItems(previous => (reset ? normalized : [...previous, ...normalized]));
+      setNextCursor(response.nextCursor ?? null);
+      setHasMore(response.hasMore ?? false);
+      setTotalCount(response.totalCount);
+      setInStockCount(response.facets.inStockCount ?? 0);
+      setOfferCount(response.facets.offerCount ?? 0);
+      setCategoryCounts(response.facets.categoryCounts ?? {});
+      onCatalogProductsLoaded?.(normalized);
+    } catch {
+      setErrorMessage("unableLoad");
+      if (reset) {
+        setItems([]);
+        setNextCursor(null);
+        setHasMore(false);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [filters.category, filters.specialOffersOnly, filters.inStockOnly, filters.sort, loading, onCatalogProductsLoaded, searchDebounced]);
+
+  useEffect(() => {
+    setNextCursor(null);
+    setHasMore(false);
+    setItems([]);
+    setErrorMessage("");
+    void loadCatalog(null, true);
+    updateQuery({
+      q: searchDebounced || undefined,
+      category: filters.category === DEFAULT_CATEGORY ? undefined : filters.category,
+      sort: filters.sort === "Featured" ? undefined : filters.sort,
+      stock: filters.inStockOnly ? "1" : undefined,
+      offers: filters.specialOffersOnly ? "1" : undefined,
+    });
+  }, [filters.category, filters.sort, filters.inStockOnly, filters.specialOffersOnly, searchDebounced, loadCatalog, updateQuery]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (!gridRef.current) return;
+      setGridWidth(gridRef.current.clientWidth);
+    };
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const state = parseCatalogState();
+      setFilters({
+        category: state.category,
+        sort: state.sort,
+        inStockOnly: state.inStockOnly,
+        specialOffersOnly: state.specialOffersOnly,
+      });
+      setSearchQuery(state.search);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [setSearchQuery]);
+
+  const gridColumns = useMemo(() => {
+    if (gridWidth >= 1150) return 4;
+    if (gridWidth >= 820) return 3;
+    if (gridWidth >= 560) return 2;
+    return 1;
+  }, [gridWidth]);
+
+  const rows = useMemo(() => Math.ceil(items.length / gridColumns), [items.length, gridColumns]);
+  const height = useMemo(() => buildGridHeight(rows), [rows]);
+
+  const categoryRows = useMemo(() => {
+    const uniqueCategories = Array.from(new Set([DEFAULT_CATEGORY, ...categories, ...Object.keys(categoryCounts)]));
+    return (
+      <div className="categoryList">
+        {uniqueCategories.map((category) => {
+          const isAll = category === DEFAULT_CATEGORY;
+          const count = isAll ? totalCount : categoryCounts[category] || 0;
+          return (
+            <button
+              key={category}
+              className={filters.category === category ? "active" : ""}
+              onClick={() => setCategory(category)}
+            >
+              <span>{localizeCategory(category, language)}</span>
+              <small>{formatNumber(isAll ? totalCount : count)}</small>
+            </button>
+          );
+        })}
+      </div>
     );
-    return [...result].sort((a, b) =>
-      sort === "Price: low to high" ? a.price - b.price :
-      sort === "Price: high to low" ? b.price - a.price : 0
-    );
-  }, [products, searchQuery, category, sort, inStockOnly, specialOffersOnly]);
+  }, [categories, categoryCounts, filters.category, language, totalCount, formatNumber]);
 
-  const displayed = useMemo(() => visible.slice(0, visibleCount), [visible, visibleCount]);
-  const inStockProducts = useMemo(() => products.filter(product => product.stock > 0).length, [products]);
-  const categoryCount = Math.max(availableCategories.length - 1, 0);
+  const rowRenderer = useCallback(({
+    index: rowIndex,
+    style,
+    ariaAttributes,
+    items: rowItems,
+    favorites: favoriteIds,
+    getQuantity,
+    onProductClick: clickProduct,
+    addToCart,
+    decreaseFromCart,
+    onFavoriteToggle,
+  }: RowComponentProps<CatalogRowProps>) => {
+      const firstIndex = rowIndex * gridColumns;
+      const rowItemsSlice = rowItems.slice(firstIndex, firstIndex + gridColumns);
+      if (rowItemsSlice.length === 0) return null;
+
+      return (
+        <div
+          {...ariaAttributes}
+          className="catalogGridRow"
+          style={{
+            ...style,
+            display: "flex",
+            justifyContent: "flex-start",
+            width: "100%",
+            boxSizing: "border-box",
+          }}
+        >
+          {rowItemsSlice.map((product) => {
+            const isFavorite = favoriteIds.includes(product.id);
+            const quantity = getQuantity(product.id);
+            return (
+              <article
+                key={product.id}
+                className="productCard"
+                style={{
+                  width: Math.max((gridWidth / gridColumns) - 10, 240),
+                  height: ROW_HEIGHT - 12,
+                  boxSizing: "border-box",
+                  margin: "6px",
+                }}
+              >
+                <div className="productImage">
+                  {getProductImage(product) ? (
+                    <img src={getProductImage(product)} alt={product.name} width={640} height={480} loading="lazy" decoding="async" />
+                  ) : (
+                    <div className="productImagePlaceholder" aria-hidden="true" />
+                  )}
+                  <button
+                    className="productImageAction"
+                    type="button"
+                    aria-label={`${t("viewDetails")}: ${product.name}`}
+                    onClick={() => clickProduct(product)}
+                  />
+                  {product.badge && <span className={product.badge.toLowerCase().includes("off") ? "sale badge" : "badge"}>{product.badge}</span>}
+                  <button
+                    type="button"
+                    className={isFavorite ? "favorite active" : "favorite"}
+                    aria-label={`${t("favorite")}: ${product.name}`}
+                    aria-pressed={isFavorite}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onFavoriteToggle(product.id);
+                    }}
+                  >
+                    <Heart size={18} aria-hidden="true" />
+                  </button>
+                  <div className="quickAdd">
+                    <button type="button" onClick={() => addToCart(product.id)}><Plus size={15} aria-hidden="true" /> {t("addToCart")}</button>
+                  </div>
+                </div>
+                <div className="productInfo">
+                  <span className="productCategory">{localizeCategory(product.category, language)}</span>
+                  <h3><button className="productTitle" type="button" onClick={() => clickProduct(product)}>{product.name}</button></h3>
+                  <button className="productViewDetails" type="button" onClick={() => clickProduct(product)}>{t("viewDetails")} <ChevronRight size={14} aria-hidden="true" /></button>
+                  <p>{product.pack}</p>
+                  <div className="stock"><i /> {t("inStock")} - {formatNumber(product.stock)} {t("cases")}</div>
+                  <div className="priceRow">
+                    <div>
+                      <b>{formatCurrency(product.price)}</b>
+                      {product.oldPrice && <del>{formatCurrency(product.oldPrice)}</del>}
+                      <small>{t("perCase")}</small>
+                    </div>
+                    {quantity ? (
+                      <div className="stepper">
+                        <button type="button" aria-label={`${t("decrease")} ${product.name}`} onClick={() => decreaseFromCart(product.id)}><Minus size={15} aria-hidden="true" /></button>
+                        <b>{quantity}</b>
+                        <button type="button" aria-label={`${t("addToCart")} ${product.name}`} onClick={() => addToCart(product.id)}><Plus size={15} aria-hidden="true" /></button>
+                      </div>
+                    ) : (
+                      <button type="button" className="addButton" onClick={() => addToCart(product.id)}>
+                        <Plus size={17} aria-hidden="true" /> {t("addToCart")}
+                      </button>
+                    )}
+                  </div>
+                <small className="minimum">
+                  {t("minimumOrder", { count: formatNumber(product.min), unit: product.min === 1 ? t("case") : t("cases") })}
+                </small>
+              </div>
+            </article>
+          );
+          })}
+        </div>
+      );
+    },
+    [gridColumns, gridWidth, getProductImage, localizeCategory, t, formatCurrency, formatNumber],
+  );
+
+  const gridElement = useMemo(() => {
+    if (items.length === 0) return null;
+    return (
+      <List
+        className="catalogGrid"
+        rowCount={rows}
+        rowHeight={ROW_HEIGHT}
+        style={{ height: height || 420, width: gridWidth }}
+        rowComponent={rowRenderer}
+        rowProps={{
+          items,
+          favorites,
+          onProductClick,
+          addToCart: add,
+          decreaseFromCart: decrease,
+          getQuantity: getProductQty,
+          onFavoriteToggle: (productId: number) => {
+            setFavorites(current =>
+              current.includes(productId) ? current.filter(value => value !== productId) : [...current, productId],
+            );
+          },
+        }}
+      />
+    );
+  }, [gridWidth, rows, gridColumns, height, rowRenderer, items.length]);
 
   return (
     <>
@@ -77,9 +434,9 @@ export default function CatalogView({ products, categories, onProductClick, onDe
           <h1>{t("stockBusiness")}<br /><em>{t("growConfidence")}</em></h1>
           <p>{t("marketplaceDesc")}</p>
           <div className="heroStats">
-            <span><b>{formatNumber(products.length)}</b><small>{t("products")}</small></span>
-            <span><b>{formatNumber(inStockProducts)}</b><small>{t("inStock")}</small></span>
-            <span><b>{formatNumber(categoryCount)}</b><small>{t("categories")}</small></span>
+            <span><b>{formatNumber(totalCount)}</b><small>{t("products")}</small></span>
+            <span><b>{formatNumber(inStockCount)}</b><small>{t("inStock")}</small></span>
+            <span><b>{formatNumber(categories.length)}</b><small>{t("categories")}</small></span>
           </div>
           <div className="heroActions">
             <button className="heroLink" type="button" onClick={onSupplierAssurance}>
@@ -91,19 +448,15 @@ export default function CatalogView({ products, categories, onProductClick, onDe
 
       <section className="catalog">
         <aside className={mobileFilters ? "show" : ""}>
-          <div className="asideTitle"><h3>{t("categories")}</h3><button type="button" aria-label={t("close")} onClick={() => setMobileFilters(false)}><X aria-hidden="true" /></button></div>
-          <div className="categoryList">
-            {availableCategories.map(c => (
-              <button key={c} className={category === c ? "active" : ""} onClick={() => { setCategory(c); setMobileFilters(false); }}>
-                <span>{localizeCategory(c, language)}</span>
-                <small>{c === "All products" ? products.length : products.filter(p => p.category === c).length}</small>
-              </button>
-            ))}
+          <div className="asideTitle">
+            <h3>{t("categories")}</h3>
+            <button type="button" aria-label={t("close")} onClick={() => setMobileFilters(false)}><X aria-hidden="true" /></button>
           </div>
+          {categoryRows}
           <div className="filterGroup">
             <h3>{t("availability")}</h3>
-            <label><input type="checkbox" checked={inStockOnly} onChange={e => setInStockOnly(e.target.checked)} /> {t("inStock")} <small>{formatNumber(products.filter(p => p.stock > 0).length)}</small></label>
-            <label><input type="checkbox" checked={specialOffersOnly} onChange={e => setSpecialOffersOnly(e.target.checked)} /> {t("specialOffers")} <small>{formatNumber(products.filter(p => Boolean(p.oldPrice || (p.badge && p.badge.toLowerCase().includes("off")))).length)}</small></label>
+            <label><input type="checkbox" checked={filters.inStockOnly} onChange={event => setInStockOnly(event.target.checked)} /> {t("inStock")} <small>{formatNumber(inStockCount)}</small></label>
+            <label><input type="checkbox" checked={filters.specialOffersOnly} onChange={event => setSpecialOffersOnly(event.target.checked)} /> {t("specialOffers")} <small>{formatNumber(offerCount)}</small></label>
           </div>
           <div className="buyerCard">
             <Truck size={23} aria-hidden="true" /><b>{t("freeDelivery")}</b><p>{t("overAmount", { amount: formatCurrency(50000) })}</p>
@@ -115,63 +468,50 @@ export default function CatalogView({ products, categories, onProductClick, onDe
           <div className="catalogHead">
             <div>
               <span>{t("tradeCatalog")}</span>
-              <h2>{localizeCategory(category, language)}</h2>
-              <p>{visible.length === products.length ? t("availableProducts", { count: formatNumber(visible.length) }) : t("matchingProducts", { count: formatNumber(visible.length) })}</p>
+              <h2>{localizeCategory(filters.category, language)}</h2>
+              <p>
+                {totalCount === items.length ? t("availableProducts", { count: formatNumber(totalCount) }) : t("matchingProducts", { count: formatNumber(totalCount) })}
+              </p>
             </div>
             <div className="sortControls">
               <button className="filterButton" onClick={() => setMobileFilters(true)}><SlidersHorizontal size={17} aria-hidden="true" /> {t("filters")}</button>
-              <label>{t("sortBy")} <select aria-label={t("sortBy")} value={sort} onChange={e => setSort(e.target.value)}>
-                <option value="Featured">{t("featured")}</option><option value="Price: low to high">{t("priceLowHigh")}</option><option value="Price: high to low">{t("priceHighLow")}</option>
+              <label>{t("sortBy")} <select aria-label={t("sortBy")} value={filters.sort} onChange={(event) => setSort(event.target.value as CatalogFilters["sort"])}>
+                <option value="Featured">{t("featured")}</option>
+                <option value="Price: low to high">{t("priceLowHigh")}</option>
+                <option value="Price: high to low">{t("priceHighLow")}</option>
               </select></label>
             </div>
           </div>
 
-          {displayed.length > 0 ? (
-              <div className="productGrid">
-              {displayed.map(p => (
-                <article className="productCard" key={p.id}>
-                  <div className="productImage">
-                    {(p.images?.[0] ?? p.image) ? <img src={p.images?.[0] ?? p.image ?? ""} alt={p.name} width={640} height={480} loading="lazy" decoding="async" /> : <div className="productImagePlaceholder" aria-hidden="true" />}
-                    <button className="productImageAction" type="button" aria-label={`${t("viewDetails")}: ${p.name}`} onClick={() => onProductClick(p)} />
-                    {p.badge && <span className={p.badge.includes("off") ? "sale badge" : "badge"}>{p.badge}</span>}
-                    <button type="button" className={favorites.includes(p.id) ? "favorite active" : "favorite"} aria-label={`${t("favorite")}: ${p.name}`} aria-pressed={favorites.includes(p.id)} onClick={e => { e.stopPropagation(); setFavorites(f => f.includes(p.id) ? f.filter(x => x !== p.id) : [...f, p.id]); }}>
-                      <Heart size={18} aria-hidden="true" />
-                    </button>
-                    <div className="quickAdd"><button type="button" onClick={() => add(p.id)}><Plus size={15} aria-hidden="true" /> {t("addToCart")}</button></div>
-                  </div>
-                  <div className="productInfo">
-                    <span className="productCategory">{localizeCategory(p.category, language)}</span>
-                    <h3><button className="productTitle" type="button" onClick={() => onProductClick(p)}>{p.name}</button></h3>
-                    <button className="productViewDetails" type="button" onClick={() => onProductClick(p)}>{t("viewDetails")} <ChevronRight size={14} aria-hidden="true" /></button>
-                    <p>{p.pack}</p>
-                    <div className="stock"><i /> {t("inStock")} - {formatNumber(p.stock)} {t("cases")}</div>
-                    <div className="priceRow">
-                      <div><b>{formatCurrency(p.price)}</b>{p.oldPrice && <del>{formatCurrency(p.oldPrice)}</del>}<small>{t("perCase")}</small></div>
-                      {getProductQty(p.id) ? (
-                        <div className="stepper">
-                          <button type="button" aria-label={`${t("decrease")} ${p.name}`} onClick={() => decrease(p.id)}><Minus size={15} aria-hidden="true" /></button>
-                          <b>{getProductQty(p.id)}</b>
-                          <button type="button" aria-label={`${t("add")} ${p.name}`} onClick={() => add(p.id)}><Plus size={15} aria-hidden="true" /></button>
-                        </div>
-                      ) : (
-                        <button type="button" className="addButton" onClick={() => add(p.id)}><Plus size={17} aria-hidden="true" /> {t("add")}</button>
-                      )}
-                    </div>
-                    <small className="minimum">{t("minimumOrder", { count: formatNumber(p.min), unit: p.min === 1 ? t("case") : t("cases") })}</small>
-                  </div>
-                </article>
-              ))}
+          {loading && items.length === 0 ? <div className="empty">{t("loadingPortal")}</div> : null}
+          {errorMessage && !loading ? <p className="errorMessage">{t(errorMessage)}</p> : null}
+          {items.length > 0 ? (
+            <div ref={gridRef}>
+              {gridElement}
             </div>
           ) : (
             <div className="empty">
               <Search aria-hidden="true" /><h3>{t("noProducts")}</h3><p>{t("tryAnother")}</p>
-              <button onClick={() => { setSearchQuery(""); setCategory("All products"); setInStockOnly(false); setSpecialOffersOnly(false); }}>{t("clearFilters")}</button>
+              <button type="button" onClick={clearFilters}>{t("clearFilters")}</button>
             </div>
           )}
-          {visible.length > displayed.length ? (
-            <button className="loadMore" onClick={() => setVisibleCount(c => c + 4)}>{t("loadMore", { count: formatNumber(visible.length - displayed.length) })}</button>
-          ) : (
-              <p className="showingAll">{t("showingAll", { count: formatNumber(visible.length) })}</p>
+
+          {items.length > 0 && (
+            hasMore ? (
+              <button
+                className="loadMore"
+                onClick={() => {
+                  if (nextCursor) {
+                    void loadCatalog(nextCursor, false);
+                  }
+                }}
+                disabled={loading}
+              >
+                {t("loadMore", { count: formatNumber(Math.max(totalCount - items.length, 0)) })}
+              </button>
+            ) : (
+              <p className="showingAll">{t("showingAll", { count: formatNumber(items.length) })}</p>
+            )
           )}
         </div>
       </section>

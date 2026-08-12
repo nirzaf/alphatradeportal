@@ -9,11 +9,37 @@ export type Product = {
   price: number;
   oldPrice?: number;
   stock: number;
+  increment?: number;
+  maxQuantity?: number;
   image?: string | null;
   images: string[];
   badge?: string;
   min: number;
   imageAssets?: ProductImageAsset[];
+};
+
+export type CatalogFacetBucket = {
+  min: number;
+  max: number;
+  count: number;
+};
+
+export type CatalogFacets = {
+  totalCount: number;
+  inStockCount: number;
+  offerCount: number;
+  categoryCounts: Record<string, number>;
+  priceBuckets: CatalogFacetBucket[];
+};
+
+export type CatalogListResponse = {
+  products: Product[];
+  items: Product[];
+  nextCursor: string | null;
+  limit: number;
+  totalCount: number;
+  hasMore: boolean;
+  facets: CatalogFacets;
 };
 
 export type ProductImageAsset = {

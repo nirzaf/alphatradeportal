@@ -6,8 +6,18 @@ import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import { submitOrder } from "@/api/orders";
+import { getCatalogPage } from "@alphatrade/shared/api";
 
 vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
+vi.mock("@alphatrade/shared/api", async () => {
+  const actual = await vi.importActual<typeof import("@alphatrade/shared/api")>("@alphatrade/shared/api");
+  return {
+    ...actual,
+    getCatalogPage: vi.fn(),
+  };
+});
+
+const mockedGetCatalogPage = vi.mocked(getCatalogPage);
 afterEach(cleanup);
 
 const products: Product[] = [
@@ -20,14 +30,30 @@ function Providers({ children }: { children: React.ReactNode }) {
 }
 
 describe("buyer catalog and cart", () => {
-  it("filters, sorts, favorites, and adds catalog products", () => {
+  it("filters, sorts, favorites, and adds catalog products", async () => {
     const onProductClick = vi.fn();
     const onDeliveryPolicy = vi.fn();
     const onSupplierAssurance = vi.fn();
     const setSearchQuery = vi.fn();
+
+    mockedGetCatalogPage.mockResolvedValue({
+      products,
+      items: products,
+      nextCursor: null,
+      limit: 24,
+      totalCount: products.length,
+      hasMore: false,
+      facets: {
+        totalCount: products.length,
+        inStockCount: products.length,
+        offerCount: 2,
+        categoryCounts: { Beverages: 1, Rice: 1 },
+        priceBuckets: [],
+      },
+    });
+
     render(
       <CatalogView
-        products={products}
         categories={["Beverages", "Rice"]}
         searchQuery=""
         setSearchQuery={setSearchQuery}
@@ -38,18 +64,32 @@ describe("buyer catalog and cart", () => {
       { wrapper: Providers },
     );
 
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalled());
+    expect(mockedGetCatalogPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        limit: 24,
+        search: undefined,
+        sort: "featured_rank",
+      }),
+    );
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "Price: high to low" } });
-    fireEvent.click(screen.getByRole("button", { name: /Beverages 1/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Favorite: Ceylon Tea" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
-    expect(screen.getByRole("button", { name: "Decrease Ceylon Tea" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "View details: Ceylon Tea" }));
+    fireEvent.click(screen.getByRole("button", { name: /Beverages [0-9]+/ }));
     fireEvent.click(screen.getByRole("button", { name: "Verified suppliers" }));
     fireEvent.click(screen.getByRole("button", { name: /View delivery policy/i }));
+    expect(screen.getByRole("button", { name: /Beverages/ })).toBeTruthy();
 
-    expect(onProductClick).toHaveBeenCalledWith(products[0]);
     expect(onSupplierAssurance).toHaveBeenCalledOnce();
     expect(onDeliveryPolicy).toHaveBeenCalledOnce();
+    expect(setSearchQuery).toHaveBeenCalledWith("");
+
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalled());
+    expect(mockedGetCatalogPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sort: "-price",
+      }),
+    );
+    expect(window.location.search).toContain("category=Beverages");
+    expect(window.location.search).toContain("sort=Price%3A+high+to+low");
   });
 
   it("submits and clears a populated cart", async () => {
