@@ -190,8 +190,8 @@ stateDiagram-v2
     [*] --> NotSubmitted: account created
     NotSubmitted --> Draft: buyer starts profile
     Draft --> Pending: buyer submits application
-    Pending --> Approved: admin approves (MFA step-up)
-    Pending --> Rejected: admin rejects (MFA step-up)
+    Pending --> Approved: admin approves (email-OTP-verified session)
+    Pending --> Rejected: admin rejects (email-OTP-verified session)
     Rejected --> Draft: buyer revises
     Approved --> Suspended: admin suspends
     Suspended --> Approved: admin restores
@@ -360,7 +360,7 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 ### 10.1 Implemented
 
 - KPI overview: active buyers, pending approvals, total orders, gross order value, product counts, 7/30/90-day retention bands, buyer activity matrix.
-- Approval queue: one-click approve/reject with MFA step-up (`PATCH /api/admin/buyers/{id}/status`).
+- Approval queue: approve/reject from an email-OTP-verified Admin session (`PATCH /api/admin/buyers/{id}/status`).
 - Buyer management: searchable list with spend, order count, status, last active.
 - Catalog management: product list and add-product modal; bulk upsert endpoint.
 
@@ -384,14 +384,17 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 
 | Sender | Messages |
 |--------|----------|
-| **Better Auth** (auth service mailer) | Email verification, password reset, password-changed notice, MFA-related messages |
+| **Better Auth / auth-service routes** (central mailer) | Email verification, password reset, password-changed notice, Admin email OTP, Super Admin email OTP, security notices |
 | **FastAPI business services** | Application approved/rejected, account suspended/restored, order confirmation, order status updates, delivery notices |
 
-Both send through the same Office 365 STARTTLS mailer (Implemented transport). The previous statement that *all* transactional mail flows through the auth service is corrected: the auth service owns **authentication** mail only.
+Both use `auth-service/src/mailer.ts`: auth routes call it directly and FastAPI
+calls the authenticated `/internal/mail/send` endpoint. Production currently
+uses the Resend HTTPS API (`MAIL_PROVIDER=resend`); SMTP remains a supported
+fallback. Provider secrets remain deployment-only.
 
 ### 11.2 Delivery reliability (Implemented)
 
-- Transactional outbox table (`email_outbox`): order creation never fails because SMTP is down. Records: email type, recipient, delivery status, retry count, last error, related entity id, sent timestamp.
+- Transactional outbox table (`email_outbox`): order creation never fails because the configured mail provider is down. Records: email type, recipient, delivery status, retry count, last error, related entity id, sent timestamp.
 - Retry policy: max 5 attempts, then flagged for manual review.
 
 ### 11.3 In-app notifications (Implemented)
@@ -426,23 +429,24 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 
 | Method | Path | Role | Purpose | Status |
 |--------|------|------|---------|--------|
-| ANY | `/api/auth/*` | Public | Better Auth: sign-in/up, verification, reset, MFA, sessions, token issuance | Implemented |
+| ANY | `/api/auth/*` | Public/session | Better Auth and custom auth-service routes: email/mobile sign-in, buyer registration/recovery, email verification, Admin/Super Admin email OTP, sessions, token issuance | Implemented |
 | GET | `/api/users/me` | Session | Current profile and statuses | Implemented |
 | PATCH | `/api/users/me/profile` | Session | Update own profile fields, including persisted language preference | Implemented |
 | GET | `/api/onboarding/status` | Session | Onboarding state | Implemented |
 | POST | `/api/onboarding/profile` | Verified | Submit buyer application | Implemented |
 | GET | `/api/portal` | Session | Lightweight bootstrap payload (§13.3) | Partial — see migration note |
 | GET | `/api/catalog` | Session | Paginated product catalog | Implemented (`routers/products.py`) |
+| GET | `/api/catalog/v2` | Session | Cursor catalog with `sku`, facets, stable preferred images, approved enhancement selection, and legacy fallback | Implemented (`routers/products.py`, `services/product_catalog.py`) |
 | GET | `/api/catalog/{product_id}` | Session | Product details | Implemented |
 | POST | `/api/orders` | Buyer | Submit order (`Idempotency-Key` header); starts `submitted` | Implemented |
 | GET | `/api/orders` | Buyer | Own order history (paginated) | Implemented |
 | GET | `/api/orders/{order_id}` | Buyer | Own order detail | Implemented |
 | GET | `/api/admin/buyers` | Admin | Buyer list with spend metrics | Implemented |
-| PATCH | `/api/admin/buyers/{id}/status` | Admin + MFA | Approve/reject/suspend/restore buyer | Implemented |
-| POST | `/api/admin/products` | Admin | Create product | Planned — replaces ambiguous upsert |
-| PATCH | `/api/admin/products/{id}` | Admin | Partial product update | Planned |
-| PUT | `/api/admin/products/{id}` | Admin | Full idempotent replace | Planned |
-| POST | `/api/admin/products/bulk-upsert` | Admin | Bulk import; validate-then-execute, per-row errors (§13.4) | Partial (exists as `PUT /api/admin/catalog`) |
+| PATCH | `/api/admin/buyers/{id}/status` | Admin + email OTP | Approve/reject/suspend/restore buyer | Implemented |
+| POST | `/api/admin/products` | Admin + email OTP | Create product | Implemented |
+| PATCH | `/api/admin/products/{id}` | Admin + email OTP | Partial product update | Implemented |
+| PUT | `/api/admin/products/{id}` | Admin + email OTP | Full idempotent replace | Implemented |
+| POST | `/api/admin/products/bulk-upsert` | Admin + email OTP | Bulk import; validate-then-execute, per-row errors (§13.4) | Implemented |
 | POST | `/api/admin/products/{product_id}/image-enhancements` | Admin | Queue selected/all original images for asynchronous enhancement | Implemented |
 | GET | `/api/admin/products/{product_id}/image-enhancements` | Admin | Return original/approved/candidate URLs and processing/review state | Implemented |
 | POST | `/api/admin/products/{product_id}/image-enhancements/review` | Admin | Atomically approve or reject selected generated candidates | Implemented |
@@ -454,9 +458,11 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | GET | `/api/notifications` | Session | Paginated notifications | Implemented |
 | PATCH | `/api/notifications/{id}/read` | Session | Mark read | Implemented |
 | GET | `/api/health/live` | Public | Process liveness only | Implemented |
-| GET | `/api/health/ready` | Public | PostgreSQL dependency check | Implemented |
-| POST | `/api/auth/super-admin/request-otp` | Session (Super Admin + MFA) | Request OTP email for elevation | Implemented |
-| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin + MFA) | Verify OTP, grant 15-min elevation | Implemented |
+| GET | `/api/health/ready` | Public | PostgreSQL and auth-service dependency check; `503` when unavailable | Implemented |
+| POST | `/api/auth/admin/request-otp` | Session (Admin) | Request Admin email OTP | Implemented |
+| POST | `/api/auth/admin/verify-otp` | Session (Admin) | Verify Admin email OTP and stamp the session | Implemented |
+| POST | `/api/auth/super-admin/request-otp` | Session (Super Admin) | Request OTP email for elevation | Implemented |
+| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin) | Verify OTP, grant 15-min elevation | Implemented |
 | GET | `/api/super-admin/users` | Super Admin (elevated) | List users with search/filter/pagination | Implemented |
 | PATCH | `/api/super-admin/users/{user_id}/status` | Super Admin (elevated) | Change user status (active/suspended/disabled) | Implemented |
 | POST | `/api/super-admin/users/{user_id}/mfa-reset` | Super Admin (elevated) | Reset a user's MFA enrollment | Implemented |
