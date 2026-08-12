@@ -57,6 +57,26 @@ dependencies).
 
 ## Endpoint inventory
 
+### Log and trace APIs
+
+All AI coding agents and operators should use these endpoints for reproducible log inspection:
+
+- `GET /api/super-admin/logs` — query Loki by optional `service`, `level`, `q` (full-text filter), and optional `from`/`to` timestamps.  
+- `GET /api/super-admin/logs/sources` — discover available `service` labels currently indexed by Loki.
+- `GET /api/super-admin/logs/export` — export a matching log slice as CSV/JSON.
+- `GET /api/v1/system/logs/{correlation_id}` — direct single-request trace for a specific correlation/request id.
+
+All four endpoints are limited to Super Admin operators with valid elevated sessions and return request IDs in response headers (`x-correlation-id`, `x-request-id`).  
+The responses are sanitized: phone numbers, tokens, OTPs, and session-like values are redacted when possible.
+
+For direct Loki investigations outside the app stack:
+
+```bash
+curl "http://localhost:3100/loki/api/v1/query_range?query=<urlencoded-loki-query>&limit=200"
+```
+
+Grafana is available on `http://localhost:3001` when run with `--profile observability`.
+
 ### System (public)
 
 | Method | Path | Purpose |

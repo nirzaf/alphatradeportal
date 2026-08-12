@@ -371,6 +371,21 @@ docker logs alphatrade-rustfs --tail 30
 - [ ] Outbox flusher ticked at least once (look for `flush_pending` activity in
       `alphatrade-app` logs after a few minutes; silent on idle is fine)
 - [ ] RustFS reports `ready: true` in health endpoint
+- [ ] Observability health check (if `--profile observability` enabled):
+
+  ```bash
+  curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3001/api/health
+  curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3100/ready
+  ```
+
+- [ ] Use correlation IDs for incident queries from a Super Admin token:
+
+  ```bash
+  curl -H "Authorization: Bearer <super-admin-jwt>" \
+    "http://localhost:8000/api/v1/system/logs/<correlation-id>"
+  curl -H "Authorization: Bearer <super-admin-jwt>" \
+    "http://localhost:8000/api/super-admin/logs?service=alphatrade-app&level=error&limit=200"
+  ```
 
 ### 5.3 Local (origin) checks on the VPS
 
