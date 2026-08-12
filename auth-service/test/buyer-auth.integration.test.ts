@@ -20,6 +20,8 @@ async function createHarness(options: HarnessOptions = {}) {
   const database = new DatabaseSync(":memory:");
   const smsDeliveries: SmsDelivery[] = [];
   const emailOtpDeliveries: EmailOtpDelivery[] = [];
+  const passwordChangedRecipients: string[] = [];
+  const passwordResetDeliveries: Array<{ email: string; url: string }> = [];
   const verificationLinks: string[] = [];
   const auditEvents: string[] = [];
   let failSms = options.failSms ?? false;
@@ -40,6 +42,13 @@ async function createHarness(options: HarnessOptions = {}) {
           "SELECT 1 AS present FROM auth_users WHERE phone_number = ? OR lower(email) = lower(?) LIMIT 1",
         ).get(values[0], values[1]);
         return { rows: (row ? [row] : []) as T[], rowCount: row ? 1 : 0 };
+      }
+      if (sql.startsWith("SELECT email_verified FROM auth_users")) {
+        const row = database.prepare(
+          "SELECT email_verified FROM auth_users WHERE lower(email) = lower(?) LIMIT 1",
+        ).get(values[0]) as { email_verified: number } | undefined;
+        const normalizedRow = row ? { email_verified: row.email_verified === 1 } : undefined;
+        return { rows: (normalizedRow ? [normalizedRow] : []) as T[], rowCount: normalizedRow ? 1 : 0 };
       }
       if (sql.startsWith("INSERT INTO auth_audit_logs")) auditEvents.push(String(values[1]));
       return { rows: [] as T[], rowCount: 0 };
@@ -64,8 +73,12 @@ async function createHarness(options: HarnessOptions = {}) {
       if (options.failVerificationMail) throw new Error("VERIFICATION_LINK_PROVIDER_FAILED");
       verificationLinks.push(url);
     },
-    async sendPasswordResetMail() {},
-    async sendPasswordChangedMail() {},
+    async sendPasswordResetMail(email, { url }) {
+      passwordResetDeliveries.push({ email, url });
+    },
+    async sendPasswordChangedMail(email) {
+      passwordChangedRecipients.push(email);
+    },
     rateLimit: { enabled: true, window: 60, max: options.rateLimitMax ?? 100, storage: "memory" },
   });
   await (await auth.$context).runMigrations();
@@ -134,6 +147,8 @@ async function createHarness(options: HarnessOptions = {}) {
     database,
     emailOtpDeliveries,
     get,
+    passwordChangedRecipients,
+    passwordResetDeliveries,
     post,
     register,
     setFailEmailOtp(value: boolean) { failEmailOtp = value; },
@@ -349,6 +364,66 @@ test("phone password recovery is SMS-only, resets credentials, and revokes sessi
     phoneNumber: "+94771234575",
     password: "ChangedPassword12!",
   }, undefined, "192.0.2.76")).response.status, 200);
+});
+
+test("verified admin email recovery resets credentials and revokes existing sessions", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const email = "admin@example.com";
+  const originalPassword = "OriginalPassword12!";
+  const replacementPassword = "ReplacementPassword12!";
+  const callbackUrl = "http://localhost:5174/reset-password";
+
+  const registration = await harness.post("/api/auth/sign-up/email", {
+    name: "Administrator",
+    email,
+    password: originalPassword,
+  });
+  assert.equal(registration.response.status, 200);
+
+  const unverifiedRequest = await harness.post("/api/auth/request-password-reset", {
+    email,
+    redirectTo: callbackUrl,
+  });
+  assert.equal(unverifiedRequest.response.status, 200);
+  assert.equal(harness.passwordResetDeliveries.length, 0);
+
+  harness.database.prepare("UPDATE auth_users SET email_verified = 1 WHERE email = ?").run(email);
+  const existingSession = await harness.post("/api/auth/sign-in/email", {
+    email,
+    password: originalPassword,
+  });
+  assert.equal(existingSession.response.status, 200);
+  assert.ok(existingSession.cookie);
+
+  const resetRequest = await harness.post("/api/auth/request-password-reset", {
+    email: email.toUpperCase(),
+    redirectTo: callbackUrl,
+  });
+  assert.equal(resetRequest.response.status, 200);
+  assert.equal(harness.passwordResetDeliveries.length, 1);
+  const resetDelivery = harness.passwordResetDeliveries[0];
+  assert.equal(resetDelivery.email, email);
+  const resetUrl = new URL(resetDelivery.url);
+  assert.equal(resetUrl.searchParams.get("callbackURL"), callbackUrl);
+  const resetToken = resetUrl.pathname.split("/").at(-1);
+  assert.ok(resetToken);
+
+  const reset = await harness.post("/api/auth/reset-password", {
+    newPassword: replacementPassword,
+    token: resetToken,
+  });
+  assert.equal(reset.response.status, 200);
+  assert.deepEqual(harness.passwordChangedRecipients, [email]);
+  assert.equal((await harness.get("/api/auth/get-session", existingSession.cookie)).payload, null);
+  assert.equal((await harness.post("/api/auth/sign-in/email", {
+    email,
+    password: originalPassword,
+  }, undefined, "192.0.2.85")).response.status, 401);
+  assert.equal((await harness.post("/api/auth/sign-in/email", {
+    email,
+    password: replacementPassword,
+  }, undefined, "192.0.2.86")).response.status, 200);
 });
 
 test("OTP for a later phone change is not copied to the registered email", async (t) => {
