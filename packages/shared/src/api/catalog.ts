@@ -24,6 +24,6 @@ function buildCatalogQuery(params: CatalogQuery): string {
   return search ? `?${search}` : "";
 }
 
-export function getCatalogPage(params: CatalogQuery = {}) {
-  return request<CatalogListResponse>(`/catalog/v2${buildCatalogQuery(params)}`);
+export function getCatalogPage(params: CatalogQuery = {}, signal?: AbortSignal) {
+  return request<CatalogListResponse>(`/catalog/v2${buildCatalogQuery(params)}`, { signal });
 }

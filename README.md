@@ -203,7 +203,7 @@ out the primary application flows.
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `/api/auth/*` | Public/session | Better Auth email/mobile sign-in, buyer SMS OTP registration and recovery, verification, JWT, MFA, sessions |
-| GET | `/api/health` | Public | Health check (used by Docker and Nginx) |
+| GET | `/api/health` | Public | Compatibility process-liveness check |
 | GET | `/api/health/live` | Public | Process liveness only |
 | GET | `/api/health/ready` | Public | PostgreSQL + auth-service dependency check |
 | GET | `/api/users/me` | Session | Current portal profile and status |
@@ -339,7 +339,7 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 Start Grafana, Loki, and Vector when you want end-to-end request tracing across `backend`, `auth-service`, and `nginx`:
 
 ```bash
-# local-only: this profile starts Loki on 3100, Grafana on 3001, and Vector ingestion
+# local-only: Loki and Grafana bind to 127.0.0.1 on ports 3100 and 3001
 docker compose --profile observability up -d
 ```
 
@@ -363,7 +363,7 @@ AI agents can query Grafana/Loki directly when scripted:
 
 ```bash
 # Query range helper in raw Loki:
-curl "http://localhost:3100/loki/api/v1/query_range?query=%7Bservice%3D~%22alphatrade-(app%7Cauth%7Cnginx)%22%7D%20%7C~%20%22correlation_id%22&limit=200"
+curl "http://127.0.0.1:3100/loki/api/v1/query_range?query=%7Bservice%3D~%22alphatrade-(app%7Cauth%7Cnginx)%22%7D%20%7C~%20%22correlation_id%22&limit=200"
 ```
 
 ```bash
@@ -373,7 +373,7 @@ curl -H "Authorization: Bearer <super-admin-jwt>" \
   -o system-logs.csv
 ```
 
-Use Grafana UI for trend dashboards, and the API endpoints above for reproducible, machine-readable incident investigation.
+Use Grafana UI for trend dashboards, and the API endpoints above for reproducible, machine-readable incident investigation. Production keeps both observability ports on loopback; use an SSH tunnel or the authenticated Super Admin APIs instead of exposing them publicly. Production Compose also requires an explicit `GRAFANA_ADMIN_PASSWORD`.
 
 ### Local frontend development
 

@@ -120,8 +120,10 @@ export default function CatalogView({
     inStockOnly: false,
     specialOffersOnly: false,
   });
-  const [gridWidth, setGridWidth] = useState(1200);
+  const [gridWidth, setGridWidth] = useState(0);
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const activeRequestRef = useRef<{ controller: AbortController; generation: number } | null>(null);
+  const requestGenerationRef = useRef(0);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setSearchDebounced(searchQuery), 420);
@@ -149,27 +151,27 @@ export default function CatalogView({
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }, []);
 
-  const setCategory = (next: string) => {
+  const setCategory = useCallback((next: string) => {
     setFilters(prev => ({ ...prev, category: next }));
     updateQuery({ category: next === DEFAULT_CATEGORY ? undefined : next });
-  };
+  }, [updateQuery]);
 
-  const setSort = (next: CatalogFilters["sort"]) => {
+  const setSort = useCallback((next: CatalogFilters["sort"]) => {
     setFilters(prev => ({ ...prev, sort: next }));
     updateQuery({ sort: next === "Featured" ? undefined : next });
-  };
+  }, [updateQuery]);
 
-  const setInStockOnly = (value: boolean) => {
+  const setInStockOnly = useCallback((value: boolean) => {
     setFilters(prev => ({ ...prev, inStockOnly: value }));
     updateQuery({ stock: value ? "1" : undefined });
-  };
+  }, [updateQuery]);
 
-  const setSpecialOffersOnly = (value: boolean) => {
+  const setSpecialOffersOnly = useCallback((value: boolean) => {
     setFilters(prev => ({ ...prev, specialOffersOnly: value }));
     updateQuery({ offers: value ? "1" : undefined });
-  };
+  }, [updateQuery]);
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setSearchQuery("");
     const nextState: CatalogFilters = {
       category: DEFAULT_CATEGORY,
@@ -179,10 +181,16 @@ export default function CatalogView({
     };
     setFilters(nextState);
     updateQuery({ q: undefined, category: undefined, sort: undefined, stock: undefined, offers: undefined });
-  };
+  }, [setSearchQuery, updateQuery]);
 
   const loadCatalog = useCallback(async (cursor: string | null, reset: boolean) => {
-    if (loading) return;
+    if (!reset && activeRequestRef.current) return;
+    if (reset) activeRequestRef.current?.controller.abort();
+
+    const generation = reset ? requestGenerationRef.current + 1 : requestGenerationRef.current;
+    if (reset) requestGenerationRef.current = generation;
+    const controller = new AbortController();
+    activeRequestRef.current = { controller, generation };
     setLoading(true);
     setErrorMessage("");
 
@@ -195,10 +203,17 @@ export default function CatalogView({
         on_offer: filters.specialOffersOnly || undefined,
         in_stock: filters.inStockOnly || undefined,
         sort: toBackendSort(filters.sort),
-      });
+      }, controller.signal);
+
+      if (controller.signal.aborted || generation !== requestGenerationRef.current) return;
 
       const normalized = response.products.map(normalizeProductRow);
-      setItems(previous => (reset ? normalized : [...previous, ...normalized]));
+      setItems(previous => {
+        if (reset) return normalized;
+        const merged = new Map(previous.map(product => [product.id, product]));
+        normalized.forEach(product => merged.set(product.id, product));
+        return [...merged.values()];
+      });
       setNextCursor(response.nextCursor ?? null);
       setHasMore(response.hasMore ?? false);
       setTotalCount(response.totalCount);
@@ -207,6 +222,7 @@ export default function CatalogView({
       setCategoryCounts(response.facets.categoryCounts ?? {});
       onCatalogProductsLoaded?.(normalized);
     } catch {
+      if (controller.signal.aborted || generation !== requestGenerationRef.current) return;
       setErrorMessage("unableLoad");
       if (reset) {
         setItems([]);
@@ -214,9 +230,12 @@ export default function CatalogView({
         setHasMore(false);
       }
     } finally {
-      setLoading(false);
+      if (activeRequestRef.current?.controller === controller) {
+        activeRequestRef.current = null;
+        setLoading(false);
+      }
     }
-  }, [filters.category, filters.specialOffersOnly, filters.inStockOnly, filters.sort, loading, onCatalogProductsLoaded, searchDebounced]);
+  }, [filters.category, filters.specialOffersOnly, filters.inStockOnly, filters.sort, onCatalogProductsLoaded, searchDebounced]);
 
   useEffect(() => {
     setNextCursor(null);
@@ -231,17 +250,22 @@ export default function CatalogView({
       stock: filters.inStockOnly ? "1" : undefined,
       offers: filters.specialOffersOnly ? "1" : undefined,
     });
+    return () => activeRequestRef.current?.controller.abort();
   }, [filters.category, filters.sort, filters.inStockOnly, filters.specialOffersOnly, searchDebounced, loadCatalog, updateQuery]);
 
   useEffect(() => {
-    const handleResize = () => {
-      if (!gridRef.current) return;
-      setGridWidth(gridRef.current.clientWidth);
-    };
-    handleResize();
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
+    const container = gridRef.current;
+    if (!container || items.length === 0) return;
+    const measure = () => setGridWidth(container.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [items.length]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -288,7 +312,7 @@ export default function CatalogView({
         })}
       </div>
     );
-  }, [categories, categoryCounts, filters.category, language, totalCount, formatNumber]);
+  }, [categories, categoryCounts, filters.category, formatNumber, language, setCategory, totalCount]);
 
   const rowRenderer = useCallback(({
     index: rowIndex,
@@ -398,31 +422,11 @@ export default function CatalogView({
     [gridColumns, gridWidth, getProductImage, localizeCategory, t, formatCurrency, formatNumber],
   );
 
-  const gridElement = useMemo(() => {
-    if (items.length === 0) return null;
-    return (
-      <List
-        className="catalogGrid"
-        rowCount={rows}
-        rowHeight={ROW_HEIGHT}
-        style={{ height: height || 420, width: gridWidth }}
-        rowComponent={rowRenderer}
-        rowProps={{
-          items,
-          favorites,
-          onProductClick,
-          addToCart: add,
-          decreaseFromCart: decrease,
-          getQuantity: getProductQty,
-          onFavoriteToggle: (productId: number) => {
-            setFavorites(current =>
-              current.includes(productId) ? current.filter(value => value !== productId) : [...current, productId],
-            );
-          },
-        }}
-      />
+  const toggleFavorite = useCallback((productId: number) => {
+    setFavorites(current =>
+      current.includes(productId) ? current.filter(value => value !== productId) : [...current, productId],
     );
-  }, [gridWidth, rows, gridColumns, height, rowRenderer, items.length]);
+  }, []);
 
   return (
     <>
@@ -487,7 +491,24 @@ export default function CatalogView({
           {errorMessage && !loading ? <p className="errorMessage">{t(errorMessage)}</p> : null}
           {items.length > 0 ? (
             <div ref={gridRef}>
-              {gridElement}
+              {gridWidth > 0 ? (
+                <List
+                  className="catalogGrid"
+                  rowCount={rows}
+                  rowHeight={ROW_HEIGHT}
+                  style={{ height: height || 420, width: gridWidth }}
+                  rowComponent={rowRenderer}
+                  rowProps={{
+                    items,
+                    favorites,
+                    onProductClick,
+                    addToCart: add,
+                    decreaseFromCart: decrease,
+                    getQuantity: getProductQty,
+                    onFavoriteToggle: toggleFavorite,
+                  }}
+                />
+              ) : <div className="empty" aria-live="polite">{t("loadingPortal")}</div>}
             </div>
           ) : (
             <div className="empty">

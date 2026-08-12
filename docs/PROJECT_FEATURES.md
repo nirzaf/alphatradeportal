@@ -464,7 +464,7 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | POST | `/api/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry failed outbox entries | Implemented |
 | POST | `/api/super-admin/image-enhancements/reprocess` | Super Admin (elevated) | Force queue up to 100 products for reprocessing with confirmation reason | Implemented |
 
-`GET /api/health` remains as a compatibility alias until Nginx probes are switched over.
+`GET /api/health` remains a compatibility process-liveness endpoint. Docker, Nginx, deployment checks, and production acceptance use `/api/health/ready`, which returns `503` if PostgreSQL or the auth service is unavailable.
 
 ### 13.2 Method semantics
 
@@ -583,9 +583,10 @@ Runbook note:
 - For incident correlation, first use response header `x-correlation-id` and the
   direct trace endpoint (`/api/v1/system/logs/{correlation_id}`), then use
   `/api/super-admin/logs*` for wider slices.
-- For deterministic incident handoffs, use Loki API directly (Grafana exposes
-  it when observability is enabled on port `3100`, while dashboards remain on
-  `3001`).
+- For deterministic incident handoffs, use Loki locally on `127.0.0.1:3100`
+  (Grafana dashboards remain on `127.0.0.1:3001`) or use the authenticated
+  Super Admin APIs. Production does not expose either port publicly and
+  requires an explicit Grafana administrator password.
 
 ---
 
@@ -683,8 +684,8 @@ previews.
 | Transactional email transport (O365 STARTTLS) | Implemented | `services/mail_service.py` + auth mailer |
 | Email outbox for reliability | Implemented | `services/outbox_service.py`; retry tracking, max 5 attempts (§11.2) |
 | Business audit trail | Implemented | `services/audit_service.py` + append-only `audit_events` (§16), alongside `auth_audit_logs` |
-| Health endpoint | Implemented | `/api/health` plus `/api/health/live` and `/api/health/ready` (DB probe) |
-| Observability stack | Implemented | Optional `observability/` Compose overlay (`docker compose --profile observability up -d`) for Loki, Vector, and Grafana with auto-provisioned datasource and dashboard |
+| Health endpoint | Implemented | `/api/health` and `/api/health/live` provide process liveness; `/api/health/ready` probes PostgreSQL and auth service and is used by Docker/Nginx/acceptance checks |
+| Observability stack | Implemented | Optional `observability/` Compose profile for Loki, Vector, and Grafana; Loki/Grafana are loopback-only in production and Grafana requires an explicit administrator password |
 | Pagination contract | Implemented | `services/pagination.py`; offset-based, default 25, max 100 (§13.4) |
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |

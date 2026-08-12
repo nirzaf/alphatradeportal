@@ -7,8 +7,9 @@ import json
 from typing import Any, Literal
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.config import settings
@@ -104,11 +105,21 @@ def _build_search_condition(search: str | None) -> Any | None:
     cleaned = " ".join(search.strip().split())
     if not cleaned:
         return None
-    vector = func.to_tsvector(
-        "simple",
-        func.concat_ws(" ", Product.name, Product.sku, Product.category, Product.badge),
+    empty = literal_column("''")
+    separator = literal_column("' '")
+    searchable_text = (
+        func.coalesce(Product.name, empty)
+        + separator
+        + func.coalesce(Product.sku, empty)
+        + separator
+        + func.coalesce(Product.category, empty)
+        + separator
+        + func.coalesce(Product.badge, empty)
     )
-    return vector.op("@@")(func.plainto_tsquery("simple", cleaned))
+    vector = func.to_tsvector(literal_column("'simple'::regconfig"), searchable_text)
+    return vector.op("@@")(
+        func.plainto_tsquery(literal_column("'simple'::regconfig"), cleaned)
+    )
 
 
 def _build_filter_conditions(
@@ -151,15 +162,17 @@ def _apply_sort(query, sort_field: SortField, descending: bool):
 
 
 def catalog_product_row(product: Product, include_inventory: bool) -> dict[str, Any]:
+    preferred_images = product.preferred_image_urls
     row: dict[str, Any] = {
         "id": product.id,
+        "sku": product.sku,
         "name": product.name,
         "category": product.category,
         "pack": product.pack,
         "price": product.price,
         "oldPrice": product.old_price,
-        "image": product.image_url,
-        "images": [product.image_url] if product.image_url else [],
+        "image": preferred_images[0] if preferred_images else product.image_url,
+        "images": preferred_images,
         "badge": product.badge,
         "min": product.minimum_order,
         "increment": product.order_increment,
@@ -199,6 +212,7 @@ async def list_catalog_products(
 
     data_query = (
         select(Product)
+        .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
         .where(*list_conditions)
         .limit(limit + 1)
     )
@@ -269,4 +283,3 @@ async def list_catalog_products(
     include_inventory = settings.enable_inventory
     items = [catalog_product_row(product, include_inventory=include_inventory) for product in records]
     return items, next_cursor, total, metadata
-

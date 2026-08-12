@@ -12,7 +12,7 @@ unknown (per `architecture-evidence-model.md`).
 | nginx serves admin SPA at `admin.alphatradecentre.com` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/admin-static.conf` |
 | nginx serves super-admin SPA at `superadmin.alphatradecentre.com` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/super-admin-static.conf` |
 | `/api/auth/*` → auth-service :3000 | high | `nginx/snippets/api.conf` (`proxy_pass http://better_auth`) |
-| `/api/*` → FastAPI :8000; `/health` → :8000/api/health | high | `nginx/snippets/api.conf` |
+| `/api/*` → FastAPI :8000; `/health` → :8000/api/health/ready | high | `nginx/snippets/api.conf` |
 | Rate limiting on `/api/` + `/api/auth/` | high | `nginx/snippets/api.conf` (`limit_req zone=api_limit`) |
 | nginx listens on host 127.0.0.1:8081/8443 in production | high | `docker-compose.ports.yml` (VPS-only), DEPLOYMENT.md §1 |
 | Auth-service: Better Auth 1.6 + Hono on :3000 | high | `auth-service/package.json`, `auth-service/src/server.ts`, `auth-service/src/auth.ts` |

@@ -3,6 +3,9 @@ import json
 import pytest
 
 
+pytestmark = pytest.mark.integration
+
+
 @pytest.mark.asyncio
 async def test_invalid_correlation_id_rejected(api_client):
     response = await api_client.get("/api/v1/system/logs/not-a-guid", headers={"Authorization": "Bearer super-token"})

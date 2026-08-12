@@ -18,7 +18,12 @@ vi.mock("@alphatrade/shared/api", async () => {
 });
 
 const mockedGetCatalogPage = vi.mocked(getCatalogPage);
-afterEach(cleanup);
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  window.history.replaceState(null, "", "/");
+});
 
 const products: Product[] = [
   { id: 1, sku: "TEA", name: "Ceylon Tea", category: "Beverages", pack: "case", price: 100, oldPrice: 120, stock: 2, image: "/tea.png", images: ["/tea.png"], badge: "10% off", min: 1 },
@@ -30,6 +35,41 @@ function Providers({ children }: { children: React.ReactNode }) {
 }
 
 describe("buyer catalog and cart", () => {
+  const catalogResponse = (items: Product[], nextCursor: string | null = null): Awaited<ReturnType<typeof getCatalogPage>> => ({
+    products: items,
+    items,
+    nextCursor,
+    limit: 24,
+    totalCount: items.length + (nextCursor ? 1 : 0),
+    hasMore: nextCursor !== null,
+    facets: {
+      totalCount: items.length + (nextCursor ? 1 : 0),
+      inStockCount: items.filter(product => product.stock > 0).length,
+      offerCount: items.filter(product => product.oldPrice != null).length,
+      categoryCounts: Object.fromEntries(items.map(product => [product.category, 1])),
+      priceBuckets: [],
+    },
+  });
+
+  const renderCatalog = (overrides: Partial<React.ComponentProps<typeof CatalogView>> = {}) => {
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 390,
+    });
+    return render(
+      <CatalogView
+        categories={["Beverages", "Rice"]}
+        searchQuery=""
+        setSearchQuery={vi.fn()}
+        onProductClick={vi.fn()}
+        onDeliveryPolicy={vi.fn()}
+        onSupplierAssurance={vi.fn()}
+        {...overrides}
+      />,
+      { wrapper: Providers },
+    );
+  };
+
   it("filters, sorts, favorites, and adds catalog products", async () => {
     const onProductClick = vi.fn();
     const onDeliveryPolicy = vi.fn();
@@ -65,12 +105,14 @@ describe("buyer catalog and cart", () => {
     );
 
     await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalled());
+    expect(mockedGetCatalogPage).toHaveBeenCalledTimes(1);
     expect(mockedGetCatalogPage).toHaveBeenCalledWith(
       expect.objectContaining({
         limit: 24,
         search: undefined,
         sort: "featured_rank",
       }),
+      expect.any(AbortSignal),
     );
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "Price: high to low" } });
     fireEvent.click(screen.getByRole("button", { name: /Beverages [0-9]+/ }));
@@ -87,9 +129,78 @@ describe("buyer catalog and cart", () => {
       expect.objectContaining({
         sort: "-price",
       }),
+      expect.any(AbortSignal),
     );
     expect(window.location.search).toContain("category=Beverages");
     expect(window.location.search).toContain("sort=Price%3A+high+to+low");
+  });
+
+  it("ignores an obsolete response when the search changes", async () => {
+    let resolveFirst!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
+    const firstRequest = new Promise<Awaited<ReturnType<typeof getCatalogPage>>>(resolve => {
+      resolveFirst = resolve;
+    });
+    const newerProduct = { ...products[0], id: 3, name: "Fresh Tea" };
+    mockedGetCatalogPage
+      .mockReturnValueOnce(firstRequest)
+      .mockResolvedValueOnce(catalogResponse([newerProduct]));
+
+    const view = renderCatalog({ searchQuery: "" });
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalledTimes(1));
+    const firstSignal = mockedGetCatalogPage.mock.calls[0]?.[1];
+
+    view.rerender(
+      <CatalogView
+        categories={["Beverages", "Rice"]}
+        searchQuery="fresh"
+        setSearchQuery={vi.fn()}
+        onProductClick={vi.fn()}
+        onDeliveryPolicy={vi.fn()}
+        onSupplierAssurance={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2), { timeout: 1200 });
+    expect(firstSignal?.aborted).toBe(true);
+    resolveFirst(catalogResponse([products[1]]));
+
+    expect(await screen.findByText("Fresh Tea")).toBeTruthy();
+    expect(screen.queryByText("Basmati Rice")).toBeNull();
+  });
+
+  it("prevents duplicate load-more requests and duplicate products", async () => {
+    let resolveMore!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
+    mockedGetCatalogPage
+      .mockResolvedValueOnce(catalogResponse([products[0]], "next-page"))
+      .mockReturnValueOnce(new Promise(resolve => { resolveMore = resolve; }));
+
+    renderCatalog();
+    const loadMore = await screen.findByRole("button", { name: /Load more/i });
+    fireEvent.click(loadMore);
+    fireEvent.click(loadMore);
+    expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
+
+    resolveMore(catalogResponse([products[0], products[1]]));
+    expect(await screen.findByText("Basmati Rice")).toBeTruthy();
+    expect(screen.getAllByText("Ceylon Tea")).toHaveLength(1);
+  });
+
+  it("renders the initial mobile grid at the measured single-column width", async () => {
+    mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
+    const { container } = renderCatalog();
+
+    await screen.findByText("Ceylon Tea");
+    const grid = container.querySelector<HTMLElement>(".catalogGrid");
+    const firstCard = container.querySelector<HTMLElement>(".productCard");
+    expect(grid?.style.width).toBe("390px");
+    expect(firstCard?.style.width).toBe("380px");
+
+    const favorite = screen.getByRole("button", { name: /Favorite: Ceylon Tea/i });
+    fireEvent.click(favorite);
+    expect(favorite.getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /^Add to cart$/i })[0]);
+    expect(screen.getByRole("button", { name: /Decrease Ceylon Tea/i })).toBeTruthy();
   });
 
   it("submits and clears a populated cart", async () => {

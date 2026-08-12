@@ -47,6 +47,32 @@ admin_categories_router = APIRouter(prefix="/api/admin/categories", tags=["admin
 SORTABLE_FIELDS = {"price", "name", "created_at", "featured_rank"}
 
 
+class CatalogPageResponse(BaseModel):
+    class CatalogProduct(BaseModel):
+        id: int
+        sku: str
+        name: str
+        category: str
+        pack: str
+        price: Decimal
+        oldPrice: Decimal | None = None
+        stock: int
+        image: str | None = None
+        images: list[str] = Field(default_factory=list)
+        badge: str | None = None
+        min: int = 1
+        increment: int = 1
+        maxQuantity: int | None = None
+
+    products: list[CatalogProduct]
+    items: list[CatalogProduct]
+    nextCursor: str | None = None
+    limit: int
+    totalCount: int
+    hasMore: bool
+    facets: dict[str, Any]
+
+
 def _product_row(product: Product) -> dict[str, Any]:
     row: dict[str, Any] = {
         "id": product.id,
@@ -288,16 +314,6 @@ class ProductPatch(BaseModel):
     stock: int | None = Field(default=None, ge=0)
     featured_rank: int | None = Field(default=None, ge=0)
     active: bool | None = None
-
-
-class CatalogPageResponse(BaseModel):
-    products: list[dict[str, Any]]
-    items: list[dict[str, Any]]
-    nextCursor: str | None = None
-    limit: int
-    totalCount: int
-    hasMore: bool
-    facets: dict[str, Any]
 
 
 def _product_out(product: Product) -> dict[str, Any]:

@@ -1,3 +1,6 @@
+import json
+import logging
+
 import pytest
 
 from .conftest import FakeResult, FakeRow, FakeSession, make_user, queue_session
@@ -41,6 +44,74 @@ def test_health_returns_correlation_id_headers(client):
     correlation_id = response.headers.get("x-correlation-id")
     assert correlation_id
     assert response.headers.get("x-request-id") == correlation_id
+
+
+def test_failed_response_log_reuses_response_correlation_id(client, caplog):
+    caplog.set_level(logging.INFO, logger="alphatrade")
+
+    response = client.get("/api/users/me")
+
+    entry = json.loads(caplog.records[-1].message)
+    assert response.status_code == 401
+    assert entry["outcome"] == "failure"
+    assert entry["status"] == 401
+    assert entry["request_id"] == response.headers["x-request-id"]
+    assert entry["correlation_id"] == response.headers["x-correlation-id"]
+
+
+def test_readiness_returns_503_when_database_is_unavailable(client, monkeypatch):
+    class HealthyAuthResponse:
+        status_code = 200
+
+    class HealthyAuthClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, _url):
+            return HealthyAuthResponse()
+
+    monkeypatch.setattr("app.main.httpx.AsyncClient", HealthyAuthClient)
+    client.sessions.append(FakeSession([]))
+
+    response = client.get("/api/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {
+        "database": "unavailable",
+        "auth_service": "ok",
+    }
+
+
+def test_readiness_returns_503_when_auth_service_is_unavailable(client, monkeypatch):
+    class UnavailableAuthClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, _url):
+            raise TimeoutError("auth service unavailable")
+
+    monkeypatch.setattr("app.main.httpx.AsyncClient", UnavailableAuthClient)
+    queue_session(client, FakeResult(value=1))
+
+    response = client.get("/api/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {
+        "database": "ok",
+        "auth_service": "unavailable",
+    }
 
 
 def test_users_me_returns_saved_language_preference(client, valid_identity):

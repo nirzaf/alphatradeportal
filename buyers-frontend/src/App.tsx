@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { usePortalData } from "@alphatrade/shared/api";
@@ -35,7 +35,7 @@ export default function App() {
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
   const [searchQuery, setSearchQueryState] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
 
-  function updateQuery(updates: Record<string, string | undefined>) {
+  const updateQuery = useCallback((updates: Record<string, string | undefined>) => {
     const params = new URLSearchParams(window.location.search);
     Object.entries(updates).forEach(([key, value]) => {
       if (!value) params.delete(key);
@@ -43,10 +43,16 @@ export default function App() {
     });
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-  }
+  }, []);
 
-  function setView(next: "catalog" | "buyer") { setViewState(next); updateQuery({ view: next === "buyer" ? next : undefined }); }
-  function setSearchQuery(next: string) { setSearchQueryState(next); updateQuery({ q: next }); }
+  const setView = useCallback((next: "catalog" | "buyer") => {
+    setViewState(next);
+    updateQuery({ view: next === "buyer" ? next : undefined });
+  }, [updateQuery]);
+  const setSearchQuery = useCallback((next: string) => {
+    setSearchQueryState(next);
+    updateQuery({ q: next });
+  }, [updateQuery]);
 
   useEffect(() => {
     setCatalogProductCache((current) => {
@@ -60,7 +66,7 @@ export default function App() {
     });
   }, [products]);
 
-  function appendCatalogProducts(nextProducts: Product[]) {
+  const appendCatalogProducts = useCallback((nextProducts: Product[]) => {
     setCatalogProductCache((current) => {
       const productMap = new Map<number, Product>(current.map(item => [item.id, item]));
       for (const product of nextProducts) {
@@ -68,7 +74,7 @@ export default function App() {
       }
       return [...productMap.values()];
     });
-  }
+  }, []);
 
   useEffect(() => {
     const handlePopState = () => {
