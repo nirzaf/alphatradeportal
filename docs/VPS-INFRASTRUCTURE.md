@@ -2,8 +2,8 @@
 
 **Host:** `200.141.10.97` (Hostinger VPS)
 **IPv6:** `2a02:4780:63:295e::1/48`
-**Last updated:** 2026-08-12
-**Status:** ALPHA TRADE CENTRE portal (`alphatradecentre.com`) deployed alongside pre-existing L4L stack.
+**Last updated:** 2026-08-13
+**Status:** ALPHA TRADE CENTRE portal deployed alongside the pre-existing L4L stack. Public portal names are derived from `BASE_DOMAIN` in `/opt/ckc/.env`.
 
 ---
 
@@ -35,8 +35,9 @@
 | 80 / 443 (+443/udp) | `l4l-caddy-1` | Pre-existing L4L storefront (Caddy) — **do not touch** |
 | 8081 | `alphatrade-nginx` | CKC portal HTTP; target of the Cloudflare Tunnel |
 | 8443 | `alphatrade-nginx` | CKC portal HTTPS (direct access by IP only) |
-| 8000 | `alphatrade-app` | FastAPI host-published port (currently exposed on all host interfaces) |
-| 5432 | `alphatrade-db` | PostgreSQL host-published port (currently exposed on all host interfaces) |
+| 8000 | `alphatrade-app` | FastAPI host port inherited from the base Compose file; currently binds all interfaces and should not be used as public ingress |
+| 3001 | `alphatrade-grafana` | Optional observability UI, loopback-only when the profile is enabled |
+| 3100 | `alphatrade-loki` | Optional observability API, loopback-only when the profile is enabled |
 
 80/443 were already claimed by the `l4l` stack when this portal was deployed,
 so the CKC nginx publishes on 8081/8443 via `docker-compose.prod.yml` port overrides.
@@ -52,17 +53,17 @@ uses an **outbound-only** Cloudflare Tunnel — nothing inbound was opened:
 Browser ─► Cloudflare edge (TLS terminated)
              └─► cloudflared (systemd, outbound QUIC dial)
                    └─► http://127.0.0.1:8081 (alphatrade-nginx)
-                         ├─ alphatradecentre.com / www  → static frontend (buyer portal)
-                         ├─ admin.alphatradecentre.com  → static admin console
-                         ├─ superadmin.alphatradecentre.com → separate static Super Admin portal
-                         └─ api.alphatradecentre.com   → /api/auth/* (Better Auth)
+                         ├─ ${BASE_DOMAIN} / www        → static frontend (buyer portal)
+                         ├─ admin.${BASE_DOMAIN}        → static admin console
+                         ├─ superadmin.${BASE_DOMAIN}   → separate static Super Admin portal
+                         └─ api.${BASE_DOMAIN}          → /api/auth/* (Better Auth)
                                                      /api/*      (FastAPI)
 ```
 
 | Component | Value |
 |---|---|
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94` |
-| Ingress | `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, `cdn.alphatradecentre.com` → `http://127.0.0.1:8081`; catch-all → 404 |
+| Ingress | `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, `cdn.${BASE_DOMAIN}` → `http://127.0.0.1:8081`; catch-all → 404 |
 | DNS | Proxied CNAMEs for `@`, `www`, `admin`, `superadmin`, `api`, `cdn` → `<tunnel-id>.cfargotunnel.com` |
 | Edge→origin TLS | Cloudflare Origin CA cert (ECC, apex + wildcard, expires **2041-08-05**) at `nginx/ssl/fullchain.pem` + `privkey.pem` |
 | Host service | `cloudflared` (deb, systemd unit `cloudflared.service`, token-based) |
@@ -81,11 +82,11 @@ Browser ─► Cloudflare edge (TLS terminated)
 
 | Container | Image | Status | Notes |
 |---|---|---|---|
-| `alphatrade-db` | `postgres:16.4-alpine` | Up (healthy) | Volume `ckc_pgdata`; currently published on host port 5432 |
-| `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head` |
+| `alphatrade-db` | `postgres:16.4-alpine` | Up (healthy) | Volume `ckc_pgdata`; no production host port |
+| `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head`; current head `011_catalog_performance_indexes` |
 | `ckc-auth-migrate-1` | `ckc-auth-migrate` | Exited (0) | Better Auth schema migration |
 | `alphatrade-auth` | `ckc-auth-service` | Up (healthy) | Better Auth + Hono, internal port 3000 |
-| `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 uvicorn workers; currently published on host port 8000 |
+| `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 workers; readiness includes PostgreSQL and auth-service checks |
 | `alphatrade-nginx` | `alphatrade-nginx:production` | Up | Serves built frontend + reverse proxy, 8081/8443 |
 | `alphatrade-rustfs` | `rustfs/rustfs:latest` | Up (healthy) | S3-compatible product image storage; internal ports 9000/9001 |
 | `ckc-seed-auth-1`, `ckc-seed-run-*` | `ckc-seed-auth` / `ckc-seed` | Exited (0) | One-shot seed jobs |
@@ -108,18 +109,32 @@ example `.git/`, `.next/`, `.pytest_cache/`, `output/`, `tmp/`, and
 `deploy-backups/`). They are not runtime services. Separate host-level paths
 include `/opt/backups`, `/opt/containerd`, and the isolated `/opt/l4l` project.
 
-### Runtime snapshot (2026-08-12)
+### Production configuration
 
-The host currently reports `alphatrade-app` published as `0.0.0.0:8000` and
-`alphatrade-db` published as `0.0.0.0:5432`, despite the production override
-declaring the database ports empty. Treat this as deployment drift and remove
-those public bindings on the next controlled Compose recreation; do not restart
-the live stack casually.
+The merged production Compose configuration removes host ports from PostgreSQL
+and RustFS and exposes Nginx at `127.0.0.1:8081` and `127.0.0.1:8443`. Better
+Auth remains internal. FastAPI currently inherits `8000:8000` from the base
+Compose file, so port 8000 remains host-published until a production override
+removes it; it is not part of the Cloudflare ingress. Optional Grafana and Loki
+ports are loopback-only. Validate the merged model before every release:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml config
+```
 
 Key `.env` values for the domain split:
-- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` = `https://api.alphatradecentre.com`
-- `AUTH_TRUSTED_ORIGINS` / `CORS_ORIGINS` = `https://alphatradecentre.com,https://www.alphatradecentre.com,https://admin.alphatradecentre.com,https://superadmin.alphatradecentre.com`
-- `VITE_API_URL=https://api.alphatradecentre.com/api` (baked into both SPA bundles at nginx image build time)
+- `BASE_DOMAIN=<production-domain>` is authoritative.
+- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` = `https://api.${BASE_DOMAIN}`.
+- `AUTH_TRUSTED_ORIGINS` / `CORS_ORIGINS` include buyer, `www`, Admin, and Super Admin origins derived from `BASE_DOMAIN`.
+- `VITE_API_URL` is optional; when empty the Nginx build derives `https://api.${BASE_DOMAIN}/api`.
+- `RUSTFS_PUBLIC_URL=https://cdn.${BASE_DOMAIN}`.
+
+Mail delivery is centralized in `alphatrade-auth`. Production currently uses
+`MAIL_PROVIDER=resend` with sender `mail@alphatradecentre.com`; the Resend API
+key remains only in `/opt/ckc/.env`. SMTP remains the fallback transport.
+Runtime secret requirements are conditional (`RESEND_API_KEY` for Resend,
+`SMTP_PASSWORD` for SMTP), although the present production Compose interpolation
+still requires the SMTP fallback password to be populated for either provider.
 
 #### Compose Invocation
 
@@ -153,10 +168,11 @@ Operational notes:
 - Neon's pooler can return an empty `search_path` between sessions — when verifying restored data, qualify tables: `SELECT count(*) FROM public.products`
 - Restore drill: point `psql` at a fresh database and pipe the same dump
 
-#### Verified Working (2026-08-06)
+#### Operational verification
 
-- **`https://alphatradecentre.com`** and **`https://www.alphatradecentre.com`** serve the frontend (200, valid Cloudflare TLS)
-- **`https://api.alphatradecentre.com/api/health/ready`** → `{"status":"ready", ...}`
+- **`https://${BASE_DOMAIN}`** and **`https://www.${BASE_DOMAIN}`** serve the frontend.
+- **`https://api.${BASE_DOMAIN}/api/health/ready`** returns `{"status":"ready", ...}` only when PostgreSQL and Better Auth are usable; dependency failures return `503`.
+- `/api/health` and `/api/health/live` are process-liveness checks and are not deployment gates.
 
 The optional Grafana and Loki services bind only to VPS loopback
 (`127.0.0.1:3001` and `127.0.0.1:3100`). Reach them through an SSH tunnel or
@@ -164,8 +180,8 @@ the authenticated Super Admin APIs. Production Compose requires
 `GRAFANA_ADMIN_PASSWORD`; neither observability port belongs on the public
 firewall or Cloudflare Tunnel.
 - CORS preflight from the UI origin → 204 with `access-control-allow-origin`, `allow-credentials: true`
-- Admin login succeeds via `POST https://api.alphatradecentre.com/api/auth/sign-in/email`
-- Frontend bundle references `https://api.alphatradecentre.com/api`
+- Admin login succeeds via `POST https://api.${BASE_DOMAIN}/api/auth/sign-in/email`.
+- Frontend bundles reference `https://api.${BASE_DOMAIN}/api`.
 - `/api/*` → FastAPI (auth-gated, 401 without token), `/api/auth/*` → Better Auth
 - Catalog seeded (8 products); admin portal user linked
 
@@ -216,7 +232,7 @@ firewall or Cloudflare Tunnel.
 | Issue | Severity | Status |
 |-------|----------|--------|
 | **Root SSH with password** | HIGH | Resolved — key-only SSH; `passwordauthentication no`, `permitrootlogin without-password` |
-| **No firewall** | HIGH | Open — UFW remains inactive; host-published PostgreSQL (5432) and FastAPI (8000) are currently exposed |
+| **No firewall** | HIGH | Open — UFW remains inactive and FastAPI port 8000 is inherited from the base Compose file |
 
 ### Moderate Issues
 
@@ -241,11 +257,11 @@ firewall or Cloudflare Tunnel.
 
 | Gap | Impact | Fix |
 |---|---|---|
-| ufw inactive and stale port bindings | PostgreSQL (5432) and FastAPI (8000) are exposed on all interfaces | Recreate the CKC stack with the production port overrides, verify bindings, then enable ufw for required host access |
+| ufw inactive and FastAPI host binding | FastAPI port 8000 is published on all interfaces; PostgreSQL and RustFS are unpublished by the production override | Add a production app port override in a future config change; meanwhile block port 8000 with the host firewall and keep all public traffic on the tunnel/Nginx path |
 | Cloudflare API-key rotation deferred | DNS/tunnel automation remains dashboard-managed | Owner will rotate the exposed key later; prefer a scoped token afterward |
 | Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if suspected |
 
-**Resolved:** DNS live, Cloudflare Origin CA cert installed, SMTP configured (`mail@quadrate.lk`), nightly backups to Neon Postgres.
+**Resolved:** DNS live, Cloudflare Origin CA certificate installed, Resend active as the production mail provider with SMTP fallback retained, Alembic migration 011 deployed by the migration job, and nightly backups configured to Neon Postgres.
 
 ---
 

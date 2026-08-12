@@ -1,14 +1,25 @@
 # Deployment Guide — ALPHA TRADE CENTRE Portal
 
-Target: **VPS `200.141.10.97`** (`/opt/ckc`) behind a **Cloudflare Tunnel**.
+Target: production VPS (`/opt/ckc`) behind a **Cloudflare Tunnel**.
+
+Set the deployment domain once and derive every public hostname from it:
+
+```bash
+export BASE_DOMAIN="<production-domain>"
+export BUYER_URL="https://${BASE_DOMAIN}"
+export ADMIN_URL="https://admin.${BASE_DOMAIN}"
+export SUPER_ADMIN_URL="https://superadmin.${BASE_DOMAIN}"
+export API_URL="https://api.${BASE_DOMAIN}"
+export CDN_URL="https://cdn.${BASE_DOMAIN}"
+```
 
 | Public hostname | Serves |
 |---|---|
-| `https://alphatradecentre.com` (+ `www`) | Buyer portal SPA |
-| `https://admin.alphatradecentre.com` | Admin Console SPA |
-| `https://superadmin.alphatradecentre.com` | Super Admin SPA |
-| `https://api.alphatradecentre.com` | API (`/api/auth/*` → auth-service, `/api/*` → FastAPI) |
-| `https://cdn.alphatradecentre.com` | Product images via RustFS (S3-compatible object storage) |
+| `https://${BASE_DOMAIN}` (+ `www`) | Buyer portal SPA |
+| `https://admin.${BASE_DOMAIN}` | Admin Console SPA |
+| `https://superadmin.${BASE_DOMAIN}` | Super Admin SPA |
+| `https://api.${BASE_DOMAIN}` | API (`/api/auth/*` → auth-service, `/api/*` → FastAPI) |
+| `https://cdn.${BASE_DOMAIN}` | Product images via RustFS (S3-compatible object storage) |
 
 > **Hard constraint:** the `l4l` stack on this VPS is live production. Never
 > modify, restart, or route through anything l4l (Caddy owns ports 80/443).
@@ -23,21 +34,22 @@ Target: **VPS `200.141.10.97`** (`/opt/ckc`) behind a **Cloudflare Tunnel**.
 Browser ─► Cloudflare edge (TLS terminated)
              └─► cloudflared (systemd, outbound QUIC dial — nothing inbound)
                    └─► http://127.0.0.1:8081 (alphatrade-nginx)
-                         ├─ alphatradecentre.com / www       → buyer SPA  (Vite build)
-                         ├─ admin.alphatradecentre.com       → admin SPA  (Vite build)
-                         ├─ superadmin.alphatradecentre.com  → super-admin SPA  (Vite build)
-                         ├─ api.alphatradecentre.com
+                         ├─ ${BASE_DOMAIN} / www             → buyer SPA  (Vite build)
+                         ├─ admin.${BASE_DOMAIN}             → admin SPA  (Vite build)
+                         ├─ superadmin.${BASE_DOMAIN}        → super-admin SPA  (Vite build)
+                         ├─ api.${BASE_DOMAIN}
                          │    ├─ /api/auth/* → alphatrade-auth  (Better Auth, :3000)
                          │    └─ /api/*      → alphatrade-app   (FastAPI, :8000)
-                         └─ cdn.alphatradecentre.com          → alphatrade-rustfs (:9000)
+                         └─ cdn.${BASE_DOMAIN}                → alphatrade-rustfs (:9000)
                                  (nginx rewrites URL → /<bucket>/<key> path-style)
 ```
 
 | Component | Where |
 |---|---|
 | App root on VPS | `/opt/ckc` (canonical layout — see §3.2) |
-| Compose files | `docker-compose.yml` + `docker-compose.prod.yml` (port overrides for nginx `127.0.0.1:8081`/`127.0.0.1:8443`, db/rustfs unpublished are in the prod override) |
+| Compose files | `docker-compose.yml` + `docker-compose.prod.yml` (Nginx binds `127.0.0.1:8081`/`127.0.0.1:8443`; db/rustfs are unpublished; FastAPI currently inherits host port 8000 from the base file) |
 | Secrets | `/opt/ckc/.env` (mode `0600`, never committed) |
+| Domain configuration | `BASE_DOMAIN`; Compose derives SPA, API, auth, CORS, CDN, and Nginx hostnames from it or the corresponding explicit variables |
 | TLS (edge→origin) | Cloudflare Origin CA cert at `nginx/ssl/fullchain.pem` + `privkey.pem` (current certificate expires 2041-08-05) |
 | Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94`, remote-managed config, systemd unit `cloudflared.service` |
 | DNS | Proxied CNAMEs `@`, `www`, `api`, `admin`, `superadmin`, `cdn` → `<tunnel-id>.cfargotunnel.com` |
@@ -94,16 +106,19 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `DB_PASSWORD` | Postgres auth | Generated once; changing it breaks the existing volume |
 | `BETTER_AUTH_SECRET` | Better Auth sessions | Rotate = all sessions invalidated |
 | `INTERNAL_MAIL_TOKEN` | Guards `POST /internal/mail/send` | Shared by app + auth-service |
-| `AUTH_BASE_URL` | Public auth URL | `https://api.alphatradecentre.com` |
+| `BASE_DOMAIN` | Base for every public hostname | Required by `docker-compose.prod.yml`; do not embed the current domain in source |
+| `AUTH_BASE_URL` | Public auth URL | `https://api.${BASE_DOMAIN}` |
 | `AUTH_JWT_ISSUER` | JWT `iss` claim | Must match backend expectation |
 | `AUTH_JWT_AUDIENCE` | JWT `aud` claim | Default `alpha-trade-fastapi` |
-| `AUTH_JWKS_URL` | Backend fetches JWKS | `https://api.alphatradecentre.com/api/auth/jwks` |
-| `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `https://alphatradecentre.com,https://www.alphatradecentre.com,https://admin.alphatradecentre.com,https://superadmin.alphatradecentre.com` |
+| `AUTH_JWKS_URL` | Backend fetches JWKS | `https://api.${BASE_DOMAIN}/api/auth/jwks` |
+| `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | Buyer, `www`, Admin, and Super Admin origins derived from `BASE_DOMAIN` |
 | `CORS_ORIGINS` | FastAPI CORS allow-list | Same four UI origins |
-| `VITE_API_URL` | Baked into frontend bundle | `https://api.alphatradecentre.com/api` |
-| `MAIL_PROVIDER` | Centralized outbound provider | `smtp` or `resend`; keep `smtp` until the Resend domain is verified |
-| `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM/DISPLAY_NAME` | SMTP and shared sender identity | Secrets remain VPS-only; `SMTP_FROM` is also used as the Resend From address |
-| `RESEND_API_KEY` | Resend HTTPS API credential | Required only for `MAIL_PROVIDER=resend`; never commit or expose it to a frontend |
+| `VITE_API_URL` | Optional frontend build override | When empty, Nginx derives `https://api.${BASE_DOMAIN}/api` during the production build |
+| `MAIL_PROVIDER` | Centralized outbound provider | Production currently uses `resend`; supported values are `resend` and `smtp` |
+| `RESEND_API_KEY` | Resend HTTPS API credential | Runtime-required when `MAIL_PROVIDER=resend`; never commit or expose it to a frontend |
+| `RESEND_API_BASE_URL` | Resend API endpoint | Defaults to `https://api.resend.com` |
+| `SMTP_HOST/PORT/USERNAME/PASSWORD` | SMTP fallback transport | Runtime-required only when `MAIL_PROVIDER=smtp`; current Compose interpolation still requires `SMTP_PASSWORD` in production so keep the fallback secret configured |
+| `SMTP_FROM` / `SMTP_DISPLAY_NAME` | Shared sender identity | Used by both Resend and SMTP; production sender is `mail@alphatradecentre.com` with display name `Alpha Trade Centre` |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | One-shot admin seed | Used by `seed-auth` only |
 | `INTERNAL_AUTH_ADMIN_TOKEN` | Auth-service admin API token | Session revocation, MFA reset, password reset — used by backend |
 | `SEED_SUPER_ADMIN_EMAIL` / `SEED_SUPER_ADMIN_PASSWORD` | One-shot super admin seed | Used by `seed-auth` only |
@@ -113,7 +128,7 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `RUSTFS_SECRET_KEY` | RustFS S3 secret key | Must match across `rustfs`, `rustfs-init`, and `app` services |
 | `RUSTFS_BUCKET` | Object storage bucket name | `products` |
 | `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` (Docker network) |
-| `RUSTFS_PUBLIC_URL` | Public CDN base URL | `https://cdn.alphatradecentre.com` — baked into image URLs stored in DB |
+| `RUSTFS_PUBLIC_URL` | Public CDN base URL | `https://cdn.${BASE_DOMAIN}` — baked into image URLs stored in DB |
 | `GEMINI_API_KEY` | Server-side Gemini API secret for image enhancement | Required in production secrets; never expose to the browser or commit |
 | `GEMINI_MODEL` | Approved Gemini image model | `gemini-3.1-flash-image` |
 | `GEMINI_WORKER_ENABLED` | Enable the background enhancement worker | `true` |
@@ -126,6 +141,12 @@ Before deploying, sanity-check the live file:
 ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUSTED_ORIGINS|VITE_API_URL)=' /opt/ckc/.env"
 ```
 
+Mail secret validation is provider-aware inside `auth-service`: Resend requires
+`RESEND_API_KEY`; SMTP requires `SMTP_PASSWORD`. The current production Compose
+override additionally uses `${SMTP_PASSWORD:?...}` interpolation, so Compose
+configuration fails without the SMTP fallback secret even while Resend is
+active. Keep both provider secrets VPS-only and rotate them independently.
+
 > **If `.env` is ever lost** (rm, bad rsync, etc.) you can reconstruct it from the
 > running containers: `docker inspect alphatrade-{db,app,auth}` exposes every
 > variable compose interpolated. Seed password can't be recovered (hashed in DB)
@@ -135,8 +156,8 @@ ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUST
 
 - [ ] `cloudflared` service active: `systemctl is-active cloudflared` → `active`
 - [ ] Tunnel ingress includes every public hostname (CF Zero Trust dashboard →
-      `ckc-portal` → Public Hostnames): `alphatradecentre.com`, `www.alphatradecentre.com`,
-      `api.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `cdn.alphatradecentre.com`
+      `ckc-portal` → Public Hostnames): `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`,
+      `api.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `cdn.${BASE_DOMAIN}`
       — all → `http://127.0.0.1:8081`
 - [ ] DNS for every hostname is a **proxied** CNAME to `<tunnel-id>.cfargotunnel.com`
 - [ ] Origin CA cert present and unexpired:
@@ -190,8 +211,10 @@ done
 Verify the host fingerprint before first use. Never put an SSH password,
 Cloudflare credential, or API key in this runbook or shell history.
 
-> Port overrides (nginx localhost binding, db/rustfs unpublish) are in
-> `docker-compose.prod.yml`. No separate ports file is needed.
+> Port overrides (Nginx localhost binding, db/rustfs unpublish) are in
+> `docker-compose.prod.yml`. FastAPI currently retains the base file's
+> `8000:8000` publication; do not route public traffic to it. No separate ports
+> file is needed.
 
 #### (b) Verify the VPS layout
 
@@ -223,6 +246,9 @@ tail -f up.log
 
 - Migrations run automatically as one-shot services (`ckc-migrate-1`,
   `ckc-auth-migrate-1`) **before** `app`/`auth-service` start; both must exit 0.
+- The current Alembic head is `011_catalog_performance_indexes`. Confirm it
+  after deployment with `docker compose $FILES exec -T db psql -U alphatrade
+  -d alphatrade -Atc 'select version_num from alembic_version'`.
 - Rebuild only what changed to cut downtime, e.g. `docker compose $FILES build
   auth-service && docker compose $FILES up -d auth-service`, or the equivalent
   for `nginx` (the frontend is built **inside** the nginx image).
@@ -239,25 +265,26 @@ tail -f up.log
 
 ### 3.4 Adding a new public hostname
 
-When a new subdomain (e.g. `partners.alphatradecentre.com`) needs to be served:
+When a new subdomain (for example `partners.${BASE_DOMAIN}`) needs to be served:
 
-1. **DNS** — Cloudflare dashboard → `alphatradecentre.com` → DNS → Add record:
+1. **DNS** — Cloudflare dashboard → the `BASE_DOMAIN` zone → DNS → Add record:
    - Type: `CNAME`, Name: `<sub>`, Target: `<tunnel-id>.cfargotunnel.com`,
      Proxy status: **Proxied** (orange cloud)
    - Use the authenticated Cloudflare dashboard for DNS changes; do not copy a
      global API key into shell history or deployment files. A scoped API token
      can be introduced later if DNS automation is required.
 2. **Tunnel ingress** — Zero Trust → Tunnels → `ckc-portal` → Public Hostnames
-   → Add: `<sub>.alphatradecentre.com` → `http://127.0.0.1:8081`. Insert **before**
+   → Add: `<sub>.${BASE_DOMAIN}` → `http://127.0.0.1:8081`. Insert **before**
    the `http_status:404` catch-all.
-3. **nginx** — add a `server_name <sub>.alphatradecentre.com;` block in
-   `nginx/nginx.conf`, rebuild nginx image, restart.
+3. **nginx** — add the derived hostname to `nginx/nginx.conf`; production
+   substitutes `__BASE_DOMAIN__` from the `BASE_DOMAIN` build argument. Rebuild
+   Nginx after changing routing.
 4. **CORS / auth origins** — if the new hostname is a UI origin, append it to
    both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` in `.env`, restart
    `auth-service` + `app`.
 5. **DNS propagation** — Cloudflare's authoritative DNS answers within seconds;
    your local resolver may take up to ~30 min. Verify with
-   `dig @1.1.1.1 <sub>.alphatradecentre.com +short`.
+   `dig @1.1.1.1 <sub>.${BASE_DOMAIN} +short`.
 
 ---
 
@@ -317,12 +344,12 @@ print('done')
 
 RustFS uses **path-style** S3 addressing: `http://rustfs:9000/<bucket>/<key>`.
 The nginx CDN proxy prepends the bucket name via `rewrite ^ /products$uri break;`
-so that a public URL like `https://cdn.alphatradecentre.com/products/abc-123.jpg`
+so that a public URL like `${CDN_URL}/products/abc-123.jpg`
 correctly maps to `http://rustfs:9000/products/products/abc-123.jpg` internally.
 
 | Layer | URL |
 |---|---|
-| Public CDN | `https://cdn.alphatradecentre.com/products/abc-123.jpg` |
+| Public CDN | `${CDN_URL}/products/abc-123.jpg` |
 | nginx (inside container) | `GET /products/abc-123.jpg` → rewrite → `/products/products/abc-123.jpg` |
 | RustFS S3 API | `GET /products/products/abc-123.jpg` → bucket=`products`, key=`products/abc-123.jpg` |
 
@@ -342,8 +369,9 @@ docker ps -a --format '{{.Names}} | {{.Status}}' | sort
 - [ ] `alphatrade-nginx` → `Up`
 - [ ] `ckc-migrate-1`, `ckc-auth-migrate-1` → `Exited (0)`
 - [ ] No restart loops: `docker ps -a` shows stable uptimes
-- [ ] If SMTP changed: send a test mail via the internal endpoint and confirm
-      no nodemailer errors in `docker logs alphatrade-auth`
+- [ ] Send a test OTP through the selected `MAIL_PROVIDER`; for Resend confirm
+      successful API delivery, and for SMTP confirm no transport errors in
+      `docker logs alphatrade-auth`. Do not log the OTP or provider secret.
 - [ ] Configure `SMS_PROVIDER=textlk`, `TEXTLK_API_TOKEN`, and an approved `TEXTLK_SENDER_ID`; never use `console` or the Text.lk demo sender for production OTPs
 - [ ] Review the `Buyer phone backfill` migrated/skipped summary from `auth-migrate`
 
@@ -387,8 +415,8 @@ to plain HTTP so direct visitors are redirected.
 ```bash
 H='X-Forwarded-Proto: https'
 curl -s -o /dev/null -w 'buyer  -> %{http_code}\n' -H "$H" http://127.0.0.1:8081/
-curl -s -o /dev/null -w 'admin  -> %{http_code}\n' -H "$H" -H 'Host: admin.alphatradecentre.com' http://127.0.0.1:8081/
-curl -s           -w 'api     -> %{http_code}\n' -H "$H" -H 'Host: api.alphatradecentre.com'  http://127.0.0.1:8081/api/health/ready
+curl -s -o /dev/null -w 'admin  -> %{http_code}\n' -H "$H" -H "Host: admin.${BASE_DOMAIN}" http://127.0.0.1:8081/
+curl -s           -w 'api     -> %{http_code}\n' -H "$H" -H "Host: api.${BASE_DOMAIN}" http://127.0.0.1:8081/api/health/ready
 ```
 
 - [ ] Buyer UI → `200`; Admin UI → `200`; API readiness → `{"status":"ready", ...}`
@@ -401,12 +429,12 @@ returns `403 error 1010` for `curl`/`urllib` defaults.
 
 ```bash
 UA='Mozilla/5.0'
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://alphatradecentre.com/
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://www.alphatradecentre.com/
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://admin.alphatradecentre.com/
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://superadmin.alphatradecentre.com/
-curl -s -A "$UA" https://api.alphatradecentre.com/api/health/ready
-curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://cdn.alphatradecentre.com/products/test.jpg
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' "$BUYER_URL/"
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' "https://www.${BASE_DOMAIN}/"
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' "$ADMIN_URL/"
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' "$SUPER_ADMIN_URL/"
+curl -s -A "$UA" "$API_URL/api/health/ready"
+curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' "$CDN_URL/products/test.jpg"
 ```
 
 - [ ] All three UI hosts → `200` with valid TLS
@@ -420,33 +448,33 @@ curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://cdn.alphatradecentre.c
 
 ```bash
 # preflight
-curl -s -i -A "$UA" -X OPTIONS https://api.alphatradecentre.com/api/auth/sign-in/email \
-  -H 'Origin: https://alphatradecentre.com' \
+curl -s -i -A "$UA" -X OPTIONS "$API_URL/api/auth/sign-in/email" \
+  -H "Origin: $BUYER_URL" \
   -H 'Access-Control-Request-Method: POST' \
   -H 'Access-Control-Request-Headers: content-type' | head -8
 # admin login
-curl -s -A "$UA" https://api.alphatradecentre.com/api/auth/sign-in/email \
-  -H 'Content-Type: application/json' -H 'Origin: https://alphatradecentre.com' \
+curl -s -A "$UA" "$API_URL/api/auth/sign-in/email" \
+  -H 'Content-Type: application/json' -H "Origin: $BUYER_URL" \
   -d '{"email":"<admin-email>","password":"<admin-password>"}'
 ```
 
-- [ ] Preflight → `204` with `access-control-allow-origin: https://alphatradecentre.com`
+- [ ] Preflight → `204` with `access-control-allow-origin: ${BUYER_URL}`
       and `access-control-allow-credentials: true`
 - [ ] Login → `200` returning `token` + `user`
-- [ ] FastAPI side: `OPTIONS https://api.alphatradecentre.com/api/products/` → CORS headers echoed
+- [ ] FastAPI side: `OPTIONS ${API_URL}/api/products/` → CORS headers echoed
 
 ### 5.6 Frontend bundle wiring
 
 ```bash
 # buyer bundle must reference the API subdomain, not same-origin "/api"
-curl -s -A "$UA" https://alphatradecentre.com/ | grep -o '/assets/index-[^"]*\.js'
-curl -s -A "$UA" https://alphatradecentre.com/<that-file> | grep -o 'https://api.alphatradecentre.com/api'
+curl -s -A "$UA" "$BUYER_URL/" | grep -o '/assets/index-[^"]*\.js'
+curl -s -A "$UA" "$BUYER_URL/<that-file>" | grep -F "$API_URL/api"
 
 # admin bundle — same check
-curl -s -A "$UA" https://admin.alphatradecentre.com/ | grep -o '/assets/index-[^"]*\.js'
+curl -s -A "$UA" "$ADMIN_URL/" | grep -o '/assets/index-[^"]*\.js'
 ```
 
-- [ ] Bundle contains `https://api.alphatradecentre.com/api`
+- [ ] Bundle contains `${API_URL}/api`
       (if missing: `VITE_API_URL` absent from `.env` or nginx image not rebuilt)
 
 ### 5.7 l4l non-interference proof
@@ -459,10 +487,10 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 
 ### 5.8 Browser smoke test
 
-- [ ] Load `https://alphatradecentre.com`, sign in with a real buyer account
-- [ ] Load `https://admin.alphatradecentre.com`, sign in with the admin account
+- [ ] Load `${BUYER_URL}`, sign in with a real buyer account
+- [ ] Load `${ADMIN_URL}`, sign in with the admin account
 - [ ] Catalog renders, one authenticated API call succeeds (network tab shows
-      requests to `api.alphatradecentre.com` with credentials)
+      requests to `api.${BASE_DOMAIN}` with credentials)
 - [ ] Admin dashboard loads orders/buyers/catalog sections without console errors
 
 ---
@@ -491,10 +519,12 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 | Frontend calls same-origin `/api` | `VITE_API_URL` not baked in | `ARG`/`ENV VITE_API_URL` in `nginx/Dockerfile`, rebuild nginx |
 | Public curls return `403 error 1010` | CF Browser Integrity Check | send a browser `User-Agent` |
 | PowerShell mangles remote commands | quote escaping | put commands in a script file instead of inline SSH |
-| Local POST to nginx gets `405` | request hit static location (wrong/no Host header) | test with `Host: api.alphatradecentre.com` or via the public domain |
+| Local POST to nginx gets `405` | request hit static location (wrong/no Host header) | test with `Host: api.${BASE_DOMAIN}` or via the public domain |
 | VPS root polluted with `app/`, `src/`, `tests/`, stray `*.md` at `/opt/ckc` | multi-source rsync flattened into destination | always use **per-directory** rsync (§3.2a); never `rsync -a d1 d2 d3 dest/` |
 | `nginx: [emerg] cannot load certificate` on rebuild | `nginx/ssl/fullchain.pem` missing | install a valid Cloudflare Origin CA certificate before rebuilding; nginx refuses to start without it |
-| Admin sign-in gets `403` / CSRF error | `AUTH_TRUSTED_ORIGINS` missing the admin origin | append `https://admin.alphatradecentre.com` to both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` |
+| Admin sign-in gets `403` / CSRF error | `AUTH_TRUSTED_ORIGINS` missing the admin origin | append `https://admin.${BASE_DOMAIN}` to both `AUTH_TRUSTED_ORIGINS` and `CORS_ORIGINS` |
+| Compose requests `SMTP_PASSWORD` while Resend is active | Production override interpolates the SMTP fallback secret before startup | Keep a rotated SMTP fallback secret configured; runtime delivery still follows `MAIL_PROVIDER=resend` |
+| Auth service rejects mail configuration | Selected provider secret is missing or `MAIL_PROVIDER` is invalid | Use `resend` with `RESEND_API_KEY`, or `smtp` with `SMTP_PASSWORD`; never use both as active providers |
 | New subdomain returns `000` / NXDOMAIN | DNS or tunnel ingress missing | follow §3.4 step-by-step; verify with `dig @1.1.1.1 <host>` |
 | `.env` wiped after rsync | `rsync --delete` on a wrong source dir | reconstruct from `docker inspect` of the running containers (§2.3) |
 | `docker-compose.ports.yml` references in old commands | Consolidated into `docker-compose.prod.yml` | Use only `-f docker-compose.yml -f docker-compose.prod.yml` |
@@ -530,7 +560,7 @@ ssh root@<vps> "tail -2 /var/log/ckc-backup.log"
 
 | Gap | Impact | Fix |
 |---|---|---|
-| ufw inactive / stale CKC bindings | Host-published ports are exposed | Recreate CKC with the production port overrides, verify that only nginx is bound to localhost 8081/8443, then enable ufw for SSH and the required l4l ports |
+| ufw inactive / FastAPI host binding | Port 8000 is inherited from the base Compose file and may be reachable directly | Add a production `ports: !override []` for `app` in a future config change; until then block port 8000 at the host firewall and use only the Cloudflare Tunnel through Nginx |
 | Cloudflare API-key rotation is deferred | DNS/tunnel changes remain dashboard-managed until the owner rotates the exposed key | Rotate it separately, then prefer a scoped token for automation |
 
 ---
@@ -551,7 +581,7 @@ docker compose $FILES up -d
 
 # origin-side health (must carry X-Forwarded-Proto)
 H='X-Forwarded-Proto: https'
-ssh root@<vps> "curl -s -H '$H' -H 'Host: api.alphatradecentre.com' http://127.0.0.1:8081/api/health/ready"
+ssh root@<vps> "curl -s -H '$H' -H 'Host: api.${BASE_DOMAIN}' http://127.0.0.1:8081/api/health/ready"
 ```
 
 Related docs: [`VPS-INFRASTRUCTURE.md`](./VPS-INFRASTRUCTURE.md) — host specs,
