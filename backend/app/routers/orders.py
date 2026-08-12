@@ -101,13 +101,17 @@ async def create_order(
     buyer: Annotated[User, Depends(require_role("buyer"))],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=100)] = None,
 ) -> OrderCreateResponse:
+    # Keep scalar identity values across a rollback. SQLAlchemy expires ORM
+    # instances on rollback, and reading buyer.id afterwards can trigger async
+    # lazy-loading outside the greenlet context during an idempotency race.
+    buyer_id = buyer.id
     if await buyer_writes_blocked(db):
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE")
     runtime_values = await get_values(db)
     request_hash = _payload_hash(body)
 
     if idempotency_key:
-        replay = await _lookup_idempotency(db, idempotency_key, buyer.id, request_hash)
+        replay = await _lookup_idempotency(db, idempotency_key, buyer_id, request_hash)
         if replay is not None:
             return OrderCreateResponse(**replay)
 
@@ -184,7 +188,7 @@ async def create_order(
     order_number = f"AT-{secrets.token_hex(5).upper()}"
     order = Order(
         order_number=order_number,
-        buyer_id=buyer.id,
+        buyer_id=buyer_id,
         total_amount=total,
         status="submitted",
         item_count=total_items,
@@ -227,7 +231,7 @@ async def create_order(
     if idempotency_key:
         new_entry = IdempotencyKey(
             key=idempotency_key,
-            buyer_id=buyer.id,
+            buyer_id=buyer_id,
             request_hash=request_hash,
             order_id=order.id,
             response_status=200,
@@ -241,7 +245,7 @@ async def create_order(
             # Lost a race with a concurrent submission using the same key;
             # roll back this transaction's claim and replay the winner's result.
             await db.rollback()
-            replay = await _lookup_idempotency(db, idempotency_key, buyer.id, request_hash)
+            replay = await _lookup_idempotency(db, idempotency_key, buyer_id, request_hash)
             if replay is not None:
                 return OrderCreateResponse(**replay)
             raise HTTPException(

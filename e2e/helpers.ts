@@ -5,7 +5,7 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 export const E2E_PASSWORD = "TestingPassword12!";
 export const BUYER_URL = "http://127.0.0.1:5173";
 export const ADMIN_URL = "http://127.0.0.1:5174";
-export const AUTH_URL = "http://127.0.0.1:3000";
+export const AUTH_URL = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
 export const API_URL = "http://127.0.0.1:8000";
 export const MAILPIT_URL = `http://127.0.0.1:${process.env.TEST_MAILPIT_PORT ?? "58025"}`;
 
@@ -18,8 +18,9 @@ export async function browserSignIn(page: Page, portalUrl: string, email: string
 }
 
 export async function apiSignIn(request: APIRequestContext, email: string): Promise<void> {
+  const testClientOctet = [...email].reduce((sum, character) => sum + character.charCodeAt(0), 0) % 250 + 1;
   const response = await request.post(`${AUTH_URL}/api/auth/sign-in/email`, {
-    headers: { Origin: BUYER_URL },
+    headers: { Origin: BUYER_URL, "X-Forwarded-For": `192.0.2.${testClientOctet}` },
     data: { email, password: E2E_PASSWORD },
   });
   expect(response.ok(), await response.text()).toBeTruthy();
@@ -32,13 +33,24 @@ export async function accessToken(request: APIRequestContext): Promise<string> {
   return payload.token;
 }
 
-export async function latestOtp(recipient: string): Promise<string> {
+export async function latestOtp(recipient: string, requestedAfter: number): Promise<string> {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
     const listResponse = await fetch(`${MAILPIT_URL}/api/v1/messages`);
     if (listResponse.ok) {
-      const list = await listResponse.json() as { messages?: Array<{ ID: string; To?: Array<{ Address: string }> }> };
-      const message = list.messages?.find(item => item.To?.some(address => address.Address === recipient));
+      const list = await listResponse.json() as {
+        messages?: Array<{
+          ID: string;
+          Created?: string;
+          Subject?: string;
+          To?: Array<{ Address: string }>;
+        }>;
+      };
+      const message = list.messages?.find(item =>
+        Date.parse(item.Created ?? "") >= requestedAfter
+        && item.Subject?.toLowerCase().includes("verification code")
+        && item.To?.some(address => address.Address === recipient)
+      );
       if (message) {
         const detailResponse = await fetch(`${MAILPIT_URL}/api/v1/message/${message.ID}`);
         const detail = await detailResponse.json() as { Text?: string; HTML?: string };
@@ -52,6 +64,13 @@ export async function latestOtp(recipient: string): Promise<string> {
 }
 
 function testDatabaseSql(statement: string): string {
+  const localDatabaseUrl = process.env.TEST_DATABASE_PSQL_URL;
+  if (localDatabaseUrl) {
+    return execFileSync("psql", [localDatabaseUrl, "-Atc", statement], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+    }).trim();
+  }
   return execFileSync(
     "docker",
     [

@@ -9,11 +9,14 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 from app.models.notification import Notification
 from app.models.order import IdempotencyKey, Order, OrderItem, OrderStatusHistory
 from app.models.product import Product
+from app.routers.orders import _payload_hash
+from app.schemas.order import OrderCreate
 
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -286,6 +289,49 @@ def test_new_submission_stores_idempotency_record(client, buyer_identity):
     assert keys[0].key == "key-new"
     assert keys[0].buyer_id == 1
     assert keys[0].response_json["order_number"] == response.json()["order_number"]
+
+
+def test_idempotency_race_replays_winning_transaction(client, buyer_identity):
+    buyer = make_user()
+    product = make_product()
+    winning_response = {
+        "ok": True,
+        "order_number": "AT-WINNER0001",
+        "total": "500.00",
+        "items": 2,
+        "priceWarnings": [],
+    }
+    winning_entry = IdempotencyKey(
+        key="key-race",
+        buyer_id=buyer.id,
+        request_hash=_payload_hash(OrderCreate(items=[{"product_id": product.id, "quantity": 2}])),
+        order_id=77,
+        response_status=200,
+        response_json=winning_response,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    )
+
+    class IdempotencyRaceSession(FakeSession):
+        flush_count = 0
+
+        async def flush(self):
+            self.flush_count += 1
+            if self.flush_count == 2:
+                raise IntegrityError("INSERT INTO idempotency_keys", {}, Exception("duplicate key"))
+
+    session = IdempotencyRaceSession(
+        [FakeResult(buyer), FakeResult(None), FakeResult(rows=[product]), FakeResult(winning_entry)]
+    )
+    client.sessions.append(session)
+
+    response = client.post(
+        "/api/orders",
+        headers={**AUTH, "Idempotency-Key": "key-race"},
+        json={"items": [{"product_id": product.id, "quantity": 2}]},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == winning_response
 
 
 # ------------------------------------------------------- detail & isolation
