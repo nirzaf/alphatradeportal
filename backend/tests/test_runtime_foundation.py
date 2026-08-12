@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from app.config import settings
 from app.models.product import Product, ProductCategory, ProductImage, ProductImageEnhancement
 from app.models.system_setting import SystemSetting
-from app.security.permissions import require_active_user, require_role, require_super_admin
+from app.security.permissions import require_active_user, require_recent_super_admin, require_role, require_super_admin
 from app.services import runtime_settings
 from app.services.product_catalog import ensure_category, normalized_image_urls
 from app.services.runtime_secrets import decrypt_secret, encrypt_secret
@@ -152,6 +152,19 @@ async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(
     assert await require_super_admin(
         super_admin,
         {"super_admin_elevated": True, "super_admin_elevated_until": future},
+    ) is super_admin
+
+
+@pytest.mark.asyncio
+async def test_super_admin_mutation_gate_requires_five_minute_freshness():
+    super_admin = make_user(role="super_admin")
+    now = int(datetime.now(timezone.utc).timestamp())
+    with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
+        await require_recent_super_admin(super_admin, {})
+    with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
+        await require_recent_super_admin(super_admin, {"super_admin_elevated_at": now - 301})
+    assert await require_recent_super_admin(
+        super_admin, {"super_admin_elevated_at": now - 299}
     ) is super_admin
 
 

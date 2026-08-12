@@ -134,9 +134,9 @@ Super Admin access uses email/password followed by a session-bound email one-tim
 | 1. Sign-in | Email/password via Better Auth (same as admin) | Implemented |
 | 2. Request OTP | `POST /api/auth/super-admin/request-otp` — validates the active Super Admin session, generates a 6-digit code, hashes with HMAC-SHA256, stores it, and sends email | Implemented |
 | 3. Verify OTP | `POST /api/auth/super-admin/verify-otp` — compares the timing-safe hash, consumes the challenge, and sets `super_admin_verified_at` | Implemented |
-| 4. Elevated session | JWT includes `super_admin_elevated: true` and an expiry; backend checks freshness on every Super Admin request | Implemented |
+| 4. Elevated session | JWT includes `super_admin_elevated`, `super_admin_elevated_at`, and `super_admin_elevated_until`; reads allow 15 minutes and mutations require five-minute OTP freshness | Implemented |
 
-OTP constraints: 6-digit numeric, 5-minute expiry, max 5 verification attempts per code, 60-second cooldown between OTP requests per session. On verify success the challenge is consumed and the session is stamped with `super_admin_verified_at`. The elevation window is **15 minutes** from the verification time; after expiry the Super Admin portal requires re-verification (`SUPER_ADMIN_ELEVATION_EXPIRED`).
+OTP constraints: 6-digit numeric, 5-minute expiry, max 5 verification attempts per code, 60-second cooldown between successful OTP requests per session. Delivery failure clears the client cooldown. On verify success the challenge is consumed and the session is stamped with `super_admin_verified_at`. Reads remain elevated for **15 minutes**; every mutation requires an OTP verified in the last **5 minutes**, a 10–500 character reason, and endpoint-specific typed confirmation. A stale mutation returns `SUPER_ADMIN_STEP_UP_REQUIRED`; the SPA preserves the impact dialog but requires confirmation again after re-verification.
 
 Auth-service internal endpoints (called by the FastAPI backend via `x-internal-auth-admin-token`):
 
@@ -616,6 +616,8 @@ The fast suite covers backend units, frontend components/typechecks, and auth-se
 | 16 | Keyboard-only navigation through checkout | Implemented (Chromium Playwright journey with visible focus assertions) |
 | 17 | Database backup restoration drill | Implemented (weekly and manual CI workflow) |
 | 18 | Buyer registration → SMS OTP → profile → logout → mobile/password login | Implemented (fake SMS plus Mailpit code retrieval in Chromium Playwright) |
+| 19 | Super Admin mutation freshness, confirmation, last-operator concurrency, atomic override and CSV safety | Implemented (real PostgreSQL endpoint tests) |
+| 20 | Super Admin recovery, elevation retry, filters, settings payload and privileged controls | Implemented (Vitest component coverage; Chromium journey in production gate) |
 
 ---
 
@@ -689,18 +691,18 @@ previews.
 | Admin mobile nav | Implemented | `AdminDashboard.tsx` + `AdminHeader.tsx`: hamburger `Menu` trigger, `.adminNavScrim` overlay, `.dashNav.show` slide-in; `onCloseNav` callback on section change |
 | Accessible responsive UI foundation | Implemented | Shared dialog focus management, keyboard-visible focus, localized async states, semantic tables with mobile card rendering, 44px action targets, reduced-motion support, responsive search flow, safe-area handling, and trilingual responsive navigation |
 | URL-synchronized portal navigation and filters | Implemented | Admin and buyer SPA query state for sections, search, filters, sorting, stock state, and order pagination |
-| Super Admin OTP elevation flow | Implemented | 6-digit email OTP, HMAC-SHA256 hashed, 5-min expiry, 5 attempts, 60s cooldown, 15-min elevation window; `auth_super_admin_challenges` table; `POST /api/auth/super-admin/request-otp` + `POST /api/auth/super-admin/verify-otp` in auth-service; `super_admin_verified_at` session field |
-| Super Admin backend endpoints | Implemented | `routers/super_admin.py`: user list/status/role/MFA-reset/password-reset/sessions-revoke, bulk status, order decision override, settings get/patch, audit logs + export, system health, outbox retry — all gated by `SuperAdmin` dependency |
+| Super Admin OTP elevation flow | Implemented | 6-digit email OTP, HMAC-SHA256 hashed, 5-min expiry, 5 attempts, 60s cooldown, 15-min read elevation, 5-min mutation freshness; JWT includes elevation start/end; stale mutations re-enter step-up without auto-executing |
+| Super Admin backend endpoints | Implemented | Complete user lifecycle/bulk operations, eligible-order listing and transactional override, settings, filtered formula-safe audit export, independent health probes, locked outbox retry; mutations use `RecentSuperAdmin`, reason and typed confirmation; migration `010_super_admin_history_role` permits the full role name in order history |
 | Gemini product-image enhancement | Implemented | `services/image_enhancement.py`: manual queueing, server-side Gemini editing, candidate storage, approved-only catalog activation, Pillow/WebP validation, durable jobs, retry/pause behavior; Admin review APIs and Super Admin bulk reprocessing/settings/health controls |
-| Super Admin frontend (dedicated SPA) | Implemented | `super-admin-frontend/`: login → role check → email OTP elevation → dashboard with Overview/Users/Audit/Image enhancement/Settings/Health sections; uses `@alphatrade/shared` auth + `BrandLogo` + `Dialog` + `ResponsiveTable` |
+| Super Admin frontend (dedicated SPA) | Implemented | Login/recovery → role check → email OTP elevation → Overview/Users/Orders/Audit/Image enhancement/Settings/Health; role/status filters, selection/bulk status, lifecycle controls, impact confirmation, audit export, session/MFA/email state and diagnostics |
 | Super Admin nginx routing | Implemented | `superadmin.<BASE_DOMAIN>` server blocks generated from `nginx/nginx.conf` (HTTP + HTTPS), `snippets/super-admin-static.conf` serving `/usr/share/nginx/super-admin/` |
 | Base-domain portability | Implemented | Runtime hostnames are generated from `BASE_DOMAIN`; frontend cross-portal links use build-time `VITE_BASE_DOMAIN`; no production base domain is embedded in executable source or Nginx configuration |
 | Super Admin docker-compose service | Implemented | `super-admin-frontend` service in `docker-compose.prod.yml` (build + static serve), exposed via nginx |
 | Runtime system settings | Implemented | `system_settings` table; `services/runtime_settings.py` (`SETTING_DEFAULTS`, `SETTING_VALIDATORS`, `get_values`); `GET/PATCH /api/super-admin/settings` for buyer_maintenance_mode, enable_inventory, outbox settings, idempotency TTL |
-| Auth-service internal admin endpoints | Implemented | `POST /internal/auth/users/{id}/revoke-sessions`, `POST /internal/auth/users/{id}/reset-mfa`, `POST /internal/auth/users/{id}/password-reset`; guarded by `x-internal-auth-admin-token`; called by `services/auth_admin_service.py` |
+| Auth-service internal admin endpoints | Implemented | Single and batch session revocation plus MFA/password reset; guarded by `x-internal-auth-admin-token`; bulk changes use one atomic auth-service operation |
 | Super Admin seed profiles | Implemented | `SEED_SUPER_ADMIN_EMAIL`, `SEED_SUPER_ADMIN_PASSWORD`, `SEED_SUPER_ADMIN_NAME`, `SEED_SUPER_ADMIN_BUSINESS` in `.env.example`; seed scripts create super-admin identity |
-| JWT extended payload (super_admin_elevated) | Implemented | `auth-service/src/auth.ts` `definePayload` hook adds `super_admin_elevated` (boolean) and `super_admin_elevated_until` (epoch seconds) based on `superAdminVerifiedAt` session field |
-| Permissions: SuperAdmin dependency | Implemented | `backend/app/security/permissions.py`: `require_super_admin` checks role=super_admin + MFA + elevation flag + elevation expiry; `require_role("admin")` accepts super_admin as superset |
+| JWT extended payload (Super Admin elevation) | Implemented | `auth-service/src/auth-factory.ts` adds `super_admin_elevated`, `super_admin_elevated_at`, and `super_admin_elevated_until` from the session verification timestamp |
+| Permissions: SuperAdmin dependencies | Implemented | `require_super_admin` enforces active role + 15-min read elevation; `require_recent_super_admin` enforces five-minute mutation freshness; Admin endpoints accept elevated Super Admin as a superset |
 
 ---
 
@@ -801,7 +803,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `backend/app/routers/__init__.py` | All business routers |
 | `buyers-frontend/src/App.tsx` | Buyer SPA root: auth gating, onboarding routing, catalog + buyer dashboard |
 | `admin-frontend/src/App.tsx` | Admin SPA root: login → role check ("Admin access only" for non-admins) → MFA gate → Admin Console shell |
-| `super-admin-frontend/src/App.tsx` | Super Admin SPA root: login → role check → email OTP elevation → Super Admin portal (Overview/Users/Audit/Image enhancement/Settings/Health) |
+| `super-admin-frontend/src/App.tsx` | Super Admin SPA root: login/reset-link recovery → role check → email OTP step-up → Overview/Users/Orders/Audit/Image enhancement/Settings/Health |
 | `packages/shared/src/index.ts` | Barrel of shared auth/API/i18n/UI building blocks consumed by all three SPAs |
 | `packages/shared/src/components/common/` | Shared accessible UI primitives including `Dialog`, `ResponsiveTable`, `BrandLogo`, profile/session UI, and localized feedback patterns |
 | `auth-service/src/server.ts` | Production entrypoint composing the injected Hono app and Better Auth service |
@@ -817,8 +819,8 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 |---------|------|---------|------------------|
 | Sign-in, sessions, email/mobile verification, password reset, TOTP MFA | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts` (mandatory Text.lk delivery and masked diagnostics), `auth-service/src/templates.ts`; route coverage in `auth-service/test/buyer-auth.integration.test.ts` includes verified-email admin self-service reset, token consumption, credential replacement, and session revocation; `admin-frontend/src/components/auth/LoginScreen.tsx` and `ResetPasswordScreen.tsx` with `PasswordRecovery.test.tsx`; shared phone masking/client auth helpers; recoverable buyer OTP UI and component tests; full registration-to-mobile-login journey in `e2e/critical-journeys.spec.ts`; admin email login and MFA remain separate |
 | Super Admin OTP elevation flow | §5.4 | `auth-service/src/server.ts` (request-otp, verify-otp endpoints), `auth-service/src/templates.ts` (super-admin-otp template) | `super-admin-frontend/src/App.tsx` (OTP elevation UI), `packages/shared/src/auth/auth-client.ts` (requestSuperAdminOtp, verifySuperAdminOtp methods) |
-| Super Admin backend endpoints (user mgmt, bulk, order overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/schemas/super_admin.py`, `backend/app/services/auth_admin_service.py`, `backend/app/services/runtime_settings.py`, `backend/app/models/system_setting.py` | `super-admin-frontend/src/api/superAdmin.ts` |
-| Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login → role → MFA → OTP → portal), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` (all API methods) |
+| Super Admin backend endpoints (user mgmt, bulk, order overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/schemas/super_admin.py`, `backend/app/services/auth_admin_service.py`, `backend/app/services/order_override.py`, `backend/app/services/runtime_settings.py` | `super-admin-frontend/src/api/superAdmin.ts`; PostgreSQL endpoint/concurrency coverage in `backend/tests/integration/test_super_admin_postgres.py` |
+| Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login/recovery → OTP step-up → complete control plane), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Gemini product-image enhancement | §7, §10.3 | `backend/app/services/image_enhancement.py`, `backend/app/models/product.py`, migrations `006_image_enhancement.py` and `009_image_enhancement_approval.py`, `routers/products.py`, `routers/super_admin.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `admin-frontend/src/api/catalog.ts`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin nginx + deployment | — | — | `nginx/nginx.conf` (superadmin server blocks), `nginx/snippets/super-admin-static.conf`, `docker-compose.prod.yml` (super-admin-frontend service), `.env.example` (SEED_SUPER_ADMIN_* vars) |
 | JWT/JWKS validation & permission gates | §5 | `backend/app/security/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |

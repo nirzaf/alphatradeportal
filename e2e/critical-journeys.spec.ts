@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN_URL, AUTH_URL, BUYER_URL, browserSignIn, latestOtp } from "./helpers";
+import { ADMIN_URL, AUTH_URL, BUYER_URL, browserSignIn, latestOtp, latestPasswordResetLink } from "./helpers";
+
+const SUPER_ADMIN_URL = "http://127.0.0.1:5175";
 
 test.describe.configure({ mode: "serial" });
 
@@ -108,4 +110,68 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
 test("buyer identity cannot enter the admin console", async ({ page }) => {
   await browserSignIn(page, ADMIN_URL, "buyer@e2e.example.com");
   await expect(page.getByRole("heading", { name: "Admin access only" })).toBeVisible();
+});
+
+test("super admin completes the hardened control-plane and password-recovery journey", async ({ page }) => {
+  const superAdminEmail = "superadmin@e2e.example.com";
+  await browserSignIn(page, SUPER_ADMIN_URL, superAdminEmail);
+
+  const otpRequestedAfter = Date.now() - 1_000;
+  await page.getByRole("button", { name: "Send verification code" }).click();
+  const code = await latestOtp(superAdminEmail, otpRequestedAfter);
+  await page.getByLabel("Verification code").fill(code);
+  await page.getByRole("button", { name: "Verify and continue" }).click();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+
+  const navigation = page.getByRole("navigation", { name: "Super Admin navigation" });
+  await navigation.getByRole("button", { name: "All users" }).click();
+  const rejectedBuyer = page.getByRole("row").filter({ hasText: "pending@e2e.example.com" });
+  await rejectedBuyer.getByRole("button", { name: "active" }).click();
+  let actionDialog = page.getByRole("dialog");
+  await actionDialog.getByLabel("Reason for this privileged action").fill("Approve the corrected deterministic buyer account");
+  await actionDialog.getByLabel(/Type pending@e2e\.example\.com to confirm/).fill("pending@e2e.example.com");
+  await actionDialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(rejectedBuyer).toContainText("active");
+
+  await navigation.getByRole("button", { name: "System settings" }).click();
+  const maintenanceMode = page.getByLabel("Buyer maintenance mode");
+  await maintenanceMode.setChecked(!(await maintenanceMode.isChecked()));
+  await page.getByRole("button", { name: "Save settings" }).click();
+  actionDialog = page.getByRole("dialog");
+  await actionDialog.getByLabel("Reason for this privileged action").fill("Exercise the audited runtime settings workflow");
+  await actionDialog.getByLabel(/Type APPLY SETTINGS to confirm/).fill("APPLY SETTINGS");
+  await actionDialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(actionDialog).not.toBeVisible();
+
+  await navigation.getByRole("button", { name: "Orders" }).click();
+  const overrideOrder = page.getByRole("row").filter({ hasText: "E2E-OVERRIDE-001" });
+  await overrideOrder.getByRole("button", { name: "Override order decision" }).click();
+  actionDialog = page.getByRole("dialog");
+  await actionDialog.getByLabel("Reason for this privileged action").fill("Approve the deterministic order after manual review");
+  await actionDialog.getByLabel(/Type E2E-OVERRIDE-001 to confirm/).fill("E2E-OVERRIDE-001");
+  await actionDialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(overrideOrder).toContainText("approved");
+
+  await navigation.getByRole("button", { name: "Audit logs" }).click();
+  await page.getByLabel("Target").fill("E2E-OVERRIDE-001");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await expect(page.getByText("Approve the deterministic order after manual review")).toBeVisible();
+
+  await page.getByRole("button", { name: "Logout" }).click();
+  await page.getByLabel("Business email").fill(superAdminEmail);
+  const resetRequestedAfter = Date.now() - 1_000;
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(page.getByText(/password reset link will arrive shortly/i)).toBeVisible();
+  await page.goto(await latestPasswordResetLink(superAdminEmail, resetRequestedAfter));
+  await expect(page).toHaveURL(/\/reset-password\?token=/);
+  await page.getByLabel("New password").fill("TestingPassword13!");
+  await page.getByLabel("Confirm password").fill("TestingPassword13!");
+  await page.getByRole("button", { name: "Update password" }).click();
+  await expect(page.getByText(/password was changed/i)).toBeVisible();
+
+  await page.goto(SUPER_ADMIN_URL);
+  await page.getByLabel("Business email").fill(superAdminEmail);
+  await page.getByLabel("Password", { exact: true }).fill("TestingPassword13!");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: "Send verification code" })).toBeVisible();
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createAuthApp } from "../src/app.js";
-import { createAuthService } from "../src/auth-factory.js";
+import { buildJwtPayload, createAuthService } from "../src/auth-factory.js";
 import type { SmsGateway, SmsPurpose } from "../src/sms.js";
 import { renderTemplate } from "../src/templates.js";
 
@@ -444,4 +444,21 @@ test("OTP for a later phone change is not copied to the registered email", async
   assert.equal(sendChangeOtp.response.status, 200);
   assert.equal(harness.emailOtpDeliveries.length, emailCountBeforeChange);
   assert.equal(harness.smsDeliveries.at(-1)?.phoneNumber, "+94771234577");
+});
+
+test("Super Admin JWT records elevation start and separate read expiry", () => {
+  const verifiedAt = new Date("2026-08-12T10:00:00.000Z");
+  const payload = buildJwtPayload({
+    user: { email: "superadmin@example.com" },
+    session: { superAdminVerifiedAt: verifiedAt },
+  }, verifiedAt.getTime() + 5 * 60 * 1000);
+  assert.equal(payload.super_admin_elevated, true);
+  assert.equal(payload.super_admin_elevated_at, Math.floor(verifiedAt.getTime() / 1000));
+  assert.equal(payload.super_admin_elevated_until, Math.floor((verifiedAt.getTime() + 15 * 60 * 1000) / 1000));
+
+  const expired = buildJwtPayload({
+    user: { email: "superadmin@example.com" },
+    session: { superAdminVerifiedAt: verifiedAt },
+  }, verifiedAt.getTime() + 15 * 60 * 1000 + 1);
+  assert.equal(expired.super_admin_elevated, false);
 });

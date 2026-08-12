@@ -14,7 +14,7 @@ export async function browserSignIn(page: Page, portalUrl: string, email: string
   const identifier = page.getByLabel(/Email or mobile number|Business email/i);
   await identifier.fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: /Sign in to portal/i }).click();
+  await page.getByRole("button", { name: /Sign in(?: to portal)?/i }).click();
 }
 
 export async function apiSignIn(request: APIRequestContext, email: string): Promise<void> {
@@ -61,6 +61,37 @@ export async function latestOtp(recipient: string, requestedAfter: number): Prom
     await new Promise(resolve => setTimeout(resolve, 250));
   }
   throw new Error(`No OTP arrived for ${recipient}`);
+}
+
+export async function latestPasswordResetLink(recipient: string, requestedAfter: number): Promise<string> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const listResponse = await fetch(`${MAILPIT_URL}/api/v1/messages`);
+    if (listResponse.ok) {
+      const list = await listResponse.json() as {
+        messages?: Array<{
+          ID: string;
+          Created?: string;
+          Subject?: string;
+          To?: Array<{ Address: string }>;
+        }>;
+      };
+      const message = list.messages?.find(item =>
+        Date.parse(item.Created ?? "") >= requestedAfter
+        && item.Subject?.toLowerCase().includes("reset your alpha trade centre password")
+        && item.To?.some(address => address.Address === recipient)
+      );
+      if (message) {
+        const detailResponse = await fetch(`${MAILPIT_URL}/api/v1/message/${message.ID}`);
+        const detail = await detailResponse.json() as { Text?: string; HTML?: string };
+        const content = `${detail.Text ?? ""} ${detail.HTML ?? ""}`.replaceAll("&amp;", "&");
+        const link = content.match(/https?:\/\/[^\s"'<>]+\/api\/auth\/reset-password\/[^\s"'<>]+/)?.[0];
+        if (link) return link;
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error(`No password reset link arrived for ${recipient}`);
 }
 
 function testDatabaseSql(statement: string): string {

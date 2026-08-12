@@ -60,6 +60,7 @@ async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
         .where(EmailOutbox.status == "pending", EmailOutbox.retry_count < MAX_ATTEMPTS)
         .order_by(EmailOutbox.created_at.asc())
         .limit(max_items)
+        .with_for_update(skip_locked=True)
     )
     sent = 0
     for entry in result.scalars().all():
