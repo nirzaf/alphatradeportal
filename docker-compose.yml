@@ -35,6 +35,7 @@ services:
     build:
       context: ./auth-service
       dockerfile: Dockerfile
+      target: migration
     environment:
       AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:-alphatrade}@db:5432/alphatrade
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-change-me}
