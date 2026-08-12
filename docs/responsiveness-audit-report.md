@@ -4,6 +4,15 @@
 **Scope:** buyers-frontend, admin-frontend, super-admin-frontend, packages/shared  
 **Auditor:** Automated Code Review
 
+> **Current-status update (2026-08-13):** This is a historical source audit.
+> The issues below remain evidence of the 2026-08-09 state, but the shared
+> stylesheet has since added 44px table/icon actions, an accessible Super Admin
+> drawer with scrim and focus return, single-column `sectionMetrics` below
+> 620px, normal-flow search below 520px, localized announcement text, explicit
+> transition properties, and 768px tablet rules. View-switch controls have
+> accessible names. Read current CSS/component tests before reopening a
+> finding; the original 7.5/10 score has not been recalculated.
+
 ---
 
 ## 1. Executive Summary
@@ -110,7 +119,7 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 | Aspect | Status | Details |
 |---|---|---|
 | Desktop shell | ✅ Good | 252px sidebar + fluid content area |
-| Mobile (≤820px) | ⚠️ Concern | Sidebar becomes **horizontal scrollable nav** — no hamburger/drawer pattern like other frontends |
+| Mobile (≤820px) | Historical concern — **resolved** | Current implementation uses a hamburger-triggered drawer, scrim, Escape handling, focus return, `aria-expanded`, and `aria-controls` |
 | Brand text | ✅ Good | Hidden at ≤820px to save space |
 | Secure session badge | ✅ Good | Hidden at ≤820px |
 | Content padding | ✅ Good | Reduces to `26px 14px 72px` on mobile |
@@ -118,10 +127,10 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 ### 5.2 Super-Admin Navigation (Mobile)
 | Aspect | Status | Details |
 |---|---|---|
-| Pattern | ⚠️ Concern | Horizontal scrollable bar with `min-width:max-content` — users may not discover scrollable content |
+| Pattern | Historical concern — **resolved** | Current mobile navigation is a discoverable drawer rather than a horizontal scroller |
 | Active indicator | ✅ Good | Bottom border instead of left border at ≤820px |
-| Nav label | ⚠️ Concern | Hidden at ≤820px — loses context about what the nav section is |
-| Admin console link | ⚠️ Concern | Hidden at ≤820px — may be intentional but reduces discoverability |
+| Nav label | Historical concern — **resolved** | Localized navigation label is visible in the drawer |
+| Admin console link | Historical concern — **resolved** | Admin Console link is available inside the drawer |
 
 ### 5.3 Super-Admin Metrics & Tables
 | Aspect | Status | Details |
@@ -231,8 +240,8 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 ### 8.2 Concerns
 | Issue | Severity | Details |
 |---|---|---|
-| Small touch targets in tables | Medium | `.tableActions button` has `min-height:31px` — below WCAG 44px recommendation |
-| ViewSwitch text removal | Low | At ≤420px, viewSwitch buttons have `font-size:0` (icons only) — loses text labels for screen readers if `aria-label` is missing |
+| Small touch targets in tables | Historical concern — **resolved** | A final shared override enforces 44px table and icon action targets |
+| ViewSwitch text removal | Historical concern — **resolved** | Compact icon presentation retains explicit accessible names and pressed state |
 | Dense font sizes | Low | Multiple elements at 8-10px (e.g., `.approval small` at 10px, `.funnelRow small` at 9px, `.healthStats small` at 10px) — difficult to read on small screens |
 | No hover state on mobile | Info | `.productCard:hover` transforms and `.quickAdd` overlay rely on hover — acceptable since touch devices use the quick-add button overlay |
 
@@ -245,24 +254,24 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 | # | Issue | Project | Recommendation |
 |---|---|---|---|
 | H1 | Super-admin mobile navigation discoverability | super-admin-frontend | **Resolved:** `SuperAdminNavigation.tsx` now provides a menu button, drawer, scrim, focus return, and localized labels |
-| H2 | Table action button touch targets | All | Increase `.tableActions button` `min-height` from 31px to at least 40px (ideally 44px) |
+| H2 | Table action button touch targets | All | **Resolved:** shared final-pass rules enforce a 44px minimum |
 
 ### 9.2 Medium Priority
 
 | # | Issue | Project | Recommendation |
 |---|---|---|---|
 | M1 | Very small font sizes (8-10px) | All | Audit and increase minimum font size to 11px for body text; consider hiding non-essential metadata on mobile rather than shrinking it |
-| M2 | Search overlay at ≤520px | buyers-frontend | The `position:absolute` search bar may overlap page content; consider adding `margin-top` to content or using a search-expand-from-icon pattern |
+| M2 | Search overlay at ≤520px | buyers-frontend | **Resolved:** search stays `position:static` in normal responsive flow |
 | M3 | Super-admin nav label hidden on mobile | super-admin-frontend | **Resolved:** the mobile drawer exposes the localized `superAdminMenu` label and semantic navigation landmark |
-| M4 | `sectionMetrics` at 620px stays 3-col | All | At ≤620px, `sectionMetrics` remains `repeat(3,1fr)` with small padding — consider going single-column here (it does at ≤420px, but the 620px variant is cramped) |
+| M4 | `sectionMetrics` at 620px stays 3-col | All | **Resolved:** it becomes single-column at ≤620px |
 
 ### 9.3 Low Priority
 
 | # | Issue | Project | Recommendation |
 |---|---|---|---|
-| L1 | No tablet-specific optimization (768px) | All | The 900px → 820px range covers tablet but iPad portrait at 768px falls between breakpoints; test on real devices |
-| L2 | `dashWelcome > button` font-size:0 at ≤820px | All | Icon-only button loses its text label — ensure `aria-label` is present |
-| L3 | Announcement bar text animation | All | `@keyframes cycleText` uses `content` property animation which has limited browser support and doesn't work in all contexts |
+| L1 | No tablet-specific optimization (768px) | All | **Resolved in source:** explicit 768px toolbar/search/content refinements exist; real-device review remains advisable |
+| L2 | `dashWelcome > button` font-size:0 at ≤820px | All | **Resolved:** readable visible labels are retained where space allows; icon-only controls require accessible names |
+| L3 | Announcement bar text animation | All | **Resolved:** localized DOM text replaces unsupported `content` animation |
 | L4 | Horizontal scroll on admin tables | admin-frontend | `listPanel` has `overflow-x:auto` but no visual indicator that content scrolls horizontally on mobile |
 
 ---
@@ -292,7 +301,7 @@ Mobile (≤820px) — MAJOR BREAKPOINT
 └── Toast: repositioned above tab bar
 
 Small Phone (≤520px)
-├── Search: absolute overlay
+├── Search: normal-flow full-width row
 ├── Catalog: 2-col grid, smaller cards
 ├── Dashboard: single-col metrics
 └── Saved/Reorder grids: single column
@@ -307,9 +316,10 @@ Extra-Small (≤420px)
 
 ## 11. Conclusion
 
-The responsive design implementation is **solid and well-considered**, with a clear breakpoint strategy and consistent patterns across all three frontends via the shared stylesheet. The major mobile breakpoint at 820px handles the most critical transformations effectively. The main areas for improvement are:
-
-1. **Touch target sizing** — some interactive elements fall below the recommended 44px minimum
-2. **Font size floor** — several elements use sub-11px fonts that are difficult to read on mobile devices
+The audited implementation was **solid and well-considered**. The specific
+remediation items above were subsequently implemented. Remaining acceptance
+work is runtime browser review at 390px, 430px, 768px, 1024px, and 1440px,
+especially for translated labels and data-dependent table cards; static CSS
+evidence alone does not prove every browser layout.
 
 The accessibility foundations (skip links, focus indicators, reduced motion, safe areas) are commendable and exceed what is typical for a project of this scope.

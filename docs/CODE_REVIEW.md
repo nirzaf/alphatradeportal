@@ -10,6 +10,34 @@
 > `npm run test` for a fresh verification. Findings below are retained as audit
 > history unless explicitly marked resolved.
 
+> **Current-status update (2026-08-13):** The release verdict, scores, test
+> counts, and findings below belong to the 2026-08-06 snapshot and are not the
+> current release status. Former blockers around Vitest, transactional-mail
+> template allowlisting, outbox execution, pending-buyer visibility, and reject
+> semantics have been corrected. Staff verification uses session-bound email
+> OTP: Admin OTP stamps `mfaVerifiedAt`; Super Admin OTP stamps a separate
+> 15-minute `superAdminVerifiedAt` elevation, with a five-minute freshness
+> requirement for the most sensitive actions. `MAIL_PROVIDER` selects Resend
+> HTTPS API or STARTTLS SMTP fallback. Catalog V2 supplies cursor pagination,
+> SKU, and ordered preferred images; probes use `/api/health/ready`; Grafana
+> and Loki are loopback-only; and Alembic head is
+> `011_catalog_performance_indexes`. Deployment is manual; neither Woodpecker
+> nor GitHub Actions is part of the deployment path.
+
+## Current disposition of snapshot findings
+
+| Snapshot item | Current disposition |
+|---|---|
+| B1 Vitest environment failure | **Resolved** — aggregate frontend Vitest/typecheck workflows are present and were green in the latest verification run; rerun `npm run test` for fresh evidence. |
+| B2/L3 missing mail-template allowlist entries | **Resolved** — `order-confirmation` and `order-status-update` are accepted templates. |
+| B3/S2/S3 pending/reject UI defects | **Resolved** — both pending statuses are recognized and rejection is a reason-confirmed `rejected` transition. |
+| M1 idempotency CORS mismatch | **Resolved** — auth CORS allows `Idempotency-Key`. |
+| S1 dormant outbox | **Resolved** — FastAPI lifespan starts `_outbox_flush_loop`; failures remain queued up to five attempts. |
+| S5 request correlation | **Resolved** — one request ID is reused in headers and structured logs, with outcome derived from final status. |
+| S6 inaccessible older order history | **Superseded by later list work** — repeating management lists use bounded server pagination; buyer catalog V2 intentionally uses cursor pagination. Verify each screen's current client contract before changing it. |
+| S4 price-warning request data | **Still requires a dedicated current review** — the historical observation is retained below and is not marked fixed by this documentation refresh. |
+| S8/L5 reservation expiry and S9 stock-adjustment writer | **Still planned/unverified** — tables/configuration alone do not prove an operational writer or expiry scheduler. |
+
 ---
 
 ## 1. Verification Run
@@ -27,12 +55,18 @@
 
 ## 2. What's Solid
 
-- **Security chain (§5):** EdDSA/JWKS verification with `kid`-triggered cache refresh, `iss`/`aud`/`exp`/`sub` enforcement, live DB role/status/MFA check on every request, no token-trusted roles. Matches the spec's trust model.
+- **Security chain (§5), at the reviewed snapshot:** EdDSA/JWKS verification
+  with `kid`-triggered cache refresh and live DB role/status checks. Current
+  staff step-up claims are created only after session-bound email OTP; Super
+  Admin elevation is separately timestamped and expires after 15 minutes.
 - **Order pipeline (§8):** Idempotency with 24h TTL, SHA-256 payload hash, cross-buyer 422, and `IntegrityError` race replay; `SELECT ... FOR UPDATE` ordered by product ID (deadlock-safe); Decimal totals; immutable buyer/product snapshots; price-change warnings.
 - **Order state machine (§9):** `submitted → approved/rejected → processing → dispatched → delivered` plus admin cancel; reason-required for reject/cancel; append-only `order_status_history`; stock release on reject/cancel and deduction on dispatch (gated by `ENABLE_INVENTORY`).
 - **Reliability (§11):** Transactional `email_outbox` with retry (max 5 attempts); in-app notifications fan-out on order events.
 - **Audit (§16):** Append-only `audit_events` recorded for orders, products, buyers, and profile changes, with request/actor/target metadata.
-- **Ownership isolation:** Buyer order detail returns 404 for foreign orders (no existence leak); admin routes require role + MFA.
+- **Ownership isolation:** Buyer order detail returns 404 for foreign orders
+  (no existence leak); current admin routes require an accepted staff role plus
+  the session-bound Admin email-OTP claim, and Super Admin routes require the
+  dedicated elevation claim.
 - **Tests cover the critical paths:** idempotency replay/conflict/foreign-key, insufficient stock when inventory enabled, reservation release/deduct, invalid transitions, mandatory rejection reason, price-change warnings, cross-buyer isolation.
 
 ---
@@ -121,7 +155,9 @@
 | Test coverage | 3/5 |
 | Production readiness | 3/5 |
 
-**Overall: 3/5 — mergeable for staging, not yet production-ready.**
+**Historical verdict: 3/5 — mergeable for staging, not yet production-ready at
+the 2026-08-06 snapshot. This rating is superseded and was not recalculated by
+the 2026-08-13 documentation audit.**
 
 The core order/auth/audit machinery is excellent and well-tested, but the red `npm run test` (environment-dependent Vitest failure), the silently-failing order confirmation/status-update emails, and the admin "reject → suspends instead of rejects" button are release blockers. The email outbox retry mechanism masks the mail template issue until the retry budget is exhausted.
 
@@ -171,7 +207,7 @@ On replay, `OrderCreateResponse(**replay)` fails with missing required fields if
 
 ---
 
-## 8. Recommended Fix Order (updated)
+## 8. Recommended Fix Order (historical)
 
 1. **Fix outbox delivery** — wire `flush_pending` into a background loop (config + service + lifespan) (S1)
 2. **Fix admin pending filters** — match both `pending` and `pending_approval` in `AdminDashboard` + `NotificationMenu` (S2)
@@ -180,3 +216,7 @@ On replay, `OrderCreateResponse(**replay)` fails with missing required fields if
 5. Add `order-confirmation` and `order-status-update` to `isMailTemplate` allowlist (B2)
 6. Align CORS header names on `Idempotency-Key` (M1)
 7. Address L1–L10 and S4–S10 before production sign-off
+
+The first six actions in this historical sequence have since been implemented.
+Remaining low-level or explicitly planned items require a fresh code review
+before being promoted to current release blockers.

@@ -1,7 +1,9 @@
 # Living Architecture Checks — ALPHA TRADE CENTRE
 
 Deterministic checks to keep `docs/architecture/` aligned with the codebase.
-Run locally as a pre-commit hook or in CI (e.g. GitHub Actions on push to main).
+Run locally before a manual deployment or as an operator-invoked pre-commit
+check. The repository has GitHub Actions test workflows, but deployment remains
+manual; neither GitHub Actions nor Woodpecker is a deployment mechanism.
 
 ## 1. Diagram syntax gate
 
@@ -22,15 +24,18 @@ controlling source changes:
 | Model claim | Controlling source | Smoke check |
 |---|---|---|
 | nginx routes `/api/auth/*` → auth-service, `/api/*` → app | `nginx/snippets/api.conf` | `grep -q proxy_pass http://better_auth nginx/snippets/api.conf` and `grep -q proxy_pass http://fastapi nginx/snippets/api.conf` |
-| Auth = Better Auth + JWT/JWKS + TOTP | `auth-service/src/auth-factory.ts` | `grep -q 'jwt(' auth-service/src/auth-factory.ts` and `grep -q 'twoFactor(' auth-service/src/auth-factory.ts` |
+| Auth = Better Auth + JWT/JWKS; Admin and Super Admin use session-bound email OTP | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts` | `grep -q 'mfaVerifiedAt' auth-service/src/auth-factory.ts` and `grep -q 'superAdminVerifiedAt' auth-service/src/auth-factory.ts` and `grep -q '/api/auth/admin/request-otp' auth-service/src/app.ts` |
 | Order transitions (submitted→approved/rejected→processing→dispatched→delivered) | `backend/app/services/order_state.py` | `grep -q '"submitted": {"approved", "rejected"}' backend/app/services/order_state.py` |
 | Idempotency-key required | `backend/app/routers/orders.py` | `grep -q 'Idempotency' backend/app/routers/orders.py` |
 | Buyer status enum | `backend/app/models/user.py` | `grep -q 'pending_approval' backend/app/models/user.py` |
 | Admin status PATCH with reason | `backend/app/routers/buyers.py` | `grep -q 'REASON_REQUIRED_STATUSES' backend/app/routers/buyers.py` |
 | App mail via outbox → internal endpoint | `backend/app/services/mail_service.py` | `grep -q '/internal/mail/send' backend/app/services/mail_service.py` |
-| Auth mail direct (nodemailer) | `auth-service/src/mailer.ts` | `grep -q nodemailer auth-service/src/mailer.ts` |
+| Auth/internal mail selects Resend HTTPS or SMTP | `auth-service/src/config.ts`, `auth-service/src/mailer.ts` | `grep -q 'MAIL_PROVIDER' auth-service/src/config.ts` and `grep -q 'sendWithResend' auth-service/src/mailer.ts` and `grep -q 'sendMail' auth-service/src/mailer.ts` |
 | Outbox flusher lifespan task | `backend/app/main.py` | `grep -q '_outbox_flush_loop' backend/app/main.py` |
 | Inventory optional (default off) | `backend/app/config.py` | `grep -q 'enable_inventory: bool = False' backend/app/config.py` |
+| Catalog V2 returns cursor metadata and preferred images | `backend/app/routers/products.py`, `backend/app/services/product_catalog.py` | `grep -q 'nextCursor' backend/app/routers/products.py` and `grep -q 'preferred_image_urls' backend/app/services/product_catalog.py` |
+| Dependency-aware readiness | `backend/app/main.py`, `nginx/snippets/api.conf`, `docker-compose.yml` | `grep -q '/api/health/ready' backend/app/main.py` and `grep -q 'api/health/ready' nginx/snippets/api.conf docker-compose.yml` |
+| Observability is loopback-only; production Grafana password is required | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -q '127.0.0.1:3100:3100' docker-compose.yml` and `grep -q '127.0.0.1:3001:3000' docker-compose.yml` and `grep -q 'GRAFANA_ADMIN_PASSWORD:?' docker-compose.prod.yml` |
 
 Current deployment smoke checks:
 
@@ -89,34 +94,12 @@ echo "architecture artifacts up to date"
 - [ ] Diagrams regenerated: `dot -Tsvg docs/architecture/*.dot`
 - [ ] `system-model.evidence.md` claims re-verified against current code
 
-## 5. CI wiring suggestion (GitHub Actions)
+## 5. Manual release gate
 
-```yaml
-name: architecture-health
-on:
-  push:
-    branches: [main]
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: sudo apt-get install -y graphviz
-      - name: Diagram syntax
-        run: for f in docs/architecture/*.dot; do dot -Tsvg "$f" -o /dev/null; done
-      - name: Claim smoke
-        run: bash -eu <<'EOF'
-          grep -q proxy_pass http://better_auth nginx/snippets/api.conf
-          grep -q proxy_pass http://fastapi nginx/snippets/api.conf
-          grep -q '"submitted": {"approved", "rejected"}' backend/app/services/order_state.py
-          grep -q pending_approval backend/app/models/user.py
-          grep -q '/internal/mail/send' backend/app/services/mail_service.py
-          grep -q nodemailer auth-service/src/mailer.ts
-          grep -q enable_inventory: bool = False backend/app/config.py
-        EOF
-      - name: Staleness gate
-        run: bash docs/architecture/staleness-check.sh origin/main
-```
+Before the existing manual deployment procedure, run the diagram syntax gate,
+the claim-to-code checks above, `npm run test`, `npm run build`, Compose
+configuration validation, and `git diff --check`. After deployment, verify
+`/api/health/ready`, all portal hostnames, the selected mail provider, and that
+ports 3001/3100 are reachable only through loopback/SSH tunnelling. Do not add a
+GitHub Actions or Woodpecker deployment workflow unless the deployment policy
+changes. Existing GitHub workflows remain validation-only.

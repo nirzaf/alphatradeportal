@@ -4,6 +4,15 @@
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`
 **Controlling evidence:** backend routers/services/models, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md, VPS-INFRASTRUCTURE.md), git history
 
+> **Current-status refresh (2026-08-13):** The 2026-08-09 findings are retained
+> as architecture history. Current mail delivery is not nodemailer/SMTP only:
+> every auth and internal business-mail call converges on `sendTemplateMail`,
+> which selects Resend HTTPS API or STARTTLS SMTP through `MAIL_PROVIDER`.
+> Admin verification is session-bound email OTP (`mfaVerifiedAt`); Super Admin
+> uses a separate session-bound email OTP with a 15-minute elevation. Catalog
+> V2, dependency-aware readiness, loopback-only observability ports, and
+> migration 011 are now part of the trusted baseline.
+
 ## 1. What was checked
 
 Every claim in the model was re-checked against code/config with direct greps:
@@ -16,9 +25,9 @@ routing, outbox, audit, retention, and deployment topology. See
 
 | # | Claim in model | Verdict | Evidence |
 |---|---|---|---|
-| S1 | "auth-signup writes email_outbox row" (`business-flow.dot` edge) | **STALE — corrected** | auth-service sends verification/reset mail **directly** via nodemailer (`auth-service/src/mailer.ts`); it has **no** `email_outbox` access. Only the FastAPI app writes the outbox (`outbox_service.py`, called from `orders.py`) |
-| S2 | "verification email (outbox → flusher → SMTP)" node label | **STALE — corrected** | verification mail is direct SMTP from auth-service, not outbox-queued |
-| S3 | "Outbox flusher drains `email_outbox` → SMTP" (summary/understanding) | **STALE — corrected** | flusher drains → `mail_service.send_business_mail` → `POST /internal/mail/send` (x-internal-mail-token) on auth-service → nodemailer → SMTP (`backend/app/services/mail_service.py`, `auth-service/src/server.ts:31`) |
+| S1 | "auth-signup writes email_outbox row" (`business-flow.dot` edge) | **STALE — corrected** | auth-service sends verification/reset mail directly through the selected provider; it has no `email_outbox` access. Only FastAPI writes the outbox. |
+| S2 | "verification email (outbox → flusher → SMTP)" node label | **STALE — corrected** | verification mail bypasses the app outbox and uses Resend HTTPS or SMTP according to `MAIL_PROVIDER` |
+| S3 | "Outbox flusher drains `email_outbox` → SMTP" (summary/understanding) | **STALE — corrected again** | flusher → `send_business_mail` → authenticated `/internal/mail/send` → auth-service provider selector → Resend HTTPS or SMTP fallback |
 | S4 | Buyer approval mail path missing | **GAP — added** | `buyers.py` calls `send_business_mail` **directly** on status change (templates `application-approved`/`application-rejected`) — a third mail path, not outbox-queued |
 | S5 | "Exact admin approval flow unknown (U1)" | **RESOLVED (partially)** | `PATCH /api/buyers/{id}/status` confirmed with `VALID_BUYER_STATUSES` + `REASON_REQUIRED_STATUSES`; mail templates confirmed; only the exact admin UI interaction remains unverified |
 | S6 | "Outbox retry/backoff unknown (U2)" | **RESOLVED (partially)** | `MAX_ATTEMPTS`, `retry_count`, `status=pending/failed` in `outbox_service.py`; 15s flush interval, batch 20 in `config.py` |
@@ -28,18 +37,30 @@ routing, outbox, audit, retention, and deployment topology. See
 ## 3. What can be trusted now (high confidence)
 
 - **Container topology & routing** — nginx server blocks, `api.conf` upstreams (`/api/auth/*` → auth-service :3000, `/api/*` → FastAPI :8000), compose services, prod port overrides.
-- **Auth trust chain** — Better Auth identity tables, JWT EdDSA/JWKS (10m), TOTP 2FA, backend `jwt_verifier.py` + `jwks_cache.py`, admin role + MFA gate.
+- **Auth trust chain** — Better Auth identity/session tables, JWT EdDSA/JWKS
+  (10m), backend verifier/cache, live role/status lookup, session-bound Admin
+  email OTP, and separate Super Admin email-OTP elevation. A Better Auth TOTP
+  plugin/schema remains present but is not the current staff gate.
 - **Order state machine** — `ORDER_TRANSITIONS` exactly as modeled; reason-required reject/cancel; `order_status_history` per transition; idempotency-keyed submission (24h).
 - **Buyer lifecycle** — status enum, onboarding → `pending_approval`, admin status PATCH with reasons.
-- **Deployment topology** — tunnel, hostnames, SMTP (Office365), Neon backup, l4l isolation.
+- **Catalog and operations** — Catalog V2 uses cursor pagination and ordered
+  preferred images; `/api/health/ready` checks PostgreSQL and auth-service;
+  Grafana/Loki publish only on loopback and production Grafana requires a
+  secret password.
+- **Deployment topology** — tunnel, hostnames, selectable Resend/SMTP mail,
+  Neon backup, migration head 011, and l4l isolation.
 
-## 4. Corrections applied
+## 4. Corrections applied in the 2026-08-09 snapshot
 
 1. `business-flow.dot` — auth→verify edge relabeled "nodemailer → SMTP (direct)"; verify-mail node label corrected; outbox node label now shows the full path `email_outbox → flusher → POST /internal/mail/send → SMTP`; new node `admin_approve_mail` for direct approval/rejection mail.
 2. `system-context.dot` — SMTP edge now shows both paths (auth direct + app via internal endpoint).
 3. `architecture-understanding.md` §5.1/§5.2 — rewritten with the three-path mail topology and current three-portal deployment.
 4. `system-model.evidence.md` — outbox rows corrected; approval-mail row added; retention writer gap added; unknowns U1/U2/U3 updated; U6 reworded.
 5. `system-model.summary.md` — mail paragraph corrected.
+
+The 2026-08-13 Markdown refresh supersedes the SMTP-only labels in items 1–3
+with the shared Resend/SMTP provider selector. The `.dot` files themselves were
+outside this audit's allowed file list and therefore were not regenerated.
 
 ## 5. Remaining unknowns (validation tasks)
 
@@ -54,7 +75,9 @@ routing, outbox, audit, retention, and deployment topology. See
 ## 6. Trust level
 
 **Trust now:** container/routing/auth/order/buyer-lifecycle claims (all re-verified).
-**Update before next use:** none blocking — this review corrected the model in place.
+**Update before next use:** the Graphviz files were not changed by the
+2026-08-13 Markdown-only audit, so provider/auth labels in diagrams may remain
+historical until the next permitted diagram regeneration.
 **Needs evidence:** U3 (one env value), U6 (a producer that may exist in an unvisited script or cron).
 
 ## 7. Artifacts produced

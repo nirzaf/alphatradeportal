@@ -8,6 +8,13 @@
 > `system-containers.dot`, `business-flow.dot` (Graphviz — render with
 > `dot -Tsvg -O` or open in a DOT viewer).
 
+> **Refreshed 2026-08-13:** Admin verification is session-bound email OTP;
+> Super Admin access uses a separate email OTP with a 15-minute elevation.
+> `sendTemplateMail` selects either Resend HTTPS API or STARTTLS SMTP through
+> `MAIL_PROVIDER`. The current Alembic head is
+> `011_catalog_performance_indexes`; Catalog V2, readiness probes, and
+> loopback-only observability are included below. Deployment remains manual.
+
 ---
 
 ## 1. What this system is
@@ -30,8 +37,8 @@ market**. Three web portals share one backend and one database:
   *(high — README, AGENTS.md, monorepo layout)*
 
 The business domain has three actors: **Buyer** (registered business
-customer), **Administrator** (staff, MFA-protected), and **Super Administrator**
-(elevated admin with OTP, platform-level controls).
+customer), **Administrator** (staff, session-bound email-OTP verified), and
+**Super Administrator** (email-OTP elevated operator with platform controls).
 
 ## 2. System context (L1)
 
@@ -47,8 +54,9 @@ Buyer ── browser ── Cloudflare edge (TLS) ── cloudflared (outbound-o
 - **No inbound ports**: all traffic enters through an outbound-only
   Cloudflare Tunnel (`ckc-portal`); TLS terminates at the edge; origin cert
   is only for the tunnel leg. *(high — DEPLOYMENT.md, VPS-INFRASTRUCTURE.md)*
-- **External systems**: Office365 SMTP (`mail@quadrate.lk`) for all outbound
-  mail; Neon Postgres for nightly offsite backup; a co-located **l4l stack**
+- **External systems**: selectable Resend HTTPS email delivery or STARTTLS SMTP
+  fallback, Text.lk when buyer SMS OTP is explicitly enabled,
+  RustFS object storage, and Neon Postgres for offsite backup; a co-located **l4l stack**
   (Caddy/Medusa/Postgres/Redis/Meilisearch/Storefront) shares the VPS but is
   **hard-isolated** — never routed through or restarted by portal
   operations. *(high — DEPLOYMENT.md hard constraint)*
@@ -58,9 +66,9 @@ Buyer ── browser ── Cloudflare edge (TLS) ── cloudflared (outbound-o
 | Container | Tech | Role | Ports |
 |---|---|---|---|
 | `alphatrade-nginx` | nginx 1.27-alpine | Reverse proxy; serves all three built SPAs and the CDN; `/api/auth/*` → auth, `/api/*` → app; rate limiting; Origin CA TLS | host `127.0.0.1:8081/8443` |
-| `alphatrade-auth` | Node 22, Better Auth 1.6 + Hono | Email/password auth, sessions, JWT/JWKS (EdDSA), TOTP 2FA, verification/reset mail | `:3000` (internal) |
-| `alphatrade-app` | Python FastAPI + Uvicorn | REST API: catalog, products, orders, buyers, users, onboarding, notifications, portal; SQLAlchemy 2.0 async; outbox flusher task | `:8000` (host-published in the 2026-08-12 runtime snapshot; intended internal) |
-| `alphatrade-db` | PostgreSQL 16 | Single primary datastore (`alphatrade`) | `:5432` (host-published in the 2026-08-12 runtime snapshot; intended internal) |
+| `alphatrade-auth` | Node 22, Better Auth 1.6 + Hono | Email/password and buyer phone auth, sessions, JWT/JWKS (EdDSA), session-bound staff email OTP, verification/reset mail, Resend/SMTP selection | `:3000` (internal) |
+| `alphatrade-app` | Python FastAPI + Uvicorn | REST API: catalog, products, orders, buyers, users, onboarding, notifications, portal; SQLAlchemy 2.0 async; outbox flusher task | host `:8000` is still inherited from the base Compose file; public traffic must use Nginx/Cloudflare |
+| `alphatrade-db` | PostgreSQL 16 | Single primary datastore (`alphatrade`) | `:5432` internal only in the production override |
 | `alphatrade-rustfs` | RustFS | S3-compatible product image storage and CDN origin | `:9000/:9001` (internal) |
 | `migrate` / `auth-migrate` | Alembic one-shots | Schema migrations before app/auth start | — |
 
@@ -71,8 +79,10 @@ Better Auth owns `auth_users` / `auth_sessions` / `auth_accounts` /
 `auth_jwks` / `auth_two_factor` in the same Postgres; the FastAPI backend owns
 `portal_users` (role, status, business profile) and links via
 `auth_user_id` (unique). The backend verifies auth-service JWTs (EdDSA,
-issuer/audience) and maps `sub` → portal profile; `/api/admin/**` additionally
-requires admin role + MFA. *(high — AGENTS.md, migrations 002, auth.ts)*
+issuer/audience) and maps `sub` → portal profile. Admin routes accept Admin or
+Super Admin roles and require a current-session staff verification claim;
+Super Admin routes require `super_admin_elevated` with a non-expired elevation
+timestamp. *(high — permissions.py, auth-factory.ts, app.ts)*
 
 ## 4. Business capabilities & entity map
 
@@ -80,7 +90,7 @@ requires admin role + MFA. *(high — AGENTS.md, migrations 002, auth.ts)*
 |---|---|
 | Buyer account lifecycle | `portal_users.status`: `email_unverified → pending_approval → active`, plus `suspended`/`disabled`; onboarding + buyers routers; seed/demo flows |
 | Order lifecycle | `ORDER_TRANSITIONS`: `submitted → approved/rejected → processing → dispatched → delivered`, cancellations at approved/processing/dispatched |
-| Catalog & stock | `products`, `stock_adjustments`; optional inventory module (`enable_inventory`) gates reservation/deduction |
+| Catalog & stock | Catalog V2 cursor pagination; SKU; ordered original/approved-enhanced image preference; configurable categories; optional inventory module gates reservation/deduction |
 | Notifications & mail | `notifications` table + `email_outbox`; outbox flusher background task; `mail_service` |
 | Audit | `audit_events` + `auth_audit_logs`; audit_service records actor + request_id |
 | Idempotent ordering | `idempotency_keys` (unique key, 24h retention) — order submission requires `Idempotency-Key` header |
@@ -101,10 +111,12 @@ cancel) run **only** when the optional inventory module is enabled.
 ## 5. End-to-end paths
 
 ### 5.1 Buyer registration → ordering (business flow)
-1. **Sign up** — buyer submits name/email/password to auth-service; a
-   verification email is sent **directly via nodemailer → SMTP**
-   (auth-service does NOT use the app's outbox). *(high:
-   auth-service/src/mailer.ts, auth.ts)*
+1. **Sign up** — buyer submits a Sri Lankan mobile number, password, contact
+   name, and optional email. Phone OTP is delivered through the configured SMS
+   gateway; when an email is supplied, the verification code can also be sent
+   through the selected mail provider. Auth verification/reset mail does not
+   use the app outbox. *(high: auth-factory.ts, app.ts, sms.ts,
+   otp-delivery.ts, mailer.ts)*
 2. **Profile** — after verification the buyer submits business details
    (onboarding router) → status `pending_approval`. *(high: onboarding
    router, user model)*
@@ -122,23 +134,46 @@ cancel) run **only** when the optional inventory module is enabled.
    delivered; cancellation/rejection records a reason. *(high: order_state)*
 
 ### 5.2 Cross-cutting mechanisms
-- **Two mail paths**: (a) auth-service sends verification/reset mail
-  **directly** via nodemailer; (b) the app queues order mail in
+- **Two business paths, one provider selector**: (a) auth-service sends
+  verification/reset/staff-OTP mail directly through `sendTemplateMail`; (b)
+  the app queues order mail in
   `email_outbox`, the background flusher drains it and calls
   `POST /internal/mail/send` (x-internal-mail-token) on auth-service, which
-  relays via nodemailer. Buyer approval/rejection mail is sent directly
-  from the buyers router (path b without queueing). *(high: mailer.ts,
-  mail_service.py, server.ts, outbox_service.py)*
+  relays through the same provider selector. Buyer approval/rejection mail is
+  sent directly from the buyers router (path b without queueing). The selector
+  uses Resend HTTPS when `MAIL_PROVIDER=resend`, otherwise STARTTLS SMTP.
+  *(high: config.ts, mailer.ts,
+  mail_service.py, app.ts, outbox_service.py)*
+- **Staff email OTP**: Admin verification consumes a session-bound challenge
+  and sets `mfaVerifiedAt`; Super Admin verification sets
+  `superAdminVerifiedAt`, yielding a 15-minute JWT elevation. Sensitive Super
+  Admin mutations additionally require a verification no older than five
+  minutes. *(high: auth-service/src/app.ts, auth-factory.ts,
+  backend/app/security/permissions.py)*
+- **Catalog V2**: `/api/catalog/v2` uses cursor pagination and returns SKU plus
+  ordered preferred image URLs, selecting approved enhanced images and falling
+  back to originals/legacy `image_url`. *(high: products.py,
+  product_catalog.py, product.py)*
 - **JWKS + JWT**: auth-service publishes EdDSA public keys at
   `/api/auth/jwks`; backend fetches and verifies tokens (10-min expiry,
   issuer/audience checks). *(high: auth.ts, AGENTS.md)*
 - **Rate limiting**: nginx `limit_req` zones on `/api/` and `/api/auth/`.
   *(high: nginx/snippets/api.conf)*
+- **Health and observability**: `/api/health` and `/api/health/live` are
+  liveness; `/api/health/ready` returns 503 when PostgreSQL or auth-service is
+  unavailable. Nginx `/health` and the app healthcheck use readiness. Loki
+  (`127.0.0.1:3100`) and Grafana (`127.0.0.1:3001`) are not publicly bound;
+  production Compose requires the Grafana administrator password. *(high:
+  main.py, api.conf, docker-compose.yml, docker-compose.prod.yml)*
 
 ## 6. Data topology
 
 Single Postgres `alphatrade` database, Alembic-managed (current head:
 `011_catalog_performance_indexes`; migrations `001_initial` through `011`).
+
+Migration 011 adds the catalog sort/search indexes used by Catalog V2; its
+PostgreSQL search expression is aligned with the query's `coalesce(...)`
+concatenation.
 
 | Store group | Tables | Owner |
 |---|---|---|
@@ -155,11 +190,11 @@ the same transaction as the status change. *(high: models + migrations)*
 ## 7. Agent-instruction coverage (Business Application Fitness)
 
 `AGENTS.md` explains the **stack and build/test commands well** and covers
-the order lifecycle state machine, admin MFA requirement, JWT verification,
+the order lifecycle state machine, staff verification requirement, JWT verification,
 idempotency-key requirement, and outbox fan-out. It does **not** document:
 - The buyer approval workflow's exact statuses and admin actions as a
   business rule reference (partially inferable from routers).
-- SMTP/outbox retry semantics and backoff policy.
+- Selected mail-provider operation and outbox retry timing.
 - The optional inventory module's operational meaning (reserve/deduct
   windows) — only its code-level gating.
 - Retention/analytics snapshot semantics beyond "KPI data".

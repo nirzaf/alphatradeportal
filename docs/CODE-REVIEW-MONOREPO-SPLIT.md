@@ -10,13 +10,27 @@
 > findings as historical context; use the current package manifests,
 > `docs/PROJECT_FEATURES.md`, and `npm run test` for present-state verification.
 
+> **Current-status update (2026-08-13):** This review is superseded as a
+> current-state assessment. The monorepo now has three independent frontend
+> workspaces plus explicit shared-package subpath exports. Production API URLs
+> derive from `VITE_BASE_DOMAIN` when `VITE_API_URL` is absent, and auth URL
+> resolution normalizes trailing slashes and rejects non-browser relative
+> resolution instead of falling back to the buyer dev port. Staff verification
+> is session-bound email OTP: Admin verification sets the current session's
+> `mfaVerifiedAt`, while Super Admin verification sets a separate 15-minute
+> `superAdminVerifiedAt` elevation. Outbound mail is selected by
+> `MAIL_PROVIDER`: Resend HTTPS API or STARTTLS SMTP fallback. Deployment is
+> manual; Woodpecker and GitHub Actions are not deployment mechanisms.
+
 ---
 
 ## Critical Issues (MUST FIX)
 
 ### 1. ~~Admin-only code remains in buyers-frontend: admin MFA gate + duplicated `MfaSetupScreen`~~ ✅ RESOLVED
 
-**Status:** Fixed. `buyers-frontend/src/App.tsx` now uses `AdminRedirectScreen` instead of `MfaSetupScreen`. The admin MFA gate redirects admins to the admin console.
+**Status:** Fixed. `buyers-frontend/src/App.tsx` uses `AdminRedirectScreen` for
+staff identities. The Admin Console performs its own session-bound email OTP;
+the buyer SPA does not host that gate.
 
 ---
 
@@ -43,6 +57,9 @@ server {
 
 ### 4. `resolveAuthBaseURL` doesn't strip trailing slash on a relative base
 
+**Current status:** Resolved. The shared auth client strips trailing slashes
+before resolving the `/auth` path.
+
 Location: `packages/shared/src/auth/auth-client.ts`
 
 **Problem:** The absolute branch strips a trailing slash, the relative branch doesn't — `VITE_API_URL="/api/"` yields `http://localhost:5173/api//auth`, which the dev proxy/FastAPI may not route identically.
@@ -50,6 +67,10 @@ Location: `packages/shared/src/auth/auth-client.ts`
 **Fix:** Normalize once before branching: `const normalized = base.replace(/\/+$/, "");`.
 
 ### 5. Hardcoded `http://localhost:5173` fallback misroutes the admin app (latent)
+
+**Current status:** Resolved. Relative bases require a browser origin; a
+non-browser caller must supply an absolute API URL. Production API routing is
+derived from the configured base domain rather than a hardcoded hostname.
 
 Location: `packages/shared/src/auth/auth-client.ts`
 
@@ -59,6 +80,9 @@ Location: `packages/shared/src/auth/auth-client.ts`
 
 ### 6. `issue-cert.sh` aborts if `CERT_EXTRA_DOMAINS` duplicates `PORTAL_DOMAIN`
 
+**Current status:** Resolved. The certificate loop skips an extra domain that
+equals the primary domain.
+
 Location: `scripts/issue-cert.sh`
 
 **Problem:** Duplicate `-d` flags make certbot abort with a duplicate-SAN error, blocking issuance.
@@ -67,6 +91,10 @@ Location: `scripts/issue-cert.sh`
 
 ### 7. Shared barrel executes auth-client init at module scope for every import
 
+**Current status:** Substantially resolved. The package exposes `./auth`,
+`./api`, `./i18n`, `./types`, component, and style subpaths so consumers can
+import narrowly; the root barrel remains a common UI/type surface.
+
 Location: `packages/shared/src/index.ts`
 
 **Problem:** Importing anything from `@alphatrade/shared` instantiates `createAuthClient(...)` and links all API modules — implicit startup coupling and no tree-shaking for i18n/types-only consumers (this is what originally broke the Vitest run).
@@ -74,6 +102,9 @@ Location: `packages/shared/src/index.ts`
 **Fix:** Add subpath exports (`./auth`, `./i18n`) and import narrowly where auth isn't needed.
 
 ### 8. `@types/react(-dom)` declared as runtime dependencies of `@alphatrade/shared`
+
+**Current status:** Resolved. React type packages are development dependencies;
+React and React DOM are peer dependencies.
 
 Location: `packages/shared/package.json`
 
@@ -89,7 +120,9 @@ Location: `packages/shared/package.json`
 
 ## Summary of Changes
 
-- **Isolation verified:** zero cross-app imports; no admin dashboard/API/nav code in `buyers-frontend`, no cart/catalog/buyer-dashboard in `admin-frontend`; admin flow correctly implements login → role check → MFA gate.
+- **Isolation verified at the reviewed snapshot:** zero cross-app imports; the
+  current staff flow is login → live role/status check → session-bound email
+  OTP, with a separate Super Admin email-OTP elevation.
 - **Sharing verified:** i18n, types, auth, API clients, and `globals.css` are single-sourced in `packages/shared` and consumed via `workspace:*` in both apps.
 - **No buyer behavior drift:** moved buyer/auth files diff to import re-pointing only; token handling, CORS parsing, proxy targets, and the buyer SPA's nginx serving contract are preserved; the reviewed snapshot's builds, typechecks, pytest, and Vitest passed. Rerun `npm run build` and `npm run test` for the current tree.
 - **Critical finding #1 resolved:** admin MFA gate replaced with redirect screen.
