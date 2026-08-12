@@ -65,3 +65,26 @@ class AuditLogOut(BaseModel):
     reason: str | None = None
     created_at: datetime | None = None
     metadata: dict[str, Any] | None = None
+
+
+class LogEntryOut(BaseModel):
+    ts: str
+    service: str | None = None
+    level: str | None = None
+    message: str
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
+class LogSourceOut(BaseModel):
+    sources: list[str]
+
+
+class LogQueryOut(BaseModel):
+    service: str
+    level: str | None = None
+    from_: datetime | None = Field(default=None, alias="from", validation_alias="from")
+    to: datetime | None = None
+    query: str | None = None
+    limit: int
+    results: list[LogEntryOut]
+    cursor: str | None = None

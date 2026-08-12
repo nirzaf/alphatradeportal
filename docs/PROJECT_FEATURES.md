@@ -571,7 +571,7 @@ Planned operational controls:
 | Liveness vs readiness | `GET /api/health/live` (process up) separate from `/api/health/ready` (PostgreSQL reachable, auth-service reachable); never expose credentials, versions, or stack traces |
 | PostgreSQL backups | Nightly `pg_dump` + off-server storage; monthly restore test (§19) |
 | Migration safety | Alembic migrations backed up; documented rollback procedure (downgrade script per release) |
-| Log aggregation | Centralized structured JSON logs with correlation IDs |
+| Log aggregation | Centralized structured JSON logs with correlation IDs (`/api`, auth-service, nginx) plus correlation-based trace query in `/api/v1/system/logs/{correlation_id}` |
 | Metrics & alerts | Disk space, DB connection count, TLS expiry, failed-login spikes, mail delivery failures |
 | Error tracking | Sentry (or equivalent) for FastAPI and auth service |
 | Graceful shutdown | Uvicorn graceful drain; worker restart policy `unless-stopped` |
@@ -675,6 +675,7 @@ previews.
 | Email outbox for reliability | Implemented | `services/outbox_service.py`; retry tracking, max 5 attempts (§11.2) |
 | Business audit trail | Implemented | `services/audit_service.py` + append-only `audit_events` (§16), alongside `auth_audit_logs` |
 | Health endpoint | Implemented | `/api/health` plus `/api/health/live` and `/api/health/ready` (DB probe) |
+| Observability stack | Implemented | Optional `observability/` Compose overlay (`docker compose --profile observability up -d`) for Loki, Vector, and Grafana with auto-provisioned datasource and dashboard |
 | Pagination contract | Implemented | `services/pagination.py`; offset-based, default 25, max 100 (§13.4) |
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |

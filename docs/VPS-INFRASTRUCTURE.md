@@ -2,7 +2,7 @@
 
 **Host:** `200.141.10.97` (Hostinger VPS)
 **IPv6:** `2a02:4780:63:295e::1/48`
-**Last updated:** 2026-08-09
+**Last updated:** 2026-08-12
 **Status:** ALPHA TRADE CENTRE portal (`alphatradecentre.com`) deployed alongside pre-existing L4L stack.
 
 ---
@@ -13,11 +13,11 @@
 |---|---|
 | IP | `200.141.10.97` |
 | OS | Ubuntu 24.04.4 LTS (Noble Numbat) |
-| Kernel | `6.8.0-134-generic` (PREEMPT_DYNAMIC) |
+| Kernel | `6.8.0-137-generic` (PREEMPT_DYNAMIC) |
 | Hostname | `srv1873734` |
 | CPU | AMD EPYC 9355P 32-Core (QEMU virtualized) — 4 vCPUs @ 2.0 GHz |
 | RAM | 16 GB + 4 GB swap (`/swapfile`, persisted in fstab) |
-| Disk | 193 GB SSD (`/dev/sda1`), ~21% used (~154 GB free) |
+| Disk | 193 GB SSD (`/dev/sda1`), 54 GB used / 139 GB free (28% used) |
 | Architecture | x86_64, KVM hypervisor |
 | Docker Engine | 29.7.1 |
 | Docker Compose | v5.3.1 |
@@ -35,6 +35,8 @@
 | 80 / 443 (+443/udp) | `l4l-caddy-1` | Pre-existing L4L storefront (Caddy) — **do not touch** |
 | 8081 | `alphatrade-nginx` | CKC portal HTTP; target of the Cloudflare Tunnel |
 | 8443 | `alphatrade-nginx` | CKC portal HTTPS (direct access by IP only) |
+| 8000 | `alphatrade-app` | FastAPI host-published port (currently exposed on all host interfaces) |
+| 5432 | `alphatrade-db` | PostgreSQL host-published port (currently exposed on all host interfaces) |
 
 80/443 were already claimed by the `l4l` stack when this portal was deployed,
 so the CKC nginx publishes on 8081/8443 via `docker-compose.ports.yml`.
@@ -79,12 +81,13 @@ Browser ─► Cloudflare edge (TLS terminated)
 
 | Container | Image | Status | Notes |
 |---|---|---|---|
-| `alphatrade-db` | `postgres:16.4-alpine` | Up (healthy) | Volume `ckc_pgdata`; not published to host |
+| `alphatrade-db` | `postgres:16.4-alpine` | Up (healthy) | Volume `ckc_pgdata`; currently published on host port 5432 |
 | `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head` |
 | `ckc-auth-migrate-1` | `ckc-auth-migrate` | Exited (0) | Better Auth schema migration |
 | `alphatrade-auth` | `ckc-auth-service` | Up (healthy) | Better Auth + Hono, internal port 3000 |
-| `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 uvicorn workers, internal port 8000 |
+| `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 uvicorn workers; currently published on host port 8000 |
 | `alphatrade-nginx` | `alphatrade-nginx:production` | Up | Serves built frontend + reverse proxy, 8081/8443 |
+| `alphatrade-rustfs` | `rustfs/rustfs:latest` | Up (healthy) | S3-compatible product image storage; internal ports 9000/9001 |
 | `ckc-seed-auth-1`, `ckc-seed-run-*` | `ckc-seed-auth` / `ckc-seed` | Exited (0) | One-shot seed jobs |
 
 #### Deployment Layout (`/opt/ckc`)
@@ -94,12 +97,25 @@ Browser ─► Cloudflare edge (TLS terminated)
 ├── .env                      # secrets, mode 0600
 ├── docker-compose.yml        # base stack (from repo)
 ├── docker-compose.prod.yml   # production overrides (from repo)
-├── docker-compose.ports.yml  # host-only: nginx 8081/8443, unpublish app
+├── docker-compose.ports.yml  # host-only: nginx 8081/8443, unpublish app ports
 ├── nginx/ssl/                # Cloudflare Origin CA cert (ECC, expires 2041-08-05)
 ├── nginx/snippets/           # api.conf / static.conf / admin-static.conf / super-admin-static.conf / security-headers.conf
 ├── backend/ buyers-frontend/ admin-frontend/ super-admin-frontend/ packages/ auth-service/ nginx/ scripts/ docs/
 └── build.log, up.log         # last build/up output
 ```
+
+The live checkout also contains deployment artifacts and tool caches (for
+example `.git/`, `.next/`, `.pytest_cache/`, `output/`, `tmp/`, and
+`deploy-backups/`). They are not runtime services. Separate host-level paths
+include `/opt/backups`, `/opt/containerd`, and the isolated `/opt/l4l` project.
+
+### Runtime snapshot (2026-08-12)
+
+The host currently reports `alphatrade-app` published as `0.0.0.0:8000` and
+`alphatrade-db` published as `0.0.0.0:5432`, despite the VPS-only ports overlay
+declaring the app ports empty and the production override declaring the database
+ports empty. Treat this as deployment drift and remove those public bindings on
+the next controlled Compose recreation; do not restart the live stack casually.
 
 Key `.env` values for the domain split:
 - `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` = `https://api.alphatradecentre.com`
@@ -197,7 +213,7 @@ Operational notes:
 | Issue | Severity | Status |
 |-------|----------|--------|
 | **Root SSH with password** | HIGH | Resolved — key-only SSH; `passwordauthentication no`, `permitrootlogin without-password` |
-| **No firewall** | HIGH | Open — UFW remains inactive; review before exposing any additional host ports |
+| **No firewall** | HIGH | Open — UFW remains inactive; host-published PostgreSQL (5432) and FastAPI (8000) are currently exposed |
 
 ### Moderate Issues
 
@@ -222,7 +238,7 @@ Operational notes:
 
 | Gap | Impact | Fix |
 |---|---|---|
-| ufw inactive | All container-published ports exposed | Enable ufw (22/80/443); CKC only needs 8081 from localhost (tunnel) |
+| ufw inactive and stale port bindings | PostgreSQL (5432) and FastAPI (8000) are exposed on all interfaces | Recreate the CKC stack with the production port overrides, verify bindings, then enable ufw for required host access |
 | Cloudflare API-key rotation deferred | DNS/tunnel automation remains dashboard-managed | Owner will rotate the exposed key later; prefer a scoped token afterward |
 | Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if suspected |
 

@@ -1,4 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import type { config as productionConfig } from "./config.js";
@@ -16,8 +17,61 @@ type AuthAppDependencies = {
   smsGateway: SmsGateway;
 };
 
+function getRequestId(c: Context): string {
+  return (
+    c.req.header("x-correlation-id")
+    || c.req.header("x-request-id")
+    || randomUUID()
+  );
+}
+
+function safeLog(level: "info" | "error", c: Context, outcome: "success" | "failure", extra: Record<string, unknown> = {}) {
+  const payload = {
+    service: "auth-service",
+    timestamp: new Date().toISOString(),
+    request_id: getRequestId(c),
+    correlation_id: getRequestId(c),
+    method: c.req.method,
+    path: c.req.path,
+    outcome,
+    status: c.res?.status,
+    ...extra,
+  };
+  if (level === "error") {
+    console.error(JSON.stringify(payload));
+  } else {
+    console.info(JSON.stringify(payload));
+  }
+}
+
 export function createAuthApp({ auth, database, config, sendTemplateMail, smsGateway }: AuthAppDependencies) {
 const app = new Hono();
+
+app.use("*", async (c, next) => {
+  const startedAt = performance.now();
+  const requestId = getRequestId(c);
+  (c as any).set("requestId", requestId);
+  await next();
+  const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+  const response = c.res as any;
+  response?.headers?.set("x-correlation-id", requestId);
+  response?.headers?.set("x-request-id", requestId);
+  safeLog("info", c, "success", {
+    status: c.res.status,
+    duration_ms: durationMs,
+    user_agent: c.req.header("user-agent"),
+  });
+});
+
+app.onError((error, c) => {
+  const requestId = (c as any).get("requestId") || getRequestId(c);
+  c.res.headers.set("x-correlation-id", requestId);
+  c.res.headers.set("x-request-id", requestId);
+  safeLog("error", c, "failure", {
+    error: error instanceof Error ? error.message : "Unhandled error",
+  });
+  return c.json({ error: "Internal server error", request_id: requestId }, 500);
+});
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 
@@ -63,7 +117,7 @@ app.use(
     origin: config.trustedOrigins,
     credentials: true,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Correlation-ID", "X-Request-ID"],
     maxAge: 86400,
   }),
 );

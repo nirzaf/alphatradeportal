@@ -523,7 +523,7 @@ ssh root@<vps> "tail -2 /var/log/ckc-backup.log"
 
 | Gap | Impact | Fix |
 |---|---|---|
-| ufw inactive | Published ports exposed | Enable ufw (22 + l4l's 80/443); CKC only needs 8081 from localhost |
+| ufw inactive / stale CKC bindings | Host-published ports are exposed | Recreate CKC with the production port overrides, verify that only nginx is bound to localhost 8081/8443, then enable ufw for SSH and the required l4l ports |
 | Cloudflare API-key rotation is deferred | DNS/tunnel changes remain dashboard-managed until the owner rotates the exposed key | Rotate it separately, then prefer a scoped token for automation |
 
 ---

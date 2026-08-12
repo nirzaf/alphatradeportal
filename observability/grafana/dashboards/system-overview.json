@@ -1,0 +1,109 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Cross-service request latency, error, and log traffic dashboard for AlphaTrade services.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "gnetId": null,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "API Request Volume",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "count_over_time({service=~\"alphatrade-(app|auth|nginx)\"}[1m])",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1
+    },
+    {
+      "type": "timeseries",
+      "title": "API Error Rate (5xx)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "sum by(service)(rate({service=~\"alphatrade-(app|auth|nginx)\"} |= \"\\\"status\\\":5\" [5m]))",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 2
+    },
+    {
+      "type": "timeseries",
+      "title": "P95 Request Duration (ms)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.95, {service=~\"alphatrade-(app|auth|nginx)\"} | json | unwrap duration_ms [5m])",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "id": 3
+    },
+    {
+      "type": "table",
+      "title": "Recent Logs with Correlation IDs",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "{service=~\"alphatrade-(app|auth|nginx)\"} |= \"correlation_id\" | json | line_format \"{{.service}} {{.method}} {{.path}}\"",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 8 },
+      "id": 4
+    }
+  ],
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": ["observability", "alphatrade"],
+  "templating": { "list": [] },
+  "time": { "from": "now-24h", "to": "now" },
+  "timepicker": {},
+  "timezone": "",
+  "title": "AlphaTrade Service Overview",
+  "uid": "alphatrade-system-overview",
+  "version": 1
+}

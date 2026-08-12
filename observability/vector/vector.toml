@@ -1,0 +1,41 @@
+data_dir = "/tmp/vector"
+
+[sources.docker_logs]
+type = "docker_logs"
+include_containers = ["alphatrade-app", "alphatrade-auth", "alphatrade-nginx"]
+exclude_containers = []
+
+[transforms.decode_json]
+type = "json_parser"
+inputs = ["docker_logs"]
+field = "message"
+drop_field = false
+drop_invalid = false
+
+[transforms.enrich]
+type = "remap"
+inputs = ["decode_json"]
+source = '''
+.service = .container_name ?? "unknown"
+
+if !exists(.timestamp) {
+  .timestamp = now()
+}
+
+if is_object(.message) && is_null(.correlation_id) {
+  if exists(.message.correlation_id) {
+    .correlation_id = .message.correlation_id
+  } else if exists(.message.request_id) {
+    .correlation_id = .message.request_id
+  }
+}
+.stream = .container_name
+'''
+
+[sinks.loki]
+type = "loki"
+inputs = ["enrich"]
+endpoint = "http://loki:3100"
+out_of_order_action = "accept"
+labels = { service = "{{ service }}", source = "{{ stream }}" }
+encoding.codec = "json"
