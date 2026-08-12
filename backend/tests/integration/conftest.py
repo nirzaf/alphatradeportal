@@ -62,6 +62,21 @@ async def reset_database(monkeypatch):
             VALUES ('INT-TEA','Integration Tea','Beverages','case',100.00,10,0,1,1,1,true)
         """))
         await connection.execute(text("""
+            INSERT INTO product_images (product_id,url,position)
+            SELECT id,'https://cdn.example.test/int-tea-front.jpg',0 FROM products WHERE sku='INT-TEA'
+        """))
+        await connection.execute(text("""
+            INSERT INTO product_images (product_id,url,position)
+            SELECT id,'https://cdn.example.test/int-tea-back.jpg',1 FROM products WHERE sku='INT-TEA'
+        """))
+        await connection.execute(text("""
+            INSERT INTO product_image_enhancements
+              (product_image_id,source_sha256,status,optimized_url,model,prompt_version,attempts)
+            SELECT id,repeat('a',64),'approved','https://cdn.example.test/int-tea-approved.webp',
+                   'integration-model','integration-prompt',1
+            FROM product_images WHERE url='https://cdn.example.test/int-tea-front.jpg'
+        """))
+        await connection.execute(text("""
             INSERT INTO system_settings (key,value) VALUES
               ('enable_inventory','true'::jsonb),
               ('outbox_flush_enabled','false'::jsonb)

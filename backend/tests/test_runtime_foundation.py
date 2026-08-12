@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -8,10 +9,19 @@ from app.models.product import Product, ProductCategory, ProductImage, ProductIm
 from app.models.system_setting import SystemSetting
 from app.security.permissions import require_active_user, require_recent_super_admin, require_role, require_super_admin
 from app.services import runtime_settings
-from app.services.product_catalog import ensure_category, normalized_image_urls
+from app.services.product_catalog import (
+    _build_search_condition,
+    catalog_product_row,
+    ensure_category,
+    normalized_image_urls,
+)
 from app.services.runtime_secrets import decrypt_secret, encrypt_secret
+from sqlalchemy.dialects import postgresql
 
 from .conftest import FakeResult, FakeSession, make_user
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
 class RuntimeSession(FakeSession):
@@ -189,6 +199,54 @@ def test_product_image_properties_cover_legacy_original_and_approved_urls():
 
     product.images = []
     assert product.preferred_image_urls == [product.image_url]
+
+
+def test_catalog_v2_row_includes_sku_and_all_preferred_images():
+    product = Product(id=1, sku="SKU-1", name="Tea", category="Drinks", pack="case", price=1, stock=7, reserved_stock=2)
+    original = ProductImage(id=1, product_id=1, url="https://cdn.test/original.jpg", position=0)
+    enhanced = ProductImage(id=2, product_id=1, url="https://cdn.test/second.jpg", position=1)
+    enhanced.enhancement = ProductImageEnhancement(
+        product_image_id=2,
+        source_sha256="a" * 64,
+        status="approved",
+        optimized_url="https://cdn.test/approved.webp",
+        model="test",
+        prompt_version="test",
+    )
+    product.images = [original, enhanced]
+
+    row = catalog_product_row(product, include_inventory=True)
+
+    assert row["sku"] == "SKU-1"
+    assert row["image"] == original.url
+    assert row["images"] == [original.url, enhanced.enhancement.optimized_url]
+
+    product.images = []
+    product.image_url = "https://cdn.test/legacy.jpg"
+    legacy_row = catalog_product_row(product, include_inventory=False)
+    assert legacy_row["image"] == product.image_url
+    assert legacy_row["images"] == [product.image_url]
+
+
+def test_catalog_search_expression_matches_the_gin_index_definition():
+    condition = _build_search_condition("tea")
+    sql = str(condition.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+
+    assert "concat_ws" not in sql
+    assert "coalesce(products.name, '') || ' ' || coalesce(products.sku, '')" in sql
+    assert "coalesce(products.category, '') || ' ' || coalesce(products.badge, '')" in sql
+
+
+def test_operational_probes_use_readiness_and_observability_is_loopback_only():
+    compose = (REPOSITORY_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
+    nginx_api = (REPOSITORY_ROOT / "nginx/snippets/api.conf").read_text(encoding="utf-8")
+
+    assert "http://localhost:8000/api/health/ready" in compose
+    assert '"127.0.0.1:3100:3100"' in compose
+    assert '"127.0.0.1:3001:3000"' in compose
+    assert "GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required" in production
+    assert "proxy_pass http://fastapi/api/health/ready;" in nginx_api
 
 
 def test_image_url_normalization_removes_empty_duplicates_and_caps_gallery():

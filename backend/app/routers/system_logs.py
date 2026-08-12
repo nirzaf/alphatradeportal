@@ -95,10 +95,9 @@ async def _query_loki(
             else:
                 event["message"] = str(message)
             events.append(event)
-            if len(events) >= limit:
-                break
-        if len(events) >= limit:
-            break
+    reverse = loki_direction == "BACKWARD"
+    events.sort(key=lambda event: int(event["ts"]), reverse=reverse)
+    events = events[:limit]
     payload_bytes = len(json.dumps(events, ensure_ascii=False).encode("utf-8"))
     if payload_bytes > settings.loki_max_response_bytes:
         raise HTTPException(status_code=422, detail="LOG_RESPONSE_TOO_LARGE")
@@ -110,6 +109,14 @@ def _to_datetime(ts: str) -> datetime | None:
         return datetime.fromtimestamp(int(ts) / 1_000_000_000, tz=timezone.utc)
     except Exception:
         return None
+
+
+def _trace_bounds(events: list[dict[str, Any]]) -> tuple[datetime | None, datetime | None]:
+    timestamps = [timestamp for event in events if (timestamp := _to_datetime(event["ts"])) is not None]
+    return (
+        min(timestamps) if timestamps else None,
+        max(timestamps) if timestamps else None,
+    )
 
 
 @router.get("/logs/{correlation_id}")
@@ -142,8 +149,7 @@ async def system_logs_by_correlation(
         }
         for row in rows
     ]
-    first = _to_datetime(events[0]["ts"]) if events else None
-    last = _to_datetime(events[-1]["ts"]) if events else None
+    first, last = _trace_bounds(events)
     await audit_service.record_event(
         db,
         event_type="super_admin_log_trace_query",

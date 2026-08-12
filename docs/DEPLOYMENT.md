@@ -374,9 +374,12 @@ docker logs alphatrade-rustfs --tail 30
 - [ ] Observability health check (if `--profile observability` enabled):
 
   ```bash
-  curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3001/api/health
-  curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3100/ready
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/api/health
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3100/ready
   ```
+
+  Grafana and Loki are loopback-only in production. Use SSH tunnelling or the
+  authenticated Super Admin log APIs; never publish ports `3001` or `3100`.
 
 - [ ] Use correlation IDs for incident queries from a Super Admin token:
 
@@ -396,10 +399,10 @@ to plain HTTP so direct visitors are redirected.
 H='X-Forwarded-Proto: https'
 curl -s -o /dev/null -w 'buyer  -> %{http_code}\n' -H "$H" http://127.0.0.1:8081/
 curl -s -o /dev/null -w 'admin  -> %{http_code}\n' -H "$H" -H 'Host: admin.alphatradecentre.com' http://127.0.0.1:8081/
-curl -s           -w 'api     -> %{http_code}\n' -H "$H" -H 'Host: api.alphatradecentre.com'  http://127.0.0.1:8081/api/health
+curl -s           -w 'api     -> %{http_code}\n' -H "$H" -H 'Host: api.alphatradecentre.com'  http://127.0.0.1:8081/api/health/ready
 ```
 
-- [ ] Buyer UI → `200`; Admin UI → `200`; API health → `{"status":"ok"}`
+- [ ] Buyer UI → `200`; Admin UI → `200`; API readiness → `{"status":"ready", ...}`
 - [ ] Plain HTTP without the forwarded proto → `301` (redirect only for direct visitors)
 
 ### 5.4 Public checks through the tunnel
@@ -413,12 +416,12 @@ curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://alphatradecentre.com/
 curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://www.alphatradecentre.com/
 curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://admin.alphatradecentre.com/
 curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://superadmin.alphatradecentre.com/
-curl -s -A "$UA" https://api.alphatradecentre.com/api/health
+curl -s -A "$UA" https://api.alphatradecentre.com/api/health/ready
 curl -s -A "$UA" -o /dev/null -w '%{http_code}\n' https://cdn.alphatradecentre.com/products/test.jpg
 ```
 
 - [ ] All three UI hosts → `200` with valid TLS
-- [ ] API health → `{"status":"ok"}`
+- [ ] API readiness → `{"status":"ready", ...}`
 - [ ] Admin page contains `<title>ALPHA TRADE CENTRE | Admin Console</title>`
 - [ ] CDN → `200` for a known image key (or `404` for a valid-but-missing key;
       `403` if the bucket policy wasn't applied; `501` at root `/` is normal —
@@ -559,7 +562,7 @@ docker compose $FILES up -d
 
 # origin-side health (must carry X-Forwarded-Proto)
 H='X-Forwarded-Proto: https'
-ssh root@<vps> "curl -s -H '$H' -H 'Host: api.alphatradecentre.com' http://127.0.0.1:8081/api/health"
+ssh root@<vps> "curl -s -H '$H' -H 'Host: api.alphatradecentre.com' http://127.0.0.1:8081/api/health/ready"
 ```
 
 Related docs: [`VPS-INFRASTRUCTURE.md`](./VPS-INFRASTRUCTURE.md) — host specs,

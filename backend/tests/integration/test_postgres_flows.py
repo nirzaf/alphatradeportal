@@ -2,8 +2,10 @@ import asyncio
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.dialects import postgresql
 
 from app.database import async_session
+from app.services.product_catalog import _build_search_condition
 
 
 pytestmark = pytest.mark.integration
@@ -156,6 +158,38 @@ async def test_sinhala_and_tamil_profile_round_trip(api_client):
     assert catalog.status_code == 200
     assert catalog.json()["name"] == catalog_name
     assert catalog.json()["category"] == "දේශීය / உள்ளூர்"
+
+
+async def test_catalog_v2_returns_sku_and_ordered_preferred_images(api_client):
+    response = await api_client.get("/api/catalog/v2?search=tea", headers=BUYER_HEADERS)
+
+    assert response.status_code == 200
+    product = response.json()["products"][0]
+    assert product["sku"] == "INT-TEA"
+    assert product["image"] == "https://cdn.example.test/int-tea-approved.webp"
+    assert product["images"] == [
+        "https://cdn.example.test/int-tea-approved.webp",
+        "https://cdn.example.test/int-tea-back.jpg",
+    ]
+
+
+async def test_catalog_search_uses_the_deployed_gin_expression_index():
+    condition = _build_search_condition("tea")
+    compiled_condition = condition.compile(
+        dialect=postgresql.dialect(),
+        compile_kwargs={"literal_binds": True},
+    )
+    statement = (
+        "EXPLAIN SELECT id FROM products "
+        f"WHERE active IS TRUE AND {compiled_condition}"
+    )
+
+    async with async_session() as session:
+        await session.execute(text("SET LOCAL enable_seqscan = off"))
+        plan_rows = (await session.execute(text(statement))).scalars().all()
+
+    plan = "\n".join(str(row) for row in plan_rows)
+    assert "ix_products_catalog_search_fts" in plan
 
 
 @pytest.mark.parametrize("token", ["suspended-token", "disabled-token"])

@@ -31,7 +31,7 @@ digraph containers {
     nginx -> buyers_spa [label="serves / (static)"];
     nginx -> admin_spa [label="serves / (static)"];
     nginx -> auth [label="/api/auth/* → :3000\n(X-Forwarded-Prefix /api/auth)"];
-    nginx -> app [label="/api/* → :8000\n/health → :8000/api/health"];
+    nginx -> app [label="/api/* → :8000\n/health → :8000/api/health/ready"];
 
     // --- Runtime edges ---
     buyers_spa -> shared [label="imports (bundle-time)"];

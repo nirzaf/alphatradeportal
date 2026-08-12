@@ -25,12 +25,18 @@ function getRequestId(c: Context): string {
   );
 }
 
-function safeLog(level: "info" | "error", c: Context, outcome: "success" | "failure", extra: Record<string, unknown> = {}) {
+function safeLog(
+  level: "info" | "error",
+  c: Context,
+  requestId: string,
+  outcome: "success" | "failure",
+  extra: Record<string, unknown> = {},
+) {
   const payload = {
     service: "auth-service",
     timestamp: new Date().toISOString(),
-    request_id: getRequestId(c),
-    correlation_id: getRequestId(c),
+    request_id: requestId,
+    correlation_id: requestId,
     method: c.req.method,
     path: c.req.path,
     outcome,
@@ -56,7 +62,8 @@ app.use("*", async (c, next) => {
   const response = c.res as any;
   response?.headers?.set("x-correlation-id", requestId);
   response?.headers?.set("x-request-id", requestId);
-  safeLog("info", c, "success", {
+  const outcome = c.res.status < 400 ? "success" : "failure";
+  safeLog(c.res.status >= 500 ? "error" : "info", c, requestId, outcome, {
     status: c.res.status,
     duration_ms: durationMs,
     user_agent: c.req.header("user-agent"),
@@ -67,7 +74,7 @@ app.onError((error, c) => {
   const requestId = (c as any).get("requestId") || getRequestId(c);
   c.res.headers.set("x-correlation-id", requestId);
   c.res.headers.set("x-request-id", requestId);
-  safeLog("error", c, "failure", {
+  safeLog("error", c, requestId, "failure", {
     error: error instanceof Error ? error.message : "Unhandled error",
   });
   return c.json({ error: "Internal server error", request_id: requestId }, 500);

@@ -48,7 +48,7 @@ If the feature gate blocks the release, use a pinned custom Nginx image containi
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
 curl -fsS "https://alphatradecentre.com/health"
-curl -fsS "https://api.alphatradecentre.com/api/health"
+curl -fsS "https://api.alphatradecentre.com/api/health/ready"
 curl -fsS "https://api.alphatradecentre.com/api/auth/jwks"
 curl -fsS "https://admin.alphatradecentre.com/"   # Admin Console SPA
 curl -fsS "https://superadmin.alphatradecentre.com/" # Super Admin SPA
@@ -62,6 +62,8 @@ If observability is enabled for the deployment (`--profile observability`), also
 curl -sSf http://127.0.0.1:3001/api/health
 curl -sSf http://127.0.0.1:3100/ready
 ```
+
+Grafana and Loki are bound only to `127.0.0.1`; access them with an SSH tunnel or through the authenticated Super Admin log APIs. Set a non-default `GRAFANA_ADMIN_PASSWORD` before validating or starting the production Compose configuration.
 
 For incident replay with a Super Admin bearer session:
 

@@ -130,6 +130,11 @@ services:
         limits:
           memory: 256M
 
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+
   certbot:
     image: certbot/certbot:v2.11.0
     profiles: ["certificates"]

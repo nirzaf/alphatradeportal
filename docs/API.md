@@ -72,16 +72,16 @@ The responses are sanitized: phone numbers, tokens, OTPs, and session-like value
 For direct Loki investigations outside the app stack:
 
 ```bash
-curl "http://localhost:3100/loki/api/v1/query_range?query=<urlencoded-loki-query>&limit=200"
+curl "http://127.0.0.1:3100/loki/api/v1/query_range?query=<urlencoded-loki-query>&limit=200"
 ```
 
-Grafana is available on `http://localhost:3001` when run with `--profile observability`.
+Grafana is available on `http://127.0.0.1:3001` when run with `--profile observability`; Loki listens on `127.0.0.1:3100`. Production keeps both loopback-only and requires an explicit `GRAFANA_ADMIN_PASSWORD`; use SSH tunnelling or authenticated Super Admin APIs for remote access.
 
 ### System (public)
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | DB connectivity check (compatibility alias) |
+| GET | `/api/health` | Compatibility process-liveness check |
 | GET | `/api/health/live` | Liveness (process up, no dependency checks) |
 | GET | `/api/health/ready` | Readiness (PostgreSQL + auth-service usable) |
 

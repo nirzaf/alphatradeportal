@@ -159,7 +159,13 @@ Operational notes:
 #### Verified Working (2026-08-06)
 
 - **`https://alphatradecentre.com`** and **`https://www.alphatradecentre.com`** serve the frontend (200, valid Cloudflare TLS)
-- **`https://api.alphatradecentre.com/api/health`** → `{"status":"ok"}`
+- **`https://api.alphatradecentre.com/api/health/ready`** → `{"status":"ready", ...}`
+
+The optional Grafana and Loki services bind only to VPS loopback
+(`127.0.0.1:3001` and `127.0.0.1:3100`). Reach them through an SSH tunnel or
+the authenticated Super Admin APIs. Production Compose requires
+`GRAFANA_ADMIN_PASSWORD`; neither observability port belongs on the public
+firewall or Cloudflare Tunnel.
 - CORS preflight from the UI origin → 204 with `access-control-allow-origin`, `allow-credentials: true`
 - Admin login succeeds via `POST https://api.alphatradecentre.com/api/auth/sign-in/email`
 - Frontend bundle references `https://api.alphatradecentre.com/api`

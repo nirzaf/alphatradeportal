@@ -223,6 +223,27 @@ test("auth service emits generated X-Correlation-ID on responses", async (t) => 
   assert.equal(response.response.headers.get("x-request-id"), correlation);
 });
 
+test("auth service logs the response correlation ID and failure outcome consistently", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const entries: Array<Record<string, unknown>> = [];
+  const originalInfo = console.info;
+  console.info = (value?: unknown) => {
+    if (typeof value === "string" && value.startsWith("{")) entries.push(JSON.parse(value));
+  };
+  t.after(() => { console.info = originalInfo; });
+
+  const response = await harness.post("/api/auth/buyer/register", {});
+  const correlation = response.response.headers.get("x-correlation-id");
+  const entry = entries.at(-1);
+
+  assert.equal(response.response.status, 422);
+  assert.ok(correlation);
+  assert.equal(entry?.request_id, correlation);
+  assert.equal(entry?.correlation_id, correlation);
+  assert.equal(entry?.outcome, "failure");
+});
+
 test("auth service preserves X-Correlation-ID when provided by client", async (t) => {
   const harness = await createHarness();
   t.after(() => harness.database.close());
