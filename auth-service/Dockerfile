@@ -6,7 +6,11 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:22.14.0-alpine
+FROM build AS migration
+ENV NODE_ENV=development
+CMD ["npm", "run", "auth:migrate"]
+
+FROM node:22.14.0-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
