@@ -11,19 +11,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
+from app.routers.super_admin import _redact_value
 from app.security.permissions import SuperAdmin
 from app.services import audit_service
 
 router = APIRouter(prefix="/api/v1/system", tags=["system"])
 CORRELATION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
+SERVICE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 async def _query_loki(
     *,
     correlation_id: str,
+    service: str | None,
     date_from: datetime | None,
     date_to: datetime | None,
     limit: int,
+    direction: str,
 ) -> list[dict[str, Any]]:
     from_ns = int(date_from.timestamp() * 1_000_000_000) if date_from else None
     to_ns = int(date_to.timestamp() * 1_000_000_000) if date_to else int(datetime.now(tz=timezone.utc).timestamp() * 1_000_000_000)
@@ -40,13 +44,19 @@ async def _query_loki(
     if from_ns is None:
         from_ns = max(0, to_ns - min(window, settings.loki_max_window_seconds * 1_000_000_000))
 
-    query = f"{{service=~\".+\"}} |= \"{correlation_id}\""
+    if service and not SERVICE_NAME_RE.fullmatch(service):
+        raise HTTPException(status_code=422, detail="INVALID_SERVICE_FILTER")
+    if direction not in {"FORWARD", "BACKWARD", "forward", "backward"}:
+        raise HTTPException(status_code=422, detail="INVALID_DIRECTION")
+    loki_direction = direction.upper()
+    selector = f'service="{service}"' if service else "service=~\".+\""
+    query = f"{{{selector}}} |~ \"{re.escape(correlation_id)}\""
     params = {
         "query": query,
         "start": from_ns,
         "end": to_ns,
         "limit": min(limit, settings.loki_max_limit),
-        "direction": "FORWARD",
+        "direction": loki_direction,
     }
     headers = {"Accept": "application/json"}
     if settings.loki_basic_auth:
@@ -84,12 +94,14 @@ async def _query_loki(
                     event["message"] = message
             else:
                 event["message"] = str(message)
-            if correlation_id in json.dumps(event.get("message")):
-                events.append(event)
+            events.append(event)
             if len(events) >= limit:
                 break
         if len(events) >= limit:
             break
+    payload_bytes = len(json.dumps(events, ensure_ascii=False).encode("utf-8"))
+    if payload_bytes > settings.loki_max_response_bytes:
+        raise HTTPException(status_code=422, detail="LOG_RESPONSE_TOO_LARGE")
     return events
 
 
@@ -106,15 +118,19 @@ async def system_logs_by_correlation(
     _super_admin: SuperAdmin,
     db: Annotated[AsyncSession, Depends(get_db)],
     correlation_id: str = Path(pattern=CORRELATION_ID_RE.pattern),
+    service: str | None = Query(default=None),
     date_from: datetime | None = Query(default=None, alias="from"),
     date_to: datetime | None = Query(default=None, alias="to"),
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+    direction: str = Query(default="BACKWARD"),
 ) -> JSONResponse:
     rows = await _query_loki(
         correlation_id=correlation_id,
+        service=service,
         date_from=date_from,
         date_to=date_to,
         limit=limit,
+        direction=direction,
     )
     events = [
         {
@@ -122,7 +138,7 @@ async def system_logs_by_correlation(
             "service": row.get("service"),
             "duration_ms": None,
             "level": row.get("stream", {}).get("level") if isinstance(row.get("stream"), dict) else None,
-            "message": row.get("message"),
+            "message": _redact_value(row.get("message")),
         }
         for row in rows
     ]
