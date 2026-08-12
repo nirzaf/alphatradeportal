@@ -87,32 +87,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshUser]);
 
   const login = useCallback(async (identifier: string, password: string) => {
-    setLoading(true);
-    try {
-      const trimmedIdentifier = identifier.trim();
-      const phoneNumber = isEmailIdentifier(trimmedIdentifier) ? null : normalizeSriLankanMobile(trimmedIdentifier);
-      if (!isEmailIdentifier(trimmedIdentifier) && !phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
-      const result = phoneNumber
-        ? await authClient.signIn.phoneNumber({ phoneNumber, password })
-        : await authClient.signIn.email({ email: trimmedIdentifier.toLowerCase(), password });
-      if (result.error) {
-        const code = result.error.code || result.error.message;
-        if (phoneNumber && String(code).includes("PHONE_NUMBER_NOT_VERIFIED")) {
-          throw new PhoneVerificationRequiredError(phoneNumber);
-        }
-        throw new Error(result.error.message || "Sign-in failed");
+    const trimmedIdentifier = identifier.trim();
+    const phoneNumber = isEmailIdentifier(trimmedIdentifier) ? null : normalizeSriLankanMobile(trimmedIdentifier);
+    if (!isEmailIdentifier(trimmedIdentifier) && !phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
+    const result = phoneNumber
+      ? await authClient.signIn.phoneNumber({ phoneNumber, password })
+      : await authClient.signIn.email({ email: trimmedIdentifier.toLowerCase(), password });
+    if (result.error) {
+      const code = result.error.code || result.error.message;
+      if (phoneNumber && String(code).includes("PHONE_NUMBER_NOT_VERIFIED")) {
+        throw new PhoneVerificationRequiredError(phoneNumber);
       }
-      // Accounts with MFA enabled get a pending-verification response instead
-      // of a session; the authenticator code completes sign-in via verifyTotp.
-      if (result.data?.twoFactorRedirect) {
-        setTwoFactorRequired(true);
-        return;
-      }
-      clearAccessToken();
-      await refreshUser();
-    } finally {
-      setLoading(false);
+      throw new Error(result.error.message || "Sign-in failed");
     }
+    // Accounts with MFA enabled get a pending-verification response instead
+    // of a session; the authenticator code completes sign-in via verifyTotp.
+    if (result.data?.twoFactorRedirect) {
+      setTwoFactorRequired(true);
+      return;
+    }
+    clearAccessToken();
+    await refreshUser();
   }, [refreshUser]);
 
   const verifyTwoFactor = useCallback(async (code: string) => {
