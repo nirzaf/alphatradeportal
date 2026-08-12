@@ -145,10 +145,11 @@ dependencies).
 
 `POST /api/auth/buyer/register` keeps its success response as
 `{ otpRequired: true, maskedPhoneNumber, expiresIn }`. SMS and optional email
-delivery run concurrently and either channel may satisfy delivery. The shared
+delivery run concurrently, but Text.lk SMS acceptance is mandatory; email is a
+supplemental copy and cannot satisfy delivery by itself. The shared
 OTP verifies only the phone number; email sign-in remains unavailable until the
-separate Better Auth email-verification link is used. If every available
-delivery channel fails, the newly created identity, credential records, and OTP
+separate Better Auth email-verification link is used. If SMS delivery fails,
+the newly created identity, credential records, and OTP
 row are rolled back and the route returns `503` with
 `{ "error": "OTP_DELIVERY_UNAVAILABLE" }`. Existing identities are never
 removed by this cleanup and continue to return `409 ACCOUNT_ALREADY_EXISTS`.

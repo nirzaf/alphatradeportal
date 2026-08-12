@@ -15,6 +15,12 @@ import {
 
 type Mode = "login" | "register" | "verify-phone" | "forgot" | "reset-phone";
 
+function maskMobileNumber(value: string): string {
+  const normalized = normalizeSriLankanMobile(value);
+  if (!normalized) return value;
+  return `${normalized.slice(0, 5)}****${normalized.slice(-2)}`;
+}
+
 export default function LoginScreen() {
   const { t } = useLanguage();
   const { login, loading, refreshUser } = useAuth();
@@ -27,6 +33,7 @@ export default function LoginScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
   const [otp, setOtp] = useState("");
+  const [maskedOtpDestination, setMaskedOtpDestination] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -44,6 +51,7 @@ export default function LoginScreen() {
     setError("");
     setMessage("");
     setOtp("");
+    if (nextMode !== "verify-phone" && nextMode !== "reset-phone") setMaskedOtpDestination("");
   }
 
   async function submit(event: React.FormEvent) {
@@ -60,9 +68,8 @@ export default function LoginScreen() {
         if (!normalizedPhone) throw new Error("INVALID_PHONE_NUMBER");
         const result = await registerBuyer({ name, phoneNumber: normalizedPhone, password, email });
         setPhoneNumber(normalizedPhone);
-        setMessage(email.trim()
-          ? t("registrationOtpSent")
-          : t("otpSentTo", { destination: result.maskedPhoneNumber }));
+        setMaskedOtpDestination(result.maskedPhoneNumber);
+        setMessage(t("otpSentTo", { destination: result.maskedPhoneNumber }));
         setResendSeconds(60);
         setMode("verify-phone");
       } else if (mode === "verify-phone") {
@@ -81,9 +88,10 @@ export default function LoginScreen() {
           if (!normalizedPhone) throw new Error("INVALID_PHONE_NUMBER");
           await requestPhonePasswordReset(normalizedPhone);
           setPhoneNumber(normalizedPhone);
+          setMaskedOtpDestination(maskMobileNumber(normalizedPhone));
           setResendSeconds(60);
           setMode("reset-phone");
-          setMessage(t("otpSent"));
+          setMessage(t("otpSentTo", { destination: maskMobileNumber(normalizedPhone) }));
         }
       } else {
         if (newPassword !== confirmPassword) throw new Error("PASSWORDS_DO_NOT_MATCH");
@@ -112,11 +120,13 @@ export default function LoginScreen() {
 
       if (authenticationFailure instanceof PhoneVerificationRequiredError) {
         setPhoneNumber(authenticationFailure.phoneNumber);
+        const maskedPhoneNumber = maskMobileNumber(authenticationFailure.phoneNumber);
+        setMaskedOtpDestination(maskedPhoneNumber);
         setMode("verify-phone");
         try {
           await sendPhoneOtp(authenticationFailure.phoneNumber);
           setResendSeconds(60);
-          setMessage(t("otpSent"));
+          setMessage(t("otpSentTo", { destination: maskedPhoneNumber }));
         } catch {
           setResendSeconds(0);
           setError(t("otpSendFailed"));
@@ -129,6 +139,8 @@ export default function LoginScreen() {
             ? "passwordsDoNotMatch"
             : registrationError.code === "OTP_DELIVERY_UNAVAILABLE" || detail === "OTP_DELIVERY_UNAVAILABLE"
               ? "otpDeliveryUnavailable"
+              : mode === "verify-phone"
+                ? "invalidOtp"
               : "authenticationFailed";
         setError(t(key));
       }
@@ -144,7 +156,9 @@ export default function LoginScreen() {
     try {
       if (mode === "reset-phone") await requestPhonePasswordReset(phoneNumber);
       else await sendPhoneOtp(phoneNumber);
-      setMessage(t("otpSent"));
+      const destination = maskedOtpDestination || maskMobileNumber(phoneNumber);
+      setMaskedOtpDestination(destination);
+      setMessage(t("otpSentTo", { destination }));
       setResendSeconds(60);
     } catch {
       setError(t("otpSendFailed"));
@@ -189,6 +203,7 @@ export default function LoginScreen() {
           <div className="authLinks">
             {mode === "login" && <><button type="button" onClick={() => changeMode("forgot")} disabled={busy}>{t("forgotPassword")}</button><button type="button" onClick={() => changeMode("register")} disabled={busy}>{t("createBuyerAccount")}</button></>}
             {(mode === "verify-phone" || mode === "reset-phone") && <button type="button" onClick={() => void resendOtp()} disabled={busy || resendSeconds > 0}>{resendSeconds > 0 ? t("resendIn", { seconds: resendSeconds }) : t("resendCode")}</button>}
+            {mode === "verify-phone" && <button type="button" onClick={() => changeMode("register")} disabled={busy}>{t("newMobileNumber")}</button>}
             {mode !== "login" && <button type="button" onClick={() => changeMode("login")} disabled={busy}>{t("backToSignIn")}</button>}
           </div>
         </div>

@@ -368,7 +368,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) and generate fresh database/service credentials for each run. Its databases and Mailpit mailbox are ephemeral; SMS is written to the console, external SMTP/storage is disabled, and Gemini workers do not start. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there. Pull requests run Chromium; scheduled CI runs Chromium, Firefox, and WebKit nightly and the restore drill weekly.
+The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) and generate fresh database/service credentials for each run. Its databases and Mailpit mailbox are ephemeral; the fake SMS provider records only masked delivery metadata (never OTP values), external SMTP/storage is disabled, and Gemini workers do not start. Buyer browser tests retrieve the shared verification code from the optional Mailpit copy. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there. Pull requests run Chromium; scheduled CI runs Chromium, Firefox, and WebKit nightly and the restore drill weekly.
 
 ## Production Deployment
 
@@ -436,9 +436,11 @@ The production Nginx configuration provides:
 
 Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that all three buyer, admin, and super-admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, MFA, and ownership.
 
+Buyer registration requires a successful Text.lk SMS delivery before the account is retained. The optional email receives the same code as a supplemental copy but cannot replace SMS. After the one-time mobile verification, normal buyer sign-in uses mobile number and password; an unverified sign-in returns to the OTP screen and requests a fresh code.
+
 Super Admin access uses email/password followed by a required 6-digit email OTP, granting a 15-minute elevated session. Authenticator MFA is not required for the Super Admin portal. The `super_admin_elevated` claim is embedded in the JWT payload and checked on every `/api/super-admin/*` request.
 
-All verification, password, approval, suspension, MFA reset, super-admin OTP, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Never commit the SMTP password or expose it to the browser.
+Email verification, approval, suspension, MFA reset, super-admin OTP, and future business mail is sent through the auth service's Office 365 STARTTLS mailer. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit either provider secret or expose it to the browser.
 
 ## Scripts
 
