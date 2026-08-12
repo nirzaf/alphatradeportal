@@ -35,6 +35,14 @@ def test_users_me_returns_linked_portal_user(client, valid_identity):
     assert response.json()["language_preference"] == "en"
 
 
+def test_health_returns_correlation_id_headers(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    correlation_id = response.headers.get("x-correlation-id")
+    assert correlation_id
+    assert response.headers.get("x-request-id") == correlation_id
+
+
 def test_users_me_returns_saved_language_preference(client, valid_identity):
     user = make_user()
     user.language_preference = "ta"

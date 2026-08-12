@@ -114,10 +114,26 @@ async function createHarness(options: HarnessOptions = {}) {
       origin: "http://localhost:5173",
       "x-forwarded-for": ip,
     });
-    if (cookie) headers.set("cookie", cookie);
+    return postWithHeaders(path, body, cookie, headers);
+  }
+
+  async function postWithHeaders(
+    path: string,
+    body: Record<string, unknown>,
+    cookie?: string,
+    headers: Headers = new Headers(),
+  ) {
+    const merged = new Headers({
+      "content-type": "application/json",
+      origin: "http://localhost:5173",
+    });
+    for (const [key, value] of headers.entries()) {
+      merged.set(key, value);
+    }
+    if (cookie) merged.set("cookie", cookie);
     const response = await app.request(`http://localhost:3000${path}`, {
       method: "POST",
-      headers,
+      headers: merged,
       body: JSON.stringify(body),
     });
     const payload = await response.clone().json().catch(() => null) as any;
@@ -150,6 +166,7 @@ async function createHarness(options: HarnessOptions = {}) {
     passwordChangedRecipients,
     passwordResetDeliveries,
     post,
+    postWithHeaders,
     register,
     setFailEmailOtp(value: boolean) { failEmailOtp = value; },
     setFailSms(value: boolean) { failSms = value; },
@@ -191,6 +208,34 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
   });
   assert.equal(verifiedSignIn.response.status, 200);
   assert.equal(verifiedSignIn.payload.user.phoneNumberVerified, true);
+});
+
+test("auth service emits generated X-Correlation-ID on responses", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  const response = await harness.post("/api/auth/request-password-reset", {
+    email: "missing@example.test",
+  });
+  assert.equal(response.response.status, 200);
+  const correlation = response.response.headers.get("x-correlation-id");
+  assert.ok(correlation);
+  assert.equal(response.response.headers.get("x-request-id"), correlation);
+});
+
+test("auth service preserves X-Correlation-ID when provided by client", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const customId = "corr-a1b2c3d4";
+  const response = await harness.postWithHeaders(
+    "/api/auth/request-password-reset",
+    { email: "missing@example.test" },
+    undefined,
+    new Headers({ "x-correlation-id": customId }),
+  );
+  assert.equal(response.response.status, 200);
+  assert.equal(response.response.headers.get("x-correlation-id"), customId);
+  assert.equal(response.response.headers.get("x-request-id"), customId);
 });
 
 test("registration delivers one identical OTP to SMS and email without verifying email", async (t) => {

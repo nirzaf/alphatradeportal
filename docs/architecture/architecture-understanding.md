@@ -59,8 +59,9 @@ Buyer ── browser ── Cloudflare edge (TLS) ── cloudflared (outbound-o
 |---|---|---|---|
 | `alphatrade-nginx` | nginx 1.27-alpine | Reverse proxy; serves all three built SPAs and the CDN; `/api/auth/*` → auth, `/api/*` → app; rate limiting; Origin CA TLS | host `127.0.0.1:8081/8443` |
 | `alphatrade-auth` | Node 22, Better Auth 1.6 + Hono | Email/password auth, sessions, JWT/JWKS (EdDSA), TOTP 2FA, verification/reset mail | `:3000` (internal) |
-| `alphatrade-app` | Python FastAPI + Uvicorn | REST API: catalog, products, orders, buyers, users, onboarding, notifications, portal; SQLAlchemy 2.0 async; outbox flusher task | `:8000` (internal) |
-| `alphatrade-db` | PostgreSQL 16 | Single primary datastore (`alphatrade`) | `:5432` (internal) |
+| `alphatrade-app` | Python FastAPI + Uvicorn | REST API: catalog, products, orders, buyers, users, onboarding, notifications, portal; SQLAlchemy 2.0 async; outbox flusher task | `:8000` (host-published in the 2026-08-12 runtime snapshot; intended internal) |
+| `alphatrade-db` | PostgreSQL 16 | Single primary datastore (`alphatrade`) | `:5432` (host-published in the 2026-08-12 runtime snapshot; intended internal) |
+| `alphatrade-rustfs` | RustFS | S3-compatible product image storage and CDN origin | `:9000/:9001` (internal) |
 | `migrate` / `auth-migrate` | Alembic one-shots | Schema migrations before app/auth start | — |
 
 *(high — docker-compose*.yml, nginx/snippets/api.conf, DEPLOYMENT.md)*

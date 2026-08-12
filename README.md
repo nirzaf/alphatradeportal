@@ -330,6 +330,22 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 | Backend API | http://localhost:8000 |
 | API docs (Swagger) | http://localhost:8000/docs |
 
+### Optional observability stack
+
+Start Grafana, Loki, and Vector when you want end-to-end request tracing across `backend`, `auth-service`, and `nginx`:
+
+```bash
+docker compose --profile observability up -d
+```
+
+Direct log correlation endpoint (Super Admin only):
+
+```bash
+GET /api/v1/system/logs/{correlation_id}
+```
+
+Use the returned `events` array for per-request trace reconstruction without opening Grafana.
+
 ### Local frontend development
 
 For faster iteration, run the Vite dev servers separately from the pnpm workspace (commands run from the repo root):

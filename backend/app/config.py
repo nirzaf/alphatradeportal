@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     rustfs_secret_key: str = "alphatrade-secret"
     rustfs_bucket: str = "products"
     rustfs_public_url: str = "http://localhost:9000"
+    # Loki + observability
+    loki_url: str = "http://loki:3100"
+    loki_basic_auth: str = ""
+    loki_request_timeout_seconds: int = 4
+    loki_max_limit: int = 1000
+    loki_max_window_seconds: int = 7 * 24 * 60 * 60
+    loki_max_response_bytes: int = 200_000
     # Gemini image enhancement. The API key is supplied only through deployment secrets.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-image"

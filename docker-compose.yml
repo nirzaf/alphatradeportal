@@ -236,7 +236,74 @@ services:
       auth-service:
         condition: service_healthy
 
+  loki:
+    image: grafana/loki:3.1.0
+    container_name: alphatrade-loki
+    profiles: ["observability"]
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    environment:
+      LOKI_STORAGE_DIR: /var/loki
+      LOKI_RETENTION_PERIOD: ${LOKI_RETENTION_PERIOD:-14d}
+    volumes:
+      - ./observability/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/tmp/loki
+    ports:
+      - "3100:3100"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3100/ready | grep -q 'ready' || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  vector:
+    image: timberio/vector:0.42.0-alpine
+    container_name: alphatrade-vector
+    profiles: ["observability"]
+    restart: unless-stopped
+    command: ["--config", "/etc/vector/vector.toml"]
+    environment:
+      LOKI_URL: http://loki:3100
+      VECTOR_LOG: info
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./observability/vector/vector.toml:/etc/vector/vector.toml:ro
+    depends_on:
+      loki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "vector validate --strict /etc/vector/vector.toml"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: alphatrade-grafana
+    profiles: ["observability"]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_INSTALL_PLUGINS: ""
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+    depends_on:
+      loki:
+        condition: service_healthy
+
+
 volumes:
   pgdata:
   rustfs_data:
   rustfs_logs:
+  loki-data:
+  grafana-data:
+  vector-state:

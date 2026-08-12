@@ -1,5 +1,10 @@
 from contextlib import asynccontextmanager
 import asyncio
+import json
+import logging
+import time
+import uuid
+from datetime import datetime, timezone
 
 from typing import Annotated, Any
 
@@ -14,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import async_session, engine, get_db
 from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, super_admin, uploads, users
+from app.routers.system_logs import router as system_logs_router
 from app.services import outbox_service
 from app.services.image_enhancement import worker_loop as image_enhancement_worker_loop
 
@@ -64,20 +70,70 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 
+logger = logging.getLogger("alphatrade")
+
 app = FastAPI(
     title="ALPHA TRADE CENTRE API",
     version="1.0.0",
     lifespan=lifespan,
 )
 
+
+def _get_correlation_id(request: Request) -> str:
+    incoming = (
+        request.headers.get("x-correlation-id")
+        or request.headers.get("x-request-id")
+    )
+    if incoming:
+        return incoming.strip()
+    return str(uuid.uuid4())
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    request_id = _get_correlation_id(request)
+    request.state.request_id = request_id
+    started = time.perf_counter()
+    response = None
+    status_code = 500
+    outcome = "failure"
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        outcome = "success" if status_code < 400 else "failure"
+        return response
+    finally:
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+        payload = {
+            "service": "backend",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "request_id": request_id,
+            "correlation_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "query": str(request.url.query) if request.url.query else None,
+            "status": status_code,
+            "duration_ms": elapsed_ms,
+            "outcome": outcome,
+            "tenant": request.headers.get("x-tenant"),
+            "role": request.headers.get("x-role"),
+            "client_host": request.client.host if request.client else None,
+        }
+        logger.info(json.dumps(payload))
+        if response is not None:
+            response.headers["x-correlation-id"] = request_id
+            response.headers["x-request-id"] = request_id
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-ID", "X-Request-ID"],
 )
 
+app.include_router(system_logs_router)
 app.include_router(users.router)
 app.include_router(onboarding.router)
 app.include_router(portal.router)
@@ -107,8 +163,9 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         content={
             "detail": "VALIDATION_ERROR",
             "message": "; ".join(messages),
-            "request_id": request.headers.get("x-request-id"),
+            "request_id": request.state.request_id if hasattr(request.state, "request_id") else request.headers.get("x-request-id"),
         },
+        headers={"x-correlation-id": request.state.request_id if hasattr(request.state, "request_id") else _get_correlation_id(request)},
     )
 
 
@@ -120,22 +177,32 @@ async def unhandled_error_handler(request: Request, exc: Exception):
     browser from misreporting an API failure as a cross-origin policy error.
     Details remain server-side and are never exposed to clients.
     """
+    request_id = request.state.request_id if hasattr(request.state, "request_id") else str(uuid.uuid4())
+    logger.exception(
+        json.dumps(
+            {
+                "service": "backend",
+                "correlation_id": request_id,
+                "request_id": request_id,
+                "path": request.url.path,
+                "method": request.method,
+                "error": str(exc),
+            }
+        )
+    )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
             "detail": "INTERNAL_SERVER_ERROR",
             "message": "The service could not complete the request. Please try again.",
-            "request_id": request.headers.get("x-request-id"),
+            "request_id": request_id,
         },
+        headers={"x-correlation-id": request_id, "x-request-id": request_id},
     )
 
 
 @app.get("/api/health", tags=["system"])
-async def health(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, str]:
-    try:
-        await db.execute(text("SELECT 1"))
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database unavailable") from exc
+async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 

@@ -58,7 +58,7 @@ unknown (per `architecture-evidence-model.md`).
 | Claim | Confidence | Evidence |
 |---|---|---|
 | Outbound-only Cloudflare Tunnel `ckc-portal` → 127.0.0.1:8081 | high | DEPLOYMENT.md; VPS-INFRASTRUCTURE.md |
-| 3 public hostnames proxied (buyer, admin, api) | high | DEPLOYMENT.md §1; Cloudflare zone records |
+| 6 public hostnames proxied (buyer, www, admin, superadmin, api, cdn) | high | DEPLOYMENT.md §1; VPS-INFRASTRUCTURE.md §3; Cloudflare zone records |
 | SMTP = Office365 `mail@quadrate.lk` | high | DEPLOYMENT.md §2.3; `.env` on VPS |
 | Nightly pg_dump → Neon | high | DEPLOYMENT.md §8; `scripts/backup-to-neon.sh` |
 | l4l stack isolated (never routed/restarted) | high | DEPLOYMENT.md hard constraint |

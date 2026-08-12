@@ -2,6 +2,8 @@
 from datetime import datetime, timezone
 from io import StringIO
 from typing import Annotated, Any, AsyncIterator, Literal
+import json
+import re
 import csv
 
 import httpx
@@ -21,7 +23,8 @@ from app.models.system_setting import SystemSetting
 from app.models.user import User
 from app.schemas.super_admin import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
-    ImageEnhancementReprocessRequest, SettingPatch, StatusRequest, SuperAdminUserList, SuperAdminUserOut,
+    ImageEnhancementReprocessRequest, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
+    StatusRequest, SuperAdminUserList, SuperAdminUserOut,
 )
 from app.security.permissions import RecentSuperAdmin, SuperAdmin
 from app.services import audit_service, outbox_service
@@ -43,6 +46,213 @@ def _require_confirmation(actual: str, *expected: str) -> None:
     normalized = actual.strip().casefold()
     if normalized not in {value.strip().casefold() for value in expected}:
         raise HTTPException(status_code=422, detail="CONFIRMATION_MISMATCH")
+
+
+SENSITIVE_KEYS = ("password", "token", "tokens", "api_token", "secret", "otp", "authorization", "cookie", "set-cookie")
+
+
+def _redact_value(value: object) -> object:
+    if isinstance(value, dict):
+        cleaned: dict[str, Any] = {}
+        for key, item in value.items():
+            lower = str(key).strip().lower()
+            if any(secret in lower for secret in SENSITIVE_KEYS):
+                cleaned[str(key)] = "[redacted]"
+            else:
+                cleaned[str(key)] = _redact_value(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, str):
+        redacted = value
+        for secret in SENSITIVE_KEYS:
+            redacted = re.sub(
+                rf"(?i)({re.escape(secret)}\s*[:=]\s*)([^\s,;]+)",
+                r"\1[redacted]",
+                redacted,
+            )
+        return redacted
+    return value
+
+
+def _to_request_id(request: Request) -> str:
+    return request.headers.get("x-correlation-id") or request.headers.get("x-request-id") or "unknown"
+
+
+def _audit_log_access(
+    db: AsyncSession,
+    *,
+    actor_id: int,
+    event: str,
+    outcome: str,
+    request: Request,
+    metadata: dict[str, Any],
+) -> None:
+    db.add(
+        AuthAuditLog(
+            auth_user_id=None,
+            portal_user_id=actor_id,
+            actor_user_id=actor_id,
+            event_type=event,
+            outcome=outcome,
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+            metadata_json=metadata,
+        )
+    )
+
+
+async def _audit_endpoint_query(
+    db: AsyncSession,
+    actor: int,
+    event: str,
+    request: Request,
+    *,
+    outcome: str,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    metadata = dict(metadata or {})
+    _audit_log_access(db, actor_id=actor, event=event, outcome=outcome, request=request, metadata=metadata)
+    await audit_service.record_event(
+        db,
+        event_type=event,
+        actor_id=actor,
+        target_type="log_query",
+        reason="Super admin log endpoint usage",
+        request_id=_to_request_id(request),
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+
+
+def _safe_parse_loki_datetime(value: datetime | None) -> int | None:
+    if value is None:
+        return None
+    return int(value.timestamp() * 1_000_000_000)
+
+
+def _build_loki_query(service: str | None, level: str | None, query: str | None) -> str:
+    selectors: list[str] = []
+    if service:
+        selectors.append(f'service="{service}"')
+    if level:
+        selectors.append(f'level="{level}"')
+    selector = "{" + ",".join(selectors) + "}" if selectors else ""
+    if query:
+        escaped = query.replace('"', '\\"')
+        return f'{selector} |= "{escaped}"'
+    return selector
+
+
+def _enforce_log_window_limit(from_ts: int | None, to_ts: int | None) -> None:
+    now_ns = _safe_parse_loki_datetime(datetime.now(tz=timezone.utc))
+    start_ns = from_ts if from_ts is not None else (now_ns - settings.loki_max_window_seconds * 1_000_000_000)
+    end_ns = to_ts if to_ts is not None else now_ns
+    if end_ns <= start_ns:
+        raise HTTPException(status_code=422, detail="INVALID_LOG_WINDOW")
+    if (end_ns - start_ns) > settings.loki_max_window_seconds * 1_000_000_000:
+        raise HTTPException(status_code=422, detail="TIME_WINDOW_TOO_WIDE")
+
+
+def _normalize_loki_row(result: dict[str, Any], index: int) -> LogEntryOut:
+    stream = result.get("stream", {})
+    values = result.get("values", [])
+    if not values:
+        raise ValueError("No value")
+    _, raw = values[index]
+    message = raw
+    try:
+        as_json = json.loads(raw)
+        if isinstance(as_json, dict):
+            message = json.dumps(_redact_value(as_json), ensure_ascii=False)
+        else:
+            message = str(_redact_value(as_json))
+    except Exception:
+        message = _redact_value(raw) if isinstance(raw, str) else str(raw)
+    if not isinstance(message, str):
+        message = str(message)
+    stream_name = str(stream.get("service", "")) if isinstance(stream, dict) else ""
+    return LogEntryOut(
+        ts=values[index][0],
+        service=stream.get("service") if isinstance(stream, dict) else None,
+        level=stream.get("level") if isinstance(stream, dict) else None,
+        message=_redact_value(message) if isinstance(message, str) else str(message),
+        labels={str(key): _redact_value(value) for key, value in stream.items()} if isinstance(stream, dict) else {},
+    )
+
+
+def _estimate_log_payload_size(logs: list[LogEntryOut]) -> int:
+    return len(json.dumps([log.model_dump() for log in logs], separators=(",", ":")))
+
+
+async def _query_loki(
+    *,
+    service: str | None = None,
+    level: str | None = None,
+    query: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    limit: int,
+) -> list[LogEntryOut]:
+    if limit > settings.loki_max_limit:
+        raise HTTPException(status_code=422, detail="LOG_LIMIT_EXCEEDED")
+    if query and len(query) > 400:
+        raise HTTPException(status_code=422, detail="LOG_QUERY_TOO_LONG")
+
+    from_ns = _safe_parse_loki_datetime(date_from)
+    to_ns = _safe_parse_loki_datetime(date_to)
+    _enforce_log_window_limit(from_ns, to_ns)
+    to_ns = _safe_parse_loki_datetime(date_to) or _safe_parse_loki_datetime(datetime.now(tz=timezone.utc))
+    if from_ns is None:
+        from_ns = max(
+            to_ns - (3_600_000_000_000),
+            to_ns - settings.loki_max_window_seconds * 1_000_000_000,
+        )
+
+    if to_ns - from_ns < 1_000:
+        raise HTTPException(status_code=422, detail="INVALID_LOG_WINDOW")
+
+    loki_query = _build_loki_query(service, level, query)
+    params = {
+        "query": loki_query or "{}",
+        "start": from_ns,
+        "end": to_ns,
+        "limit": limit,
+        "direction": "BACKWARD",
+    }
+    headers = {"Accept": "application/json"}
+    if settings.loki_basic_auth:
+        headers["Authorization"] = f"Basic {settings.loki_basic_auth}"
+
+    timeout = httpx.Timeout(timeout=settings.loki_request_timeout_seconds)
+    url = f"{settings.loki_url.rstrip('/')}/loki/api/v1/query_range"
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.get(url, headers=headers, params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="LOG_QUERY_TIMEOUT")
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="LOG_QUERY_FAILED") from exc
+
+    values = payload.get("data", {}).get("result", [])
+    rows: list[LogEntryOut] = []
+    try:
+        for item in values:
+            value_pairs = item.get("values", [])
+            for index in range(len(value_pairs)):
+                row = _normalize_loki_row(item, index)
+                rows.append(row)
+                if len(rows) >= limit:
+                    break
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="LOG_PAYLOAD_PARSE_ERROR") from exc
+
+    estimated = _estimate_log_payload_size(rows)
+    if estimated > settings.loki_max_response_bytes:
+        raise HTTPException(status_code=422, detail="LOG_RESPONSE_TOO_LARGE")
+    return rows
 
 
 async def _lock_super_admin_changes(db: AsyncSession) -> None:
@@ -391,6 +601,126 @@ async def _audit_rows(
     rows = [AuditLogOut(source="business", event_type=row.event_type, actor_id=row.actor_id, target_id=row.target_id, reason=row.reason, created_at=row.created_at, metadata={"previous": row.previous_values, "new": row.new_values}) for row in business]
     rows += [AuditLogOut(source="auth", event_type=row.event_type, outcome=row.outcome, actor_id=row.actor_user_id, target_id=str(row.portal_user_id) if row.portal_user_id else row.auth_user_id, created_at=row.created_at, metadata=row.metadata_json) for row in auth]
     return sorted(rows, key=lambda row: row.created_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:limit]
+
+
+@router.get("/logs/sources", response_model=LogSourceOut)
+async def log_sources(
+    _super_admin: SuperAdmin,
+) -> LogSourceOut:
+    headers = {"Accept": "application/json"}
+    if settings.loki_basic_auth:
+        headers["Authorization"] = f"Basic {settings.loki_basic_auth}"
+    timeout = httpx.Timeout(timeout=settings.loki_request_timeout_seconds)
+    url = f"{settings.loki_url.rstrip('/')}/loki/api/v1/label/service/values"
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.get(url, headers=headers)
+            response.raise_for_status()
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="LOG_SERVICE_TIMEOUT") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="LOG_SERVICE_UNAVAILABLE") from exc
+    payload = response.json()
+    services = payload.get("data", []) if isinstance(payload, dict) else []
+    if not isinstance(services, list):
+        services = []
+    services = sorted({service for service in services if isinstance(service, str)})
+    return LogSourceOut(sources=[str(service) for service in services if service])
+
+
+@router.get("/logs", response_model=LogQueryOut)
+async def logs(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _super_admin: SuperAdmin,
+    request: Request,
+    service: str | None = Query(default=None, max_length=120),
+    level: str | None = Query(default=None, max_length=30),
+    query: str | None = Query(default=None, alias="q", max_length=300),
+    date_from: datetime | None = Query(default=None, alias="from"),
+    date_to: datetime | None = Query(default=None, alias="to"),
+    limit: int = Query(default=100, ge=1, le=1000),
+    page: int = Query(default=1, ge=1),
+) -> LogQueryOut:
+    if page > 1:
+        raise HTTPException(status_code=429, detail="Page-based pagination is not supported for logs; narrow your filters.")
+    rows = await _query_loki(
+        service=service,
+        level=level,
+        query=query,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+    )
+    await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_query", request=request, outcome="success", metadata={
+        "service": service,
+        "level": level,
+        "query": _redact_value(query),
+        "limit": limit,
+        "from": date_from.isoformat() if date_from else None,
+        "to": date_to.isoformat() if date_to else None,
+    })
+    return LogQueryOut(
+        service=service or "all",
+        level=level,
+        from_=date_from,  # noqa
+        to=date_to,
+        query=query,
+        limit=limit,
+        results=rows,
+        cursor=None,
+    )
+
+
+@router.get("/logs/export")
+async def export_logs(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _super_admin: SuperAdmin,
+    request: Request,
+    service: str | None = Query(default=None, max_length=120),
+    level: str | None = Query(default=None, max_length=30),
+    query: str | None = Query(default=None, alias="q", max_length=300),
+    date_from: datetime | None = Query(default=None, alias="from"),
+    date_to: datetime | None = Query(default=None, alias="to"),
+    format: Literal["json", "csv"] | None = Query(default="json"),
+) -> StreamingResponse:
+    rows = await _query_loki(
+        service=service,
+        level=level,
+        query=query,
+        date_from=date_from,
+        date_to=date_to,
+        limit=min(settings.loki_max_limit, 1_000),
+    )
+    if format == "csv":
+        async def stream_csv() -> AsyncIterator[str]:
+            buffer = StringIO()
+            writer = csv.writer(buffer)
+            writer.writerow(["timestamp", "service", "level", "message"])
+            yield buffer.getvalue()
+            for row in rows:
+                buffer.seek(0)
+                buffer.truncate(0)
+                writer.writerow([row.ts, row.service, row.level, row.message])
+                yield buffer.getvalue()
+
+        await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_export", request=request, outcome="success", metadata={
+            "service": service,
+            "level": level,
+            "format": "csv",
+            "count": len(rows),
+            "query": _redact_value(query),
+        })
+        return StreamingResponse(stream_csv(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=super-admin-logs.csv"})
+
+    response = {"rows": [row.model_dump() for row in rows]}
+    await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_export", request=request, outcome="success", metadata={
+        "service": service,
+        "level": level,
+        "format": "json",
+        "count": len(rows),
+        "query": _redact_value(query),
+    })
+    return StreamingResponse(iter([json.dumps(response)]), media_type="application/json", headers={"Content-Disposition": "attachment; filename=super-admin-logs.json"})
 
 
 @router.get("/audit-logs")
