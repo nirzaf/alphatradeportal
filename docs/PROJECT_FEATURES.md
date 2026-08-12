@@ -522,10 +522,10 @@ Portal domain tables are managed by Alembic migrations (`backend/app/migrations/
 | API rate limiting (30 req/s, burst 50) + auth-endpoint stricter limits | Implemented (general); auth-specific limit Planned |
 | CORS restricted to configured origins | Implemented |
 | Password policy: 12–128 chars | Implemented |
-| Mandatory admin MFA (TOTP) — enforced in backend | Implemented |
-| **MFA step-up authentication**: admin actions (buyer approval/suspension/disable, MFA reset, admin creation, role changes, large inventory adjustments, bulk price updates) require MFA verification within the last 10 minutes | Partial — current check uses the JWT `mfa` claim; freshness-based step-up Planned |
-| MFA backup codes: single-use, generated on enable; lost-device recovery requires a second admin's approval; MFA reset is audited | Partial (plugin provides codes; workflow Planned) |
-| Secrets only via environment injection; SMTP password never reaches the browser | Implemented |
+| Mandatory Admin email OTP — session-bound and enforced by the backend through the compatibility JWT `mfa` claim | Implemented |
+| Authenticator TOTP as an Admin or Super Admin portal gate | Not used by current portal flows; compatibility plugin/data and Super Admin reset controls remain |
+| **Admin step-up freshness** beyond the current session email OTP | Planned; the present Admin gate checks only the session-derived `mfa` claim |
+| Secrets only via environment injection; Resend/SMTP credentials never reach the browser | Implemented |
 | No credentials, tokens, or MFA secrets in logs or audit data | Implemented (policy); log scrubbing test Planned |
 | fail2ban / host hardening on the VPS | Implemented at host level (see VPS report) |
 
@@ -590,7 +590,7 @@ Planned operational controls:
 | Metrics & alerts | Disk space, DB connection count, TLS expiry, failed-login spikes, mail delivery failures |
 | Error tracking | Sentry (or equivalent) for FastAPI and auth service |
 | Graceful shutdown | Uvicorn graceful drain; worker restart policy `unless-stopped` |
-| Dependency timeouts | DB statement timeout 5 s; JWKS fetch timeout 5 s (implemented); SMTP timeout 15 s with outbox retry |
+| Dependency timeouts | DB statement timeout 5 s; JWKS fetch timeout 5 s (implemented); mail API timeout is configurable (`MAIL_REQUEST_TIMEOUT_MS`, 10 s default) with outbox retry |
 | Auth-service degradation | If auth-service is down: existing valid JWTs continue to work for read endpoints; sign-in and token issuance fail closed with a clear maintenance message |
 
 Runbook note:
