@@ -23,7 +23,7 @@ digraph containers {
     // --- Backend containers ---
     auth [label="auth-service (alphatrade-auth)\nBetter Auth 1.6 · Hono\nemail/password, sessions, JWT/JWKS (EdDSA),\nTOTP 2FA, mail templates", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
     app [label="app (alphatrade-app)\nFastAPI + Uvicorn\nSQLAlchemy 2.0 async, Pydantic v2\nrouters + services + outbox flusher", shape=box, style="rounded,filled", fillcolor="#e8f7f0", color="#14855c"];
-    db [label="PostgreSQL 16 (alphatrade-db)\nalphatrade database\n(Alembic-managed)", shape=cylinder, style=filled, fillcolor="#fde9d9", color="#c05621"];
+    db [label="PostgreSQL 18.4 (alphatrade-db)\nalphatrade database\n(Alembic-managed)", shape=cylinder, style=filled, fillcolor="#fde9d9", color="#c05621"];
     migrate [label="migrate / auth-migrate\n(one-shot Alembic runs)", shape=box, style="rounded,filled", fillcolor="#f1f0f4", color="#8a7ba8"];
 
     // --- Routing edges ---

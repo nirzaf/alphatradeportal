@@ -2,7 +2,7 @@
 # docker-compose.prod.yml and runs the frontend inside the Nginx image.
 services:
   db:
-    image: postgres:16.4-alpine
+    image: postgres:18.4-alpine
     container_name: alphatrade-db
     restart: unless-stopped
     environment:
@@ -10,7 +10,7 @@ services:
       POSTGRES_USER: alphatrade
       POSTGRES_PASSWORD: ${DB_PASSWORD:-alphatrade}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata18:/var/lib/postgresql
     ports:
       - "5432:5432"
     healthcheck:
@@ -305,7 +305,10 @@ services:
 
 
 volumes:
-  pgdata:
+  # PostgreSQL 18+ uses a major-version-specific PGDATA below this mount.
+  # Major upgrades must restore into a new volume; never attach a PostgreSQL 16
+  # data directory directly to this service.
+  pgdata18:
   rustfs_data:
   rustfs_logs:
   loki-data:

@@ -30,7 +30,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Email delivery | Resend HTTPS API (production); SMTP fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
 | Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
-| Database | PostgreSQL 16.4 | Primary data store |
+| Database | PostgreSQL 18.4 | Primary data store |
 | Migrations | Alembic | Async schema management |
 | Certificates | Cloudflare Origin CA (production); Certbot available for direct-origin/reference deployments | TLS on the tunnel origin and optional ACME renewal |
 

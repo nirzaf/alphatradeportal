@@ -2,7 +2,7 @@ name: alphatrade-test
 
 services:
   test-db:
-    image: postgres:16.4-alpine
+    image: postgres:18.4-alpine
     environment:
       POSTGRES_DB: alphatrade_test
       POSTGRES_USER: alphatrade_test
@@ -10,7 +10,7 @@ services:
     ports:
       - "${TEST_DB_PORT:-55432}:5432"
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U alphatrade_test -d alphatrade_test"]
       interval: 2s

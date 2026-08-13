@@ -82,7 +82,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 
 | Container | Image | Status | Notes |
 |---|---|---|---|
-| `alphatrade-db` | `postgres:16.4-alpine` | Up (healthy) | Volume `ckc_pgdata`; no production host port |
+| `alphatrade-db` | `postgres:18.4-alpine` | Up (healthy) | Volume `ckc_pgdata18` mounted at `/var/lib/postgresql`; no production host port. The retired `ckc_pgdata` PostgreSQL 16 volume is retained temporarily for rollback after the 2026-08-13 major upgrade. |
 | `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head`; current head `011_catalog_performance_indexes` |
 | `ckc-auth-migrate-1` | `ckc-auth-migrate` | Exited (0) | Better Auth schema migration |
 | `alphatrade-auth` | `ckc-auth-service` | Up (healthy) | Better Auth + Hono, internal port 3000 |

@@ -12,7 +12,7 @@ documented aggregate workflows.
 
 ## Architecture Notes
 
-Multi-service monorepo sharing one PostgreSQL 16 database (`db` service in `docker-compose.yml`):
+Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `docker-compose.yml`):
 
 | Service | Language | Entrypoint | Role |
 | --- | --- | --- | --- |
