@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import ast
 from pathlib import Path
 
 import pytest
@@ -268,6 +269,27 @@ def test_production_postgres_18_profile_enables_safe_vps_optimizations():
     assert "shm_size: 256m" in production
     assert "DATABASE_POOL_SIZE: 5" in production
     assert "DATABASE_MAX_OVERFLOW: 5" in production
+
+
+def test_alembic_revision_ids_fit_the_version_table():
+    migration_directory = REPOSITORY_ROOT / "backend" / "app" / "migrations" / "versions"
+
+    for migration_path in migration_directory.glob("*.py"):
+        module = ast.parse(migration_path.read_text(encoding="utf-8"))
+        revision_values: list[str] = []
+        for node in module.body:
+            is_revision_assignment = isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "revision" for target in node.targets
+            )
+            is_annotated_revision = (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "revision"
+            )
+            if (is_revision_assignment or is_annotated_revision) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                revision_values.append(node.value.value)
+        assert revision_values, f"Missing revision ID in {migration_path.name}"
+        assert len(revision_values[0]) <= 32, f"Alembic revision ID exceeds VARCHAR(32) in {migration_path.name}"
 
 
 def test_image_url_normalization_removes_empty_duplicates_and_caps_gallery():

@@ -789,7 +789,7 @@ main.py (FastAPI app, router registration, health endpoints)
                           order_override.py (Super Admin order decision override)
   └── models/             SQLAlchemy ORM (one file per entity)
   └── schemas/            Pydantic request/response contracts (one file per domain)
-  └── migrations/         Alembic: 001_initial through 012_postgres_performance_observability
+  └── migrations/         Alembic: 001_initial through 012_pg18_performance
 ```
 
 Configuration is centralized in `config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`).
@@ -902,7 +902,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `buyerStatus` state; status `<select>` with active/pending/suspended/rejected options; `filteredBuyers` computation |
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py` through `012_postgres_performance_observability.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
+| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), migrations through `012_pg18_performance` in `012_postgres_performance_observability.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; CI in `.github/workflows/` |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Base-domain configuration | §18, §19 | — | `.env` `BASE_DOMAIN` is the single hostname root; `nginx/Dockerfile` generates host routing; Vite receives `VITE_BASE_DOMAIN`; certificate SAN defaults derive from the same value |

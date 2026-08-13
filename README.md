@@ -151,7 +151,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── product_catalog.py     # Catalog query, product CRUD, category management
 │   │   │   ├── image_enhancement.py   # Gemini image enhancement worker + review pipeline
 │   │   │   └── order_override.py      # Super Admin order decision override logic
-│   │   └── migrations/versions/    # Alembic migrations 001_initial through 012_postgres_performance_observability
+│   │   └── migrations/versions/    # Alembic migrations 001_initial through 012_pg18_performance
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -445,7 +445,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, filtered CSV safety, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `012_postgres_performance_observability`, before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, filtered CSV safety, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `012_pg18_performance`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) and generate fresh database/service credentials for each run. Its databases and Mailpit mailbox are ephemeral; the fake SMS provider records only masked delivery metadata (never OTP values), external SMTP/storage is disabled, and Gemini workers do not start. Buyer browser tests retrieve the shared verification code from the optional Mailpit copy. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there. Pull requests run Chromium; scheduled CI runs Chromium, Firefox, and WebKit nightly and the restore drill weekly.
 
