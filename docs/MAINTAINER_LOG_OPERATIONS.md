@@ -19,6 +19,9 @@ If no actionable issue is found, no files are changed and no commit is created. 
 ## Access and safety rules
 
 - Use the protected deployment SSH key; never place passwords, API keys, JWTs, SMTP credentials, or database credentials in commands, logs, or commits.
+- This loop is non-interactive. Never ask the repository owner for credentials during a scheduled run. Use only credentials already provisioned in the execution environment: the deployment SSH key, the Git credential helper/SSH agent, and any approved local secret store.
+- The scheduled loop must not persist a Super Admin JWT. Prefer VPS-local Docker/Loki queries over loopback. Use the authenticated Super Admin API only when a valid short-lived token is already available through an approved secret store or existing session; otherwise report that API access was unavailable and continue only with safe local observability checks.
+- If SSH, Git, or an approved secret-store credential is unavailable, stop before any mutation, deployment, commit, or push and report the missing non-interactive credential. Do not fall back to passwords, chat-provided secrets, browser prompts, or guessed credentials.
 - Keep Cloudflare, Grafana, Loki, and database services private. Loki and Grafana are loopback-only on the VPS.
 - Do not restart, edit, or inspect the unrelated `l4l` Compose project.
 - Do not expose raw LogQL through public APIs. Use the authenticated, redacted Super Admin log endpoints for application-level investigations.
