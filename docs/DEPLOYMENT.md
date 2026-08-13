@@ -47,7 +47,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 | Component | Where |
 |---|---|
 | App root on VPS | `/opt/ckc` (canonical layout — see §3.2) |
-| Compose files | `docker-compose.yml` + `docker-compose.prod.yml` (Nginx binds `127.0.0.1:8081`/`127.0.0.1:8443`; db/rustfs are unpublished; FastAPI currently inherits host port 8000 from the base file) |
+| Compose files | `docker-compose.yml` + `docker-compose.prod.yml` (PostgreSQL and RustFS are unpublished; Nginx, Grafana, and Loki are loopback-only; FastAPI currently inherits host port 8000 from the base file) |
 | Secrets | `/opt/ckc/.env` (mode `0600`, never committed) |
 | Domain configuration | `BASE_DOMAIN`; Compose derives SPA, API, auth, CORS, CDN, and Nginx hostnames from it or the corresponding explicit variables |
 | TLS (edge→origin) | Cloudflare Origin CA cert at `nginx/ssl/fullchain.pem` + `privkey.pem` (current certificate expires 2041-08-05) |
@@ -65,17 +65,21 @@ Run through **every** item before touching the VPS.
 ### 2.1 Local code health
 
 ```bash
-# aggregate test (runs backend pytest, frontend checks, and auth checks)
+# Aggregate test: backend pytest, shared tests, all three frontend suites,
+# and auth-service typecheck/tests.
 npm run test
-# explicit per-app checks
-pnpm run build:buyers-frontend     # tsc -b + vite build
-pnpm run build:admin-frontend      # tsc -b + vite build
-pnpm run build:super-admin-frontend  # tsc -b + vite build
-pnpm --filter alpha-trade-admin run test
-pnpm --filter alpha-trade-auth-service run build
+# Aggregate production build: all frontends, backend compile, auth service,
+# and the E2E TypeScript project.
+npm run build
+
+# Run these when database, Compose, or browser-critical flows changed.
+npm run test:integration
+npm run test:e2e
+docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
 ```
 
 - [ ] `npm run test` green; do not rely on hard-coded test counts in this runbook
+- [ ] `npm run build` green
 - [ ] `git status` clean or changes committed; you know exactly which files will ship
 - [ ] If you changed frontend env-dependent code, confirm `VITE_API_URL` handling
       (`packages/shared/src/auth/auth-client.ts` reads it; nginx Dockerfile bakes it
@@ -134,6 +138,8 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `GEMINI_WORKER_ENABLED` | Enable the background enhancement worker | `true` |
 | `GEMINI_OUTPUT_SIZE` | Square output size in pixels | `1200` |
 | `GEMINI_OUTPUT_QUALITY` | WebP quality | `88` |
+| `GRAFANA_ADMIN_PASSWORD` | Grafana administrator secret | Required by the production override; no production default |
+| `LOKI_RETENTION_PERIOD` | Loki retention window | Defaults to `14d`; applies to the loopback-only observability profile |
 
 Before deploying, sanity-check the live file:
 
@@ -252,6 +258,28 @@ tail -f up.log
 - Rebuild only what changed to cut downtime, e.g. `docker compose $FILES build
   auth-service && docker compose $FILES up -d auth-service`, or the equivalent
   for `nginx` (the frontend is built **inside** the nginx image).
+
+When a release changes PostgreSQL, a migration, or observability configuration,
+do not use the application-only command above. Validate the merged model, take a
+backup, and reconcile the affected services explicitly:
+
+```bash
+docker compose $FILES config --quiet
+mkdir -p backups
+docker compose $FILES exec -T db pg_dump -U alphatrade -d alphatrade -Fc \
+  > "backups/alphatrade-$(date +%Y%m%d-%H%M%S).dump"
+docker compose $FILES --profile observability up -d db loki vector grafana
+docker compose $FILES up --build migrate auth-migrate
+docker compose $FILES up -d app auth-service nginx
+```
+
+PostgreSQL is `postgres:18.4-alpine`, uses the `pgdata18` volume mounted at
+`/var/lib/postgresql`, and has a 2 GB production memory limit. The current
+four-vCPU profile sets 512 MB `shared_buffers`, worker asynchronous I/O
+(`io_method=worker`, four I/O workers), SSD planner/concurrency values, WAL
+compression, 15-minute checkpoints, proactive autovacuum thresholds, I/O/WAL
+timing, and `pg_stat_statements`. It intentionally retains PostgreSQL durability
+defaults. Never attach the retired PostgreSQL 16 data volume to PostgreSQL 18.
 
 ### 3.3 Tunnel / DNS / cert (only when those change)
 
@@ -398,6 +426,11 @@ docker logs alphatrade-rustfs --tail 30
   Grafana and Loki are loopback-only in production. Use SSH tunnelling or the
   authenticated Super Admin log APIs; never publish ports `3001` or `3100`.
 
+- [ ] Super Admin Database Operations lists only allowlisted entities and
+      returns paginated, read-only, redacted records (25 per page in the UI).
+- [ ] Super Admin Live Logs discovers Loki sources, supports bounded filters,
+      five-second live polling, CSV/JSON export, and correlation-ID traces.
+
 - [ ] Use correlation IDs for incident queries from a Super Admin token:
 
   ```bash
@@ -417,6 +450,18 @@ H='X-Forwarded-Proto: https'
 curl -s -o /dev/null -w 'buyer  -> %{http_code}\n' -H "$H" http://127.0.0.1:8081/
 curl -s -o /dev/null -w 'admin  -> %{http_code}\n' -H "$H" -H "Host: admin.${BASE_DOMAIN}" http://127.0.0.1:8081/
 curl -s           -w 'api     -> %{http_code}\n' -H "$H" -H "Host: api.${BASE_DOMAIN}" http://127.0.0.1:8081/api/health/ready
+```
+
+Confirm the PostgreSQL version, migration, extension, and selected tuning after
+a database-affecting release:
+
+```bash
+docker compose $FILES exec -T db psql -U alphatrade -d alphatrade -Atc 'show server_version'
+docker compose $FILES exec -T db psql -U alphatrade -d alphatrade -Atc 'select version_num from alembic_version'
+docker compose $FILES exec -T db psql -U alphatrade -d alphatrade -Atc \
+  "select extname from pg_extension where extname = 'pg_stat_statements'"
+docker compose $FILES exec -T db psql -U alphatrade -d alphatrade -Atc \
+  "show io_method; show shared_buffers; show track_io_timing; show track_wal_io_timing"
 ```
 
 - [ ] Buyer UI → `200`; Admin UI → `200`; API readiness → `{"status":"ready", ...}`

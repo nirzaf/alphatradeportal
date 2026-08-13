@@ -13,6 +13,18 @@
 > accessible names. Read current CSS/component tests before reopening a
 > finding; the original 7.5/10 score has not been recalculated.
 
+> **HEAD `83c366b` UI addendum (2026-08-13):** Later portal refreshes supersede
+> additional visual details in this report. Admin now uses a dedicated branded
+> auth shell and a clearer responsive header/dashboard hierarchy. Buyer auth
+> uses a desktop story/panel layout that collapses to the form on mobile,
+> segmented six-digit OTP fields, stronger focus/error states, and responsive
+> progress indicators. The buyer catalog adds skeleton loading, larger readable
+> product controls, and mobile-safe filters; the account menu, spend chart,
+> cart rows, confirmation dialog, badges, and bottom navigation were refined.
+> Super Admin gained responsive Database and Logs workspaces. These updates
+> preserve reduced-motion behavior and 44px targets; the historical breakpoint
+> inventory and 7.5/10 score below were not recalculated.
+
 ---
 
 ## 1. Executive Summary
@@ -84,6 +96,17 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 | Width | ✅ Good | `min(440px, 100%)` — full-width on small screens |
 | Height | ✅ Good | `max-height:100dvh; overflow:auto` |
 | Overscroll | ✅ Good | `overscroll-behavior:contain` prevents scroll chaining |
+| Current interaction | New at HEAD `83c366b` | Compact line items, independent remove controls, quantity controls, summary/payment notice, and a responsive order-review confirmation dialog |
+
+### 3.6 Buyer Authentication and Catalog Feedback
+
+| Aspect | Current status | Details |
+|---|---|---|
+| Desktop auth layout | ✅ Improved | Branded story panel plus focused form panel; the story panel is removed at ≤820px so mobile keeps a direct task path |
+| OTP entry | ✅ Improved | Six separately labelled, auto-advancing inputs support paste, backspace navigation, tab flow, invalid state, and mobile numeric keyboards |
+| Catalog loading | ✅ Improved | Responsive 4→3→2→1 skeleton grid prevents an empty or shifting catalog while data loads |
+| Product controls | ✅ Improved | Favorite, filters, category controls, quantity actions, and add controls use visible focus states and mobile-safe targets |
+| Account/cart feedback | ✅ Improved | Account dropdown, cart badges, mobile-tab badges, error feedback, and confirmation state are visually distinct and screen-reader compatible |
 
 ---
 
@@ -110,6 +133,14 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 | Aspect | Status | Details |
 |---|---|---|
 | Mobile behavior | ✅ Good | Tabs get `flex:1; justify-content:center` at ≤820px for equal distribution |
+
+### 4.4 Current Admin Visual Refresh
+
+| Aspect | Current status | Details |
+|---|---|---|
+| Authentication shell | ✅ Improved | Dedicated branded header/body/footer with fluid headings, password visibility, clear recovery paths, and mobile-specific spacing |
+| Portal header | ✅ Improved | Operational status, identity, notifications, language, and logout controls maintain hierarchy while collapsing safely below 820px |
+| Dashboard hierarchy | ✅ Improved | Larger page headings, surfaced refresh action, consistent cards/tables, stronger hover/focus feedback, and single-column phone metrics |
 
 ---
 
@@ -155,6 +186,15 @@ All breakpoints are defined in `packages/shared/src/styles/globals.css` using `m
 | Summary cards | ✅ Good | 3 → 1 columns at ≤820px |
 | Config grid | ✅ Good | 4 → 2 columns at ≤820px |
 | Reprocess form | ✅ Good | Single column at ≤820px; button goes full-width |
+
+### 5.6 Database and Logs Workspaces
+
+| Aspect | Current status | Details |
+|---|---|---|
+| Database navigation | ✅ Good | Entity list and record workspace separate selection from details; filters and pagination remain keyboard-operable and responsive |
+| Record details | ✅ Good | Collapsible records wrap long values and visibly identify redacted/truncated fields without exposing hidden content |
+| Log controls | ✅ Good | Service, level, text, and date filters, live toggle, exports, and trace lookup use semantic controls and responsive wrapping |
+| Live stream | ✅ Good | Status and errors are announced; the browser caps visible entries to avoid unbounded UI growth |
 
 ---
 

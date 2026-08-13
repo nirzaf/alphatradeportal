@@ -24,7 +24,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Reverse proxy | Nginx 1.27 (Alpine) | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, CDN proxy, rate limiting |
 | Buyer Portal | React 19 + Vite 6 | Buyer SPA: catalog, cart, order history, dashboard |
 | Admin Console | React 19 + Vite 6 | Admin SPA: order management, buyer approval, catalog, KPIs |
-| Super Admin Portal | React 19 + Vite 6 | Super Admin SPA: user management, bulk actions, order overrides, system settings, audit logs, health checks; OTP elevation required |
+| Super Admin Portal | React 19 + Vite 6 | Super Admin SPA: user management, bulk actions, order overrides, curated database inspection, live logs, settings, audit, and health; email-OTP elevation required |
 | Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
 | Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
 | Email delivery | Resend HTTPS API (production); SMTP fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
@@ -80,7 +80,9 @@ AlphaTradeBuyersPortal/
 │   ├── src/
 │   │   ├── App.tsx                 # Super Admin root: login → role → email OTP elevation → portal
 │   │   ├── main.tsx                # React root entry
-│   │   ├── api/superAdmin.ts       # Super Admin API client (users, audit, settings, health)
+│   │   ├── api/superAdmin.ts       # Typed client for users, operations, database, logs, audit, settings, and health
+│   │   ├── components/DatabasePanel.tsx # Allowlisted, read-only operational record browser
+│   │   ├── components/LogsPanel.tsx     # Redacted Loki search, live polling, trace, and export UI
 │   │   └── vite-env.d.ts
 │   ├── vite.config.ts
 │   └── package.json
@@ -137,9 +139,9 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── products.py         # Catalog + admin product CRUD + bulk-upsert + categories + image enhancement
 │   │   │   ├── notifications.py    # Notification endpoints
 │   │   │   ├── uploads.py          # POST /api/admin/upload/product-images (RustFS; singular compatibility route retained)
-│   │   │   ├── super_admin.py      # Super Admin: user mgmt, bulk, order overrides, settings, audit, health
+│   │   │   ├── super_admin.py      # Super Admin: users, database/log operations, overrides, settings, audit, health
 │   │   │   └── system_logs.py      # GET /api/v1/system/logs/{correlation_id} (Loki trace)
-│   │   ├── services/               # Business logic (11 modules)
+│   │   ├── services/               # Business logic (12 modules)
 │   │   │   ├── order_state.py      # Order state machine
 │   │   │   ├── outbox_service.py   # Transactional email outbox with retry
 │   │   │   ├── mail_service.py     # HTTP client to auth-service /internal/mail/send
@@ -148,10 +150,11 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── auth_admin_service.py  # Auth-service internal API (revoke-sessions, reset-mfa, password-reset)
 │   │   │   ├── runtime_settings.py    # System settings read/write + buyer maintenance mode
 │   │   │   ├── runtime_secrets.py     # Encrypted runtime secret management
+│   │   │   ├── database_inspector.py  # Allowlisted, redacted, read-only Super Admin record inspection
 │   │   │   ├── product_catalog.py     # Catalog query, product CRUD, category management
 │   │   │   ├── image_enhancement.py   # Gemini image enhancement worker + review pipeline
 │   │   │   └── order_override.py      # Super Admin order decision override logic
-│   │   └── migrations/versions/    # Alembic migrations 001_initial through 012_pg18_performance
+│   │   └── migrations/versions/    # Alembic through revision 012_pg18_performance (012_postgres_performance_observability.py)
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -214,6 +217,7 @@ AlphaTradeBuyersPortal/
 │   ├── renew-cert.sh               # TLS certificate renewal
 │   ├── verify-nginx-features.sh    # Nginx feature gate check
 │   └── backup-to-neon.sh           # Nightly backup to Neon Postgres
+├── docs/MAINTAINER_LOG_OPERATIONS.md # Non-interactive daily production observation/remediation runbook
 ├── docker-compose.yml              # Local development stack
 ├── docker-compose.prod.yml         # Production overrides
 ├── pnpm-workspace.yaml             # Monorepo: three frontends, packages/shared, auth-service
@@ -275,6 +279,8 @@ out the primary application flows.
 | POST | `/api/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change |
 | GET | `/api/super-admin/orders` | Super Admin (elevated) | List approved/rejected orders eligible for override |
 | POST | `/api/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order |
+| GET | `/api/super-admin/database/entities` | Super Admin (elevated) | List the fixed registry of safely inspectable entities and capabilities |
+| GET | `/api/super-admin/database/entities/{entity}/records` | Super Admin (elevated) | Read a bounded, filtered, sorted, redacted record page |
 | GET | `/api/super-admin/logs` | Super Admin (elevated) | Query Loki logs by service/level/query |
 | GET | `/api/super-admin/logs/sources` | Super Admin (elevated) | List indexed service labels from Loki |
 | GET | `/api/super-admin/logs/export` | Super Admin (elevated) | Export log query results as JSON/CSV |
@@ -445,7 +451,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, filtered CSV safety, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `012_pg18_performance`, before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `012_pg18_performance` (`backend/app/migrations/versions/012_postgres_performance_observability.py`), before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) and generate fresh database/service credentials for each run. Its databases and Mailpit mailbox are ephemeral; the fake SMS provider records only masked delivery metadata (never OTP values), external SMTP/storage is disabled, and Gemini workers do not start. Buyer browser tests retrieve the shared verification code from the optional Mailpit copy. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there. Pull requests run Chromium; scheduled CI runs Chromium, Firefox, and WebKit nightly and the restore drill weekly.
 
@@ -522,6 +528,12 @@ Admin access uses email/password followed by a required 6-digit **email OTP** bo
 Super Admin access uses email/password followed by a required 6-digit email OTP, granting a 15-minute read elevation. Every privileged mutation additionally requires an OTP verified within the last five minutes, a 10–500 character reason, and the endpoint-specific typed confirmation phrase. JWTs carry `super_admin_elevated`, `super_admin_elevated_at`, and `super_admin_elevated_until`. Expired mutation elevation returns `SUPER_ADMIN_STEP_UP_REQUIRED`; the SPA reopens OTP verification and requires confirmation again. Super Admin passwords can be recovered through the verified-email, one-time reset-link flow, which revokes existing sessions.
 
 Email verification, password reset, Admin OTP, Super Admin OTP, account notices, and business outbox mail all use the centralized auth-service mail endpoint. Production currently selects the Resend HTTPS API with `MAIL_PROVIDER=resend`; SMTP remains a configurable fallback for development or rollback. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit any provider secret or expose it to the browser.
+
+Transactional mail uses 15 branded English templates with an embedded official ATC logo, responsive email-safe HTML, matching plain text, safe CTA fallbacks, and available account/order context such as reason, order reference, and status. Both Resend and SMTP use the same rendering pipeline.
+
+The current Buyer UI adds segmented six-digit OTP entry, responsive catalog skeletons and row sizing, a profile/account menu, explicit cart removal and order-review confirmation, accessible spend-chart data, and actionable empty states. The Admin UI uses a shared branded authentication shell, a clearer responsive header, localized retention labels, and an explicit dashboard refresh action. These refinements are scoped so the Super Admin control-plane styling and established red/black/white theme remain intact.
+
+Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERATIONS.md`](docs/MAINTAINER_LOG_OPERATIONS.md). The scheduled 08:00 Asia/Colombo loop is non-interactive, starts with read-only health/log inspection, uses only pre-provisioned credentials, validates the smallest fix before deployment, and stops before mutation, commit, or push whenever credentials or checks are unavailable.
 
 ## Scripts
 

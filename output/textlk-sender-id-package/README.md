@@ -12,6 +12,16 @@ email OTP elevation. Email OTP and all other email use the auth-service's
 selected Resend HTTPS or SMTP provider; they are unrelated to this package. Do
 not add API tokens, passwords, OTP values, or provider credentials here.
 
+## Current portal context (HEAD `83c366b`)
+
+The Buyer Portal now presents phone verification through an accessible
+segmented six-digit OTP control with paste and keyboard navigation. This is a
+frontend usability change only: it does not enable Text.lk, approve a sender
+ID, change the SMS API contract, or prove delivery. Runtime SMS still requires
+the server-side `SMS_PROVIDER=textlk`, a deployment-secret API token, and an
+approved sender ID. The package below remains supporting application evidence,
+not an operational configuration source.
+
 ## Documents
 
 - `documents/textlk_sender_id_noc_alpha_trade_centre_stamped.pdf` - completed NOC with company details, Business Owner signature, and blue company stamp.

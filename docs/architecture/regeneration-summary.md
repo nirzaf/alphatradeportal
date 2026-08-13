@@ -10,6 +10,14 @@ dependency-aware readiness, and loopback-only Grafana/Loki must be represented
 when diagrams are next regenerated. Deployment checks are manual; do not
 introduce GitHub Actions or Woodpecker assumptions.
 
+**HEAD `83c366b` delta:** represent PostgreSQL 18.4 and migration
+`012_pg18_performance`; the tuned production database/connection profile;
+`loki-init`, Loki WAL/retention, and persistent Vector checkpoints; the audited
+read-only Super Admin database console; the sanitized Loki live/export/trace
+console; the non-interactive maintenance runbook; and the scoped Admin/Buyer UI
+refreshes. Preserve earlier review statements as historical notes instead of
+silently rewriting their dates or scores.
+
 How to safely refresh `docs/architecture/` after architecture-affecting changes.
 
 ## Trigger conditions
@@ -27,6 +35,14 @@ when any of these change:
 5. **Deployment** — six tunnel hostnames, proxied DNS, Cloudflare Origin CA
    certificate, backup scripts, VPS layout, readiness probes, loopback-only
    observability, key-only SSH access, and manual release procedure.
+6. **Privileged operations** — `database_inspector.py`, Super Admin database
+   and log endpoints/schemas/clients, Loki query limits and redaction, exported
+   formats, and audit events. Keep read-only inspection distinct from existing
+   management APIs.
+7. **Operational persistence/maintenance** — PostgreSQL 18 volume/tuning,
+   migration 012, `loki-init`, Loki WAL/retention, Vector state, and the
+   non-interactive daily maintenance runbook. Do not infer an in-repository
+   scheduler when only the runbook is present.
 
 ## Required evidence before regenerating
 
@@ -54,6 +70,15 @@ when any of these change:
   enhanced-image approval/fallback, and migration 011's indexed expression.
 - **Operations** — keep liveness separate from readiness and never describe
   loopback Grafana/Loki as publicly exposed services.
+- **Database console** — never model it as SQL or shell access. It is a fixed
+  entity/field registry with read-only transactions, two-second statement
+  timeout, pagination, redaction/truncation, audit events, and links to
+  separately authorized management workflows.
+- **Log console** — model service/level/text/time filtering, cursor live polls,
+  trace lookup, and bounded CSV/JSON exports; raw LogQL and public Loki access
+  remain prohibited.
+- **PostgreSQL profile** — distinguish the portable 18.4 runtime pin and
+  `pg_stat_statements` migration from the VPS-specific memory/I/O/pool tuning.
 - **Inventory module** — `enable_inventory` gates stock effects; model both states.
 - **Retention snapshots** — reader exists in `portal.py`; the writer/cadence (U6)
   is still unidentified — do not draw the producer until found.
@@ -66,5 +91,6 @@ when any of these change:
 |---|---|---|
 | U3 production `enable_inventory` | VPS `/opt/ckc/.env` | `system-model.evidence.md` |
 | U6 retention writer | grep for `RetentionSnapshot` producer; cron/CI | `system-model.evidence.md` |
+| U7 PostgreSQL tuning effectiveness | production `pg_stat_statements`, I/O timing, connection and slow-query evidence | `system-model.evidence.md` |
 | U4 notification surface | notifications router + templates | `architecture-understanding.md` |
 | U5 suspend/disable side effects | users/buyers routers + tests | `system-model.evidence.md` |

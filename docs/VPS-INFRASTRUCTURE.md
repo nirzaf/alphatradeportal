@@ -89,6 +89,9 @@ Browser ─► Cloudflare edge (TLS terminated)
 | `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 workers; readiness includes PostgreSQL and auth-service checks |
 | `alphatrade-nginx` | `alphatrade-nginx:production` | Up | Serves built frontend + reverse proxy, 8081/8443 |
 | `alphatrade-rustfs` | `rustfs/rustfs:latest` | Up (healthy) | S3-compatible product image storage; internal ports 9000/9001 |
+| `alphatrade-loki` | `grafana/loki:3.1.0` | Up (healthy, observability profile) | Structured log store; 14-day default retention; loopback `127.0.0.1:3100` only |
+| `alphatrade-vector` | `timberio/vector:0.42.0-alpine` | Up (healthy, observability profile) | Reads Docker logs through a read-only Docker socket and forwards normalized events to Loki |
+| `alphatrade-grafana` | `grafana/grafana:11.2.0` | Up (observability profile) | Provisioned Loki dashboards; loopback `127.0.0.1:3001` only; anonymous access disabled |
 | `ckc-seed-auth-1`, `ckc-seed-run-*` | `ckc-seed-auth` / `ckc-seed` | Exited (0) | One-shot seed jobs |
 
 #### Deployment Layout (`/opt/ckc`)
@@ -135,6 +138,25 @@ key remains only in `/opt/ckc/.env`. SMTP remains the fallback transport.
 Runtime secret requirements are conditional (`RESEND_API_KEY` for Resend,
 `SMTP_PASSWORD` for SMTP), although the present production Compose interpolation
 still requires the SMTP fallback password to be populated for either provider.
+
+The Super Admin portal exposes audited operational views without publishing the
+database or Loki. Database Operations is an allowlisted, read-only record
+browser with field-level search/filter/sort controls, pagination, redaction,
+truncation, a read-only PostgreSQL transaction, and a two-second query timeout.
+Live Logs uses bounded FastAPI-to-Loki requests, five-second live polling,
+CSV/JSON export, and correlation-ID traces. Neither surface provides arbitrary
+SQL, raw public LogQL, or infrastructure credentials.
+
+### PostgreSQL 18.4 profile
+
+The production override is sized for this four-vCPU host and limits PostgreSQL
+to 2 GB. It configures 512 MB shared buffers, 1.5 GB effective cache size,
+worker asynchronous I/O with four workers, I/O concurrency 32, SSD planner
+costs, WAL compression, smoother checkpoints, and proactive autovacuum. I/O and
+WAL timing plus `pg_stat_statements` support query diagnosis; migration
+`012_pg18_performance` owns extension creation. Durability defaults remain
+enabled. Re-tune only after measuring a changed VPS size, container limit,
+worker count, or workload.
 
 #### Compose Invocation
 
@@ -261,7 +283,7 @@ firewall or Cloudflare Tunnel.
 | Cloudflare API-key rotation deferred | DNS/tunnel automation remains dashboard-managed | Owner will rotate the exposed key later; prefer a scoped token afterward |
 | Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if suspected |
 
-**Resolved:** DNS live, Cloudflare Origin CA certificate installed, Resend active as the production mail provider with SMTP fallback retained, Alembic migration 011 deployed by the migration job, and nightly backups configured to Neon Postgres.
+**Resolved:** DNS live, Cloudflare Origin CA certificate installed, Resend active as the production mail provider with SMTP fallback retained, Alembic migration `012_pg18_performance` deployed by the migration job, PostgreSQL 18.4 query observability enabled, and nightly backups configured to Neon Postgres.
 
 ---
 
@@ -270,6 +292,7 @@ firewall or Cloudflare Tunnel.
 - **Restart tunnel:** `systemctl restart cloudflared`
 - **Tunnel config:** edit in Cloudflare Zero Trust dashboard (remote-managed, no local `config.yml`)
 - **Better Auth IP warning:** expected for direct (non-edge) requests; edge traffic carries `CF-Connecting-IP`/`X-Forwarded-For`
+- **Maintainer log loop:** scheduled externally for 08:00 Asia/Colombo; runs non-interactively with pre-provisioned SSH/Git access, prefers local Docker/Loki observation, and stops before mutation if required access or validation is unavailable
 - **Never route CKC traffic through l4l's Caddy or modify `/opt/l4l`**
 
 ---
