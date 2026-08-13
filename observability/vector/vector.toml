@@ -1,4 +1,4 @@
-data_dir = "/tmp/vector"
+data_dir = "/var/lib/vector"
 
 [sources.docker_logs]
 type = "docker_logs"
@@ -6,17 +6,20 @@ include_containers = ["alphatrade-app", "alphatrade-auth", "alphatrade-nginx", "
 exclude_containers = []
 
 [transforms.decode_json]
-type = "json_parser"
+type = "remap"
 inputs = ["docker_logs"]
-field = "message"
-drop_field = false
-drop_invalid = false
+source = '''
+parsed_message, parse_error = parse_json(to_string!(.message))
+if parse_error == null && is_object(parsed_message) {
+  .message = parsed_message
+}
+'''
 
 [transforms.enrich]
 type = "remap"
 inputs = ["decode_json"]
 source = '''
-.service = .container_name ?? "unknown"
+.service = if exists(.container_name) { to_string!(.container_name) } else { "unknown" }
 
 if !exists(.timestamp) {
   .timestamp = now()
@@ -29,7 +32,7 @@ if is_object(.message) && is_null(.correlation_id) {
     .correlation_id = .message.request_id
   }
 }
-.stream = .container_name
+.stream = .service
 
 if is_object(.message) && exists(.message.level) {
   .level = to_string!(.message.level)
