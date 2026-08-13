@@ -6,6 +6,10 @@ import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 const authMocks = vi.hoisted(() => ({
   requestPasswordReset: vi.fn(),
   resetPassword: vi.fn(),
+  login: vi.fn(),
+  verifyTwoFactor: vi.fn(),
+  twoFactorRequired: false,
+  loading: false,
 }));
 
 vi.mock("@alphatrade/shared/auth", () => ({
@@ -14,10 +18,10 @@ vi.mock("@alphatrade/shared/auth", () => ({
     resetPassword: authMocks.resetPassword,
   },
   useAuth: () => ({
-    loading: false,
-    login: vi.fn(),
-    twoFactorRequired: false,
-    verifyTwoFactor: vi.fn(),
+    loading: authMocks.loading,
+    login: authMocks.login,
+    twoFactorRequired: authMocks.twoFactorRequired,
+    verifyTwoFactor: authMocks.verifyTwoFactor,
   }),
 }));
 
@@ -36,7 +40,39 @@ describe("admin password recovery", () => {
   beforeEach(() => {
     authMocks.requestPasswordReset.mockReset();
     authMocks.resetPassword.mockReset();
+    authMocks.login.mockReset();
+    authMocks.verifyTwoFactor.mockReset();
+    authMocks.twoFactorRequired = false;
+    authMocks.loading = false;
     window.history.replaceState({}, "", "/");
+  });
+
+  it("renders labeled sign-in controls and reports authentication failures", async () => {
+    authMocks.login.mockRejectedValue(new Error("Unable to sign in"));
+    render(<LoginScreen />);
+
+    expect(screen.getByRole("heading", { name: "welcomeBack" })).toBeTruthy();
+    expect(screen.getByLabelText("businessEmail")).toBeTruthy();
+    expect(screen.getByLabelText("password")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("businessEmail"), { target: { value: "admin@example.com" } });
+    fireEvent.change(screen.getByLabelText("password"), { target: { value: "wrong-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
+
+    await waitFor(() => expect(authMocks.login).toHaveBeenCalledWith("admin@example.com", "wrong-password"));
+    expect(screen.getByRole("alert").textContent).toContain("Unable to sign in");
+  });
+
+  it("validates the authenticator challenge with a six-digit code", async () => {
+    authMocks.twoFactorRequired = true;
+    authMocks.verifyTwoFactor.mockResolvedValue(undefined);
+    render(<LoginScreen />);
+
+    const codeInput = screen.getByLabelText("authenticatorCode");
+    expect(codeInput.getAttribute("inputmode")).toBe("numeric");
+    fireEvent.change(codeInput, { target: { value: "12a3456" } });
+    fireEvent.click(screen.getByRole("button", { name: "verifyAndContinue" }));
+
+    await waitFor(() => expect(authMocks.verifyTwoFactor).toHaveBeenCalledWith("123456"));
   });
 
   afterEach(cleanup);

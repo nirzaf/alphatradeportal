@@ -10,7 +10,7 @@ import { localizeCategory, localizeStatus, useLanguage } from "@alphatrade/share
 import {
   BarChart3, Boxes, Check, ChevronRight,
   ClipboardList, Clock3, PackageCheck, Pencil, Plus, Search, ShieldCheck,
-  Package, Store, Upload, Users, X,
+  Package, RefreshCw, Store, Upload, Users, X,
 } from "lucide-react";
 
 function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode; highlight?: boolean }) {
@@ -590,7 +590,10 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                 <h1>{t("platformOverview")}</h1>
                 <p>{t("platformOverviewDesc")}</p>
               </div>
-              <div className="datePill"><span>{t("lastUpdated")}</span><b>{formatDate(new Date())}</b></div>
+              <div className="overviewHeaderActions">
+                <AsyncButton className="overviewRefreshButton" type="button" pending={isFetching} pendingLabel={t("refreshing")} onClick={() => void onPortalRefresh()}><RefreshCw size={16} aria-hidden="true" />{t("refresh")}</AsyncButton>
+                <div className="datePill"><span>{t("lastUpdated")}</span><b>{formatDate(new Date())}</b></div>
+              </div>
             </div>
 
             {isFetching ? (
@@ -606,10 +609,10 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
             <div className="dashTwoCol adminCols">
               <section className="panel">
-                <PanelHead kicker={t("retention")} title={t("buyerRetention")} action="6 months" />
+                <PanelHead kicker={t("retention")} title={t("buyerRetention")} action={t("sixMonths")} />
                 <p className="panelDescription">{t("retentionDescription")}</p>
                 <div className="retentionSummary">
-                  <div><b>{(() => { const latest = portalData.retention.filter(r => r.periodDays === 30).at(-1); return latest ? `${Number(latest.rate).toFixed(1)}%` : "—"; })()}</b><span>30-day retention</span></div>
+                  <div><b>{(() => { const latest = portalData.retention.filter(r => r.periodDays === 30).at(-1); return latest ? `${Number(latest.rate).toFixed(1)}%` : "—"; })()}</b><span>{t("retention30Day")}</span></div>
                   <span className="goodPill"><Check size={13} /> {t("healthy")}</span>
                 </div>
                 <div className="retentionBands">
@@ -617,7 +620,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                     const latest = portalData.retention.filter(r => r.periodDays === periodDays).at(-1);
                     const value = latest ? Number(latest.rate) : 0;
                     return (
-                    <div key={periodDays}><span>{periodDays}-day</span><b>{value.toFixed(1)}%</b><i><em style={{ width: `${value}%` }} /></i></div>
+                    <div key={periodDays}><span>{t("retentionDays", { count: periodDays })}</span><b>{value.toFixed(1)}%</b><i><em style={{ width: `${value}%` }} /></i></div>
                   ); })}
                 </div>
               </section>
@@ -640,15 +643,15 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               <PanelHead kicker={t("userRetention")} title={t("buyerActivityMatrix")} />
               <div className="retentionUserTable">
                 <div className="retentionUserRow retentionUserHead">
-                {[t("buyer"), t("order"), "7-day", "30-day", "90-day", t("status"), t("lastActive")].map(h => <span key={h}>{h}</span>)}
+                {[t("buyer"), t("order"), t("retentionDays", { count: 7 }), t("retentionDays", { count: 30 }), t("retentionDays", { count: 90 }), t("status"), t("lastActive")].map(h => <span key={h}>{h}</span>)}
                 </div>
                 {portalData.userRetention.slice(0, 5).map(b => (
                   <div className="retentionUserRow" key={b.id}>
                     <span data-label={t("buyer")}><b>{b.business}</b><small>{b.contact}</small></span>
                     <span data-label={t("orders")}>{formatNumber(b.orders)}</span>
-                    <span data-label="7-day" className="retentionValue">{b.retention7}%</span>
-                    <span data-label="30-day" className="retentionValue">{b.retention30}%</span>
-                    <span data-label="90-day" className="retentionValue">{b.retention90}%</span>
+                    <span data-label={t("retentionDays", { count: 7 })} className="retentionValue">{b.retention7}%</span>
+                    <span data-label={t("retentionDays", { count: 30 })} className="retentionValue">{b.retention30}%</span>
+                    <span data-label={t("retentionDays", { count: 90 })} className="retentionValue">{b.retention90}%</span>
                     <span data-label={t("status")} className={`userHealth ${b.status === "active" ? "" : isPendingApproval(b.status) ? "new-approval" : "at-risk"}`}>{localizeStatus(b.status, language)}</span>
                     <span data-label={t("lastActive")} className="mutedCell">{b.lastActive}</span>
                   </div>

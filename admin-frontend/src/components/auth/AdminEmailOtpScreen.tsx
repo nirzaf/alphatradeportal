@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Mail, ShieldCheck } from "lucide-react";
-import { AsyncButton, BrandLogo, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, useLanguage } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
+import AdminAuthShell from "./AdminAuthShell";
 
 export default function AdminEmailOtpScreen({ email }: { email: string }) {
   const { t } = useLanguage();
@@ -32,17 +33,23 @@ export default function AdminEmailOtpScreen({ email }: { email: string }) {
     finally { setWorking(false); }
   }
 
-  return <main className="loginPage"><section className="loginPanel"><div className="loginBox">
-    <a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
-    <span className="dashEyebrow">{t("adminConsole")}</span><h2>{sent ? t("checkYourEmail") : t("verifyYourIdentity")}</h2>
-    <p>{sent ? t("otpSentDesc") : t("superAdminVerificationDesc")}</p>
-    <div className="loginMessage"><Mail size={16} aria-hidden="true" /> {email}</div>
-    {!sent ? <AsyncButton className="loginSubmit" type="button" pending={working} pendingLabel={t("sendingCode")} disabled={cooldown > 0} onClick={() => void sendCode()}><ShieldCheck size={16} aria-hidden="true" />{cooldown > 0 ? t("resendIn", { seconds: cooldown }) : t("sendVerificationCode")}</AsyncButton> : <form onSubmit={verifyCode}>
-      <label>{t("verificationCode")}<div className="loginInput"><input name="admin-email-otp" autoFocus required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} /></div></label>
-      <AsyncButton className="loginSubmit" type="submit" pending={working} pendingLabel={t("verifyingCode")}>{t("verifyAndContinue")}</AsyncButton>
-      <div className="authLinks"><button type="button" disabled={working || cooldown > 0} onClick={() => void sendCode()}>{cooldown > 0 ? t("resendIn", { seconds: cooldown }) : t("resendCode")}</button></div>
-    </form>}
-    {error && <div className="loginError" role="alert">{error}</div>}
-    <div className="authLinks"><AsyncButton type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void logout().finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton></div>
-  </div></section></main>;
+  return (
+    <AdminAuthShell
+      eyebrow={t("adminMfaEyebrow")}
+      title={sent ? t("checkYourEmail") : t("verifyYourIdentity")}
+      description={sent ? t("otpSentDesc") : t("adminEmailOtpDesc")}
+      footer={<AsyncButton className="authFooterAction" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void logout().finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton>}
+    >
+      <div className="adminAuthDestination"><Mail size={16} aria-hidden="true" /><span>{email}</span></div>
+      {!sent ? <AsyncButton className="loginSubmit" type="button" pending={working} pendingLabel={t("sendingCode")} disabled={cooldown > 0} onClick={() => void sendCode()}><ShieldCheck size={16} aria-hidden="true" />{cooldown > 0 ? t("resendIn", { seconds: cooldown }) : t("sendVerificationCode")}</AsyncButton> : <form className="adminAuthForm" onSubmit={verifyCode}>
+        <div className="adminAuthField">
+          <label htmlFor="admin-email-otp">{t("verificationCode")}</label>
+          <div className="loginInput"><input id="admin-email-otp" name="admin-email-otp" autoFocus required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} /></div>
+        </div>
+        <AsyncButton className="loginSubmit" type="submit" pending={working} pendingLabel={t("verifyingCode")}>{t("verifyAndContinue")}</AsyncButton>
+        <div className="authLinks"><button className="authLinkButton" type="button" disabled={working || cooldown > 0} onClick={() => void sendCode()}>{cooldown > 0 ? t("resendIn", { seconds: cooldown }) : t("resendCode")}</button></div>
+      </form>}
+      {error && <div className="loginError" role="alert">{error}</div>}
+    </AdminAuthShell>
+  );
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AsyncButton, BrandLogo, Toast, useLanguage, useToast } from "@alphatrade/shared";
+import { AsyncButton, Toast, useLanguage, useToast } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import { usePortalData, ProfileModal } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
@@ -7,18 +7,15 @@ import AdminEmailOtpScreen from "@/components/auth/AdminEmailOtpScreen";
 import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 import AdminHeader from "@/components/layout/AdminHeader";
 import AdminDashboard from "@/components/dashboard/AdminDashboard";
+import AdminAuthShell from "@/components/auth/AdminAuthShell";
 
 function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
   const { t } = useLanguage();
   const [loggingOut, setLoggingOut] = useState(false);
   return (
-    <main className="loginPage"><section className="loginPanel"><div className="loginBox">
-      <a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
-      <span className="dashEyebrow">{t("adminConsole")}</span>
-      <h2>Admin access only</h2>
-      <p>This console is restricted to ALPHA TRADE CENTRE administrators. Sign in with an administrator account to continue.</p>
-      <div className="authLinks"><AsyncButton type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void Promise.resolve(onLogout()).finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton></div>
-    </div></section></main>
+    <AdminAuthShell eyebrow={t("adminConsole")} title={t("adminAccessOnly")} description={t("adminAccessOnlyDesc")} footer={<AsyncButton className="authFooterAction" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void Promise.resolve(onLogout()).finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton>}>
+      <div className="adminAccessNotice">{t("adminAccessOnlyHint")}</div>
+    </AdminAuthShell>
   );
 }
 
@@ -47,7 +44,7 @@ export default function App() {
         onMenu={() => setAdminNavOpen(true)}
       />
 
-      <main id="main-content">
+      <main id="main-content" className="adminPortalMain">
         <AdminDashboard
           portalData={portalData}
           isFetching={isFetching}
