@@ -2,7 +2,7 @@ data_dir = "/tmp/vector"
 
 [sources.docker_logs]
 type = "docker_logs"
-include_containers = ["alphatrade-app", "alphatrade-auth", "alphatrade-nginx"]
+include_containers = ["alphatrade-app", "alphatrade-auth", "alphatrade-nginx", "alphatrade-db"]
 exclude_containers = []
 
 [transforms.decode_json]
@@ -30,6 +30,18 @@ if is_object(.message) && is_null(.correlation_id) {
   }
 }
 .stream = .container_name
+
+if is_object(.message) && exists(.message.level) {
+  .level = to_string!(.message.level)
+} else if is_object(.message) && exists(.message.status) && to_int!(.message.status) >= 500 {
+  .level = "error"
+} else if is_object(.message) && exists(.message.status) && to_int!(.message.status) >= 400 {
+  .level = "warn"
+} else if is_string(.message) && (contains(upcase(to_string!(.message)), "ERROR:") || contains(upcase(to_string!(.message)), "FATAL:")) {
+  .level = "error"
+} else if !exists(.level) {
+  .level = "info"
+}
 '''
 
 [sinks.loki]
@@ -37,5 +49,5 @@ type = "loki"
 inputs = ["enrich"]
 endpoint = "http://loki:3100"
 out_of_order_action = "accept"
-labels = { service = "{{ service }}", source = "{{ stream }}" }
+labels = { service = "{{ service }}", source = "{{ stream }}", level = "{{ level }}" }
 encoding.codec = "json"

@@ -7,12 +7,93 @@ from sqlalchemy import text
 import httpx
 
 from app.database import async_session, engine
+from app.schemas.super_admin import LogEntryOut
 from app.services import outbox_service
 
 
 pytestmark = pytest.mark.integration
 AUTH = {"Authorization": "Bearer super-token"}
 STALE_AUTH = {"Authorization": "Bearer stale-super-token"}
+
+
+@pytest.mark.asyncio
+async def test_database_inspector_lists_allowlisted_records_and_audits_access(api_client):
+    entities = await api_client.get("/api/super-admin/database/entities", headers=AUTH)
+    assert entities.status_code == 200
+    keys = {entity["key"] for entity in entities.json()["entities"]}
+    assert {"users", "products", "orders", "audit_events", "auth_audit_logs"} <= keys
+    assert {"auth_accounts", "auth_sessions", "auth_verifications", "idempotency_keys"}.isdisjoint(keys)
+
+    records = await api_client.get(
+        "/api/super-admin/database/entities/products/records?search=Integration&filter_field=active&filter_value=true&sort=sku&direction=asc",
+        headers=AUTH,
+    )
+    assert records.status_code == 200
+    payload = records.json()
+    assert payload["totalCount"] == 1
+    assert payload["items"][0]["values"]["sku"] == "INT-TEA"
+    async with engine.connect() as connection:
+        assert await connection.scalar(text("SELECT count(*) FROM audit_events WHERE event_type='super_admin_database_records_viewed'")) == 1
+
+
+@pytest.mark.asyncio
+async def test_database_inspector_rejects_unknown_fields_entities_and_all_mutations(api_client):
+    unknown = await api_client.get("/api/super-admin/database/entities/auth_accounts/records", headers=AUTH)
+    assert unknown.status_code == 404
+    bad_filter = await api_client.get("/api/super-admin/database/entities/users/records?filter_field=auth_user_id&filter_value=x", headers=AUTH)
+    assert bad_filter.status_code == 422
+    bad_sort = await api_client.get("/api/super-admin/database/entities/users/records?sort=password", headers=AUTH)
+    assert bad_sort.status_code == 422
+    post = await api_client.post("/api/super-admin/database/entities/users/records", headers=AUTH, json={})
+    patch = await api_client.patch("/api/super-admin/database/entities/users/records", headers=AUTH, json={})
+    delete = await api_client.delete("/api/super-admin/database/entities/users/records", headers=AUTH)
+    assert {post.status_code, patch.status_code, delete.status_code} == {405}
+
+
+@pytest.mark.asyncio
+async def test_database_inspector_redacts_sensitive_settings_and_requires_super_admin(api_client):
+    async with engine.begin() as connection:
+        await connection.execute(text("INSERT INTO system_settings (key,value) VALUES ('image_enhancement_api_key','\"v1:encrypted\"'::jsonb)"))
+    denied = await api_client.get("/api/super-admin/database/entities", headers={"Authorization": "Bearer admin-token"})
+    assert denied.status_code == 403
+    records = await api_client.get("/api/super-admin/database/entities/system_settings/records?filter_field=updated_by&filter_value=1", headers=AUTH)
+    assert records.status_code == 200
+    unfiltered = await api_client.get("/api/super-admin/database/entities/system_settings/records", headers=AUTH)
+    secret = next(item for item in unfiltered.json()["items"] if item["id"] == "image_enhancement_api_key")
+    assert secret["values"]["value_json"] == "[redacted]"
+    assert secret["redactedFields"] == ["value_json"]
+
+
+@pytest.mark.asyncio
+async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(api_client, monkeypatch):
+    captured = {}
+
+    async def fake_query_loki(**kwargs):
+        captured.update(kwargs)
+        return [
+            LogEntryOut(ts="1710000000000000000", service="app", level="info", message="old", labels={}),
+            LogEntryOut(ts="1710000001000000000", service="app", level="info", message="new", labels={"correlation_id": "trace-1"}),
+        ]
+
+    monkeypatch.setattr("app.routers.super_admin._query_loki", fake_query_loki)
+    initial = await api_client.get("/api/super-admin/logs?service=app", headers=AUTH)
+    assert initial.status_code == 200
+    response = await api_client.get(
+        "/api/super-admin/logs?service=app&cursor=1710000000000000000",
+        headers=AUTH,
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert [row["message"] for row in payload["results"]] == ["new"]
+    assert payload["cursor"] == "1710000001000000000"
+    assert captured["service"] == "app"
+    assert captured["date_from"].tzinfo is not None
+    async with engine.connect() as connection:
+        assert await connection.scalar(text("SELECT count(*) FROM audit_events WHERE event_type='super_admin_logs_query'")) == 1
+
+    invalid = await api_client.get("/api/super-admin/logs?cursor=not-a-timestamp", headers=AUTH)
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"] == "INVALID_LOG_CURSOR"
 
 
 @pytest.mark.asyncio
@@ -205,4 +286,5 @@ async def test_health_probes_auth_and_storage_independently(api_client, monkeypa
     assert response.status_code == 200
     assert response.json()["checks"]["auth_service"] == "ok"
     assert response.json()["checks"]["object_storage"] == "timeout"
+    assert response.json()["checks"]["logs"] == "ok"
     assert response.json()["status"] == "degraded"

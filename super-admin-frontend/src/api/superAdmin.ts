@@ -9,6 +9,13 @@ export type PageMeta = { page: number; limit: number; totalCount: number; nextPa
 export type Confirmation = { reason: string; confirmation: string };
 export type UserFilters = { page?: number; search?: string; role?: string; status?: string };
 export type AuditFilters = { page?: number; source?: string; event_type?: string; actor?: string; target?: string; date_from?: string; date_to?: string };
+export type DatabaseEntity = { key: string; fields: string[]; searchFields: string[]; filterFields: string[]; sortFields: string[]; defaultSort: string; actions: string[] };
+export type DatabaseRecord = { id: string; values: Record<string, unknown>; redactedFields: string[]; truncatedFields: string[] };
+export type DatabaseRecordPage = { entity: string; items: DatabaseRecord[]; page: number; limit: number; totalCount: number; nextPage: number | null };
+export type LogEntry = { ts: string; service?: string | null; level?: string | null; message: string; labels: Record<string, string> };
+export type LogFilters = { service?: string; level?: string; q?: string; from?: string; to?: string; cursor?: string; limit?: number };
+export type LogQuery = { service: string; level?: string | null; from?: string | null; to?: string | null; query?: string | null; limit: number; results: LogEntry[]; cursor?: string | null };
+export type LogTrace = { correlation_id: string; count: number; from?: string | null; to?: string | null; duration_ms: number; events: Array<{ ts: string; service?: string | null; level?: string | null; message: unknown }> };
 
 function queryString(values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams();
@@ -21,6 +28,11 @@ export const audit = (filters: AuditFilters = {}) => request<{items: Audit[]} & 
 export const orders = (filters: { page?: number; search?: string; decision?: string } = {}) => request<{items: EligibleOrder[]} & PageMeta>(`/super-admin/orders?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
 export const health = () => request<{status:string;checks:Record<string,string>;outboxPending:number;settings:Record<string,unknown>;imageEnhancement: ImageEnhancementSummary}>("/super-admin/system/health");
 export const settings = () => request<{values:Record<string,unknown>}>("/super-admin/settings");
+export const databaseEntities = () => request<{entities: DatabaseEntity[]}>("/super-admin/database/entities");
+export const databaseRecords = (entity: string, filters: { page?: number; search?: string; filter_field?: string; filter_value?: string; sort?: string; direction?: string } = {}) => request<DatabaseRecordPage>(`/super-admin/database/entities/${encodeURIComponent(entity)}/records?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`);
+export const logSources = () => request<{sources: string[]}>("/super-admin/logs/sources");
+export const logs = (filters: LogFilters = {}) => request<LogQuery>(`/super-admin/logs?${queryString({ ...filters, limit: filters.limit ?? 200 })}`);
+export const logTrace = (correlationId: string) => request<LogTrace>(`/v1/system/logs/${encodeURIComponent(correlationId)}`);
 
 const confirmedBody = (confirmation: Confirmation, extra: Record<string, unknown> = {}) => JSON.stringify({ ...extra, ...confirmation });
 export const statusChange = (id:number,status:string,confirmation:Confirmation) => request(`/super-admin/users/${id}/status`,{method:"PATCH",body:confirmedBody(confirmation,{status})});
@@ -41,5 +53,16 @@ export async function exportAudit(filters: Omit<AuditFilters, "page">): Promise<
   const url = URL.createObjectURL(await response.blob());
   const anchor = document.createElement("a");
   anchor.href = url; anchor.download = "super-admin-audit.csv"; anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function exportLogs(filters: LogFilters, format: "csv" | "json"): Promise<void> {
+  const token = await getAccessToken();
+  const { cursor: _cursor, limit: _limit, ...exportFilters } = filters;
+  const response = await fetch(`${API_BASE_URL}/super-admin/logs/export?${queryString({ ...exportFilters, format })}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+  if (!response.ok) throw new Error("LOG_EXPORT_FAILED");
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = `super-admin-logs.${format}`; anchor.click();
   URL.revokeObjectURL(url);
 }

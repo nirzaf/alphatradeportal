@@ -245,7 +245,7 @@ services:
     container_name: alphatrade-loki
     profiles: ["observability"]
     restart: unless-stopped
-    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    command: ["-config.file=/etc/loki/loki-config.yaml", "-config.expand-env=true"]
     environment:
       LOKI_STORAGE_DIR: /var/loki
       LOKI_RETENTION_PERIOD: ${LOKI_RETENTION_PERIOD:-14d}

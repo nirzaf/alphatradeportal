@@ -365,9 +365,9 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 | Backend API | http://localhost:8000 |
 | API docs (Swagger) | http://localhost:8000/docs |
 
-### Optional observability stack
+### Observability stack
 
-Start Grafana, Loki, and Vector when you want end-to-end request tracing across `backend`, `auth-service`, and `nginx`:
+Start Grafana, Loki, and Vector for end-to-end request tracing across `backend`, `auth-service`, `nginx`, and PostgreSQL. The production `npm start` workflow enables this profile automatically so the Super Admin live-log console remains available:
 
 ```bash
 # local-only: Loki and Grafana bind to 127.0.0.1 on ports 3100 and 3001

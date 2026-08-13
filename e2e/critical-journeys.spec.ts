@@ -154,6 +154,13 @@ test("buyer identity cannot enter the admin console", async ({ page }) => {
 
 test("super admin completes the hardened control-plane and password-recovery journey", async ({ page }) => {
   const superAdminEmail = "superadmin@e2e.example.com";
+  await page.route("**/api/super-admin/logs**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/sources")) return route.fulfill({ json: { sources: ["alphatrade-app"] } });
+    if (url.pathname.endsWith("/export")) return route.fulfill({ body: "timestamp,service,level,message\n", contentType: "text/csv" });
+    return route.fulfill({ json: { service: "all", limit: 200, cursor: "1720000000000000000", results: [{ ts: "1720000000000000000", service: "alphatrade-app", level: "info", message: "e2e live log entry", labels: { correlation_id: "e2e-trace-1234" } }] } });
+  });
+  await page.route("**/api/v1/system/logs/e2e-trace-1234", route => route.fulfill({ json: { correlation_id: "e2e-trace-1234", count: 1, duration_ms: 3, events: [{ ts: "1720000000000000000", service: "alphatrade-app", level: "info", message: "e2e live log entry" }] } }));
   await browserSignIn(page, SUPER_ADMIN_URL, superAdminEmail);
 
   const otpRequestedAfter = Date.now() - 1_000;
@@ -164,6 +171,16 @@ test("super admin completes the hardened control-plane and password-recovery jou
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   const navigation = page.getByRole("navigation", { name: "Super Admin navigation" });
+  await navigation.getByRole("button", { name: "Database operations" }).click();
+  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+  await expect(page.getByText("Records are read-only here. Management actions use validated, audited workflows.")).toBeVisible();
+
+  await navigation.getByRole("button", { name: "Live logs" }).click();
+  await expect(page.getByText("e2e live log entry")).toBeVisible();
+  await page.getByRole("button", { name: "Pause live logs" }).click();
+  await page.getByRole("button", { name: "e2e-trace-1234" }).click();
+  await expect(page.getByRole("heading", { name: /Correlation trace: e2e-trace-1234/ })).toBeVisible();
+
   await navigation.getByRole("button", { name: "All users" }).click();
   const rejectedBuyer = page.getByRole("row").filter({ hasText: "pending@e2e.example.com" });
   await rejectedBuyer.getByRole("button", { name: "active" }).click();

@@ -24,11 +24,13 @@ from app.models.system_setting import SystemSetting
 from app.models.user import User
 from app.schemas.super_admin import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
+    DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
     ImageEnhancementReprocessRequest, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
     StatusRequest, SuperAdminUserList, SuperAdminUserOut,
 )
 from app.security.permissions import RecentSuperAdmin, SuperAdmin
 from app.services import audit_service, outbox_service
+from app.services.database_inspector import get_entity, inspect_records, list_entities
 from app.services.auth_admin_service import (
     AuthAdminServiceError,
     invoke as auth_invoke,
@@ -50,6 +52,11 @@ def _require_confirmation(actual: str, *expected: str) -> None:
 
 
 SENSITIVE_KEYS = ("password", "token", "tokens", "api_token", "secret", "otp", "authorization", "cookie", "set-cookie")
+
+
+def _safe_csv_cell(value: object) -> str:
+    rendered = "" if value is None else str(value)
+    return f"'{rendered}" if rendered.startswith(("=", "+", "-", "@", "\t", "\r")) else rendered
 
 
 def _redact_value(value: object) -> object:
@@ -129,18 +136,30 @@ async def _audit_endpoint_query(
 def _safe_parse_loki_datetime(value: datetime | None) -> int | None:
     if value is None:
         return None
-    return int(value.timestamp() * 1_000_000_000)
+    normalized = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    return int(normalized.timestamp() * 1_000_000_000)
+
+
+def _utc_datetime(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 def _build_loki_query(service: str | None, level: str | None, query: str | None) -> str:
+    label_pattern = re.compile(r"^[A-Za-z0-9_.:/-]+$")
+    if service and not label_pattern.fullmatch(service):
+        raise HTTPException(status_code=422, detail="INVALID_LOG_SERVICE")
+    if level and not label_pattern.fullmatch(level):
+        raise HTTPException(status_code=422, detail="INVALID_LOG_LEVEL")
     selectors: list[str] = []
     if service:
         selectors.append(f'service="{service}"')
     if level:
         selectors.append(f'level="{level}"')
-    selector = "{" + ",".join(selectors) + "}" if selectors else ""
+    selector = "{" + ",".join(selectors) + "}" if selectors else '{service=~".+"}'
     if query:
-        escaped = query.replace('"', '\\"')
+        escaped = query.replace("\\", "\\\\").replace('"', '\\"')
         return f'{selector} |= "{escaped}"'
     return selector
 
@@ -162,10 +181,17 @@ def _normalize_loki_row(result: dict[str, Any], index: int) -> LogEntryOut:
         raise ValueError("No value")
     _, raw = values[index]
     message = raw
+    extracted_labels: dict[str, str] = {}
     try:
         as_json = json.loads(raw)
         if isinstance(as_json, dict):
-            message = json.dumps(_redact_value(as_json), ensure_ascii=False)
+            nested_message = as_json.get("message")
+            correlation_id = as_json.get("correlation_id")
+            if not correlation_id and isinstance(nested_message, dict):
+                correlation_id = nested_message.get("correlation_id") or nested_message.get("request_id")
+            if isinstance(correlation_id, str) and correlation_id:
+                extracted_labels["correlation_id"] = correlation_id
+            message = json.dumps(_redact_value(nested_message if nested_message is not None else as_json), ensure_ascii=False)
         else:
             message = str(_redact_value(as_json))
     except Exception:
@@ -178,7 +204,10 @@ def _normalize_loki_row(result: dict[str, Any], index: int) -> LogEntryOut:
         service=stream.get("service") if isinstance(stream, dict) else None,
         level=stream.get("level") if isinstance(stream, dict) else None,
         message=_redact_value(message) if isinstance(message, str) else str(message),
-        labels={str(key): _redact_value(value) for key, value in stream.items()} if isinstance(stream, dict) else {},
+        labels={
+            **({str(key): str(_redact_value(value)) for key, value in stream.items()} if isinstance(stream, dict) else {}),
+            **extracted_labels,
+        },
     )
 
 
@@ -254,6 +283,100 @@ async def _query_loki(
     if estimated > settings.loki_max_response_bytes:
         raise HTTPException(status_code=422, detail="LOG_RESPONSE_TOO_LARGE")
     return rows
+
+
+@router.get("/database/entities", response_model=DatabaseEntityListOut)
+async def database_entities(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: SuperAdmin,
+) -> DatabaseEntityListOut:
+    entities = [
+        DatabaseEntityOut(
+            key=entity.key,
+            fields=list(entity.fields),
+            searchFields=list(entity.search_fields),
+            filterFields=list(entity.filter_fields),
+            sortFields=list(entity.sort_fields),
+            defaultSort=entity.default_sort,
+            actions=list(entity.actions),
+        )
+        for entity in list_entities()
+    ]
+    await _audit_endpoint_query(
+        db,
+        super_admin.id,
+        "super_admin_database_entities_viewed",
+        request,
+        outcome="success",
+        metadata={"entity_count": len(entities)},
+    )
+    return DatabaseEntityListOut(entities=entities)
+
+
+@router.get("/database/entities/{entity_key}/records", response_model=DatabaseRecordListOut)
+async def database_records(
+    entity_key: str,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: SuperAdmin,
+    page: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    search: Annotated[str | None, Query(max_length=190)] = None,
+    filter_field: Annotated[str | None, Query(max_length=80)] = None,
+    filter_value: Annotated[str | None, Query(max_length=500)] = None,
+    sort: Annotated[str | None, Query(max_length=80)] = None,
+    direction: Literal["asc", "desc"] = "desc",
+) -> DatabaseRecordListOut:
+    entity = get_entity(entity_key)
+    if entity is None:
+        raise HTTPException(status_code=404, detail="DATABASE_ENTITY_NOT_FOUND")
+    if bool(filter_field) != (filter_value is not None):
+        raise HTTPException(status_code=422, detail="DATABASE_FILTER_INCOMPLETE")
+    if filter_field and filter_field not in entity.filter_fields:
+        raise HTTPException(status_code=422, detail="DATABASE_FILTER_NOT_ALLOWED")
+    if sort and sort not in entity.sort_fields:
+        raise HTTPException(status_code=422, detail="DATABASE_SORT_NOT_ALLOWED")
+    if search and not entity.search_fields:
+        raise HTTPException(status_code=422, detail="DATABASE_SEARCH_NOT_SUPPORTED")
+    try:
+        items, total_count = await inspect_records(
+            entity,
+            page=page,
+            limit=limit,
+            search=search,
+            filter_field=filter_field,
+            filter_value=filter_value,
+            sort=sort,
+            direction=direction,
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="DATABASE_INSPECTION_UNAVAILABLE") from exc
+    await _audit_endpoint_query(
+        db,
+        super_admin.id,
+        "super_admin_database_records_viewed",
+        request,
+        outcome="success",
+        metadata={
+            "entity": entity.key,
+            "page": page,
+            "limit": limit,
+            "search": bool(search),
+            "filter_field": filter_field,
+            "sort": sort or entity.default_sort,
+            "direction": direction,
+            "result_count": len(items),
+        },
+    )
+    return DatabaseRecordListOut(
+        entity=entity.key,
+        page=page,
+        limit=limit,
+        totalCount=total_count,
+        nextPage=page + 1 if page * limit < total_count else None,
+        items=items,
+    )
 
 
 async def _lock_super_admin_changes(db: AsyncSession) -> None:
@@ -614,6 +737,8 @@ async def _audit_rows(
 
 @router.get("/logs/sources", response_model=LogSourceOut)
 async def log_sources(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
     _super_admin: SuperAdmin,
 ) -> LogSourceOut:
     headers = {"Accept": "application/json"}
@@ -634,6 +759,14 @@ async def log_sources(
     if not isinstance(services, list):
         services = []
     services = sorted({service for service in services if isinstance(service, str)})
+    await _audit_endpoint_query(
+        db,
+        _super_admin.id,
+        event="super_admin_log_sources_viewed",
+        request=request,
+        outcome="success",
+        metadata={"source_count": len(services)},
+    )
     return LogSourceOut(sources=[str(service) for service in services if service])
 
 
@@ -649,34 +782,50 @@ async def logs(
     date_to: datetime | None = Query(default=None, alias="to"),
     limit: int = Query(default=100, ge=1, le=1000),
     page: int = Query(default=1, ge=1),
+    cursor: str | None = Query(default=None, max_length=30),
 ) -> LogQueryOut:
     if page > 1:
         raise HTTPException(status_code=429, detail="Page-based pagination is not supported for logs; narrow your filters.")
+    cursor_value: int | None = None
+    if cursor is not None:
+        if not cursor.isdigit() or int(cursor) <= 0:
+            raise HTTPException(status_code=422, detail="INVALID_LOG_CURSOR")
+        cursor_value = int(cursor)
+    cursor_from = datetime.fromtimestamp((cursor_value + 1) / 1_000_000_000, tz=timezone.utc) if cursor_value else None
+    effective_from = max(filter(None, (_utc_datetime(date_from), cursor_from)), default=None)
     rows = await _query_loki(
         service=service,
         level=level,
         query=query,
-        date_from=date_from,
+        date_from=effective_from,
         date_to=date_to,
         limit=limit,
     )
-    await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_query", request=request, outcome="success", metadata={
-        "service": service,
-        "level": level,
-        "query": _redact_value(query),
-        "limit": limit,
-        "from": date_from.isoformat() if date_from else None,
-        "to": date_to.isoformat() if date_to else None,
-    })
+    if cursor_value is not None:
+        rows = [row for row in rows if row.ts.isdigit() and int(row.ts) > cursor_value]
+    rows.sort(key=lambda row: int(row.ts) if row.ts.isdigit() else 0, reverse=True)
+    next_cursor_value = max((int(row.ts) for row in rows if row.ts.isdigit()), default=cursor_value or 0)
+    next_cursor = str(next_cursor_value) if next_cursor_value > 0 else None
+    # Audit each operator-initiated query. Five-second cursor polls continue the
+    # same query and are intentionally not written back into the log stream.
+    if cursor is None:
+        await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_query", request=request, outcome="success", metadata={
+            "service": service,
+            "level": level,
+            "query": _redact_value(query),
+            "limit": limit,
+            "from": date_from.isoformat() if date_from else None,
+            "to": date_to.isoformat() if date_to else None,
+        })
     return LogQueryOut(
         service=service or "all",
         level=level,
-        from_=date_from,  # noqa
+        from_=effective_from,  # noqa
         to=date_to,
         query=query,
         limit=limit,
         results=rows,
-        cursor=None,
+        cursor=next_cursor,
     )
 
 
@@ -709,7 +858,7 @@ async def export_logs(
             for row in rows:
                 buffer.seek(0)
                 buffer.truncate(0)
-                writer.writerow([row.ts, row.service, row.level, row.message])
+                writer.writerow([_safe_csv_cell(row.ts), _safe_csv_cell(row.service), _safe_csv_cell(row.level), _safe_csv_cell(row.message)])
                 yield buffer.getvalue()
 
         await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_export", request=request, outcome="success", metadata={
@@ -757,10 +906,6 @@ async def export_audit_logs(
     if len(rows) > 50_000:
         raise HTTPException(status_code=422, detail="AUDIT_EXPORT_LIMIT_EXCEEDED")
 
-    def safe_cell(value: object) -> str:
-        rendered = "" if value is None else str(value)
-        return f"'{rendered}" if rendered.startswith(("=", "+", "-", "@", "\t", "\r")) else rendered
-
     async def stream_csv() -> AsyncIterator[str]:
         output = StringIO()
         writer = csv.writer(output)
@@ -769,7 +914,7 @@ async def export_audit_logs(
         for row in rows:
             output.seek(0)
             output.truncate(0)
-            writer.writerow([safe_cell(row.created_at.isoformat() if row.created_at else ""), safe_cell(row.source), safe_cell(row.event_type), safe_cell(row.outcome), safe_cell(row.actor_id), safe_cell(row.target_id), safe_cell(row.reason)])
+            writer.writerow([_safe_csv_cell(row.created_at.isoformat() if row.created_at else ""), _safe_csv_cell(row.source), _safe_csv_cell(row.event_type), _safe_csv_cell(row.outcome), _safe_csv_cell(row.actor_id), _safe_csv_cell(row.target_id), _safe_csv_cell(row.reason)])
             yield output.getvalue()
 
     return StreamingResponse(stream_csv(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=super-admin-audit.csv"})
@@ -782,6 +927,7 @@ async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_adm
         for name, url in (
             ("auth_service", f"{settings.auth_service_url}/health"),
             ("object_storage", f"{settings.rustfs_endpoint}/minio/health/live"),
+            ("logs", f"{settings.loki_url.rstrip('/')}/ready"),
         ):
             try:
                 response = await client.get(url)

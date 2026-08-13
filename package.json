@@ -33,6 +33,6 @@
     "test:operational": "bash scripts/test-backup-restore.sh",
     "db:migrate": "alembic -c backend/alembic.ini upgrade head",
     "db:seed": "python3 scripts/seed-db.py",
-    "start": "docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d"
+    "start": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d"
   }
 }

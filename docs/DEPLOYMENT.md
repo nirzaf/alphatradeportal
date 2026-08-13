@@ -178,7 +178,7 @@ active. Keep both provider secrets VPS-only and rotate them independently.
 1. Upload the file set (§3.2) to `/opt/ckc`
 2. Create `.env` with generated secrets (`chmod 600`)
 3. Populate `nginx/ssl/fullchain.pem` + `privkey.pem` with a valid Cloudflare Origin CA certificate (never use a placeholder in production)
-4. `docker compose -f docker-compose.yml -f docker-compose.prod.yml build`, then `up -d`
+4. `docker compose -f docker-compose.yml -f docker-compose.prod.yml build`, then `--profile observability up -d`
 6. Run seed services (§4)
 7. Add every public hostname to the tunnel ingress (§3.4)
 
@@ -388,7 +388,7 @@ docker logs alphatrade-rustfs --tail 30
 - [ ] Outbox flusher ticked at least once (look for `flush_pending` activity in
       `alphatrade-app` logs after a few minutes; silent on idle is fine)
 - [ ] RustFS reports `ready: true` in health endpoint
-- [ ] Observability health check (if `--profile observability` enabled):
+- [ ] Production observability health check:
 
   ```bash
   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/api/health
@@ -498,7 +498,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 ## 6. Rollback
 
 1. `git checkout <last-known-good-commit>` locally, re-upload the file set (§3.2)
-2. `docker compose $FILES build`, then `docker compose $FILES up -d`
+2. `docker compose $FILES build`, then `docker compose $FILES --profile observability up -d`
 3. Re-run post-checks §5.1–§5.5
 4. Database migrations are forward-only (Alembic); if a migration itself is
    bad, restore from the latest `pg_dump` — which is why backups (§8) matter
@@ -577,7 +577,7 @@ ssh root@<vps> "systemctl status cloudflared --no-pager | head -5"
 # standard compose invocation
 FILES="-f docker-compose.yml -f docker-compose.prod.yml"
 docker compose $FILES build
-docker compose $FILES up -d
+docker compose $FILES --profile observability up -d
 
 # origin-side health (must carry X-Forwarded-Proto)
 H='X-Forwarded-Proto: https'
