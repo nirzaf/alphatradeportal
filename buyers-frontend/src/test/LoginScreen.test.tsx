@@ -27,7 +27,7 @@ vi.mock("@alphatrade/shared", async () => {
   return {
     BrandLogo: () => React.createElement("span", null, "logo"),
     LanguageSwitcher: () => React.createElement("span", null, "language"),
-    PasswordField: (props: React.InputHTMLAttributes<HTMLInputElement>) => React.createElement("input", props),
+    PasswordField: ({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: React.ReactNode }) => React.createElement("label", null, label, React.createElement("input", props)),
     useLanguage: () => ({
       t: (key: string, values?: Record<string, string | number>) => {
         const template = key === "otpSentTo" ? "otpSentTo:{destination}" : key;

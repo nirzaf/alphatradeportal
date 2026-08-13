@@ -1,0 +1,81 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import PasswordField from "../src/components/common/PasswordField";
+import { LanguageProvider } from "../src/i18n";
+
+function renderPasswordField(props: Partial<React.ComponentProps<typeof PasswordField>> = {}) {
+  render(
+    <LanguageProvider>
+      <PasswordField label="Password" defaultValue="SecretPassword12!" {...props} />
+    </LanguageProvider>,
+  );
+
+  return {
+    input: screen.getByLabelText("Password", { selector: "input" }) as HTMLInputElement,
+    toggle: screen.getByRole("button", { name: "Show password" }) as HTMLButtonElement,
+  };
+}
+
+describe("PasswordField", () => {
+  afterEach(cleanup);
+
+  it("associates an exact label with the hidden input and generated control id", () => {
+    const { input, toggle } = renderPasswordField();
+
+    expect(input.type).toBe("password");
+    expect(input.id).not.toBe("");
+    expect(toggle.getAttribute("aria-controls")).toBe(input.id);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByLabelText("Password Show password", { selector: "input" })).toBeNull();
+  });
+
+  it("toggles visibility without changing the value", () => {
+    const { input, toggle } = renderPasswordField({ id: "account-password" });
+
+    fireEvent.click(toggle);
+    expect(input.type).toBe("text");
+    expect(input.value).toBe("SecretPassword12!");
+    expect(toggle.getAttribute("aria-controls")).toBe("account-password");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Hide password" })).toBe(toggle);
+
+    fireEvent.click(toggle);
+    expect(input.type).toBe("password");
+    expect(input.value).toBe("SecretPassword12!");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("preserves focus and selection for pointer activation", () => {
+    const { input, toggle } = renderPasswordField();
+    input.focus();
+    input.setSelectionRange(2, 8, "forward");
+
+    fireEvent.pointerDown(toggle);
+    fireEvent.click(toggle);
+
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(2);
+    expect(input.selectionEnd).toBe(8);
+    expect(input.selectionDirection).toBe("forward");
+  });
+
+  it("keeps keyboard focus on the toggle when activated from the keyboard", () => {
+    const { input, toggle } = renderPasswordField();
+    toggle.focus();
+
+    fireEvent.click(toggle, { detail: 0 });
+
+    expect(document.activeElement).toBe(toggle);
+    expect(input.type).toBe("text");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("disables visibility changes with a disabled input", () => {
+    const { input, toggle } = renderPasswordField({ disabled: true });
+
+    expect(input.disabled).toBe(true);
+    expect(toggle.disabled).toBe(true);
+    fireEvent.click(toggle);
+    expect(input.type).toBe("password");
+  });
+});
