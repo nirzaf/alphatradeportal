@@ -240,6 +240,16 @@ services:
       auth-service:
         condition: service_healthy
 
+  loki-init:
+    image: alpine:3.20
+    container_name: alphatrade-loki-init
+    profiles: ["observability"]
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 10001:10001 /tmp/loki"]
+    volumes:
+      - loki-data:/tmp/loki
+    restart: "no"
+
   loki:
     image: grafana/loki:3.1.0
     container_name: alphatrade-loki
@@ -254,6 +264,9 @@ services:
       - loki-data:/tmp/loki
     ports:
       - "127.0.0.1:3100:3100"
+    depends_on:
+      loki-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3100/ready | grep -q 'ready' || exit 1"]
       interval: 10s
@@ -272,11 +285,12 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./observability/vector/vector.toml:/etc/vector/vector.toml:ro
+      - vector-state:/var/lib/vector
     depends_on:
       loki:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "vector validate --strict /etc/vector/vector.toml"]
+      test: ["CMD-SHELL", "vector validate /etc/vector/vector.toml"]
       interval: 30s
       timeout: 10s
       retries: 5
