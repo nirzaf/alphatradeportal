@@ -1,0 +1,184 @@
+# Maintainer Log Operations Loop
+
+This runbook defines the daily production-maintenance loop for ALPHA TRADE CENTRE. The loop is fail-safe: it investigates with read-only commands first, changes only the affected service, and stops before deployment or publication when validation fails.
+
+## Daily schedule
+
+The maintenance check runs every day at 08:00 Asia/Colombo time. It checks the production stack at `/opt/ckc` on the VPS and records the result in the maintenance task.
+
+The loop is:
+
+```text
+fetch logs → identify actionable issue → reproduce and diagnose → implement the smallest fix
+→ run focused tests → run required build checks → deploy the tested commit
+→ observe health and logs again → commit and push only after verification is clean
+```
+
+If no actionable issue is found, no files are changed and no commit is created. If a check, build, deployment, or post-deployment observation fails, stop and report the failure instead of pushing an unverified change.
+
+## Access and safety rules
+
+- Use the protected deployment SSH key; never place passwords, API keys, JWTs, SMTP credentials, or database credentials in commands, logs, or commits.
+- Keep Cloudflare, Grafana, Loki, and database services private. Loki and Grafana are loopback-only on the VPS.
+- Do not restart, edit, or inspect the unrelated `l4l` Compose project.
+- Do not expose raw LogQL through public APIs. Use the authenticated, redacted Super Admin log endpoints for application-level investigations.
+- Preserve the database and RustFS volumes. Database changes require a separate approved migration and backup plan.
+- Never log OTP values, authorization headers, cookies, password material, provider tokens, or secret settings.
+- Capture the deployed Git commit, the observed health state, and the correlation IDs for any incident.
+
+## 1. Observe the VPS and service health
+
+Connect to the VPS and confirm the expected ALPHA TRADE CENTRE containers are stable:
+
+```bash
+ssh -i ~/.ssh/alphatrade-vps-deploy -o IdentitiesOnly=yes root@200.141.10.97
+
+docker ps --format 'table {{.Names}}\t{{.Status}}' \
+  | grep -E 'alphatrade-(app|auth|nginx|db|rustfs|loki|vector|grafana)'
+
+docker logs alphatrade-app --since 24h --tail 200
+docker logs alphatrade-auth --since 24h --tail 200
+docker logs alphatrade-nginx --since 24h --tail 200
+docker logs alphatrade-vector --since 24h --tail 200
+```
+
+Check readiness without publishing observability ports:
+
+```bash
+curl -fsS http://127.0.0.1:3100/ready
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/api/health
+curl -skS -H 'Host: api.alphatradecentre.com' https://127.0.0.1:8443/api/health/ready
+```
+
+## 2. Query structured logs through Loki
+
+First discover the indexed service labels:
+
+```bash
+curl -fsS http://127.0.0.1:3100/loki/api/v1/label/service/values
+```
+
+Query recent errors with URL-safe parameters. Loki is queried locally over loopback:
+
+```bash
+curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={service=~"alphatrade-(app|auth|nginx)"} |~ "(?i)error|exception|traceback|emerg"' \
+  --data-urlencode 'limit=200'
+```
+
+Query a service, level, or phrase more narrowly:
+
+```bash
+curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={service="alphatrade-app"} |= "correlation_id"' \
+  --data-urlencode 'limit=200'
+```
+
+For a remote operator or coding agent, use an SSH tunnel when direct Loki access is needed:
+
+```bash
+ssh -i ~/.ssh/alphatrade-vps-deploy -o IdentitiesOnly=yes \
+  -L 3100:127.0.0.1:3100 -L 3001:127.0.0.1:3001 \
+  root@200.141.10.97
+```
+
+## 3. Query through the authenticated application API
+
+Use a short-lived Super Admin JWT with a fresh elevation. The API applies bounded time windows, response limits, redaction, and audit logging:
+
+```bash
+export SUPER_ADMIN_JWT='use-a-local-shell-secret-store; never commit or print this'
+
+curl -fsS \
+  -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
+  'https://api.alphatradecentre.com/api/super-admin/logs/sources'
+
+curl -fsS \
+  -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
+  'https://api.alphatradecentre.com/api/super-admin/logs?service=alphatrade-app&level=error&limit=200'
+```
+
+Use the application API for normal investigations because it returns sanitized entries and preserves the Super Admin audit trail. Export only the bounded slice required for the incident:
+
+```bash
+curl -fsS \
+  -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
+  'https://api.alphatradecentre.com/api/super-admin/logs/export?service=alphatrade-app&format=csv' \
+  -o system-logs.csv
+```
+
+## 4. Trace one request
+
+Capture `x-correlation-id` (or the accepted `x-request-id`) from the original response. Then reconstruct the request across API, auth, and Nginx logs:
+
+```bash
+export CORRELATION_ID='redacted-correlation-id'
+
+curl -fsS \
+  -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
+  "https://api.alphatradecentre.com/api/v1/system/logs/$CORRELATION_ID"
+```
+
+Do not paste the JWT, cookies, or unredacted sensitive payloads into an issue, commit, or task message.
+
+## 5. Diagnose and fix
+
+1. Classify the finding as infrastructure, deployment/configuration, backend, auth, frontend, database, or external-provider failure.
+2. Reproduce it locally or with a safe read-only production request.
+3. Inspect the relevant code, tests, Compose interpolation, and generated configuration.
+4. Implement the smallest scoped fix. Preserve existing API contracts, data volumes, hostname routing, and the `l4l` stack.
+5. Add or update regression coverage for the failure.
+
+## 6. Validate before deployment
+
+Run the narrowest relevant checks first, then the complete applicable build/test workflow. At minimum for a frontend change:
+
+```bash
+npm run test:shared
+npm run test:buyers-frontend
+npm run test:admin-frontend
+npm run test:super-admin-frontend
+npm run test:auth
+npm run build
+```
+
+Backend tests must run with the repository's supported Python environment. If the environment cannot run them, stop before deployment and report the missing dependency; a compile-only check is not a substitute for pytest.
+
+## 7. Deploy the exact tested commit
+
+Commit only the intended files, push the exact tested commit, and ship that same commit to `/opt/ckc`. Rebuild only the affected service where safe; frontend changes are included in the production Nginx image:
+
+```bash
+git status --short
+git diff --check
+git add <intended-files>
+git commit -m '<concise maintenance fix>'
+git push origin main
+```
+
+The deployment must use the protected source-transfer procedure in `docs/DEPLOYMENT.md`. Never upload secrets or overwrite `nginx/ssl/`, `nginx/acme/`, or `nginx/cache/`.
+
+## 8. Observe again after deployment
+
+Immediately verify the exact commit, container health, Nginx configuration, public host routing, API health, and fresh logs:
+
+```bash
+git rev-parse HEAD
+docker ps --format 'table {{.Names}}\t{{.Status}}' \
+  | grep -E 'alphatrade-(app|auth|nginx|db|rustfs|loki|vector|grafana)'
+docker logs alphatrade-app --since 10m --tail 100
+docker logs alphatrade-auth --since 10m --tail 100
+docker logs alphatrade-nginx --since 10m --tail 100
+curl -skS -H 'Host: admin.alphatradecentre.com' https://127.0.0.1:8443/
+curl -skS -H 'Host: api.alphatradecentre.com' https://127.0.0.1:8443/api/health/ready
+curl -fsS http://127.0.0.1:3100/ready
+```
+
+A clean deployment has no restart loop, no new error burst, healthy readiness checks, valid host routing, and a successful focused smoke test. If any post-deployment check fails, stop, preserve the evidence and correlation IDs, and roll back or prepare a corrective change according to the deployment runbook; do not claim success or push an unverified follow-up.
+
+## References
+
+- `docs/API.md` — log, trace, export, and authentication endpoint contracts.
+- `docs/DEPLOYMENT.md` — protected source transfer, Compose deployment, and post-deployment checks.
+- `docs/VPS-INFRASTRUCTURE.md` — production topology, loopback-only observability, and service names.
+- `README.md` — local observability commands and Super Admin API examples.
