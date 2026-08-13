@@ -1,13 +1,73 @@
 services:
   db:
     restart: always
+    shm_size: 256m
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
     ports: !override []
+    # PostgreSQL 18 profile for this 4-vCPU VPS. io_uring is blocked by the
+    # container security profile, so the supported asynchronous worker backend
+    # is used explicitly. Durability settings retain their safe defaults.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - autovacuum_work_mem=128MB
+      - -c
+      - io_method=worker
+      - -c
+      - io_workers=4
+      - -c
+      - effective_io_concurrency=32
+      - -c
+      - maintenance_io_concurrency=32
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - min_wal_size=256MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - wal_compression=on
+      - -c
+      - autovacuum_vacuum_scale_factor=0.05
+      - -c
+      - autovacuum_analyze_scale_factor=0.02
+      - -c
+      - autovacuum_vacuum_threshold=20
+      - -c
+      - autovacuum_analyze_threshold=20
+      - -c
+      - track_io_timing=on
+      - -c
+      - track_wal_io_timing=on
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - compute_query_id=on
+      - -c
+      - pg_stat_statements.max=5000
+      - -c
+      - pg_stat_statements.track=top
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - log_autovacuum_min_duration=1000
     deploy:
       resources:
         limits:
-          memory: 1G
+          memory: 2G
 
   migrate:
     environment:
@@ -66,6 +126,10 @@ services:
     environment:
       ENVIRONMENT: production
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
+      # Four Uvicorn workers × (5 persistent + 5 overflow) keeps the maximum
+      # application pool below PostgreSQL's 100-connection ceiling.
+      DATABASE_POOL_SIZE: 5
+      DATABASE_MAX_OVERFLOW: 5
       AUTH_JWKS_URL: ${AUTH_JWKS_URL:?AUTH_JWKS_URL is required}
       AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?AUTH_JWT_ISSUER is required}
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}

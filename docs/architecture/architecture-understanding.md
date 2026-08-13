@@ -12,7 +12,7 @@
 > Super Admin access uses a separate email OTP with a 15-minute elevation.
 > `sendTemplateMail` selects either Resend HTTPS API or STARTTLS SMTP through
 > `MAIL_PROVIDER`. The current Alembic head is
-> `011_catalog_performance_indexes`; Catalog V2, readiness probes, and
+> `012_postgres_performance_observability`; Catalog V2, readiness probes, and
 > loopback-only observability are included below. Deployment remains manual.
 
 ---
@@ -169,7 +169,7 @@ cancel) run **only** when the optional inventory module is enabled.
 ## 6. Data topology
 
 Single Postgres `alphatrade` database, Alembic-managed (current head:
-`011_catalog_performance_indexes`; migrations `001_initial` through `011`).
+`012_postgres_performance_observability`; migrations `001_initial` through `012`).
 
 Migration 011 adds the catalog sort/search indexes used by Catalog V2; its
 PostgreSQL search expression is aligned with the query's `coalesce(...)`
