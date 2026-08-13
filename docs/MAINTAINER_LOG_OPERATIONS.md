@@ -4,14 +4,17 @@ This runbook defines the daily production-maintenance loop for ALPHA TRADE CENTR
 
 ## Daily schedule
 
-The maintenance check runs every day at 08:00 Asia/Colombo time. It checks the production stack at `/opt/ckc` on the VPS and records the result in the maintenance task.
+The maintenance check is scheduled outside this repository for every day at
+08:00 Asia/Colombo time. There is no cron definition or credential material in
+the source tree. The automation checks the production stack at `/opt/ckc` and
+records the result in the maintenance task.
 
 The loop is:
 
 ```text
 fetch logs → identify actionable issue → reproduce and diagnose → implement the smallest fix
-→ run focused tests → run required build checks → deploy the tested commit
-→ observe health and logs again → commit and push only after verification is clean
+→ run focused tests and required build checks → commit and push the tested tree
+→ deploy that exact commit → observe health and logs again → report the verified result
 ```
 
 If no actionable issue is found, no files are changed and no commit is created. If a check, build, deployment, or post-deployment observation fails, stop and report the failure instead of pushing an unverified change.
@@ -28,13 +31,26 @@ If no actionable issue is found, no files are changed and no commit is created. 
 - Preserve the database and RustFS volumes. Database changes require a separate approved migration and backup plan.
 - Never log OTP values, authorization headers, cookies, password material, provider tokens, or secret settings.
 - Capture the deployed Git commit, the observed health state, and the correlation IDs for any incident.
+- The automation is unattended: never wait on an interactive browser, OTP,
+  password prompt, host-key confirmation, or privilege escalation prompt.
+
+Set non-secret targets at the start of an operator session; keep credentials in
+the provisioned SSH agent, Git credential helper, or approved secret store:
+
+```bash
+export BASE_DOMAIN="<production-domain>"
+export API_URL="https://api.${BASE_DOMAIN}"
+export ADMIN_URL="https://admin.${BASE_DOMAIN}"
+export DEPLOY_HOST="<production-vps>"
+export DEPLOY_KEY="$HOME/.ssh/alphatrade-vps-deploy"
+```
 
 ## 1. Observe the VPS and service health
 
 Connect to the VPS and confirm the expected ALPHA TRADE CENTRE containers are stable:
 
 ```bash
-ssh -i ~/.ssh/alphatrade-vps-deploy -o IdentitiesOnly=yes root@DEPLOYMENT_HOST_REDACTED
+ssh -i "$DEPLOY_KEY" -o BatchMode=yes -o IdentitiesOnly=yes "root@$DEPLOY_HOST"
 
 docker ps --format 'table {{.Names}}\t{{.Status}}' \
   | grep -E 'alphatrade-(app|auth|nginx|db|rustfs|loki|vector|grafana)'
@@ -50,7 +66,7 @@ Check readiness without publishing observability ports:
 ```bash
 curl -fsS http://127.0.0.1:3100/ready
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/api/health
-curl -skS -H 'Host: api.alphatradecentre.com' https://127.0.0.1:8443/api/health/ready
+curl -skS -H "Host: api.${BASE_DOMAIN}" https://127.0.0.1:8443/api/health/ready
 ```
 
 ## 2. Query structured logs through Loki
@@ -80,9 +96,9 @@ curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
 For a remote operator or coding agent, use an SSH tunnel when direct Loki access is needed:
 
 ```bash
-ssh -i ~/.ssh/alphatrade-vps-deploy -o IdentitiesOnly=yes \
+ssh -i "$DEPLOY_KEY" -o BatchMode=yes -o IdentitiesOnly=yes \
   -L 3100:127.0.0.1:3100 -L 3001:127.0.0.1:3001 \
-  root@DEPLOYMENT_HOST_REDACTED
+  "root@$DEPLOY_HOST"
 ```
 
 ## 3. Query through the authenticated application API
@@ -94,11 +110,11 @@ export SUPER_ADMIN_JWT='use-a-local-shell-secret-store; never commit or print th
 
 curl -fsS \
   -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
-  'https://api.alphatradecentre.com/api/super-admin/logs/sources'
+  "${API_URL}/api/super-admin/logs/sources"
 
 curl -fsS \
   -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
-  'https://api.alphatradecentre.com/api/super-admin/logs?service=alphatrade-app&level=error&limit=200'
+  "${API_URL}/api/super-admin/logs?service=alphatrade-app&level=error&limit=200"
 ```
 
 Use the application API for normal investigations because it returns sanitized entries and preserves the Super Admin audit trail. Export only the bounded slice required for the incident:
@@ -106,7 +122,7 @@ Use the application API for normal investigations because it returns sanitized e
 ```bash
 curl -fsS \
   -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
-  'https://api.alphatradecentre.com/api/super-admin/logs/export?service=alphatrade-app&format=csv' \
+  "${API_URL}/api/super-admin/logs/export?service=alphatrade-app&format=csv" \
   -o system-logs.csv
 ```
 
@@ -119,10 +135,28 @@ export CORRELATION_ID='redacted-correlation-id'
 
 curl -fsS \
   -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
-  "https://api.alphatradecentre.com/api/v1/system/logs/$CORRELATION_ID"
+  "${API_URL}/api/v1/system/logs/$CORRELATION_ID"
 ```
 
 Do not paste the JWT, cookies, or unredacted sensitive payloads into an issue, commit, or task message.
+
+## 4a. Inspect allowlisted database records
+
+The Super Admin database surface is read-only and audited. It does not accept
+SQL. First list the entity allowlist, then request a bounded page using only the
+advertised search, filter, and sort fields:
+
+```bash
+curl -fsS -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
+  "${API_URL}/api/super-admin/database/entities"
+
+curl -fsS -H "Authorization: Bearer $SUPER_ADMIN_JWT" \
+  "${API_URL}/api/super-admin/database/entities/products/records?page=1&limit=25&sort=created_at&direction=desc"
+```
+
+The backend executes PostgreSQL inspection in a read-only transaction with a
+two-second statement timeout, redacts sensitive nested values and settings, and
+truncates oversized text. Use normal Admin/Super Admin workflows for mutations.
 
 ## 5. Diagnose and fix
 
@@ -134,7 +168,9 @@ Do not paste the JWT, cookies, or unredacted sensitive payloads into an issue, c
 
 ## 6. Validate before deployment
 
-Run the narrowest relevant checks first, then the complete applicable build/test workflow. At minimum for a frontend change:
+Run the narrowest relevant checks first, then the complete applicable build/test
+workflow. Use the root scripts exactly as declared in `package.json`. At minimum
+for a frontend change:
 
 ```bash
 npm run test:shared
@@ -143,6 +179,16 @@ npm run test:admin-frontend
 npm run test:super-admin-frontend
 npm run test:auth
 npm run build
+```
+
+For backend, database, Compose, or critical journey changes, also run the
+applicable isolated checks before deployment:
+
+```bash
+npm run test:backend
+npm run test:integration
+npm run test:e2e
+docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
 ```
 
 Backend tests must run with the repository's supported Python environment. If the environment cannot run them, stop before deployment and report the missing dependency; a compile-only check is not a substitute for pytest.
@@ -172,8 +218,8 @@ docker ps --format 'table {{.Names}}\t{{.Status}}' \
 docker logs alphatrade-app --since 10m --tail 100
 docker logs alphatrade-auth --since 10m --tail 100
 docker logs alphatrade-nginx --since 10m --tail 100
-curl -skS -H 'Host: admin.alphatradecentre.com' https://127.0.0.1:8443/
-curl -skS -H 'Host: api.alphatradecentre.com' https://127.0.0.1:8443/api/health/ready
+curl -skS -H "Host: admin.${BASE_DOMAIN}" https://127.0.0.1:8443/
+curl -skS -H "Host: api.${BASE_DOMAIN}" https://127.0.0.1:8443/api/health/ready
 curl -fsS http://127.0.0.1:3100/ready
 ```
 
@@ -185,3 +231,4 @@ A clean deployment has no restart loop, no new error burst, healthy readiness ch
 - `docs/DEPLOYMENT.md` — protected source transfer, Compose deployment, and post-deployment checks.
 - `docs/VPS-INFRASTRUCTURE.md` — production topology, loopback-only observability, and service names.
 - `README.md` — local observability commands and Super Admin API examples.
+- `backend/app/migrations/versions/012_postgres_performance_observability.py` — `pg_stat_statements` migration ownership.

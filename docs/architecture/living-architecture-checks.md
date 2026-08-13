@@ -43,6 +43,12 @@ Current deployment smoke checks:
 |---|---|---|
 | Six public hosts share the Cloudflare Tunnel origin | `docs/DEPLOYMENT.md`, `docs/VPS-INFRASTRUCTURE.md` | Verify `alphatradecentre.com`, `www`, `admin`, `superadmin`, `api`, and `cdn` are present in the tunnel dashboard and route to `http://127.0.0.1:8081` |
 | Current Alembic head enables PostgreSQL performance observability | `backend/app/migrations/versions/012_postgres_performance_observability.py` | `rg -n '012_pg18_performance' docs README.md AGENTS.md` |
+| Runtime is pinned to PostgreSQL 18.4 with a dedicated volume | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -q 'postgres:18.4-alpine' docker-compose.yml` and `grep -q 'pgdata18:/var/lib/postgresql' docker-compose.yml` |
+| Migration 012 creates `pg_stat_statements` | `backend/app/migrations/versions/012_postgres_performance_observability.py` | `grep -q 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' backend/app/migrations/versions/012_postgres_performance_observability.py` |
+| Super Admin database access is allowlisted, read-only, bounded, redacted, and audited | `backend/app/services/database_inspector.py`, `backend/app/routers/super_admin.py` | `grep -q 'ENTITY_REGISTRY' backend/app/services/database_inspector.py` and `grep -q 'SET TRANSACTION READ ONLY' backend/app/services/database_inspector.py` and `grep -q 'super_admin_database_records_viewed' backend/app/routers/super_admin.py` |
+| Super Admin logs are Loki-backed, filtered, bounded, exported, and audited | `backend/app/routers/super_admin.py`, `super-admin-frontend/src/components/LogsPanel.tsx` | `grep -q '/logs/export' backend/app/routers/super_admin.py` and `grep -q '_enforce_log_window_limit' backend/app/routers/super_admin.py` and `grep -q 'super_admin_logs_query' backend/app/routers/super_admin.py` |
+| Loki/Vector state survives restarts and Loki retention is enabled | `docker-compose.yml`, `observability/loki/loki-config.yaml`, `observability/vector/vector.toml` | `grep -q 'vector-state:/var/lib/vector' docker-compose.yml` and `grep -q 'retention_enabled: true' observability/loki/loki-config.yaml` and `grep -q 'wal:' observability/loki/loki-config.yaml` |
+| Maintenance automation is non-interactive and fail-safe | `docs/MAINTAINER_LOG_OPERATIONS.md` | `grep -q 'This loop is non-interactive' docs/MAINTAINER_LOG_OPERATIONS.md` and `grep -q 'stop before any mutation' docs/MAINTAINER_LOG_OPERATIONS.md` |
 | Production origin certificate is Cloudflare Origin CA | `docs/DEPLOYMENT.md`, VPS `nginx/ssl/fullchain.pem` | `openssl x509 -in /opt/ckc/nginx/ssl/fullchain.pem -noout -issuer -subject -enddate` |
 
 ## 3. Git-change staleness detector
@@ -91,6 +97,8 @@ echo "architecture artifacts up to date"
 - [ ] U4: notification delivery surface (which events mail vs in-app) resolved
 - [ ] U5: suspended/disabled side effects resolved
 - [ ] U6: retention snapshot writer/cadence identified (producer not found yet)
+- [ ] U7: PostgreSQL 18.4 tuning reviewed against production
+      `pg_stat_statements`, I/O timing, and connection-pressure evidence
 - [ ] Diagrams regenerated: `dot -Tsvg docs/architecture/*.dot`
 - [ ] `system-model.evidence.md` claims re-verified against current code
 

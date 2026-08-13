@@ -43,6 +43,19 @@ immutable originals and any previously approved derivative. Buyers use a
 candidate only after an Admin approves it; rejected, failed, queued, and
 processing candidates never affect the catalog.
 
+The Super Admin workspace includes two operational surfaces backed by FastAPI
+rather than direct browser access to infrastructure:
+
+- **Database Operations** lists an explicit allowlist of portal entities and
+  returns read-only, paginated records. Search, filter, and sort fields are
+  allowlisted per entity; PostgreSQL transactions are read-only with a
+  two-second statement timeout. Sensitive values are redacted and oversized
+  values are truncated.
+- **Live Logs** queries Loki through bounded, audited endpoints, supports source,
+  level, phrase, and time filters, polls new entries every five seconds in live
+  mode, exports bounded CSV/JSON results, and reconstructs a request by
+  correlation ID. Loki and Grafana remain inaccessible from the public network.
+
 ## Prerequisites
 
 - A VPS with Docker Engine and Docker Compose v2.24.4 or newer (`!override` is used in the production override).
@@ -51,6 +64,14 @@ processing candidates never affect the catalog.
 - A protected `.env` file created from `.env.example` with `BASE_DOMAIN`, strong database/auth/internal tokens, RustFS and Gemini secrets, seed credentials, `GRAFANA_ADMIN_PASSWORD`, and mail secrets appropriate to `MAIL_PROVIDER`. For current Resend production configure `RESEND_API_KEY` and retain the SMTP fallback secret required by Compose interpolation.
 - `SMS_PROVIDER=textlk`, `TEXTLK_API_TOKEN`, and an approved `TEXTLK_SENDER_ID` enable buyer phone verification and password-recovery OTPs through Text.lk's OAuth API. Keep the token only in the VPS environment. The `console` provider is development-only and is rejected in production; Text.lk's demo sender must not be used for production OTPs.
 - A verified Nginx base image if HTTP/3 and Brotli are mandatory. The default `nginx:1.27.4-alpine` image supports the HTTPS/HTTP2/gzip baseline but does not provide those optional modules.
+
+The merged production Compose model publishes only these host ports for the CKC
+stack: FastAPI `0.0.0.0:8000` (inherited from the base file), Nginx
+`127.0.0.1:8081` and `127.0.0.1:8443` TCP plus `8443/udp`, Grafana
+`127.0.0.1:3001`, and Loki `127.0.0.1:3100`. PostgreSQL, Better Auth, and RustFS
+remain Docker-network-only. Public traffic must use Cloudflare Tunnel to Nginx;
+port 8000 is not an approved ingress path and should be blocked by the host
+firewall until the production override removes that inherited publication.
 
 ## First deployment
 
@@ -132,6 +153,16 @@ curl -H "Authorization: Bearer <super-admin-jwt>" \
   "${API_URL}/api/super-admin/logs?service=alphatrade-app&limit=200"
 ```
 
+Database inspection endpoints are protected by the active Super Admin role and
+fresh email-OTP elevation. They never provide arbitrary SQL or write access:
+
+```sh
+curl -H "Authorization: Bearer <super-admin-jwt>" \
+  "${API_URL}/api/super-admin/database/entities"
+curl -H "Authorization: Bearer <super-admin-jwt>" \
+  "${API_URL}/api/super-admin/database/entities/products/records?page=1&limit=25&sort=created_at&direction=desc"
+```
+
 The `auth-migrate` job adds Better Auth phone identity fields and backfills valid unique buyer profile numbers as unverified. Review its migrated/skipped summary before enabling SMS. Missing, malformed, or duplicate legacy numbers remain email-only until the buyer verifies a number from profile settings.
 
 ## Staging fixtures
@@ -157,7 +188,7 @@ docker compose start app nginx
 
 Store backups outside the VPS as well and periodically perform a restore drill.
 
-### PostgreSQL 18 production profile
+### PostgreSQL 18.4 production profile
 
 The production override is sized for the current four-vCPU VPS and gives the
 database a 2 GB memory ceiling with 512 MB of shared buffers. PostgreSQL 18's
@@ -173,6 +204,16 @@ measured approximately 26 ns per timing call on this host. Review slow queries
 using normalized statement statistics and `EXPLAIN (ANALYZE, BUFFERS)` before
 adding indexes or changing memory settings. Re-audit the profile whenever the
 VPS size, database container limit, Uvicorn worker count, or workload changes.
+
+The exact production settings are owned by `docker-compose.prod.yml`: 512 MB
+shared buffers, 1.5 GB effective cache size, 4 MB work memory, 256 MB maintenance
+work memory, 128 MB autovacuum work memory, worker AIO with four workers,
+I/O concurrency 32, SSD `random_page_cost=1.1`, 15-minute checkpoints, 256 MB to
+2 GB WAL bounds with compression, lower autovacuum scale factors and thresholds,
+statement logging at 500 ms, and autovacuum logging at 1000 ms. FastAPI runs
+four workers, each configured for five persistent and five overflow database
+connections, keeping its application pool below PostgreSQL's default
+100-connection ceiling.
 
 ### PostgreSQL major-version upgrades
 

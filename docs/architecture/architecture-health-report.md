@@ -13,6 +13,16 @@
 > V2, dependency-aware readiness, loopback-only observability ports, and
 > migration 011 are now part of the trusted baseline.
 
+> **HEAD `83c366b` refresh:** PostgreSQL 18.4 and Alembic head
+> `012_pg18_performance` supersede the previous runtime/migration baseline.
+> Migration 012 enables `pg_stat_statements`; production Compose applies the
+> reviewed 4-vCPU tuning profile and bounded FastAPI pools. Super Admin now has
+> audited, allowlisted, read-only database inspection and sanitized Loki
+> search/export/trace tooling. Loki initialization, WAL, 14-day retention, and
+> Vector checkpoint persistence are explicit. Admin and Buyer portal UI
+> refreshes are also represented in the current Markdown model; the original
+> 2026-08-09 findings remain historical.
+
 ## 1. What was checked
 
 Every claim in the model was re-checked against code/config with direct greps:
@@ -33,6 +43,8 @@ routing, outbox, audit, retention, and deployment topology. See
 | S6 | "Outbox retry/backoff unknown (U2)" | **RESOLVED (partially)** | `MAX_ATTEMPTS`, `retry_count`, `status=pending/failed` in `outbox_service.py`; 15s flush interval, batch 20 in `config.py` |
 | S7 | "enable_inventory unknown (U3)" | **RESOLVED (partially)** | code default is `enable_inventory: bool = False` (`config.py:17`); only the VPS `.env` override remains unverified |
 | S8 | Retention: "writer/cadence" | **NEW GAP** | `portal.py` **reads** `RetentionSnapshot` for KPIs, but **no producer/scheduler** was found in services/main — snapshot writer unknown |
+| S9 | PostgreSQL runtime/migration baseline | **SUPERSEDED** | Runtime is PostgreSQL 18.4; migration 012 enables `pg_stat_statements`; production Compose defines explicit memory, I/O, WAL, autovacuum, and statement-observability settings |
+| S10 | Super Admin database/log access absent from model | **RESOLVED — added** | database inspection is entity/field allowlisted, read-only, timeout-bounded, redacted, paginated, and audited; Loki queries are bounded, sanitized, auditable, and exportable without exposing raw LogQL |
 
 ## 3. What can be trusted now (high confidence)
 
@@ -47,6 +59,14 @@ routing, outbox, audit, retention, and deployment topology. See
   preferred images; `/api/health/ready` checks PostgreSQL and auth-service;
   Grafana/Loki publish only on loopback and production Grafana requires a
   secret password.
+- **Privileged operational tooling** — Super Admin database inspection cannot
+  execute arbitrary SQL or mutate records; supported entities and management
+  destinations are server-owned. System logs support service/level/text/time
+  filters, five-second live refresh, correlation traces, and bounded CSV/JSON
+  export with server-side redaction and audit recording.
+- **Observability durability** — `loki-init` fixes volume ownership before
+  startup, Loki WAL and retention are enabled, and Vector stores checkpoints in
+  a named volume while consuming only the ALPHA TRADE CENTRE containers.
 - **Deployment topology** — tunnel, hostnames, selectable Resend/SMTP mail,
   Neon backup, migration head 012, and l4l isolation.
 
@@ -58,7 +78,7 @@ routing, outbox, audit, retention, and deployment topology. See
 4. `system-model.evidence.md` — outbox rows corrected; approval-mail row added; retention writer gap added; unknowns U1/U2/U3 updated; U6 reworded.
 5. `system-model.summary.md` — mail paragraph corrected.
 
-The 2026-08-13 Markdown refresh supersedes the SMTP-only labels in items 1–3
+The HEAD `83c366b` Markdown refresh supersedes the SMTP-only labels in items 1–3
 with the shared Resend/SMTP provider selector. The `.dot` files themselves were
 outside this audit's allowed file list and therefore were not regenerated.
 
@@ -76,8 +96,9 @@ outside this audit's allowed file list and therefore were not regenerated.
 
 **Trust now:** container/routing/auth/order/buyer-lifecycle claims (all re-verified).
 **Update before next use:** the Graphviz files were not changed by the
-2026-08-13 Markdown-only audit, so provider/auth labels in diagrams may remain
-historical until the next permitted diagram regeneration.
+Markdown-only audit, so provider/auth, PostgreSQL 18.4, Super Admin operations,
+and observability-storage labels in diagrams may remain historical until the
+next permitted diagram regeneration.
 **Needs evidence:** U3 (one env value), U6 (a producer that may exist in an unvisited script or cron).
 
 ## 7. Artifacts produced

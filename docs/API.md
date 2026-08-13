@@ -227,11 +227,34 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-mi
 | POST | `/api/super-admin/maintenance/outbox/retry` | Retry failed outbox email entries |
 | POST | `/api/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |
 
+The database endpoints are intentionally not a general SQL or CRUD interface.
+The service exposes a fixed SQLAlchemy entity registry, validates all
+search/filter/sort fields against that registry, defaults record pages to 25
+items (maximum 100), executes PostgreSQL reads in a read-only transaction with
+a two-second statement timeout, truncates oversized values, and recursively
+redacts secret-like fields. Auth/session/OTP/JWK/idempotency internals and hard
+deletes are not exposed; supported changes link operators to existing validated
+domain workflows instead. Entity and record queries append an audit event.
+
+The log endpoints proxy Loki without exposing LogQL. `GET /logs` accepts
+allowlisted service and level filters, `q`, `from`, `to`, and a bounded `limit`;
+its timestamp cursor supports five-second incremental polling while page-based
+pagination beyond page 1 is rejected. Results and exports are redacted and
+bounded, initial operator queries are audited, and
+`GET /api/v1/system/logs/{correlation_id}` reconstructs one request trace with
+ordered bounds and a non-negative duration.
+
 ## Notes
 
 - Authentication and business emails are rendered and sent by the auth
   service. Production currently uses the Resend HTTPS API; SMTP is a supported
-  fallback selected with `MAIL_PROVIDER`. Provider secrets are deployment-only.
+  fallback selected with `MAIL_PROVIDER`. The same 15 branded English
+  templates provide embedded-logo HTML and plain-text parity, with available
+  decision reasons, order references, and status context. Provider secrets are
+  deployment-only.
+- The backend schema head is `012_pg18_performance`, implemented by
+  `backend/app/migrations/versions/012_postgres_performance_observability.py`;
+  it enables `pg_stat_statements` for the PostgreSQL 18.4 production profile.
 - `/api/health` and `/api/health/live` are process-liveness probes.
   `/api/health/ready` checks PostgreSQL and the auth service and returns `503`
   when either dependency is unavailable; Docker, Nginx `/health`, deployment,

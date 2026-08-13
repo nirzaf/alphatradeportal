@@ -15,6 +15,15 @@
 > `012_pg18_performance`; Catalog V2, readiness probes, and
 > loopback-only observability are included below. Deployment remains manual.
 
+> **HEAD `83c366b` refresh:** the primary database is PostgreSQL 18.4 with a
+> production-tuned 4-vCPU profile and `pg_stat_statements`. Super Admin now
+> includes audited, allowlisted, read-only database inspection and a bounded,
+> redacted Loki console. Loki uses initialized persistent storage, WAL, and
+> configurable 14-day retention; Vector persists ingestion checkpoints. Admin
+> and Buyer shells have refreshed responsive/authentication/catalog/cart
+> experiences. Older audit statements are retained only as history where
+> explicitly labeled.
+
 ---
 
 ## 1. What this system is
@@ -30,7 +39,9 @@ market**. Three web portals share one backend and one database:
   `admin-frontend/` (React 19 + Vite).
 - **Super Admin Portal** (`superadmin.alphatradecentre.com`) — platform operators
   manage users, override order decisions, view system settings, audit logs,
-  and health checks. Requires OTP elevation.
+  health checks, allowlisted database records, and sanitized operational logs.
+  Requires OTP elevation. Database access is read-only and does not expose SQL,
+  shell, migrations, secrets, or arbitrary tables.
   `super-admin-frontend/` (React 19 + Vite).
 - All portals share `packages/shared` (`@alphatrade/shared`): auth client,
   API client, i18n (EN / SI / TA), types, and common UI components.
@@ -71,6 +82,10 @@ Buyer ── browser ── Cloudflare edge (TLS) ── cloudflared (outbound-o
 | `alphatrade-db` | PostgreSQL 18.4 | Single primary datastore (`alphatrade`) | `:5432` internal only in the production override |
 | `alphatrade-rustfs` | RustFS | S3-compatible product image storage and CDN origin | `:9000/:9001` (internal) |
 | `migrate` / `auth-migrate` | Alembic one-shots | Schema migrations before app/auth start | — |
+| `alphatrade-loki-init` | Alpine one-shot | Establishes Loki volume ownership before Loki starts | — |
+| `alphatrade-loki` | Loki 3.1 | Local structured-log store with WAL and configurable retention | host `127.0.0.1:3100` |
+| `alphatrade-vector` | Vector 0.42 | Reads selected portal container logs, enriches structure, and ships to Loki with persistent checkpoints | internal only |
+| `alphatrade-grafana` | Grafana 11.2 | Local dashboards over Loki | host `127.0.0.1:3001` |
 
 *(high — docker-compose*.yml, nginx/snippets/api.conf, DEPLOYMENT.md)*
 
@@ -95,6 +110,7 @@ timestamp. *(high — permissions.py, auth-factory.ts, app.ts)*
 | Audit | `audit_events` + `auth_audit_logs`; audit_service records actor + request_id |
 | Idempotent ordering | `idempotency_keys` (unique key, 24h retention) — order submission requires `Idempotency-Key` header |
 | Buyers/KPI views | buyers router + retention snapshots (admin dashboards) |
+| Super Admin operations | Allowlisted read-only database records; sanitized Loki search/live view/export/trace; every operator query is audited |
 
 **Order lifecycle state machine** (from `backend/app/services/order_state.py`):
 
@@ -165,6 +181,25 @@ cancel) run **only** when the optional inventory module is enabled.
   (`127.0.0.1:3100`) and Grafana (`127.0.0.1:3001`) are not publicly bound;
   production Compose requires the Grafana administrator password. *(high:
   main.py, api.conf, docker-compose.yml, docker-compose.prod.yml)*
+- **Super Admin database inspection**: the backend publishes a fixed registry
+  of portal entities and fields. Queries permit only declared search/filter/
+  sort fields, run in a PostgreSQL read-only transaction with a two-second
+  statement timeout, paginate to at most 100 records, truncate oversized
+  values, redact secret-like content, and create audit events. Actions navigate
+  to existing management workflows rather than mutating database rows.
+  *(high: database_inspector.py, super_admin.py, DatabasePanel.tsx)*
+- **Super Admin operational logs**: Loki-backed endpoints discover service
+  labels and support bounded service/level/text/time queries, cursor polling,
+  correlation traces, and CSV/JSON export. Raw LogQL is never accepted;
+  responses are redacted and size/time limited, exports neutralize spreadsheet
+  formulas, and operator-initiated access is audited. The UI can poll every
+  five seconds and caps its visible in-browser stream at 500 entries.
+  *(high: super_admin.py, LogsPanel.tsx, config.py)*
+- **Maintenance loop**: `docs/MAINTAINER_LOG_OPERATIONS.md` defines a daily,
+  non-interactive, read-first operational procedure that stops when provisioned
+  SSH/Git/secret-store access or any verification gate is unavailable. It is an
+  operator/automation runbook; no repository-hosted deployment scheduler is
+  introduced. *(high: runbook and current deployment policy)*
 
 ## 6. Data topology
 
@@ -174,6 +209,15 @@ Single Postgres `alphatrade` database, Alembic-managed (current head:
 Migration 011 adds the catalog sort/search indexes used by Catalog V2; its
 PostgreSQL search expression is aligned with the query's `coalesce(...)`
 concatenation.
+
+Migration 012 creates `pg_stat_statements`. The PostgreSQL 18.4 production
+profile allocates 512 MB shared buffers within a 2 GB container limit, selects
+worker-based asynchronous I/O (`io_method=worker`, four I/O workers), tunes
+WAL/checkpoints and autovacuum for the current 4-vCPU VPS, enables I/O/WAL
+timing and query IDs, and logs statements slower than 500 ms. FastAPI runs four
+workers with five pooled plus five overflow connections each, keeping the
+application budget below PostgreSQL's connection ceiling. These values are a
+deployment profile, not universal tuning defaults.
 
 | Store group | Tables | Owner |
 |---|---|---|
@@ -213,6 +257,7 @@ inventory behaviors deserve explicit business-rule documentation.
 | U4 | Notification delivery surface (in-app only? email for which events?) | Feature completeness | notifications router + mail templates |
 | U5 | Suspended/disabled buyer semantics (PATCH status exists; side effects unverified) | Permission boundary correctness | users/buyers routers + tests |
 | U6 | Retention snapshot writer/cadence — reader exists, no producer found | Dashboard claims | retention service + cron/scheduler evidence |
+| U7 | Effectiveness of PostgreSQL 18 tuning under real production load | Capacity and latency | `pg_stat_statements`, I/O timing, connection saturation, and slow-query review after a representative period |
 
 ## 9. Confidence summary
 

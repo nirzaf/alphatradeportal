@@ -21,8 +21,21 @@
 > HTTPS API or STARTTLS SMTP fallback. Catalog V2 supplies cursor pagination,
 > SKU, and ordered preferred images; probes use `/api/health/ready`; Grafana
 > and Loki are loopback-only; and Alembic head is
-> `011_catalog_performance_indexes`. Deployment is manual; neither Woodpecker
+> `012_pg18_performance`. Deployment is manual; neither Woodpecker
 > nor GitHub Actions is part of the deployment path.
+
+> **HEAD `83c366b` addendum (2026-08-13):** PostgreSQL is pinned to 18.4 and
+> production tuning now includes bounded application pools, worker-based async
+> I/O, WAL/autovacuum tuning, statement timing, and `pg_stat_statements` from
+> migration 012. Super Admin operators have audited, allowlisted, read-only
+> database record inspection plus bounded/redacted Loki search, live polling,
+> trace lookup, and CSV/JSON export; no shell, SQL console, or arbitrary table
+> access was introduced. Loki storage initialization, WAL, retention, and
+> Vector checkpoint persistence are explicit. The Admin and Buyer portal UI
+> refreshes add responsive auth shells, clearer account/cart flows, segmented
+> OTP entry, loading skeletons, and accessible interaction states. These facts
+> supersede older current-state assumptions but do not rewrite the historical
+> 2026-08-06 findings or score below.
 
 ## Current disposition of snapshot findings
 
@@ -37,6 +50,7 @@
 | S6 inaccessible older order history | **Superseded by later list work** — repeating management lists use bounded server pagination; buyer catalog V2 intentionally uses cursor pagination. Verify each screen's current client contract before changing it. |
 | S4 price-warning request data | **Still requires a dedicated current review** — the historical observation is retained below and is not marked fixed by this documentation refresh. |
 | S8/L5 reservation expiry and S9 stock-adjustment writer | **Still planned/unverified** — tables/configuration alone do not prove an operational writer or expiry scheduler. |
+| Historical observability/admin-tooling coverage | **Superseded** — the current Super Admin portal exposes audited read-only database inspection and sanitized Loki operations; PostgreSQL 18.4 and `pg_stat_statements` are part of the runtime baseline. |
 
 ---
 
@@ -138,10 +152,20 @@
 
 ## 5. Security Notes
 
-- MFA step-up is claim-presence based (`mfa: true`); freshness (within 10 min) is not enforced server-side. Spec marks this Partial — acceptable but documented.
+- Historical note: MFA step-up was claim-presence based (`mfa: true`) in this
+  snapshot. **Superseded:** Admin email OTP is bound to the current session;
+  Super Admin uses a separate 15-minute elevation and sensitive mutations
+  require five-minute freshness.
 - No log-scrubbing test for credentials/tokens/MFA secrets (spec §15 "Planned").
 - Rate limiting: general 30 r/s present; auth-endpoint-specific limits are Planned.
 - No credentials, tokens, or MFA secrets in audit payloads — verified in `audit_service.py` usage.
+
+Current log/database operations add defense in depth: entity, field, filter,
+and sort allowlists; PostgreSQL read-only transactions with a two-second
+statement timeout; nested secret redaction and value truncation; bounded Loki
+windows/responses; CSV formula neutralization; and an audit event for operator
+queries and exports. These controls should still receive periodic regression
+review as the allowlists evolve.
 
 ---
 

@@ -22,6 +22,17 @@
 > `MAIL_PROVIDER`: Resend HTTPS API or STARTTLS SMTP fallback. Deployment is
 > manual; Woodpecker and GitHub Actions are not deployment mechanisms.
 
+> **HEAD `83c366b` addendum (2026-08-13):** The split remains intact after the
+> PostgreSQL 18.4, operations, and portal-UI work. Alembic head is now
+> `012_pg18_performance`, which enables `pg_stat_statements`; production
+> Compose applies a four-worker database connection budget and a tuned
+> PostgreSQL 18 profile. The separate Super Admin workspace now contains
+> audited, allowlisted, read-only database inspection and bounded/redacted Loki
+> log tooling. Admin and buyer visual refreshes remain scoped to their own
+> shells/components plus shared design primitives; no frontend imports another
+> portal's implementation. The original 2026-08-06 review findings below remain
+> historical and are superseded where a current-status note says so.
+
 ---
 
 ## Critical Issues (MUST FIX)
@@ -127,6 +138,10 @@ Location: `packages/shared/package.json`
 - **No buyer behavior drift:** moved buyer/auth files diff to import re-pointing only; token handling, CORS parsing, proxy targets, and the buyer SPA's nginx serving contract are preserved; the reviewed snapshot's builds, typechecks, pytest, and Vitest passed. Rerun `npm run build` and `npm run test` for the current tree.
 - **Critical finding #1 resolved:** admin MFA gate replaced with redirect screen.
 - **Deployment findings resolved:** stale npm lockfile removed, admin nginx includes api.conf, CSS classes renamed.
+- **Later workspace evolution remains isolated:** Super Admin database/log
+  consoles use typed API clients and dedicated components; Admin and Buyer UI
+  refreshes are scoped by portal classes while reusable password, OTP, dialog,
+  and accessibility behavior stays in `packages/shared`.
 
 ## Verified Clean (no findings)
 

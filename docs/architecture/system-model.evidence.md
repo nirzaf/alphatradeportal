@@ -4,7 +4,8 @@ Current-state architecture model for ALPHA TRADE CENTRE. Each claim maps to
 code, config, docs, or runtime evidence. Confidence: high / medium / low /
 unknown (per `architecture-evidence-model.md`).
 
-**Evidence refresh:** 2026-08-13. Historical TOTP/SMTP-only descriptions are
+**Evidence refresh:** 2026-08-13 at HEAD `83c366b`. Historical TOTP/SMTP-only
+and PostgreSQL 16/migration 011-head descriptions are
 superseded by the rows below. The Better Auth two-factor plugin and table still
 exist, but current staff authorization uses session-bound email OTP.
 
@@ -21,9 +22,11 @@ exist, but current staff authorization uses session-bound email OTP.
 | nginx listens on host 127.0.0.1:8081/8443 in production | high | `docker-compose.prod.yml` nginx ports override, DEPLOYMENT.md §1 |
 | Auth-service: Better Auth 1.6 + Hono on :3000 | high | `auth-service/package.json`, `auth-service/src/server.ts`, `auth-service/src/auth-factory.ts` |
 | App: FastAPI + Uvicorn :8000, SQLAlchemy async | high | `backend/Dockerfile`, `backend/app/main.py`, `backend/app/database.py` |
-| Postgres 16 `alphatrade` single store | high | `docker-compose.yml` db service; DEPLOYMENT.md §1 |
+| PostgreSQL 18.4 `alphatrade` single store on the dedicated `pgdata18` volume | high | `docker-compose.yml` db image/volume; `docker-compose.prod.yml` production override |
 | Migrations run as one-shots before app/auth | high | `docker-compose.yml` migrate + auth-migrate services; DEPLOYMENT.md §5.1 |
 | Frontends built **inside** nginx image | high | `nginx/Dockerfile` (apps-build stage) — buyer, admin, and super-admin builds |
+| Production PostgreSQL profile is sized for the current 4-vCPU VPS and uses worker-based async I/O, a 2 GB limit, tuned WAL/autovacuum, statement timing, and `pg_stat_statements` preload | high | `docker-compose.prod.yml` db command/resources |
+| FastAPI production connection budget is four workers × (5 pool + 5 overflow) | high | `docker-compose.prod.yml` app environment/command |
 
 ## B. Auth trust chain
 
@@ -60,7 +63,11 @@ exist, but current staff authorization uses session-bound email OTP.
 | Retention snapshots are **read** by portal KPIs but no writer/scheduler was found in inspected code | medium | `portal.py` reads `RetentionSnapshot`; no producer in services/main inspected |
 | Catalog V2 uses cursor pagination and returns SKU plus ordered preferred image URLs | high | `backend/app/routers/products.py`; `backend/app/services/product_catalog.py` |
 | Preferred catalog images choose approved enhancements and preserve original/legacy fallbacks | high | `backend/app/models/product.py` `preferred_image_urls`; `product_catalog.py` |
-| Catalog search/sort indexes are migration head 011 and match the current query expression | high | `backend/app/migrations/versions/011_catalog_performance_indexes.py`; `product_catalog.py` |
+| Catalog search/sort indexes are defined by migration 011 and match the current query expression | high | `backend/app/migrations/versions/011_catalog_performance_indexes.py`; `product_catalog.py` |
+| Alembic head 012 enables `pg_stat_statements`; migration 011 remains the catalog-index migration | high | `backend/app/migrations/versions/012_postgres_performance_observability.py`; `backend/app/migrations/versions/011_catalog_performance_indexes.py` |
+| Super Admin database inspection exposes only registered entities/fields and allowed search/filter/sort operations | high | `backend/app/services/database_inspector.py` `ENTITY_REGISTRY`; `backend/app/routers/super_admin.py` database endpoints |
+| Database inspection is read-only, statement-timeout bounded, paginated, redacted/truncated, and audited | high | `database_inspector.py` transaction/value handling; `super_admin.py` validation and `super_admin_database_*` audit events |
+| Super Admin database actions route to existing authorized workflows rather than editing records directly | high | `EntityDefinition.actions`; `super-admin-frontend/src/components/DatabasePanel.tsx` |
 
 ## D. Runtime & deployment
 
@@ -75,6 +82,11 @@ exist, but current staff authorization uses session-bound email OTP.
 | `/api/health` and `/api/health/live` are liveness; `/api/health/ready` checks PostgreSQL and auth-service and returns 503 when unavailable | high | `backend/app/main.py` |
 | Nginx `/health` and the app healthcheck use readiness | high | `nginx/snippets/api.conf`; `docker-compose.yml` |
 | Loki and Grafana bind to `127.0.0.1:3100` and `127.0.0.1:3001`; production requires `GRAFANA_ADMIN_PASSWORD` | high | `docker-compose.yml`; `docker-compose.prod.yml` |
+| Loki startup initializes persistent volume ownership, enables WAL and configurable 14-day retention; Vector stores checkpoints in `vector-state` | high | `docker-compose.yml` `loki-init`/volumes; `observability/loki/loki-config.yaml`; `observability/vector/vector.toml` |
+| Vector ingests only app/auth/nginx/database container logs and enriches JSON with service, level, stream, and correlation metadata | high | `observability/vector/vector.toml` |
+| Super Admin logs discover sources and provide bounded/redacted service/level/text/time queries, cursor polling, correlation traces, and CSV/JSON export without accepting raw LogQL | high | `backend/app/routers/super_admin.py`; `super-admin-frontend/src/components/LogsPanel.tsx` |
+| Operator-initiated database/log queries and exports write audit records; five-second cursor polls do not recursively audit every refresh | high | `backend/app/routers/super_admin.py` `_audit_endpoint_query`, database/log endpoints |
+| Daily maintenance is specified as a non-interactive, fail-safe runbook; no repository-hosted deployment scheduler is introduced | high | `docs/MAINTAINER_LOG_OPERATIONS.md`; current deployment policy |
 | Production unpublishes PostgreSQL and RustFS, but FastAPI currently inherits host port `8000:8000` from the base Compose file | high | `docker-compose.yml`; `docker-compose.prod.yml` (`db`/`rustfs` use `ports: !override []`, while `app` has no ports override) |
 | Production deployment is manual; Woodpecker was removed and GitHub Actions is not the deployment mechanism | high | Current repository deployment configuration and operator policy |
 
@@ -86,6 +98,7 @@ exist, but current staff authorization uses session-bound email OTP.
 | Buyer notification surface (which events email vs in-app) | Only table + outbox evidence | Notifications router + templates |
 | Suspension/disable triggers | Status enum only | users/buyers routers + tests |
 | Retention snapshot cadence | Table + service exist; scheduler evidence not checked | retention service + cron |
+| Production tuning benefit | Configuration and instrumentation exist, but workload improvement is a runtime claim | Review `pg_stat_statements`, I/O timing, connections, WAL/checkpoint, and slow-query evidence |
 
 ## F. Known unknowns
 
@@ -95,3 +108,6 @@ exist, but current staff authorization uses session-bound email OTP.
 - U4 notification delivery surface (which events email vs in-app)
 - U5 suspended/disabled buyer semantics (PATCH status exists with reason; side effects unverified)
 - U6 retention snapshot **writer/cadence unknown** — `portal.py` reads `RetentionSnapshot` for KPIs, but no producer or scheduler was found in the inspected services/main code
+- U7 PostgreSQL 18.4 tuning effectiveness — runtime settings and
+  `pg_stat_statements` are present; representative production measurements have
+  not been captured in this source-only refresh
