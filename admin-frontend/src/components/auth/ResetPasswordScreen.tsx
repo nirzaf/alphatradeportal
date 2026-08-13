@@ -29,8 +29,8 @@ export default function ResetPasswordScreen() {
     <div className="authBrandRow"><a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a><LanguageSwitcher /></div>
     <span className="dashEyebrow">{t("passwordRecovery")}</span><h2>{t("chooseNewPassword")}</h2><p>{t("chooseNewPasswordDesc")}</p>
     <form onSubmit={submit}>
-      <label>{t("newPassword")}<PasswordField required minLength={12} name="new-password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /></label>
-      <label>{t("confirmPassword")}<PasswordField required minLength={12} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} /></label>
+      <PasswordField label={t("newPassword")} required minLength={12} name="new-password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
+      <PasswordField label={t("confirmPassword")} required minLength={12} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} />
       {error && <div className="loginError">{error}</div>}{message && <div className="loginMessage">{message}</div>}
       <AsyncButton className="loginSubmit" type="submit" pending={saving} pendingLabel={t("saving")}>{t("updatePassword")}</AsyncButton>
     </form>

@@ -5,6 +5,46 @@ const SUPER_ADMIN_URL = "http://127.0.0.1:5175";
 
 test.describe.configure({ mode: "serial" });
 
+test("password visibility is accessible and consistent across all portals", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const portalUrl of [BUYER_URL, ADMIN_URL, SUPER_ADMIN_URL]) {
+    await page.goto(`${portalUrl}/reset-password?token=visibility-test`);
+    const input = page.getByLabel("New password", { exact: true });
+    const field = page.locator(".passwordField").first();
+    const toggle = field.locator(".passwordToggle");
+
+    await input.fill("VisiblePassword12!");
+    await input.focus();
+    await input.evaluate(element => (element as HTMLInputElement).setSelectionRange(3, 10, "forward"));
+    await toggle.click();
+
+    await expect(input).toHaveAttribute("type", "text");
+    await expect(input).toHaveValue("VisiblePassword12!");
+    await expect(input).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toHaveAccessibleName("Hide password");
+    await expect.poll(() => input.evaluate(element => {
+      const passwordInput = element as HTMLInputElement;
+      return [passwordInput.selectionStart, passwordInput.selectionEnd];
+    })).toEqual([3, 10]);
+
+    const [fieldBox, toggleBox] = await Promise.all([field.boundingBox(), toggle.boundingBox()]);
+    expect(fieldBox).not.toBeNull();
+    expect(toggleBox).not.toBeNull();
+    expect(toggleBox!.width).toBeGreaterThanOrEqual(44);
+    expect(toggleBox!.height).toBeGreaterThanOrEqual(44);
+    expect(toggleBox!.x).toBeGreaterThanOrEqual(fieldBox!.x);
+    expect(toggleBox!.x + toggleBox!.width).toBeLessThanOrEqual(fieldBox!.x + fieldBox!.width + 1);
+
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(input).toHaveAttribute("type", "password");
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  }
+});
+
 test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ page }) => {
   const phoneNumber = "0771111111";
   const normalizedPhoneNumber = "+94771111111";

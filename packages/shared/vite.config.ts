@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     coverage: {
-      include: ["src/api/client.ts", "src/i18n.tsx"],
+      include: ["src/api/client.ts", "src/i18n.tsx", "src/components/common/PasswordField.tsx"],
       reporter: ["text", "cobertura"],
     },
   },

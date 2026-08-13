@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Shared auth, API, i18n, and UI building blocks for the buyer and admin portals",
   "scripts": {
+    "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
   "exports": {

@@ -61,7 +61,7 @@ export default function LoginScreen() {
         ) : (
           <form onSubmit={submit}>
           <label>{t("businessEmail")}<div className="loginInput"><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div></label>
-          <label>{t("password")}<PasswordField required name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+          <PasswordField label={t("password")} required name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
           {error && <div className="loginError">{error}</div>}
           {resetSent && <div className="loginMessage">{t("passwordResetSentNotice")}</div>}
           <button className="loginSubmit" disabled={loading}>{loading ? t("signingIn") : t("signInToPortal")}</button>

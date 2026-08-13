@@ -190,11 +190,11 @@ export default function LoginScreen() {
               <label>{t("optionalEmail")}<div className="loginInput"><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" disabled={busy} /></div></label>
             </>}
             {(mode === "login" || mode === "forgot") && <label>{t("emailOrMobile")}<div className="loginInput"><input required value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" disabled={busy} /></div></label>}
-            {(mode === "login" || mode === "register") && <label>{t("password")}<PasswordField required minLength={12} name="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} disabled={busy} /></label>}
+            {(mode === "login" || mode === "register") && <PasswordField label={t("password")} required minLength={12} name="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} disabled={busy} />}
             {(mode === "verify-phone" || mode === "reset-phone") && <label>{t("verificationCode")}<div className="loginInput"><input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, ""))} autoComplete="one-time-code" disabled={busy} /></div></label>}
             {mode === "reset-phone" && <>
-              <label>{t("newPassword")}<PasswordField required minLength={12} name="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password" disabled={busy} /></label>
-              <label>{t("confirmPassword")}<PasswordField required minLength={12} name="confirm-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" disabled={busy} /></label>
+              <PasswordField label={t("newPassword")} required minLength={12} name="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
+              <PasswordField label={t("confirmPassword")} required minLength={12} name="confirm-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
             </>}
             {error && <div className="loginError" role="alert">{error}</div>}
             {message && <div className="loginMessage" role="status">{message}</div>}
