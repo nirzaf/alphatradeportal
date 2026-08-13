@@ -7,6 +7,7 @@ type CartContextType = {
   cartTotal: number;
   add: (id: number) => void;
   decrease: (id: number) => void;
+  remove: (id: number) => void;
   clear: () => void;
   getProductQty: (id: number) => number;
 };
@@ -35,6 +36,15 @@ export function CartProvider({ products, children }: { products: Product[]; chil
 
   const clear = useCallback(() => setCart({}), []);
 
+  const remove = useCallback((id: number) => {
+    setCart(current => {
+      if (!(id in current)) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
   const getProductQty = useCallback((id: number) => cart[id] || 0, [cart]);
 
   const { cartCount, cartTotal } = useMemo(() => {
@@ -47,7 +57,7 @@ export function CartProvider({ products, children }: { products: Product[]; chil
   }, [cart, products]);
 
   return (
-    <CartContext.Provider value={{ items: cart, cartCount, cartTotal, add, decrease, clear, getProductQty }}>
+    <CartContext.Provider value={{ items: cart, cartCount, cartTotal, add, decrease, remove, clear, getProductQty }}>
       {children}
     </CartContext.Provider>
   );

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { sendPhoneOtp, useAuth, verifyPhoneOtp } from "@alphatrade/shared/auth";
+import SegmentedOtpInput from "./SegmentedOtpInput";
 
 export default function PhoneEnrollmentScreen() {
   const { t } = useLanguage();
@@ -30,14 +31,17 @@ export default function PhoneEnrollmentScreen() {
     }
   }
 
-  return <main className="loginPage"><section className="loginPanel"><div className="loginBox">
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}><BrandLogo variant="white" /><LanguageSwitcher /></div>
+  return <main className="loginPage buyerAuthPage"><section className="loginPanel buyerAuthPanel"><div className="loginBox">
+    <div className="buyerAuthTopbar"><a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a><LanguageSwitcher /></div>
+    <ol className="buyerAuthProgress" aria-label={t("buyerAuthProgress")}>
+      {[t("buyerAuthStepSignIn"), t("buyerAuthStepVerify"), t("buyerAuthStepComplete")].map((step, index) => <li key={step} className={index <= (sent ? 1 : 0) ? "active" : ""} aria-current={index === (sent ? 1 : 0) ? "step" : undefined}><i>{index + 1}</i><span>{step}</span></li>)}
+    </ol>
     <span className="dashEyebrow">{t("mobileVerification")}</span>
     <h2>{t("verifyMobileNumber")}</h2>
     <p>{sent ? t("enterSmsOtp") : t("mobileRegistrationDesc")}</p>
     <form onSubmit={submit} aria-busy={working}>
-      <label>{t("mobileNumber")}<div className="loginInput"><input required type="tel" value={phoneNumber} onChange={event => setPhoneNumber(event.target.value)} disabled={working || sent} placeholder="07XXXXXXXX" /></div></label>
-      {sent && <label>{t("verificationCode")}<div className="loginInput"><input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, ""))} /></div></label>}
+      <label>{t("mobileNumber")}<div className="loginInput"><input required type="tel" value={phoneNumber} onChange={event => setPhoneNumber(event.target.value)} disabled={working || sent} placeholder="07XXXXXXXX" autoComplete="tel" /></div></label>
+      {sent && <SegmentedOtpInput label={t("verificationCode")} value={otp} onChange={setOtp} autoComplete="one-time-code" disabled={working} invalid={!!error} />}
       {error && <div className="loginError" role="alert">{error}</div>}
       <button className="loginSubmit" disabled={working}>{working ? t("submitting") : sent ? t("verifyAndContinue") : t("sendVerificationCode")}</button>
     </form>

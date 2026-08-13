@@ -43,11 +43,16 @@ type CatalogRowProps = {
   addToCart: (productId: number) => void;
   decreaseFromCart: (productId: number) => void;
   onFavoriteToggle: (productId: number) => void;
+  rowHeight: number;
 };
 
 const DEFAULT_CATEGORY = "All products";
 const PAGE_SIZE = 24;
-const ROW_HEIGHT = 470;
+export function getCatalogRowHeight(gridColumns: number): number {
+  if (gridColumns <= 1) return 520;
+  if (gridColumns === 2) return 500;
+  return 470;
+}
 
 function toBackendSort(sort: CatalogFilters["sort"]): string {
   if (sort === "Price: low to high") return "price";
@@ -81,9 +86,9 @@ function parseCatalogState(): UrlFilterState {
   };
 }
 
-function buildGridHeight(rows: number): number {
+function buildGridHeight(rows: number, rowHeight: number): number {
   if (rows <= 0) return 0;
-  const estimate = rows * ROW_HEIGHT;
+  const estimate = rows * rowHeight;
   return Math.min(Math.max(estimate, 420), 920);
 }
 
@@ -290,7 +295,8 @@ export default function CatalogView({
   }, [gridWidth]);
 
   const rows = useMemo(() => Math.ceil(items.length / gridColumns), [items.length, gridColumns]);
-  const height = useMemo(() => buildGridHeight(rows), [rows]);
+  const rowHeight = useMemo(() => getCatalogRowHeight(gridColumns), [gridColumns]);
+  const height = useMemo(() => buildGridHeight(rows, rowHeight), [rows, rowHeight]);
 
   const categoryRows = useMemo(() => {
     const uniqueCategories = Array.from(new Set([DEFAULT_CATEGORY, ...categories, ...Object.keys(categoryCounts)]));
@@ -325,6 +331,7 @@ export default function CatalogView({
     addToCart,
     decreaseFromCart,
     onFavoriteToggle,
+    rowHeight: activeRowHeight,
   }: RowComponentProps<CatalogRowProps>) => {
       const firstIndex = rowIndex * gridColumns;
       const rowItemsSlice = rowItems.slice(firstIndex, firstIndex + gridColumns);
@@ -351,7 +358,7 @@ export default function CatalogView({
                 className="productCard"
                 style={{
                   width: Math.max((gridWidth / gridColumns) - 10, 240),
-                  height: ROW_HEIGHT - 12,
+                  height: activeRowHeight - 12,
                   boxSizing: "border-box",
                   margin: "6px",
                 }}
@@ -419,7 +426,7 @@ export default function CatalogView({
         </div>
       );
     },
-    [gridColumns, gridWidth, getProductImage, localizeCategory, t, formatCurrency, formatNumber],
+    [gridColumns, gridWidth, getProductImage, localizeCategory, t, formatCurrency, formatNumber, rowHeight],
   );
 
   const toggleFavorite = useCallback((productId: number) => {
@@ -487,15 +494,15 @@ export default function CatalogView({
             </div>
           </div>
 
-          {loading && items.length === 0 ? <div className="empty">{t("loadingPortal")}</div> : null}
+          {loading && items.length === 0 ? <div className="buyerCatalogSkeleton" aria-label={t("loadingPortal")} aria-busy="true">{Array.from({ length: 8 }, (_, index) => <div className="buyerProductSkeleton" key={index}><i /><span /><span /><b /></div>)}</div> : null}
           {errorMessage && !loading ? <p className="errorMessage">{t(errorMessage)}</p> : null}
-          {items.length > 0 ? (
+          {!loading && items.length > 0 ? (
             <div ref={gridRef}>
               {gridWidth > 0 ? (
                 <List
                   className="catalogGrid"
                   rowCount={rows}
-                  rowHeight={ROW_HEIGHT}
+                  rowHeight={rowHeight}
                   style={{ height: height || 420, width: gridWidth }}
                   rowComponent={rowRenderer}
                   rowProps={{
@@ -506,16 +513,17 @@ export default function CatalogView({
                     decreaseFromCart: decrease,
                     getQuantity: getProductQty,
                     onFavoriteToggle: toggleFavorite,
+                    rowHeight,
                   }}
                 />
               ) : <div className="empty" aria-live="polite">{t("loadingPortal")}</div>}
             </div>
-          ) : (
+          ) : !loading ? (
             <div className="empty">
               <Search aria-hidden="true" /><h3>{t("noProducts")}</h3><p>{t("tryAnother")}</p>
               <button type="button" onClick={clearFilters}>{t("clearFilters")}</button>
             </div>
-          )}
+          ) : null}
 
           {items.length > 0 && (
             hasMore ? (

@@ -22,7 +22,7 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
         <LayoutDashboard size={18} aria-hidden="true" />{t("dashboard")}
       </button>
       <button type="button" onClick={() => setCartOpen(true)}>
-        <ShoppingCart size={18} aria-hidden="true" />{t("shoppingCart")}{cartCount > 0 ? ` (${cartCount})` : ""}
+        <span className="mobileTabIcon"><ShoppingCart size={18} aria-hidden="true" />{cartCount > 0 && <em>{cartCount}</em>}</span><span>{t("cart")}</span>
       </button>
     </nav>
   );

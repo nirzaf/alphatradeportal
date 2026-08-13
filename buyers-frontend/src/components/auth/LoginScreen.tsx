@@ -12,6 +12,7 @@ import {
   useAuth,
   verifyPhoneOtp,
 } from "@alphatrade/shared/auth";
+import SegmentedOtpInput from "./SegmentedOtpInput";
 
 type Mode = "login" | "register" | "verify-phone" | "forgot" | "reset-phone";
 
@@ -171,15 +172,34 @@ export default function LoginScreen() {
     : mode === "register" ? t("createBuyerAccount")
       : mode === "forgot" ? t("resetYourPassword")
         : mode === "reset-phone" ? t("chooseNewPassword") : t("verifyMobileNumber");
+  const isVerificationStep = mode === "verify-phone" || mode === "reset-phone";
+  const progressStep = isVerificationStep ? 2 : mode === "register" ? 1 : 0;
 
   return (
-    <main className="loginPage">
-      <section className="loginPanel">
+    <main className="loginPage buyerAuthPage">
+      <aside className="buyerAuthStory" aria-hidden="true">
+        <div className="brand buyerAuthBrand"><BrandLogo variant="white" /></div>
+        <div className="buyerAuthStoryContent">
+          <span className="buyerAuthKicker">{t("wholesaleMarketplace")}</span>
+          <h1>{t("buyerAuthTrustTitle")}</h1>
+          <p>{t("buyerAuthTrustCopy")}</p>
+          <ul>
+            <li>{t("buyerAuthTrustPointOne")}</li>
+            <li>{t("buyerAuthTrustPointTwo")}</li>
+          </ul>
+        </div>
+      </aside>
+      <section className="loginPanel buyerAuthPanel">
         <div className="loginBox">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-            <a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE" style={{ marginBottom: 0 }}><BrandLogo variant="white" /></a>
+          <div className="buyerAuthTopbar">
+            <a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a>
             <LanguageSwitcher />
           </div>
+          <ol className="buyerAuthProgress" aria-label={t("buyerAuthProgress")}>
+            {[t("buyerAuthStepSignIn"), t("buyerAuthStepVerify"), t("buyerAuthStepComplete")].map((step, index) => (
+              <li key={step} className={index <= progressStep ? "active" : ""} aria-current={index === progressStep ? "step" : undefined}><i>{index + 1}</i><span>{step}</span></li>
+            ))}
+          </ol>
           <span className="dashEyebrow">{mode === "verify-phone" || mode === "reset-phone" ? t("mobileVerification") : t("securePortal")}</span>
           <h2>{title}</h2>
           <p>{mode === "register" ? t("mobileRegistrationDesc") : mode === "verify-phone" ? t("enterSmsOtp") : mode === "reset-phone" ? t("smsResetDesc") : mode === "forgot" ? t("resetIdentifierDesc") : t("mobileSignInDesc")}</p>
@@ -191,7 +211,7 @@ export default function LoginScreen() {
             </>}
             {(mode === "login" || mode === "forgot") && <label>{t("emailOrMobile")}<div className="loginInput"><input required value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" disabled={busy} /></div></label>}
             {(mode === "login" || mode === "register") && <PasswordField label={t("password")} required minLength={12} name="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} disabled={busy} />}
-            {(mode === "verify-phone" || mode === "reset-phone") && <label>{t("verificationCode")}<div className="loginInput"><input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, ""))} autoComplete="one-time-code" disabled={busy} /></div></label>}
+            {(mode === "verify-phone" || mode === "reset-phone") && <SegmentedOtpInput label={t("verificationCode")} value={otp} onChange={setOtp} autoComplete="one-time-code" disabled={busy} invalid={!!error} />}
             {mode === "reset-phone" && <>
               <PasswordField label={t("newPassword")} required minLength={12} name="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
               <PasswordField label={t("confirmPassword")} required minLength={12} name="confirm-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
