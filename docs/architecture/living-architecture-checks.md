@@ -42,7 +42,7 @@ Current deployment smoke checks:
 | Deployment claim | Controlling source | Smoke check |
 |---|---|---|
 | Six public hosts share the Cloudflare Tunnel origin | `docs/DEPLOYMENT.md`, `docs/VPS-INFRASTRUCTURE.md` | Verify `alphatradecentre.com`, `www`, `admin`, `superadmin`, `api`, and `cdn` are present in the tunnel dashboard and route to `http://127.0.0.1:8081` |
-| Current Alembic head is catalog performance indexes | `backend/app/migrations/versions/011_catalog_performance_indexes.py` | `rg -n '011_catalog_performance_indexes' docs README.md AGENTS.md` |
+| Current Alembic head enables PostgreSQL performance observability | `backend/app/migrations/versions/012_postgres_performance_observability.py` | `rg -n '012_postgres_performance_observability' docs README.md AGENTS.md` |
 | Production origin certificate is Cloudflare Origin CA | `docs/DEPLOYMENT.md`, VPS `nginx/ssl/fullchain.pem` | `openssl x509 -in /opt/ckc/nginx/ssl/fullchain.pem -noout -issuer -subject -enddate` |
 
 ## 3. Git-change staleness detector

@@ -48,7 +48,7 @@ routing, outbox, audit, retention, and deployment topology. See
   Grafana/Loki publish only on loopback and production Grafana requires a
   secret password.
 - **Deployment topology** — tunnel, hostnames, selectable Resend/SMTP mail,
-  Neon backup, migration head 011, and l4l isolation.
+  Neon backup, migration head 012, and l4l isolation.
 
 ## 4. Corrections applied in the 2026-08-09 snapshot
 

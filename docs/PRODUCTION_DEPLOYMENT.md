@@ -35,7 +35,7 @@ fallback secret even while Resend is active.
 The image enhancement worker is server-side only. Set `GEMINI_API_KEY` in the deployment secret environment after revoking any key shared during development. Do not place it in source control, Vite variables, runtime settings, browser responses, or logs. The safe production defaults are `GEMINI_MODEL=gemini-3.1-flash-image`, `GEMINI_OUTPUT_SIZE=1200`, and `GEMINI_OUTPUT_QUALITY=88`. The Super Admin portal can disable processing and adjust approved non-secret settings; it cannot read or change the API key.
 
 Apply the Alembic migration before starting the application workers. The current
-backend head is `011_catalog_performance_indexes`; it adds catalog filter/sort
+backend head is `012_postgres_performance_observability`; migration 011 adds catalog filter/sort
 indexes and the PostgreSQL full-text search index. Product saves and uploads
 never queue Gemini automatically: an Admin or Super Admin must explicitly
 select and queue images. Generated WebP candidates remain separate from
@@ -77,7 +77,7 @@ Confirm the migrated backend revision:
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db \
   psql -U alphatrade -d alphatrade -Atc 'select version_num from alembic_version'
-# expected: 011_catalog_performance_indexes
+# expected: 012_postgres_performance_observability
 ```
 
 If the feature gate blocks the release, use a pinned custom Nginx image containing both `--with-http_v3_module` and Brotli, set `NGINX_BASE_IMAGE` to that image, rebuild, and rerun the gate. Set `REQUIRE_NGINX_EXTRAS=false` only when an HTTP/2+gzip deployment has been explicitly accepted.
@@ -155,6 +155,23 @@ docker compose start app nginx
 ```
 
 Store backups outside the VPS as well and periodically perform a restore drill.
+
+### PostgreSQL 18 production profile
+
+The production override is sized for the current four-vCPU VPS and gives the
+database a 2 GB memory ceiling with 512 MB of shared buffers. PostgreSQL 18's
+asynchronous I/O runs with four worker processes; `io_uring` must not be selected
+because the VPS container security profile rejects queue creation. SSD-aware
+planner and I/O concurrency settings, WAL compression, smoother checkpoints,
+and proactive autovacuum thresholds are enabled without weakening `fsync`,
+`full_page_writes`, `synchronous_commit`, or data checksums.
+
+Migration `012_postgres_performance_observability` enables
+`pg_stat_statements`; I/O and WAL timing are enabled because `pg_test_timing`
+measured approximately 26 ns per timing call on this host. Review slow queries
+using normalized statement statistics and `EXPLAIN (ANALYZE, BUFFERS)` before
+adding indexes or changing memory settings. Re-audit the profile whenever the
+VPS size, database container limit, Uvicorn worker count, or workload changes.
 
 ### PostgreSQL major-version upgrades
 

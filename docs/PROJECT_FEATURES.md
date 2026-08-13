@@ -34,6 +34,7 @@ This document is the authoritative specification for implementation, testing, an
 | 2.2 | 2026-08-13 | — | Documentation sync against current code/config: production Resend mail transport with SMTP fallback; Admin and Super Admin email-OTP gates (no authenticator requirement in current portal flows); explicit Nginx auth/API routing and shared API-origin resolution; Catalog V2 SKU/facets/preferred-image contract; readiness/loopback observability behavior; migration head 011 and current aggregate test/build commands |
 | 2.3 | 2026-08-13 | — | Professional transactional mail system: all 15 templates share the official ATC logo and red/black theme, responsive email-safe HTML and plain-text parity; SMTP and Resend embed the logo by CID; account/order messages include available decision reasons, order references, and statuses |
 | 2.4 | 2026-08-13 | — | PostgreSQL 18.4 major upgrade: production, development, integration, restore-drill, and CI databases use the pinned stable image; PostgreSQL 18's version-specific data layout mounts `/var/lib/postgresql`; production migration uses a verified logical backup, a fresh `pgdata18` volume, and a retained PostgreSQL 16 rollback volume |
+| 2.5 | 2026-08-13 | — | PostgreSQL 18 production profile: worker-based asynchronous I/O sized for four vCPUs, 2 GB database memory limit with 512 MB shared buffers, SSD-aware planner/I/O concurrency, WAL/checkpoint and proactive autovacuum tuning, checksum-preserving durability, bounded FastAPI pools, I/O timing, and migration-backed `pg_stat_statements` observability |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -712,6 +713,7 @@ the URL. Dashboard summary widgets remain intentionally bounded previews.
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |
 | PostgreSQL 18.4 runtime and major-upgrade safety | Implemented | Runtime/CI images are pinned to `postgres:18.4-alpine`; PostgreSQL 18's `/var/lib/postgresql` mount is used; §18 and `docs/PRODUCTION_DEPLOYMENT.md` require a verified logical restore into a fresh volume while retaining the PostgreSQL 16 rollback volume |
+| PostgreSQL 18 production performance profile | Implemented | Four-worker AIO (the VPS blocks `io_uring`), 512 MB shared buffers within a 2 GB limit, SSD planner/I/O concurrency, compressed WAL, smoother checkpoints, lower autovacuum thresholds, data/WAL I/O timing, `pg_stat_statements`, and bounded per-worker FastAPI pools; fsync, full-page writes, synchronous commit, and checksums remain enabled |
 | Production testing gate | Implemented | Reproducible Python/pnpm dependencies; isolated `docker-compose.test.yml`; PostgreSQL integration, cross-service auth, Playwright, failure-path and component suites; per-service global floors and 80% changed-line coverage; PR, nightly browser, and weekly restore workflows |
 | Shared `BrandLogo` component | Implemented | `packages/shared/src/components/common/BrandLogo.tsx`; SVG logo with `variant` prop ("white" or default); used across all auth screens and headers |
 | Shared `Dialog` component | Implemented | `packages/shared/src/components/common/Dialog.tsx`; accessible modal with kicker/title/close label; replaces ad-hoc product modal and buyer status `window.prompt` |
@@ -787,7 +789,7 @@ main.py (FastAPI app, router registration, health endpoints)
                           order_override.py (Super Admin order decision override)
   └── models/             SQLAlchemy ORM (one file per entity)
   └── schemas/            Pydantic request/response contracts (one file per domain)
-  └── migrations/         Alembic: 001_initial through 011_catalog_performance_indexes
+  └── migrations/         Alembic: 001_initial through 012_postgres_performance_observability
 ```
 
 Configuration is centralized in `config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`).
@@ -900,7 +902,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `buyerStatus` state; status `<select>` with active/pending/suspended/rejected options; `filteredBuyers` computation |
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py` through `011_catalog_performance_indexes.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
+| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), `migrations/versions/001_initial.py` through `012_postgres_performance_observability.py`; `backend/app/database.py` | seed: `scripts/seed-db.py` |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; CI in `.github/workflows/` |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Base-domain configuration | §18, §19 | — | `.env` `BASE_DOMAIN` is the single hostname root; `nginx/Dockerfile` generates host routing; Vite receives `VITE_BASE_DOMAIN`; certificate SAN defaults derive from the same value |

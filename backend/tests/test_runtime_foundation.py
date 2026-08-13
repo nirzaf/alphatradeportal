@@ -249,6 +249,27 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     assert "proxy_pass http://fastapi/api/health/ready;" in nginx_api
 
 
+def test_production_postgres_18_profile_enables_safe_vps_optimizations():
+    production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
+
+    for setting in (
+        "shared_buffers=512MB",
+        "effective_cache_size=1536MB",
+        "io_method=worker",
+        "io_workers=4",
+        "wal_compression=on",
+        "random_page_cost=1.1",
+        "track_io_timing=on",
+        "track_wal_io_timing=on",
+        "shared_preload_libraries=pg_stat_statements",
+    ):
+        assert setting in production
+    assert "memory: 2G" in production
+    assert "shm_size: 256m" in production
+    assert "DATABASE_POOL_SIZE: 5" in production
+    assert "DATABASE_MAX_OVERFLOW: 5" in production
+
+
 def test_image_url_normalization_removes_empty_duplicates_and_caps_gallery():
     urls = ["", " first ", "first", *[f"image-{index}" for index in range(20)]]
     normalized = normalized_image_urls(urls, " legacy ")
