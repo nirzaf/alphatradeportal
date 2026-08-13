@@ -1,12 +1,12 @@
 """Enable PostgreSQL statement-level performance observability.
 
-Revision ID: 012_postgres_performance_observability
+Revision ID: 012_pg18_performance
 Revises: 011_catalog_performance_indexes
 """
 from alembic import op
 
 
-revision = "012_postgres_performance_observability"
+revision = "012_pg18_performance"
 down_revision = "011_catalog_performance_indexes"
 branch_labels = None
 depends_on = None
