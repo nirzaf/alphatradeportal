@@ -156,6 +156,22 @@ docker compose start app nginx
 
 Store backups outside the VPS as well and periodically perform a restore drill.
 
+### PostgreSQL major-version upgrades
+
+PostgreSQL major versions are not data-directory compatible. For PostgreSQL 18,
+the official container image also changed its persistent mount to
+`/var/lib/postgresql`, with `PGDATA` stored below a version-specific directory.
+Never start PostgreSQL 18 against the former PostgreSQL 16 `pgdata` volume.
+
+For a major upgrade, stop all database writers, create and validate a logical
+backup with the destination version's `pg_dump`/`pg_restore` tools, restore into
+a fresh `pgdata18` volume, and compare schemas and critical row counts before
+reopening traffic. Retain the stopped PostgreSQL 16 container/volume and the
+logical dump until the rollback window closes. Rollback means stopping writers,
+switching the Compose definition back to the prior image and volume, and
+restarting the retained cluster; never attach the newer volume to the older
+server.
+
 ## Certificate renewal
 
 Issue or renew the live certificate from the authenticated Cloudflare dashboard

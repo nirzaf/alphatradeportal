@@ -33,6 +33,7 @@ This document is the authoritative specification for implementation, testing, an
 | 2.1 | 2026-08-12 | — | Documentation sync: Alembic head updated to `011_catalog_performance_indexes` (migrations 010–011 added); backend structure in §23.2 updated with `system_logs.py`, `order_override.py`, `product_catalog.py`, `image_enhancement.py`, `runtime_secrets.py` services; §24 navigation guide migration reference updated |
 | 2.2 | 2026-08-13 | — | Documentation sync against current code/config: production Resend mail transport with SMTP fallback; Admin and Super Admin email-OTP gates (no authenticator requirement in current portal flows); explicit Nginx auth/API routing and shared API-origin resolution; Catalog V2 SKU/facets/preferred-image contract; readiness/loopback observability behavior; migration head 011 and current aggregate test/build commands |
 | 2.3 | 2026-08-13 | — | Professional transactional mail system: all 15 templates share the official ATC logo and red/black theme, responsive email-safe HTML and plain-text parity; SMTP and Resend embed the logo by CID; account/order messages include available decision reasons, order references, and statuses |
+| 2.4 | 2026-08-13 | — | PostgreSQL 18.4 major upgrade: production, development, integration, restore-drill, and CI databases use the pinned stable image; PostgreSQL 18's version-specific data layout mounts `/var/lib/postgresql`; production migration uses a verified logical backup, a fresh `pgdata18` volume, and a retained PostgreSQL 16 rollback volume |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -577,7 +578,7 @@ Proposed initial targets — **pending sign-off against expected traffic and hos
 **Deployment assumption (explicit):** single-server Docker Compose behind Nginx. Horizontal scaling of FastAPI workers is supported (stateless services); scaling beyond one host requires externalizing PostgreSQL and is out of scope for the current release.
 
 Implemented:
-- Docker Compose stack: PostgreSQL 16, auth service, FastAPI (Uvicorn), Nginx (static build + reverse proxy), Alembic migrate step, optional seed profile.
+- Docker Compose stack: PostgreSQL 18.4, auth service, FastAPI (Uvicorn), Nginx (static build + reverse proxy), Alembic migrate step, optional seed profile.
 - Three SPA builds served by one Nginx container: buyer portal from `/usr/share/nginx/html/` (`alphatradecentre.com`) and Admin Console from `/usr/share/nginx/admin/` (`admin.alphatradecentre.com`), Super Admin portal from `/usr/share/nginx/super-admin/` (`superadmin.alphatradecentre.com`), all built in a single pnpm workspace stage (`nginx/Dockerfile`).
 - Production TLS uses a Cloudflare Tunnel at the edge and a Cloudflare Origin CA certificate on the VPS for the apex and wildcard hostnames; HTTP/2, gzip, immutable caching for hashed static assets, and an optional ACME challenge path remain available for direct-origin/reference deployments.
 - Health check endpoint used by Nginx/Docker monitoring.
@@ -710,6 +711,7 @@ the URL. Dashboard summary widgets remain intentionally bounded previews.
 | Pagination contract | Implemented | Endpoint-specific offset limits plus cursor-based Catalog V2; portal list pages cap buyer/Admin rows at 10 (§13.4) |
 | CSRF + cookie hardening | Planned | §5.3 |
 | Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |
+| PostgreSQL 18.4 runtime and major-upgrade safety | Implemented | Runtime/CI images are pinned to `postgres:18.4-alpine`; PostgreSQL 18's `/var/lib/postgresql` mount is used; §18 and `docs/PRODUCTION_DEPLOYMENT.md` require a verified logical restore into a fresh volume while retaining the PostgreSQL 16 rollback volume |
 | Production testing gate | Implemented | Reproducible Python/pnpm dependencies; isolated `docker-compose.test.yml`; PostgreSQL integration, cross-service auth, Playwright, failure-path and component suites; per-service global floors and 80% changed-line coverage; PR, nightly browser, and weekly restore workflows |
 | Shared `BrandLogo` component | Implemented | `packages/shared/src/components/common/BrandLogo.tsx`; SVG logo with `variant` prop ("white" or default); used across all auth screens and headers |
 | Shared `Dialog` component | Implemented | `packages/shared/src/components/common/Dialog.tsx`; accessible modal with kicker/title/close label; replaces ad-hoc product modal and buyer status `window.prompt` |
@@ -754,7 +756,7 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 | **packages/shared** | TypeScript source package (`@alphatrade/shared`) | Shared auth client/token manager, API client, types, i18n dictionary, common UI (BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal), brand assets (logo PNGs), globals stylesheet; consumed by all three SPAs via pnpm `workspace:*`. Subpath exports (`./auth`, `./api`, `./i18n`, `./types`, `./styles`) keep auth-client init out of i18n/types-only imports | `packages/shared/src/` |
 | **auth-service** | Hono + Better Auth (TypeScript) | Authentication authority: sign-in/up, email verification, password reset, TOTP MFA, EdDSA JWT issuance via JWKS, Super Admin OTP challenge endpoints, internal admin endpoints (session revocation, MFA reset, password reset); owns auth mail | `auth-service/src/` |
 | **app** | FastAPI + async SQLAlchemy 2 + asyncpg | Business API: onboarding, catalog, orders, admin operations, notifications, audit, **super-admin operations** (user management, bulk actions, order overrides, system settings, audit log viewing) | `backend/app/` |
-| **db** | PostgreSQL 16 | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14); includes `auth_super_admin_challenges` and `system_settings` | `backend/app/migrations/` |
+| **db** | PostgreSQL 18.4 | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14); includes `auth_super_admin_challenges` and `system_settings` | `backend/app/migrations/` |
 | **migrate / auth-migrate** | Alembic / Better Auth migrate | One-shot migration jobs that run before `app` / `auth-service` start | `docker-compose.prod.yml` |
 | **TLS tooling** | Cloudflare Origin CA in production; certbot for reference deployments | Edge-to-origin certificate management; optional ACME issuance/renewal | Cloudflare dashboard; `scripts/issue-cert.sh`, `scripts/renew-cert.sh` |
 
