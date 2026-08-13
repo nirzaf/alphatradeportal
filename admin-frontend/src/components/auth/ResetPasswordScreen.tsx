@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { authClient } from "@alphatrade/shared/auth";
-import { AsyncButton, BrandLogo, LanguageSwitcher, PasswordField, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, PasswordField, useLanguage } from "@alphatrade/shared";
+import AdminAuthShell from "./AdminAuthShell";
 
 export default function ResetPasswordScreen() {
   const { t } = useLanguage();
@@ -25,15 +26,16 @@ export default function ResetPasswordScreen() {
     finally { setSaving(false); }
   }
 
-  return <main className="loginPage"><section className="loginPanel"><div className="loginBox">
-    <div className="authBrandRow"><a className="brand loginBrandCol" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a><LanguageSwitcher /></div>
-    <span className="dashEyebrow">{t("passwordRecovery")}</span><h2>{t("chooseNewPassword")}</h2><p>{t("chooseNewPasswordDesc")}</p>
-    <form onSubmit={submit}>
-      <PasswordField label={t("newPassword")} required minLength={12} name="new-password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
-      <PasswordField label={t("confirmPassword")} required minLength={12} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} />
-      {error && <div className="loginError">{error}</div>}{message && <div className="loginMessage">{message}</div>}
-      <AsyncButton className="loginSubmit" type="submit" pending={saving} pendingLabel={t("saving")}>{t("updatePassword")}</AsyncButton>
-    </form>
-    <div className="authLinks"><button type="button" onClick={() => { window.location.href = "/"; }}>{t("backToSignIn")}</button></div>
-  </div></section></main>;
+  return (
+    <AdminAuthShell eyebrow={t("passwordRecovery")} title={t("chooseNewPassword")} description={t("chooseNewPasswordDesc")}>
+      <form className="adminAuthForm" onSubmit={submit}>
+        <PasswordField id="admin-new-password" label={t("newPassword")} required minLength={12} name="new-password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
+        <PasswordField id="admin-confirm-password" label={t("confirmPassword")} required minLength={12} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+        {error && <div className="loginError" role="alert">{error}</div>}
+        {message && <div className="loginMessage" role="status">{message}</div>}
+        <AsyncButton className="loginSubmit" type="submit" pending={saving} pendingLabel={t("saving")}>{t("updatePassword")}</AsyncButton>
+      </form>
+      <div className="authLinks"><button className="authLinkButton" type="button" onClick={() => { window.location.href = "/"; }}>{t("backToSignIn")}</button></div>
+    </AdminAuthShell>
+  );
 }

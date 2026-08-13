@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
-import { BrandLogo, PasswordField, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, PasswordField, useLanguage } from "@alphatrade/shared";
+import AdminAuthShell from "./AdminAuthShell";
 
 export default function LoginScreen() {
   const { t } = useLanguage();
@@ -46,29 +47,33 @@ export default function LoginScreen() {
   }
 
   return (
-    <main className="loginPage">
-      <section className="loginPanel"><div className="loginBox">
-        <a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
-        <span className="dashEyebrow">{t("adminConsole")}</span>
-        <h2>{twoFactorRequired ? "Two-factor verification" : t("welcomeBack")}</h2>
-        <p>{twoFactorRequired ? "Enter the 6-digit code from Google Authenticator." : t("issuedCredentials")}</p>
-        {twoFactorRequired ? (
-          <form onSubmit={submitCode}>
-            <label>Authenticator code<div className="loginInput"><input required inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></div></label>
-            {error && <div className="loginError">{error}</div>}
-            <button className="loginSubmit" disabled={loading}>{loading ? t("signingIn") : "Verify and continue"}</button>
-          </form>
-        ) : (
-          <form onSubmit={submit}>
-          <label>{t("businessEmail")}<div className="loginInput"><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div></label>
-          <PasswordField label={t("password")} required name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-          {error && <div className="loginError">{error}</div>}
-          {resetSent && <div className="loginMessage">{t("passwordResetSentNotice")}</div>}
-          <button className="loginSubmit" disabled={loading}>{loading ? t("signingIn") : t("signInToPortal")}</button>
-          <div className="authLinks"><button type="button" disabled={resetting || loading} onClick={() => void requestPasswordReset()}>{resetting ? t("sendingLink") : t("forgotPassword")}</button></div>
-          </form>
-        )}
-      </div></section>
-    </main>
+    <AdminAuthShell
+      eyebrow={twoFactorRequired ? t("adminMfaEyebrow") : t("adminSignInEyebrow")}
+      title={twoFactorRequired ? t("adminMfaTitle") : t("welcomeBack")}
+      description={twoFactorRequired ? t("adminMfaDesc") : t("issuedCredentials")}
+    >
+      {twoFactorRequired ? (
+        <form className="adminAuthForm" onSubmit={submitCode}>
+          <div className="adminAuthField">
+            <label htmlFor="admin-two-factor-code">{t("authenticatorCode")}</label>
+            <div className="loginInput"><input id="admin-two-factor-code" required inputMode="numeric" autoComplete="one-time-code" autoFocus pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></div>
+          </div>
+          {error && <div className="loginError" role="alert">{error}</div>}
+          <AsyncButton className="loginSubmit" type="submit" pending={loading} pendingLabel={t("verifyingCode")}>{t("verifyAndContinue")}</AsyncButton>
+        </form>
+      ) : (
+        <form className="adminAuthForm" onSubmit={submit}>
+          <div className="adminAuthField">
+            <label htmlFor="admin-email">{t("businessEmail")}</label>
+            <div className="loginInput"><input id="admin-email" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div>
+          </div>
+          <PasswordField id="admin-password" label={t("password")} required name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          {error && <div className="loginError" role="alert">{error}</div>}
+          {resetSent && <div className="loginMessage" role="status">{t("passwordResetSentNotice")}</div>}
+          <AsyncButton className="loginSubmit" type="submit" pending={loading} pendingLabel={t("signingIn")}>{t("signInToPortal")}</AsyncButton>
+          <div className="authLinks"><button className="authLinkButton" type="button" disabled={resetting || loading} onClick={() => void requestPasswordReset()}>{resetting ? t("sendingLink") : t("forgotPassword")}</button></div>
+        </form>
+      )}
+    </AdminAuthShell>
   );
 }

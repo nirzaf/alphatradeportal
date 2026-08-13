@@ -1,7 +1,8 @@
 import { useState } from "react";
 import QRCode from "react-qr-code";
-import { AsyncButton, BrandLogo, PasswordField, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, PasswordField, useLanguage } from "@alphatrade/shared";
 import { authClient, clearAccessToken, useAuth } from "@alphatrade/shared/auth";
+import AdminAuthShell from "./AdminAuthShell";
 
 export default function MfaSetupScreen() {
   const { t } = useLanguage();
@@ -27,9 +28,9 @@ export default function MfaSetupScreen() {
     setWorking(true);
     try {
       const result = await authClient.twoFactor.enable({ password, issuer: "ALPHA TRADE CENTRE" });
-      if (result.error) setError(result.error.message || "Unable to start MFA setup");
+      if (result.error) setError(result.error.message || t("mfaSetupFailed"));
       else { setUri(result.data.totpURI); setBackupCodes(result.data.backupCodes); }
-    } catch { setError("Unable to start MFA setup"); } finally { setWorking(false); }
+    } catch { setError(t("mfaSetupFailed")); } finally { setWorking(false); }
   }
 
   async function verify(event: React.FormEvent) {
@@ -39,27 +40,29 @@ export default function MfaSetupScreen() {
     setWorking(true);
     try {
       const result = await authClient.twoFactor.verifyTotp({ code });
-      if (result.error) setError(result.error.message || "Invalid authenticator code");
+      if (result.error) setError(result.error.message || t("invalidAuthenticatorCode"));
       else { clearAccessToken(); await refreshUser(); }
-    } catch { setError("Invalid authenticator code"); } finally { setWorking(false); }
+    } catch { setError(t("invalidAuthenticatorCode")); } finally { setWorking(false); }
   }
 
   return (
-    <main className="loginPage"><section className="loginPanel"><div className="loginBox">
-      <a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo variant="white" /></a>
-      <span className="dashEyebrow">ADMINISTRATOR SECURITY</span>
-      <h2>Set up authenticator MFA</h2>
-      <p>Administrator access requires a TOTP authenticator and one-time backup codes.</p>
-      {!uri ? <form onSubmit={enable}><PasswordField label={t("currentPassword")} required name="current-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /><AsyncButton className="loginSubmit" type="submit" pending={working} pendingLabel="Generating…">Generate setup code</AsyncButton></form> : <form onSubmit={verify}>
-        <p>Open Google Authenticator (or any TOTP app), scan the QR code below, then enter the six-digit code it shows.</p>
-        <div style={{ background: "#fff", border: "1px solid #e4e8ef", borderRadius: 8, padding: 14, marginTop: 10, display: "flex", justifyContent: "center" }}>
-          <QRCode value={uri} size={180} aria-label="Authenticator setup QR code" />
+    <AdminAuthShell eyebrow={t("mfaSetupEyebrow")} title={t("mfaSetupTitle")} description={t("mfaSetupDesc")} footer={<AsyncButton className="authFooterAction" type="button" pending={working} pendingLabel={t("signingOut")} onClick={() => { if (working) return; setWorking(true); void logout().finally(() => setWorking(false)); }}>{t("signOut")}</AsyncButton>}>
+      {!uri ? <form className="adminAuthForm" onSubmit={enable}>
+        <PasswordField id="admin-mfa-current-password" label={t("currentPassword")} required name="current-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <AsyncButton className="loginSubmit" type="submit" pending={working} pendingLabel={t("generatingSetupCode")}>{t("generateSetupCode")}</AsyncButton>
+      </form> : <form className="adminAuthForm" onSubmit={verify}>
+        <p className="adminAuthFormHint">{t("mfaScanDesc")}</p>
+        <div className="mfaQrCode"><QRCode value={uri} size={180} aria-label={t("mfaQrLabel")} /></div>
+        <div className="authLinks"><button className="authLinkButton" type="button" onClick={() => setShowManualKey((v) => !v)}>{showManualKey ? t("hideSetupKey") : t("manualSetupKey")}</button></div>
+        {showManualKey && manualKey && <div className="loginMessage"><b>{t("setupKey")}:</b> {manualKey}</div>}
+        <div className="adminAuthField">
+          <label htmlFor="admin-mfa-code">{t("authenticatorCode")}</label>
+          <div className="loginInput"><input id="admin-mfa-code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></div>
         </div>
-        <div className="authLinks" style={{ marginTop: 8 }}><button type="button" onClick={() => setShowManualKey((v) => !v)}>{showManualKey ? "Hide setup key" : "Can't scan? Enter key manually"}</button></div>
-        {showManualKey && manualKey && <div className="loginMessage"><b>Setup key:</b> {manualKey}</div>}
-        <label>Authenticator code<div className="loginInput"><input required inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></div></label><AsyncButton className="loginSubmit" type="submit" pending={working} pendingLabel="Verifying…">Verify and continue</AsyncButton><div className="loginMessage"><b>Save these backup codes:</b><br />{backupCodes.join(" · ")}</div></form>}
-      {error && <div className="loginError">{error}</div>}
-      <div className="authLinks"><AsyncButton type="button" pending={working} pendingLabel="Signing out…" onClick={() => { if (working) return; setWorking(true); void logout().finally(() => setWorking(false)); }}>Sign out</AsyncButton></div>
-    </div></section></main>
+        <AsyncButton className="loginSubmit" type="submit" pending={working} pendingLabel={t("verifyingCode")}>{t("verifyAndContinue")}</AsyncButton>
+        <div className="loginMessage"><b>{t("saveBackupCodes")}:</b><br />{backupCodes.join(" · ")}</div>
+      </form>}
+      {error && <div className="loginError" role="alert">{error}</div>}
+    </AdminAuthShell>
   );
 }
