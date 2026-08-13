@@ -216,6 +216,11 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-mi
 | POST | `/api/super-admin/orders/{order_id}/override-decision` | Override an approved decision to rejected or a rejected decision to approved |
 | GET | `/api/super-admin/settings` | Get runtime system settings |
 | PATCH | `/api/super-admin/settings` | Update runtime system settings |
+| GET | `/api/super-admin/database/entities` | List the fixed registry of inspectable operational entities, fields, filters, sorting, and domain actions |
+| GET | `/api/super-admin/database/entities/{entity}/records` | Read a bounded, filtered, sorted, redacted page of operational records; no mutation methods are exposed |
+| GET | `/api/super-admin/logs/sources` | List Loki service labels available to the live-log console |
+| GET | `/api/super-admin/logs` | Query redacted Loki entries by service, level, text, time window, and incremental cursor |
+| GET | `/api/super-admin/logs/export` | Export the same bounded redacted log query as CSV or JSON |
 | GET | `/api/super-admin/audit-logs` | Combined audit logs filtered by source, event, actor, target, and date |
 | GET | `/api/super-admin/audit-logs/export` | Stream the same filtered logs as formula-safe CSV (50,000-row cap) |
 | GET | `/api/super-admin/system/health` | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics |

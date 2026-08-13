@@ -36,8 +36,8 @@
 | 8081 | `alphatrade-nginx` | CKC portal HTTP; target of the Cloudflare Tunnel |
 | 8443 | `alphatrade-nginx` | CKC portal HTTPS (direct access by IP only) |
 | 8000 | `alphatrade-app` | FastAPI host port inherited from the base Compose file; currently binds all interfaces and should not be used as public ingress |
-| 3001 | `alphatrade-grafana` | Optional observability UI, loopback-only when the profile is enabled |
-| 3100 | `alphatrade-loki` | Optional observability API, loopback-only when the profile is enabled |
+| 3001 | `alphatrade-grafana` | Production observability UI, loopback-only |
+| 3100 | `alphatrade-loki` | Production observability API, loopback-only |
 
 80/443 were already claimed by the `l4l` stack when this portal was deployed,
 so the CKC nginx publishes on 8081/8443 via `docker-compose.prod.yml` port overrides.
@@ -141,7 +141,7 @@ still requires the SMTP fallback password to be populated for either provider.
 ```bash
 cd /opt/ckc
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d
 ```
 
 #### Re-seeding (idempotent)
@@ -174,7 +174,7 @@ Operational notes:
 - **`https://api.${BASE_DOMAIN}/api/health/ready`** returns `{"status":"ready", ...}` only when PostgreSQL and Better Auth are usable; dependency failures return `503`.
 - `/api/health` and `/api/health/live` are process-liveness checks and are not deployment gates.
 
-The optional Grafana and Loki services bind only to VPS loopback
+The production Grafana and Loki services bind only to VPS loopback
 (`127.0.0.1:3001` and `127.0.0.1:3100`). Reach them through an SSH tunnel or
 the authenticated Super Admin APIs. Production Compose requires
 `GRAFANA_ADMIN_PASSWORD`; neither observability port belongs on the public

@@ -44,16 +44,27 @@ describe("Super Admin authentication flows", () => {
     mocks.requestOtp.mockRejectedValueOnce(new Error("Mail unavailable")).mockResolvedValueOnce(undefined);
     mocks.verifyOtp.mockRejectedValueOnce(new Error("Invalid code"));
     render(<LanguageProvider><App /></LanguageProvider>);
+    expect(screen.getByRole("heading", { name: "Verify your identity" })).toBeTruthy();
+    expect(screen.getByText("su••••@example.test")).toBeTruthy();
+    expect(screen.getByText("Encrypted, session-bound verification")).toBeTruthy();
     const send = screen.getByRole("button", { name: "Send verification code" });
     fireEvent.click(send);
     expect((await screen.findByRole("alert")).textContent).toContain("Mail unavailable");
     expect((send as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(send);
     const code = await screen.findByLabelText("Verification code");
+    expect(document.activeElement).toBe(code);
+    expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy();
+    expect(screen.getByText(/expires in 5 minutes/i)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Verify and continue" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(code, { target: { value: "12x3456" } });
     expect((code as HTMLInputElement).value).toBe("123456");
+    expect((screen.getByRole("button", { name: "Verify and continue" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Verify and continue" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Invalid code");
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toContain("Invalid code");
+    expect(code.getAttribute("aria-invalid")).toBe("true");
+    expect(code.getAttribute("aria-describedby")).toContain(error.id);
   });
 
   it("blocks non-Super-Admin identities and permits logout", () => {

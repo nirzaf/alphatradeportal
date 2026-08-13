@@ -88,3 +88,33 @@ class LogQueryOut(BaseModel):
     limit: int
     results: list[LogEntryOut]
     cursor: str | None = None
+
+
+class DatabaseEntityOut(BaseModel):
+    key: str
+    fields: list[str]
+    searchFields: list[str]
+    filterFields: list[str]
+    sortFields: list[str]
+    defaultSort: str
+    actions: list[str]
+
+
+class DatabaseEntityListOut(BaseModel):
+    entities: list[DatabaseEntityOut]
+
+
+class DatabaseRecordOut(BaseModel):
+    id: str
+    values: dict[str, Any]
+    redactedFields: list[str] = Field(default_factory=list)
+    truncatedFields: list[str] = Field(default_factory=list)
+
+
+class DatabaseRecordListOut(BaseModel):
+    entity: str
+    page: int
+    limit: int
+    totalCount: int
+    nextPage: int | None
+    items: list[DatabaseRecordOut]

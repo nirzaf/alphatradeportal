@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Download, Pause, Play, Search } from "lucide-react";
+import { AsyncButton, useLanguage } from "@alphatrade/shared";
+import * as api from "@/api/superAdmin";
+
+const MAX_VISIBLE_LOGS = 500;
+
+function localDateToIso(value: string): string | undefined {
+  return value ? new Date(value).toISOString() : undefined;
+}
+
+function logDate(timestamp: string): Date | null {
+  try { return new Date(Number(BigInt(timestamp) / 1_000_000n)); } catch { return null; }
+}
+
+function correlationId(entry: api.LogEntry): string | undefined {
+  return entry.labels.correlation_id || entry.labels.request_id || entry.labels.trace_id;
+}
+
+function uniqueLogs(entries: api.LogEntry[]): api.LogEntry[] {
+  const seen = new Set<string>();
+  return entries.filter(entry => {
+    const key = `${entry.ts}|${entry.service}|${entry.level}|${entry.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  }).slice(0, MAX_VISIBLE_LOGS);
+}
+
+export default function LogsPanel() {
+  const { t, formatDate } = useLanguage();
+  const [sources, setSources] = useState<string[]>([]);
+  const [entries, setEntries] = useState<api.LogEntry[]>([]);
+  const [filters, setFilters] = useState({ service: "", level: "", q: "", from: "", to: "" });
+  const [applied, setApplied] = useState(filters);
+  const [cursor, setCursor] = useState<string>();
+  const [live, setLive] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [traceId, setTraceId] = useState("");
+  const [trace, setTrace] = useState<api.LogTrace | null>(null);
+
+  useEffect(() => { void api.logSources().then(result => setSources(result.sources)).catch(() => setSources([])); }, []);
+  const requestFilters = useMemo<api.LogFilters>(() => ({ service: applied.service || undefined, level: applied.level || undefined, q: applied.q.trim() || undefined, from: localDateToIso(applied.from), to: localDateToIso(applied.to), limit: 200 }), [applied]);
+  const load = useCallback(async (incremental: boolean) => {
+    setLoading(true); setError("");
+    try {
+      const result = await api.logs({ ...requestFilters, cursor: incremental && !requestFilters.to ? cursor : undefined });
+      setCursor(result.cursor || cursor);
+      setEntries(current => uniqueLogs(incremental ? [...result.results, ...current] : result.results));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("logsLoadFailed")); }
+    finally { setLoading(false); }
+  }, [requestFilters, cursor, t]);
+  useEffect(() => { setCursor(undefined); void load(false); }, [requestFilters]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!live || requestFilters.to) return;
+    const timer = window.setInterval(() => void load(true), 5_000);
+    return () => window.clearInterval(timer);
+  }, [live, load, requestFilters.to]);
+
+  const inspectTrace = async (id: string) => {
+    setTraceId(id); setError("");
+    try { setTrace(await api.logTrace(id)); }
+    catch (cause) { setTrace(null); setError(cause instanceof Error ? cause.message : t("traceLoadFailed")); }
+  };
+
+  return <section className="logsConsole">
+    <form className="logsToolbar" onSubmit={event => { event.preventDefault(); setCursor(undefined); setApplied({ ...filters }); }}>
+      <label><span>{t("logService")}</span><select value={filters.service} onChange={event => setFilters(current => ({ ...current, service: event.target.value }))}><option value="">{t("allServices")}</option>{sources.map(source => <option key={source}>{source}</option>)}</select></label>
+      <label><span>{t("logLevel")}</span><select value={filters.level} onChange={event => setFilters(current => ({ ...current, level: event.target.value }))}><option value="">{t("allLevels")}</option>{["error", "warn", "info", "debug"].map(level => <option key={level}>{level}</option>)}</select></label>
+      <label className="logSearch"><span>{t("searchLogs")}</span><div><Search size={16} /><input value={filters.q} onChange={event => setFilters(current => ({ ...current, q: event.target.value }))} placeholder={t("searchLogs")} /></div></label>
+      <label><span>{t("fromDate")}</span><input type="datetime-local" value={filters.from} onChange={event => setFilters(current => ({ ...current, from: event.target.value }))} /></label>
+      <label><span>{t("toDate")}</span><input type="datetime-local" value={filters.to} onChange={event => setFilters(current => ({ ...current, to: event.target.value }))} /></label>
+      <AsyncButton pending={loading} type="submit">{t("applyFilters")}</AsyncButton>
+      <button className="secondaryButton" type="button" aria-pressed={live} onClick={() => setLive(value => !value)}>{live ? <Pause size={15} /> : <Play size={15} />}{live ? t("pauseLiveLogs") : t("resumeLiveLogs")}</button>
+      <button className="secondaryButton" type="button" onClick={() => void api.exportLogs(requestFilters, "csv")}><Download size={15} />CSV</button>
+      <button className="secondaryButton" type="button" onClick={() => void api.exportLogs(requestFilters, "json")}><Download size={15} />JSON</button>
+    </form>
+    <div className="logsStatus"><span className={live ? "liveDot active" : "liveDot"} />{live ? t("liveLogsActive") : t("liveLogsPaused")}<b>{entries.length} {t("logEntries")}</b></div>
+    {error && <div className="superAdminError" role="alert">{error}</div>}
+    <div className="logStream" aria-live="polite">{!loading && entries.length === 0 && <p>{t("noLogsMatch")}</p>}{entries.map((entry, index) => { const id = correlationId(entry); const date = logDate(entry.ts); return <article className={`logEntry level-${entry.level || "unknown"}`} key={`${entry.ts}-${index}`}><header><time>{date ? formatDate(date.toISOString()) : entry.ts}</time><span>{entry.service || t("unknownService")}</span><b>{entry.level || "—"}</b>{id && <button type="button" onClick={() => void inspectTrace(id)}>{id}</button>}</header><pre>{entry.message}</pre>{Object.keys(entry.labels).length > 0 && <details><summary>{t("structuredMetadata")}</summary><pre>{JSON.stringify(entry.labels, null, 2)}</pre></details>}</article>; })}</div>
+    <form className="traceLookup" onSubmit={event => { event.preventDefault(); if (traceId.trim()) void inspectTrace(traceId.trim()); }}><label>{t("correlationTrace")}<input value={traceId} onChange={event => setTraceId(event.target.value)} placeholder={t("correlationId")} /></label><button>{t("inspectTrace")}</button></form>
+    {trace && <section className="traceResult"><h2>{t("correlationTrace")}: {trace.correlation_id}</h2><p>{trace.count} {t("logEntries")} · {trace.duration_ms} ms</p>{trace.events.map((event, index) => <article key={`${event.ts}-${index}`}><b>{event.service || t("unknownService")}</b><pre>{typeof event.message === "string" ? event.message : JSON.stringify(event.message, null, 2)}</pre></article>)}</section>}
+  </section>;
+}

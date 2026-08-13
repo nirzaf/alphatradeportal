@@ -22,6 +22,8 @@ describe("Super Admin API client", () => {
     await api.audit({ source: "auth", event_type: "login", actor: "1", target: "user" });
     await api.orders({ search: "AT-1", decision: "approved" });
     await api.health(); await api.settings();
+    await api.databaseEntities(); await api.databaseRecords("products", { search: "tea", sort: "sku" });
+    await api.logSources(); await api.logs({ service: "app", cursor: "123" }); await api.logTrace("trace-123");
     await api.statusChange(1, "disabled", confirmation);
     await api.roleChange(1, "admin", confirmation);
     await api.bulkStatusChange([1, 2], "suspended", confirmation);
@@ -29,7 +31,7 @@ describe("Super Admin API client", () => {
     await api.sessionsRevoke(1, confirmation); await api.overrideOrder(4, "approved", confirmation);
     await api.saveSettings({ enable_inventory: true }, confirmation);
     await api.outboxRetry(confirmation); await api.reprocessImageEnhancements([4, 5], confirmation);
-    expect(request).toHaveBeenCalledTimes(15);
+    expect(request).toHaveBeenCalledTimes(20);
     expect(request).toHaveBeenCalledWith(expect.stringContaining("role=buyer"));
     expect(request).toHaveBeenCalledWith("/super-admin/users/bulk-status", expect.objectContaining({ method: "POST" }));
   });
@@ -39,9 +41,12 @@ describe("Super Admin API client", () => {
     const createElement = document.createElement.bind(document);
     vi.spyOn(document, "createElement").mockImplementation((tag: string) => tag === "a" ? ({ click } as unknown as HTMLAnchorElement) : createElement(tag));
     vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:test"), revokeObjectURL: vi.fn() });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("csv", { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response("csv", { status: 200 }))));
     await api.exportAudit({ source: "business" });
+    await api.exportLogs({ service: "app", cursor: "123", limit: 10 }, "csv");
     expect(click).toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("format=csv"), expect.anything());
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining("cursor="), expect.anything());
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("failed", { status: 500 })));
     await expect(api.exportAudit({})).rejects.toThrow("AUDIT_EXPORT_FAILED");

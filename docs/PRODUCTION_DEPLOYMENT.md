@@ -66,7 +66,7 @@ sh scripts/verify-nginx-features.sh
 # nginx/ssl/ before starting the stack. The Certbot script is for direct-origin
 # deployments only.
 
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d db auth-migrate migrate auth-service app nginx
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d db auth-migrate migrate auth-service app nginx loki vector grafana
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed build seed-auth seed
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed-auth
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed
@@ -113,7 +113,8 @@ and separation of buyer/admin portal data (a buyer account signed into the
 Admin Console must see the "Admin access only" screen). Restart the stack and
 confirm the database-backed records remain available.
 
-If observability is enabled for the deployment (`--profile observability`), also verify:
+The production startup workflow always enables the observability profile so the
+Super Admin live-log console remains available. Verify all three services:
 
 ```sh
 curl -sSf http://127.0.0.1:3001/api/health

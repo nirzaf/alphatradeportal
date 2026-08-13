@@ -242,11 +242,20 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     compose = (REPOSITORY_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
     nginx_api = (REPOSITORY_ROOT / "nginx/snippets/api.conf").read_text(encoding="utf-8")
+    package = (REPOSITORY_ROOT / "package.json").read_text(encoding="utf-8")
+    vector = (REPOSITORY_ROOT / "observability/vector/vector.toml").read_text(encoding="utf-8")
+    loki = (REPOSITORY_ROOT / "observability/loki/loki-config.yaml").read_text(encoding="utf-8")
 
     assert "http://localhost:8000/api/health/ready" in compose
     assert '"127.0.0.1:3100:3100"' in compose
     assert '"127.0.0.1:3001:3000"' in compose
     assert "GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required" in production
+    assert "--profile observability up -d" in package
+    assert '"alphatrade-db"' in vector
+    assert 'level = "{{ level }}"' in vector
+    assert "retention_period: ${LOKI_RETENTION_PERIOD}" in loki
+    for memory_limit in ("memory: 512M", "memory: 256M"):
+        assert memory_limit in production
     assert "proxy_pass http://fastapi/api/health/ready;" in nginx_api
 
 
