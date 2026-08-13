@@ -12,7 +12,7 @@ function Metric({ icon, label, value, foot }: { icon: React.ReactNode; label: st
     <div className="metricCard">
       <div className="metricTop"><span aria-hidden="true">{icon}</span><small>{label.toUpperCase()}</small></div>
       <p>{label}</p><h3>{value}</h3>
-      <div className="metricFoot">{foot}</div>
+      <div className="metricFoot"><span className="metricStatusDot" aria-hidden="true" />{foot}</div>
     </div>
   );
 }
@@ -88,6 +88,8 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
   });
   const maxMonthlySpend = Math.max(...monthBuckets.map(month => month.total), 1);
   const monthlySpend = monthBuckets.map(month => ({ ...month, height: month.total ? Math.max(8, (month.total / maxMonthlySpend) * 100) : 0 }));
+  const chartSummary = t("monthlySpendChartSummary", { total: formatCurrency(totalSpend) });
+  const chartTicks = [maxMonthlySpend, maxMonthlySpend / 2, 0];
 
   return (
     <div className="dashboardShell">
@@ -127,11 +129,15 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
               <section className="panel spendPanel">
                 <PanelHead kicker={t("purchasing")} title={t("monthlySpend")} action={t("lastSixMonths")} />
                 <div className="spendTotal"><div><small>{t("totalSpend")}</small><b>{formatCurrency(totalSpend)}</b></div></div>
-                <div className="barChart">
+                <div className="buyerSpendChart" role="img" aria-label={chartSummary}>
+                  <div className="buyerSpendAxis" aria-hidden="true">{chartTicks.map(tick => <span key={tick}>{formatCurrency(tick)}</span>)}</div>
+                  <div className="barChart">
                   {monthlySpend.map((month, i) => (
-                    <div key={month.label}><span style={{ height: `${month.height}%` }} className={i === monthlySpend.length - 1 ? "current" : ""} /><small>{month.label}</small></div>
+                    <div key={month.label}><span title={`${month.label}: ${formatCurrency(month.total)}`} style={{ height: `${month.height}%` }} className={i === monthlySpend.length - 1 ? "current" : ""} /><small>{month.label}</small></div>
                   ))}
+                  </div>
                 </div>
+                <table className="srOnly"><caption>{t("monthlySpendTable")}</caption><thead><tr><th>{t("date")}</th><th>{t("amount")}</th></tr></thead><tbody>{monthlySpend.map(month => <tr key={month.label}><th scope="row">{month.label}</th><td>{formatCurrency(month.total)}</td></tr>)}</tbody></table>
               </section>
               <section className="panel deliveryPanel">
                 <PanelHead kicker={t("liveOrder")} title={t("deliveryProgress")} />
@@ -200,12 +206,12 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
             )}
             {section === "saved" && (
               <div className="savedGrid">
-                <div className="empty"><Heart /><h3>{t("noSavedProducts")}</h3><p>{t("saveProductsDesc")}</p></div>
+                <div className="empty buyerActionEmpty"><Heart /><h3>{t("noSavedProducts")}</h3><p>{t("saveProductsDesc")}</p><button type="button" onClick={() => setView("catalog")}>{t("browseCatalog")}</button></div>
               </div>
             )}
             {section === "reorders" && (
               <div className="reorderGrid">
-                <div className="empty"><RefreshCw /><h3>{t("noReorderLists")}</h3><p>{t("reorderListsDesc")}</p></div>
+                <div className="empty buyerActionEmpty"><RefreshCw /><h3>{t("noReorderLists")}</h3><p>{t("reorderListsDesc")}</p><button type="button" onClick={() => setView("catalog")}>{t("browseCatalog")}</button></div>
               </div>
             )}
           </div>

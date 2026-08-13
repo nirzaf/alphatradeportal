@@ -2,7 +2,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, type Product } from "@alphatrade/shared";
-import CatalogView from "@/components/catalog/CatalogView";
+import CatalogView, { getCatalogRowHeight } from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import { submitOrder } from "@/api/orders";
@@ -27,7 +27,7 @@ afterEach(() => {
 
 const products: Product[] = [
   { id: 1, sku: "TEA", name: "Ceylon Tea", category: "Beverages", pack: "case", price: 100, oldPrice: 120, stock: 2, image: "/tea.png", images: ["/tea.png"], badge: "10% off", min: 1 },
-  { id: 2, sku: "RICE", name: "Basmati Rice", category: "Rice", pack: "bag", price: 200, stock: 0, image: "/rice.png", images: ["/rice.png"], min: 1 },
+  { id: 2, sku: "RICE", name: "Basmati Rice", category: "Rice", pack: "bag", price: 200, stock: 1, image: "/rice.png", images: ["/rice.png"], min: 1 },
 ];
 
 function Providers({ children }: { children: React.ReactNode }) {
@@ -69,6 +69,19 @@ describe("buyer catalog and cart", () => {
       { wrapper: Providers },
     );
   };
+
+  it("uses responsive virtual row heights", () => {
+    expect(getCatalogRowHeight(1)).toBe(520);
+    expect(getCatalogRowHeight(2)).toBe(500);
+    expect(getCatalogRowHeight(3)).toBe(470);
+    expect(getCatalogRowHeight(4)).toBe(470);
+  });
+
+  it("shows eight product skeleton cards while the first catalog page loads", () => {
+    mockedGetCatalogPage.mockReturnValue(new Promise(() => {}));
+    renderCatalog();
+    expect(document.querySelectorAll(".buyerProductSkeleton")).toHaveLength(8);
+  });
 
   it("filters, sorts, favorites, and adds catalog products", async () => {
     const onProductClick = vi.fn();
@@ -221,6 +234,8 @@ describe("buyer catalog and cart", () => {
     expect(screen.getByText("Your cart is empty")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    expect(submitOrder).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
 
     await waitFor(() => expect(submitOrder).toHaveBeenCalledWith([{ product_id: 1, quantity: 1 }]));
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-TEST"));
@@ -241,7 +256,26 @@ describe("buyer catalog and cart", () => {
     render(<FailureHarness />, { wrapper: Providers });
     fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/failed to submit/i)));
     expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+  });
+
+  it("supports cart review cancellation and removing a single item", async () => {
+    const showToast = vi.fn();
+    function CartHarness() {
+      const cart = useCart();
+      return <><button onClick={() => cart.add(1)}>Seed tea</button><button onClick={() => cart.add(2)}>Seed rice</button><CartDrawer products={products} onClose={vi.fn()} showToast={showToast} /></>;
+    }
+
+    render(<CartHarness />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seed rice" }));
+    expect(screen.getByText("2 products · 2 cases total")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Remove from cart Ceylon Tea/i }));
+    expect(screen.queryByText("Ceylon Tea")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(submitOrder).not.toHaveBeenCalled();
   });
 });

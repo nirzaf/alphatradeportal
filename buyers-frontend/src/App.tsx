@@ -96,20 +96,21 @@ export default function App() {
 
   return (
     <CartProvider products={catalogProductCache}>
-      <a className="skipLink" href="#main-content">{t("skipToContent")}</a>
-      <Header
-        user={user}
-        portalData={portalData}
-        setCartOpen={setCartOpen}
-        view={view}
-        setView={setView}
-        onLogout={logout}
-        onProfile={() => setShowProfileModal(true)}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-      />
+      <div className="buyerPortalApp">
+        <a className="skipLink" href="#main-content">{t("skipToContent")}</a>
+        <Header
+          user={user}
+          portalData={portalData}
+          setCartOpen={setCartOpen}
+          view={view}
+          setView={setView}
+          onLogout={logout}
+          onProfile={() => setShowProfileModal(true)}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+        />
 
-      <main id="main-content">
+        <main id="main-content">
         {view === "catalog" && (
           <CatalogView
             categories={portalData?.categories ?? []}
@@ -149,7 +150,8 @@ export default function App() {
         {trackingOrder && <TrackingDrawer order={trackingOrder} onClose={() => setTrackingOrder(null)} />}
         {toast && <Toast message={toast} />}
         {error && <div className="apiError" role="alert">{t(error)}</div>}
-      </main>
+        </main>
+      </div>
     </CartProvider>
   );
 }
