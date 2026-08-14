@@ -2121,7 +2121,8 @@ export function translate(language: Language, key: TranslationKey, values?: Tran
   const source = translationDictionaries[language][key];
   if (!source) {
     const warningKey = `${language}:${key}`;
-    if (import.meta.env.DEV && !missingTranslationWarnings.has(warningKey)) {
+    const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } })?.env?.DEV);
+    if (isDev && !missingTranslationWarnings.has(warningKey)) {
       missingTranslationWarnings.add(warningKey);
       console.warn(`[i18n] Missing ${language} translation for "${key}".`);
     }
