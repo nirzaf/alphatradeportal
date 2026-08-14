@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AsyncButton, BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -58,7 +58,7 @@ export default function Header({ user, portalData, setCartOpen, view, setView, o
         <label className="search" aria-label={t("searchProducts")}>
           <Search size={19} aria-hidden="true" />
           <input name="catalog-search" value={searchQuery} onChange={e => onSearchChange(e.target.value)} placeholder={t("searchProducts")} />
-          {searchQuery && <button type="button" aria-label={t("clearSearch")} onClick={() => onSearchChange("")}><X size={16} aria-hidden="true" /></button>}
+          {searchQuery && <IconButton className="searchClearControl" label={t("clearSearch")} icon={<X size={16} />} onClick={() => onSearchChange("")} />}
         </label>
         <div className="viewSwitch">
           <button type="button" className={view === "catalog" ? "active" : ""} aria-label={t("catalog")} aria-pressed={view === "catalog"} onClick={() => setView("catalog")}>
@@ -69,9 +69,11 @@ export default function Header({ user, portalData, setCartOpen, view, setView, o
           </button>
         </div>
         <nav>
-          <button className="iconButton" aria-label={t("notifications")} onClick={() => setNotificationsOpen(v => !v)}>
-            <Bell size={21} aria-hidden="true" />{!notificationsOpen && <i />}
-          </button>
+          <Tooltip label={t("notifications")}>
+            <button className="iconButton" type="button" aria-label={t("notifications")} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(v => !v)}>
+              <Bell size={21} aria-hidden="true" />{!notificationsOpen && <i aria-hidden="true" />}
+            </button>
+          </Tooltip>
           <div className="buyerAccountMenu" ref={accountMenuRef}>
           <button className="account" type="button" aria-expanded={accountMenuOpen} aria-haspopup="menu" onClick={() => setAccountMenuOpen(open => !open)}>
             <span>{initials}</span>
