@@ -53,6 +53,7 @@ def request():
 
 def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypatch):
     product = make_product()
+    product.description = "Wholesale tea description"
     product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
     original = ProductImage(id=1, product_id=1, url="https://cdn.test/original.jpg", position=0)
     enhanced = ProductImage(id=2, product_id=1, url="https://cdn.test/second.jpg", position=1)
@@ -67,6 +68,7 @@ def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypa
     output = _product_out(product)
     assert output["image"] == original.url
     assert output["sku"] == "SKU-1"
+    assert output["description"] == "Wholesale tea description"
     assert output["updatedAt"] == product.updated_at
     assert output["imageAssets"][0]["status"] == "not_started"
     assert output["imageAssets"][1]["candidateUrl"] == "https://cdn.test/candidate.webp"
@@ -185,8 +187,11 @@ async def test_admin_product_list_returns_server_pagination_and_inactive_product
 
 
 def test_product_validation_trims_required_values_and_rejects_zero_price():
-    body = ProductCreate(sku=" SKU ", name=" Tea ", category=" Beverages ", pack=" case ", price=1, stock=0)
+    body = ProductCreate(sku=" SKU ", name=" Tea ", description=" Product description ", category=" Beverages ", pack=" case ", price=1, stock=0)
     assert (body.sku, body.name, body.category, body.pack) == ("SKU", "Tea", "Beverages", "case")
+    assert body.description == "Product description"
+    assert ProductCreate(sku="SKU-OPTIONAL-PACK", name="Tea", category="Beverages", price=1, stock=0).pack == ""
+    assert ProductPatch(pack="").pack == ""
     with pytest.raises(Exception):
         ProductCreate(sku=" ", name="Tea", category="Beverages", pack="case", price=1, stock=0)
     with pytest.raises(Exception):
@@ -204,6 +209,25 @@ def test_product_validation_trims_required_values_and_rejects_zero_price():
     with pytest.raises(Exception, match="reason is required"):
         products.ProductStatusUpdate(active=False, reason="   ")
     assert ProductCreate.trim_required_strings(5) == 5
+
+
+@pytest.mark.asyncio
+async def test_product_patch_persists_description(monkeypatch):
+    async def no_op(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(products.audit_service, "record_event", no_op)
+    product = make_product()
+    product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
+    result = await patch_product(
+        product.id,
+        ProductPatch(description="  Updated product description  "),
+        request(),
+        FakeSession([FakeResult(product)]),
+        make_user(role="admin"),
+    )
+    assert product.description == "Updated product description"
+    assert result["product"]["description"] == "Updated product description"
 
 
 @pytest.mark.asyncio
@@ -257,8 +281,17 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
     )
     assert archived["product"]["active"] is False
 
-    product.price = Decimal("0")
     active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
+    optional_pack_product = make_product()
+    optional_pack_product.pack = ""
+    optional_pack_product.active = False
+    restored = await update_product_status(
+        1, products.ProductStatusUpdate(active=True), request(),
+        FakeSession([FakeResult(optional_pack_product), FakeResult(active_category)]), admin,
+    )
+    assert restored["product"]["active"] is True
+
+    product.price = Decimal("0")
     with pytest.raises(HTTPException, match="PRODUCT_NOT_READY_FOR_RESTORE"):
         await update_product_status(
             1, products.ProductStatusUpdate(active=True), request(),
