@@ -5,14 +5,24 @@ export type AdminProductDetail = {
   id: number;
   sku: string;
   name: string;
+  description?: string;
   category: string;
   pack: string;
   price: number;
+  oldPrice?: number | null;
   stock: number;
+  reservedStock?: number;
+  lowStockThreshold?: number | null;
+  badge?: string | null;
+  min?: number;
+  increment?: number;
+  maxQuantity?: number | null;
+  featuredRank?: number;
   image?: string | null;
   images: string[];
   imageAssets?: ProductImageAsset[];
   active: boolean;
+  createdAt?: string;
   updatedAt?: string;
 };
 
@@ -20,7 +30,7 @@ export type StagedProductUpload = { id: string; url: string; mimeType: string; s
 export type AdminProductListResponse = { items: AdminProductDetail[]; page: number; limit: number; totalCount: number; nextPage: number | null };
 
 export function upsertProduct(product: {
-  sku: string; name: string; category: string;
+  sku: string; name: string; description?: string; category: string;
   pack: string; price: number; stock: number;
   image_url?: string;
   image_urls?: string[]; staged_upload_ids?: string[]; expected_updated_at?: string;
@@ -76,7 +86,7 @@ export function checkSkuAvailability(sku: string, signal?: AbortSignal) {
 }
 
 export function patchProduct(productId: number, updates: {
-  name?: string; category?: string; pack?: string;
+  name?: string; description?: string; category?: string; pack?: string;
   price?: number; stock?: number; image_url?: string;
   image_urls?: string[]; staged_upload_ids?: string[];
   expected_updated_at?: string;
