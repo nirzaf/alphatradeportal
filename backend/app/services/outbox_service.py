@@ -1,24 +1,26 @@
 """Transactional email outbox (spec §11.2).
 
-Business emails are enqueued inside the same DB transaction as the business
-change, so order creation never fails because SMTP is down. Delivery is
-best-effort immediate with retry tracking (max 5 attempts).
+Emails are queued inside request transactions and drained by background workers.
 """
-from datetime import datetime, timezone
-import logging
+from datetime import datetime, timedelta, timezone
 import time
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database import async_session
 from app.models.email_outbox import EmailOutbox
 from app.security.observability import get_context, log_event
 from app.security.redaction import redact_text
 from app.services.mail_service import send_business_mail
 
 MAX_ATTEMPTS = 5
-logger = logging.getLogger("alphatrade.outbox")
+STALE_PROCESSING_MINUTES = 10
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 async def backlog_snapshot(
@@ -37,12 +39,16 @@ async def backlog_snapshot(
     failed = (
         await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "failed"))
     ).scalar_one()
+    processing = (
+        await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "processing"))
+    ).scalar_one()
     warning = pending >= settings.outbox_pending_warning_threshold or failed >= settings.outbox_failed_warning_threshold
     payload = {
         "service": "backend",
         "event": "email_outbox_backlog",
         "pending": int(pending),
         "failed": int(failed),
+        "processing": int(processing),
         "warning": warning,
     }
     log_event(
@@ -57,6 +63,7 @@ async def backlog_snapshot(
         event="email_outbox_backlog",
         pending=int(pending),
         failed=int(failed),
+        processing=int(processing),
         warning=warning,
     )
     return payload
@@ -136,8 +143,9 @@ async def try_deliver(
     try:
         await send_business_mail(entry.template, entry.recipient, entry.data_json or {})
         entry.status = "sent"
-        entry.sent_at = datetime.now(timezone.utc)
+        entry.sent_at = _utcnow()
         entry.last_error = None
+        entry.claimed_at = None
         log_event(
             action="email.delivery.sent",
             status=200,
@@ -158,6 +166,7 @@ async def try_deliver(
         entry.retry_count += 1
         entry.last_error = redact_text(str(exc))[:2000]
         entry.status = "failed" if entry.retry_count >= MAX_ATTEMPTS else "pending"
+        entry.claimed_at = None
         log_event(
             action="email.delivery.failed",
             status=500 if entry.retry_count >= MAX_ATTEMPTS else 200,
@@ -179,11 +188,179 @@ async def try_deliver(
         return False
 
 
+async def _recover_stale_processing_rows(
+    *,
+    stale_minutes: int = STALE_PROCESSING_MINUTES,
+    job_id: str | None = None,
+    attempt: int | None = None,
+) -> int:
+    threshold = _utcnow() - timedelta(minutes=stale_minutes)
+    async with async_session() as session:
+        reset_stmt = (
+            update(EmailOutbox)
+            .where(
+                and_(
+                    EmailOutbox.status == "processing",
+                    EmailOutbox.claimed_at.is_not(None),
+                    EmailOutbox.claimed_at < threshold,
+                )
+            )
+            .values(status="pending", claimed_at=None)
+            .returning(EmailOutbox.id)
+        )
+        rows = (await session.execute(reset_stmt)).scalars().all()
+        await session.commit()
+    recovered_count = len(rows)
+    if recovered_count:
+        log_event(
+            action="email.outbox.recovered",
+            status=200,
+            level="WARN",
+            status_code=200,
+            message="Recovered stale outbox processing rows",
+            job_id=job_id,
+            job_type="outbox_recovery",
+            attempt=attempt,
+            recovered=recovered_count,
+        )
+    return recovered_count
+
+
+async def _claim_pending_entries(
+    *,
+    max_items: int,
+    job_id: str | None = None,
+    attempt: int | None = None,
+) -> list[int]:
+    async with async_session() as session:
+        candidate_stmt = (
+            select(EmailOutbox.id)
+            .where(
+                EmailOutbox.status == "pending",
+                EmailOutbox.retry_count < MAX_ATTEMPTS,
+            )
+            .order_by(EmailOutbox.created_at.asc())
+            .limit(max_items)
+            .with_for_update(skip_locked=True)
+        )
+        claim_stmt = (
+            update(EmailOutbox)
+            .where(EmailOutbox.id.in_(candidate_stmt))
+            .values(status="processing", claimed_at=_utcnow())
+            .returning(EmailOutbox.id)
+        )
+        claimed_rows = (await session.execute(claim_stmt)).scalars().all()
+        await session.commit()
+
+    claimed_ids = [int(row) for row in claimed_rows]
+    if claimed_ids:
+        log_event(
+            action="email.outbox.claimed",
+            status=200,
+            level="DEBUG",
+            status_code=200,
+            message="Email outbox rows claimed for processing",
+            job_id=job_id,
+            job_type="outbox_delivery_claim",
+            attempt=attempt,
+            claimed=len(claimed_ids),
+        )
+    return claimed_ids
+
+
+async def _deliver_claimed_row(
+    entry_id: int,
+    *,
+    job_id: str | None = None,
+    job_type: str | None = None,
+    attempt: int | None = None,
+) -> bool:
+    async with async_session() as session:
+        row = (
+            await session.execute(
+                select(EmailOutbox).where(EmailOutbox.id == entry_id)
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            return False
+        if row.status != "processing":
+            return False
+
+        trace_start = time.perf_counter()
+        attempt_id = job_id or row.correlation_id
+        log_event(
+            action="email.delivery.started",
+            status=200,
+            level="DEBUG",
+            status_code=200,
+            message="Email outbox delivery attempt started",
+            job_id=attempt_id,
+            job_type=job_type or "outbox_delivery",
+            attempt=attempt,
+            template=row.template,
+            entity_type=row.entity_type,
+            entity_id=row.entity_id,
+            recipient=row.recipient,
+        )
+        try:
+            await send_business_mail(row.template, row.recipient, row.data_json or {})
+            row.status = "sent"
+            row.sent_at = _utcnow()
+            row.last_error = None
+            row.claimed_at = None
+            row.retry_count = row.retry_count or 0
+            session.add(row)
+            await session.commit()
+            log_event(
+                action="email.delivery.sent",
+                status=200,
+                level="INFO",
+                status_code=200,
+                message="Email sent",
+                job_id=attempt_id,
+                job_type=job_type or "outbox_delivery",
+                attempt=attempt,
+                outbox_id=row.id,
+                entity_type=row.entity_type,
+                entity_id=row.entity_id,
+                recipient=row.recipient,
+                duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+            )
+            return True
+        except Exception as exc:  # noqa: BLE001 - outbox must absorb mailer failures
+            row.retry_count = (row.retry_count or 0) + 1
+            row.last_error = redact_text(str(exc))[:2000]
+            row.status = "failed" if row.retry_count >= MAX_ATTEMPTS else "pending"
+            row.claimed_at = None
+            session.add(row)
+            await session.commit()
+            log_event(
+                action="email.delivery.failed",
+                status=500 if row.retry_count >= MAX_ATTEMPTS else 200,
+                level="WARN" if row.retry_count < MAX_ATTEMPTS else "ERROR",
+                status_code=500 if row.retry_count >= MAX_ATTEMPTS else 200,
+                message="Email delivery failed",
+                job_id=attempt_id,
+                job_type=job_type or "outbox_delivery",
+                attempt=attempt,
+                template=row.template,
+                outbox_id=row.id,
+                entity_type=row.entity_type,
+                entity_id=row.entity_id,
+                recipient=row.recipient,
+                retry_count=row.retry_count,
+                error=str(exc),
+                duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+            )
+            return False
+
+
 async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
     """Deliver pending outbox entries (called by the background loop and maintenance)."""
     trace_start = time.perf_counter()
     context = get_context()
     job_id = context.correlation_id
+    attempt = 0
     log_event(
         action="email.outbox.process_started",
         status=200,
@@ -194,18 +371,16 @@ async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
         job_type="outbox_flush",
         max_items=max_items,
     )
-    result = await db.execute(
-        select(EmailOutbox)
-        .where(EmailOutbox.status == "pending", EmailOutbox.retry_count < MAX_ATTEMPTS)
-        .order_by(EmailOutbox.created_at.asc())
-        .limit(max_items)
-        .with_for_update(skip_locked=True)
-    )
-    entries = result.scalars().all()
+    recovered = await _recover_stale_processing_rows(job_id=job_id, attempt=attempt)
+    claimed_ids = await _claim_pending_entries(max_items=max_items, job_id=job_id, attempt=attempt)
     sent = 0
-    for entry in entries:
-        if await try_deliver(entry, job_id=job_id, job_type="outbox_delivery"):
+    for entry_id in claimed_ids:
+        attempt += 1
+        if await _deliver_claimed_row(entry_id, job_id=job_id, job_type="outbox_delivery", attempt=attempt):
             sent += 1
+
+    if claimed_ids:
+        await backlog_snapshot(db, job_id=job_id, job_type="outbox_flush", attempt=attempt)
     log_event(
         action="email.outbox.process_completed",
         status=200,
@@ -215,25 +390,8 @@ async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
         job_id=job_id,
         job_type="outbox_flush",
         sent=sent,
-        checked=len(entries),
+        checked=len(claimed_ids),
+        recovered=recovered,
         duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
     )
     return sent
-
-
-async def queue_and_try_send(
-    db: AsyncSession,
-    template: str,
-    recipient: str | None,
-    data: dict[str, Any],
-    *,
-    entity_type: str | None = None,
-    entity_id: str | int | None = None,
-) -> None:
-    """Enqueue and attempt immediate delivery; failures stay pending for retry."""
-    entry = await queue_email(
-        db, template, recipient, data, entity_type=entity_type, entity_id=entity_id
-    )
-    if entry is None:
-        return
-    await try_deliver(entry)

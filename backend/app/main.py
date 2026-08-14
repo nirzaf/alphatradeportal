@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-import asyncio
 import logging
 import time
 from datetime import datetime, timezone
@@ -16,13 +15,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import async_session, engine, get_db
+from app.database import engine, get_db
 from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, super_admin, uploads, users
 from app.routers.system_logs import router as system_logs_router
-from app.services import outbox_service
-from app.services.image_enhancement import worker_loop as image_enhancement_worker_loop
-from app.services.product_uploads import worker_loop as product_upload_worker_loop
-from app.services.reservation_expiry import worker_loop as reservation_expiry_worker_loop
 from app.security.observability import (
     configure_logging,
     exception_event,
@@ -35,114 +30,9 @@ from app.security.observability import (
     request_headers,
 )
 
-
-async def _outbox_flush_loop() -> None:
-    """Background loop: deliver pending transactional emails (spec §11.2).
-
-    Runs until the app shuts down. Each iteration drains a batch of pending
-    outbox rows; failures stay pending and are tried later.
-    """
-    interval_seconds = settings.outbox_flush_interval_seconds
-    attempt = 0
-    while True:
-        attempt += 1
-        job_id = new_correlation_id()
-        started = time.perf_counter()
-        try:
-            async with async_session() as session:
-                from app.services.runtime_settings import get_values
-                with observability_context(correlation_id=job_id):
-                    log_event(
-                        action="background.outbox.flush_started",
-                        status=200,
-                        level="DEBUG",
-                        status_code=200,
-                        message="Outbox flush cycle started",
-                        attempt=attempt,
-                        job_type="outbox_flush",
-                        job_id=job_id,
-                        component="outbox",
-                    )
-                    values = await get_values(session)
-                    processed = 0
-                    if values["outbox_flush_enabled"]:
-                        processed = await outbox_service.flush_pending(session, max_items=values["outbox_flush_batch_size"])
-                    await outbox_service.backlog_snapshot(session)
-                    await session.commit()
-                    interval_seconds = values["outbox_flush_interval_seconds"]
-                    log_event(
-                        action="background.outbox.flush_completed",
-                            status=200,
-                            level="INFO" if processed == 0 else "DEBUG",
-                            status_code=200,
-                            message="Outbox flush cycle completed",
-                            attempt=attempt,
-                            job_type="outbox_flush",
-                            job_id=job_id,
-                            component="outbox",
-                            processed=processed,
-                        cycle_ms=round((time.perf_counter() - started) * 1000, 2),
-                    )
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            # A single flush failure must not terminate the app.
-            with observability_context(correlation_id=job_id):
-                log_event(
-                    action="background.outbox.flush_failed",
-                    status=500,
-                    level="ERROR",
-                    status_code=500,
-                    message="Outbox flush loop failed",
-                    attempt=attempt,
-                    method="background",
-                    path="/outbox-flush",
-                    request_id=get_context().request_id,
-                    job_type="outbox_flush",
-                    job_id=job_id,
-                    component="outbox",
-                    component_id="background",
-                    error=exc,
-                )
-        await asyncio.sleep(interval_seconds)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    flush_task: asyncio.Task[None] | None = None
-    image_task: asyncio.Task[None] | None = None
-    upload_cleanup_task: asyncio.Task[None] | None = None
-    reservation_expiry_task: asyncio.Task[None] | None = None
-    flush_task = asyncio.create_task(_outbox_flush_loop())
-    image_task = asyncio.create_task(image_enhancement_worker_loop())
-    upload_cleanup_task = asyncio.create_task(product_upload_worker_loop())
-    reservation_expiry_task = asyncio.create_task(reservation_expiry_worker_loop())
     yield
-    # Shutdown: stop the flusher, then release pooled connections cleanly
-    if flush_task is not None:
-        flush_task.cancel()
-        try:
-            await flush_task
-        except asyncio.CancelledError:
-            pass
-    if image_task is not None:
-        image_task.cancel()
-        try:
-            await image_task
-        except asyncio.CancelledError:
-            pass
-    if upload_cleanup_task is not None:
-        upload_cleanup_task.cancel()
-        try:
-            await upload_cleanup_task
-        except asyncio.CancelledError:
-            pass
-    if reservation_expiry_task is not None:
-        reservation_expiry_task.cancel()
-        try:
-            await reservation_expiry_task
-        except asyncio.CancelledError:
-            pass
     await engine.dispose()
 
 

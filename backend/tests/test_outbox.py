@@ -28,7 +28,7 @@ async def test_outbox_marks_entry_failed_after_retry_budget(monkeypatch):
 async def test_outbox_backlog_snapshot_emits_warning(caplog, monkeypatch):
     monkeypatch.setattr("app.config.settings.outbox_pending_warning_threshold", 50)
     monkeypatch.setattr("app.config.settings.outbox_failed_warning_threshold", 1)
-    session = FakeSession([FakeResult(value=51), FakeResult(value=1)])
+    session = FakeSession([FakeResult(value=51), FakeResult(value=1), FakeResult(value=3)])
 
     with caplog.at_level("WARNING", logger="alphatrade.outbox"):
         snapshot = await outbox_service.backlog_snapshot(session)
@@ -38,6 +38,7 @@ async def test_outbox_backlog_snapshot_emits_warning(caplog, monkeypatch):
         "event": "email_outbox_backlog",
         "pending": 51,
         "failed": 1,
+        "processing": 3,
         "warning": True,
     }
     assert "email_outbox_backlog" in caplog.text
