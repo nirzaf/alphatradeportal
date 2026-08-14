@@ -141,11 +141,11 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | PATCH | `/api/admin/orders/{order_id}/status` | Advance fulfilment state |
 | PUT | `/api/admin/orders/{order_id}/items` | Replace order line items |
 | POST | `/api/admin/orders/{order_id}/shipment` | Record shipment |
-| POST | `/api/admin/products` | Create product |
+| POST | `/api/admin/products` | Create product; pack size is optional and defaults to an empty value |
 | GET | `/api/admin/products` | Paginated products with search, category, stock, and active/archive filters (fixed maximum 10 rows) |
 | GET | `/api/admin/products/sku-availability` | Debounced SKU uniqueness check; the database constraint remains authoritative |
-| GET | `/api/admin/products/{product_id}` | Authoritative Admin product detail including inactive products, ordered images, enhancement state, and update version |
-| PATCH | `/api/admin/products/{product_id}` | Partial product update |
+| GET | `/api/admin/products/{product_id}` | Authoritative Admin product detail including inactive products, description, operational metadata, ordered images, enhancement state, and update version |
+| PATCH | `/api/admin/products/{product_id}` | Partial product update including the editable description; pack size may be cleared |
 | PUT | `/api/admin/products/{product_id}` | Full product replacement |
 | PATCH | `/api/admin/products/{product_id}/status` | Audited archive/restore; archival requires a reason |
 | POST | `/api/admin/products/bulk-upsert` | Spreadsheet bulk import |
@@ -257,9 +257,11 @@ ordered bounds and a non-negative duration.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `014_product_optimistic_lock`. Migration 013 adds
+- The backend schema head is `016_product_description`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
-  product update timestamp used to reject stale concurrent edits.
+  product update timestamp used to reject stale concurrent edits; migration 015
+  adds correlation fields used by the transactional outbox and trace logging;
+  migration 016 adds the editable product description.
 - Admin products use strict `POST /api/admin/products`, paginated
   `GET /api/admin/products`, detail and SKU-availability reads, and audited
   archive/restore through `PATCH /api/admin/products/{id}/status`. Uploads are
@@ -274,3 +276,14 @@ ordered bounds and a non-negative duration.
   in [PROJECT_FEATURES.md](./PROJECT_FEATURES.md).
 - Deployment endpoints and environment variables are covered in
   [PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md).
+
+### Pagination limits
+
+Offset-paginated Admin buyer, Admin product, Admin order, and buyer order
+lists are fixed at 10 items per page. The Admin and Super Admin SPAs preserve
+page and applicable filters in the URL and return `items`, `page`, `limit`,
+`totalCount`, and `nextPage` metadata. Catalog V2 remains a cursor-paginated
+buyer catalog with a default page size of 24 and `nextCursor`/`hasMore` fields;
+it is intentionally optimized for the responsive product grid rather than the
+10-row administrative tables. Super Admin database records default to 25 and
+logs use bounded cursor queries for live polling and export.
