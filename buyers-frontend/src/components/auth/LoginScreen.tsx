@@ -37,6 +37,7 @@ export default function LoginScreen() {
   const [maskedOtpDestination, setMaskedOtpDestination] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [existingAccountSignInRequired, setExistingAccountSignInRequired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
   const busy = loading || submitting;
@@ -49,6 +50,7 @@ export default function LoginScreen() {
 
   function changeMode(nextMode: Mode) {
     setMode(nextMode);
+    setExistingAccountSignInRequired(false);
     setError("");
     setMessage("");
     setOtp("");
@@ -64,6 +66,7 @@ export default function LoginScreen() {
     try {
       if (mode === "login") {
         await login(identifier, password);
+        setExistingAccountSignInRequired(false);
       } else if (mode === "register") {
         const normalizedPhone = normalizeSriLankanMobile(phoneNumber);
         if (!normalizedPhone) throw new Error("INVALID_PHONE_NUMBER");
@@ -107,16 +110,12 @@ export default function LoginScreen() {
         && (registrationError.status === 409 || registrationError.code === "ACCOUNT_ALREADY_EXISTS");
 
       if (isExistingRegistration) {
-        try {
-          await login(phoneNumber, password);
-          return;
-        } catch (existingAccountError) {
-          authenticationFailure = existingAccountError;
-          if (!(existingAccountError instanceof PhoneVerificationRequiredError)) {
-            setError(t("accountAlreadyExistsSignIn"));
-            return;
-          }
-        }
+        changeMode("login");
+        setIdentifier("");
+        setPassword("");
+        setExistingAccountSignInRequired(true);
+        setError(t("accountAlreadyExistsSignIn"));
+        return;
       }
 
       if (authenticationFailure instanceof PhoneVerificationRequiredError) {
@@ -143,7 +142,7 @@ export default function LoginScreen() {
               : mode === "verify-phone"
                 ? "invalidOtp"
               : "authenticationFailed";
-        setError(t(key));
+        setError(t(existingAccountSignInRequired ? "accountAlreadyExistsSignIn" : key));
       }
     } finally {
       setSubmitting(false);

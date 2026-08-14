@@ -201,6 +201,51 @@ def test_onboarding_profile_defaults_language_to_english(client, valid_identity)
     assert session.added[0].phone == "+94771234567"
 
 
+def test_onboarding_links_existing_profile_with_mixed_case_email(client, valid_identity):
+    existing_user = make_user(email="Buyer@Example.COM")
+    existing_user.auth_user_id = None
+    session = FakeSession([FakeResult(existing_user)])
+    client.sessions.append(session)
+
+    response = client.post(
+        "/api/onboarding/profile",
+        headers={"Authorization": "Bearer valid-token"},
+        json={"business_name": "Existing Business", "contact_name": "Existing Buyer"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["profile_required"] is False
+    assert existing_user.auth_user_id == "auth-1"
+
+
+def test_onboarding_profile_concurrent_integrity_error_is_idempotent(client, valid_identity):
+    from sqlalchemy.exc import IntegrityError
+
+    existing_user = make_user(user_id=1)
+    existing_user.status = "pending_approval"
+    existing_user.auth_user_id = "auth-1"
+
+    class FailingSession(FakeSession):
+        async def flush(self):
+            raise IntegrityError("duplicate key value violates unique constraint", {}, Exception("uq_user"))
+
+    session = FailingSession([
+        FakeResult(None),
+        FakeResult(existing_user),
+    ])
+    client.sessions.append(session)
+
+    response = client.post(
+        "/api/onboarding/profile",
+        headers={"Authorization": "Bearer valid-token"},
+        json={"business_name": "New Business", "contact_name": "New Buyer"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "pending_approval"
+    assert response.json()["profile_required"] is False
+
+
 def test_onboarding_requires_verified_phone(client, monkeypatch):
     async def fake_verify(_token):
         return {

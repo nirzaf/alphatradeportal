@@ -1,7 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -43,7 +44,7 @@ async def create_profile(
     normalized_email = email.lower() if isinstance(email, str) and "@" in email else None
     matching_identity = User.auth_user_id == auth_user_id
     if normalized_email:
-        matching_identity = matching_identity | (User.email == normalized_email)
+        matching_identity = matching_identity | (func.lower(User.email) == normalized_email)
     existing = await db.execute(select(User).where(matching_identity))
     user = existing.scalar_one_or_none()
     if user is not None:
@@ -64,7 +65,18 @@ async def create_profile(
         status="pending_approval",
     )
     db.add(user)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        existing = await db.execute(select(User).where(matching_identity))
+        existing_user = existing.scalar_one_or_none()
+        if existing_user is not None:
+            if existing_user.auth_user_id not in (None, auth_user_id):
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Profile already linked")
+            return OnboardingStatus(status=existing_user.status, profile_required=False)
+        raise
+
     db.add(AuthAuditLog(
         auth_user_id=auth_user_id,
         portal_user_id=user.id,

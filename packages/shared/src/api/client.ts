@@ -5,13 +5,15 @@ import { API_BASE_URL } from "./base-url";
 export class RequestError extends Error {
   readonly status: number;
   readonly code: string | null;
+  readonly details: Record<string, unknown> | null;
   readonly kind: "network" | "unauthorized" | "validation" | "server";
 
-  constructor(message: string, status = 0, code: string | null = null) {
+  constructor(message: string, status = 0, code: string | null = null, details: Record<string, unknown> | null = null) {
     super(message);
     this.name = "RequestError";
     this.status = status;
     this.code = code;
+    this.details = details;
     this.kind = status === 401 ? "unauthorized" : status >= 500 ? "server" : status >= 400 ? "validation" : "network";
   }
 }
@@ -27,7 +29,8 @@ async function parseError(response: Response, fallback: string) {
     ? body.code
     : typeof nestedDetail?.code === "string" ? nestedDetail.code
     : typeof body.detail === "string" && /^[A-Z][A-Z0-9_]+$/.test(body.detail) ? body.detail : null;
-  return new RequestError(displayMessage, response.status, code);
+  const data = typeof body.data === "object" && body.data !== null ? body.data : null;
+  return new RequestError(displayMessage, response.status, code, nestedDetail ?? data);
 }
 
 export async function request<T>(path: string, options?: RequestInit, retried = false): Promise<T> {

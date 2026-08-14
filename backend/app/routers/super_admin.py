@@ -997,6 +997,7 @@ async def retry_outbox(body: ReasonRequest, request: Request, db: Annotated[Asyn
         entry.status = "pending"
         entry.retry_count = 0
         entry.last_error = None
+        entry.next_attempt_at = None
     delivered = await outbox_service.flush_pending(db, max_items=100)
     await audit_service.record_event(db, event_type="super_admin_outbox_retry", actor_id=super_admin.id, target_type="email_outbox", new={"retried": len(failed), "delivered": delivered}, reason=body.reason, request_id=request.headers.get("x-request-id"))
     return {"retried": len(failed), "delivered": delivered}

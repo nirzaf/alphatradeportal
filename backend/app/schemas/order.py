@@ -2,13 +2,13 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class OrderItemCreate(BaseModel):
     product_id: int
     quantity: int = Field(ge=1, le=100000)
-    # Optional client-side price expectation; mismatches surface as PRICE_CHANGED warnings (§8.2)
+    # Optional client-side price expectation; mismatches reject with PRICE_CHANGED data (§8.2)
     expected_unit_price: Decimal | None = None
 
 
@@ -103,7 +103,15 @@ class OrderDetailOut(BaseModel):
 
 
 class OrderRejectRequest(BaseModel):
-    reason: str = Field(min_length=1, max_length=500)
+    reason: str = Field(min_length=3, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("reason must contain at least 3 non-whitespace characters")
+        return normalized
 
 
 class AdminOrderStatusUpdate(BaseModel):

@@ -168,8 +168,13 @@ async def test_claim_uploads_enforces_owner_and_claims_in_order():
     assert urls == ["https://cdn/b", "https://cdn/a"]
     assert all(record.status == "claimed" and record.product_id == 9 for record in records)
 
-    with pytest.raises(HTTPException, match="INVALID_OR_EXPIRED_PRODUCT_UPLOAD"):
+    with pytest.raises(HTTPException, match="INVALID_PRODUCT_UPLOAD"):
         await product_uploads.claim_uploads(FakeSession([FakeResult(rows=[])]), actor_user_id=2, product=product, upload_ids=["a"])
+
+    expired = records[0]
+    expired.expires_at = now - timedelta(minutes=1)
+    with pytest.raises(HTTPException, match="EXPIRED_UPLOAD"):
+        await product_uploads.claim_uploads(FakeSession([FakeResult(rows=[expired])]), actor_user_id=1, product=product, upload_ids=["a"])
 
     assert await product_uploads.claim_uploads(FakeSession([]), actor_user_id=1, product=product, upload_ids=[]) == []
 

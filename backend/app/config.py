@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     rustfs_public_url: str = "http://localhost:9000"
     min_image_dimension_px: int = 200
     max_image_dimension_px: int = 6000
-    product_upload_ttl_hours: int = 24
+    product_upload_ttl_hours: int = 1
     product_upload_cleanup_interval_seconds: int = 900
     # Loki + observability
     loki_url: str = "http://loki:3100"

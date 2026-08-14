@@ -326,14 +326,23 @@ app.post("/api/auth/buyer/register", async (c) => {
       headers: c.req.raw.headers,
     });
   } catch (error) {
-      safeLog(
-        "error",
-        c,
-        resolveRequestContext(c),
-        config.environment,
-        "failure",
-        "auth.buyer.register",
-        400,
+    const concurrentUser = await database.query(
+      "SELECT 1 FROM auth_users WHERE phone_number=$1 OR lower(email)=lower($2) LIMIT 1",
+      [phone, suppliedEmail || syntheticEmailForPhone(phone, config.secret)],
+    ).catch(() => ({ rowCount: 0 }));
+
+    if (concurrentUser.rowCount) {
+      return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
+    }
+
+    safeLog(
+      "error",
+      c,
+      resolveRequestContext(c),
+      config.environment,
+      "failure",
+      "auth.buyer.register",
+      400,
       "Buyer identity creation failed",
       { error: error instanceof Error ? error.message : "unknown", reason: "identity_creation_failed" },
       configuredSecrets,
