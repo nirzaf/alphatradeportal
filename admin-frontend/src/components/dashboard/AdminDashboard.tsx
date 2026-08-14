@@ -12,6 +12,7 @@ import CatalogSection from "./CatalogSection";
 import CategoryManagerDialog from "./CategoryManagerDialog";
 import OrdersSection from "./OrdersSection";
 import OverviewSection from "./OverviewSection";
+import ProductDetailModal from "./ProductDetailModal";
 import ProductFormFields from "./ProductFormFields";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import { useLanguage } from "@alphatrade/shared";
@@ -52,6 +53,7 @@ function readAdminQuery() {
     catalogStock: params.get("catalogStock") === "in",
     catalogActivity: (params.get("catalogActivity") as "active" | "archived" | "all") || "active",
     catalogPage: Number(params.get("catalogPage") ?? "1") || 1,
+    productId: Number(params.get("productId") ?? "") || null,
   };
 }
 
@@ -66,6 +68,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [catalogStock, setCatalogStockState] = useState(queryState.catalogStock);
   const [catalogActivity, setCatalogActivityState] = useState(queryState.catalogActivity);
   const [catalogPage, setCatalogPageState] = useState(queryState.catalogPage);
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(queryState.productId);
+  const reopenProductIdAfterEdit = useRef<number | null>(null);
   const [catalogProducts, setCatalogProducts] = useState<AdminProductDetail[]>([]);
   const [catalogTotalCount, setCatalogTotalCount] = useState(0);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -75,7 +79,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
   const [productDetailLoading, setProductDetailLoading] = useState(false);
   const [productSaving, setProductSaving] = useState(false);
-  const [newProduct, setNewProduct] = useState<ProductFormState>({ sku: "", name: "", category: "", pack: "", price: "", stock: "", image_urls: [] });
+  const [newProduct, setNewProduct] = useState<ProductFormState>({ sku: "", name: "", description: "", category: "", pack: "", price: "", stock: "", image_urls: [] });
   const [productFormErrors, setProductFormErrors] = useState<ProductFormErrors>({});
   const [skuAvailable, setSkuAvailable] = useState<boolean | null>(null);
   const [newProductId, setNewProductId] = useState<number | null>(null);
@@ -161,7 +165,19 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   function setSection(next: AdminSection) {
     setSectionState(next);
-    updateQuery({ section: next, orderPage: next === "orders" ? 1 : undefined });
+    setSelectedProductId(next === "catalog" ? selectedProductId : null);
+    updateQuery({ section: next, productId: next === "catalog" ? selectedProductId ?? undefined : undefined, orderPage: next === "orders" ? 1 : undefined });
+  }
+
+  function openProductDetails(product: AdminProductDetail) {
+    setSelectedProductId(product.id);
+    setSectionState("catalog");
+    updateQuery({ section: "catalog", productId: product.id });
+  }
+
+  function closeProductDetails() {
+    setSelectedProductId(null);
+    updateQuery({ productId: undefined });
   }
 
   function setBuyerSearch(value: string) { setBuyerSearchState(value); setBuyerPageState(1); updateQuery({ buyerSearch: value, buyerPage: 1 }); }
@@ -196,6 +212,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setCatalogStockState(next.catalogStock);
       setCatalogActivityState(next.catalogActivity);
       setCatalogPageState(next.catalogPage);
+      setSelectedProductId(next.productId);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -400,7 +417,6 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     if (!form.sku.trim()) errors.sku = t("skuRequired");
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
-    if (!form.pack.trim()) errors.pack = t("packSizeRequired");
     if (!form.price.trim() || !Number.isFinite(Number(form.price)) || Number(form.price) <= 0) errors.price = t("positivePriceRequired");
     if (!form.stock.trim() || !Number.isInteger(Number(form.stock)) || Number(form.stock) < 0) errors.stock = t("validStockRequired");
     return errors;
@@ -424,6 +440,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   function closeEditProduct() {
     if (productSaving) return;
+    reopenProductIdAfterEdit.current = null;
     uploadController.current?.abort();
     detailController.current?.abort();
     enhancementController.current?.abort();
@@ -453,7 +470,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     clearPendingPreviews();
     setProductFormErrors({});
     setSkuAvailable(null);
-    setNewProduct({ sku: "", name: "", category: categories.find(category => category.active)?.name ?? "", pack: "", price: "", stock: "", image_urls: [] });
+    setNewProduct({ sku: "", name: "", description: "", category: categories.find(category => category.active)?.name ?? "", pack: "", price: "", stock: "", image_urls: [] });
     if (shouldRefreshCatalog) void loadCatalog(1);
   }
 
@@ -591,6 +608,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     setProductDetailLoading(true);
     setEditingProduct({
       ...product,
+      description: product.description ?? "",
       price: String(product.price),
       stock: String(product.stock),
       active: product.active ?? true,
@@ -604,6 +622,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setEditingProduct(current => current?.id === product.id ? {
         ...current,
         ...detail,
+        description: detail.description ?? current.description ?? "",
         sku: detail.sku ?? current.sku,
         price: String(detail.price),
         stock: String(detail.stock),
@@ -701,7 +720,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                 <label className="enhancementSelection"><input type="checkbox" checked={selectedEnhancementIds.includes(item.imageId)} disabled={selectionDisabled} onChange={event => toggleImage(item.imageId, event.target.checked)} /> {t("productImageNumber", { number: item.position + 1 })}</label>
                 <div className="enhancementComparison">
                   <figure><img src={item.originalUrl} alt={t("originalImage")} /><figcaption>{t("originalImage")}</figcaption></figure>
-                  <figure>{item.status === "pending_approval" && item.candidateUrl ? <img src={item.candidateUrl} alt={t("enhancedCandidate")} /> : renderEnhancementProgress(item) ?? <div className="enhancementPlaceholder">{enhancementStatusLabel(item.status, item.stale)}</div>}<figcaption>{t("enhancedCandidate")}</figcaption></figure>
+                  <figure>{item.status === "pending_approval" && item.candidateUrl ? <img src={item.candidateUrl} alt={t("enhancedCandidate")} /> : item.status === "approved" && item.optimizedUrl ? <img src={item.optimizedUrl} alt={t("enhancedCandidate")} /> : renderEnhancementProgress(item) ?? <div className="enhancementPlaceholder">{enhancementStatusLabel(item.status, item.stale)}</div>}<figcaption>{t("enhancedCandidate")}</figcaption></figure>
                 </div>
                 <span className={`dataStatus enhancement-${item.status}${item.stale ? " enhancement-stale" : ""}`}>{enhancementStatusLabel(item.status, item.stale)}</span>
                 {item.lastError && <small className="enhancementError">{item.lastError}</small>}
@@ -728,6 +747,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       const stagedUrls = new Set(stagedUploads.map(upload => upload.url));
       await patchProduct(editingProduct.id, {
         name: editingProduct.name,
+        description: editingProduct.description ?? "",
         category: editingProduct.category,
         pack: editingProduct.pack,
         price: Number(editingProduct.price),
@@ -740,6 +760,12 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setEditingProduct(null);
       await loadCatalog(catalogPage);
       await onPortalRefresh();
+      const productIdToReopen = reopenProductIdAfterEdit.current;
+      reopenProductIdAfterEdit.current = null;
+      if (productIdToReopen !== null) {
+        setSelectedProductId(productIdToReopen);
+        updateQuery({ productId: productIdToReopen });
+      }
     } catch (error) {
       setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
     } finally {
@@ -927,12 +953,15 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                 setStagedUploads([]);
                 setShowAddProduct(true);
               }}
+              onOpenProduct={openProductDetails}
               onEditProduct={product => void openEditProduct(product)}
               onStatus={(product, active) => {
                 setProductStatusReason("");
                 setProductStatusRequest({ product, active });
               }}
             />
+
+            {selectedProductId !== null && <ProductDetailModal productId={selectedProductId} onClose={closeProductDetails} onEdit={product => { reopenProductIdAfterEdit.current = product.id; closeProductDetails(); void openEditProduct(product); }} />}
 
             {showAddProduct && (
               <Dialog className="productEditorDialog" kicker={t("newProduct")} title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeAddProduct}>
@@ -970,12 +999,13 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                   <form onSubmit={handleSaveEditProduct}>
                     {catalogError && <div className="apiError" role="alert">{catalogError}</div>}
                     <ProductFormFields
-                      value={{ ...editingProduct, image_urls: editingProduct.images }}
+                      value={{ ...editingProduct, description: editingProduct.description ?? "", image_urls: editingProduct.images }}
                       categories={categories}
                       errors={productFormErrors}
                       skuEditable={false}
                       imagesLoading={productDetailLoading}
                       imageUploading={imageUploading}
+                      imageAssets={imageEnhancements}
                       pendingPreviews={pendingPreviews}
                       onFieldChange={(field: ProductFormField, value) => {
                         setEditingProduct(product => product ? { ...product, [field]: value } : null);
