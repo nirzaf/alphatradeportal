@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import IconButton from "./IconButton";
 
 type DialogProps = {
   title: string;
@@ -79,7 +80,7 @@ export default function Dialog({ title, kicker, closeLabel, onClose, children, v
             {kicker && <span>{kicker}</span>}
             <h2 id={titleId}>{title}</h2>
           </div>
-          <button type="button" aria-label={closeLabel} onClick={onClose}><X aria-hidden="true" /></button>
+          <IconButton className="dialogCloseButton" label={closeLabel} icon={<X />} onClick={onClose} />
         </div>
         <div className={variant === "drawer" ? "dialogDrawerBody" : "dialogBody"}>{children}</div>
       </div>
