@@ -106,7 +106,7 @@ def test_readiness_returns_503_when_database_is_unavailable(client, monkeypatch)
         async def __aexit__(self, *_args):
             return None
 
-        async def get(self, _url):
+        async def get(self, _url, **_kwargs):
             return HealthyAuthResponse()
 
     monkeypatch.setattr("app.main.httpx.AsyncClient", HealthyAuthClient)
