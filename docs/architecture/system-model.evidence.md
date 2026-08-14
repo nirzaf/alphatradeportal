@@ -4,7 +4,7 @@ Current-state architecture model for ALPHA TRADE CENTRE. Each claim maps to
 code, config, docs, or runtime evidence. Confidence: high / medium / low /
 unknown (per `architecture-evidence-model.md`).
 
-**Evidence refresh:** 2026-08-13 at HEAD `83c366b`. Historical TOTP/SMTP-only
+**Evidence refresh:** 2026-08-14. Historical TOTP/SMTP-only
 and PostgreSQL 16/migration 011-head descriptions are
 superseded by the rows below. The Better Auth two-factor plugin and table still
 exist, but current staff authorization uses session-bound email OTP.
@@ -13,9 +13,9 @@ exist, but current staff authorization uses session-bound email OTP.
 
 | Claim | Confidence | Evidence |
 |---|---|---|
-| nginx serves buyer SPA at `alphatradecentre.com` + `www` | high | `nginx/nginx.conf` server_name blocks; `nginx/snippets/static.conf` |
-| nginx serves admin SPA at `admin.alphatradecentre.com` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/admin-static.conf` |
-| nginx serves super-admin SPA at `superadmin.alphatradecentre.com` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/super-admin-static.conf` |
+| nginx serves buyer SPA at `${BASE_DOMAIN}` + `www.${BASE_DOMAIN}` | high | `nginx/nginx.conf` server_name blocks; `nginx/snippets/static.conf` |
+| nginx serves admin SPA at `admin.${BASE_DOMAIN}` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/admin-static.conf` |
+| nginx serves super-admin SPA at `superadmin.${BASE_DOMAIN}` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/super-admin-static.conf` |
 | `/api/auth/*` → auth-service :3000 | high | `nginx/snippets/api.conf` (`proxy_pass http://better_auth`) |
 | `/api/*` → FastAPI :8000; `/health` → :8000/api/health/ready | high | `nginx/snippets/api.conf` |
 | Rate limiting on `/api/` + `/api/auth/` | high | `nginx/snippets/api.conf` (`limit_req zone=api_limit`) |
@@ -64,7 +64,7 @@ exist, but current staff authorization uses session-bound email OTP.
 | Catalog V2 uses cursor pagination and returns SKU plus ordered preferred image URLs | high | `backend/app/routers/products.py`; `backend/app/services/product_catalog.py` |
 | Preferred catalog images choose approved enhancements and preserve original/legacy fallbacks | high | `backend/app/models/product.py` `preferred_image_urls`; `product_catalog.py` |
 | Catalog search/sort indexes are defined by migration 011 and match the current query expression | high | `backend/app/migrations/versions/011_catalog_performance_indexes.py`; `product_catalog.py` |
-| Alembic head 014 adds product optimistic locking; migration 013 owns staged uploads, migration 012 enables `pg_stat_statements`, and migration 011 remains the catalog-index migration | high | `backend/app/migrations/versions/014_product_optimistic_lock.py`; `013_staged_product_uploads.py`; `012_postgres_performance_observability.py`; `011_catalog_performance_indexes.py` |
+| Alembic head 015 adds outbox correlation fields after product optimistic locking; migration 014 owns optimistic edits, migration 013 owns staged uploads, migration 012 enables `pg_stat_statements`, and migration 011 remains the catalog-index migration | high | `backend/app/migrations/versions/015_add_outbox_correlation_fields.py`; `014_product_optimistic_lock.py`; `013_staged_product_uploads.py`; `012_postgres_performance_observability.py`; `011_catalog_performance_indexes.py` |
 | Super Admin database inspection exposes only registered entities/fields and allowed search/filter/sort operations | high | `backend/app/services/database_inspector.py` `ENTITY_REGISTRY`; `backend/app/routers/super_admin.py` database endpoints |
 | Database inspection is read-only, statement-timeout bounded, paginated, redacted/truncated, and audited | high | `database_inspector.py` transaction/value handling; `super_admin.py` validation and `super_admin_database_*` audit events |
 | Super Admin database actions route to existing authorized workflows rather than editing records directly | high | `EntityDefinition.actions`; `super-admin-frontend/src/components/DatabasePanel.tsx` |
