@@ -1,13 +1,23 @@
 import { execFileSync } from "node:child_process";
+import { resolve as resolvePath } from "node:path";
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign, type JsonWebKey } from "node:crypto";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 export const E2E_PASSWORD = "TestingPassword12!";
-export const BUYER_URL = "http://127.0.0.1:5173";
-export const ADMIN_URL = "http://127.0.0.1:5174";
+export const BUYER_URL = process.env.BUYER_URL ?? process.env.E2E_BUYER_URL ?? "http://127.0.0.1:5173";
+export const ADMIN_URL = process.env.ADMIN_URL ?? process.env.E2E_ADMIN_URL ?? "http://127.0.0.1:5174";
 export const AUTH_URL = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
 export const API_URL = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
 export const MAILPIT_URL = `http://127.0.0.1:${process.env.TEST_MAILPIT_PORT ?? "58025"}`;
+const OTP_RETRIEVAL = (
+  process.env.E2E_OTP_SOURCE
+  ?? (process.env.E2E_AUTONOMOUS_OTP?.trim().toLowerCase() === "true" ? "logs" : undefined)
+  ?? process.env.E2E_OTP_RETRIEVAL
+  ?? "mailpit"
+).toLowerCase();
+
+type OtpSource = "mailpit" | "logs" | "auto";
+const normalizedSource: OtpSource = OTP_RETRIEVAL === "logs" ? "logs" : OTP_RETRIEVAL === "auto" ? "auto" : "mailpit";
 
 export async function browserSignIn(page: Page, portalUrl: string, email: string): Promise<void> {
   await page.goto(portalUrl);
@@ -36,8 +46,18 @@ export async function accessToken(request: APIRequestContext): Promise<string> {
   throw new Error("No auth token available in /api/auth/get-session response");
 }
 
-export async function latestOtp(recipient: string, requestedAfter: number): Promise<string> {
-  const deadline = Date.now() + 10_000;
+function latestOtpFromLogs(recipient: string, requestedAfter: number, purpose?: string): string {
+  const scriptPath = resolvePath(process.cwd(), "scripts", "read-test-otp.sh");
+  const args = [scriptPath, recipient, purpose ?? "", String(requestedAfter)];
+  return execFileSync(args[0], args.slice(1), {
+    encoding: "utf8",
+    cwd: process.cwd(),
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+async function latestOtpFromMailPit(recipient: string, requestedAfter: number, timeoutMs = 10_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const listResponse = await fetch(`${MAILPIT_URL}/api/v1/messages`);
     if (listResponse.ok) {
@@ -64,6 +84,43 @@ export async function latestOtp(recipient: string, requestedAfter: number): Prom
     await new Promise(resolve => setTimeout(resolve, 250));
   }
   throw new Error(`No OTP arrived for ${recipient}`);
+}
+
+export async function latestOtp(recipient: string, requestedAfter: number, purpose?: string): Promise<string> {
+  const deadline = Date.now() + 10_000;
+  if (normalizedSource === "logs") {
+    while (Date.now() < deadline) {
+      try {
+        const code = latestOtpFromLogs(recipient, requestedAfter, purpose);
+        if (code) return code;
+      } catch {
+        // fall through so this call keeps polling on slow services
+      }
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    throw new Error(`No traced OTP found for ${recipient}`);
+  }
+
+  if (normalizedSource === "mailpit") {
+    return latestOtpFromMailPit(recipient, requestedAfter);
+  }
+
+  while (Date.now() < deadline) {
+    try {
+      const code = latestOtpFromLogs(recipient, requestedAfter, purpose);
+      if (code) return code;
+    } catch {
+      // no-op
+    }
+    try {
+      const remaining = Math.max(500, deadline - Date.now());
+      return await latestOtpFromMailPit(recipient, requestedAfter, remaining);
+    } catch {
+      // continue polling both paths
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error(`No OTP found for ${recipient}`);
 }
 
 export async function latestPasswordResetLink(recipient: string, requestedAfter: number): Promise<string> {

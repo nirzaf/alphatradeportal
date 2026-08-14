@@ -3,7 +3,7 @@ import { jwt, phoneNumber, twoFactor } from "better-auth/plugins";
 import { isSyntheticPhoneEmail, normalizeSriLankanMobile } from "./phone.js";
 import type { SmsGateway } from "./sms.js";
 import { deliverBuyerVerificationOtp, type BuyerOtpMailSender } from "./otp-delivery.js";
-import type { OtpTracePurpose } from "./otp-trace.js";
+import type { OtpTraceEvent, OtpTracePurpose } from "./otp-trace.js";
 
 type PortalDatabase = {
   query: (text: string, values?: unknown[]) => Promise<unknown>;
@@ -29,7 +29,7 @@ export type AuthFactoryOptions = {
   sendVerificationMail: VerificationMailSender;
   sendPasswordResetMail: PasswordResetMailSender;
   sendPasswordChangedMail: PasswordChangedMailSender;
-  traceOtp?: (event: { purpose: OtpTracePurpose; recipient: string; code: string }) => void;
+  traceOtp?: (event: OtpTraceEvent) => void;
   rateLimit?: { enabled?: boolean; window?: number; max?: number; storage?: "memory" | "database" | "secondary-storage" };
 };
 
@@ -148,11 +148,21 @@ export function createAuthService(options: AuthFactoryOptions) {
         requireVerification: true,
         phoneNumberValidator: async (value) => normalizeSriLankanMobile(value) === value,
         sendOTP: async ({ phoneNumber: destination, code }, ctx) => {
-          options.traceOtp?.({ purpose: "buyer-phone-verification", recipient: destination, code });
           const user = await ctx?.context.adapter.findOne({
             model: "user",
             where: [{ field: "phoneNumber", value: destination }],
           }) as { email?: string; phoneNumberVerified?: boolean } | null;
+          options.traceOtp?.({
+            purpose: "buyer-phone-verification",
+            recipient: destination,
+            recipientAliases: [
+              ...new Set([
+                destination,
+                user?.email && !isSyntheticPhoneEmail(user.email) ? user.email : undefined,
+              ].filter((value): value is string => typeof value === "string" && Boolean(value.trim()))),
+            ],
+            code,
+          });
           const email = user?.email && !user.phoneNumberVerified && !isSyntheticPhoneEmail(user.email)
             ? user.email
             : null;

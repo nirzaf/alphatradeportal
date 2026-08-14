@@ -70,7 +70,7 @@ AlphaTradeBuyersPortal/
 │   │   ├── api/                    # Admin API clients (adminOrders, buyers, catalog)
 │   │   ├── components/
 │   │   │   ├── auth/               # LoginScreen, AdminEmailOtpScreen, ResetPasswordScreen (legacy TOTP setup component retained but not used by App)
-│   │   │   ├── dashboard/          # AdminDashboard, AdminOrderDetailModal
+│   │   │   ├── dashboard/          # AdminDashboard, AdminOrderDetailModal, OverviewSection, OrdersSection, BuyersSection, CatalogSection, ProductFormFields, CategoryManagerDialog
 │   │   │   └── layout/             # AdminHeader
 │   │   └── test/                   # Vitest tests
 │   ├── vite.config.ts
@@ -96,6 +96,7 @@ AlphaTradeBuyersPortal/
 │   │   ├── mailer.ts               # Central mailer: Resend HTTPS API or SMTP fallback
 │   │   ├── templates.ts            # Email template definitions
 │   │   ├── otp-delivery.ts         # Mandatory SMS + supplemental-email buyer OTP policy
+│   │   ├── otp-trace.ts            # Test-only structured OTP logging and file sinks for automated test environments
 │   │   ├── phone.ts                # Phone number masking and validation helpers
 │   │   ├── sms.ts                  # Text.lk SMS provider client
 │   │   ├── seed-admin.ts           # Admin user seeding script
@@ -109,10 +110,10 @@ AlphaTradeBuyersPortal/
 │   │   ├── config.py               # Pydantic Settings (env-based, production validation)
 │   │   ├── database.py             # Async engine, session factory, Base class
 │   │   ├── dependencies.py         # get_current_portal_user, CurrentUser type
-│   │   ├── security/               # JWKS cache, token validation, permissions
+│   │   ├── security/               # JWKS cache, token validation, permissions, sensitive value redaction
 │   │   ├── models/                 # SQLAlchemy ORM models (9 files)
 │   │   │   ├── user.py             # portal_users, UserRole, UserStatus enums
-│   │   │   ├── product.py          # products, product_images, product_image_enhancements, product_categories, stock_adjustments
+│   │   │   ├── product.py          # products, product_images, staged_product_uploads, product_image_enhancements, product_categories, stock_adjustments
 │   │   │   ├── order.py            # orders, order_items, order_status_history, idempotency_keys
 │   │   │   ├── notification.py     # notifications
 │   │   │   ├── email_outbox.py     # email_outbox (transactional outbox pattern)
@@ -141,7 +142,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── uploads.py          # POST /api/admin/upload/product-images (RustFS; singular compatibility route retained)
 │   │   │   ├── super_admin.py      # Super Admin: users, database/log operations, overrides, settings, audit, health
 │   │   │   └── system_logs.py      # GET /api/v1/system/logs/{correlation_id} (Loki trace)
-│   │   ├── services/               # Business logic (12 modules)
+│   │   ├── services/               # Business logic (15 modules)
 │   │   │   ├── order_state.py      # Order state machine
 │   │   │   ├── outbox_service.py   # Transactional email outbox with retry
 │   │   │   ├── mail_service.py     # HTTP client to auth-service /internal/mail/send
@@ -152,6 +153,9 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── runtime_secrets.py     # Encrypted runtime secret management
 │   │   │   ├── database_inspector.py  # Allowlisted, redacted, read-only Super Admin record inspection
 │   │   │   ├── product_catalog.py     # Catalog query, product CRUD, category management
+│   │   │   ├── product_uploads.py     # Staged image upload, magic byte validation, dimension guards, and cleanup
+│   │   │   ├── reservation_expiry.py  # Scheduled release of expired order reservations
+│   │   │   ├── object_storage.py      # S3/RustFS client factory and bucket operations
 │   │   │   ├── image_enhancement.py   # Gemini image enhancement worker + review pipeline
 │   │   │   └── order_override.py      # Super Admin order decision override logic
 │   │   └── migrations/versions/    # Alembic through revision 014_product_optimistic_lock
@@ -453,7 +457,38 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 
 Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `014_product_optimistic_lock`, before recreating the API service.
 
-The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
+The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
+
+For AI/automation runs, set either:
+
+```bash
+E2E_AUTONOMOUS_OTP=true npm run test:e2e
+```
+
+to pull OTP values from structured `test_otp_trace` logs instead of Mailpit. This path is intended only for disposable test stacks and does not affect production behavior.
+
+```bash
+BUYER_URL="https://staging.example.com" \
+ADMIN_URL="https://admin.staging.example.com" \
+TEST_AUTH_URL="https://api-staging.example.com" \
+TEST_APP_URL="https://api-staging.example.com/api" \
+E2E_OTP_SOURCE=logs \
+npm run test:e2e
+```
+
+Or use the dedicated scripts:
+
+```bash
+npm run test:e2e:agent
+```
+
+Equivalent to:
+
+```bash
+npm run test:e2e:logs-otp
+```
+
+to do the same with one command.
 
 ## Production Deployment
 

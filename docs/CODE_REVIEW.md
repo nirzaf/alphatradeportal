@@ -49,7 +49,7 @@
 | S5 request correlation | **Resolved** — one request ID is reused in headers and structured logs, with outcome derived from final status. |
 | S6 inaccessible older order history | **Superseded by later list work** — repeating management lists use bounded server pagination; buyer catalog V2 intentionally uses cursor pagination. Verify each screen's current client contract before changing it. |
 | S4 price-warning request data | **Still requires a dedicated current review** — the historical observation is retained below and is not marked fixed by this documentation refresh. |
-| S8/L5 reservation expiry and S9 stock-adjustment writer | **Still planned/unverified** — tables/configuration alone do not prove an operational writer or expiry scheduler. |
+| S8/L5 reservation expiry and S9 stock-adjustment writer | **Resolved for reservation expiry** — `backend/app/services/reservation_expiry.py` implements `SKIP LOCKED` batch cancellation and release of expired unapproved order reservations, executed as a periodic background task in FastAPI lifespan; verified by `backend/tests/test_reservation_expiry.py`. Manual stock adjustments remain planned. |
 | Historical observability/admin-tooling coverage | **Superseded** — the current Super Admin portal exposes audited read-only database inspection and sanitized Loki operations; PostgreSQL 18.4 and `pg_stat_statements` are part of the runtime baseline. |
 
 ---
