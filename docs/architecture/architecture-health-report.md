@@ -4,17 +4,18 @@
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`
 **Controlling evidence:** backend routers/services/models, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md, VPS-INFRASTRUCTURE.md), git history
 
-> **Current-status refresh (2026-08-13):** The 2026-08-09 findings are retained
+> **Current-status refresh (2026-08-14):** The 2026-08-09 findings are retained
 > as architecture history. Current mail delivery is not nodemailer/SMTP only:
 > every auth and internal business-mail call converges on `sendTemplateMail`,
 > which selects Resend HTTPS API or STARTTLS SMTP through `MAIL_PROVIDER`.
 > Admin verification is session-bound email OTP (`mfaVerifiedAt`); Super Admin
 > uses a separate session-bound email OTP with a 15-minute elevation. Catalog
 > V2, dependency-aware readiness, loopback-only observability ports, and
-> migration 011 are now part of the trusted baseline.
+> migration 015 are now part of the trusted baseline.
 
 > **2026-08-14 refresh:** PostgreSQL 18.4 remains the runtime baseline;
-> Alembic head `014_product_optimistic_lock` now follows staged product uploads
+> Alembic head `015_add_outbox_ctx` now follows staged product uploads and
+> product optimistic locking
 > and the `012_pg18_performance` observability extension migration.
 > Migration 012 enables `pg_stat_statements`; production Compose applies the
 > reviewed 4-vCPU tuning profile and bounded FastAPI pools. Super Admin now has
@@ -68,8 +69,8 @@ routing, outbox, audit, retention, and deployment topology. See
 - **Observability durability** — `loki-init` fixes volume ownership before
   startup, Loki WAL and retention are enabled, and Vector stores checkpoints in
   a named volume while consuming only the ALPHA TRADE CENTRE containers.
-- **Deployment topology** — tunnel, hostnames, selectable Resend/SMTP mail,
-  Neon backup, migration head 012, and l4l isolation.
+- **Deployment topology** — tunnel, variable-derived hostnames, selectable
+  Resend/SMTP mail, Neon backup, migration head 015, and l4l isolation.
 
 ## 4. Corrections applied in the 2026-08-09 snapshot
 
