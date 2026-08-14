@@ -28,6 +28,8 @@
     "test:auth": "pnpm --filter alpha-trade-auth-service run typecheck && pnpm --filter alpha-trade-auth-service run test",
     "test:integration": "bash scripts/run-integration-tests.sh",
     "test:e2e": "bash scripts/run-e2e-tests.sh",
+    "test:e2e:agent": "E2E_AUTONOMOUS_OTP=true E2E_OTP_SOURCE=logs npm run test:e2e",
+    "test:e2e:logs-otp": "E2E_OTP_RETRIEVAL=logs npm run test:e2e",
     "test:coverage": "bash scripts/run-coverage.sh",
     "test:ci": "npm run build && npm run test:coverage && npm run test:integration && npm run test:e2e",
     "test:operational": "bash scripts/test-backup-restore.sh",

@@ -84,7 +84,7 @@ test("admin email OTP elevates the session and JWT", async () => {
   const adminOtpRequestedAfter = Date.now() - 1_000;
   const requestOtp = await session.post(`${AUTH_URL}/api/auth/admin/request-otp`);
   expect(requestOtp.status()).toBe(200);
-  const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter);
+  const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter, "admin-email-verification");
 
   const invalid = await session.post(`${AUTH_URL}/api/auth/admin/verify-otp`, { data: { code: "000000" } });
   expect(invalid.status()).toBe(403);

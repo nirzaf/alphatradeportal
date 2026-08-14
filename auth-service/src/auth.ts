@@ -23,7 +23,11 @@ export const auth = createAuthService({
   sendVerificationMail: (email, data) => sendTemplateMail("verify-email", email, data),
   sendPasswordResetMail: (email, data) => sendTemplateMail("reset-password", email, data),
   sendPasswordChangedMail: (email, data) => sendTemplateMail("password-changed", email, data),
-  traceOtp: (event) => traceTestOtp({ environment: config.environment, enabled: config.otpTraceEnabled }, event),
+  traceOtp: (event) => traceTestOtp({
+    environment: config.environment,
+    enabled: config.otpTraceEnabled,
+    logPath: config.otpTraceLogPath,
+  }, event),
   rateLimit: { enabled: config.authRateLimitEnabled },
 });
 

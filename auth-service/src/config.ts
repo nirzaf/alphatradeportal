@@ -50,6 +50,7 @@ export const config = {
     .split(",")
     .map((proxy) => proxy.trim())
     .filter(Boolean),
+  otpTraceLogPath: process.env.OTP_TRACE_LOG_PATH?.trim(),
   smtp: {
     host: process.env.SMTP_HOST ?? "smtp.office365.com",
     port: Number(process.env.SMTP_PORT ?? 587),

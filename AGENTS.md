@@ -51,7 +51,14 @@ All commands below are declared verbatim in the listed manifests.
 | --- | --- | --- |
 | `npm run dev` | root `package.json` | Frontend dev server (Vite) |
 | `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend + super-admin-frontend, backend (compileall), auth-service, e2e (tsc) |
-| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), buyers-frontend typecheck + Vitest (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), super-admin-frontend Vitest (`test:super-admin-frontend`), auth-service typecheck + Vitest (`test:auth`) |
+| `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), shared package Vitest (`test:shared`), buyers-frontend typecheck + Vitest (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), super-admin-frontend Vitest (`test:super-admin-frontend`), auth-service typecheck + Vitest (`test:auth`) |
+| `npm run test:integration` | root `package.json` | Run PostgreSQL integration tests |
+| `npm run test:e2e` | root `package.json` | Run Playwright E2E browser journeys via Mailpit |
+| `npm run test:e2e:logs-otp` | root `package.json` | Run Playwright E2E browser journeys reading traced OTPs from logs |
+| `npm run test:coverage` | root `package.json` | Run test suites and verify coverage floors |
+| `npm run test:ci` | root `package.json` | Full CI gate: build, coverage, integration, and E2E |
+| `npm run test:operational` | root `package.json` | Automated PostgreSQL backup and restore verification drill |
+| `npm run test:otp` | root `package.json` | Query latest test OTP from isolated container logs or file |
 | `npm run db:migrate` | root `package.json` | Alembic migrations for the backend |
 | `npm run db:seed` | root `package.json` | Seed PostgreSQL via `scripts/seed-db.py` |
 | `npm run start` | root `package.json` | Production stack via docker compose |

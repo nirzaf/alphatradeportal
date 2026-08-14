@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { ADMIN_URL, AUTH_URL, BUYER_URL, browserSignIn, latestOtp, latestPasswordResetLink } from "./helpers";
 
-const SUPER_ADMIN_URL = "http://127.0.0.1:5175";
+const SUPER_ADMIN_URL = process.env.SUPER_ADMIN_URL ?? process.env.E2E_SUPER_ADMIN_URL ?? "http://127.0.0.1:5175";
 
 test.describe.configure({ mode: "serial" });
 
@@ -74,7 +74,7 @@ test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ p
   }, AUTH_URL);
   expect(tokenStatusBeforeVerification).toBe(401);
 
-  const code = await latestOtp(email, buyerOtpRequestedAfter);
+  const code = await latestOtp(email, buyerOtpRequestedAfter, "buyer-phone-verification");
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("heading", { name: "Complete your trade profile" })).toBeVisible();
@@ -134,7 +134,7 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   await browserSignIn(page, ADMIN_URL, "admin@e2e.example.com");
   const adminOtpRequestedAfter = Date.now() - 1_000;
   await page.getByRole("button", { name: /Send verification code/i }).click();
-  const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter);
+  const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter, "admin-email-verification");
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: /Verify and continue/i }).click();
 
@@ -222,7 +222,7 @@ test("super admin completes the hardened control-plane and password-recovery jou
 
   const otpRequestedAfter = Date.now() - 1_000;
   await page.getByRole("button", { name: "Send verification code" }).click();
-  const code = await latestOtp(superAdminEmail, otpRequestedAfter);
+  const code = await latestOtp(superAdminEmail, otpRequestedAfter, "super-admin-email-verification");
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
