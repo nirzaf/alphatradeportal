@@ -61,7 +61,7 @@ test("Text.lk gateway rejects provider-level failures even when HTTP succeeds", 
     async () => new Response(JSON.stringify({ status: "error", message: "Rejected" }), { status: 200 }),
     {
       info() {},
-      warn(...values: unknown[]) { diagnostics.push(JSON.stringify(values)); },
+      warn(value: string) { diagnostics.push(value); },
     },
   );
 
