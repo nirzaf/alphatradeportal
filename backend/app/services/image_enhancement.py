@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import binascii
 import hashlib
 import io
 import uuid
@@ -16,7 +17,7 @@ from typing import Any
 
 import boto3
 import httpx
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 from google import genai
 from google.genai import types
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -39,6 +40,15 @@ STATUS_FAILED = "failed"
 STATUS_PAUSED = "paused"
 JOB_DONE = "completed"
 JOB_FAILED = "failed"
+MAX_SOURCE_BYTES = 15 * 1024 * 1024
+MAX_MODEL_BYTES = 25 * 1024 * 1024
+NON_RETRYABLE_ERROR_CODES = {
+    "GEMINI_AUTH_FAILED",
+    "GEMINI_REQUEST_REJECTED",
+    "SOURCE_IMAGE_INVALID",
+    "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
+    "MODEL_RETURNED_INVALID_IMAGE",
+}
 
 
 def _prompt_version(prompt: str) -> str:
@@ -120,28 +130,40 @@ async def enhancement_status(db: AsyncSession, product_id: int) -> list[dict[str
     images = (
         await db.execute(
             select(ProductImage)
-            .options(selectinload(ProductImage.enhancement))
+            .options(selectinload(ProductImage.enhancement).selectinload(ProductImageEnhancement.jobs))
             .where(ProductImage.product_id == product_id)
             .order_by(ProductImage.position, ProductImage.id)
         )
     ).scalars().all()
-    return [
-        {
+    result: list[dict[str, Any]] = []
+    now = _utcnow()
+    for image in images:
+        enhancement = image.enhancement
+        jobs = enhancement.jobs if enhancement else []
+        current_job = max(jobs, key=lambda job: job.id, default=None)
+        lease = current_job.locked_until if current_job else enhancement.leased_until if enhancement else None
+        if lease and lease.tzinfo is None:
+            lease = lease.replace(tzinfo=timezone.utc)
+        stale = bool(enhancement and enhancement.status == STATUS_PROCESSING and lease and lease < now)
+        result.append({
             "imageId": image.id,
             "position": image.position,
             "originalUrl": image.url,
-            "optimizedUrl": image.enhancement.optimized_url if image.enhancement else None,
-            "candidateUrl": image.enhancement.candidate_url if image.enhancement else None,
-            "status": image.enhancement.status if image.enhancement else "not_started",
-            "model": image.enhancement.model if image.enhancement else None,
-            "attempts": image.enhancement.attempts if image.enhancement else 0,
-            "lastError": image.enhancement.last_error if image.enhancement else None,
-            "processedAt": image.enhancement.processed_at if image.enhancement else None,
-            "reviewedAt": image.enhancement.reviewed_at if image.enhancement else None,
-            "reviewedBy": image.enhancement.reviewed_by if image.enhancement else None,
-        }
-        for image in images
-    ]
+            "optimizedUrl": enhancement.optimized_url if enhancement else None,
+            "candidateUrl": enhancement.candidate_url if enhancement else None,
+            "status": enhancement.status if enhancement else "not_started",
+            "model": enhancement.model if enhancement else None,
+            "attempts": enhancement.attempts if enhancement else 0,
+            "lastError": enhancement.last_error if enhancement else None,
+            "processedAt": enhancement.processed_at if enhancement else None,
+            "reviewedAt": enhancement.reviewed_at if enhancement else None,
+            "reviewedBy": enhancement.reviewed_by if enhancement else None,
+            "jobStatus": current_job.status if current_job else None,
+            "leasedUntil": lease,
+            "nextAttemptAt": current_job.available_at if current_job else None,
+            "stale": stale,
+        })
+    return result
 
 
 def preferred_image_url(image: ProductImage) -> str:
@@ -156,10 +178,18 @@ async def _download_original(url: str) -> tuple[bytes, str]:
         raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
     async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0), follow_redirects=False) as client:
         response = await client.get(url)
-    if response.status_code != 200 or len(response.content) > 15 * 1024 * 1024:
+    if response.status_code != 200 or not response.content or len(response.content) > MAX_SOURCE_BYTES:
         raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
-    content_type = response.headers.get("content-type", "image/jpeg").split(";", 1)[0]
-    return response.content, content_type if content_type.startswith("image/") else "image/jpeg"
+    try:
+        with Image.open(io.BytesIO(response.content)) as image:
+            image.load()
+            detected_format = (image.format or "").upper()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+        raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
+    mime_type = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}.get(detected_format)
+    if mime_type is None:
+        raise ImageEnhancementError("SOURCE_IMAGE_UNSUPPORTED_FORMAT")
+    return response.content, mime_type
 
 
 def _extract_generated_image(response: Any) -> bytes:
@@ -169,7 +199,13 @@ def _extract_generated_image(response: Any) -> bytes:
             inline_data = getattr(part, "inline_data", None)
             data = getattr(inline_data, "data", None) if inline_data else None
             if data:
-                return base64.b64decode(data) if isinstance(data, str) else data
+                try:
+                    generated = base64.b64decode(data, validate=True) if isinstance(data, str) else data
+                except (binascii.Error, TypeError, ValueError) as exc:
+                    raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE") from exc
+                if not generated or len(generated) > MAX_MODEL_BYTES:
+                    raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE")
+                return generated
     raise ImageEnhancementError("MODEL_RETURNED_NO_IMAGE")
 
 
@@ -178,7 +214,7 @@ def _prepare_web_image(data: bytes, output_size: int, quality: int) -> tuple[byt
         with Image.open(io.BytesIO(data)) as image:
             image.load()
             rgb_image = image.convert("RGBA")
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
         raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE") from exc
 
     background = Image.new("RGBA", rgb_image.size, (255, 255, 255, 255))
@@ -214,7 +250,7 @@ async def _upload_optimized(data: bytes) -> str:
             ContentType="image/webp",
             CacheControl="public, max-age=31536000, immutable",
         )
-    except ClientError as exc:
+    except (BotoCoreError, ClientError) as exc:
         raise ImageEnhancementError("OPTIMIZED_IMAGE_STORAGE_FAILED") from exc
     return f"{settings.rustfs_public_url.rstrip('/')}/{key}"
 
@@ -236,16 +272,31 @@ async def delete_derived_asset(url: str) -> None:
 async def _generate_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
     if not api_key:
         raise ImageEnhancementError("GEMINI_NOT_CONFIGURED")
-    client = genai.Client(api_key=api_key)
-    response = await asyncio.to_thread(
-        client.models.generate_content,
-        model=model,
-        contents=[types.Part.from_bytes(data=data, mime_type=mime_type), prompt],
-        config=types.GenerateContentConfig(
-            response_modalities=["IMAGE"],
-            image_config=types.ImageConfig(aspect_ratio="1:1"),
-        ),
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=settings.gemini_request_timeout_seconds * 1000),
     )
+    try:
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model=model,
+            contents=[types.Part.from_bytes(data=data, mime_type=mime_type), prompt],
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+                image_config=types.ImageConfig(aspect_ratio="1:1"),
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001 - provider SDK errors need safe retry codes
+        provider_code = getattr(exc, "code", None)
+        if provider_code in {401, 403}:
+            error_code = "GEMINI_AUTH_FAILED"
+        elif provider_code == 429:
+            error_code = "GEMINI_RATE_LIMITED"
+        elif isinstance(provider_code, int) and provider_code >= 500:
+            error_code = "GEMINI_PROVIDER_UNAVAILABLE"
+        else:
+            error_code = "GEMINI_REQUEST_REJECTED"
+        raise ImageEnhancementError(error_code) from exc
     return _extract_generated_image(response)
 
 
@@ -262,10 +313,17 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
     if job is None:
         return
     enhancement = job.enhancement
-    image = enhancement.product_image
+    image = enhancement.product_image if enhancement is not None else None
+    # Capture scalar identifiers before any provider call, commit, or rollback.
+    # Async SQLAlchemy expires ORM instances on rollback; reading a relationship
+    # or expired attribute in the failure handler would then attempt implicit IO
+    # outside a greenlet and leave the job stuck in `processing`.
+    product_image_id = image.id if image is not None else None
+    product_id = image.product_id if image is not None else None
     source_sha256: str | None = None
+    uploaded_url: str | None = None
     attempt = job.attempts
-    if image is not None:
+    if image is not None and enhancement is not None:
         log_event(
             action="product.image.enhancement.started",
             status=200,
@@ -276,11 +334,13 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
             job_id=str(job.id),
             job_type="product_image_enhancement",
             attempt=attempt,
-            product_image_id=image.id,
-            product_id=image.product_id,
+            product_image_id=product_image_id,
+            product_id=product_id,
             template=enhancement.model,
         )
     try:
+        if enhancement is None or image is None:
+            raise ImageEnhancementError("IMAGE_SOURCE_NOT_FOUND")
         original, mime_type = await _download_original(image.url)
         source_sha256 = hashlib.sha256(original).hexdigest()
         enhancement.source_sha256 = source_sha256
@@ -297,6 +357,7 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
             int(values["image_enhancement_quality"]),
         )
         optimized_url = await _upload_optimized(optimized)
+        uploaded_url = optimized_url
         previous_candidate_url = enhancement.candidate_url
         enhancement.candidate_url = optimized_url
         enhancement.width = width
@@ -320,54 +381,109 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
             job_id=str(job.id),
             job_type="product_image_enhancement",
             attempt=attempt,
-            product_image_id=image.id,
-            product_id=image.product_id,
+            product_image_id=product_image_id,
+            product_id=product_id,
             candidate_url=optimized_url,
             duration_ms=round((time.perf_counter() - started) * 1000, 2),
         )
         if previous_candidate_url and previous_candidate_url != optimized_url:
             await delete_derived_asset(previous_candidate_url)
     except Exception as exc:  # noqa: BLE001 - provider/storage failures are isolated per job
-        await db.rollback()
-        job = await db.get(ProductImageJob, job_id)
-        enhancement = await db.get(ProductImageEnhancement, job.enhancement_id) if job else None
-        # The claim transaction increments attempts before handing the job to
-        # the provider. Do not count the same attempt twice on failure.
-        attempts = job.attempts if job else 0
-        max_attempts = int(values["image_enhancement_max_attempts"])
-        safe_error = str(exc)[:240] if isinstance(exc, ImageEnhancementError) else "IMAGE_ENHANCEMENT_FAILED"
-        if job and enhancement:
-            job.locked_until = None
-            enhancement.leased_until = None
-            if source_sha256:
-                enhancement.source_sha256 = source_sha256
-            job.last_error = safe_error
-            enhancement.attempts = attempts
-            enhancement.last_error = safe_error
-            if attempts >= max_attempts:
-                job.status = JOB_FAILED
-                enhancement.status = STATUS_FAILED
-            else:
-                job.status = STATUS_QUEUED
-                job.available_at = _utcnow() + timedelta(seconds=min(300, 15 * (2 ** (attempts - 1))))
-                enhancement.status = STATUS_QUEUED
+        # Never leave generated objects behind when the database update fails.
+        if uploaded_url:
+            await delete_derived_asset(uploaded_url)
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001 - preserve the worker loop on rollback failure
             log_event(
-                action="product.image.enhancement.failed",
-                status=200,
-                level="WARN" if job.status == STATUS_QUEUED else "ERROR",
-                status_code=200 if job.status == STATUS_QUEUED else 500,
-                message="Product image enhancement job failed",
+                action="product.image.enhancement.rollback_failed",
+                status=500,
+                level="ERROR",
+                status_code=500,
+                message="Could not roll back failed image enhancement transaction",
                 component="image_enhancement",
-                job_id=str(job.id),
+                job_id=str(job_id),
                 job_type="product_image_enhancement",
-                attempt=attempts,
-                product_image_id=image.id if image else None,
-                product_id=image.product_id if image else None,
-                error_type=type(exc).__name__,
-                error=str(exc),
-                max_attempts=max_attempts,
+                product_image_id=product_image_id,
+                product_id=product_id,
             )
-            await db.commit()
+        # The claim transaction increments attempts before handing the job to
+        # the provider. Look up fresh instances after rollback: expired ORM
+        # attributes and relationships must never trigger implicit async IO.
+        try:
+            job = await db.get(ProductImageJob, job_id)
+            enhancement_id = job.enhancement_id if job is not None else None
+            enhancement = await db.get(ProductImageEnhancement, enhancement_id) if enhancement_id is not None else None
+            attempts = job.attempts if job else 0
+            max_attempts = int(values["image_enhancement_max_attempts"])
+            safe_error = str(exc)[:240] if isinstance(exc, ImageEnhancementError) else "IMAGE_ENHANCEMENT_FAILED"
+            if job and enhancement:
+                job.locked_until = None
+                enhancement.leased_until = None
+                if source_sha256:
+                    enhancement.source_sha256 = source_sha256
+                job.last_error = safe_error
+                enhancement.attempts = attempts
+                enhancement.last_error = safe_error
+                exhausted = attempts >= max_attempts or safe_error in NON_RETRYABLE_ERROR_CODES
+                if exhausted:
+                    job.status = JOB_FAILED
+                    enhancement.status = STATUS_FAILED
+                else:
+                    job.status = STATUS_QUEUED
+                    backoff_seconds = min(300, 15 * (2 ** max(0, attempts - 1)))
+                    job.available_at = _utcnow() + timedelta(seconds=backoff_seconds)
+                    enhancement.status = STATUS_QUEUED
+                log_event(
+                    action="product.image.enhancement.failed",
+                    status=500,
+                    level="WARN" if not exhausted else "ERROR",
+                    status_code=500,
+                    outcome="failure",
+                    message="Product image enhancement job failed",
+                    component="image_enhancement",
+                    job_id=str(job.id),
+                    job_type="product_image_enhancement",
+                    attempt=attempts,
+                    product_image_id=product_image_id,
+                    product_id=product_id,
+                    error_type=type(exc).__name__,
+                    error_code=safe_error,
+                    max_attempts=max_attempts,
+                )
+                try:
+                    await db.commit()
+                except Exception:  # noqa: BLE001 - the expired lease remains recoverable
+                    await db.rollback()
+                    log_event(
+                        action="product.image.enhancement.failure_persist_failed",
+                        status=500,
+                        level="ERROR",
+                        status_code=500,
+                        message="Could not persist image enhancement failure state",
+                        component="image_enhancement",
+                        job_id=str(job_id),
+                        job_type="product_image_enhancement",
+                        product_image_id=product_image_id,
+                        product_id=product_id,
+                        error_code=safe_error,
+                    )
+        except Exception:  # noqa: BLE001 - never let one broken job kill the worker
+            try:
+                await db.rollback()
+            finally:
+                log_event(
+                    action="product.image.enhancement.failure_handler_failed",
+                    status=500,
+                    level="ERROR",
+                    status_code=500,
+                    message="Image enhancement failure handler could not update the job",
+                    component="image_enhancement",
+                    job_id=str(job_id),
+                    job_type="product_image_enhancement",
+                    product_image_id=product_image_id,
+                    product_id=product_id,
+                )
 
 
 async def process_one_available_job(db: AsyncSession, *, worker_cycle_id: str | None = None, cycle_attempt: int | None = None) -> bool:
