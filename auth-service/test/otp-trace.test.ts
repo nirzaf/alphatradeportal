@@ -45,7 +45,7 @@ describe("test OTP tracing", () => {
 
   it("can append a compact event to a provided log file", () => {
     const file = `/tmp/otp-trace-${randomUUID()}.log`;
-    writeFileSync(file, "{\"event\":\"noise\"}\\n", "utf8");
+    writeFileSync(file, "{\"event\":\"noise\"}\n", "utf8");
     const before = readFileSync(file, "utf8");
     traceTestOtp(
       { environment: "test", enabled: true, logPath: file },
