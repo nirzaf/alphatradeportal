@@ -54,6 +54,7 @@ async def backlog_snapshot(
         job_id=job_id,
         job_type=job_type,
         attempt=attempt,
+        event="email_outbox_backlog",
         pending=int(pending),
         failed=int(failed),
         warning=warning,
@@ -200,8 +201,9 @@ async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
         .limit(max_items)
         .with_for_update(skip_locked=True)
     )
+    entries = result.scalars().all()
     sent = 0
-    for entry in result.scalars().all():
+    for entry in entries:
         if await try_deliver(entry, job_id=job_id, job_type="outbox_delivery"):
             sent += 1
     log_event(
@@ -213,7 +215,7 @@ async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
         job_id=job_id,
         job_type="outbox_flush",
         sent=sent,
-        checked=result.rowcount,
+        checked=len(entries),
         duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
     )
     return sent
