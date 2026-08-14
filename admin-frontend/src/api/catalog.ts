@@ -3,7 +3,7 @@ import type { ProductImageAsset } from "@alphatrade/shared";
 
 export type AdminProductDetail = {
   id: number;
-  sku?: string;
+  sku: string;
   name: string;
   category: string;
   pack: string;
@@ -12,15 +12,20 @@ export type AdminProductDetail = {
   image?: string | null;
   images: string[];
   imageAssets?: ProductImageAsset[];
+  active: boolean;
+  updatedAt?: string;
 };
+
+export type StagedProductUpload = { id: string; url: string; mimeType: string; size: number };
+export type AdminProductListResponse = { items: AdminProductDetail[]; page: number; limit: number; totalCount: number; nextPage: number | null };
 
 export function upsertProduct(product: {
   sku: string; name: string; category: string;
   pack: string; price: number; stock: number;
   image_url?: string;
-  image_urls?: string[];
+  image_urls?: string[]; staged_upload_ids?: string[]; expected_updated_at?: string;
 }) {
-  return request<{ ok: boolean; product: { id: number; imageAssets: ProductImageAsset[] } }>("/admin/catalog", {
+  return request<{ ok: boolean; product: { id: number; imageAssets: ProductImageAsset[] } }>("/admin/products", {
     method: "POST",
     body: JSON.stringify(product),
   });
@@ -36,28 +41,47 @@ export function bulkImportProducts(products: Array<{
   });
 }
 
-export async function uploadProductImage(file: File): Promise<{ ok: boolean; url: string }> {
+export async function uploadProductImage(file: File, signal?: AbortSignal): Promise<{ ok: boolean; urls: string[]; uploads: StagedProductUpload[] }> {
   const formData = new FormData();
   formData.append("file", file);
-  return requestFormData("/admin/upload/product-image", formData);
+  return requestFormData("/admin/upload/product-image", formData, { signal });
 }
 
-export async function uploadProductImages(files: File[]): Promise<{ ok: boolean; urls: string[] }> {
+export async function uploadProductImages(files: File[], signal?: AbortSignal): Promise<{ ok: boolean; urls: string[]; uploads: StagedProductUpload[] }> {
   const formData = new FormData();
   files.forEach(file => formData.append("files", file));
-  return requestFormData("/admin/upload/product-images", formData);
+  return requestFormData("/admin/upload/product-images", formData, { signal });
 }
 
-export function getProductDetail(productId: number) {
-  return request<AdminProductDetail>(`/catalog/${productId}`);
+export function releaseProductUploads(uploadIds: string[]) {
+  return request<{ ok: boolean; released: number }>("/admin/upload/product-images/release", {
+    method: "POST", body: JSON.stringify({ upload_ids: uploadIds }),
+  });
+}
+
+export function getProductDetail(productId: number, signal?: AbortSignal) {
+  return request<AdminProductDetail>(`/admin/products/${productId}`, { signal });
+}
+
+export function listAdminProducts(filters: { page?: number; search?: string; category?: string; inStock?: boolean; activity?: "active" | "archived" | "all" } = {}, signal?: AbortSignal) {
+  const params = new URLSearchParams({ page: String(filters.page ?? 1), limit: "10", activity: filters.activity ?? "active" });
+  if (filters.search) params.set("search", filters.search);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.inStock) params.set("in_stock", "true");
+  return request<AdminProductListResponse>(`/admin/products?${params}`, { signal });
+}
+
+export function checkSkuAvailability(sku: string, signal?: AbortSignal) {
+  return request<{ available: boolean }>(`/admin/products/sku-availability?sku=${encodeURIComponent(sku)}`, { signal });
 }
 
 export function patchProduct(productId: number, updates: {
   name?: string; category?: string; pack?: string;
   price?: number; stock?: number; image_url?: string;
-  image_urls?: string[]; active?: boolean;
+  image_urls?: string[]; staged_upload_ids?: string[];
+  expected_updated_at?: string;
 }) {
-  return request<{ ok: boolean; product: { id: number } }>(`/admin/products/${productId}`, {
+  return request<{ ok: boolean; product: AdminProductDetail }>(`/admin/products/${productId}`, {
     method: "PATCH",
     body: JSON.stringify(updates),
   });
@@ -69,8 +93,14 @@ export function queueImageEnhancements(productId: number, options: { image_ids?:
   });
 }
 
-export function getImageEnhancements(productId: number) {
-  return request<{ items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`);
+export function getImageEnhancements(productId: number, signal?: AbortSignal) {
+  return request<{ items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`, { signal });
+}
+
+export function updateProductStatus(productId: number, active: boolean, reason?: string) {
+  return request<{ ok: boolean; product: AdminProductDetail }>(`/admin/products/${productId}/status`, {
+    method: "PATCH", body: JSON.stringify({ active, ...(reason ? { reason } : {}) }),
+  });
 }
 
 export function reviewImageEnhancements(productId: number, imageIds: number[], decision: "approve" | "reject") {

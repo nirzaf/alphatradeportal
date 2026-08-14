@@ -8,6 +8,7 @@ import { isMailTemplate } from "./templates.js";
 import { isSyntheticPhoneEmail, maskPhoneNumber, normalizeSriLankanMobile, syntheticEmailForPhone } from "./phone.js";
 import type { SmsGateway } from "./sms.js";
 import { OtpDeliveryUnavailableError } from "./otp-delivery.js";
+import { traceTestOtp } from "./otp-trace.js";
 
 type AuthAppDependencies = {
   auth: any;
@@ -16,6 +17,29 @@ type AuthAppDependencies = {
   sendTemplateMail: typeof productionSendTemplateMail;
   smsGateway: SmsGateway;
 };
+
+const SENSITIVE_KEY = /(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp|credential|mfa)/i;
+
+function redactString(value: string, configuredSecrets: string[] = []): string {
+  let cleaned = value
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
+    .replace(/(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp[_-]?password)(["']?\s*[:=]\s*["']?)([^\s,;&}\]"']+)/gi, "$1$2[redacted]");
+  for (const secret of configuredSecrets) {
+    if (secret.length >= 4) cleaned = cleaned.split(secret).join("[redacted]");
+  }
+  return cleaned;
+}
+
+function redactSensitive(value: unknown, configuredSecrets: string[] = []): unknown {
+  if (Array.isArray(value)) return value.map((item) => redactSensitive(item, configuredSecrets));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+      key,
+      SENSITIVE_KEY.test(key) ? "[redacted]" : redactSensitive(item, configuredSecrets),
+    ]));
+  }
+  return typeof value === "string" ? redactString(value, configuredSecrets) : value;
+}
 
 function getRequestId(c: Context): string {
   return (
@@ -31,7 +55,9 @@ function safeLog(
   requestId: string,
   outcome: "success" | "failure",
   extra: Record<string, unknown> = {},
+  secrets: string[] = [],
 ) {
+  const safeExtra = redactSensitive(extra, secrets) as Record<string, unknown>;
   const payload = {
     service: "auth-service",
     timestamp: new Date().toISOString(),
@@ -41,7 +67,7 @@ function safeLog(
     path: c.req.path,
     outcome,
     status: c.res?.status,
-    ...extra,
+    ...safeExtra,
   };
   if (level === "error") {
     console.error(JSON.stringify(payload));
@@ -52,6 +78,28 @@ function safeLog(
 
 export function createAuthApp({ auth, database, config, sendTemplateMail, smsGateway }: AuthAppDependencies) {
 const app = new Hono();
+const configuredSecrets = [
+  config.secret,
+  config.internalMailToken,
+  config.internalAuthAdminToken,
+  config.smtp.password,
+  config.mail?.resendApiKey,
+  config.sms?.textLkApiToken,
+].filter((value): value is string => typeof value === "string" && value.length >= 4);
+
+const trustedOrigins = new Set(config.trustedOrigins.map((origin) => new URL(origin).origin));
+
+function requestOrigin(c: Context): string | null {
+  const origin = c.req.header("origin");
+  if (origin) {
+    try { return new URL(origin).origin; } catch { return null; }
+  }
+  const referer = c.req.header("referer");
+  if (referer) {
+    try { return new URL(referer).origin; } catch { return null; }
+  }
+  return null;
+}
 
 app.use("*", async (c, next) => {
   const startedAt = performance.now();
@@ -67,7 +115,7 @@ app.use("*", async (c, next) => {
     status: c.res.status,
     duration_ms: durationMs,
     user_agent: c.req.header("user-agent"),
-  });
+  }, configuredSecrets);
 });
 
 app.onError((error, c) => {
@@ -75,8 +123,8 @@ app.onError((error, c) => {
   c.res.headers.set("x-correlation-id", requestId);
   c.res.headers.set("x-request-id", requestId);
   safeLog("error", c, requestId, "failure", {
-    error: error instanceof Error ? error.message : "Unhandled error",
-  });
+    error: redactString(error instanceof Error ? error.message : "Unhandled error", configuredSecrets),
+  }, configuredSecrets);
   return c.json({ error: "Internal server error", request_id: requestId }, 500);
 });
 
@@ -101,7 +149,7 @@ async function currentSession(c: Context): Promise<any | null> {
 async function auditAuthEvent(userId: string | null, eventType: string, outcome: "success" | "failure", metadata: Record<string, unknown> = {}): Promise<void> {
   await database.query(
     "INSERT INTO auth_audit_logs (auth_user_id, event_type, outcome, metadata, created_at) VALUES ($1,$2,$3,$4,NOW())",
-    [userId, eventType, outcome, metadata],
+    [userId, eventType, outcome, redactSensitive(metadata, configuredSecrets)],
   ).catch(() => undefined);
 }
 
@@ -128,6 +176,30 @@ app.use(
     maxAge: 86400,
   }),
 );
+
+app.use("/api/auth/*", async (c, next) => {
+  const isStateChangingRequest = new Set(["POST", "PUT", "PATCH", "DELETE"]).has(c.req.method.toUpperCase());
+  if (!isStateChangingRequest) return next();
+
+  const browserRequest = Boolean(
+    c.req.header("origin")
+    || c.req.header("referer")
+    || c.req.header("sec-fetch-site")
+    || c.req.header("cookie"),
+  );
+  if (!browserRequest) return next();
+
+  const origin = requestOrigin(c);
+  if (!origin || !trustedOrigins.has(origin)) {
+    const requestId = (c as any).get("requestId") || getRequestId(c);
+    return c.json({
+      detail: "AUTH_ORIGIN_REJECTED",
+      message: "The request origin is not permitted.",
+      request_id: requestId,
+    }, 403);
+  }
+  return next();
+});
 
 app.post("/api/auth/buyer/register", async (c) => {
   const body = await c.req.json().catch(() => null) as {
@@ -161,7 +233,7 @@ app.post("/api/auth/buyer/register", async (c) => {
       headers: c.req.raw.headers,
     });
   } catch (error) {
-    console.error("Buyer identity creation failed", error);
+    console.error("Buyer identity creation failed", redactString(error instanceof Error ? error.message : "unknown", configuredSecrets));
     return c.json({ error: "REGISTRATION_FAILED" }, 400);
   }
 
@@ -184,7 +256,7 @@ app.post("/api/auth/buyer/register", async (c) => {
         reason: error instanceof OtpDeliveryUnavailableError ? "delivery_unavailable" : "otp_send_failed",
       });
     } catch (rollbackError) {
-      console.error("Buyer registration rollback failed", rollbackError);
+      console.error("Buyer registration rollback failed", redactString(rollbackError instanceof Error ? rollbackError.message : "unknown", configuredSecrets));
       await auditAuthEvent(authUserId, "buyer_phone_registration_rollback_failed", "failure", {
         phone: maskPhoneNumber(phone),
       });
@@ -196,7 +268,10 @@ app.post("/api/auth/buyer/register", async (c) => {
     await (auth.api as any).sendVerificationEmail({
       body: { email: suppliedEmail, callbackURL: config.buyerBaseUrl },
       headers: c.req.raw.headers,
-    }).catch((error: unknown) => console.error("Buyer email verification link delivery failed", error));
+    }).catch((error: unknown) => console.error(
+      "Buyer email verification link delivery failed",
+      redactString(error instanceof Error ? error.message : "unknown", configuredSecrets),
+    ));
   }
   await auditAuthEvent(authUserId, "buyer_phone_registration_started", "success", { phone: maskPhoneNumber(phone) });
   return c.json({ otpRequired: true, maskedPhoneNumber: maskPhoneNumber(phone), expiresIn: 300 }, 201);
@@ -241,6 +316,10 @@ app.post("/api/auth/admin/request-otp", async (c) => {
     return c.json({ error: "Please wait before requesting another code" }, 429);
   }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  traceTestOtp(
+    { environment: config.environment, enabled: config.otpTraceEnabled },
+    { purpose: "admin-email-verification", recipient: user.email, code },
+  );
   await database.query(
     "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
     [crypto.randomUUID(), user.id, session.id, codeHash(session.id, code)],
@@ -305,6 +384,10 @@ app.post("/api/auth/super-admin/request-otp", async (c) => {
     return c.json({ error: "Please wait before requesting another code" }, 429);
   }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  traceTestOtp(
+    { environment: config.environment, enabled: config.otpTraceEnabled },
+    { purpose: "super-admin-email-verification", recipient: user.email, code },
+  );
   const id = crypto.randomUUID();
   await database.query(
     "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",

@@ -99,5 +99,45 @@ async def test_unfamiliar_signing_key_forces_jwks_refresh(monkeypatch):
     assert fetches == 2
 
 
+@pytest.mark.asyncio
+async def test_rotated_unknown_kid_refreshes_jwks_and_then_verifies(monkeypatch):
+    old_private_key = Ed25519PrivateKey.generate()
+    rotated_private_key = Ed25519PrivateKey.generate()
+    old_jwk = jwk_for(old_private_key, "old-key")
+    rotated_jwk = jwk_for(rotated_private_key, "rotated-key")
+    cache = JwksCache("https://auth.test/api/auth/jwks", ttl_seconds=900)
+    fetches = 0
+
+    async def fetch_keys():
+        nonlocal fetches
+        fetches += 1
+        return {"old-key": old_jwk} if fetches == 1 else {
+            "old-key": old_jwk,
+            "rotated-key": rotated_jwk,
+        }
+
+    monkeypatch.setattr(cache, "_fetch", fetch_keys)
+    monkeypatch.setattr("app.security.jwt_verifier.jwks_cache", cache)
+    assert await cache.get("old-key") == old_jwk
+
+    now = datetime.now(timezone.utc)
+    token = jwt.encode(
+        {
+            "sub": "rotated-user",
+            "iat": now,
+            "exp": now + timedelta(minutes=5),
+            "iss": settings.auth_jwt_issuer,
+            "aud": settings.auth_jwt_audience,
+        },
+        rotated_private_key,
+        algorithm="EdDSA",
+        headers={"kid": "rotated-key"},
+    )
+
+    payload = await verify_access_token(token)
+    assert payload["sub"] == "rotated-user"
+    assert fetches == 2
+
+
 async def _get_jwk(jwk: dict[str, str], kid: str) -> dict[str, str] | None:
     return jwk if kid == jwk["kid"] else None

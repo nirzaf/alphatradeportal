@@ -6,14 +6,13 @@ import pytest
 from fastapi import HTTPException
 
 from app.config import settings
-from app.models.product import Product, ProductCategory, ProductImage, ProductImageEnhancement
+from app.models.product import Product, ProductImage, ProductImageEnhancement
 from app.models.system_setting import SystemSetting
 from app.security.permissions import require_active_user, require_recent_super_admin, require_role, require_super_admin
 from app.services import runtime_settings
 from app.services.product_catalog import (
     _build_search_condition,
     catalog_product_row,
-    ensure_category,
     normalized_image_urls,
 )
 from app.services.runtime_secrets import decrypt_secret, encrypt_secret
@@ -201,6 +200,13 @@ def test_product_image_properties_cover_legacy_original_and_approved_urls():
     product.images = []
     assert product.preferred_image_urls == [product.image_url]
 
+    product.images = [original]
+    product.image_url = original.url
+    assert product.image_urls == [original.url]
+
+    product.image_url = None
+    assert product.image_urls == [original.url]
+
 
 def test_catalog_v2_row_includes_sku_and_all_preferred_images():
     product = Product(id=1, sku="SKU-1", name="Tea", category="Drinks", pack="case", price=1, stock=7, reserved_stock=2)
@@ -245,6 +251,8 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     package = (REPOSITORY_ROOT / "package.json").read_text(encoding="utf-8")
     vector = (REPOSITORY_ROOT / "observability/vector/vector.toml").read_text(encoding="utf-8")
     loki = (REPOSITORY_ROOT / "observability/loki/loki-config.yaml").read_text(encoding="utf-8")
+    dashboard = (REPOSITORY_ROOT / "observability/grafana/dashboards/system-overview.json").read_text(encoding="utf-8")
+    postgres_datasource = (REPOSITORY_ROOT / "observability/grafana/provisioning/datasources/postgres.yml").read_text(encoding="utf-8")
 
     assert "http://localhost:8000/api/health/ready" in compose
     assert '"127.0.0.1:3100:3100"' in compose
@@ -253,10 +261,49 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     assert "--profile observability up -d" in package
     assert '"alphatrade-db"' in vector
     assert 'level = "{{ level }}"' in vector
+    assert '"alphatrade-loki", "alphatrade-vector"' in vector
     assert "retention_period: ${LOKI_RETENTION_PERIOD}" in loki
+    for panel_title in ("Order Submission Rate", "Authentication Failures", "Loki and Vector Ingestion Errors", "PostgreSQL Top Queries"):
+        assert panel_title in dashboard
+    assert "pg_stat_statements" in dashboard
+    assert "$__env{GF_DATASOURCE_POSTGRES_PASSWORD}" in postgres_datasource
     for memory_limit in ("memory: 512M", "memory: 256M"):
         assert memory_limit in production
     assert "proxy_pass http://fastapi/api/health/ready;" in nginx_api
+
+
+def test_isolated_e2e_stack_uses_disposable_providers_and_no_production_secrets():
+    test_compose = (REPOSITORY_ROOT / "docker-compose.test.yml").read_text(encoding="utf-8")
+    e2e_script = (REPOSITORY_ROOT / "scripts" / "run-e2e-tests.sh").read_text(encoding="utf-8")
+
+    assert "name: alphatrade-test" in test_compose
+    assert "test-db:" in test_compose
+    assert "test-mailpit:" in test_compose
+    assert "test-rustfs:" in test_compose
+    assert "test-resend-failure:" in test_compose
+    assert "tmpfs:" in test_compose
+    assert "local-test-rustfs-secret" in test_compose
+    assert "RESEND_API_BASE_URL: http://test-resend-failure:8080" in test_compose
+    assert "RUSTFS_PUBLIC_URL: http://127.0.0.1:${TEST_RUSTFS_PORT:-59000}" in test_compose
+    assert "${RESEND_API_KEY}" not in test_compose
+    assert "${RUSTFS_SECRET_KEY}" not in test_compose
+    assert "test-rustfs-init" in e2e_script
+    assert "down --volumes --remove-orphans" in e2e_script
+
+
+def test_nginx_applies_separate_auth_order_and_privileged_mutation_limits():
+    nginx = (REPOSITORY_ROOT / "nginx" / "nginx.conf").read_text(encoding="utf-8")
+    development_nginx = (REPOSITORY_ROOT / "nginx" / "nginx.dev.conf").read_text(encoding="utf-8")
+    api_locations = (REPOSITORY_ROOT / "nginx" / "snippets" / "api.conf").read_text(encoding="utf-8")
+
+    for configuration in (nginx, development_nginx):
+        assert "zone=auth_limit" in configuration
+        assert "zone=order_submit" in configuration
+        assert "zone=super_admin_mutation" in configuration
+        assert "$mutation_limit_key" in configuration
+    assert "limit_req zone=auth_limit" in api_locations
+    assert "limit_req zone=order_submit" in api_locations
+    assert "limit_req zone=super_admin_mutation" in api_locations
 
 
 def test_production_postgres_18_profile_enables_safe_vps_optimizations():
@@ -306,18 +353,3 @@ def test_image_url_normalization_removes_empty_duplicates_and_caps_gallery():
     normalized = normalized_image_urls(urls, " legacy ")
     assert normalized[:3] == ["legacy", "first", "image-0"]
     assert len(normalized) == 12
-
-
-@pytest.mark.asyncio
-async def test_ensure_category_creates_reactivates_and_leaves_active_category():
-    missing = FakeSession([FakeResult(None)])
-    await ensure_category(missing, " Drinks ")
-    assert missing.added[0].name == "Drinks"
-
-    inactive = ProductCategory(name="Drinks", active=False)
-    await ensure_category(FakeSession([FakeResult(inactive)]), "Drinks")
-    assert inactive.active is True
-
-    active = ProductCategory(name="Drinks", active=True)
-    await ensure_category(FakeSession([FakeResult(active)]), "Drinks")
-    assert active.active is True

@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { ADMIN_URL, AUTH_URL, BUYER_URL, browserSignIn, latestOtp, latestPasswordResetLink } from "./helpers";
 
@@ -45,10 +46,13 @@ test("password visibility is accessible and consistent across all portals", asyn
   }
 });
 
-test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ page }) => {
-  const phoneNumber = "0771111111";
-  const normalizedPhoneNumber = "+94771111111";
-  const email = "mobile-buyer@e2e.example.com";
+test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ page }, testInfo) => {
+  // A serial-suite retry starts from the beginning but intentionally keeps the
+  // first attempt's database state for diagnostics. Use a distinct identity so
+  // the registration check remains idempotent across retries.
+  const phoneNumber = testInfo.retry === 0 ? "0771111111" : "0771111122";
+  const normalizedPhoneNumber = testInfo.retry === 0 ? "+94771111111" : "+94771111122";
+  const email = testInfo.retry === 0 ? "mobile-buyer@e2e.example.com" : "mobile-buyer-retry@e2e.example.com";
 
   await page.goto(BUYER_URL);
   await page.getByRole("button", { name: "Create buyer account" }).click();
@@ -59,16 +63,19 @@ test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ p
   const buyerOtpRequestedAfter = Date.now() - 1_000;
   await page.getByRole("button", { name: "Send verification code" }).click();
 
-  await expect(page.getByLabel("Verification code")).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("+9477****11");
+  await expect(page.getByLabel("Verification code", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(testInfo.retry === 0 ? "+9477****11" : "+9477****22");
   const tokenStatusBeforeVerification = await page.evaluate(async (authUrl) => {
-    const response = await fetch(`${authUrl}/api/auth/get-session`, { credentials: "include" });
+    // Better Auth intentionally keeps the temporary first-factor session so
+    // the OTP challenge can be completed. The security boundary is the JWT:
+    // an unverified buyer must not be able to obtain a FastAPI access token.
+    const response = await fetch(`${authUrl}/api/auth/token`, { credentials: "include" });
     return response.status;
   }, AUTH_URL);
   expect(tokenStatusBeforeVerification).toBe(401);
 
   const code = await latestOtp(email, buyerOtpRequestedAfter);
-  await page.getByLabel("Verification code").fill(code);
+  await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("heading", { name: "Complete your trade profile" })).toBeVisible();
 
@@ -101,7 +108,7 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
-  const addButton = page.getByRole("button", { name: "Add", exact: true }).first();
+  const addButton = page.getByRole("button", { name: "Add to cart", exact: true }).last();
   await addButton.focus();
   await page.keyboard.press("Enter");
   const cartButton = page.getByRole("button", { name: "Shopping cart" });
@@ -111,6 +118,10 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   const submitButton = page.getByRole("button", { name: /Submit order/i });
   await submitButton.focus();
   await expect(submitButton).toBeFocused();
+  await page.keyboard.press("Enter");
+  const confirmOrderButton = page.getByRole("button", { name: "Confirm and submit order" });
+  await confirmOrderButton.focus();
+  await expect(confirmOrderButton).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toContainText(/submitted successfully/i);
 
@@ -124,7 +135,7 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   const adminOtpRequestedAfter = Date.now() - 1_000;
   await page.getByRole("button", { name: /Send verification code/i }).click();
   const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter);
-  await page.getByLabel("Verification code").fill(code);
+  await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: /Verify and continue/i }).click();
 
   await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
@@ -147,9 +158,55 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   await expect(orderDialog).toContainText("Processing");
 });
 
+test("admin uploads a staged product image that is visible in the buyer catalog", async ({ browser, page }) => {
+  const productSuffix = Date.now().toString(36).toUpperCase();
+  const productName = `E2E Image Product ${productSuffix}`;
+  const productSku = `E2E-IMG-${productSuffix}`;
+  const imageFixture = resolve(process.cwd(), "packages/shared/src/assets/atc-logo-transparent.png");
+
+  await browserSignIn(page, ADMIN_URL, "admin@e2e.example.com");
+  const adminOtpRequestedAfter = Date.now() - 1_000;
+  await page.getByRole("button", { name: /Send verification code/i }).click();
+  const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter);
+  await page.getByLabel("Verification code", { exact: true }).fill(code);
+  await page.getByRole("button", { name: /Verify and continue/i }).click();
+
+  const adminNavigation = page.getByLabel("ADMIN CONSOLE");
+  await adminNavigation.getByRole("button", { name: "Catalog" }).click();
+  await page.getByRole("button", { name: "Add product" }).click();
+  const productDialog = page.getByRole("dialog", { name: "Add to catalog" });
+  await productDialog.getByLabel("SKU").fill(productSku);
+  await productDialog.getByLabel("Product name").fill(productName);
+  await productDialog.getByLabel("Category").selectOption({ index: 1 });
+  await productDialog.getByLabel("Pack size").fill("1 unit");
+  await productDialog.getByLabel("Price (Rs.)").fill("1250");
+  await productDialog.getByLabel("Stock").fill("10");
+  await productDialog.locator('input[name="product-images"]').setInputFiles(imageFixture);
+  await expect(productDialog.getByText("Attached images: 1")).toBeVisible();
+  await productDialog.getByRole("button", { name: "Add product" }).click();
+  await expect(productDialog.getByAltText("Product image 1")).toBeVisible();
+  await productDialog.getByRole("button", { name: "Close" }).click();
+  await page.getByPlaceholder(/Search catalog/i).fill(productName);
+  const adminProductRow = page.getByRole("row").filter({ hasText: productName });
+  await expect(adminProductRow).toBeVisible();
+  await expect(adminProductRow.locator("img")).toHaveAttribute("src", /127\.0\.0\.1:59000\/products\/staged\//);
+
+  const buyerContext = await browser.newContext();
+  const buyerPage = await buyerContext.newPage();
+  try {
+    await browserSignIn(buyerPage, BUYER_URL, "buyer@e2e.example.com");
+    await buyerPage.getByPlaceholder(/Search products/i).fill(productName);
+    const productCard = buyerPage.locator("article.productCard").filter({ hasText: productName });
+    await expect(productCard).toBeVisible();
+    await expect(productCard.locator("img").first()).toHaveAttribute("src", /127\.0\.0\.1:59000\/products\/staged\//);
+  } finally {
+    await buyerContext.close();
+  }
+});
+
 test("buyer identity cannot enter the admin console", async ({ page }) => {
   await browserSignIn(page, ADMIN_URL, "buyer@e2e.example.com");
-  await expect(page.getByRole("heading", { name: "Admin access only" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Admin access required" })).toBeVisible();
 });
 
 test("super admin completes the hardened control-plane and password-recovery journey", async ({ page }) => {
@@ -166,7 +223,7 @@ test("super admin completes the hardened control-plane and password-recovery jou
   const otpRequestedAfter = Date.now() - 1_000;
   await page.getByRole("button", { name: "Send verification code" }).click();
   const code = await latestOtp(superAdminEmail, otpRequestedAfter);
-  await page.getByLabel("Verification code").fill(code);
+  await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 

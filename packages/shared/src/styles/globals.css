@@ -684,6 +684,7 @@ html[data-language-switching="true"] main#main-content{opacity:.72;transform:tra
   .adminAuthPage{padding:12px}.adminAuthCard{border-radius:17px}.adminAuthHeader{padding:16px 18px}.adminAuthBrandText strong{font-size:11px}.adminAuthHeaderActions .languageSwitcher select{min-width:82px}.adminAuthBody{padding:28px 20px 24px}.adminAuthBody h1{font-size:30px}.adminAuthFooter{padding:10px 16px}.adminAuthFooter>span{max-width:210px;font-size:10px}.adminPortalBrandText{display:none}.adminPortalHeaderBrand{gap:8px}.adminPortalBrandMark{width:42px;height:42px}.adminPortalMain .metricGrid{grid-template-columns:1fr}.adminPortalMain .dashWelcome{align-items:flex-start}.adminPortalMain .dashWelcome>button{width:100%;justify-content:center}.overviewHeaderActions{width:100%;align-items:stretch;flex-direction:column}.overviewRefreshButton{justify-content:center}
 }
 @media(prefers-reduced-motion:reduce){.adminAuthCard,.adminPortalMain .dashContent{animation:none!important}}
+.fieldError,.fieldSuccess{display:block;margin-top:.35rem;font-size:.78rem;line-height:1.4}.fieldError{color:var(--danger,#b4232b)}.fieldSuccess{color:var(--success,#087e58)}
 
 /* --- Buyer portal UI/UX refresh: scoped to buyer-only surfaces --- */
 :root{--buyer-page-bg:#f7f9fb;--buyer-surface:#fff;--buyer-text:#172033;--buyer-muted:#536174;--buyer-border:#dce3ec;--buyer-focus:rgba(237,28,36,.22);--buyer-z-header:20;--buyer-z-menu:35;--buyer-z-drawer:50;--buyer-z-modal:70}

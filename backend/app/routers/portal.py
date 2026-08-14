@@ -27,7 +27,10 @@ async def get_portal_data(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: ActiveUser,
 ) -> PortalResponse:
-    product_records = (
+    is_admin = current_user.role == "admin"
+    # Staff catalog management is server-paginated. Avoid transferring the old
+    # 1,000-row bootstrap payload to the Admin SPA on every portal refresh.
+    product_records = [] if is_admin else (
         await db.execute(
             select(Product)
             .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
@@ -41,6 +44,7 @@ async def get_portal_data(
         images = product.preferred_image_urls
         values = {
             "id": product.id,
+            "sku": product.sku,
             "name": product.name,
             "category": product.category,
             "pack": product.pack,
@@ -70,7 +74,6 @@ async def get_portal_data(
     )
     unread_notifications = int(unread_result.scalar_one())
 
-    is_admin = current_user.role == "admin"
     retention: list[RetentionRow] = []
     user_retention: list[UserRetentionRow] = []
 

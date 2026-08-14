@@ -3,6 +3,7 @@ import { config } from "./config.js";
 import { sendTemplateMail } from "./mailer.js";
 import { smsGateway } from "./sms.js";
 import { createAuthService } from "./auth-factory.js";
+import { traceTestOtp } from "./otp-trace.js";
 
 const database = new Pool({ connectionString: config.databaseUrl });
 
@@ -11,6 +12,8 @@ export const auth = createAuthService({
   portalDatabase: database,
   secret: config.secret,
   baseUrl: config.baseUrl,
+  cookieDomain: config.environment.toLowerCase() === "production" ? config.baseDomain : undefined,
+  secureCookies: config.secureCookies,
   trustedOrigins: config.trustedOrigins,
   trustedProxies: config.trustedProxies,
   jwtIssuer: config.jwtIssuer,
@@ -20,6 +23,8 @@ export const auth = createAuthService({
   sendVerificationMail: (email, data) => sendTemplateMail("verify-email", email, data),
   sendPasswordResetMail: (email, data) => sendTemplateMail("reset-password", email, data),
   sendPasswordChangedMail: (email, data) => sendTemplateMail("password-changed", email, data),
+  traceOtp: (event) => traceTestOtp({ environment: config.environment, enabled: config.otpTraceEnabled }, event),
+  rateLimit: { enabled: config.authRateLimitEnabled },
 });
 
 export { database };

@@ -33,6 +33,28 @@ describe("shared control-plane support", () => {
     expect(new RequestError("offline")).toMatchObject({ code: null, kind: "network" });
   });
 
+  it("prefers an actionable API message while retaining the machine code", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ detail: "VALIDATION_ERROR", message: "Price must be greater than zero." }),
+      { status: 422, headers: { "content-type": "application/json" } },
+    )));
+    await expect(request("/admin/products")).rejects.toMatchObject({
+      message: "Price must be greater than zero.",
+      code: "VALIDATION_ERROR",
+    });
+  });
+
+  it("reads nested validation messages and codes", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ detail: { message: "Category is inactive.", code: "CATEGORY_INACTIVE" } }),
+      { status: 422, headers: { "content-type": "application/json" } },
+    )));
+    await expect(request("/admin/products")).rejects.toMatchObject({
+      message: "Category is inactive.",
+      code: "CATEGORY_INACTIVE",
+    });
+  });
+
   it("loads localized privileged confirmation text", () => {
     render(<LanguageProvider><TranslationProbe /></LanguageProvider>);
     expect(screen.getByText("Type APPLY SETTINGS to confirm")).toBeTruthy();

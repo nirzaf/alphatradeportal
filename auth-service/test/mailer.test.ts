@@ -7,7 +7,8 @@ process.env.AUTH_JWT_ISSUER = "http://localhost:3000";
 process.env.SMTP_REQUIRE_TLS = "false";
 process.env.SMTP_REJECT_UNAUTHORIZED = "false";
 
-const { mailTransportOptions, resendMessagePayload, sendTemplateMail } = await import("../src/mailer.js");
+const { mailTransportOptions, resendMessagePayload, resetMailerForTests, sendTemplateMail } = await import("../src/mailer.js");
+const { config } = await import("../src/config.js");
 const { MAIL_LOGO_CID } = await import("../src/templates.js");
 
 test("test SMTP policy can disable TLS while production defaults remain strict", () => {
@@ -46,4 +47,34 @@ test("Resend payload uses the centralized sender and high-priority headers", () 
     filename: "alpha-trade-centre-logo.png",
     content_id: MAIL_LOGO_CID,
   }]);
+});
+
+test("Resend delivery failure falls back to SMTP without losing the message", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalKey = config.mail.resendApiKey;
+  config.mail.provider = "resend";
+  config.mail.fallbackProvider = "smtp";
+  config.mail.resendApiKey = "test-resend-key";
+  resetMailerForTests();
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(JSON.stringify({ message: "temporary outage" }), { status: 503 }));
+  const smtpSend = mock.fn(async () => ({ accepted: ["admin@example.com"] }));
+  const createTransport = mock.method((await import("nodemailer")).default, "createTransport", () => ({
+    sendMail: smtpSend,
+  }) as never);
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    createTransport.mock.restore();
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.resendApiKey = originalKey;
+    resetMailerForTests();
+  });
+
+  await sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" });
+  assert.equal((globalThis.fetch as any).mock.calls.length, 1);
+  assert.equal(smtpSend.mock.calls.length, 1);
+  assert.equal(smtpSend.mock.calls[0]?.arguments[0].to, "admin@example.com");
 });

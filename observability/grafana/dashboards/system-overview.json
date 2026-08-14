@@ -94,6 +94,104 @@
       ],
       "gridPos": { "h": 10, "w": 12, "x": 12, "y": 8 },
       "id": 4
+    },
+    {
+      "type": "timeseries",
+      "title": "Email Outbox Backlog Alert Signal",
+      "description": "Pending and permanently failed transactional emails. Pending >= 50 or failed >= 1 is emitted as a warning and degrades Super Admin health.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "{service=\"alphatrade-app\"} |= \"email_outbox_backlog\" | json | unwrap message_pending",
+          "legendFormat": "pending",
+          "queryType": "range",
+          "refId": "A"
+        },
+        {
+          "expr": "{service=\"alphatrade-app\"} |= \"email_outbox_backlog\" | json | unwrap message_failed",
+          "legendFormat": "failed",
+          "queryType": "range",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 18 },
+      "id": 5
+    },
+    {
+      "type": "timeseries",
+      "title": "Order Submission Rate",
+      "description": "Successful buyer order submissions per minute.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service=\"alphatrade-app\"} | json | message_method=\"POST\" | message_path=\"/api/orders\" | message_status >= 200 | message_status < 300 [1m]))",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 26 },
+      "id": 6
+    },
+    {
+      "type": "timeseries",
+      "title": "Authentication Failures",
+      "description": "Failed authentication-service requests grouped over five minutes.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service=\"alphatrade-auth\"} | json | message_outcome=\"failure\" [5m]))",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 26 },
+      "id": 7
+    },
+    {
+      "type": "timeseries",
+      "title": "Loki and Vector Ingestion Errors",
+      "description": "Error-level events emitted by the log pipeline itself.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "sum by(service)(count_over_time({service=~\"alphatrade-(loki|vector)\",level=\"error\"}[5m]))",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 26 },
+      "id": 8
+    },
+    {
+      "type": "table",
+      "title": "PostgreSQL Top Queries",
+      "description": "Highest cumulative execution-time statements from pg_stat_statements. Query text is truncated in the panel.",
+      "datasource": { "type": "postgres", "uid": "alphatrade-postgres" },
+      "targets": [
+        {
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT calls, round(total_exec_time::numeric, 2) AS total_exec_ms, round(mean_exec_time::numeric, 2) AS mean_exec_ms, rows, left(query, 300) AS query FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20;",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 34 },
+      "id": 9
     }
   ],
   "schemaVersion": 39,

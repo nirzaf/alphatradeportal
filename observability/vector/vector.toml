@@ -2,7 +2,7 @@ data_dir = "/var/lib/vector"
 
 [sources.docker_logs]
 type = "docker_logs"
-include_containers = ["alphatrade-app", "alphatrade-auth", "alphatrade-nginx", "alphatrade-db"]
+include_containers = ["alphatrade-app", "alphatrade-auth", "alphatrade-nginx", "alphatrade-db", "alphatrade-loki", "alphatrade-vector"]
 exclude_containers = []
 
 [transforms.decode_json]

@@ -37,7 +37,7 @@
             "schema": {
               "type": "integer",
               "maximum": 10,
-              "minimum": 1,
+              "minimum": 10,
               "default": 10,
               "title": "Limit"
             }
@@ -887,21 +887,151 @@
       }
     },
     "/api/admin/products": {
+      "get": {
+        "tags": [
+          "admin-products"
+        ],
+        "summary": "List Admin Products",
+        "operationId": "list_admin_products_api_admin_products_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10,
+              "minimum": 10,
+              "default": 10,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "in_stock",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "In Stock"
+            }
+          },
+          {
+            "name": "activity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "archived",
+                "all"
+              ],
+              "type": "string",
+              "default": "active",
+              "title": "Activity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Admin Products Api Admin Products Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
       "post": {
         "tags": [
           "admin-products"
         ],
         "summary": "Create Product",
         "operationId": "create_product_api_admin_products_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/app__routers__products__ProductCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -909,8 +1039,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Create Product Api Admin Products Post"
                 }
               }
@@ -927,11 +1057,6 @@
             }
           }
         },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "description": "**Requires admin role and MFA.**"
       }
     },
@@ -984,7 +1109,109 @@
         ]
       }
     },
+    "/api/admin/products/sku-availability": {
+      "get": {
+        "tags": [
+          "admin-products"
+        ],
+        "summary": "Sku Availability",
+        "operationId": "sku_availability_api_admin_products_sku_availability_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sku",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "title": "Sku"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Sku Availability Api Admin Products Sku Availability Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/admin/products/{product_id}": {
+      "get": {
+        "tags": [
+          "admin-products"
+        ],
+        "summary": "Get Admin Product",
+        "operationId": "get_admin_product_api_admin_products__product_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Admin Product Api Admin Products  Product Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
       "patch": {
         "tags": [
           "admin-products"
@@ -1270,6 +1497,66 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/admin/products/{product_id}/status": {
+      "patch": {
+        "tags": [
+          "admin-products"
+        ],
+        "summary": "Update Product Status",
+        "operationId": "update_product_status_api_admin_products__product_id__status_patch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductStatusUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Product Status Api Admin Products  Product Id  Status Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/admin/upload/product-image": {
       "post": {
         "tags": [
@@ -1293,18 +1580,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "boolean"
-                      }
-                    ]
-                  },
-                  "type": "object",
-                  "title": "Response Upload Product Image Api Admin Upload Product Image Post"
+                  "$ref": "#/components/schemas/UploadResponse"
                 }
               }
             }
@@ -1351,21 +1627,65 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "$ref": "#/components/schemas/UploadResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/admin/upload/product-images/release": {
+      "post": {
+        "tags": [
+          "uploads"
+        ],
+        "summary": "Release Product Images",
+        "operationId": "release_product_images_api_admin_upload_product_images_release_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseUploadsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
                   "additionalProperties": {
                     "anyOf": [
                       {
-                        "type": "boolean"
+                        "type": "integer"
                       },
                       {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
+                        "type": "boolean"
                       }
                     ]
                   },
                   "type": "object",
-                  "title": "Response Upload Product Images Api Admin Upload Product Images Post"
+                  "title": "Response Release Product Images Api Admin Upload Product Images Release Post"
                 }
               }
             }
@@ -4093,7 +4413,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -4108,7 +4428,7 @@
           "files": {
             "items": {
               "type": "string",
-              "format": "binary"
+              "contentMediaType": "application/octet-stream"
             },
             "type": "array",
             "maxItems": 12,
@@ -6010,6 +6330,18 @@
       },
       "ProductPatch": {
         "properties": {
+          "expected_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Updated At"
+          },
           "name": {
             "anyOf": [
               {
@@ -6040,7 +6372,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 120
+                "maxLength": 120,
+                "minLength": 1
               },
               {
                 "type": "null"
@@ -6052,7 +6385,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "minimum": 0.0
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "string",
@@ -6105,6 +6438,14 @@
               }
             ],
             "title": "Image Urls"
+          },
+          "staged_upload_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Staged Upload Ids"
           },
           "badge": {
             "anyOf": [
@@ -6177,17 +6518,6 @@
               }
             ],
             "title": "Featured Rank"
-          },
-          "active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Active"
           }
         },
         "type": "object",
@@ -6198,6 +6528,10 @@
           "id": {
             "type": "integer",
             "title": "Id"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
           },
           "name": {
             "type": "string",
@@ -6269,6 +6603,7 @@
         "type": "object",
         "required": [
           "id",
+          "sku",
           "name",
           "category",
           "pack",
@@ -6277,6 +6612,31 @@
           "min"
         ],
         "title": "ProductRow"
+      },
+      "ProductStatusUpdate": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "title": "ProductStatusUpdate"
       },
       "ProfileUpdate": {
         "properties": {
@@ -6372,6 +6732,24 @@
           "confirmation"
         ],
         "title": "ReasonRequest"
+      },
+      "ReleaseUploadsRequest": {
+        "properties": {
+          "upload_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Upload Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "upload_ids"
+        ],
+        "title": "ReleaseUploadsRequest"
       },
       "RetentionRow": {
         "properties": {
@@ -6486,6 +6864,34 @@
         },
         "type": "object",
         "title": "ShipmentInfo"
+      },
+      "StagedUploadOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "mimeType": {
+            "type": "string",
+            "title": "Mimetype"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "mimeType",
+          "size"
+        ],
+        "title": "StagedUploadOut"
       },
       "StatusHistoryOut": {
         "properties": {
@@ -6718,6 +7124,46 @@
         ],
         "title": "SuperAdminUserOut"
       },
+      "UploadResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Urls"
+          },
+          "uploads": {
+            "items": {
+              "$ref": "#/components/schemas/StagedUploadOut"
+            },
+            "type": "array",
+            "title": "Uploads"
+          }
+        },
+        "type": "object",
+        "required": [
+          "urls",
+          "uploads"
+        ],
+        "title": "UploadResponse"
+      },
       "UserOut": {
         "properties": {
           "id": {
@@ -6938,14 +7384,14 @@
           "pack": {
             "type": "string",
             "maxLength": 120,
-            "title": "Pack",
-            "default": ""
+            "minLength": 1,
+            "title": "Pack"
           },
           "price": {
             "anyOf": [
               {
                 "type": "number",
-                "minimum": 0.0
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "string",
@@ -6988,6 +7434,14 @@
             "type": "array",
             "maxItems": 12,
             "title": "Image Urls"
+          },
+          "staged_upload_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Staged Upload Ids"
           },
           "badge": {
             "anyOf": [
@@ -7048,6 +7502,7 @@
           "sku",
           "name",
           "category",
+          "pack",
           "price"
         ],
         "title": "ProductCreate"
@@ -7075,22 +7530,21 @@
           "pack": {
             "type": "string",
             "maxLength": 120,
-            "title": "Pack",
-            "default": ""
+            "minLength": 1,
+            "title": "Pack"
           },
           "price": {
             "anyOf": [
               {
                 "type": "number",
-                "minimum": 0.0
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "string",
                 "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
-            "title": "Price",
-            "default": "0"
+            "title": "Price"
           },
           "stock": {
             "type": "integer",
@@ -7122,7 +7576,9 @@
         "required": [
           "sku",
           "name",
-          "category"
+          "category",
+          "pack",
+          "price"
         ],
         "title": "ProductCreate"
       }

@@ -13,8 +13,9 @@
 > V2, dependency-aware readiness, loopback-only observability ports, and
 > migration 011 are now part of the trusted baseline.
 
-> **HEAD `83c366b` refresh:** PostgreSQL 18.4 and Alembic head
-> `012_pg18_performance` supersede the previous runtime/migration baseline.
+> **2026-08-14 refresh:** PostgreSQL 18.4 remains the runtime baseline;
+> Alembic head `014_product_optimistic_lock` now follows staged product uploads
+> and the `012_pg18_performance` observability extension migration.
 > Migration 012 enables `pg_stat_statements`; production Compose applies the
 > reviewed 4-vCPU tuning profile and bounded FastAPI pools. Super Admin now has
 > audited, allowlisted, read-only database inspection and sanitized Loki

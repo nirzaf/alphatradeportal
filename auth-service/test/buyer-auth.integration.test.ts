@@ -14,6 +14,8 @@ type HarnessOptions = {
   failEmailOtp?: boolean;
   failVerificationMail?: boolean;
   rateLimitMax?: number;
+  secureCookies?: boolean;
+  cookieDomain?: string;
 };
 
 async function createHarness(options: HarnessOptions = {}) {
@@ -24,6 +26,7 @@ async function createHarness(options: HarnessOptions = {}) {
   const passwordResetDeliveries: Array<{ email: string; url: string }> = [];
   const verificationLinks: string[] = [];
   const auditEvents: string[] = [];
+  const auditPayloads: unknown[] = [];
   let failSms = options.failSms ?? false;
   let failEmailOtp = options.failEmailOtp ?? false;
 
@@ -50,7 +53,10 @@ async function createHarness(options: HarnessOptions = {}) {
         const normalizedRow = row ? { email_verified: row.email_verified === 1 } : undefined;
         return { rows: (normalizedRow ? [normalizedRow] : []) as T[], rowCount: normalizedRow ? 1 : 0 };
       }
-      if (sql.startsWith("INSERT INTO auth_audit_logs")) auditEvents.push(String(values[1]));
+      if (sql.startsWith("INSERT INTO auth_audit_logs")) {
+        auditEvents.push(String(values[1]));
+        auditPayloads.push(values[3]);
+      }
       return { rows: [] as T[], rowCount: 0 };
     },
   };
@@ -60,6 +66,8 @@ async function createHarness(options: HarnessOptions = {}) {
     portalDatabase,
     secret: "integration-test-secret-with-at-least-32-characters",
     baseUrl: "http://localhost:3000",
+    secureCookies: options.secureCookies,
+    cookieDomain: options.cookieDomain,
     trustedOrigins: ["http://localhost:5173"],
     trustedProxies: [],
     jwtIssuer: "integration-test",
@@ -92,6 +100,7 @@ async function createHarness(options: HarnessOptions = {}) {
       databaseUrl: "sqlite::memory:",
       secret: "integration-test-secret-with-at-least-32-characters",
       baseUrl: "http://localhost:3000",
+      baseDomain: "localhost",
       buyerBaseUrl: "http://localhost:5173",
       adminBaseUrl: "http://localhost:5174",
       superAdminBaseUrl: "http://localhost:5175",
@@ -103,6 +112,7 @@ async function createHarness(options: HarnessOptions = {}) {
       trustedProxies: [],
       smtp: { host: "", port: 0, user: "", password: "", from: "", displayName: "" },
       trustedOrigins: ["http://localhost:5173"],
+      secureCookies: false,
     },
     sendTemplateMail: async () => {},
     smsGateway,
@@ -160,6 +170,7 @@ async function createHarness(options: HarnessOptions = {}) {
   return {
     auth,
     auditEvents,
+    auditPayloads,
     database,
     emailOtpDeliveries,
     get,
@@ -208,6 +219,61 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
   });
   assert.equal(verifiedSignIn.response.status, 200);
   assert.equal(verifiedSignIn.payload.user.phoneNumberVerified, true);
+});
+
+test("browser auth mutations reject an untrusted origin", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const response = await harness.postWithHeaders(
+    "/api/auth/buyer/register",
+    { name: "Buyer", phoneNumber: "+94771234999", password: "StrongPassword12!" },
+    undefined,
+    new Headers({ origin: "https://attacker.example" }),
+  );
+  assert.equal(response.response.status, 403);
+  assert.equal(response.payload.detail, "AUTH_ORIGIN_REJECTED");
+  assert.match(response.payload.request_id, /.+/);
+});
+
+test("production cookie policy is HttpOnly Secure SameSite Lax and domain-scoped", async (t) => {
+  const harness = await createHarness({ secureCookies: true, cookieDomain: "example.test" });
+  t.after(() => harness.database.close());
+  const context = await harness.auth.$context;
+  const attributes = context.authCookies.sessionToken.attributes;
+  assert.equal(attributes.httpOnly, true);
+  assert.equal(attributes.secure, true);
+  assert.equal(attributes.sameSite, "lax");
+  assert.equal(attributes.domain, ".example.test");
+});
+
+test("registration and OTP logs and audit payloads never contain credentials", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const logLines: string[] = [];
+  const originalInfo = console.info;
+  const originalError = console.error;
+  console.info = (...values: unknown[]) => logLines.push(values.map(String).join(" "));
+  console.error = (...values: unknown[]) => logLines.push(values.map(String).join(" "));
+  t.after(() => { console.info = originalInfo; console.error = originalError; });
+
+  const password = "NeverLogThisPassword12!";
+  const registration = await harness.post("/api/auth/buyer/register", {
+    name: "Redaction Buyer",
+    phoneNumber: "+94771234998",
+    password,
+  });
+  assert.equal(registration.response.status, 201);
+  const otp = harness.smsDeliveries.at(-1)?.code;
+  assert.ok(otp);
+  await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234998",
+    code: otp,
+  });
+
+  const persistedAndLogged = JSON.stringify({ logs: logLines, audits: harness.auditPayloads });
+  assert.equal(persistedAndLogged.includes(password), false);
+  assert.equal(persistedAndLogged.includes(otp), false);
+  assert.equal(persistedAndLogged.includes("integration-test-secret-with-at-least-32-characters"), false);
 });
 
 test("auth service emits generated X-Correlation-ID on responses", async (t) => {

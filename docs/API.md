@@ -142,14 +142,19 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | PUT | `/api/admin/orders/{order_id}/items` | Replace order line items |
 | POST | `/api/admin/orders/{order_id}/shipment` | Record shipment |
 | POST | `/api/admin/products` | Create product |
+| GET | `/api/admin/products` | Paginated products with search, category, stock, and active/archive filters (fixed maximum 10 rows) |
+| GET | `/api/admin/products/sku-availability` | Debounced SKU uniqueness check; the database constraint remains authoritative |
+| GET | `/api/admin/products/{product_id}` | Authoritative Admin product detail including inactive products, ordered images, enhancement state, and update version |
 | PATCH | `/api/admin/products/{product_id}` | Partial product update |
 | PUT | `/api/admin/products/{product_id}` | Full product replacement |
+| PATCH | `/api/admin/products/{product_id}/status` | Audited archive/restore; archival requires a reason |
 | POST | `/api/admin/products/bulk-upsert` | Spreadsheet bulk import |
 | GET | `/api/admin/categories` | List configurable product categories |
 | POST | `/api/admin/categories` | Create a configurable product category |
 | PATCH | `/api/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category |
 | POST | `/api/admin/upload/product-images` | Upload 1–12 product images (`files` multipart fields, 5 MB each) |
 | POST | `/api/admin/upload/product-image` | Compatibility upload route for a single image (use the plural route for new clients) |
+| POST | `/api/admin/upload/product-images/release` | Cancel administrator-owned pending staged uploads |
 | POST | `/api/admin/products/{product_id}/image-enhancements` | Manually queue selected original images for asynchronous enhancement |
 | GET | `/api/admin/products/{product_id}/image-enhancements` | Read original, approved, and candidate URLs plus processing/review state |
 | POST | `/api/admin/products/{product_id}/image-enhancements/review` | Atomically approve or reject selected pending candidates |
@@ -252,9 +257,15 @@ ordered bounds and a non-negative duration.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `012_pg18_performance`, implemented by
-  `backend/app/migrations/versions/012_postgres_performance_observability.py`;
-  it enables `pg_stat_statements` for the PostgreSQL 18.4 production profile.
+- The backend schema head is `014_product_optimistic_lock`. Migration 013 adds
+  administrator-owned staged upload lifecycle records; migration 014 adds the
+  product update timestamp used to reject stale concurrent edits.
+- Admin products use strict `POST /api/admin/products`, paginated
+  `GET /api/admin/products`, detail and SKU-availability reads, and audited
+  archive/restore through `PATCH /api/admin/products/{id}/status`. Uploads are
+  decoded and validated server-side, return both compatibility URLs and staged
+  IDs, and can be released with
+  `POST /api/admin/upload/product-images/release`.
 - `/api/health` and `/api/health/live` are process-liveness probes.
   `/api/health/ready` checks PostgreSQL and the auth service and returns `503`
   when either dependency is unavailable; Docker, Nginx `/health`, deployment,

@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -22,7 +22,7 @@ async def list_buyers(
     db: Annotated[AsyncSession, Depends(get_db)],
     _admin: Annotated[User, Depends(require_role("admin"))],
     page: int = Query(1, ge=1),
-    limit: int = Query(10, ge=1, le=10),
+    limit: int = Query(10, ge=10, le=10),
     search: str | None = None,
     status_filter: str | None = Query(None, alias="status"),
 ) -> BuyerListResponse:

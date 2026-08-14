@@ -122,7 +122,7 @@ def _safe_value(entity: EntityDefinition, field: str, value: Any, row: dict[str,
     is_sensitive_setting = entity.key == "system_settings" and any(
         fragment in str(row.get("key", "")).casefold() for fragment in SENSITIVE_FRAGMENTS
     )
-    if field in entity.explicitly_redacted_fields or is_sensitive_setting:
+    if field in entity.explicitly_redacted_fields or (is_sensitive_setting and field == "value_json"):
         return "[redacted]", True, False
     cleaned = _redact_nested(value)
     nested_redaction_applied = cleaned != value

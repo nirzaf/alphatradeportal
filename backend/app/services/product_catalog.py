@@ -23,10 +23,14 @@ def normalized_image_urls(image_urls: list[str], legacy_image_url: str | None = 
         value = candidate.strip() if candidate else ""
         if value and value not in normalized:
             normalized.append(value)
+    # Request schemas reject oversized modern payloads. Keep this defensive
+    # cap for legacy rows and internal callers so older data stays compatible.
     return normalized[:12]
 
 
 async def sync_product_images(db: AsyncSession, product: Product, image_urls: list[str]) -> None:
+    if len(image_urls) > 12:
+        raise HTTPException(status_code=422, detail="TOO_MANY_PRODUCT_IMAGES")
     existing_images = (
         await db.execute(select(ProductImage).where(ProductImage.product_id == product.id))
     ).scalars().all()
@@ -51,18 +55,28 @@ async def sync_product_images(db: AsyncSession, product: Product, image_urls: li
     product.image_url = image_urls[0] if image_urls else None
 
 
-async def ensure_category(db: AsyncSession, name: str) -> None:
+async def require_active_category(
+    db: AsyncSession,
+    name: str,
+    *,
+    allow_existing_name: str | None = None,
+) -> ProductCategory:
+    """Require category management, never product writes, to activate categories."""
     normalized_name = name.strip()
     category = (
         await db.execute(
             select(ProductCategory).where(func.lower(ProductCategory.name) == normalized_name.lower())
         )
     ).scalar_one_or_none()
+    retaining_existing_category = (
+        allow_existing_name is not None
+        and allow_existing_name.strip().lower() == normalized_name.lower()
+    )
     if category is None:
-        db.add(ProductCategory(name=normalized_name, active=True))
-        await db.flush()
-    elif not category.active:
-        category.active = True
+        raise HTTPException(status_code=422, detail="CATEGORY_NOT_FOUND")
+    if not category.active and not retaining_existing_category:
+        raise HTTPException(status_code=422, detail="CATEGORY_INACTIVE")
+    return category
 
 
 SortField = Literal["featured_rank", "price", "name", "created_at"]
@@ -254,14 +268,15 @@ async def list_catalog_products(
     in_stock_query = await db.execute(select(func.count()).select_from(Product).where(*stock_conditions))
     offer_conditions = [*facet_base_conditions, Product.old_price.is_not(None)]
     offer_query = await db.execute(select(func.count()).select_from(Product).where(*offer_conditions))
+    price_bucket_expression = func.floor(Product.price / literal_column("5000"))
     bucket_query = (
         await db.execute(
             select(
-                func.floor(Product.price / 5000).label("bucket"),
+                price_bucket_expression.label("bucket"),
                 func.count(Product.id).label("count"),
             )
             .where(*facet_base_conditions)
-            .group_by(func.floor(Product.price / 5000))
+            .group_by(price_bucket_expression)
             .order_by("bucket")
         )
     )

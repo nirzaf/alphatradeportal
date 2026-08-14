@@ -33,6 +33,9 @@ class Product(Base):
     featured_rank: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
     @property
     def available_stock(self) -> int:
@@ -74,6 +77,29 @@ class ProductImage(Base):
     enhancement: Mapped["ProductImageEnhancement | None"] = relationship(
         back_populates="product_image", cascade="all, delete-orphan", uselist=False
     )
+
+
+class StagedProductUpload(Base):
+    """An administrator-owned object awaiting attachment to a product."""
+
+    __tablename__ = "staged_product_uploads"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    actor_user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    product_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    object_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    public_url: Mapped[str] = mapped_column(Text, nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    detected_format: Mapped[str] = mapped_column(String(20), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ProductImageEnhancement(Base):

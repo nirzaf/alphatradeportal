@@ -19,11 +19,12 @@ cleanup() {
 trap cleanup EXIT
 
 docker compose -f "$compose_file" down --volumes --remove-orphans >/dev/null 2>&1 || true
-docker compose -f "$compose_file" build test-migrate test-auth-migrate test-seed test-auth test-app
-docker compose -f "$compose_file" up -d --wait test-db test-mailpit
+docker compose -f "$compose_file" build test-migrate test-auth-migrate test-seed test-auth test-app test-rustfs-init
+docker compose -f "$compose_file" up -d --wait test-db test-mailpit test-resend-failure test-rustfs
 docker compose -f "$compose_file" run --rm --no-deps test-migrate
 docker compose -f "$compose_file" run --rm --no-deps test-auth-migrate
 docker compose -f "$compose_file" run --rm --no-deps test-seed
+docker compose -f "$compose_file" run --rm --no-deps test-rustfs-init
 docker compose -f "$compose_file" up -d --no-deps --wait test-auth test-app
 
 cd "$repo_dir"

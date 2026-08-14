@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 class ProductRow(BaseModel):
     id: int
+    sku: str
     name: str
     category: str
     pack: str

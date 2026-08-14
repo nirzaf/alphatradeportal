@@ -22,9 +22,10 @@
 > `MAIL_PROVIDER`: Resend HTTPS API or STARTTLS SMTP fallback. Deployment is
 > manual; Woodpecker and GitHub Actions are not deployment mechanisms.
 
-> **HEAD `83c366b` addendum (2026-08-13):** The split remains intact after the
+> **2026-08-14 addendum:** The split remains intact after the
 > PostgreSQL 18.4, operations, and portal-UI work. Alembic head is now
-> `012_pg18_performance`, which enables `pg_stat_statements`; production
+> `014_product_optimistic_lock`; migration 012 enables `pg_stat_statements`,
+> migration 013 adds staged image uploads, and migration 014 rejects stale concurrent product edits. Production
 > Compose applies a four-worker database connection budget and a tuned
 > PostgreSQL 18 profile. The separate Super Admin workspace now contains
 > audited, allowlisted, read-only database inspection and bounded/redacted Loki

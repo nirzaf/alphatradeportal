@@ -15,6 +15,7 @@ export type Product = {
   images: string[];
   badge?: string;
   min: number;
+  active?: boolean;
   imageAssets?: ProductImageAsset[];
 };
 

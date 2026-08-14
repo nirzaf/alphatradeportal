@@ -9,6 +9,10 @@ let logoContentPromise: Promise<Buffer> | undefined;
 const MAIL_LOGO_FILENAME = "alpha-trade-centre-logo.png";
 const MAIL_LOGO_URL = new URL("../assets/atc-logo-email.png", import.meta.url);
 
+export function resetMailerForTests(): void {
+  if (config.environment === "test" || config.environment === "development") transporter = undefined;
+}
+
 interface ResendSendResponse {
   id?: string;
   message?: string;
@@ -92,29 +96,19 @@ async function sendWithResend(
   }
 }
 
-export async function sendTemplateMail(template: MailTemplate, to: string, data: Record<string, string | number | undefined>): Promise<void> {
-  const rendered = renderTemplate(template, to, data, {
-    websiteUrl: config.buyerBaseUrl,
-    buyerPortalUrl: config.buyerBaseUrl,
-    supportEmail: config.smtp.from,
-  });
-  if (config.mail.provider === "resend") {
-    await sendWithResend(to, rendered.subject, rendered.text, rendered.html);
-    return;
-  }
-
+async function sendWithSmtp(to: string, subject: string, text: string, html: string): Promise<void> {
   const logoContent = await loadLogoContent();
   await getTransporter().sendMail({
     from: `${config.smtp.displayName} <${config.smtp.from}>`,
     to,
-    subject: rendered.subject,
+    subject,
     priority: "high",
     headers: {
       "X-Priority": "1",
       Importance: "high",
     },
-    text: rendered.text,
-    html: rendered.html,
+    text,
+    html,
     attachments: [{
       filename: MAIL_LOGO_FILENAME,
       content: logoContent,
@@ -123,6 +117,28 @@ export async function sendTemplateMail(template: MailTemplate, to: string, data:
       contentDisposition: "inline",
     }],
   });
+}
+
+export async function sendTemplateMail(template: MailTemplate, to: string, data: Record<string, string | number | undefined>): Promise<void> {
+  const rendered = renderTemplate(template, to, data, {
+    websiteUrl: config.buyerBaseUrl,
+    buyerPortalUrl: config.buyerBaseUrl,
+    supportEmail: config.smtp.from,
+  });
+  if (config.mail.provider === "resend") {
+    try {
+      await sendWithResend(to, rendered.subject, rendered.text, rendered.html);
+    } catch (primaryError) {
+      if (config.mail.fallbackProvider !== "smtp") throw primaryError;
+      try {
+        await sendWithSmtp(to, rendered.subject, rendered.text, rendered.html);
+      } catch {
+        throw new Error("MAIL_DELIVERY_UNAVAILABLE");
+      }
+    }
+    return;
+  }
+  await sendWithSmtp(to, rendered.subject, rendered.text, rendered.html);
 }
 
 export async function verifyMailer(): Promise<void> {

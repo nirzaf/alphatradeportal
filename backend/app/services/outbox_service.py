@@ -5,15 +5,41 @@ change, so order creation never fails because SMTP is down. Delivery is
 best-effort immediate with retry tracking (max 5 attempts).
 """
 from datetime import datetime, timezone
+import json
+import logging
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.email_outbox import EmailOutbox
 from app.services.mail_service import send_business_mail
+from app.security.redaction import redact_text
 
 MAX_ATTEMPTS = 5
+logger = logging.getLogger("alphatrade.outbox")
+
+
+async def backlog_snapshot(db: AsyncSession) -> dict[str, int | bool]:
+    """Return queue depth and emit a structured warning above safe thresholds."""
+    from app.config import settings
+
+    pending = (
+        await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "pending"))
+    ).scalar_one()
+    failed = (
+        await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "failed"))
+    ).scalar_one()
+    warning = pending >= settings.outbox_pending_warning_threshold or failed >= settings.outbox_failed_warning_threshold
+    payload = {
+        "service": "backend",
+        "event": "email_outbox_backlog",
+        "pending": int(pending),
+        "failed": int(failed),
+        "warning": warning,
+    }
+    (logger.warning if warning else logger.info)(json.dumps(payload))
+    return payload
 
 
 async def queue_email(
@@ -31,6 +57,8 @@ async def queue_email(
         template=template,
         recipient=recipient,
         data_json=data,
+        status="pending",
+        retry_count=0,
         entity_type=entity_type,
         entity_id=str(entity_id) if entity_id is not None else None,
     )
@@ -48,7 +76,7 @@ async def try_deliver(entry: EmailOutbox) -> bool:
         return True
     except Exception as exc:  # noqa: BLE001 - outbox must absorb mailer failures
         entry.retry_count += 1
-        entry.last_error = str(exc)[:2000]
+        entry.last_error = redact_text(str(exc))[:2000]
         entry.status = "failed" if entry.retry_count >= MAX_ATTEMPTS else "pending"
         return False
 

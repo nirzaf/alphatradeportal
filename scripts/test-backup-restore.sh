@@ -67,7 +67,7 @@ if [ -n "${TEST_DATABASE_PSQL_URL:-}" ]; then
   test "$orders" -eq 1
   test "$history" -ge 1
   test "$audits" -ge 1
-  test "$migration" = "010_super_admin_history_role"
+  test "$migration" = "014_product_optimistic_lock"
   printf 'restore=passed\nauth_users=%s\nportal_users=%s\nproducts=%s\norders=%s\norder_history=%s\naudit_events=%s\nalembic_head=%s\n' \
     "$identities" "$users" "$products" "$orders" "$history" "$audits" "$migration" > "$report_file"
   exit 0
@@ -89,9 +89,9 @@ docker compose -f "$compose_file" run --rm \
 users="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc 'SELECT count(*) FROM portal_users')"
 identities="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc 'SELECT count(*) FROM auth_users')"
 products="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc 'SELECT count(*) FROM products')"
-orders="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc \"SELECT count(*) FROM orders WHERE order_number='E2E-RESTORE-001'\")"
-history="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc \"SELECT count(*) FROM order_status_history h JOIN orders o ON o.id=h.order_id WHERE o.order_number='E2E-RESTORE-001'\")"
-audits="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc \"SELECT count(*) FROM audit_events WHERE request_id='e2e-seed'\")"
+orders="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc "SELECT count(*) FROM orders WHERE order_number='E2E-RESTORE-001'")"
+history="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc "SELECT count(*) FROM order_status_history h JOIN orders o ON o.id=h.order_id WHERE o.order_number='E2E-RESTORE-001'")"
+audits="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc "SELECT count(*) FROM audit_events WHERE request_id='e2e-seed'")"
 migration="$(docker compose -f "$compose_file" exec -T test-db psql -U alphatrade_test -d alphatrade_restore -Atc 'SELECT version_num FROM alembic_version')"
 
 test "$users" -ge 6
@@ -100,6 +100,6 @@ test "$products" -ge 1
 test "$orders" -eq 1
 test "$history" -ge 1
 test "$audits" -ge 1
-test "$migration" = "010_super_admin_history_role"
+test "$migration" = "014_product_optimistic_lock"
 printf 'restore=passed\nauth_users=%s\nportal_users=%s\nproducts=%s\norders=%s\norder_history=%s\naudit_events=%s\nalembic_head=%s\n' \
   "$identities" "$users" "$products" "$orders" "$history" "$audits" "$migration" > "$report_file"

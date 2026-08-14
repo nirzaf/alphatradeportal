@@ -1,5 +1,6 @@
 from app.models.email_outbox import EmailOutbox
 from app.services import outbox_service
+from .conftest import FakeResult, FakeSession
 
 
 async def test_outbox_marks_entry_failed_after_retry_budget(monkeypatch):
@@ -22,3 +23,21 @@ async def test_outbox_marks_entry_failed_after_retry_budget(monkeypatch):
     assert entry.status == "failed"
     assert entry.last_error == "SMTP timed out"
     assert entry.sent_at is None
+
+
+async def test_outbox_backlog_snapshot_emits_warning(caplog, monkeypatch):
+    monkeypatch.setattr("app.config.settings.outbox_pending_warning_threshold", 50)
+    monkeypatch.setattr("app.config.settings.outbox_failed_warning_threshold", 1)
+    session = FakeSession([FakeResult(value=51), FakeResult(value=1)])
+
+    with caplog.at_level("WARNING", logger="alphatrade.outbox"):
+        snapshot = await outbox_service.backlog_snapshot(session)
+
+    assert snapshot == {
+        "service": "backend",
+        "event": "email_outbox_backlog",
+        "pending": 51,
+        "failed": 1,
+        "warning": True,
+    }
+    assert "email_outbox_backlog" in caplog.text
