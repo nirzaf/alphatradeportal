@@ -10,7 +10,7 @@ type = "remap"
 inputs = ["docker_logs"]
 source = '''
 parsed_message, parse_error = parse_json(to_string!(.message))
-if parse_error == null && is_object(parsed_message) {
+if parse_error == null && (is_object(parsed_message) || is_array(parsed_message)) {
   .message = parsed_message
 }
 '''
@@ -20,30 +20,151 @@ type = "remap"
 inputs = ["decode_json"]
 source = '''
 .service = if exists(.container_name) { to_string!(.container_name) } else { "unknown" }
+.source = if is_string(.source) { .source } else { "stdout" }
+.environment = "unknown"
+.component = .service
+
+if is_string(.timestamp) {
+  parsed_ts, ts_error = parse_timestamp(.timestamp)
+  if ts_error == null {
+    .timestamp = parsed_ts
+  }
+}
+
+if is_object(.message) {
+  if exists(.message.environment) && is_string(.message.environment) && !is_empty(to_string!(.message.environment)) {
+    .environment = .message.environment
+  }
+  if exists(.message.component) && is_string(.message.component) && !is_empty(to_string!(.message.component)) {
+    .component = .message.component
+  }
+  if exists(.message.correlation_id) && is_string(.message.correlation_id) && !is_empty(to_string!(.message.correlation_id)) {
+    .correlation_id = .message.correlation_id
+  }
+  if exists(.message.parent_correlation_id) && is_string(.message.parent_correlation_id) && !is_empty(to_string!(.message.parent_correlation_id)) {
+    .parent_correlation_id = .message.parent_correlation_id
+  }
+  if exists(.message.request_id) && is_string(.message.request_id) && !is_empty(to_string!(.message.request_id)) {
+    .request_id = .message.request_id
+  }
+  if exists(.message.action) && is_string(.message.action) {
+    .action = .message.action
+  }
+  if exists(.message.level) && is_string(.message.level) {
+    .level = downcase!(to_string!(.message.level))
+  }
+  if exists(.message.status_code) {
+    .status_code = to_int!(.message.status_code)
+  } else if exists(.message.status) {
+    .status_code = to_int!(.message.status)
+  }
+  if exists(.message.status) && !exists(.message.status_code) {
+    .status = to_int!(.message.status)
+  } else if is_number(.status_code) {
+    .status = to_int!(.status_code)
+  }
+  if exists(.message.method) && is_string(.message.method) {
+    .method = .message.method
+  }
+  if exists(.message.path) && is_string(.message.path) {
+    .path = .message.path
+  } else if exists(.message.uri) && is_string(.message.uri) {
+    .path = .message.uri
+  }
+  if exists(.message.duration_ms) {
+    .duration_ms = .message.duration_ms
+  } else if exists(.message.request_time) && is_string(.message.request_time) && .message.request_time != "-" {
+    .duration_ms = to_float!(.message.request_time) * 1000.0
+  } else if exists(.message.upstream_response_time) && is_string(.message.upstream_response_time) && .message.upstream_response_time != "-" {
+    .duration_ms = to_float!(.message.upstream_response_time) * 1000.0
+  }
+  if exists(.message.user_id) {
+    .user_id = .message.user_id
+  }
+  if exists(.message.job_id) {
+    .job_id = .message.job_id
+  }
+  if exists(.message.job_type) {
+    .job_type = .message.job_type
+  }
+  if exists(.message.attempt) {
+    .attempt = .message.attempt
+  }
+  if exists(.message.error_type) && is_string(.message.error_type) {
+    .error_type = .message.error_type
+  }
+  if exists(.message.error_message) && is_string(.message.error_message) {
+    .error_message = .message.error_message
+  }
+  if exists(.message.outcome) && is_string(.message.outcome) {
+    .outcome = .message.outcome
+  } else if exists(.message.status_code) && to_int!(.message.status_code) >= 400 {
+    .outcome = "failure"
+  } else if exists(.message.status_code) {
+    .outcome = "success"
+  } else if exists(.message.level) && contains(downcase!(to_string!(.message.level)), "error") {
+    .outcome = "failure"
+  }
+  if exists(.message.log_type) && is_string(.message.log_type) {
+    .log_type = .message.log_type
+  }
+  if exists(.message.pending) {
+    .pending = to_int!(.message.pending)
+  }
+  if exists(.message.failed) {
+    .failed = to_int!(.message.failed)
+  }
+}
+
+if !exists(.correlation_id) && exists(.request_id) && is_string(.request_id) && !is_empty(to_string!(.request_id)) {
+  .correlation_id = .request_id
+}
 
 if !exists(.timestamp) {
   .timestamp = now()
 }
 
-if is_object(.message) && is_null(.correlation_id) {
-  if exists(.message.correlation_id) {
-    .correlation_id = .message.correlation_id
-  } else if exists(.message.request_id) {
-    .correlation_id = .message.request_id
+if !exists(.level) {
+  if exists(.status_code) && .status_code >= 500 {
+    .level = "error"
+  } else if exists(.status_code) && .status_code >= 400 {
+    .level = "warn"
+  } else {
+    .level = "info"
   }
 }
-.stream = .service
 
-if is_object(.message) && exists(.message.level) {
-  .level = to_string!(.message.level)
-} else if is_object(.message) && exists(.message.status) && to_int!(.message.status) >= 500 {
-  .level = "error"
-} else if is_object(.message) && exists(.message.status) && to_int!(.message.status) >= 400 {
-  .level = "warn"
-} else if is_string(.message) && (contains(upcase(to_string!(.message)), "ERROR:") || contains(upcase(to_string!(.message)), "FATAL:")) {
-  .level = "error"
-} else if !exists(.level) {
-  .level = "info"
+if !exists(.log_type) {
+  if .service == "alphatrade-nginx" {
+    .log_type = "http"
+  } else if exists(.job_id) || exists(.job_type) {
+    .log_type = "background_job"
+  } else if exists(.action) && (contains(to_string!(.action), "background") || contains(to_string!(.action), "worker")) {
+    .log_type = "background_job"
+  } else if exists(.method) || exists(.path) {
+    .log_type = "http"
+  } else {
+    .log_type = "application"
+  }
+}
+
+if is_string(.method) {
+  .message_method = .method
+}
+if is_string(.path) {
+  .message_path = .path
+}
+if is_number(.status_code) {
+  .message_status = .status_code
+}
+if is_string(.outcome) {
+  .message_outcome = .outcome
+}
+if exists(.pending) {
+  .message_pending = .pending
+}
+if exists(.failed) {
+  .message_failed = .failed
 }
 '''
 
@@ -52,5 +173,5 @@ type = "loki"
 inputs = ["enrich"]
 endpoint = "http://loki:3100"
 out_of_order_action = "accept"
-labels = { service = "{{ service }}", source = "{{ stream }}", level = "{{ level }}" }
+labels = { service = "{{ service }}", source = "{{ source }}", level = "{{ level }}", component = "{{ component }}", environment = "{{ environment }}", log_type = "{{ log_type }}" }
 encoding.codec = "json"

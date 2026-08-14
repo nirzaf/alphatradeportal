@@ -4,6 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     environment: str = "development"
+    log_level: str = "INFO"
     base_domain: str = "localhost"
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
     auth_jwks_url: str = "http://auth-service:3000/api/auth/jwks"
@@ -47,6 +48,8 @@ class Settings(BaseSettings):
     loki_max_limit: int = 1000
     loki_max_window_seconds: int = 7 * 24 * 60 * 60
     loki_max_response_bytes: int = 200_000
+    slow_request_threshold_ms: int = 2000
+    slow_query_threshold_ms: int = 1000
     # Gemini image enhancement. The API key is supplied only through deployment secrets.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-image"

@@ -19,6 +19,7 @@ from app.database import get_db
 from app.models.product import StagedProductUpload
 from app.models.user import User
 from app.security.permissions import require_role
+from app.security.observability import log_event
 from app.services import audit_service
 from app.services.object_storage import get_s3_client
 from app.services.product_uploads import delete_object, release_pending_uploads
@@ -163,20 +164,62 @@ async def upload_product_image(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> UploadResponse:
+    request_id = request.headers.get("x-request-id")
+    log_event(
+        action="product.image.upload_started",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Uploading single product image",
+        component="uploads",
+        actor_user_id=admin.id,
+        filename=file.filename,
+        declared_content_type=file.content_type,
+        request_id=request_id,
+    )
     upload = await _stage_image(file, admin, db)
+    uploaded_url: str | None = None
     try:
         # Persist the lifecycle record before any later audit/response failure.
         # This guarantees the expiry worker can always discover the object.
         await db.commit()
-    except Exception:
-        await delete_object(upload.object_key)
-        await db.rollback()
+    except HTTPException:
         raise
+    except Exception as error:
+        uploaded_url = upload.public_url
+        await db.rollback()
+        log_event(
+            action="product.image.upload_failed",
+            status=500,
+            level="ERROR",
+            status_code=500,
+            message="Product image upload failed",
+            component="uploads",
+            actor_user_id=admin.id,
+            filename=file.filename,
+            declared_content_type=file.content_type,
+            staged_upload_id=upload.id,
+            public_url=uploaded_url,
+            error=str(error),
+            request_id=request_id,
+        )
+        raise
+    log_event(
+        action="product.image.upload_completed",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Product image uploaded",
+        component="uploads",
+        actor_user_id=admin.id,
+        staged_upload_id=upload.id,
+        request_id=request_id,
+    )
     await audit_service.record_event(
         db, event_type="product_image_staged", actor_id=admin.id,
         target_type="product_upload", target_id=upload.id,
         new={"count": 1, "keys": [upload.object_key], "size": upload.size_bytes, "mime_type": upload.mime_type},
-        request_id=request.headers.get("x-request-id"),
+        request_id=request_id,
     )
     item = StagedUploadOut(id=upload.id, url=upload.public_url, mimeType=upload.mime_type, size=upload.size_bytes)
     return UploadResponse(url=upload.public_url, urls=[upload.public_url], uploads=[item])
@@ -189,6 +232,18 @@ async def upload_product_images(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> UploadResponse:
+    request_id = request.headers.get("x-request-id")
+    log_event(
+        action="product.image.upload_started",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Uploading multiple product images",
+        component="uploads",
+        actor_user_id=admin.id,
+        file_count=len(files),
+        request_id=request_id,
+    )
     if len(files) > MAX_PRODUCT_IMAGES:
         raise HTTPException(status_code=422, detail="UPLOAD_COUNT_EXCEEDED")
     uploads: list[StagedProductUpload] = []
@@ -202,7 +257,28 @@ async def upload_product_images(
             uploads.append(upload)
             aggregate_size += upload.size_bytes
         await db.commit()
-    except Exception:
+    except HTTPException as error:
+        for upload in uploads:
+            if await delete_object(upload.object_key):
+                await db.delete(upload)
+        try:
+            await db.commit()
+        except Exception:
+            await db.rollback()
+        raise
+    except Exception as error:
+        log_event(
+            action="product.image.upload_failed",
+            status=500,
+            level="ERROR",
+            status_code=500,
+            message="Product images upload failed",
+            component="uploads",
+            actor_user_id=admin.id,
+            file_count=len(files),
+            error=str(error),
+            request_id=request_id,
+        )
         for upload in uploads:
             if await delete_object(upload.object_key):
                 await db.delete(upload)
@@ -213,11 +289,22 @@ async def upload_product_images(
         except Exception:
             await db.rollback()
         raise
+    log_event(
+        action="product.image.upload_completed",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Product images uploaded",
+        component="uploads",
+        actor_user_id=admin.id,
+        count=len(uploads),
+        request_id=request_id,
+    )
     await audit_service.record_event(
         db, event_type="product_images_staged", actor_id=admin.id,
         target_type="product_upload",
         new={"count": len(uploads), "keys": [upload.object_key for upload in uploads]},
-        request_id=request.headers.get("x-request-id"),
+        request_id=request_id,
     )
     items = [StagedUploadOut(id=item.id, url=item.public_url, mimeType=item.mime_type, size=item.size_bytes) for item in uploads]
     return UploadResponse(urls=[item.url for item in items], uploads=items)
@@ -230,10 +317,33 @@ async def release_product_images(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, int | bool]:
+    request_id = request.headers.get("x-request-id")
+    log_event(
+        action="product.image.upload_release_started",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Releasing staged product uploads",
+        component="uploads",
+        actor_user_id=admin.id,
+        request_id=request_id,
+        count=len(body.upload_ids),
+    )
     released = await release_pending_uploads(db, admin.id, body.upload_ids)
+    log_event(
+        action="product.image.upload_released",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Staged product uploads released",
+        component="uploads",
+        actor_user_id=admin.id,
+        request_id=request_id,
+        released=released,
+    )
     await audit_service.record_event(
         db, event_type="product_images_released", actor_id=admin.id,
         target_type="product_upload", new={"count": released},
-        request_id=request.headers.get("x-request-id"),
+        request_id=request_id,
     )
     return {"ok": True, "released": released}

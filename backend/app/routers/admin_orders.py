@@ -33,6 +33,7 @@ from app.security.permissions import require_role
 from app.services import audit_service, outbox_service
 from app.services.order_state import transition_order, validate_transition
 from app.services.pagination import page_params
+from app.security.observability import log_event
 
 router = APIRouter(prefix="/api/admin/orders", tags=["admin-orders"])
 
@@ -203,6 +204,20 @@ async def _apply_admin_transition(
         reason=reason,
         request_id=request.headers.get("x-request-id"),
     )
+    log_event(
+        action="order.status.changed",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order status changed by admin",
+        order_id=order.order_number,
+        from_status=previous_status,
+        to_status=to_status,
+        actor_id=admin.id,
+        actor_role="admin",
+        reason=reason,
+        request_id=request.headers.get("x-request-id"),
+    )
     await audit_service.record_event(
         db,
         event_type="order_status_changed",
@@ -224,6 +239,16 @@ async def _apply_admin_transition(
             entity_type="order",
             entity_id=order.order_number,
         )
+    )
+    log_event(
+        action="order.notification.queued",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order status email queued",
+        order_id=order.order_number,
+        next_status=to_status,
+        request_id=request.headers.get("x-request-id"),
     )
     await outbox_service.queue_email(
         db,
@@ -339,6 +364,18 @@ async def update_fulfillment(
             ).scalar_one_or_none()
             if product is not None:
                 product.reserved_stock += previous - update.fulfilled_quantity
+                log_event(
+                    action="inventory.stock.adjusted",
+                    status=200,
+                    level="INFO",
+                    status_code=200,
+                    message="Inventory adjusted from fulfillment change",
+                    order_id=order.order_number,
+                    product_id=item.product_id,
+                    previous_fulfilled=previous,
+                    new_fulfilled=update.fulfilled_quantity,
+                    actor_id=admin.id,
+                )
 
     await audit_service.record_event(
         db,
@@ -347,6 +384,17 @@ async def update_fulfillment(
         target_type="order",
         target_id=order.order_number,
         new={str(u.item_id): u.fulfilled_quantity for u in body.items},
+    )
+    log_event(
+        action="order.fulfillment.updated",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order fulfillment quantities updated",
+        order_id=order.order_number,
+        request_id=request.headers.get("x-request-id"),
+        actor_id=admin.id,
+        updates=[{str(u.item_id): u.fulfilled_quantity} for u in body.items],
     )
     return {"ok": True, "order_number": order.order_number}
 
@@ -368,6 +416,18 @@ async def record_shipment(
         )
     order.carrier = body.carrier
     order.tracking_reference = body.tracking_reference
+    log_event(
+        action="order.shipment.recorded",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Shipment details recorded",
+        order_id=order.order_number,
+        actor_id=admin.id,
+        carrier=body.carrier,
+        tracking_reference=body.tracking_reference,
+        request_id=request.headers.get("x-request-id"),
+    )
     await audit_service.record_event(
         db,
         event_type="order_shipment_recorded",

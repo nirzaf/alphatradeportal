@@ -606,6 +606,7 @@ Operational controls:
 | PostgreSQL backups | Nightly `pg_dump` + off-server storage; monthly restore test (§19) |
 | Migration safety | Alembic migrations backed up; documented rollback procedure (downgrade script per release) |
 | Log aggregation | Centralized structured JSON logs with correlation IDs (`/api`, auth-service, nginx), per-request reconstruction in `/api/v1/system/logs/{correlation_id}`, and Super Admin wide-query/export at `/api/super-admin/logs` + `/api/super-admin/logs/export`. For AI-debug runs, prefer scripted log APIs over UI clicks. |
+| Structured observability workflow | Implemented | Standardized JSON event fields (`action`, `status`, `status_code`, `duration_ms`, `error_type`, `error_message`), bounded Loki labels (`service`, `environment`, `level`, `component`, `log_type`), and cross-service correlation propagation |
 | Metrics & alerts | Grafana panels cover request volume/errors/latency, order submission rate, auth failures, mail outbox backlog, log-pipeline errors, and top `pg_stat_statements`; disk/TLS alerts remain host-provider responsibilities |
 | Error tracking | Sentry (or equivalent) for FastAPI and auth service |
 | Graceful shutdown | Uvicorn graceful drain; worker restart policy `unless-stopped` |
@@ -726,6 +727,7 @@ the URL. Dashboard summary widgets remain intentionally bounded previews.
 | Curated Super Admin database operations | Implemented | Fixed SQLAlchemy entity registry exposes bounded read-only operational records with allowlisted search/filter/sort fields, nested secret redaction, two-second PostgreSQL read-only transactions, query auditing, and links to existing validated management workflows; raw auth/session/OTP/JWK/idempotency tables and all hard deletes are excluded |
 | Super Admin live-log console | Implemented | Service/level/text/time filtering, five-second incremental cursor polling, pause/resume, bounded deduplication, correlation tracing, structured metadata, and CSV/JSON export over the redacting Loki proxy APIs |
 | Observability stack | Implemented | Production startup enables persistent Loki, Vector, and Grafana; ports remain loopback-only, Grafana requires an explicit password, and provisioned Loki/PostgreSQL dashboards cover order/auth/mail/pipeline/query health |
+| End-to-end correlation and job lifecycle logging | Implemented | Nginx/auth-service/backend correlation propagation across HTTP hops plus standardized `job_started`/`job_completed`/`job_failed`/`job_retrying` observability in background workflows (workers, reservation expiry, image enhancement) |
 | Pagination contract | Implemented | Endpoint-specific offset limits plus cursor-based Catalog V2; portal list pages cap buyer/Admin rows at 10 (§13.4) |
 | CSRF + cookie hardening | Implemented | State-changing Better Auth browser requests validate trusted origins; production cookies are `HttpOnly`, `Secure`, `SameSite=Lax`, and base-domain scoped (§5.3) |
 | Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |

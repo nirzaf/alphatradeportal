@@ -1,8 +1,8 @@
 """Release inventory reservations held by abandoned, unapproved orders."""
 
 import asyncio
-import logging
 from datetime import datetime, timedelta, timezone
+import time
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,14 +12,16 @@ from app.database import async_session
 from app.models.order import Order, OrderItem, OrderStatusHistory
 from app.models.product import Product
 from app.services.runtime_settings import get_values
-
-logger = logging.getLogger("alphatrade.reservation_expiry")
+from app.security.observability import context as observability_context, log_event, new_correlation_id
 EXPIRY_REASON = "Inventory reservation expired before approval"
 
 
 async def release_expired_reservations(
     db: AsyncSession,
     *,
+    job_id: str | None = None,
+    job_type: str = "reservation_expiry_sweep",
+    attempt: int | None = None,
     now: datetime | None = None,
     batch_size: int | None = None,
 ) -> int:
@@ -46,6 +48,17 @@ async def release_expired_reservations(
         )
     ).scalars().all()
     if not orders:
+        log_event(
+            action="inventory.reservations.no_work",
+            status=200,
+            level="DEBUG",
+            status_code=200,
+            message="No expired reservations to release",
+            component="reservation_expiry",
+            job_id=job_id,
+            job_type=job_type,
+            attempt=attempt,
+        )
         return 0
 
     order_ids = [order.id for order in orders]
@@ -81,19 +94,75 @@ async def release_expired_reservations(
             actor_role="system",
             reason=EXPIRY_REASON,
         ))
+    log_event(
+        action="inventory.reservations.released",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Expired inventory reservations released",
+        component="reservation_expiry",
+        job_id=job_id,
+        job_type=job_type,
+        attempt=attempt,
+        orders=len(orders),
+        order_ids=order_ids,
+    )
     return len(orders)
 
 
 async def worker_loop() -> None:
+    attempt = 0
     while True:
+        attempt += 1
+        job_id = new_correlation_id()
+        started = time.perf_counter()
         try:
-            async with async_session() as session:
-                released = await release_expired_reservations(session)
-                await session.commit()
-                if released:
-                    logger.info("reservation_expiry_completed", extra={"released_orders": released})
+            with observability_context(correlation_id=job_id):
+                log_event(
+                    action="inventory.reservations.sweep_started",
+                    status=200,
+                    level="DEBUG",
+                    status_code=200,
+                    message="Reservation expiry sweep started",
+                    component="reservation_expiry",
+                    job_id=job_id,
+                    job_type="reservation_expiry_sweep",
+                    attempt=attempt,
+                )
+                async with async_session() as session:
+                    released = await release_expired_reservations(
+                        session,
+                        job_id=job_id,
+                        job_type="reservation_expiry_sweep",
+                        attempt=attempt,
+                    )
+                    await session.commit()
+                log_event(
+                    action="inventory.reservations.sweep_completed",
+                    status=200,
+                    level="INFO" if released else "DEBUG",
+                    status_code=200,
+                    message="Reservation expiry sweep completed",
+                    component="reservation_expiry",
+                    job_id=job_id,
+                    job_type="reservation_expiry_sweep",
+                    attempt=attempt,
+                    released_orders=released,
+                    cycle_ms=round((time.perf_counter() - started) * 1000, 2),
+                )
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - transient failures must not stop the scheduler
-            logger.exception("reservation_expiry_failed")
+            log_event(
+                action="inventory.reservations.sweep_failed",
+                status=500,
+                level="ERROR",
+                status_code=500,
+                message="Reservation expiry sweep failed",
+                component="reservation_expiry",
+                job_id=job_id,
+                job_type="reservation_expiry_sweep",
+                attempt=attempt,
+                cycle_ms=round((time.perf_counter() - started) * 1000, 2),
+            )
         await asyncio.sleep(settings.reservation_expiry_interval_seconds)

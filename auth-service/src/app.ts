@@ -10,6 +10,11 @@ import type { SmsGateway } from "./sms.js";
 import { OtpDeliveryUnavailableError } from "./otp-delivery.js";
 import { traceTestOtp } from "./otp-trace.js";
 
+type CorrelationContext = {
+  requestId: string;
+  parentCorrelationId: string | null;
+};
+
 type AuthAppDependencies = {
   auth: any;
   database: { query: <T = any>(text: string, values?: any[]) => Promise<{ rows: T[]; rowCount: number | null; [key: string]: any }> };
@@ -19,6 +24,51 @@ type AuthAppDependencies = {
 };
 
 const SENSITIVE_KEY = /(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp|credential|mfa)/i;
+const CORRELATION_ID_RE = /^[0-9a-fA-F-]{8,64}$/;
+
+function sanitizeCorrelationId(raw: string | undefined): string | null {
+  const value = raw?.trim() ?? "";
+  return CORRELATION_ID_RE.test(value) ? value : null;
+}
+
+function getCorrelationContext(c: Context): CorrelationContext {
+  const requestId = sanitizeCorrelationId(c.req.header("x-correlation-id")) || sanitizeCorrelationId(c.req.header("x-request-id")) || randomUUID();
+  return {
+    requestId,
+    parentCorrelationId: sanitizeCorrelationId(c.req.header("x-parent-correlation-id")),
+  };
+}
+
+function resolveRequestContext(c: Context): CorrelationContext {
+  return (c as any).get("requestContext") || getCorrelationContext(c);
+}
+
+function actionFromPath(path: string): string {
+  if (path.includes("/sign-in")) return "auth.login";
+  if (path.includes("/sign-out")) return "auth.logout";
+  if (path.includes("/sign-up") || path.includes("/register")) return "auth.buyer.register";
+  if (path.includes("/session")) return "auth.session";
+  if (path.includes("/refresh")) return "auth.session.refresh";
+  if (path.includes("/two-factor/verify")) return "auth.mfa.verify";
+  if (path.includes("/request-password-reset")) return "auth.password_reset.request";
+  if (path.includes("/reset-password")) return "auth.password_reset.verify";
+  if (path.includes("/phone-number/send-otp")) return "auth.phone_otp.send";
+  if (path.includes("/phone-number/verify")) return "auth.phone_otp.verify";
+  if (path.includes("/admin/request-otp")) return "auth.admin.otp.request";
+  if (path.includes("/admin/verify-otp")) return "auth.admin.otp.verify";
+  if (path.includes("/super-admin/request-otp")) return "auth.super_admin.otp.request";
+  if (path.includes("/super-admin/verify-otp")) return "auth.super_admin.otp.verify";
+  if (path.includes("/buyer/register")) return "auth.buyer.register";
+  return "auth.http.request";
+}
+
+function setCorrelationHeaders(c: Context, requestContext: CorrelationContext): void {
+  c.res.headers?.set("x-correlation-id", requestContext.requestId);
+  c.res.headers?.set("x-request-id", requestContext.requestId);
+  if (requestContext.parentCorrelationId) {
+    c.res.headers?.set("x-parent-correlation-id", requestContext.parentCorrelationId);
+  }
+}
 
 function redactString(value: string, configuredSecrets: string[] = []): string {
   let cleaned = value
@@ -41,39 +91,69 @@ function redactSensitive(value: unknown, configuredSecrets: string[] = []): unkn
   return typeof value === "string" ? redactString(value, configuredSecrets) : value;
 }
 
-function getRequestId(c: Context): string {
-  return (
-    c.req.header("x-correlation-id")
-    || c.req.header("x-request-id")
-    || randomUUID()
-  );
-}
-
 function safeLog(
-  level: "info" | "error",
+  level: "info" | "warn" | "error",
   c: Context,
-  requestId: string,
+  requestContext: CorrelationContext,
+  environment: string,
   outcome: "success" | "failure",
+  action: string,
+  statusCode: number,
+  message: string,
   extra: Record<string, unknown> = {},
   secrets: string[] = [],
 ) {
   const safeExtra = redactSensitive(extra, secrets) as Record<string, unknown>;
+  const method = c.req.method;
+  const path = new URL(c.req.url).pathname;
   const payload = {
-    service: "auth-service",
     timestamp: new Date().toISOString(),
-    request_id: requestId,
-    correlation_id: requestId,
-    method: c.req.method,
-    path: c.req.path,
+    level: level.toUpperCase(),
+    service: "auth-service",
+    environment,
+    request_id: requestContext.requestId,
+    correlation_id: requestContext.requestId,
+    parent_correlation_id: requestContext.parentCorrelationId,
+    action,
+    status_code: statusCode,
+    status: statusCode,
     outcome,
-    status: c.res?.status,
+    component: "http",
+    method,
+    path,
     ...safeExtra,
+    message,
   };
   if (level === "error") {
     console.error(JSON.stringify(payload));
+  } else if (level === "warn") {
+    console.warn(JSON.stringify(payload));
   } else {
     console.info(JSON.stringify(payload));
   }
+}
+
+function logAuthFlow(
+  c: Context,
+  requestContext: CorrelationContext,
+  environment: string,
+  action: string,
+  outcome: "success" | "failure",
+  statusCode: number,
+  extra: Record<string, unknown> = {},
+) {
+  const level = outcome === "failure" || statusCode >= 500 ? "error" : "info";
+  safeLog(
+    level,
+    c,
+    requestContext,
+    environment,
+    outcome,
+    action,
+    statusCode,
+    `${action} ${outcome}`,
+    extra,
+  );
 }
 
 export function createAuthApp({ auth, database, config, sendTemplateMail, smsGateway }: AuthAppDependencies) {
@@ -103,29 +183,40 @@ function requestOrigin(c: Context): string | null {
 
 app.use("*", async (c, next) => {
   const startedAt = performance.now();
-  const requestId = getRequestId(c);
-  (c as any).set("requestId", requestId);
+  const requestContext = getCorrelationContext(c);
+  (c as any).set("requestContext", requestContext);
   await next();
   const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
-  const response = c.res as any;
-  response?.headers?.set("x-correlation-id", requestId);
-  response?.headers?.set("x-request-id", requestId);
-  const outcome = c.res.status < 400 ? "success" : "failure";
-  safeLog(c.res.status >= 500 ? "error" : "info", c, requestId, outcome, {
-    status: c.res.status,
-    duration_ms: durationMs,
-    user_agent: c.req.header("user-agent"),
-  }, configuredSecrets);
+  const statusCode = (c.res as Response).status;
+  setCorrelationHeaders(c, requestContext);
+  const outcome = statusCode < 400 ? "success" : "failure";
+    logAuthFlow(
+    c,
+    requestContext,
+    config.environment,
+    actionFromPath(new URL(c.req.url).pathname),
+    outcome,
+    statusCode,
+    {
+      user_agent: c.req.header("user-agent"),
+      duration_ms: durationMs,
+    },
+  );
 });
 
 app.onError((error, c) => {
-  const requestId = (c as any).get("requestId") || getRequestId(c);
-  c.res.headers.set("x-correlation-id", requestId);
-  c.res.headers.set("x-request-id", requestId);
-  safeLog("error", c, requestId, "failure", {
-    error: redactString(error instanceof Error ? error.message : "Unhandled error", configuredSecrets),
-  }, configuredSecrets);
-  return c.json({ error: "Internal server error", request_id: requestId }, 500);
+  const requestContext = getCorrelationContext(c);
+  setCorrelationHeaders(c, requestContext);
+    logAuthFlow(
+      c,
+      requestContext,
+      config.environment,
+      actionFromPath(new URL(c.req.url).pathname),
+      "failure",
+      c.res.status,
+    { error: redactString(error instanceof Error ? error.message : "Unhandled error", configuredSecrets) },
+  );
+  return c.json({ error: "Internal server error", request_id: requestContext.requestId }, 500);
 });
 
 app.get("/health", (c) => c.json({ status: "ok" }));
@@ -172,7 +263,7 @@ app.use(
     origin: config.trustedOrigins,
     credentials: true,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Correlation-ID", "X-Request-ID"],
+    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Correlation-ID", "X-Request-ID", "X-Parent-Correlation-ID"],
     maxAge: 86400,
   }),
 );
@@ -191,7 +282,7 @@ app.use("/api/auth/*", async (c, next) => {
 
   const origin = requestOrigin(c);
   if (!origin || !trustedOrigins.has(origin)) {
-    const requestId = (c as any).get("requestId") || getRequestId(c);
+    const requestId = (c as any).get("requestContext")?.requestId || (c as any).get("requestId") || randomUUID();
     return c.json({
       detail: "AUTH_ORIGIN_REJECTED",
       message: "The request origin is not permitted.",
@@ -233,13 +324,35 @@ app.post("/api/auth/buyer/register", async (c) => {
       headers: c.req.raw.headers,
     });
   } catch (error) {
-    console.error("Buyer identity creation failed", redactString(error instanceof Error ? error.message : "unknown", configuredSecrets));
+      safeLog(
+        "error",
+        c,
+        resolveRequestContext(c),
+        config.environment,
+        "failure",
+        "auth.buyer.register",
+        400,
+      "Buyer identity creation failed",
+      { error: error instanceof Error ? error.message : "unknown", reason: "identity_creation_failed" },
+      configuredSecrets,
+    );
     return c.json({ error: "REGISTRATION_FAILED" }, 400);
   }
 
   const authUserId = registration?.user?.id;
   if (typeof authUserId !== "string") {
-    console.error("Buyer identity creation did not return a user id");
+      safeLog(
+        "error",
+        c,
+        resolveRequestContext(c),
+        config.environment,
+        "failure",
+        "auth.buyer.register",
+        400,
+      "Buyer identity creation did not return a user id",
+      { reason: "missing_auth_user_id" },
+      configuredSecrets,
+    );
     return c.json({ error: "REGISTRATION_FAILED" }, 400);
   }
 
@@ -256,7 +369,22 @@ app.post("/api/auth/buyer/register", async (c) => {
         reason: error instanceof OtpDeliveryUnavailableError ? "delivery_unavailable" : "otp_send_failed",
       });
     } catch (rollbackError) {
-      console.error("Buyer registration rollback failed", redactString(rollbackError instanceof Error ? rollbackError.message : "unknown", configuredSecrets));
+      safeLog(
+        "error",
+        c,
+        resolveRequestContext(c),
+        config.environment,
+        "failure",
+        "auth.buyer.register",
+        500,
+        "Buyer registration rollback failed",
+        {
+          reason: "rollback_failed",
+          phone: maskPhoneNumber(phone),
+          error: rollbackError instanceof Error ? rollbackError.message : "unknown",
+        },
+        configuredSecrets,
+      );
       await auditAuthEvent(authUserId, "buyer_phone_registration_rollback_failed", "failure", {
         phone: maskPhoneNumber(phone),
       });
@@ -268,10 +396,25 @@ app.post("/api/auth/buyer/register", async (c) => {
     await (auth.api as any).sendVerificationEmail({
       body: { email: suppliedEmail, callbackURL: config.buyerBaseUrl },
       headers: c.req.raw.headers,
-    }).catch((error: unknown) => console.error(
-      "Buyer email verification link delivery failed",
-      redactString(error instanceof Error ? error.message : "unknown", configuredSecrets),
-    ));
+    }).catch((error: unknown) => {
+      safeLog(
+        "warn",
+        c,
+        resolveRequestContext(c),
+        config.environment,
+        "failure",
+        "auth.buyer.register",
+        200,
+        "Buyer email verification link delivery failed",
+        {
+          reason: "email_delivery_failed",
+          phone: maskPhoneNumber(phone),
+          email: suppliedEmail,
+          error: error instanceof Error ? error.message : "unknown",
+        },
+        configuredSecrets,
+      );
+    });
   }
   await auditAuthEvent(authUserId, "buyer_phone_registration_started", "success", { phone: maskPhoneNumber(phone) });
   return c.json({ otpRequired: true, maskedPhoneNumber: maskPhoneNumber(phone), expiresIn: 300 }, 201);

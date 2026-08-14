@@ -96,7 +96,7 @@ async def get_portal_data(
 
         user_retention_result = await db.execute(text("""
             SELECT u.id, u.business_name AS business, u.contact_name AS contact, u.status,
-                   TO_CHAR(COALESCE(MAX(o.created_at), u.last_active_at), 'DD Mon YYYY') AS "lastActive",
+                   TO_CHAR(COALESCE(u.last_active_at, MAX(o.created_at), u.created_at), 'DD Mon YYYY') AS "lastActive",
                    COUNT(DISTINCT o.id) AS orders,
                    LEAST(100, COUNT(DISTINCT CASE WHEN o.created_at >= NOW() - INTERVAL '7 days'
                          THEN DATE(o.created_at) END) * 20) AS "retention7",

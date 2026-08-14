@@ -20,6 +20,58 @@ CORRELATION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 SERVICE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
+def _parse_message_payload(raw_message: object) -> tuple[Any, str | None, int | None, float | None]:
+    if not isinstance(raw_message, str):
+        return raw_message, None, None, None
+
+    try:
+        decoded = json.loads(raw_message)
+    except Exception:
+        return raw_message, None, None, None
+
+    if not isinstance(decoded, dict):
+        return decoded, None, None, None
+
+    parsed_message = decoded.get("message", decoded)
+    status_code = (
+        parsed_message.get("status_code")
+        if isinstance(parsed_message, dict)
+        else decoded.get("status_code")
+    )
+    duration_ms = decoded.get("duration_ms")
+    if duration_ms is None and isinstance(parsed_message, dict):
+        duration_ms = parsed_message.get("duration_ms")
+    if status_code is not None:
+        try:
+            status_code = int(status_code)
+        except Exception:
+            status_code = None
+    if duration_ms is not None:
+        try:
+            duration_ms = float(duration_ms)
+        except Exception:
+            duration_ms = None
+    return parsed_message, decoded.get("action"), status_code, duration_ms
+
+
+def _safe_event_level(stream: dict[str, Any], parsed: object, status_code: int | None) -> str | None:
+    if isinstance(stream, dict):
+        level = stream.get("level")
+        if isinstance(level, str):
+            return level.lower()
+    if isinstance(parsed, dict):
+        nested_level = parsed.get("level")
+        if isinstance(nested_level, str):
+            return nested_level.lower()
+    if status_code is None:
+        return None
+    if status_code >= 500:
+        return "error"
+    if status_code >= 400:
+        return "warn"
+    return "info"
+
+
 async def _query_loki(
     *,
     correlation_id: str,
@@ -50,7 +102,7 @@ async def _query_loki(
         raise HTTPException(status_code=422, detail="INVALID_DIRECTION")
     loki_direction = direction.upper()
     selector = f'service="{service}"' if service else "service=~\".+\""
-    query = f"{{{selector}}} |~ \"{re.escape(correlation_id)}\""
+    query = f"{{{selector}}} | json | correlation_id=\"{correlation_id}\""
     params = {
         "query": query,
         "start": from_ns,
@@ -85,22 +137,19 @@ async def _query_loki(
     for item in values:
         stream = item.get("stream") or {}
         for ts, message in item.get("values", []):
+            if not ts:
+                continue
+            parsed_message, action, status_code, duration_ms = _parse_message_payload(message)
             event = {
-                "ts": ts,
+                "ts": str(ts),
                 "service": stream.get("service"),
+                "action": action,
+                "status_code": status_code,
+                "duration_ms": duration_ms,
                 "stream": dict(stream),
+                "level": _safe_event_level(dict(stream), parsed_message, status_code),
             }
-            if isinstance(message, str):
-                try:
-                    parsed = json.loads(message)
-                    if isinstance(parsed, dict):
-                        event["message"] = parsed
-                    else:
-                        event["message"] = str(parsed)
-                except Exception:
-                    event["message"] = message
-            else:
-                event["message"] = str(message)
+            event["message"] = parsed_message if parsed_message is not None else message
             events.append(event)
     reverse = loki_direction == "BACKWARD"
     events.sort(key=lambda event: int(event["ts"]), reverse=reverse)
@@ -150,8 +199,12 @@ async def system_logs_by_correlation(
         {
             "ts": row["ts"],
             "service": row.get("service"),
-            "duration_ms": None,
-            "level": row.get("stream", {}).get("level") if isinstance(row.get("stream"), dict) else None,
+            "action": row.get("action"),
+            "duration_ms": row.get("duration_ms"),
+            "status_code": row.get("status_code"),
+            "level": row.get("level") or (row.get("stream", {}).get("level") if isinstance(row.get("stream"), dict) else None),
+            "method": _redact_value(row.get("message", {}).get("method") if isinstance(row.get("message"), dict) else None),
+            "path": _redact_value(row.get("message", {}).get("path") if isinstance(row.get("message"), dict) else None),
             "message": _redact_value(row.get("message")),
         }
         for row in rows
