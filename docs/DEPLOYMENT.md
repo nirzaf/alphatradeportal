@@ -142,6 +142,7 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `GEMINI_API_KEY` | Server-side Gemini API secret for image enhancement | Required in production secrets; never expose to the browser or commit |
 | `GEMINI_MODEL` | Approved Gemini image model | `gemini-3.1-flash-image` |
 | `GEMINI_WORKER_ENABLED` | Enable the background enhancement worker | `true` |
+| `GEMINI_MAX_ATTEMPTS` / `GEMINI_REQUEST_TIMEOUT_SECONDS` | Per-image retry limit and bounded provider request time | Defaults `3` / `120` seconds |
 | `GEMINI_OUTPUT_SIZE` | Square output size in pixels | `1200` |
 | `GEMINI_OUTPUT_QUALITY` | WebP quality | `88` |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana administrator secret | Required by the production override; no production default |
@@ -264,7 +265,7 @@ tail -f up.log
 
 - Migrations run automatically as one-shot services (`ckc-migrate-1`,
   `ckc-auth-migrate-1`) **before** `app`/`auth-service` start; both must exit 0.
-- The current Alembic head is `014_product_optimistic_lock`. Confirm it
+- The current Alembic head is `015_add_outbox_ctx`. Confirm it
   after deployment with `docker compose $FILES exec -T db psql -U alphatrade
   -d alphatrade -Atc 'select version_num from alembic_version'`.
 - Rebuild only what changed to cut downtime, e.g. `docker compose $FILES build
