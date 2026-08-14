@@ -288,15 +288,16 @@ async def test_original_download_rejects_unsafe_or_unavailable_sources(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_original_download_normalizes_non_image_content_type(monkeypatch):
+async def test_original_download_detects_image_format_instead_of_trusting_header(monkeypatch):
+    source = io.BytesIO()
+    Image.new("RGB", (20, 20), "white").save(source, format="PNG")
     monkeypatch.setattr(
         image_enhancement.httpx,
-        "AsyncClient",
-        lambda **_kwargs: HttpClient(HttpResponse(content=b"data", content_type="text/plain; charset=utf-8")),
+        "AsyncClient", lambda **_kwargs: HttpClient(HttpResponse(content=source.getvalue(), content_type="text/plain; charset=utf-8")),
     )
     data, content_type = await _download_original("http://cdn.test/source")
-    assert data == b"data"
-    assert content_type == "image/jpeg"
+    assert data == source.getvalue()
+    assert content_type == "image/png"
 
 
 def test_generated_image_handles_base64_and_missing_candidates():
@@ -353,6 +354,16 @@ async def test_generation_requires_key_and_extracts_model_response(monkeypatch):
 
     monkeypatch.setattr(image_enhancement.asyncio, "to_thread", direct_thread)
     assert await _generate_image(b"image", "image/png", "model", "key", "prompt") == b"generated-image"
+
+    class ProviderError(Exception):
+        code = 429
+
+    async def provider_failure(_function, **_kwargs):
+        raise ProviderError("provider throttled")
+
+    monkeypatch.setattr(image_enhancement.asyncio, "to_thread", provider_failure)
+    with pytest.raises(ImageEnhancementError, match="GEMINI_RATE_LIMITED"):
+        await _generate_image(b"image", "image/png", "model", "key", "prompt")
 
 
 class WorkerSession(FakeSession):
@@ -433,6 +444,79 @@ async def test_process_job_rolls_back_and_retries_or_exhausts(monkeypatch, attem
     assert enhancement.status == expected_status
     assert enhancement.source_sha256
     assert enhancement.last_error == "MODEL_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_process_job_does_not_retry_permanent_provider_auth_failure(monkeypatch):
+    job, enhancement = make_job(attempts=1)
+    session = WorkerSession(
+        [FakeResult(job)],
+        {(ProductImageJob, job.id): job, (ProductImageEnhancement, enhancement.id): enhancement},
+    )
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
+    async def fail_generation(*_args):
+        raise ImageEnhancementError("GEMINI_AUTH_FAILED")
+
+    monkeypatch.setattr(image_enhancement, "_generate_image", fail_generation)
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+
+    await _process_job(session, job.id)
+
+    assert job.status == JOB_FAILED
+    assert enhancement.status == STATUS_FAILED
+    assert enhancement.last_error == "GEMINI_AUTH_FAILED"
+
+
+@pytest.mark.asyncio
+async def test_process_job_failure_does_not_read_expired_image_after_rollback(monkeypatch):
+    class ExpiringImage:
+        def __init__(self):
+            self.expired = False
+            self.url = "https://cdn.test/source.jpg"
+            self._id = 1
+            self._product_id = 7
+
+        @property
+        def id(self):
+            if self.expired:
+                raise AssertionError("image attributes must not be read after rollback")
+            return self._id
+
+        @property
+        def product_id(self):
+            if self.expired:
+                raise AssertionError("image attributes must not be read after rollback")
+            return self._product_id
+
+    job, enhancement = make_job()
+    image = ExpiringImage()
+    # Bypass SQLAlchemy's relationship instrumentation; this test only models
+    # the expired scalar object that the async failure path must not revisit.
+    enhancement.__dict__["product_image"] = image
+
+    class ExpiringWorkerSession(WorkerSession):
+        async def rollback(self):
+            image.expired = True
+            await super().rollback()
+
+    session = ExpiringWorkerSession(
+        [FakeResult(job)],
+        {(ProductImageJob, job.id): job, (ProductImageEnhancement, enhancement.id): enhancement},
+    )
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+
+    async def fail_download(_url):
+        raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
+
+    monkeypatch.setattr(image_enhancement, "_download_original", fail_download)
+
+    await _process_job(session, job.id)
+
+    assert job.status == STATUS_QUEUED
+    assert enhancement.status == STATUS_QUEUED
+    assert enhancement.last_error == "SOURCE_IMAGE_UNAVAILABLE"
+    assert session.commits == 1
 
 
 @pytest.mark.asyncio
