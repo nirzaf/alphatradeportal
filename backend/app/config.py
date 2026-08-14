@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     # Outbox delivery loop: enabled by default; set to false to disable the
     # background flusher (e.g. when an external worker drains email_outbox).
     outbox_flush_enabled: bool = True
-    outbox_flush_interval_seconds: int = 15
+    outbox_flush_interval_seconds: int = 5
     outbox_flush_batch_size: int = 20
     outbox_pending_warning_threshold: int = 50
     outbox_failed_warning_threshold: int = 1

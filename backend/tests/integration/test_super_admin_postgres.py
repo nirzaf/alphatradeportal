@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import text
@@ -14,6 +14,7 @@ from app.services import outbox_service
 pytestmark = pytest.mark.integration
 AUTH = {"Authorization": "Bearer super-token"}
 STALE_AUTH = {"Authorization": "Bearer stale-super-token"}
+BUYER_AUTH = {"Authorization": "Bearer buyer-token"}
 
 
 @pytest.mark.asyncio
@@ -258,6 +259,102 @@ async def test_concurrent_outbox_workers_skip_locked_rows(monkeypatch):
     counts = await asyncio.gather(flush(), flush())
     assert sum(counts) == 2
     assert sorted(delivered) == ["one@example.test", "two@example.test"]
+    async with async_session() as session, session.begin():
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT status, claimed_at FROM email_outbox WHERE recipient IN ('one@example.test', 'two@example.test')"
+                )
+            )
+        ).all()
+    assert [row[0] for row in rows] == ["sent", "sent"]
+    assert all(row[1] is None for row in rows)
+
+
+@pytest.mark.asyncio
+async def test_routes_enqueue_outbox_without_inline_send(api_client, monkeypatch):
+    delivered: list[str] = []
+
+    async def fake_send(template, recipient, _data):
+        delivered.append(recipient)
+
+    monkeypatch.setattr(outbox_service, "send_business_mail", fake_send)
+
+    async with async_session() as session:
+        product_id = await session.scalar(text("SELECT id FROM products WHERE sku='INT-TEA'"))
+    assert product_id is not None
+    response = await api_client.post(
+        "/api/orders",
+        headers={**BUYER_AUTH, "Idempotency-Key": "outbox-route-inline-check"},
+        json={"items": [{"product_id": product_id, "quantity": 1}]},
+    )
+    assert response.status_code == 200
+    assert delivered == []
+
+    async with async_session() as session, session.begin():
+        status = await session.scalar(
+            text("SELECT status FROM email_outbox WHERE entity_type='order' AND entity_id=:entity_id"),
+            {"entity_id": response.json()["order_number"]},
+        )
+        assert status == "pending"
+
+    async with async_session() as session, session.begin():
+        delivered_count = await outbox_service.flush_pending(session, max_items=5)
+    assert delivered_count == 1
+    assert delivered == ["buyer@example.com"]
+
+
+@pytest.mark.asyncio
+async def test_stale_processing_rows_are_recovered_before_flush(monkeypatch):
+    delivered: list[str] = []
+
+    async def fake_send(_template, recipient, _data):
+        delivered.append(recipient)
+
+    monkeypatch.setattr(outbox_service, "send_business_mail", fake_send)
+    stale_time = datetime.now(timezone.utc) - timedelta(minutes=20)
+    active_time = datetime.now(timezone.utc) - timedelta(minutes=2)
+
+    async with async_session() as session, session.begin():
+        await session.execute(
+            text(
+                """
+                INSERT INTO email_outbox (template,recipient,data,status,retry_count,claimed_at)
+                VALUES
+                    ('test', 'stale@example.test', '{}', 'processing', 0, :stale),
+                    ('test', 'active@example.test', '{}', 'processing', 0, :active),
+                    ('test', 'pending@example.test', '{}', 'pending', 0, null)
+                """
+            ),
+            {"stale": stale_time, "active": active_time},
+        )
+        assert await session.scalar(
+            text("SELECT count(*) FROM email_outbox WHERE recipient='stale@example.test'")
+        ) == 1
+        assert await session.scalar(
+            text("SELECT count(*) FROM email_outbox WHERE recipient='active@example.test'")
+        ) == 1
+
+    async with async_session() as session, session.begin():
+        sent = await outbox_service.flush_pending(session, max_items=2)
+    assert sent == 2
+    assert set(delivered) == {"stale@example.test", "pending@example.test"}
+
+    async with async_session() as session, session.begin():
+        statuses = (
+            await session.execute(
+                text(
+                    "SELECT recipient, status FROM email_outbox WHERE recipient IN "
+                    "('stale@example.test', 'active@example.test', 'pending@example.test')"
+                    " ORDER BY recipient"
+                )
+            )
+        ).all()
+    assert dict(statuses) == {
+        "active@example.test": "processing",
+        "pending@example.test": "sent",
+        "stale@example.test": "sent",
+    }
 
 
 @pytest.mark.asyncio
