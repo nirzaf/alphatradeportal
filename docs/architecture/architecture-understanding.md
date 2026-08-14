@@ -12,7 +12,7 @@
 > Super Admin access uses a separate email OTP with a 15-minute elevation.
 > `sendTemplateMail` selects either Resend HTTPS API or STARTTLS SMTP through
 > `MAIL_PROVIDER`, with optional automatic SMTP fallback. The current Alembic
-> head is `014_product_optimistic_lock`; Catalog V2, staged uploads, readiness probes, and
+> head is `015_add_outbox_ctx`; Catalog V2, staged uploads, readiness probes, and
 > loopback-only observability are included below. Deployment remains manual.
 
 > **HEAD `83c366b` refresh:** the primary database is PostgreSQL 18.4 with a
@@ -31,13 +31,13 @@
 ALPHA TRADE CENTRE is a **B2B wholesale ordering platform for the Sri Lankan
 market**. Three web portals share one backend and one database:
 
-- **Buyer Portal** (`alphatradecentre.com`) — business customers browse a
+- **Buyer Portal** (`${BASE_DOMAIN}`) — business customers browse a
   catalog, build a cart, submit orders, and track order history.
   `buyers-frontend/` (React 19 + Vite).
-- **Admin Console** (`admin.alphatradecentre.com`) — ALPHA TRADE CENTRE staff manage
+- **Admin Console** (`admin.${BASE_DOMAIN}`) — ALPHA TRADE CENTRE staff manage
   orders, approve buyers, curate the catalog, and view KPIs.
   `admin-frontend/` (React 19 + Vite).
-- **Super Admin Portal** (`superadmin.alphatradecentre.com`) — platform operators
+- **Super Admin Portal** (`superadmin.${BASE_DOMAIN}`) — platform operators
   manage users, override order decisions, view system settings, audit logs,
   health checks, allowlisted database records, and sanitized operational logs.
   Requires OTP elevation. Database access is read-only and does not expose SQL,
@@ -204,7 +204,7 @@ cancel) run **only** when the optional inventory module is enabled.
 ## 6. Data topology
 
 Single Postgres `alphatrade` database, Alembic-managed (current head:
-`014_product_optimistic_lock`; migrations `001_initial` through `014`).
+`015_add_outbox_ctx`; migrations `001_initial` through `015`).
 
 Migration 011 adds the catalog sort/search indexes used by Catalog V2; its
 PostgreSQL search expression is aligned with the query's `coalesce(...)`
