@@ -1,7 +1,7 @@
 # Regeneration Summary — ALPHA TRADE CENTRE Architecture Model
 
 **Current baseline:** three frontends, six Cloudflare public hostnames, and
-Alembic head `014_product_optimistic_lock` (updated 2026-08-14).
+Alembic head `015_add_outbox_ctx` (updated 2026-08-14).
 
 **Current transport/auth baseline (2026-08-13):** `MAIL_PROVIDER` selects
 Resend HTTPS API or STARTTLS SMTP; Admin verification is session-bound email
@@ -11,8 +11,9 @@ when diagrams are next regenerated. Deployment checks are manual; do not
 introduce GitHub Actions or Woodpecker assumptions.
 
 **Current hardening delta:** retain migration `012_pg18_performance` as the
-`pg_stat_statements` owner, then represent migration 013 staged product uploads
-and migration 014 optimistic product locking; the tuned production database/connection profile;
+`pg_stat_statements` owner, then represent migration 013 staged product uploads,
+migration 014 optimistic product locking, and migration 015 outbox correlation
+fields; the tuned production database/connection profile;
 `loki-init`, Loki WAL/retention, and persistent Vector checkpoints; the audited
 read-only Super Admin database console; the sanitized Loki live/export/trace
 console; the non-interactive maintenance runbook; and the scoped Admin/Buyer UI
@@ -41,7 +42,7 @@ when any of these change:
    formats, and audit events. Keep read-only inspection distinct from existing
    management APIs.
 7. **Operational persistence/maintenance** — PostgreSQL 18 volume/tuning,
-   migrations 012–014, `loki-init`, Loki WAL/retention, Vector state, and the
+   migrations 012–015, `loki-init`, Loki WAL/retention, Vector state, and the
    non-interactive daily maintenance runbook. Do not infer an in-repository
    scheduler when only the runbook is present.
 
