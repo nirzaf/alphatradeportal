@@ -67,7 +67,7 @@ describe("admin application workflows", () => {
     vi.clearAllMocks();
     vi.mocked(getBuyers).mockResolvedValue({ buyers: [{ id: 2, business: "Pending Shop", contact: "Buyer", district: "Colombo", type: "Retailer", status: "pending_approval", spend: 0, orders: 0, lastActive: null }], page: 1, limit: 10, totalCount: 1, nextPage: null });
     vi.mocked(listAdminProducts).mockResolvedValue({ items: [{ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true }], page: 1, limit: 10, totalCount: 1, nextPage: null });
-    vi.mocked(getProductDetail).mockResolvedValue({ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:00:00Z" });
+    vi.mocked(getProductDetail).mockResolvedValue({ id: 1, sku: "TEA", name: "Tea", description: "A detailed tea product description.", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:00:00Z" });
     vi.mocked(patchProduct).mockResolvedValue({ ok: true, product: { id: 1, sku: "TEA", name: "Updated Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:01:00Z" } });
     window.history.replaceState(null, "", "/");
   });
@@ -121,7 +121,8 @@ describe("admin application workflows", () => {
     fireEvent.submit(screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!);
     expect(await screen.findByText("SKU is required.")).toBeTruthy();
     expect(screen.getByText("Product name is required.")).toBeTruthy();
-    expect(screen.getByText("Pack size is required.")).toBeTruthy();
+    expect(screen.queryByText("Pack size is required.")).toBeNull();
+    expect(screen.getByText("(Optional)")).toBeTruthy();
   });
 
   it("translates catalog API error codes into actionable messages", async () => {
@@ -169,5 +170,21 @@ describe("admin application workflows", () => {
       name: "Updated Tea",
       expected_updated_at: "2026-08-14T07:00:00Z",
     })));
+  });
+
+  it("opens a view-only product detail modal from a catalog row and preserves the product query", async () => {
+    window.history.replaceState(null, "", "/?section=catalog&catalogPage=2");
+    render(<LanguageProvider><App /></LanguageProvider>);
+    const row = await screen.findByRole("link", { name: "Open product details: Tea" });
+    fireEvent.click(row);
+
+    expect(window.location.search).toContain("productId=1");
+    expect(await screen.findByText("A detailed tea product description.")).toBeTruthy();
+    expect(screen.getAllByText("View-only product details").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Edit product" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit product" }));
+    await screen.findByRole("heading", { name: "Tea" });
+    expect(window.location.search).not.toContain("productId");
   });
 });
