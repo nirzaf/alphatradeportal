@@ -7,14 +7,14 @@ A production-grade B2B wholesale ordering platform for the Sri Lankan market, bu
 ```
 Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                │
-               ├── alphatradecentre.com ──▶ Buyer Portal SPA (React + Vite)
-               ├── admin.alphatradecentre.com ──▶ Admin Console SPA (React + Vite)
-               ├── superadmin.alphatradecentre.com ──▶ Super Admin SPA (React + Vite)
-               ├── api.alphatradecentre.com/api/auth/* ──▶ Better Auth :3000
-               ├── api.alphatradecentre.com/api/* ──▶ FastAPI (Uvicorn) :8000
+               ├── ${BASE_DOMAIN} ──▶ Buyer Portal SPA (React + Vite)
+               ├── admin.${BASE_DOMAIN} ──▶ Admin Console SPA (React + Vite)
+               ├── superadmin.${BASE_DOMAIN} ──▶ Super Admin SPA (React + Vite)
+               ├── api.${BASE_DOMAIN}/api/auth/* ──▶ Better Auth :3000
+               ├── api.${BASE_DOMAIN}/api/* ──▶ FastAPI (Uvicorn) :8000
                │                                        │
                │                                        └──▶ PostgreSQL :5432
-               ├── cdn.alphatradecentre.com ──▶ RustFS (S3-compatible object storage) :9000
+               ├── cdn.${BASE_DOMAIN} ──▶ RustFS (S3-compatible object storage) :9000
                │
                └── /* ──▶ Static SPA builds (buyer + admin + super-admin)
 ```
@@ -158,7 +158,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── object_storage.py      # S3/RustFS client factory and bucket operations
 │   │   │   ├── image_enhancement.py   # Gemini image enhancement worker + review pipeline
 │   │   │   └── order_override.py      # Super Admin order decision override logic
-│   │   └── migrations/versions/    # Alembic through revision 014_product_optimistic_lock
+│   │   └── migrations/versions/    # Alembic through revision 015_add_outbox_ctx
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -198,7 +198,7 @@ AlphaTradeBuyersPortal/
 │       │   ├── useAsyncAction.ts   # Async action state management hook
 │       │   ├── usePortalData.ts    # Portal data fetching hook
 │       │   └── useToast.ts         # Toast notification hook
-│       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal, AsyncButton, AsyncState, Pagination, PasswordField
+│       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal, AsyncButton, AsyncState, Pagination, PasswordField, IconButton, Tooltip
 │       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
 │       └── styles/globals.css      # Global styles (imported as @alphatrade/shared/styles)
 ├── nginx/
@@ -267,7 +267,11 @@ out the primary application flows.
 | PATCH | `/api/admin/products/{product_id}` | Admin | Partial product update |
 | PUT | `/api/admin/products/{product_id}` | Admin | Full idempotent replace |
 | POST | `/api/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import (validate-then-execute) |
+| GET | `/api/admin/products` | Admin | Server-paginated product list with search/category/stock/activity filters (10 rows) |
+| GET | `/api/admin/products/{product_id}` | Admin | Product detail with ordered original/enhanced image metadata |
+| PATCH | `/api/admin/products/{product_id}/status` | Admin | Reversible archive/restore with confirmation and reason |
 | POST | `/api/admin/upload/product-image` | Admin + email OTP | Compatibility upload for one product image to RustFS (5MB, JPEG/PNG/WebP); new clients use `/product-images` |
+| POST | `/api/admin/upload/product-images/release` | Admin + email OTP | Release abandoned staged image uploads |
 | GET | `/api/notifications` | Session | Notifications for the current user |
 | PATCH | `/api/notifications/{notification_id}/read` | Session | Mark one as read |
 | POST | `/api/auth/admin/request-otp` | Session (Admin) | Request the Admin Console email OTP |
@@ -313,6 +317,8 @@ out the primary application flows.
 - **retention_snapshots** – Periodic buyer retention metrics (7/30/90-day)
 - **stock_adjustments** – Manual/automatic stock change audit trail
 - **system_settings** – Runtime-tunable configuration (buyer maintenance mode, inventory flag, outbox settings)
+- **staged_product_uploads** – Administrator-owned RustFS objects awaiting a successful product save
+- **product_image_enhancements** / **product_image_jobs** – Gemini candidates, review state, retries, and processing metadata
 
 ### Auth tables (managed by Better Auth):
 
@@ -341,7 +347,7 @@ cp .env.example .env
 Edit `.env` and set all required values. At minimum you need:
 - `DB_PASSWORD` – PostgreSQL password
 - `BETTER_AUTH_SECRET` – Auth-service encryption/signing secret
-- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` – Public `https://api.alphatradecentre.com` URL used by auth links and JWT validation in production
+- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` – Public `https://api.${BASE_DOMAIN}` URL used by auth links and JWT validation in production
 - `AUTH_JWKS_URL` – Internal Better Auth JWKS endpoint in local Compose; public API hostname in production
 - `INTERNAL_MAIL_TOKEN` – FastAPI-to-auth-service mail token
 - `MAIL_PROVIDER` – Selects the centralized mail transport; production currently uses `resend`
@@ -455,7 +461,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `014_product_optimistic_lock`, before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `015_add_outbox_ctx`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 
@@ -495,7 +501,7 @@ to do the same with one command.
 ### 1. Configure production TLS
 
 The live deployment uses a Cloudflare Tunnel and a Cloudflare Origin CA
-certificate for `alphatradecentre.com` and `*.alphatradecentre.com`. Keep the
+certificate for `${BASE_DOMAIN}` and `*.${BASE_DOMAIN}`. Keep the
 certificate and private key in the VPS-only `nginx/ssl/` mount; never commit
 them. Issue or renew the certificate from the authenticated Cloudflare
 dashboard, then rebuild/restart Nginx after replacing the files. See
@@ -544,8 +550,8 @@ The production Nginx configuration provides:
 - **HTTP/2** for multiplexed connections
 - **Gzip compression** for text, CSS, JS, JSON, SVG, and fonts
 - **Static asset caching** – 1 year for content-hashed `/assets/`, 1 hour for HTML
-- **Multi-host routing** – buyer portal at `alphatradecentre.com`/`www`, Admin Console at `admin.alphatradecentre.com`, Super Admin portal at `superadmin.alphatradecentre.com`, API/auth at `api.alphatradecentre.com`, and CDN at `cdn.alphatradecentre.com`
-- **CDN proxy** – product images served from `cdn.alphatradecentre.com` via RustFS (S3-compatible object storage) with 30-day image caching
+- **Multi-host routing** – buyer portal at `${BASE_DOMAIN}`/`www`, Admin Console at `admin.${BASE_DOMAIN}`, Super Admin portal at `superadmin.${BASE_DOMAIN}`, API/auth at `api.${BASE_DOMAIN}`, and CDN at `cdn.${BASE_DOMAIN}`
+- **CDN proxy** – product images served from `cdn.${BASE_DOMAIN}` via RustFS (S3-compatible object storage) with 30-day image caching
 - **API reverse proxy** with rate limiting (30 req/s, burst 50)
 - **Security headers** – X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
 - **ACME challenge** serving for optional Certbot renewal; production edge routing uses Cloudflare Tunnel
@@ -563,6 +569,14 @@ Admin access uses email/password followed by a required 6-digit **email OTP** bo
 Super Admin access uses email/password followed by a required 6-digit email OTP, granting a 15-minute read elevation. Every privileged mutation additionally requires an OTP verified within the last five minutes, a 10–500 character reason, and the endpoint-specific typed confirmation phrase. JWTs carry `super_admin_elevated`, `super_admin_elevated_at`, and `super_admin_elevated_until`. Expired mutation elevation returns `SUPER_ADMIN_STEP_UP_REQUIRED`; the SPA reopens OTP verification and requires confirmation again. Super Admin passwords can be recovered through the verified-email, one-time reset-link flow, which revokes existing sessions.
 
 Email verification, password reset, Admin OTP, Super Admin OTP, account notices, and business outbox mail all use the centralized auth-service mail endpoint. Production currently selects the Resend HTTPS API with `MAIL_PROVIDER=resend`; SMTP remains a configurable fallback for development or rollback. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit any provider secret or expose it to the browser.
+
+Desktop side panels are collapsible: the Buyer catalog filter rail, Admin
+navigation rail, and Super Admin navigation rail persist their compact/expanded
+preference locally. On mobile these controls return to drawer behavior with a
+scrim, keyboard Escape support, localized accessible labels, and no horizontal
+page overflow. Compact repeated actions use shared Lucide icons with tooltips;
+save, submit, approval, rejection, archive, restore, and security actions keep
+visible text labels.
 
 Transactional mail uses 15 branded English templates with an embedded official ATC logo, responsive email-safe HTML, matching plain text, safe CTA fallbacks, and available account/order context such as reason, order reference, and status. Both Resend and SMTP use the same rendering pipeline.
 
@@ -603,7 +617,7 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `DATABASE_URL` | Async connection string | Auto-constructed |
 | `BETTER_AUTH_SECRET` | Better Auth secret | – |
 | `AUTH_BASE_URL` | Public auth/link URL | – |
-| `AUTH_JWKS_URL` | JWKS URL used by FastAPI | Internal `http://auth-service:3000/api/auth/jwks` in local Compose; public `https://api.alphatradecentre.com/api/auth/jwks` in production |
+| `AUTH_JWKS_URL` | JWKS URL used by FastAPI | Internal `http://auth-service:3000/api/auth/jwks` in local Compose; public `https://api.${BASE_DOMAIN}/api/auth/jwks` in production |
 | `AUTH_JWT_ISSUER` | JWT `iss` claim | `https://api.${BASE_DOMAIN}` |
 | `AUTH_JWT_AUDIENCE` | JWT `aud` claim | `alpha-trade-fastapi` |
 | `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `http://localhost:5173,http://localhost:8080` |
