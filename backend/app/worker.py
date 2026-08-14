@@ -5,9 +5,9 @@ import time
 
 from app.database import async_session, engine
 from app.security.observability import (
+    context as observability_context,
     get_context,
     log_event,
-    observability_context,
     new_correlation_id,
 )
 from app.services import outbox_service
