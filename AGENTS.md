@@ -25,7 +25,7 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
 | `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist` |
 
 - The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile. `/api/admin/**` routes require an active Admin whose current session has completed the Admin **email OTP** gate; the JWT still exposes this compatibility state as `mfa: true` and the backend's legacy failure code remains `ADMIN_MFA_REQUIRED`. Authenticator TOTP is not the current Admin login gate. Endpoint reference: [docs/API.md](docs/API.md).
-- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `014_product_optimistic_lock`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
+- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `015_add_outbox_ctx`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
 - Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
 - Order lifecycle: `submitted → approved/rejected → processing → dispatched → delivered`. Submission requires an `Idempotency-Key` header (retained 24h); transitions live in `backend/app/services/order_state.py`, notifications fan out via `outbox_service.py`, and admin review is in `backend/app/routers/admin_orders.py`.
@@ -33,7 +33,7 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
 - All auth and business email is centralized in `auth-service/src/mailer.ts`. FastAPI calls `/internal/mail/send` via `INTERNAL_MAIL_TOKEN` (`backend/app/services/mail_service.py`); the auth service selects `MAIL_PROVIDER=resend` or the supported SMTP fallback. Production currently uses the Resend HTTPS API. Never expose provider credentials to the browser or commit them.
 - Nginx must match `/api/auth/*` before the general `/api/*` location: auth traffic proxies to `auth-service:3000`, all other application API traffic proxies to FastAPI. Frontends derive the API origin from `VITE_API_URL` or `VITE_BASE_DOMAIN`; do not hard-code a base domain in executable source.
 - `docs/PROJECT_FEATURES.md` is the authoritative spec; its §22 (status matrix) and §24 (navigation guide) must be updated in the same merge as any feature change.
-- Production hostnames are `alphatradecentre.com`, `www.alphatradecentre.com`, `admin.alphatradecentre.com`, `superadmin.alphatradecentre.com`, `api.alphatradecentre.com`, and `cdn.alphatradecentre.com`; keep local defaults and production values distinct.
+- Production hostnames are derived from `BASE_DOMAIN`: `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}`; keep local defaults and production values distinct.
 - Production traffic uses the Cloudflare Tunnel to `127.0.0.1:8081`; the co-located `l4l` Compose project is out of scope and must not be restarted or modified.
 
 ## Code Style Guidelines
@@ -41,6 +41,8 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
 - Backend: async SQLAlchemy 2.0 + Pydantic v2 throughout; routers stay thin, business logic goes in `backend/app/services/`; extract complex conditions into named booleans; descriptive variable names.
 - Frontend: TypeScript everywhere; API calls go through `buyers-frontend/src/api/` (buyer-specific) or `packages/shared/src/api/` (common) client modules, not inline `fetch`; custom CSS with CSS variables (no UI framework).
 - **i18n is mandatory:** all user-facing strings must be added to `packages/shared/src/i18n.tsx` (en/ta/si) — do not hardcode UI text.
+- Shared compact controls use `IconButton` and `Tooltip` from `@alphatrade/shared`; keep 44px touch targets, accessible names, visible labels for high-consequence actions, and reduced-motion behavior.
+- Desktop side panels may persist their collapsed state in local storage; mobile navigation/filter panels must remain drawer-based with keyboard Escape handling and focus-safe controls.
 - Follow existing patterns in the codebase.
 
 ## Common Workflows
