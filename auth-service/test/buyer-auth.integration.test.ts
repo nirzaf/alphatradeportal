@@ -294,10 +294,14 @@ test("auth service logs the response correlation ID and failure outcome consiste
   t.after(() => harness.database.close());
   const entries: Array<Record<string, unknown>> = [];
   const originalInfo = console.info;
+  const originalError = console.error;
   console.info = (value?: unknown) => {
     if (typeof value === "string" && value.startsWith("{")) entries.push(JSON.parse(value));
   };
-  t.after(() => { console.info = originalInfo; });
+  console.error = (value?: unknown) => {
+    if (typeof value === "string" && value.startsWith("{")) entries.push(JSON.parse(value));
+  };
+  t.after(() => { console.info = originalInfo; console.error = originalError; });
 
   const response = await harness.post("/api/auth/buyer/register", {});
   const correlation = response.response.headers.get("x-correlation-id");
