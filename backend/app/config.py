@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     gemini_prompt_version: str = "product-white-background-v1"
     gemini_worker_enabled: bool = True
     gemini_max_attempts: int = 3
+    gemini_request_timeout_seconds: int = 120
     gemini_output_size: int = 1200
     gemini_output_quality: int = 88
     runtime_settings_encryption_key: str = ""
