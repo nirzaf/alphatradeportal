@@ -13,6 +13,7 @@ class Product(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     sku: Mapped[str] = mapped_column(String(60), nullable=False, unique=True, index=True)
     name: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     category: Mapped[str] = mapped_column(String(100), nullable=False)
     pack: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
