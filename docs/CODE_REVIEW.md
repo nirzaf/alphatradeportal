@@ -21,7 +21,7 @@
 > HTTPS API or STARTTLS SMTP fallback. Catalog V2 supplies cursor pagination,
 > SKU, and ordered preferred images; probes use `/api/health/ready`; Grafana
 > and Loki are loopback-only; and Alembic head is
-> `014_product_optimistic_lock` (migration 012 still owns `pg_stat_statements`). Deployment is manual; neither Woodpecker
+> `015_add_outbox_ctx` (migration 012 still owns `pg_stat_statements`). Deployment is manual; neither Woodpecker
 > nor GitHub Actions is part of the deployment path.
 
 > **HEAD `83c366b` addendum (2026-08-13):** PostgreSQL is pinned to 18.4 and
@@ -216,7 +216,7 @@ for end-to-end traceability.
 `getMyOrders()` sends no `page`/`limit`; backend defaults to 25. The buyer dashboard never fetches more (unlike admin). Older orders are unreachable.
 
 **S7 — CORS default missing the buyer production origin**
-`config.py` default `cors_origins` omits `https://alphatradecentre.com` (the buyer portal). Prod compose requires `CORS_ORIGINS` explicitly, so this is a footgun only if unset — but the default is wrong for prod.
+`config.py` default `cors_origins` omits `https://${BASE_DOMAIN}` (the buyer portal). Prod compose requires `CORS_ORIGINS` explicitly, so this is a footgun only if unset — but the default is wrong for prod.
 
 ### LOW
 
