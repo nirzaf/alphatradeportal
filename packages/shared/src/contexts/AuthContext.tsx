@@ -3,7 +3,7 @@ import type { User } from "../types";
 import { getMe } from "../api/auth";
 import { authClient, requestAdminOtp, requestSuperAdminOtp, verifyAdminOtp, verifySuperAdminOtp } from "../auth/auth-client";
 import { isEmailIdentifier, normalizeSriLankanMobile } from "../auth/phone";
-import { clearAccessToken, getAccessToken, getAccessTokenClaims } from "../auth/token-manager";
+import { clearAccessToken, getAccessToken, getAccessTokenClaims, setAccessToken } from "../auth/token-manager";
 
 type AuthContextType = {
   user: User | null;
@@ -37,6 +37,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [mfaEnabled, setMfaEnabled] = useState(false);
   const [twoFactorRequired, setTwoFactorRequired] = useState(false);
+
+  const hydrateAccessToken = useCallback((payload: unknown) => {
+    if (!payload || typeof payload !== "object") return;
+    const directToken = (payload as { token?: unknown }).token;
+    if (typeof directToken === "string" && directToken.split(".").length === 3) {
+      setAccessToken(directToken);
+      return;
+    }
+    const session = (payload as { session?: { token?: unknown } }).session;
+    if (session && typeof session.token === "string" && session.token.split(".").length === 3) {
+      setAccessToken(session.token);
+    }
+  }, []);
 
   const refreshUser = useCallback(async () => {
     // Avoid probing the JWT endpoint before Better Auth has established a
@@ -90,6 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const trimmedIdentifier = identifier.trim();
     const phoneNumber = isEmailIdentifier(trimmedIdentifier) ? null : normalizeSriLankanMobile(trimmedIdentifier);
     if (!isEmailIdentifier(trimmedIdentifier) && !phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
+    clearAccessToken();
     const result = phoneNumber
       ? await authClient.signIn.phoneNumber({ phoneNumber, password })
       : await authClient.signIn.email({ email: trimmedIdentifier.toLowerCase(), password });
@@ -100,13 +114,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       throw new Error(result.error.message || "Sign-in failed");
     }
+    hydrateAccessToken(result.data);
     // Accounts with MFA enabled get a pending-verification response instead
     // of a session; the authenticator code completes sign-in via verifyTotp.
     if (result.data?.twoFactorRedirect) {
       setTwoFactorRequired(true);
       return;
     }
-    clearAccessToken();
     await refreshUser();
   }, [refreshUser]);
 
@@ -115,8 +129,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const result = await authClient.twoFactor.verifyTotp({ code });
       if (result.error) throw new Error(result.error.message || "Invalid authenticator code");
+      hydrateAccessToken(result.data);
       setTwoFactorRequired(false);
-      clearAccessToken();
       await refreshUser();
     } finally {
       setLoading(false);

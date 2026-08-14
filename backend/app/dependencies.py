@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.user import User
 from app.security.jwt_verifier import CurrentIdentity
+from app.security.observability import set_context
 
 
 async def get_current_portal_user(
@@ -18,6 +20,18 @@ async def get_current_portal_user(
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PORTAL_PROFILE_REQUIRED")
+    set_context(user_id=str(user.id))
+    now = datetime.now(timezone.utc)
+    last_active_at = user.last_active_at
+    should_update = True
+    if isinstance(last_active_at, datetime):
+        if last_active_at.tzinfo is None:
+            last_active_at = last_active_at.replace(tzinfo=timezone.utc)
+        should_update = (now - last_active_at).total_seconds() >= 60
+    if should_update:
+        user.last_active_at = now
+        db.add(user)
+        await db.flush()
     return user
 
 

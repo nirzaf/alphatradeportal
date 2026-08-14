@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -38,6 +39,19 @@ def test_users_me_returns_linked_portal_user(client, valid_identity):
     assert response.json()["language_preference"] == "en"
 
 
+def test_users_me_updates_last_active_timestamp(client, valid_identity):
+    old_activity = datetime.now(timezone.utc) - timedelta(minutes=10)
+    user = make_user()
+    user.last_active_at = old_activity
+    queue_session(client, FakeResult(user))
+
+    response = client.get("/api/users/me", headers={"Authorization": "Bearer valid-token"})
+
+    assert response.status_code == 200
+    assert user.last_active_at is not None
+    assert user.last_active_at > old_activity
+
+
 def test_health_returns_correlation_id_headers(client):
     response = client.get("/api/health")
     assert response.status_code == 200
@@ -51,10 +65,21 @@ def test_failed_response_log_reuses_response_correlation_id(client, caplog):
 
     response = client.get("/api/users/me")
 
-    request_record = next(
-        record for record in reversed(caplog.records)
-        if record.name == "alphatrade" and record.message.startswith("{")
-    )
+    request_records = [
+        record
+        for record in reversed(caplog.records)
+        if record.name == "alphatrade"
+        and record.message.startswith("{")
+        and (
+            (parsed := json.loads(record.message)).get("action") in {"api.request.client_error", "api.request.completed"}
+            and parsed.get("request_id") == response.headers["x-request-id"]
+        )
+    ]
+    if not request_records:
+        raise AssertionError("No request-scoped API log entry found for unauthenticated request")
+
+    # Prefer the completed/validation event and confirm it preserved request identity.
+    request_record = request_records[0]
     entry = json.loads(request_record.message)
     assert response.status_code == 401
     assert entry["outcome"] == "failure"

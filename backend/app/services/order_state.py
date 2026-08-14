@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.order import Order, OrderItem, OrderStatusHistory
 from app.services.runtime_settings import get_values
+from app.security.observability import log_event
 
 ORDER_STATUSES = {
     "submitted",
@@ -60,7 +61,7 @@ def validate_transition(order: Order, to_status: str, reason: str | None) -> str
     return None
 
 
-async def _apply_stock_effects(db: AsyncSession, order: Order, to_status: str) -> None:
+async def _apply_stock_effects(db: AsyncSession, order: Order, to_status: str, request_id: str | None = None) -> None:
     """Apply reservation release / deduction per §7.2 and §9.
 
     Only runs when the optional inventory module is enabled.
@@ -90,9 +91,31 @@ async def _apply_stock_effects(db: AsyncSession, order: Order, to_status: str) -
         outstanding = item.quantity - item.fulfilled_quantity
         if to_status in RELEASES_RESERVATION and outstanding > 0:
             product.reserved_stock = max(0, product.reserved_stock - outstanding)
+            log_event(
+                action="inventory.stock.released",
+                status=200,
+                level="INFO",
+                status_code=200,
+                message="Order stock reservation released",
+                order_id=order.id,
+                product_id=product.id,
+                released_quantity=outstanding,
+                request_id=request_id,
+            )
         elif to_status in DEDUCTS_ON_HAND and outstanding > 0:
             product.stock = max(0, product.stock - outstanding)
             product.reserved_stock = max(0, product.reserved_stock - outstanding)
+            log_event(
+                action="inventory.stock.deducted",
+                status=200,
+                level="INFO",
+                status_code=200,
+                message="Order stock deducted",
+                order_id=order.id,
+                product_id=product.id,
+                deducted_quantity=outstanding,
+                request_id=request_id,
+            )
 
 
 async def transition_order(
@@ -107,8 +130,32 @@ async def transition_order(
 ) -> None:
     """Perform a validated state transition with history, stock effects, and side fields."""
     from_status = order.status
-    await _apply_stock_effects(db, order, to_status)
+    log_event(
+        action="order.status.change_started",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order status transition started",
+        order_id=order.id,
+        from_status=from_status,
+        to_status=to_status,
+        actor_role=actor_role,
+        request_id=request_id,
+    )
+    await _apply_stock_effects(db, order, to_status, request_id=request_id)
     order.status = to_status
+    log_event(
+        action="order.status.changed",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order status transition completed",
+        order_id=order.id,
+        from_status=from_status,
+        to_status=to_status,
+        actor_role=actor_role,
+        request_id=request_id,
+    )
     if to_status == "cancelled" and reason:
         order.cancel_reason = reason
     if to_status == "rejected" and reason:

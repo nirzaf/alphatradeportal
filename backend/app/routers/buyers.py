@@ -42,7 +42,7 @@ async def list_buyers(
                u.district, u.business_type AS type, u.status,
                (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE buyer_id = u.id) AS spend,
                (SELECT COUNT(*) FROM orders WHERE buyer_id = u.id) AS orders,
-               TO_CHAR(COALESCE(MAX(o.created_at), u.last_active_at), 'DD Mon YYYY') AS "lastActive"
+               TO_CHAR(COALESCE(u.last_active_at, MAX(o.created_at), u.created_at), 'DD Mon YYYY') AS "lastActive"
         FROM portal_users u
         LEFT JOIN orders o ON o.buyer_id = u.id
         WHERE {where_clause}

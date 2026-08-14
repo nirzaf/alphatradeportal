@@ -9,5 +9,20 @@ assertProductionSecrets();
 
 const app = createAuthApp({ auth, database, config, sendTemplateMail, smsGateway });
 
-serve({ fetch: app.fetch, port: config.port });
-console.log(`ALPHA TRADE CENTRE Auth listening on ${config.port}`);
+serve({
+  fetch: app.fetch,
+  port: config.port,
+});
+console.info(JSON.stringify({
+  timestamp: new Date().toISOString(),
+  level: "INFO",
+  service: "auth-service",
+  component: "server",
+  environment: config.environment,
+  action: "server.started",
+  status: 200,
+  status_code: 200,
+  outcome: "success",
+  message: "Auth Service started",
+  port: config.port,
+}));

@@ -23,7 +23,33 @@ type TextLkResponse = {
   message?: string;
 };
 
+type SmsLogLevel = "info" | "warn";
 type SmsLogger = Pick<Console, "info" | "warn">;
+
+function emitSmsLog(level: SmsLogLevel, action: string, details: Record<string, unknown> = {}, logger: SmsLogger = console): void {
+  const statusCode = typeof details.status_code === "number" ? details.status_code : level === "info" ? 200 : 503;
+  const payload = {
+    timestamp: new Date().toISOString(),
+    level: level.toUpperCase(),
+    service: "auth-service",
+    component: "sms",
+    environment: config.environment,
+    action,
+    status: statusCode,
+    status_code: statusCode,
+    outcome: level === "info" ? "success" : "failure",
+    path: "/api/auth/sms",
+    ...details,
+    message: details.message ?? action,
+  };
+
+  const payloadText = JSON.stringify(payload);
+  if (level === "warn") {
+    logger.warn(payloadText);
+  } else {
+    logger.info(payloadText);
+  }
+}
 
 class DisabledSmsGateway implements SmsGateway {
   readonly available = false;
@@ -37,10 +63,14 @@ class ConsoleSmsGateway implements SmsGateway {
   readonly available = true;
 
   async sendOtp(phoneNumber: string, _code: string, purpose: SmsPurpose): Promise<void> {
-    console.info("Simulated SMS delivery accepted", {
+    emitSmsLog("info", "sms.delivery.accepted", {
       provider: "console",
       purpose,
       recipient: maskPhoneNumber(phoneNumber),
+      status_code: 200,
+      http_status: 200,
+      action: "sms.delivery.accepted",
+      message: "Simulated SMS delivery accepted",
     });
   }
 }
@@ -94,25 +124,35 @@ export class TextLkSmsGateway implements SmsGateway {
       const payload = await response.json().catch(() => null) as TextLkResponse | null;
       const accepted = payload?.status === true || payload?.status === "success";
       const diagnostic = {
+        action: accepted ? "sms.delivery.accepted" : "sms.delivery.rejected",
         provider: "textlk",
         purpose,
         recipient: maskPhoneNumber(phoneNumber),
-        httpStatus: response.status,
+        http_status: response.status,
         providerStatus: payload?.status ?? "missing",
+        status_code: response.status,
+        status: response.status,
+        message: accepted ? "SMS delivery accepted" : "SMS delivery rejected",
       };
       if (!response.ok || !accepted) {
-        this.logger.warn("SMS delivery rejected", diagnostic);
+        emitSmsLog("warn", diagnostic.action, diagnostic, this.logger);
         throw new SmsUnavailableError();
       }
-      this.logger.info("SMS delivery accepted", diagnostic);
+      emitSmsLog("info", "sms.delivery.accepted", diagnostic, this.logger);
     } catch (error) {
       if (error instanceof SmsUnavailableError) throw error;
-      this.logger.warn("SMS delivery transport failure", {
+      emitSmsLog("warn", "sms.delivery.transport_failure", {
+        action: "sms.delivery.transport_failure",
         provider: "textlk",
         purpose,
         recipient: maskPhoneNumber(phoneNumber),
         failure: error instanceof DOMException && error.name === "AbortError" ? "timeout" : "transport",
-      });
+        error_type: error instanceof DOMException && error.name === "AbortError" ? "TimeoutError" : "TransportError",
+        error_message: error instanceof Error ? error.message : "sms_transport_error",
+        status_code: 503,
+        status: 503,
+        message: "SMS delivery transport failure",
+      }, this.logger);
       throw new SmsUnavailableError();
     } finally {
       clearTimeout(timeout);

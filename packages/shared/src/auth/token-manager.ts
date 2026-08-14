@@ -3,6 +3,15 @@ import { authClient } from "./auth-client";
 let accessToken: string | null = null;
 let accessTokenExpiresAt = 0;
 
+export function setAccessToken(token: string | null): void {
+  if (!token) {
+    clearAccessToken();
+    return;
+  }
+  accessToken = token;
+  accessTokenExpiresAt = readExpiry(token);
+}
+
 function readExpiry(token: string): number {
   try {
     const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));

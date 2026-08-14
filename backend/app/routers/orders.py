@@ -38,6 +38,7 @@ from app.schemas.order import (
 )
 from app.security.permissions import require_role
 from app.services import audit_service, outbox_service
+from app.security.observability import log_event
 from app.services.runtime_settings import buyer_writes_blocked, get_values
 from app.services.pagination import page_params
 
@@ -204,7 +205,20 @@ async def create_order(
         idempotency_key=idempotency_key,
     )
     db.add(order)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        # Handle concurrent duplicate idempotency-key requests.
+        if idempotency_key:
+            await db.rollback()
+            replay = await _lookup_idempotency(db, idempotency_key, buyer_id, request_hash)
+            if replay is not None:
+                return OrderCreateResponse(**replay)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="IDEMPOTENCY_KEY_CONFLICT",
+            ) from exc
+        raise
 
     for item_data in order_items_data:
         db.add(OrderItem(order_id=order.id, **item_data))
@@ -227,6 +241,19 @@ async def create_order(
         items=total_items,
         priceWarnings=price_warnings,
     )
+    request_id = request.headers.get("x-request-id")
+    log_event(
+        action="order.submitted",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order submitted",
+        order_id=order_number,
+        order_total=str(total),
+        items=total_items,
+        buyer_id=buyer.id,
+        request_id=request_id,
+    )
 
     if idempotency_key:
         new_entry = IdempotencyKey(
@@ -241,7 +268,7 @@ async def create_order(
         db.add(new_entry)
         try:
             await db.flush()
-        except IntegrityError:
+        except IntegrityError as exc:
             # Lost a race with a concurrent submission using the same key;
             # roll back this transaction's claim and replay the winner's result.
             await db.rollback()
@@ -251,7 +278,7 @@ async def create_order(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="IDEMPOTENCY_KEY_CONFLICT",
-            ) from None
+            ) from exc
 
     db.add(
         Notification(
@@ -270,7 +297,7 @@ async def create_order(
         target_type="order",
         target_id=order_number,
         new={"total": str(total), "items": total_items},
-        request_id=request.headers.get("x-request-id"),
+        request_id=request_id,
         ip_address=request.client.host if request.client else None,
     )
     await outbox_service.queue_email(
@@ -285,6 +312,17 @@ async def create_order(
         },
         entity_type="order",
         entity_id=order_number,
+    )
+    log_event(
+        action="email.outbox.queued",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order confirmation queued",
+        order_id=order_number,
+        template="order-confirmation",
+        request_id=request_id,
+        actor_id=buyer.id,
     )
     return response_payload
 

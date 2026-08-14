@@ -43,6 +43,7 @@ from app.services.product_catalog import (
     sync_product_images,
 )
 from app.services.product_uploads import claim_uploads
+from app.security.observability import log_event
 
 catalog_router = APIRouter(prefix="/api/catalog", tags=["catalog"])
 admin_products_router = APIRouter(prefix="/api/admin/products", tags=["admin-products"])
@@ -488,11 +489,35 @@ async def create_product(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
+    request_id = request.headers.get("x-request-id")
+    log_event(
+        action="product.create.started",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Creating product",
+        component="products",
+        actor_user_id=admin.id,
+        sku=body.sku,
+        request_id=request_id,
+    )
     category = await require_active_category(db, body.category)
     existing = (
         await db.execute(select(Product).where(Product.sku == body.sku))
     ).scalar_one_or_none()
     if existing is not None:
+        log_event(
+            action="product.create.failed",
+            status=409,
+            level="WARN",
+            status_code=409,
+            message="Product creation blocked by existing SKU",
+            component="products",
+            actor_user_id=admin.id,
+            sku=body.sku,
+            request_id=request_id,
+            outcome="failure",
+        )
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
     product = Product(
         sku=body.sku,
@@ -515,6 +540,19 @@ async def create_product(
         await db.flush()
     except IntegrityError as error:
         await db.rollback()
+        log_event(
+            action="product.create.failed",
+            status=409,
+            level="WARN",
+            status_code=409,
+            message="Product creation failed due to race condition",
+            component="products",
+            actor_user_id=admin.id,
+            sku=body.sku,
+            request_id=request_id,
+            error=str(error),
+            outcome="failure",
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="SKU_ALREADY_EXISTS",
@@ -532,6 +570,18 @@ async def create_product(
         target_id=product.sku,
         new={"name": body.name, "price": str(body.price)},
         request_id=request.headers.get("x-request-id"),
+    )
+    log_event(
+        action="product.created",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Product created",
+        component="products",
+        actor_user_id=admin.id,
+        product_id=product.id,
+        sku=product.sku,
+        request_id=request_id,
     )
     return {"ok": True, "product": _product_out(product)}
 
@@ -556,12 +606,48 @@ async def patch_product(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
+    request_id = request.headers.get("x-request-id")
+    log_event(
+        action="product.update.started",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Updating product",
+        component="products",
+        actor_user_id=admin.id,
+        product_id=product_id,
+        request_id=request_id,
+    )
     product = await _get_product_or_404(db, product_id, for_update=True)
     updates = body.model_dump(exclude_unset=True)
     if not updates:
+        log_event(
+            action="product.update.failed",
+            status=422,
+            level="WARN",
+            status_code=422,
+            message="Product update rejected with empty mutation",
+            component="products",
+            actor_user_id=admin.id,
+            product_id=product_id,
+            request_id=request_id,
+            outcome="failure",
+        )
         raise HTTPException(status_code=422, detail="No fields provided")
     expected_updated_at = updates.pop("expected_updated_at", None)
     if expected_updated_at is not None and product.updated_at != expected_updated_at:
+        log_event(
+            action="product.update.failed",
+            status=409,
+            level="WARN",
+            status_code=409,
+            message="Product edit conflict",
+            component="products",
+            actor_user_id=admin.id,
+            product_id=product_id,
+            request_id=request_id,
+            outcome="failure",
+        )
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="PRODUCT_EDIT_CONFLICT")
     requested_image_urls = updates.pop("image_urls", None)
     staged_upload_ids = updates.pop("staged_upload_ids", [])
@@ -589,6 +675,19 @@ async def patch_product(
             url.strip() for url in raw_image_urls if url and url.strip()
         ))
         if len(unique_image_urls) > 12:
+            log_event(
+                action="product.update.failed",
+                status=422,
+                level="WARN",
+                status_code=422,
+                message="Product image limit exceeded",
+                component="products",
+                actor_user_id=admin.id,
+                product_id=product.id,
+                request_id=request_id,
+                image_count=len(unique_image_urls),
+                outcome="failure",
+            )
             raise HTTPException(status_code=422, detail="TOO_MANY_PRODUCT_IMAGES")
         await sync_product_images(
             db,
@@ -606,6 +705,17 @@ async def patch_product(
         request_id=request.headers.get("x-request-id"),
     )
     await db.flush()
+    log_event(
+        action="product.updated",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Product updated",
+        component="products",
+        actor_user_id=admin.id,
+        product_id=product.id,
+        request_id=request_id,
+    )
     return {"ok": True, "product": _product_out(product)}
 
 
@@ -617,15 +727,40 @@ async def update_product_status(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
+    request_id = request.headers.get("x-request-id")
+    log_event(
+        action="product.update_status.started",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Updating product status",
+        component="products",
+        actor_user_id=admin.id,
+        product_id=product_id,
+        request_id=request_id,
+    )
     product = await _get_product_or_404(db, product_id)
+    has_required_identity = True
     if body.active:
         await require_active_category(db, product.category)
         has_required_identity = all(
             value and value.strip()
             for value in (product.sku, product.name, product.pack)
         )
-        if not has_required_identity or product.price <= 0:
-            raise HTTPException(status_code=422, detail="PRODUCT_NOT_READY_FOR_RESTORE")
+    if not has_required_identity or product.price <= 0:
+        log_event(
+            action="product.update_status.failed",
+            status=422,
+            level="WARN",
+            status_code=422,
+            message="Product not ready for restore",
+            component="products",
+            actor_user_id=admin.id,
+            product_id=product_id,
+            request_id=request_id,
+            outcome="failure",
+        )
+        raise HTTPException(status_code=422, detail="PRODUCT_NOT_READY_FOR_RESTORE")
     previous_active = product.active
     product.active = body.active
     await audit_service.record_event(
@@ -639,6 +774,19 @@ async def update_product_status(
         reason=body.reason.strip() if body.reason else None,
         request_id=request.headers.get("x-request-id"),
     )
+    log_event(
+        action="product.updated_status",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Product status changed",
+        component="products",
+        actor_user_id=admin.id,
+        product_id=product.id,
+        previous_active=previous_active,
+        new_active=body.active,
+        request_id=request_id,
+    )
     return {"ok": True, "product": _product_out(product)}
 
 
@@ -650,6 +798,18 @@ async def replace_product(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
+    request_id = request.headers.get("x-request-id")
+    log_event(
+        action="product.replace.started",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Replacing product",
+        component="products",
+        actor_user_id=admin.id,
+        product_id=product_id,
+        request_id=request_id,
+    )
     product = await _get_product_or_404(db, product_id)
     category = await require_active_category(db, body.category, allow_existing_name=product.category)
     if body.sku != product.sku:
@@ -687,6 +847,17 @@ async def replace_product(
         previous=previous,
         new={"name": body.name, "price": str(body.price)},
         request_id=request.headers.get("x-request-id"),
+    )
+    log_event(
+        action="product.replaced",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Product replaced",
+        component="products",
+        actor_user_id=admin.id,
+        product_id=product.id,
+        request_id=request_id,
     )
     return {"ok": True, "product": _product_out(product)}
 

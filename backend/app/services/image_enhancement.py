@@ -11,6 +11,7 @@ import hashlib
 import io
 import uuid
 from datetime import datetime, timedelta, timezone
+import time
 from typing import Any
 
 import boto3
@@ -26,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.models.product import ProductImage, ProductImageEnhancement, ProductImageJob
+from app.security.observability import context as observability_context, log_event, new_correlation_id
 from app.services.runtime_settings import get_gemini_api_key, get_values
 
 STATUS_QUEUED = "queued"
@@ -248,6 +250,7 @@ async def _generate_image(data: bytes, mime_type: str, model: str, api_key: str,
 
 
 async def _process_job(db: AsyncSession, job_id: int) -> None:
+    started = time.perf_counter()
     values = await get_values(db)
     job = (
         await db.execute(
@@ -261,6 +264,22 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
     enhancement = job.enhancement
     image = enhancement.product_image
     source_sha256: str | None = None
+    attempt = job.attempts
+    if image is not None:
+        log_event(
+            action="product.image.enhancement.started",
+            status=200,
+            level="INFO",
+            status_code=200,
+            message="Product image enhancement job started",
+            component="image_enhancement",
+            job_id=str(job.id),
+            job_type="product_image_enhancement",
+            attempt=attempt,
+            product_image_id=image.id,
+            product_id=image.product_id,
+            template=enhancement.model,
+        )
     try:
         original, mime_type = await _download_original(image.url)
         source_sha256 = hashlib.sha256(original).hexdigest()
@@ -291,6 +310,21 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
         job.locked_until = None
         job.last_error = None
         await db.commit()
+        log_event(
+            action="product.image.enhancement.completed",
+            status=200,
+            level="INFO",
+            status_code=200,
+            message="Product image enhancement job completed",
+            component="image_enhancement",
+            job_id=str(job.id),
+            job_type="product_image_enhancement",
+            attempt=attempt,
+            product_image_id=image.id,
+            product_id=image.product_id,
+            candidate_url=optimized_url,
+            duration_ms=round((time.perf_counter() - started) * 1000, 2),
+        )
         if previous_candidate_url and previous_candidate_url != optimized_url:
             await delete_derived_asset(previous_candidate_url)
     except Exception as exc:  # noqa: BLE001 - provider/storage failures are isolated per job
@@ -317,14 +351,31 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                 job.status = STATUS_QUEUED
                 job.available_at = _utcnow() + timedelta(seconds=min(300, 15 * (2 ** (attempts - 1))))
                 enhancement.status = STATUS_QUEUED
+            log_event(
+                action="product.image.enhancement.failed",
+                status=200,
+                level="WARN" if job.status == STATUS_QUEUED else "ERROR",
+                status_code=200 if job.status == STATUS_QUEUED else 500,
+                message="Product image enhancement job failed",
+                component="image_enhancement",
+                job_id=str(job.id),
+                job_type="product_image_enhancement",
+                attempt=attempts,
+                product_image_id=image.id if image else None,
+                product_id=image.product_id if image else None,
+                error_type=type(exc).__name__,
+                error=str(exc),
+                max_attempts=max_attempts,
+            )
             await db.commit()
 
 
-async def process_one_available_job(db: AsyncSession) -> bool:
+async def process_one_available_job(db: AsyncSession, *, worker_cycle_id: str | None = None, cycle_attempt: int | None = None) -> bool:
     values = await get_values(db)
     if not await get_gemini_api_key(db) or not values["image_enhancement_enabled"] or not values["image_enhancement_worker_enabled"]:
         return False
     now = _utcnow()
+    scan_started = time.perf_counter()
     job = (
         await db.execute(
             select(ProductImageJob)
@@ -341,6 +392,19 @@ async def process_one_available_job(db: AsyncSession) -> bool:
         )
     ).scalar_one_or_none()
     if job is None:
+        if worker_cycle_id is not None:
+            log_event(
+                action="product.image.job.idle",
+                status=200,
+                level="DEBUG",
+                status_code=200,
+                message="No image enhancement jobs available",
+                component="image_enhancement",
+                job_id=worker_cycle_id,
+                job_type="product_image_enhancement",
+                attempt=cycle_attempt,
+                duration_ms=round((time.perf_counter() - scan_started) * 1000, 2),
+            )
         return False
     job.status = STATUS_PROCESSING
     job.locked_until = now + timedelta(minutes=10)
@@ -353,6 +417,19 @@ async def process_one_available_job(db: AsyncSession) -> bool:
     enhancement.status = STATUS_PROCESSING
     enhancement.attempts = job.attempts
     enhancement.leased_until = job.locked_until
+    log_event(
+        action="product.image.job.claimed",
+        status=200,
+        level="DEBUG",
+        status_code=200,
+        message="Product image enhancement job claimed",
+        component="image_enhancement",
+        job_id=str(job.id),
+        job_type="product_image_enhancement",
+        attempt=job.attempts,
+        cycle_id=worker_cycle_id,
+        queue_id=job.id,
+    )
     await db.commit()
     await _process_job(db, job.id)
     return True
@@ -402,12 +479,55 @@ async def worker_loop() -> None:
     """Poll the durable queue; each FastAPI worker safely claims distinct jobs."""
     from app.database import async_session
 
+    attempt = 0
     while True:
+        attempt += 1
+        cycle_id = new_correlation_id()
+        started = time.perf_counter()
         try:
-            async with async_session() as db:
-                processed = await process_one_available_job(db)
+            with observability_context(correlation_id=cycle_id):
+                async with async_session() as db:
+                    processed = await process_one_available_job(db, worker_cycle_id=cycle_id, cycle_attempt=attempt)
+                if processed:
+                    log_event(
+                        action="product.image.worker_cycle.completed",
+                        status=200,
+                        level="INFO",
+                        status_code=200,
+                        message="Image enhancement worker cycle completed",
+                        component="image_enhancement",
+                        job_id=cycle_id,
+                        job_type="image_enhancement_worker",
+                        attempt=attempt,
+                        duration_ms=round((time.perf_counter() - started) * 1000, 2),
+                    )
+                else:
+                    log_event(
+                        action="product.image.worker_cycle.idle",
+                        status=200,
+                        level="DEBUG",
+                        status_code=200,
+                        message="Image enhancement worker cycle found no work",
+                        component="image_enhancement",
+                        job_id=cycle_id,
+                        job_type="image_enhancement_worker",
+                        attempt=attempt,
+                        duration_ms=round((time.perf_counter() - started) * 1000, 2),
+                    )
             await asyncio.sleep(0.5 if processed else 5)
         except asyncio.CancelledError:
             raise
         except Exception:
+            log_event(
+                action="product.image.worker_cycle.failed",
+                status=500,
+                level="ERROR",
+                status_code=500,
+                message="Image enhancement worker cycle failed",
+                component="image_enhancement",
+                job_id=cycle_id,
+                job_type="image_enhancement_worker",
+                attempt=attempt,
+                duration_ms=round((time.perf_counter() - started) * 1000, 2),
+            )
             await asyncio.sleep(5)

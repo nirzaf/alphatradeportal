@@ -140,7 +140,106 @@ curl -fsS \
 
 Do not paste the JWT, cookies, or unredacted sensitive payloads into an issue, commit, or task message.
 
-## 4a. Inspect allowlisted database records
+## 4b. Structured logging contract used by all services
+
+Use this event shape when adding new logs in FastAPI, auth-service, or Nginx-visible
+automation:
+
+```json
+{
+  "timestamp": "2026-08-14T12:34:56.789Z",
+  "level": "INFO|WARN|ERROR",
+  "service": "alphatrade-app|alphatrade-auth|alphatrade-nginx|alphatrade-vector|alphatrade-loki",
+  "environment": "production|staging|development",
+  "component": "http|sms|email|outbox|jobs|auth",
+  "correlation_id": "request/correlation id used across hops",
+  "request_id": "alias for request-level identifier",
+  "parent_correlation_id": "optional upstream id",
+  "action": "order_submitted|admin_otp.requested|image_job_started",
+  "status": 200,
+  "status_code": 200,
+  "duration_ms": 142,
+  "method": "GET|POST",
+  "path": "/api/orders",
+  "user_id": "portal user id when relevant",
+  "job_id": "background job id",
+  "job_type": "reservation_expiry|image_enhancement",
+  "attempt": 1,
+  "error_type": "ValidationError|DatabaseError",
+  "error_message": "safe operational message",
+  "message": "human readable event summary"
+}
+```
+
+Allowed `level` semantics:
+
+- `INFO`: business lifecycle and operational success/failure states (e.g., `order_submitted`, `login_success`, `job_started`, `job_completed`).
+- `WARN`: expected degraded outcomes (external provider retry, business rule rejection, rate limit).
+- `ERROR`: only unexpected or infra-breaking failures.
+- Avoid per-function-call spam; prefer lifecycle events with action+status fields.
+
+## 4c. Loki label policy (keep cardinality low)
+
+Use labels only for bounded dimensions:
+
+- `service`
+- `environment`
+- `level`
+- `component`
+- `log_type`
+
+Do **not** make high-cardinality fields labels (for example `correlation_id`, `user_id`, `request_id`,
+`path`, `job_id`, `action`, `status_code`, `http_status`, or exception text). These remain
+first-class JSON fields and are still fully searchable in LogQL.
+
+## 4d. LogQL troubleshooting cookbook
+
+Useful starter queries (replace values and keep bounded windows):
+
+1. Correlation timeline
+
+```bash
+curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={service=~"alphatrade-(app|auth|nginx)"} |= "$CORRELATION_ID" | json | correlation_id="$CORRELATION_ID"' \
+  --data-urlencode 'limit=500'
+```
+
+2. Auth failures by action and status
+
+```bash
+curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={service="alphatrade-auth"} | json | outcome="failure"' \
+  --data-urlencode 'limit=300'
+```
+
+3. Background job lifecycle transitions with errors
+
+```bash
+curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={service="alphatrade-app",log_type="background_job"} | json | action=~"job_(started|completed|failed|retrying)"' \
+  --data-urlencode 'limit=400'
+```
+
+4. Cross-service error burst (last 5 minutes)
+
+```bash
+curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={service=~"alphatrade-(app|auth|nginx)",level="error"}' \
+  --data-urlencode 'limit=250'
+```
+
+5. Route-level health-check suppression check (verify only actionable entries remain)
+
+```bash
+curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={service="alphatrade-app"} | json | message_path="/api/health/ready" | json' \
+  --data-urlencode 'limit=50'
+```
+
+All new logs should include the service component fields above so a teammate or AI coding
+agent can start from correlation and then pivot by action, user, or business entity.
+
+## 4e. Inspect allowlisted database records
 
 The Super Admin database surface is read-only and audited. It does not accept
 SQL. First list the entity allowlist, then request a bounded page using only the
