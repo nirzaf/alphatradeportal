@@ -38,6 +38,22 @@
 }
 *{box-sizing:border-box} body{margin:0;color:var(--ink);font-family:"DM Sans",sans-serif;background:#fff}button,input,select{font:inherit}button,a{transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease,opacity .2s ease}button{cursor:pointer}.mobileOnly{display:none!important}
 
+/* Compact, icon-led controls. Labels remain available to assistive technology;
+   the tooltip is an additional pointer and keyboard affordance. */
+.uiTooltip{position:relative;display:inline-flex;vertical-align:middle;max-width:100%}
+.uiTooltipBubble{position:absolute;z-index:var(--z-tooltip,1000);inset-inline-start:50%;bottom:calc(100% + 8px);width:max-content;max-width:min(260px,calc(100vw - 32px));padding:7px 9px;border:1px solid rgba(23,23,23,.12);border-radius:7px;background:#171717;color:#fff;font-size:11px;font-weight:700;line-height:1.35;text-align:center;white-space:normal;pointer-events:none;opacity:0;transform:translate(-50%,4px);transition:opacity var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out)}
+.uiTooltip:hover .uiTooltipBubble,.uiTooltip:focus-within .uiTooltipBubble{opacity:1;transform:translate(-50%,0)}
+.iconButtonControl{width:44px;height:44px;flex:0 0 44px;padding:0;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);display:inline-grid;place-items:center;touch-action:manipulation}
+.iconButtonControl:hover:not(:disabled){border-color:#e3b9bc;background:var(--brand-red-soft);color:var(--brand-red-dark);transform:translateY(-1px)}
+.iconButtonControl:active:not(:disabled){transform:scale(.96)}
+.iconButtonControl:focus-visible{outline:3px solid rgba(237,28,36,.22);outline-offset:2px}
+.iconButtonControl-danger{color:var(--brand-red-dark)}
+.iconButtonControl-danger:hover:not(:disabled){background:#fff0f1;border-color:#efc6c9}
+.iconButtonControl-success{color:var(--green)}
+.iconButtonControl-success:hover:not(:disabled){background:#e9f8f1;border-color:#bde8d4}
+.iconButtonControl:disabled{cursor:not-allowed;opacity:.52;transform:none}
+.iconButtonControl .asyncSpinner{animation:loginSpin .75s linear infinite}
+
 /* --- Announcement Bar --- */
 .announcement{height:34px;background:var(--brand-black);color:#dce7ff;display:flex;align-items:center;justify-content:center;gap:34vw;font-size:12px}.announcement span{display:flex;align-items:center;gap:7px}.announcementHelp{color:#fff}
 
@@ -418,6 +434,84 @@ button:disabled{cursor:not-allowed}
 .catalogProductCell .primaryCell{display:grid;gap:3px;min-width:0}
 .catalogProductCell .primaryCell:first-line{overflow-wrap:anywhere}
 @media(max-width:820px){.catalogProductCell{min-width:0}.catalogProductThumb{width:48px;height:48px;flex-basis:48px}}
+
+/* Shared icon controls keep compact actions touch-safe even inside steppers,
+   tables, galleries, and dialog headers. */
+.uiTooltip:has(.drawerRemoveButton){margin-left:auto}
+.drawerRemoveButton.iconButtonControl{width:44px;height:44px;flex-basis:44px;border-radius:8px}
+.stepper>.uiTooltip{display:flex}
+.stepper .stepperControl.iconButtonControl{width:44px;height:44px;flex-basis:44px;padding:0;border:0;border-radius:0;background:#f5f7fa;color:#526078}
+.stepper .stepperControl.iconButtonControl:hover:not(:disabled){background:#fff0f1;color:var(--brand-red-dark);border:0;transform:none}
+.paginationButton.iconButtonControl{min-width:44px;width:44px;height:44px;padding:0}
+.dialogCloseButton.iconButtonControl{border-radius:50%;background:#f3f5f8;color:var(--ink)}
+.dialogCloseButton.iconButtonControl:hover:not(:disabled){background:var(--brand-red-soft);color:var(--brand-red-dark)}
+.galleryArrow.iconButtonControl{display:grid;width:48px;height:48px;padding:0}
+.galleryFullscreen.iconButtonControl{width:44px;height:44px;padding:0}
+.searchClearControl.iconButtonControl{width:36px;height:36px;min-height:36px;flex-basis:36px;border:0;border-radius:7px}
+.imagePreview .uiTooltip{position:absolute;right:2px;top:2px}
+.imagePreview .iconButtonControl{width:44px;height:44px;min-width:44px;flex-basis:44px;border-radius:7px;background:#fff0f1}
+@media(prefers-reduced-motion:reduce){.uiTooltipBubble{transition:none}.iconButtonControl:active:not(:disabled),.iconButtonControl:hover:not(:disabled){transform:none}}
+
+/* Collapsible navigation and filter panels. The expanded state keeps labels
+   discoverable; the collapsed state retains the same icon controls and
+   accessible names for fast desktop workflows. */
+@media (min-width:821px){
+  .dashboardShell{grid-template-columns:218px minmax(0,1fr);transition:grid-template-columns var(--duration-base) var(--ease-out)}
+  .dashboardShell.navCollapsed{grid-template-columns:76px minmax(0,1fr)}
+  .dashNav{transition:padding var(--duration-base) var(--ease-out)}
+  .dashNavHeader{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:8px}
+  .dashNavHeader .navLabel{padding-bottom:0}
+  .dashNavCollapseToggle{margin-left:auto}
+  .dashNavHeader .dashNavCollapseToggle.iconButtonControl{width:44px;height:44px;flex-basis:44px;padding:0}
+  .dashNav.collapsed{padding-inline:12px}
+  .dashNav.collapsed .dashNavHeader{justify-content:center}
+  .dashNav.collapsed .navLabel,.dashNav.collapsed .dashNavText,.dashNav.collapsed .dashNavIdentityText{display:none}
+  .dashNav.collapsed>div:first-child>button{justify-content:center;padding-inline:0}
+  .dashNav.collapsed .adminIdentity{justify-content:center}
+  .dashNav.collapsed .adminIdentity svg{display:none}
+
+  .superAdminShell{grid-template-columns:252px minmax(0,1fr);transition:grid-template-columns var(--duration-base) var(--ease-out)}
+  .superAdminShell.sidebarCollapsed{grid-template-columns:76px minmax(0,1fr)}
+  .superAdminSidebar{transition:padding var(--duration-base) var(--ease-out)}
+  .superAdminSidebarHeader{display:flex;align-items:center;justify-content:space-between;min-height:45px;margin-bottom:10px}
+  .superAdminSidebarHeader .superAdminNavLabel{padding-bottom:0}
+  .superAdminSidebarToggle{margin-left:auto}
+  .superAdminSidebar.collapsed{padding-inline:12px}
+  .superAdminSidebar.collapsed .superAdminSidebarHeader{justify-content:center}
+  .superAdminSidebar.collapsed .superAdminNavLabel,.superAdminSidebar.collapsed .superAdminNav button span,.superAdminSidebar.collapsed .adminConsoleLink span{display:none}
+  .superAdminSidebar.collapsed .superAdminNav button{justify-content:center;padding-inline:0}
+  .superAdminSidebar.collapsed .adminConsoleLink{justify-content:center;padding-inline:0}
+
+  .catalog{transition:grid-template-columns var(--duration-base) var(--ease-out)}
+  .catalog.filtersCollapsed{grid-template-columns:64px minmax(0,1fr)}
+  .catalog>aside{min-width:0;transition:width var(--duration-base) var(--ease-out)}
+  .catalog>aside.filtersCollapsed{width:64px}
+  .catalog>aside.filtersCollapsed .catalogFilterBody,.catalog>aside.filtersCollapsed .asideTitle h3{display:none}
+  .catalog>aside.filtersCollapsed .asideTitle{justify-content:center}
+  .catalogFilterToggle{display:inline-grid}
+  .asideTitle .uiTooltip:has(.catalogFilterClose){display:none}
+}
+
+@media (max-width:820px){
+  .dashNavHeader{display:flex;align-items:center;justify-content:space-between}
+  .dashNavHeader .dashNavCollapseToggle{display:none}
+  .dashNav.collapsed .dashNavText,.dashNav.collapsed .dashNavIdentityText{display:block}
+  .dashboardShell.navCollapsed{display:block}
+  .superAdminShell.sidebarCollapsed{grid-template-columns:1fr}
+  .superAdminSidebarHeader .superAdminSidebarToggle{display:none}
+  .superAdminSidebar.collapsed .superAdminNavLabel{display:none}
+  .superAdminSidebar.collapsed .superAdminNav button span,.superAdminSidebar.collapsed .adminConsoleLink span{display:inline}
+  .catalog.filtersCollapsed{display:block}
+  .catalog>aside.filtersCollapsed{width:min(330px,88%)}
+  .catalog>aside.filtersCollapsed .catalogFilterBody,.catalog>aside.filtersCollapsed .asideTitle h3{display:block}
+  .catalog>aside.filtersCollapsed .asideTitle{justify-content:space-between}
+  .catalogFilterToggle{display:none}
+  .asideTitle .uiTooltip:has(.catalogFilterClose){display:inline-flex}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .dashboardShell,.dashNav,.superAdminShell,.superAdminSidebar,.catalog,.catalog>aside{transition:none}
+}
 .imageCount{display:block;color:#626d7c;font-size:11px!important;font-weight:700}.imagePreviewList{min-width:min(100%,420px);max-height:190px;overflow:auto;padding:9px;border:1px solid #e4e8ee;border-radius:9px;background:#fafbfc}.imagePreviewList[aria-busy="true"]{opacity:.65}.imagePreviewList .imagePreview{margin:3px}.imagePreview button{min-width:20px;min-height:20px}.imagePreview button:focus-visible{outline:3px solid rgba(237,28,36,.24);outline-offset:2px}@media(max-width:560px){.imagePreviewList{width:100%;max-height:170px}}
 .paginationBar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px;border-top:1px solid var(--line,#e4e8ef);font-size:13px;color:#526078;flex-wrap:wrap}.paginationSummary{font-variant-numeric:tabular-nums}.paginationControls{display:flex;align-items:center;gap:5px}.paginationButton{min-width:44px;min-height:44px;padding:0 12px;border:1px solid #d7deea;border-radius:8px;background:#fff;color:var(--ink,#172238);font:600 12px Manrope;cursor:pointer}.paginationButton:hover:not(:disabled){border-color:var(--brand-red,#ed1c24);color:var(--brand-red,#ed1c24)}.paginationButton:focus-visible{outline:3px solid rgba(237,28,36,.25);outline-offset:2px}.paginationButton[aria-current="page"]{background:var(--brand-red,#ed1c24);border-color:var(--brand-red,#ed1c24);color:#fff}.paginationButton:disabled{cursor:not-allowed;opacity:.48}.paginationEllipsis{padding:0 3px;color:#8792a4}.paginationPageWrap{display:inline-flex;align-items:center;gap:5px}@media(max-width:560px){.paginationBar{align-items:stretch;flex-direction:column}.paginationControls{justify-content:space-between;width:100%;overflow:auto;padding:2px}.paginationButton{flex:0 0 auto}}
 
@@ -447,6 +541,9 @@ button:disabled{cursor:not-allowed}
 .imageEnhancementHeader>div{display:grid;gap:4px;min-width:0}.imageEnhancementHeader b{font-size:12px}.imageEnhancementHeader small{color:#737f90;font-size:10px;line-height:1.45}
 .imageEnhancementHeader .asyncButton{width:auto;min-height:34px;padding:8px 11px;white-space:nowrap}
 .imageEnhancementStatuses{display:flex;gap:7px;flex-wrap:wrap}.imageEnhancementStatuses .dataStatus{font-size:9px}.enhancement-failed{background:#fff0f1;color:#b21e27}.enhancement-processing,.enhancement-queued{background:#fff5e7;color:#9a5a0b}.enhancement-paused,.enhancement-not_started{background:#f0f2f5;color:#687384}
+.enhancementProgressPlaceholder{display:grid;align-content:center;gap:11px;width:100%;min-height:100%;padding:16px 12px;border:1px solid #e3e6ea;border-radius:8px;background:linear-gradient(145deg,#fff,#f7f9fc);color:#3c4655}.enhancementProgressMeta{display:grid;gap:4px;text-align:center}.enhancementProgressMeta strong{font-size:10px;line-height:1.35}.enhancementProgressMeta span{color:#7a8492;font-size:9px;font-weight:700}.enhancementProgressTrack{position:relative;height:8px;overflow:hidden;border-radius:999px;background:#e6eaf0}.enhancementProgressBar{display:block;width:100%;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--brand-red),#ff6a64,var(--brand-red));background-size:200% 100%;animation:enhancementProgressShimmer 1.45s linear infinite}.enhancementProgressBar-1{opacity:.48}.enhancementProgressBar-2{opacity:.82}.enhancementProgressSteps{display:flex;justify-content:center;gap:5px}.enhancementProgressSteps span{width:6px;height:6px;border-radius:50%;background:#d8dde5;transition:background-color .2s ease,transform .2s ease}.enhancementProgressSteps span.is-active{background:var(--brand-red);transform:scale(1.15)}
+@keyframes enhancementProgressShimmer{from{background-position:0 0}to{background-position:200% 0}}
+@media(prefers-reduced-motion:reduce){.enhancementProgressBar{animation:none;background:var(--brand-red)}.enhancementProgressSteps span{transition:none}}
 .productFormFields{display:contents;border:0;padding:0;margin:0}.productFormFields:disabled{opacity:.72}.enhancementReviewGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.enhancementReviewCard{display:grid;gap:9px;padding:12px;border:1px solid #e2e5ea;border-radius:10px;background:#fff}.enhancementSelection{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:800}.enhancementComparison{display:grid;grid-template-columns:1fr 1fr;gap:8px}.enhancementComparison figure{margin:0;min-width:0}.enhancementComparison img,.enhancementPlaceholder{width:100%;aspect-ratio:1;object-fit:contain;border:1px solid #e3e6ea;border-radius:8px;background:#f7f8fa}.enhancementPlaceholder{display:grid;place-items:center;padding:8px;color:#737b86;text-align:center;font-size:10px}.enhancementComparison figcaption{margin-top:4px;color:#737b86;font-size:9px;font-weight:700}.enhancementDecisionActions,.enhancementBulkActions{display:flex;gap:8px;flex-wrap:wrap}.enhancementError{color:#b21e27;overflow-wrap:anywhere}.enhancement-pending_approval{background:#eaf1ff;color:#285aa8}.enhancement-approved{background:#e7f7ef;color:#117550}.enhancement-rejected{background:#f0f2f5;color:#687384}@media(max-width:680px){.enhancementReviewGrid{grid-template-columns:1fr}}
 .formLabel{font-size:12px;font-weight:700;color:#526078}
 .uploadRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -702,3 +799,89 @@ html[data-language-switching="true"] main#main-content{opacity:.72;transform:tra
 @media(max-width:820px){.buyerAuthPage{display:block}.buyerAuthStory{display:none}.buyerAuthPanel{padding:24px 20px}.buyerPortalApp .buyerCatalogSkeleton{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.buyerPortalApp .productImage{height:220px}.buyerPortalApp .buyerSpendAxis{font-size:10px}.buyerPortalApp .buyerAccountMenu{display:none}.buyerPortalApp .announcement{justify-content:center}.buyerPortalApp .mobileTabBar button{font-size:12px}.buyerPortalApp .dashContent{padding-bottom:calc(96px + env(safe-area-inset-bottom))}}
 @media(max-width:520px){.buyerAuthPanel{padding:20px 16px}.buyerAuthTopbar{margin-bottom:25px}.buyerAuthProgress span{font-size:10px}.buyerOtpInputs{gap:6px}.buyerOtpInputs input{height:48px;border-radius:8px;font-size:18px}.buyerPortalApp .buyerCatalogSkeleton{grid-template-columns:1fr}.buyerPortalApp .buyerProductSkeleton{min-height:360px;grid-template-rows:185px 12px 24px 14px}.buyerPortalApp .productImage{height:205px}.buyerPortalApp .buyerSpendChart{grid-template-columns:48px minmax(0,1fr)}.buyerPortalApp .buyerSpendAxis{font-size:9px}.buyerPortalApp :is(.drawerItems,.drawerFoot){padding-left:18px;padding-right:18px}.buyerOrderReviewActions{display:grid;grid-template-columns:1fr}.buyerOrderReviewActions button{width:100%;justify-content:center}.buyerOrderReviewBody dl{margin:14px 0}.buyerAuthPanel .loginBox h2{font-size:32px}}
 @media(prefers-reduced-motion:reduce){.buyerPortalApp .buyerProductSkeleton :is(i,span,b),.buyerPortalApp .cartDrawer,.buyerAuthProgress li,.buyerPortalApp .buyerSpendChart .barChart span{animation:none!important;transition:none!important}.buyerPortalApp .productCard{will-change:auto}}
+
+/* Admin catalog: clear hierarchy, comfortable controls, and image-first scanning. */
+.catalogPage .toolbarActions{align-items:stretch}
+.catalogPage .catalogActions,.catalogPage .secondaryAction{min-height:44px;padding:0 16px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:800;cursor:pointer;transition:background-color .18s ease,border-color .18s ease,color .18s ease,transform .18s ease}
+.catalogPage .catalogActions{border:1px solid var(--brand-red);background:var(--brand-red);color:#fff}
+.catalogPage .catalogActions:hover{background:var(--brand-red-dark);border-color:var(--brand-red-dark);transform:translateY(-1px)}
+.catalogPage .secondaryAction{border:1px solid #d7dee8;background:#fff;color:#26364c}
+.catalogPage .secondaryAction:hover{border-color:#aeb9c8;background:#f8fafc;transform:translateY(-1px)}
+.catalogSummary{display:flex;align-items:center;gap:13px;margin:0 0 18px;padding:15px 18px;border:1px solid #e2e7ee;border-radius:12px;background:linear-gradient(110deg,#fff,#fbfcfd);box-shadow:0 3px 12px rgba(18,31,52,.04)}
+.catalogSummaryIcon{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:10px;background:#fff0f1;color:var(--brand-red)}
+.catalogSummary div:last-child{display:grid;gap:3px;min-width:0}
+.catalogSummary strong{color:#1b2738;font-size:13px;font-variant-numeric:tabular-nums}
+.catalogSummary span{color:#697689;font-size:11px;line-height:1.4}
+.catalogToolbar{padding:16px 18px 12px;background:#fff}
+.catalogSearchGroup{position:relative;display:flex;flex:1 1 280px;max-width:440px;min-width:220px}
+.catalogSearchGroup .listSearch{width:100%;max-width:none;height:44px;padding-right:42px;border-radius:9px;background:#fbfcfd}
+.catalogSearchGroup .listSearch:focus-within{border-color:var(--brand-red);box-shadow:0 0 0 3px rgba(237,28,36,.11);background:#fff}
+.catalogSearchGroup .listSearch input{font-size:13px;color:#172238}
+.clearSearchButton{position:absolute;right:6px;top:4px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:#7a8798;cursor:pointer}
+.clearSearchButton:hover{background:#f2f4f7;color:var(--brand-red)}
+.catalogToolbar select{min-width:150px}
+.catalogFilterSummary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 18px 14px;border-bottom:1px solid #e8ecf1;background:#fff}
+.catalogFilterLabel{display:inline-flex;align-items:center;gap:6px;margin-right:2px;color:#536176;font-size:11px;font-weight:800}
+.filterChip{min-height:30px;padding:0 9px;border:1px solid #e4bfc3;border-radius:999px;background:#fff7f7;color:#8f151c;display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;cursor:pointer}
+.filterChip:hover{background:#ffeff0;border-color:#d98a90}
+.clearCatalogFilters{min-height:30px;padding:0 8px;border:0;background:transparent;color:#68778b;font-size:11px;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.clearCatalogFilters:hover{color:var(--brand-red)}
+.catalogPage .responsiveTableWrap{border-radius:0}
+.catalogPage .dataTable th{padding:14px 18px;background:#fafbfc}
+.catalogPage .dataTable td{padding:17px 18px}
+.catalogPage .dataTable td:first-child{min-width:270px}
+.catalogImageCluster{display:flex;align-items:center;min-width:82px;min-height:60px;padding-left:0}
+.catalogImageCluster .catalogProductThumb{width:58px;height:58px;flex:0 0 58px;border:2px solid #fff;border-radius:11px;box-shadow:0 2px 6px rgba(25,37,52,.12)}
+.catalogImageCluster .catalogProductThumb:nth-child(2){z-index:2;margin-left:-12px}
+.catalogImageCluster .catalogProductThumb:nth-child(3){z-index:1;margin-left:-12px}
+.catalogImageCluster .catalogProductThumb img{width:100%;height:100%;object-fit:cover}
+.catalogImageCount{display:grid;place-items:center;min-width:34px;height:34px;margin-left:-10px;border:2px solid #fff;border-radius:999px;background:#26364c;color:#fff;font-size:11px;font-weight:900;z-index:4}
+.catalogProductCell{gap:14px}
+.catalogProductCell .primaryCell{font-size:14px;line-height:1.3}
+.catalogProductCell .tableSubtext{font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.catalogNumeric{font-variant-numeric:tabular-nums;font-weight:800;color:#26364c}
+.catalogPage .catalogStatus{margin-left:0}
+.catalogEmptyState{display:grid;justify-items:center;gap:8px;padding:48px 20px;text-align:center}
+.catalogEmptyIcon{width:52px;height:52px;display:grid;place-items:center;border-radius:14px;background:#f3f5f8;color:#718096}
+.catalogEmptyState h3{margin:3px 0 0;color:#1d2939;font-size:16px}
+.catalogEmptyState p{margin:0;max-width:360px;color:#68778a;font-size:12px;line-height:1.5}
+.emptyStateActions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:9px}
+.productEditorDialog{width:min(760px,calc(100% - 30px))}
+.productEditorDialog .drawerHead{padding:22px 24px;background:linear-gradient(120deg,#fff,#fff8f8)}
+.productEditorDialog .dialogBody{padding:22px 24px 24px}
+.productEditorDialog .dialogBody>form{gap:18px}
+.productEditorDialog .uploadField{padding:16px;border:1px solid #e3e8ef;border-radius:11px;background:#fbfcfd}
+.productEditorDialog .imagePreviewList{min-height:94px;padding:12px;background:#fff}
+.productEditorDialog .imagePreview{width:78px}
+.productEditorDialog .imagePreview img{width:78px;height:78px;border-radius:9px}
+.productEditorDialog .imagePreview button{width:26px;height:26px;min-width:26px;min-height:26px;top:-8px;right:-8px}
+.productEditorDialog .imageEnhancementPanel{margin-top:0;background:#fff}
+@media(max-width:820px){
+  .catalogPage .toolbarActions{width:100%;gap:8px}
+  .catalogPage .toolbarActions>*{flex:1}
+  .catalogSummary{margin-bottom:14px}
+  .catalogToolbar{padding:12px}
+  .catalogSearchGroup{max-width:none;min-width:100%;flex-basis:100%}
+  .catalogToolbar select{flex:1;min-width:0}
+  .catalogFilterSummary{padding:0 12px 12px}
+  .catalogPage .listPanel{overflow:hidden}
+  .catalogPage .dataTable td:first-child{min-width:0}
+  .catalogPage .dataTable td{padding:10px 0}
+  .catalogProductCell .primaryCell{font-size:13px}
+}
+@media(max-width:560px){
+  .catalogPage .toolbarActions{flex-direction:column}
+  .catalogPage .toolbarActions>*{width:100%}
+  .catalogSummary{align-items:flex-start;padding:13px}
+  .catalogSummary strong{font-size:12px}
+  .catalogSummary span{font-size:10px}
+  .catalogToolbar{align-items:stretch}
+  .catalogToolbar select{flex-basis:calc(50% - 6px);min-height:44px}
+  .checkFilter{flex:1;justify-content:center;border:1px solid #d6dce5;border-radius:8px}
+  .catalogImageCluster .catalogProductThumb{width:48px;height:48px;flex-basis:48px}
+  .catalogImageCluster{min-width:68px;min-height:50px}
+  .productEditorDialog{width:calc(100% - 16px)}
+  .productEditorDialog .dialogBody{padding:16px}
+  .productEditorDialog .drawerHead{padding:18px 16px}
+}
+@media(prefers-reduced-motion:reduce){.catalogPage .catalogActions,.catalogPage .secondaryAction{transition:none}}
