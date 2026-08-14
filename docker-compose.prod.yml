@@ -75,7 +75,7 @@ services:
 
   auth-migrate:
     environment:
-      ENVIRONMENT: production
+      ENVIRONMENT: ${ENVIRONMENT:-production}
       AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
       AUTH_BASE_URL: ${AUTH_BASE_URL:?AUTH_BASE_URL is required}
@@ -95,7 +95,7 @@ services:
 
   auth-service:
     environment:
-      ENVIRONMENT: production
+      ENVIRONMENT: ${ENVIRONMENT:-production}
       AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
       AUTH_BASE_URL: ${AUTH_BASE_URL:?AUTH_BASE_URL is required}
@@ -125,7 +125,7 @@ services:
   app:
     restart: always
     environment:
-      ENVIRONMENT: production
+      ENVIRONMENT: ${ENVIRONMENT:-production}
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
       # Four Uvicorn workers × (5 persistent + 5 overflow) keeps the maximum
       # application pool below PostgreSQL's 100-connection ceiling.

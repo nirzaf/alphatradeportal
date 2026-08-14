@@ -12,7 +12,8 @@ function booleanValue(name: string, fallback: boolean): boolean {
   return value === "true" || value === "1" || value === "yes";
 }
 
-const production = (process.env.ENVIRONMENT ?? "development").toLowerCase() === "production";
+const environment = (process.env.ENVIRONMENT ?? "development").trim().toLowerCase();
+const production = environment === "production" || environment === "prod";
 const otpTraceRequested = booleanValue("OTP_TRACE_ENABLED", false);
 const authRateLimitRequested = booleanValue("AUTH_RATE_LIMIT_ENABLED", true);
 const authBaseUrl = required("AUTH_BASE_URL");
@@ -22,7 +23,7 @@ const configuredBaseDomain = process.env.BASE_DOMAIN?.trim() || derivedBaseDomai
 const defaultPortalProtocol = authUrl.protocol;
 
 export const config = {
-  environment: process.env.ENVIRONMENT ?? "development",
+  environment,
   port: Number(process.env.AUTH_PORT ?? 3000),
   databaseUrl: required("AUTH_DATABASE_URL"),
   secret: production ? required("BETTER_AUTH_SECRET") : (process.env.BETTER_AUTH_SECRET ?? "local-only-change-me"),
