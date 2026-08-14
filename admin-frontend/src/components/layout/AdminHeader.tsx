@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { AsyncButton, BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
-import { Activity, Bell, LogOut, Menu, ShieldCheck } from "lucide-react";
+import { Activity, Bell, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 
 type Props = {
   user: User;
@@ -10,9 +10,10 @@ type Props = {
   onLogout: () => void | Promise<void>;
   onProfile: () => void;
   onMenu: () => void;
+  navOpen: boolean;
 };
 
-export default function AdminHeader({ user, portalData, onLogout, onProfile, onMenu }: Props) {
+export default function AdminHeader({ user, portalData, onLogout, onProfile, onMenu, navOpen }: Props) {
   const { t } = useLanguage();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -28,7 +29,7 @@ export default function AdminHeader({ user, portalData, onLogout, onProfile, onM
 
       <header className="adminPortalHeader">
         <div className="adminPortalHeaderBrand">
-          <button className="adminNavTrigger" type="button" aria-label={t("openMenu")} onClick={onMenu}><Menu aria-hidden="true" /></button>
+          <IconButton className="adminNavTrigger" label={navOpen ? t("close") : t("openMenu")} aria-controls="admin-dashboard-navigation" aria-expanded={navOpen} icon={navOpen ? <X /> : <Menu />} onClick={onMenu} />
           <a className="adminPortalBrand" href="/" aria-label={t("secureTradePortal")}>
             <span className="adminPortalBrandMark"><BrandLogo /></span>
             <span className="adminPortalBrandText"><strong>{t("brandName")}</strong><small>{t("adminConsole")}</small></span>
@@ -37,9 +38,11 @@ export default function AdminHeader({ user, portalData, onLogout, onProfile, onM
         <div className="adminPortalHeaderActions">
           <span className="adminPortalStatus"><i aria-hidden="true" />{t("allSystemsOperational")}</span>
           <LanguageSwitcher />
-          <button className="adminPortalIconButton" aria-label={t("notifications")} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(v => !v)}>
-            <Bell size={20} aria-hidden="true" />{!notificationsOpen && <i />}
-          </button>
+          <Tooltip label={t("notifications")}>
+            <button className="adminPortalIconButton" type="button" aria-label={t("notifications")} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(v => !v)}>
+              <Bell size={20} aria-hidden="true" />{!notificationsOpen && <i aria-hidden="true" />}
+            </button>
+          </Tooltip>
           <button className="adminPortalAccount" onClick={onProfile} aria-label={t("openProfile")}>
             <span className="adminPortalAvatar">{initials}</span>
             <span>
