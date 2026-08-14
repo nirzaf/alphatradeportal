@@ -18,11 +18,16 @@ export class RequestError extends Error {
 
 async function parseError(response: Response, fallback: string) {
   const body = await response.json().catch(() => ({}));
-  const detail = typeof body.detail === "string" ? body.detail : typeof body.message === "string" ? body.message : fallback;
+  const nestedDetail = typeof body.detail === "object" && body.detail !== null ? body.detail : null;
+  const message = typeof body.message === "string" ? body.message : null;
+  const nestedMessage = typeof nestedDetail?.message === "string" ? nestedDetail.message : null;
+  const detail = typeof body.detail === "string" ? body.detail : null;
+  const displayMessage = message ?? nestedMessage ?? detail ?? fallback;
   const code = typeof body.code === "string"
     ? body.code
+    : typeof nestedDetail?.code === "string" ? nestedDetail.code
     : typeof body.detail === "string" && /^[A-Z][A-Z0-9_]+$/.test(body.detail) ? body.detail : null;
-  return new RequestError(detail, response.status, code);
+  return new RequestError(displayMessage, response.status, code);
 }
 
 export async function request<T>(path: string, options?: RequestInit, retried = false): Promise<T> {

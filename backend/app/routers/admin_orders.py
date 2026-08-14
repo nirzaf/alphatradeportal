@@ -243,7 +243,9 @@ async def _apply_admin_transition(
 
 
 async def _get_order_or_404(db: AsyncSession, order_id: int) -> Order:
-    order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
+    order = (
+        await db.execute(select(Order).where(Order.id == order_id).with_for_update())
+    ).scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order

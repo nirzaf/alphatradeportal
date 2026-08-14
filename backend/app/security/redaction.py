@@ -1,0 +1,52 @@
+"""Central sensitive-value redaction for logs, audit data, and diagnostics."""
+
+import re
+from typing import Any
+
+SENSITIVE_KEY_FRAGMENTS = (
+    "password", "passwd", "token", "otp", "secret", "authorization",
+    "cookie", "api_key", "apikey", "smtp", "credential", "mfa",
+)
+
+_INLINE_SECRET = re.compile(
+    r"(?i)(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp[_-]?password)"
+    r"([\"']?\s*[:=]\s*[\"']?|%3[dD])([^\s,;&}\]\"']+)",
+)
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
+
+
+def _configured_secrets() -> tuple[str, ...]:
+    from app.config import settings
+
+    values = (
+        settings.internal_mail_token,
+        settings.internal_auth_admin_token,
+        settings.rustfs_access_key,
+        settings.rustfs_secret_key,
+        settings.gemini_api_key,
+        settings.runtime_settings_encryption_key,
+    )
+    return tuple(value for value in values if value and len(value) >= 4)
+
+
+def redact_text(value: str) -> str:
+    cleaned = _BEARER.sub("Bearer [redacted]", value)
+    cleaned = _INLINE_SECRET.sub(lambda match: f"{match.group(1)}{match.group(2)}[redacted]", cleaned)
+    for secret in _configured_secrets():
+        cleaned = cleaned.replace(secret, "[redacted]")
+    return cleaned
+
+
+def redact_sensitive(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            str(key): "[redacted]"
+            if any(fragment in str(key).casefold() for fragment in SENSITIVE_KEY_FRAGMENTS)
+            else redact_sensitive(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [redact_sensitive(item) for item in value]
+    if isinstance(value, str):
+        return redact_text(value)
+    return value

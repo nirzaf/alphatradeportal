@@ -31,6 +31,7 @@
     "test:coverage": "bash scripts/run-coverage.sh",
     "test:ci": "npm run build && npm run test:coverage && npm run test:integration && npm run test:e2e",
     "test:operational": "bash scripts/test-backup-restore.sh",
+    "test:otp": "bash scripts/read-test-otp.sh",
     "db:migrate": "alembic -c backend/alembic.ini upgrade head",
     "db:seed": "python3 scripts/seed-db.py",
     "start": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d"

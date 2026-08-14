@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit_event import AuditEvent
+from app.security.redaction import redact_sensitive
 
 
 async def record_event(
@@ -30,9 +31,9 @@ async def record_event(
             actor_id=actor_id,
             target_type=target_type,
             target_id=str(target_id) if target_id is not None else None,
-            previous_values=previous,
-            new_values=new,
-            reason=reason,
+            previous_values=redact_sensitive(previous),
+            new_values=redact_sensitive(new),
+            reason=redact_sensitive(reason),
             request_id=request_id,
             ip_address=ip_address,
             user_agent=user_agent,

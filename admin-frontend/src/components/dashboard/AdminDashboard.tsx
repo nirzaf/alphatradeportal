@@ -1,47 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AsyncButton, Dialog, ResponsiveTable } from "@alphatrade/shared";
-import type { AdminOrderRow, BuyerRow, PortalData, Product, ProductImageAsset } from "@alphatrade/shared";
+import { AsyncButton, Dialog } from "@alphatrade/shared";
+import type { AdminOrderRow, BuyerRow, PortalData, ProductImageAsset } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
-import { createCategory, getImageEnhancements, getProductDetail, listCategories, patchProduct, queueImageEnhancements, reviewImageEnhancements, updateCategory, uploadProductImages, upsertProduct } from "@/api/catalog";
-import type { ProductCategory } from "@/api/catalog";
+import { checkSkuAvailability, createCategory, getImageEnhancements, getProductDetail, listAdminProducts, listCategories, patchProduct, queueImageEnhancements, releaseProductUploads, reviewImageEnhancements, updateCategory, updateProductStatus, uploadProductImages, upsertProduct } from "@/api/catalog";
+import type { AdminProductDetail, ProductCategory, StagedProductUpload } from "@/api/catalog";
 import { listAdminOrders } from "@/api/adminOrders";
 import AdminOrderDetailModal from "./AdminOrderDetailModal";
-import { localizeCategory, localizeStatus, useLanguage } from "@alphatrade/shared";
+import BuyersSection from "./BuyersSection";
+import CatalogSection from "./CatalogSection";
+import CategoryManagerDialog from "./CategoryManagerDialog";
+import OrdersSection from "./OrdersSection";
+import OverviewSection from "./OverviewSection";
+import ProductFormFields from "./ProductFormFields";
+import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
+import { useLanguage } from "@alphatrade/shared";
 import {
-  BarChart3, Boxes, Check, ChevronRight,
-  ClipboardList, Clock3, PackageCheck, Pencil, Plus, Search, ShieldCheck,
-  Package, RefreshCw, Store, Upload, Users, X,
+  BarChart3, Check, ChevronRight, ClipboardList, Plus, ShieldCheck,
+  Store, Users,
 } from "lucide-react";
-
-function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode; highlight?: boolean }) {
-  return (
-    <div className={`metricCard${highlight ? " highlight" : ""}`}>
-      <div className="metricTop"><span aria-hidden="true">{icon}</span><small>{label.toUpperCase()}</small></div>
-      <p>{label}</p><h3>{value}</h3>
-      <div className="metricFoot">{foot}</div>
-    </div>
-  );
-}
-
-function PanelHead({ kicker, title, action }: { kicker: string; title: string; action?: string }) {
-  return (
-    <div className="panelHead">
-      <div><span>{kicker}</span><h2>{title}</h2></div>
-      {action && <span className="panelMeta">{action}</span>}
-    </div>
-  );
-}
 
 type Props = {
   portalData: PortalData;
   isFetching: boolean;
   onPortalRefresh: () => void | Promise<void>;
-  products: Product[];
   navOpen: boolean;
   onCloseNav: () => void;
 };
 
 type AdminSection = "overview" | "orders" | "buyers" | "catalog";
+type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & { price: string; stock: string };
 
 const isPendingApproval = (status: string) => status === "pending" || status === "pending_approval";
 
@@ -53,17 +41,20 @@ function readAdminQuery() {
     section: validSections.includes(requestedSection as AdminSection) ? requestedSection as AdminSection : "overview",
     buyerSearch: params.get("buyerSearch") ?? "",
     buyerStatus: params.get("buyerStatus") ?? "",
+    buyerPage: Number(params.get("buyerPage") ?? "1") || 1,
     orderSearch: params.get("orderSearch") ?? "",
     orderStatus: params.get("orderStatus") ?? "",
     orderPage: Number(params.get("orderPage") ?? "1") || 1,
     catalogSearch: params.get("catalogSearch") ?? "",
     catalogCategory: params.get("catalogCategory") ?? "",
     catalogStock: params.get("catalogStock") === "in",
+    catalogActivity: (params.get("catalogActivity") as "active" | "archived" | "all") || "active",
+    catalogPage: Number(params.get("catalogPage") ?? "1") || 1,
   };
 }
 
-export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, products, navOpen, onCloseNav }: Props) {
-  const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
+export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, navOpen, onCloseNav }: Props) {
+  const { t } = useLanguage();
   const queryState = useMemo(readAdminQuery, []);
   const [section, setSectionState] = useState<AdminSection>(queryState.section);
   const [buyerSearch, setBuyerSearchState] = useState(queryState.buyerSearch);
@@ -71,14 +62,28 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [catalogSearch, setCatalogSearchState] = useState(queryState.catalogSearch);
   const [catalogCategory, setCatalogCategoryState] = useState(queryState.catalogCategory);
   const [catalogStock, setCatalogStockState] = useState(queryState.catalogStock);
+  const [catalogActivity, setCatalogActivityState] = useState(queryState.catalogActivity);
+  const [catalogPage, setCatalogPageState] = useState(queryState.catalogPage);
+  const [catalogProducts, setCatalogProducts] = useState<AdminProductDetail[]>([]);
+  const [catalogTotalCount, setCatalogTotalCount] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const catalogRequestId = useRef(0);
+  const catalogAbortController = useRef<AbortController | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
   const [productDetailLoading, setProductDetailLoading] = useState(false);
   const [productSaving, setProductSaving] = useState(false);
-  const [newProduct, setNewProduct] = useState({ sku: "", name: "", category: "", pack: "", price: 0, stock: 0, image_urls: [] as string[] });
+  const [newProduct, setNewProduct] = useState<ProductFormState>({ sku: "", name: "", category: "", pack: "", price: "", stock: "", image_urls: [] });
+  const [productFormErrors, setProductFormErrors] = useState<ProductFormErrors>({});
+  const [skuAvailable, setSkuAvailable] = useState<boolean | null>(null);
   const [newProductId, setNewProductId] = useState<number | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
   const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
+  const [stagedUploads, setStagedUploads] = useState<StagedProductUpload[]>([]);
+  const uploadController = useRef<AbortController | null>(null);
+  const detailController = useRef<AbortController | null>(null);
+  const enhancementController = useRef<AbortController | null>(null);
+  const dialogGeneration = useRef(0);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(false);
   const categoriesRequestId = useRef(0);
@@ -86,9 +91,12 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [newCategoryName, setNewCategoryName] = useState("");
   const [buyers, setBuyers] = useState<BuyerRow[]>([]);
   const [buyersLoading, setBuyersLoading] = useState(false);
+  const [buyerPage, setBuyerPageState] = useState(queryState.buyerPage);
+  const [buyerTotalCount, setBuyerTotalCount] = useState(0);
   const buyersRequestId = useRef(0);
   const [buyerActionId, setBuyerActionId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
+  const [catalogError, setCatalogError] = useState("");
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryActionId, setCategoryActionId] = useState<number | null>(null);
   const [imageEnhancements, setImageEnhancements] = useState<ProductImageAsset[]>([]);
@@ -103,18 +111,45 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [orderStatusFilter, setOrderStatusFilterState] = useState(queryState.orderStatus);
   const [orderSearch, setOrderSearchState] = useState(queryState.orderSearch);
   const [orderTotalCount, setOrderTotalCount] = useState(0);
-  const [orderNextPage, setOrderNextPage] = useState<number | null>(null);
   const [orderPage, setOrderPage] = useState(queryState.orderPage);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
-  const [statusRequest, setStatusRequest] = useState<{ id: number; status: "suspended" | "rejected"; business: string } | null>(null);
+  const [statusRequest, setStatusRequest] = useState<{ id: number; status: "suspended" | "disabled" | "rejected"; business: string } | null>(null);
   const [statusReason, setStatusReason] = useState("");
+  const [productStatusRequest, setProductStatusRequest] = useState<{ product: AdminProductDetail; active: boolean } | null>(null);
+  const [productStatusReason, setProductStatusReason] = useState("");
+  const [productStatusSaving, setProductStatusSaving] = useState(false);
 
-  const stats = portalData.stats;
+  function catalogErrorMessage(error: unknown, fallback: string) {
+    if (error instanceof RequestError) {
+      const localizedByCode: Record<string, string> = {
+        SKU_ALREADY_EXISTS: t("skuAlreadyExists"),
+        CATEGORY_NOT_FOUND: t("categoryRequired"),
+        CATEGORY_INACTIVE: t("categoryRequired"),
+        PRODUCT_EDIT_CONFLICT: t("productEditConflict"),
+        UPLOAD_SIZE_EXCEEDED: t("imageTooLarge"),
+        UPLOAD_TYPE_REJECTED: t("invalidImageType"),
+        UPLOAD_IMAGE_INVALID: t("invalidImageContent"),
+        UPLOAD_COUNT_EXCEEDED: t("tooManyProductImages"),
+        UPLOAD_STORAGE_FAILED: t("objectStorageUploadFailed"),
+        // Compatibility with responses from deployments predating the
+        // standardized upload error contract.
+        IMAGE_TOO_LARGE: t("imageTooLarge"),
+        IMAGE_UNSUPPORTED_FORMAT: t("invalidImageType"),
+        IMAGE_INVALID_CONTENT: t("invalidImageContent"),
+        IMAGE_EMPTY: t("invalidImageContent"),
+        TOO_MANY_PRODUCT_IMAGES: t("tooManyProductImages"),
+        INVALID_OR_EXPIRED_PRODUCT_UPLOAD: t("expiredProductUpload"),
+        OBJECT_STORAGE_UPLOAD_FAILED: t("objectStorageUploadFailed"),
+      };
+      if (error.code && localizedByCode[error.code]) return localizedByCode[error.code];
+    }
+    return error instanceof Error ? error.message : fallback;
+  }
 
   function updateQuery(updates: Record<string, string | number | boolean | undefined>) {
     const params = new URLSearchParams(window.location.search);
     Object.entries(updates).forEach(([key, value]) => {
-      const empty = value === undefined || value === "" || value === false || (key === "section" && value === "overview") || (key === "orderPage" && value === 1);
+      const empty = value === undefined || value === "" || value === false || (key === "section" && value === "overview") || (["orderPage", "buyerPage", "catalogPage"].includes(key) && value === 1) || (key === "catalogActivity" && value === "active");
       if (empty) params.delete(key);
       else params.set(key, String(value));
     });
@@ -127,13 +162,14 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     updateQuery({ section: next, orderPage: next === "orders" ? 1 : undefined });
   }
 
-  function setBuyerSearch(value: string) { setBuyerSearchState(value); updateQuery({ buyerSearch: value }); }
-  function setBuyerStatus(value: string) { setBuyerStatusState(value); updateQuery({ buyerStatus: value }); }
-  function setOrderSearch(value: string) { setOrderSearchState(value); updateQuery({ orderSearch: value, orderPage: 1 }); }
-  function setOrderStatusFilter(value: string) { setOrderStatusFilterState(value); updateQuery({ orderStatus: value, orderPage: 1 }); }
-  function setCatalogSearch(value: string) { setCatalogSearchState(value); updateQuery({ catalogSearch: value }); }
-  function setCatalogCategory(value: string) { setCatalogCategoryState(value); updateQuery({ catalogCategory: value }); }
-  function setCatalogStock(value: boolean) { setCatalogStockState(value); updateQuery({ catalogStock: value }); }
+  function setBuyerSearch(value: string) { setBuyerSearchState(value); setBuyerPageState(1); updateQuery({ buyerSearch: value, buyerPage: 1 }); }
+  function setBuyerStatus(value: string) { setBuyerStatusState(value); setBuyerPageState(1); updateQuery({ buyerStatus: value, buyerPage: 1 }); }
+  function setOrderSearch(value: string) { setOrderSearchState(value); setOrderPage(1); updateQuery({ orderSearch: value, orderPage: 1 }); }
+  function setOrderStatusFilter(value: string) { setOrderStatusFilterState(value); setOrderPage(1); updateQuery({ orderStatus: value, orderPage: 1 }); }
+  function setCatalogSearch(value: string) { setCatalogSearchState(value); setCatalogPageState(1); updateQuery({ catalogSearch: value, catalogPage: 1 }); }
+  function setCatalogCategory(value: string) { setCatalogCategoryState(value); setCatalogPageState(1); updateQuery({ catalogCategory: value, catalogPage: 1 }); }
+  function setCatalogStock(value: boolean) { setCatalogStockState(value); setCatalogPageState(1); updateQuery({ catalogStock: value, catalogPage: 1 }); }
+  function setCatalogActivity(value: "active" | "archived" | "all") { setCatalogActivityState(value); setCatalogPageState(1); updateQuery({ catalogActivity: value, catalogPage: 1 }); }
 
   useEffect(() => {
     const handlePopState = () => {
@@ -141,25 +177,30 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setSectionState(next.section);
       setBuyerSearchState(next.buyerSearch);
       setBuyerStatusState(next.buyerStatus);
+      setBuyerPageState(next.buyerPage);
       setOrderSearchState(next.orderSearch);
       setOrderStatusFilterState(next.orderStatus);
       setOrderPage(next.orderPage);
       setCatalogSearchState(next.catalogSearch);
       setCatalogCategoryState(next.catalogCategory);
       setCatalogStockState(next.catalogStock);
+      setCatalogActivityState(next.catalogActivity);
+      setCatalogPageState(next.catalogPage);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  async function loadBuyers() {
+  async function loadBuyers(page = buyerPage) {
     const requestId = ++buyersRequestId.current;
     setBuyersLoading(true);
     setActionError("");
     try {
-      const response = await getBuyers();
+      const response = await getBuyers({ page, search: buyerSearch.trim() || undefined, status: buyerStatus || undefined });
       if (requestId !== buyersRequestId.current) return;
       setBuyers(response.buyers.map(b => ({ ...b, spend: Number(b.spend), orders: Number(b.orders), lastActive: b.lastActive || "" })));
+      setBuyerTotalCount(response.totalCount);
+      setBuyerPageState(response.page);
     } catch (error) {
       if (requestId === buyersRequestId.current) setActionError(error instanceof Error ? error.message : t("unableLoadBuyers"));
     } finally {
@@ -169,9 +210,43 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   useEffect(() => {
     if (section !== "buyers") return;
-    void loadBuyers();
-    return () => { buyersRequestId.current += 1; };
-  }, [section]);
+    const timer = window.setTimeout(() => void loadBuyers(buyerPage), buyerSearch ? 350 : 0);
+    return () => { window.clearTimeout(timer); buyersRequestId.current += 1; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, buyerSearch, buyerStatus, buyerPage]);
+
+  async function loadCatalog(page = catalogPage) {
+    const requestId = ++catalogRequestId.current;
+    catalogAbortController.current?.abort();
+    const controller = new AbortController();
+    catalogAbortController.current = controller;
+    setCatalogLoading(true);
+    setCatalogError("");
+    try {
+      const response = await listAdminProducts({
+        page, search: catalogSearch.trim() || undefined,
+        category: catalogCategory || undefined, inStock: catalogStock,
+        activity: catalogActivity,
+      }, controller.signal);
+      if (requestId !== catalogRequestId.current) return;
+      setCatalogProducts(response.items);
+      setCatalogTotalCount(response.totalCount);
+      setCatalogPageState(response.page);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (requestId === catalogRequestId.current) setCatalogError(catalogErrorMessage(error, t("unableLoad")));
+    } finally {
+      if (requestId === catalogRequestId.current) setCatalogLoading(false);
+      if (catalogAbortController.current === controller) catalogAbortController.current = null;
+    }
+  }
+
+  useEffect(() => {
+    if (section !== "catalog") return;
+    const timer = window.setTimeout(() => void loadCatalog(catalogPage), catalogSearch ? 350 : 0);
+    return () => { window.clearTimeout(timer); catalogRequestId.current += 1; catalogAbortController.current?.abort(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, catalogSearch, catalogCategory, catalogStock, catalogActivity, catalogPage]);
 
   async function loadCategories() {
     const requestId = ++categoriesRequestId.current;
@@ -183,7 +258,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       const firstActive = rows.find(category => category.active)?.name ?? "";
       setNewProduct(product => ({ ...product, category: product.category || firstActive }));
     } catch (error) {
-      if (requestId === categoriesRequestId.current) setActionError(error instanceof Error ? error.message : t("unableLoad"));
+      if (requestId === categoriesRequestId.current) setCatalogError(error instanceof Error ? error.message : t("unableLoad"));
     } finally {
       if (requestId === categoriesRequestId.current) setCategoriesLoading(false);
     }
@@ -199,6 +274,30 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     return () => { pendingPreviews.forEach(url => URL.revokeObjectURL(url)); };
   }, [pendingPreviews]);
 
+  useEffect(() => () => {
+    uploadController.current?.abort();
+    detailController.current?.abort();
+    enhancementController.current?.abort();
+    catalogAbortController.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!showAddProduct || !newProduct.sku.trim()) {
+      setSkuAvailable(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await checkSkuAvailability(newProduct.sku.trim(), controller.signal);
+        setSkuAvailable(response.available);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) setSkuAvailable(null);
+      }
+    }, 350);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [showAddProduct, newProduct.sku]);
+
   async function loadOrders(page = 1) {
     const requestId = ++ordersRequestId.current;
     setOrdersLoading(true);
@@ -213,7 +312,6 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       if (requestId !== ordersRequestId.current) return;
       setOrders(response.items);
       setOrderTotalCount(response.totalCount);
-      setOrderNextPage(response.nextPage);
       setOrderPage(response.page);
     } catch (error) {
       if (requestId === ordersRequestId.current) setActionError(error instanceof Error ? error.message : t("unableLoad"));
@@ -224,12 +322,12 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   useEffect(() => {
     if (section !== "orders") return;
-    const timer = setTimeout(() => void loadOrders(1), orderSearch ? 350 : 0);
+    const timer = setTimeout(() => void loadOrders(orderPage), orderSearch ? 350 : 0);
     return () => { clearTimeout(timer); ordersRequestId.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, orderStatusFilter, orderSearch]);
+  }, [section, orderStatusFilter, orderSearch, orderPage]);
 
-  async function applyBuyerStatus(id: number, status: "active" | "suspended" | "rejected", reason?: string) {
+  async function applyBuyerStatus(id: number, status: "active" | "suspended" | "disabled" | "rejected", reason?: string) {
     if (buyerActionId !== null) return;
     setBuyerActionId(id);
     try {
@@ -244,7 +342,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     }
   }
 
-  function requestBuyerStatus(id: number, status: "active" | "suspended" | "rejected", business: string) {
+  function requestBuyerStatus(id: number, status: "active" | "suspended" | "disabled" | "rejected", business: string) {
     if (status === "active") {
       void applyBuyerStatus(id, status);
       return;
@@ -264,61 +362,133 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   async function handleAddProduct(e: React.FormEvent) {
     e.preventDefault();
-    if (newProductId !== null) return;
+    if (newProductId !== null || imageUploading) return;
+    const errors = validateProductForm(newProduct);
+    setProductFormErrors(errors);
+    if (Object.keys(errors).length || skuAvailable === false) return;
     setProductSaving(true);
     try {
-      setActionError("");
-      const response = await upsertProduct(newProduct);
+      setCatalogError("");
+      const response = await upsertProduct({
+        ...newProduct, price: Number(newProduct.price), stock: Number(newProduct.stock),
+        image_urls: [], staged_upload_ids: stagedUploads.map(upload => upload.id),
+      });
+      setStagedUploads([]);
       setNewProductId(response.product.id);
       setImageEnhancements(response.product.imageAssets);
       setSelectedEnhancementIds(response.product.imageAssets.map(image => image.imageId));
       await onPortalRefresh();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+      setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
     } finally {
       setProductSaving(false);
     }
   }
 
+  function validateProductForm(form: Pick<ProductFormState, "sku" | "name" | "category" | "pack" | "price" | "stock">): ProductFormErrors {
+    const errors: ProductFormErrors = {};
+    if (!form.sku.trim()) errors.sku = t("skuRequired");
+    if (!form.name.trim()) errors.name = t("productNameRequired");
+    if (!form.category.trim()) errors.category = t("categoryRequired");
+    if (!form.pack.trim()) errors.pack = t("packSizeRequired");
+    if (!form.price.trim() || !Number.isFinite(Number(form.price)) || Number(form.price) <= 0) errors.price = t("positivePriceRequired");
+    if (!form.stock.trim() || !Number.isInteger(Number(form.stock)) || Number(form.stock) < 0) errors.stock = t("validStockRequired");
+    return errors;
+  }
+
+  function clearPendingPreviews() {
+    pendingPreviews.forEach(url => URL.revokeObjectURL(url));
+    setPendingPreviews([]);
+  }
+
+  async function releaseStaged(ids = stagedUploads.map(upload => upload.id)) {
+    if (!ids.length) return;
+    try { await releaseProductUploads(ids); } catch { /* Expiry cleanup remains the durable fallback. */ }
+    setStagedUploads(current => current.filter(upload => !ids.includes(upload.id)));
+  }
+
+  function removeStagedImage(url: string) {
+    const upload = stagedUploads.find(item => item.url === url);
+    if (upload) void releaseStaged([upload.id]);
+  }
+
+  function closeEditProduct() {
+    if (productSaving) return;
+    uploadController.current?.abort();
+    detailController.current?.abort();
+    enhancementController.current?.abort();
+    dialogGeneration.current += 1;
+    setImageUploading(false);
+    setProductDetailLoading(false);
+    void releaseStaged();
+    setEditingProduct(null);
+    clearPendingPreviews();
+    setImageEnhancements([]);
+    setSelectedEnhancementIds([]);
+    setProductFormErrors({});
+  }
+
   function closeAddProduct() {
+    if (productSaving) return;
+    const shouldRefreshCatalog = newProductId !== null;
+    uploadController.current?.abort();
+    enhancementController.current?.abort();
+    dialogGeneration.current += 1;
+    setImageUploading(false);
+    void releaseStaged();
     setShowAddProduct(false);
     setNewProductId(null);
     setImageEnhancements([]);
     setSelectedEnhancementIds([]);
-    setPendingPreviews([]);
-    setNewProduct({ sku: "", name: "", category: categories.find(category => category.active)?.name ?? "", pack: "", price: 0, stock: 0, image_urls: [] });
+    clearPendingPreviews();
+    setProductFormErrors({});
+    setSkuAvailable(null);
+    setNewProduct({ sku: "", name: "", category: categories.find(category => category.active)?.name ?? "", pack: "", price: "", stock: "", image_urls: [] });
+    if (shouldRefreshCatalog) void loadCatalog(1);
   }
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
     if (newProduct.image_urls.length + pendingPreviews.length + files.length > 12) {
-      setActionError(t("tooManyProductImages"));
+      setProductFormErrors(errors => ({ ...errors, images: t("tooManyProductImages") }));
       return;
     }
     if (files.some(file => file.size > 5 * 1024 * 1024)) {
-      setActionError(t("imageTooLarge"));
+      setProductFormErrors(errors => ({ ...errors, images: t("imageTooLarge") }));
       return;
     }
     if (files.some(file => !file.type.match(/^image\/(jpeg|png|webp)$/))) {
-      setActionError(t("invalidImageType"));
+      setProductFormErrors(errors => ({ ...errors, images: t("invalidImageType") }));
       return;
     }
     const blobs = files.map(file => URL.createObjectURL(file));
+    const generation = dialogGeneration.current;
+    const controller = new AbortController();
     setPendingPreviews(prev => [...prev, ...blobs]);
     try {
-      setActionError("");
+      setCatalogError("");
+      setProductFormErrors(errors => ({ ...errors, images: undefined }));
       setImageUploading(true);
-      const { urls } = await uploadProductImages(files);
+      uploadController.current = controller;
+      const response = await uploadProductImages(files, controller.signal);
+      if (generation !== dialogGeneration.current) {
+        void releaseProductUploads(response.uploads.map(upload => upload.id));
+        return;
+      }
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
-      setNewProduct(product => ({ ...product, image_urls: [...product.image_urls, ...urls] }));
+      setStagedUploads(current => [...current, ...response.uploads]);
+      setNewProduct(product => ({ ...product, image_urls: [...product.image_urls, ...response.urls] }));
     } catch (error) {
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
-      setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+      if (!(error instanceof DOMException && error.name === "AbortError")) setProductFormErrors(errors => ({ ...errors, images: catalogErrorMessage(error, t("unableSaveProduct")) }));
     } finally {
-      setImageUploading(false);
+      if (generation === dialogGeneration.current) {
+        setImageUploading(false);
+        if (uploadController.current === controller) uploadController.current = null;
+      }
       e.target.value = "";
     }
   }
@@ -334,56 +504,66 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setNewCategoryName("");
       await loadCategories();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableSaveCategory"));
+      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
     } finally {
       setCategorySaving(false);
     }
   }
 
-  async function loadImageEnhancements(productId: number) {
+  async function loadImageEnhancements(productId: number, signal?: AbortSignal, generation = dialogGeneration.current) {
+    if (generation !== dialogGeneration.current) return;
+    const controller = signal ? null : new AbortController();
+    if (controller) {
+      enhancementController.current?.abort();
+      enhancementController.current = controller;
+    }
     setEnhancementLoading(true);
     try {
-      const response = await getImageEnhancements(productId);
+      const response = await getImageEnhancements(productId, signal ?? controller?.signal);
+      if (generation !== dialogGeneration.current) return;
       setImageEnhancements(response.items);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableLoadImageEnhancements"));
+      if (!(error instanceof DOMException && error.name === "AbortError") && generation === dialogGeneration.current) setCatalogError(error instanceof Error ? error.message : t("unableLoadImageEnhancements"));
     } finally {
-      setEnhancementLoading(false);
+      if (generation === dialogGeneration.current) setEnhancementLoading(false);
+      if (controller && enhancementController.current === controller) enhancementController.current = null;
     }
   }
 
   async function requestImageEnhancements(force = false, imageIds = selectedEnhancementIds) {
     const productId = newProductId ?? editingProduct?.id;
     if (!productId || enhancementAction || imageIds.length === 0) return;
+    const generation = dialogGeneration.current;
     setEnhancementAction(true);
     try {
-      setActionError("");
+      setCatalogError("");
       const response = await queueImageEnhancements(productId, { force, image_ids: imageIds });
-      setImageEnhancements(response.items);
+      if (generation === dialogGeneration.current) setImageEnhancements(response.items);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableQueueImageEnhancements"));
+      if (generation === dialogGeneration.current) setCatalogError(error instanceof Error ? error.message : t("unableQueueImageEnhancements"));
     } finally {
-      setEnhancementAction(false);
+      if (generation === dialogGeneration.current) setEnhancementAction(false);
     }
   }
 
   async function reviewEnhancements(decision: "approve" | "reject", imageIds: number[]) {
     const productId = newProductId ?? editingProduct?.id;
     if (!productId || enhancementReviewAction || imageIds.length === 0) return;
+    const generation = dialogGeneration.current;
     setEnhancementReviewAction(true);
     try {
-      setActionError("");
+      setCatalogError("");
       const response = await reviewImageEnhancements(productId, imageIds, decision);
-      setImageEnhancements(response.items);
+      if (generation === dialogGeneration.current) setImageEnhancements(response.items);
       await onPortalRefresh();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableReviewImageEnhancements"));
+      if (generation === dialogGeneration.current) setCatalogError(error instanceof Error ? error.message : t("unableReviewImageEnhancements"));
     } finally {
-      setEnhancementReviewAction(false);
+      if (generation === dialogGeneration.current) setEnhancementReviewAction(false);
     }
   }
 
-  function normalizeProductImages(product: Product, detail?: { image?: string | null; images?: string[] }) {
+  function normalizeProductImages(product: { image?: string | null; images?: string[] }, detail?: { image?: string | null; images?: string[] }) {
     return Array.from(new Set([
       ...(detail?.images ?? []),
       detail?.image,
@@ -392,18 +572,31 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     ].filter((url): url is string => Boolean(url))));
   }
 
-  async function openEditProduct(product: Product) {
-    setActionError("");
+  async function openEditProduct(product: AdminProductDetail) {
+    detailController.current?.abort();
+    const generation = ++dialogGeneration.current;
+    const controller = new AbortController();
+    detailController.current = controller;
+    setCatalogError("");
     setProductDetailLoading(true);
-    setEditingProduct({ ...product, images: product.imageAssets?.map(image => image.originalUrl) ?? normalizeProductImages(product) });
+    setEditingProduct({
+      ...product,
+      price: String(product.price),
+      stock: String(product.stock),
+      active: product.active ?? true,
+      images: product.imageAssets?.map(image => image.originalUrl) ?? normalizeProductImages(product),
+    });
     setImageEnhancements(product.imageAssets ?? []);
     setSelectedEnhancementIds((product.imageAssets ?? []).map(image => image.imageId));
     try {
-      const detail = await getProductDetail(product.id);
+      const detail = await getProductDetail(product.id, controller.signal);
+      if (generation !== dialogGeneration.current) return;
       setEditingProduct(current => current?.id === product.id ? {
         ...current,
         ...detail,
         sku: detail.sku ?? current.sku,
+        price: String(detail.price),
+        stock: String(detail.stock),
         images: detail.imageAssets?.map(image => image.originalUrl) ?? normalizeProductImages(current, detail),
       } : current);
       if (detail.imageAssets) {
@@ -411,11 +604,12 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         setSelectedEnhancementIds(detail.imageAssets.map(image => image.imageId));
       }
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableLoadProductImages"));
+      if (!(error instanceof DOMException && error.name === "AbortError") && generation === dialogGeneration.current) setCatalogError(error instanceof Error ? error.message : t("unableLoadProductImages"));
     } finally {
-      setProductDetailLoading(false);
+      if (generation === dialogGeneration.current) setProductDetailLoading(false);
     }
-    void loadImageEnhancements(product.id);
+    await loadImageEnhancements(product.id, controller.signal, generation);
+    if (detailController.current === controller) detailController.current = null;
   }
 
   const hasSelectedActiveEnhancements = imageEnhancements.some(item =>
@@ -426,7 +620,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   useEffect(() => {
     const productId = newProductId ?? editingProduct?.id;
     if (!productId || !hasSelectedActiveEnhancements) return;
-    const timer = window.setInterval(() => { void loadImageEnhancements(productId); }, 4000);
+    const generation = dialogGeneration.current;
+    const timer = window.setInterval(() => { void loadImageEnhancements(productId, undefined, generation); }, 4000);
     return () => window.clearInterval(timer);
   }, [newProductId, editingProduct?.id, hasSelectedActiveEnhancements]);
 
@@ -480,22 +675,30 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   async function handleSaveEditProduct(e: React.FormEvent) {
     e.preventDefault();
-    if (!editingProduct) return;
+    if (!editingProduct || imageUploading || productDetailLoading) return;
+    const errors = validateProductForm(editingProduct);
+    setProductFormErrors(errors);
+    if (Object.keys(errors).length) return;
     setProductSaving(true);
     try {
-      setActionError("");
+      setCatalogError("");
+      const stagedUrls = new Set(stagedUploads.map(upload => upload.url));
       await patchProduct(editingProduct.id, {
         name: editingProduct.name,
         category: editingProduct.category,
         pack: editingProduct.pack,
-        price: editingProduct.price,
-        stock: editingProduct.stock,
-        image_urls: editingProduct.images,
+        price: Number(editingProduct.price),
+        stock: Number(editingProduct.stock),
+        image_urls: editingProduct.images.filter(url => !stagedUrls.has(url)),
+        staged_upload_ids: stagedUploads.map(upload => upload.id),
+        expected_updated_at: editingProduct.updatedAt,
       });
+      setStagedUploads([]);
       setEditingProduct(null);
+      await loadCatalog(catalogPage);
       await onPortalRefresh();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+      setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
     } finally {
       setProductSaving(false);
     }
@@ -506,33 +709,63 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
     if (editingProduct.images.length + files.length > 12) {
-      setActionError(t("tooManyProductImages"));
+      setProductFormErrors(errors => ({ ...errors, images: t("tooManyProductImages") }));
       return;
     }
     if (files.some(file => file.size > 5 * 1024 * 1024)) {
-      setActionError(t("imageTooLarge"));
+      setProductFormErrors(errors => ({ ...errors, images: t("imageTooLarge") }));
       return;
     }
     if (files.some(file => !file.type.match(/^image\/(jpeg|png|webp)$/))) {
-      setActionError(t("invalidImageType"));
+      setProductFormErrors(errors => ({ ...errors, images: t("invalidImageType") }));
       return;
     }
     const blobs = files.map(file => URL.createObjectURL(file));
+    const generation = dialogGeneration.current;
+    const controller = new AbortController();
     setPendingPreviews(prev => [...prev, ...blobs]);
     try {
-      setActionError("");
+      setCatalogError("");
+      setProductFormErrors(errors => ({ ...errors, images: undefined }));
       setImageUploading(true);
-      const { urls } = await uploadProductImages(files);
+      uploadController.current = controller;
+      const response = await uploadProductImages(files, controller.signal);
+      if (generation !== dialogGeneration.current) {
+        void releaseProductUploads(response.uploads.map(upload => upload.id));
+        return;
+      }
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
-      setEditingProduct(product => product ? { ...product, images: [...product.images, ...urls] } : null);
+      setStagedUploads(current => [...current, ...response.uploads]);
+      setEditingProduct(product => product ? { ...product, images: [...product.images, ...response.urls] } : null);
     } catch (error) {
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
-      setActionError(error instanceof Error ? error.message : t("unableSaveProduct"));
+      if (!(error instanceof DOMException && error.name === "AbortError")) setProductFormErrors(errors => ({ ...errors, images: catalogErrorMessage(error, t("unableSaveProduct")) }));
     } finally {
-      setImageUploading(false);
+      if (generation === dialogGeneration.current) {
+        setImageUploading(false);
+        if (uploadController.current === controller) uploadController.current = null;
+      }
       e.target.value = "";
+    }
+  }
+
+  async function confirmProductStatus(event: React.FormEvent) {
+    event.preventDefault();
+    if (!productStatusRequest || (!productStatusRequest.active && !productStatusReason.trim())) return;
+    setProductStatusSaving(true);
+    setCatalogError("");
+    try {
+      await updateProductStatus(productStatusRequest.product.id, productStatusRequest.active, productStatusReason.trim() || undefined);
+      setProductStatusRequest(null);
+      setProductStatusReason("");
+      await loadCatalog(catalogPage);
+      await onPortalRefresh();
+    } catch (error) {
+      setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
+    } finally {
+      setProductStatusSaving(false);
     }
   }
 
@@ -543,25 +776,13 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       await updateCategory(category.id, { active: !category.active });
       await loadCategories();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableSaveCategory"));
+      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
     } finally {
       setCategoryActionId(null);
     }
   }
 
-  const filteredBuyers = buyers.filter(b => {
-    const matchesSearch = b.business.toLowerCase().includes(buyerSearch.toLowerCase()) || b.contact.toLowerCase().includes(buyerSearch.toLowerCase());
-    const matchesStatus = !buyerStatus || b.status === buyerStatus;
-    return matchesSearch && matchesStatus;
-  });
-  const filteredProducts = products.filter(product => {
-    const query = catalogSearch.trim().toLowerCase();
-    const matchesSearch = !query || [product.name, product.category, product.pack].some(value => value.toLowerCase().includes(query));
-    const matchesCategory = !catalogCategory || product.category === catalogCategory;
-    const matchesStock = !catalogStock || product.stock > 0;
-    return matchesSearch && matchesCategory && matchesStock;
-  });
-  const catalogCategories = Array.from(new Set(products.map(product => product.category))).sort();
+  const catalogCategories = categories.map(category => category.name);
 
   return (
     <div className="dashboardShell">
@@ -583,298 +804,165 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
       <div className="dashContent">
         {section === "overview" && (
-          <>
-            <div className="dashWelcome">
-              <div>
-                <span className="dashEyebrow">{t("adminDashboard")}</span>
-                <h1>{t("platformOverview")}</h1>
-                <p>{t("platformOverviewDesc")}</p>
-              </div>
-              <div className="overviewHeaderActions">
-                <AsyncButton className="overviewRefreshButton" type="button" pending={isFetching} pendingLabel={t("refreshing")} onClick={() => void onPortalRefresh()}><RefreshCw size={16} aria-hidden="true" />{t("refresh")}</AsyncButton>
-                <div className="datePill"><span>{t("lastUpdated")}</span><b>{formatDate(new Date())}</b></div>
-              </div>
-            </div>
-
-            {isFetching ? (
-              <div className="skeletonGrid">{Array(4).fill(0).map((_, i) => <div key={i} className="skeletonCard" />)}</div>
-            ) : (
-              <div className="metricGrid">
-                <Metric icon={<Users />} label={t("activeBuyers")} value={formatNumber(stats?.activeBuyers ?? 0)} foot={t("currentActiveAccounts")} />
-                <Metric icon={<Clock3 />} label={t("pendingApprovals")} value={formatNumber(stats?.pendingBuyers ?? 0)} foot={t("awaitingReview")} highlight />
-                <Metric icon={<PackageCheck />} label={t("totalOrders")} value={formatNumber(stats?.totalOrders ?? 0)} foot={t("grossValue", { amount: formatCurrency(stats?.grossOrderValue ?? 0) })} />
-                <Metric icon={<Boxes />} label={t("products")} value={formatNumber(stats?.totalProducts ?? 0)} foot={t("inStockCount", { count: formatNumber(stats?.inStockProducts ?? 0) })} />
-              </div>
-            )}
-
-            <div className="dashTwoCol adminCols">
-              <section className="panel">
-                <PanelHead kicker={t("retention")} title={t("buyerRetention")} action={t("sixMonths")} />
-                <p className="panelDescription">{t("retentionDescription")}</p>
-                <div className="retentionSummary">
-                  <div><b>{(() => { const latest = portalData.retention.filter(r => r.periodDays === 30).at(-1); return latest ? `${Number(latest.rate).toFixed(1)}%` : "—"; })()}</b><span>{t("retention30Day")}</span></div>
-                  <span className="goodPill"><Check size={13} /> {t("healthy")}</span>
-                </div>
-                <div className="retentionBands">
-                  {[7, 30, 90].map(periodDays => {
-                    const latest = portalData.retention.filter(r => r.periodDays === periodDays).at(-1);
-                    const value = latest ? Number(latest.rate) : 0;
-                    return (
-                    <div key={periodDays}><span>{t("retentionDays", { count: periodDays })}</span><b>{value.toFixed(1)}%</b><i><em style={{ width: `${value}%` }} /></i></div>
-                  ); })}
-                </div>
-              </section>
-              <section className="panel">
-                <PanelHead kicker={t("approvals")} title={t("newApprovalRequests")} />
-                <div className="approvalCount"><span><b>{formatNumber(stats?.pendingBuyers ?? 0)}</b> {t("pendingApprovals").toLowerCase()}</span><small>{t("updatedNow")}</small></div>
-                {portalData.userRetention.filter(b => isPendingApproval(b.status)).slice(0, 3).map(b => (
-                  <div className="approval" key={b.id}>
-                    <span className="avatar">{b.contact.split(" ").map(w => w[0]).join("").slice(0, 2)}</span>
-                    <div><b>{b.business}</b><small>{b.contact} - {b.lastActive}</small></div>
-                    <button className="approve" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "active", b.business)} aria-label={`${t("approve")} ${b.business}`}><Check size={14} aria-hidden="true" /></button>
-                    <button className="reject" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "rejected", b.business)} aria-label={`${t("reject")} ${b.business}`}><X size={14} aria-hidden="true" /></button>
-                  </div>
-                ))}
-                <button className="outlineButton" onClick={() => setSection("buyers")}>{t("buyerManagement")}</button>
-              </section>
-            </div>
-
-            <section className="panel">
-              <PanelHead kicker={t("userRetention")} title={t("buyerActivityMatrix")} />
-              <div className="retentionUserTable">
-                <div className="retentionUserRow retentionUserHead">
-                {[t("buyer"), t("order"), t("retentionDays", { count: 7 }), t("retentionDays", { count: 30 }), t("retentionDays", { count: 90 }), t("status"), t("lastActive")].map(h => <span key={h}>{h}</span>)}
-                </div>
-                {portalData.userRetention.slice(0, 5).map(b => (
-                  <div className="retentionUserRow" key={b.id}>
-                    <span data-label={t("buyer")}><b>{b.business}</b><small>{b.contact}</small></span>
-                    <span data-label={t("orders")}>{formatNumber(b.orders)}</span>
-                    <span data-label={t("retentionDays", { count: 7 })} className="retentionValue">{b.retention7}%</span>
-                    <span data-label={t("retentionDays", { count: 30 })} className="retentionValue">{b.retention30}%</span>
-                    <span data-label={t("retentionDays", { count: 90 })} className="retentionValue">{b.retention90}%</span>
-                    <span data-label={t("status")} className={`userHealth ${b.status === "active" ? "" : isPendingApproval(b.status) ? "new-approval" : "at-risk"}`}>{localizeStatus(b.status, language)}</span>
-                    <span data-label={t("lastActive")} className="mutedCell">{b.lastActive}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </>
+          <OverviewSection
+            portalData={portalData}
+            isFetching={isFetching}
+            buyerActionPending={buyerActionId !== null}
+            onRefresh={onPortalRefresh}
+            onBuyerStatus={requestBuyerStatus}
+            onOpenBuyers={() => setSection("buyers")}
+          />
         )}
 
         {section === "orders" && (
-          <div className="listPage">
-            <div className="pageToolbar">
-              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1>{t("orderManagement")}</h1><p>{t("orderManagementDesc")}</p></div>
-            </div>
-            <div className="sectionMetrics">
-              <span><b>{formatNumber(orderTotalCount)}</b><small>{t("totalOrders")}</small></span>
-              <span><b>{formatNumber(orders.filter(o => o.status === "submitted").length)}</b><small>{t("pending")}</small></span>
-            </div>
-            <section className="panel listPanel">
-              {actionError && <div className="apiError" role="alert">{actionError}</div>}
-              <div className="listToolbar">
-                <label className="listSearch"><Search size={16} aria-hidden="true" /><span className="srOnly">{t("searchOrders")}</span><input name="order-search" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder={t("searchOrders")} autoComplete="off" spellCheck={false} /></label>
-                <select name="order-status-filter" value={orderStatusFilter} onChange={e => setOrderStatusFilter(e.target.value)} aria-label={t("status")}>
-                  <option value="">{t("allStatuses")}</option>
-                  {["submitted", "approved", "processing", "dispatched", "delivered", "rejected", "cancelled"].map(s => (
-                    <option key={s} value={s}>{localizeStatus(s, language)}</option>
-                  ))}
-                </select>
-              </div>
-              <ResponsiveTable<AdminOrderRow>
-                caption={t("orderManagement")}
-                loading={ordersLoading}
-                loadingLabel={t("loadingOrders")}
-                rows={orders}
-                getRowKey={order => order.id}
-                empty={<><h3>{t("noOrders")}</h3><p>{t("tryAnother")}</p></>}
-                columns={[
-                  { key: "order", label: t("order"), render: o => <button className="tableLink" onClick={() => setSelectedOrderId(o.id)} aria-label={`${t("orderDetail")} ${o.order_number}`}>{o.order_number}</button> },
-                  { key: "business", label: t("business"), render: o => o.business ?? "—" },
-                  { key: "date", label: t("date"), render: o => formatDate(o.created_at) },
-                  { key: "items", label: t("items"), render: o => formatNumber(o.items) },
-                  { key: "amount", label: t("amount"), render: o => formatCurrency(Number(o.total)) },
-                  { key: "status", label: t("status"), render: o => <span className={`dataStatus ${o.status}`}>{localizeStatus(o.status, language)}</span> },
-                ]}
-              />
-              {orderNextPage !== null && (
-                <div className="modalActions">
-                  <button type="button" disabled={ordersLoading} onClick={() => { updateQuery({ orderPage: orderNextPage }); void loadOrders(orderNextPage); }}>{ordersLoading ? t("loadingOrders") : t("loadMoreOrders")}</button>
-                </div>
-              )}
-            </section>
-          </div>
+          <OrdersSection
+            orders={orders}
+            loading={ordersLoading}
+            error={actionError}
+            page={orderPage}
+            totalCount={orderTotalCount}
+            search={orderSearch}
+            status={orderStatusFilter}
+            onSearch={setOrderSearch}
+            onStatus={setOrderStatusFilter}
+            onOpenOrder={setSelectedOrderId}
+            onPage={page => {
+              setOrderPage(page);
+              updateQuery({ orderPage: page });
+            }}
+          />
         )}
 
         {section === "buyers" && (
-          <div className="listPage">
-            <div className="pageToolbar">
-              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1>{t("buyerManagement")}</h1><p>{t("buyerManagementDesc")}</p></div>
-            </div>
-            <div className="sectionMetrics">
-              <span><b>{formatNumber(portalData.userRetention.length)}</b><small>{t("totalBuyers")}</small></span>
-              <span><b>{formatNumber(portalData.userRetention.filter(b => b.status === "active").length)}</b><small>{t("active")}</small></span>
-              <span><b>{formatNumber(portalData.userRetention.filter(b => isPendingApproval(b.status)).length)}</b><small>{t("pending")}</small></span>
-            </div>
-            <section className="panel listPanel">
-              {actionError && <div className="apiError" role="alert">{actionError}</div>}
-              <div className="listToolbar">
-                <label className="listSearch"><Search size={16} aria-hidden="true" /><span className="srOnly">{t("searchBuyers")}</span><input name="buyer-search" value={buyerSearch} onChange={e => setBuyerSearch(e.target.value)} placeholder={t("searchBuyers")} autoComplete="off" spellCheck={false} /></label>
-                <select name="buyer-status-filter" value={buyerStatus} onChange={e => setBuyerStatus(e.target.value)} aria-label={t("filterByStatus")}>
-                  <option value="">{t("allStatuses")}</option>
-                  {[
-                    ["active", t("active")], ["pending_approval", t("pending")], ["suspended", t("suspended")], ["rejected", t("rejected")],
-                  ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </div>
-              <ResponsiveTable<BuyerRow>
-                caption={t("buyerManagement")}
-                loading={buyersLoading}
-                loadingLabel={t("loadingBuyers")}
-                rows={filteredBuyers}
-                getRowKey={buyer => buyer.id}
-                empty={<><h3>{t("noBuyers")}</h3><p>{t("tryAnother")}</p></>}
-                columns={[
-                  { key: "business", label: t("business"), render: b => <span className="primaryCell">{b.business}</span> },
-                  { key: "contact", label: t("contact"), render: b => b.contact },
-                  { key: "orders", label: t("orders"), render: b => formatNumber(b.orders) },
-                  { key: "status", label: t("status"), render: b => <span className={`dataStatus ${b.status}`}>{localizeStatus(b.status, language)}</span> },
-                  { key: "lastActive", label: t("lastActive"), render: b => b.lastActive || "—" },
-                  {
-                    key: "actions",
-                    label: t("actions"),
-                    className: "actionsCell",
-                    render: b => <div className="tableActions">
-                      {isPendingApproval(b.status) && <>
-                        <button className="approve" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "active", b.business)}>{buyerActionId === b.id ? t("submitting") : t("approve")}</button>
-                        <button className="reject" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "rejected", b.business)}>{t("reject")}</button>
-                      </>}
-                      {b.status === "active" && <button className="reject" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "suspended", b.business)}>{buyerActionId === b.id ? t("submitting") : t("suspend")}</button>}
-                      {b.status === "suspended" && <button className="approve" disabled={buyerActionId !== null} onClick={() => requestBuyerStatus(b.id, "active", b.business)}>{buyerActionId === b.id ? t("submitting") : t("reactivate")}</button>}
-                    </div>,
-                  },
-                ]}
-              />
-            </section>
-          </div>
+          <BuyersSection
+            buyers={buyers}
+            portalData={portalData}
+            loading={buyersLoading}
+            error={actionError}
+            page={buyerPage}
+            totalCount={buyerTotalCount}
+            search={buyerSearch}
+            status={buyerStatus}
+            actionId={buyerActionId}
+            onSearch={setBuyerSearch}
+            onStatus={setBuyerStatus}
+            onPage={page => {
+              setBuyerPageState(page);
+              updateQuery({ buyerPage: page });
+            }}
+            onBuyerStatus={requestBuyerStatus}
+          />
         )}
 
         {section === "catalog" && (
-          <div className="listPage">
-            <div className="pageToolbar">
-              <div><span className="dashEyebrow">{t("adminConsole")}</span><h1>{t("catalogManagement")}</h1><p>{t("catalogManagementDesc")}</p></div>
-              <div className="toolbarActions">
-                <button className="secondaryAction" type="button" onClick={() => setShowCategories(true)}>{t("manageCategories")}</button>
-                <button className="catalogActions" onClick={() => setShowAddProduct(true)}><Plus size={15} aria-hidden="true" /> {t("saveProduct")}</button>
-              </div>
-            </div>
-            <section className="panel listPanel">
-              <div className="listToolbar">
-                <label className="listSearch"><Search size={16} aria-hidden="true" /><span className="srOnly">{t("searchCatalog")}</span><input name="catalog-search" value={catalogSearch} onChange={e => setCatalogSearch(e.target.value)} placeholder={t("searchCatalog")} autoComplete="off" spellCheck={false} /></label>
-                <select name="catalog-category" value={catalogCategory} onChange={e => setCatalogCategory(e.target.value)} aria-label={t("filterByCategory")}>
-                  <option value="">{t("allCategories")}</option>
-                  {catalogCategories.map(category => <option key={category} value={category}>{localizeCategory(category, language)}</option>)}
-                </select>
-                <label className="checkFilter"><input type="checkbox" checked={catalogStock} onChange={e => setCatalogStock(e.target.checked)} /> {t("inStockOnly")}</label>
-              </div>
-              <ResponsiveTable<Product>
-                caption={t("catalogManagement")}
-                rows={filteredProducts}
-                getRowKey={product => product.id}
-                empty={<><h3>{t("noCatalogProducts")}</h3><p>{t("tryAnother")}</p></>}
-                columns={[
-                  { key: "name", label: t("productName"), render: product => <div className="catalogProductCell"><span className="catalogProductThumb">{(product.images?.[0] ?? product.image) ? <img src={product.images?.[0] ?? product.image ?? ""} alt="" width={52} height={52} loading="lazy" decoding="async" /> : <span aria-hidden="true"><Package size={19} /></span>}</span><span className="primaryCell">{product.name}<small className="tableSubtext">{product.pack}</small></span></div> },
-                  { key: "category", label: t("category"), render: product => localizeCategory(product.category, language) },
-                  { key: "price", label: t("price"), render: product => formatCurrency(product.price) },
-                  { key: "stock", label: t("stock"), render: product => formatNumber(product.stock) },
-                  { key: "status", label: t("status"), render: product => <span className={`dataStatus ${product.stock > 0 ? "active" : "low-stock"}`}>{product.stock > 0 ? t("active") : t("outOfStock")}</span> },
-                  { key: "actions", label: t("actions"), className: "actionsCell", render: product => <div className="tableActions"><button className="approve" onClick={() => openEditProduct(product)}><Pencil size={13} aria-hidden="true" /> {t("edit")}</button></div> },
-                ]}
-              />
-            </section>
+          <>
+            <CatalogSection
+              products={catalogProducts}
+              categories={catalogCategories}
+              loading={catalogLoading}
+              error={catalogError}
+              page={catalogPage}
+              totalCount={catalogTotalCount}
+              search={catalogSearch}
+              category={catalogCategory}
+              inStock={catalogStock}
+              activity={catalogActivity}
+              onSearch={setCatalogSearch}
+              onCategory={setCatalogCategory}
+              onStock={setCatalogStock}
+              onActivity={setCatalogActivity}
+              onPage={page => {
+                setCatalogPageState(page);
+                updateQuery({ catalogPage: page });
+              }}
+              onManageCategories={() => setShowCategories(true)}
+              onAddProduct={() => {
+                dialogGeneration.current += 1;
+                setCatalogError("");
+                setProductFormErrors({});
+                setStagedUploads([]);
+                setShowAddProduct(true);
+              }}
+              onEditProduct={product => void openEditProduct(product)}
+              onStatus={(product, active) => {
+                setProductStatusReason("");
+                setProductStatusRequest({ product, active });
+              }}
+            />
 
             {showAddProduct && (
-              <Dialog kicker={t("newProduct")} title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")} closeLabel={t("close")} onClose={closeAddProduct}>
+              <Dialog kicker={t("newProduct")} title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeAddProduct}>
                   <form onSubmit={handleAddProduct}>
-                    <fieldset className="productFormFields" disabled={newProductId !== null}>
-                    <label>{t("sku")} <input name="sku" value={newProduct.sku} onChange={e => setNewProduct(p => ({ ...p, sku: e.target.value }))} required /></label>
-                    <label>{t("productName")} <input name="product-name" value={newProduct.name} onChange={e => setNewProduct(p => ({ ...p, name: e.target.value }))} required /></label>
-                    <div className="formTwo">
-                      <label>{t("category")}
-                        <select name="category" value={newProduct.category} onChange={e => setNewProduct(p => ({ ...p, category: e.target.value }))} required>
-                          <option value="" disabled>{t("selectCategory")}</option>
-                          {categories.filter(category => category.active).map(category => <option key={category.id} value={category.name}>{category.name}</option>)}
-                        </select>
-                      </label>
-                      <label>{t("packSize")} <input name="pack" value={newProduct.pack} onChange={e => setNewProduct(p => ({ ...p, pack: e.target.value }))} /></label>
-                    </div>
-                    <div className="formTwo">
-                      <label>{t("price")} <input name="price" type="number" min="0" value={newProduct.price} onChange={e => setNewProduct(p => ({ ...p, price: +e.target.value }))} /></label>
-                      <label>{t("stock")} <input name="stock" type="number" min="0" value={newProduct.stock} onChange={e => setNewProduct(p => ({ ...p, stock: +e.target.value }))} /></label>
-                    </div>
-                    <div className="uploadField">
-                      <span className="formLabel">{t("productImages")}</span>
-                      <small className="fieldHint">{t("productImagesHint")}</small>
-                      <small className="imageCount" aria-live="polite">{t("attachedImageCount", { count: newProduct.image_urls.length })}</small>
-                      <div className="uploadRow">
-                        <label className="uploadButton">
-                          <Upload size={14} aria-hidden="true" />
-                          {imageUploading ? t("uploading") : t("uploadImages")}
-                          <input type="file" name="product-images" accept="image/jpeg,image/png,image/webp" multiple onChange={handleImageUpload} disabled={imageUploading} />
-                        </label>
-                        <div className="imagePreviewList">{pendingPreviews.map(url => <div className="imagePreview uploading" key={url}><img src={url} alt={t("uploading")} width={64} height={64} /><span>{t("uploading")}</span></div>)}{newProduct.image_urls.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setNewProduct(product => ({ ...product, image_urls: product.image_urls.filter(image => image !== url) }))} aria-label={`${t("remove")}: ${index + 1}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
-                      </div>
-                    </div>
-                    </fieldset>
+                    {catalogError && <div className="apiError" role="alert">{catalogError}</div>}
+                    <ProductFormFields
+                      value={newProduct}
+                      categories={categories}
+                      errors={productFormErrors}
+                      skuEditable
+                      skuAvailable={skuAvailable}
+                      disabled={newProductId !== null || productSaving}
+                      imageUploading={imageUploading}
+                      pendingPreviews={pendingPreviews}
+                      onFieldChange={(field, value) => {
+                        setNewProduct(product => ({ ...product, [field]: value }));
+                        setProductFormErrors(errors => ({ ...errors, [field]: undefined }));
+                      }}
+                      onImageUpload={handleImageUpload}
+                      onRemoveImage={url => {
+                        removeStagedImage(url);
+                        setNewProduct(product => ({ ...product, image_urls: product.image_urls.filter(image => image !== url) }));
+                      }}
+                    />
                     {newProductId !== null && renderEnhancementPanel()}
                     <div className="modalActions">
-                      <button type="button" onClick={closeAddProduct}>{newProductId ? t("close") : t("cancel")}</button>
-                      {newProductId === null && <AsyncButton type="submit" pending={productSaving} pendingLabel={t("saving")}><Plus size={14} aria-hidden="true" /> {t("saveProduct")}</AsyncButton>}
+                      <button type="button" disabled={imageUploading || productSaving} onClick={closeAddProduct}>{newProductId ? t("close") : t("cancel")}</button>
+                      {newProductId === null && <AsyncButton type="submit" pending={productSaving} disabled={imageUploading || skuAvailable === false} pendingLabel={t("saving")}><Plus size={14} aria-hidden="true" /> {t("saveProduct")}</AsyncButton>}
                     </div>
                   </form>
               </Dialog>
             )}
             {editingProduct && (
-              <Dialog kicker={t("editProduct")} title={editingProduct.name} closeLabel={t("close")} onClose={() => { setEditingProduct(null); setPendingPreviews([]); setImageEnhancements([]); setSelectedEnhancementIds([]); }}>
+              <Dialog kicker={t("editProduct")} title={editingProduct.name} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeEditProduct}>
                   <form onSubmit={handleSaveEditProduct}>
-                    <label>{t("sku")} <input value={editingProduct.sku} disabled /></label>
-                    <label>{t("productName")} <input value={editingProduct.name} onChange={e => setEditingProduct(p => p ? { ...p, name: e.target.value } : null)} required /></label>
-                    <div className="formTwo">
-                      <label>{t("category")}
-                        <select value={editingProduct.category} onChange={e => setEditingProduct(p => p ? { ...p, category: e.target.value } : null)} required>
-                          <option value="" disabled>{t("selectCategory")}</option>
-                          {categories.filter(category => category.active).map(category => <option key={category.id} value={category.name}>{category.name}</option>)}
-                        </select>
-                      </label>
-                      <label>{t("packSize")} <input value={editingProduct.pack} onChange={e => setEditingProduct(p => p ? { ...p, pack: e.target.value } : null)} /></label>
-                    </div>
-                    <div className="formTwo">
-                      <label>{t("price")} <input type="number" min="0" value={editingProduct.price} onChange={e => setEditingProduct(p => p ? { ...p, price: +e.target.value } : null)} /></label>
-                      <label>{t("stock")} <input type="number" min="0" value={editingProduct.stock} onChange={e => setEditingProduct(p => p ? { ...p, stock: +e.target.value } : null)} /></label>
-                    </div>
-                    <div className="uploadField">
-                      <span className="formLabel">{t("productImages")}</span>
-                      <small className="fieldHint">{t("productImagesHint")}</small>
-                      <small className="imageCount" aria-live="polite">{productDetailLoading ? t("loadingProductImages") : t("attachedImageCount", { count: editingProduct.images.length })}</small>
-                      <div className="uploadRow">
-                        <label className="uploadButton">
-                          <Upload size={14} aria-hidden="true" />
-                          {imageUploading ? t("uploading") : t("uploadImages")}
-                          <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleEditImageUpload} disabled={imageUploading} />
-                        </label>
-                        <div className="imagePreviewList" aria-busy={productDetailLoading}>{pendingPreviews.map(url => <div className="imagePreview uploading" key={url}><img src={url} alt={t("uploading")} width={64} height={64} /><span>{t("uploading")}</span></div>)}{editingProduct.images.map((url, index) => <div className="imagePreview" key={url}><img src={url} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} />{index === 0 && <span>{t("primaryImage")}</span>}<button type="button" onClick={() => setEditingProduct(product => product ? { ...product, images: product.images.filter(image => image !== url) } : null)} aria-label={`${t("removeProductImage", { number: index + 1 })}`}><X size={10} aria-hidden="true" /></button></div>)}</div>
-                      </div>
-                    </div>
+                    {catalogError && <div className="apiError" role="alert">{catalogError}</div>}
+                    <ProductFormFields
+                      value={{ ...editingProduct, image_urls: editingProduct.images }}
+                      categories={categories}
+                      errors={productFormErrors}
+                      skuEditable={false}
+                      imagesLoading={productDetailLoading}
+                      imageUploading={imageUploading}
+                      pendingPreviews={pendingPreviews}
+                      onFieldChange={(field: ProductFormField, value) => {
+                        setEditingProduct(product => product ? { ...product, [field]: value } : null);
+                        setProductFormErrors(errors => ({ ...errors, [field]: undefined }));
+                      }}
+                      onImageUpload={handleEditImageUpload}
+                      onRemoveImage={url => {
+                        removeStagedImage(url);
+                        setEditingProduct(product => product ? { ...product, images: product.images.filter(image => image !== url) } : null);
+                      }}
+                    />
                     {renderEnhancementPanel()}
                     <div className="modalActions">
-                      <button type="button" onClick={() => { setEditingProduct(null); setPendingPreviews([]); setSelectedEnhancementIds([]); }}>{t("cancel")}</button>
-                      <AsyncButton type="submit" pending={productSaving} disabled={productDetailLoading} pendingLabel={t("saving")}><Check size={14} aria-hidden="true" /> {t("saveChanges")}</AsyncButton>
+                      <button type="button" disabled={imageUploading || productSaving} onClick={closeEditProduct}>{t("cancel")}</button>
+                      <AsyncButton type="submit" pending={productSaving} disabled={productDetailLoading || imageUploading} pendingLabel={t("saving")}><Check size={14} aria-hidden="true" /> {t("saveChanges")}</AsyncButton>
                     </div>
                   </form>
               </Dialog>
             )}
-            {showCategories && <Dialog kicker={t("catalogManagement")} title={t("manageCategories")} closeLabel={t("close")} onClose={() => setShowCategories(false)}><div className="categoryManager"><form className="categoryCreateRow" onSubmit={handleCreateCategory} aria-busy={categorySaving}><label><span>{t("newCategory")}</span><input name="category-name" autoComplete="off" value={newCategoryName} onChange={event => setNewCategoryName(event.target.value)} placeholder={t("categoryNamePlaceholder")} maxLength={100} required /></label><button type="submit" disabled={!newCategoryName.trim() || categorySaving}>{categorySaving ? t("saving") : <><Plus size={14} aria-hidden="true" />{t("addCategory")}</>}</button></form>{categoriesLoading && <div className="asyncRegion" role="status" aria-live="polite">{t("loadingPortal")}</div>}<div className="categoryManageList">{categories.map(category => <div key={category.id}><span><b>{category.name}</b><small>{category.active ? t("active") : t("disabled")}</small></span><button type="button" disabled={categoryActionId !== null} onClick={() => void toggleCategory(category)}>{categoryActionId === category.id ? t("saving") : category.active ? t("disable") : t("reactivate")}</button></div>)}</div></div></Dialog>}
-          </div>
+            {showCategories && <CategoryManagerDialog
+              categories={categories}
+              loading={categoriesLoading}
+              saving={categorySaving}
+              actionId={categoryActionId}
+              newCategoryName={newCategoryName}
+              onNameChange={setNewCategoryName}
+              onCreate={handleCreateCategory}
+              onToggle={category => void toggleCategory(category)}
+              onClose={() => setShowCategories(false)}
+            />}
+          </>
         )}
 
         {selectedOrderId !== null && (
@@ -893,6 +981,15 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                 <button type="button" onClick={() => setStatusRequest(null)}>{t("cancel")}</button>
                 <button type="submit" className="reject" disabled={!statusReason.trim()}>{t("confirm")}</button>
               </div>
+            </form>
+          </Dialog>
+        )}
+        {productStatusRequest && (
+          <Dialog kicker={t("catalogManagement")} title={`${productStatusRequest.active ? t("restore") : t("archive")}: ${productStatusRequest.product.name}`} closeLabel={t("close")} onClose={() => { if (!productStatusSaving) setProductStatusRequest(null); }}>
+            <form onSubmit={confirmProductStatus}>
+              <p className="dialogNotice">{productStatusRequest.active ? t("restoreProductNotice") : t("archiveProductNotice")}</p>
+              {!productStatusRequest.active && <label>{t("archiveReason")}<textarea value={productStatusReason} onChange={event => setProductStatusReason(event.target.value)} required maxLength={500} rows={4} placeholder={t("reasonPlaceholder")} /></label>}
+              <div className="modalActions"><button type="button" disabled={productStatusSaving} onClick={() => setProductStatusRequest(null)}>{t("cancel")}</button><AsyncButton type="submit" className={productStatusRequest.active ? "approve" : "reject"} pending={productStatusSaving} disabled={!productStatusRequest.active && !productStatusReason.trim()} pendingLabel={t("saving")}>{productStatusRequest.active ? t("restore") : t("archive")}</AsyncButton></div>
             </form>
           </Dialog>
         )}

@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import App from "@/App";
-import { updateBuyerStatus } from "@/api/buyers";
+import { getBuyers, updateBuyerStatus } from "@/api/buyers";
+import { listAdminOrders } from "@/api/adminOrders";
+import { getProductDetail, listAdminProducts, patchProduct, updateProductStatus, uploadProductImages } from "@/api/catalog";
 
 const logout = vi.fn();
 const refetch = vi.fn();
@@ -17,6 +20,15 @@ vi.mock("@alphatrade/shared/auth", () => ({
 }));
 
 vi.mock("@alphatrade/shared/api", () => ({
+  RequestError: class RequestError extends Error {
+    status: number;
+    code: string | null;
+    constructor(message: string, status = 0, code: string | null = null) {
+      super(message);
+      this.status = status;
+      this.code = code;
+    }
+  },
   usePortalData: () => ({
     products: [{ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], min: 1 }],
     portalData: {
@@ -44,12 +56,21 @@ vi.mock("@/api/adminOrders", () => ({
 }));
 vi.mock("@/api/catalog", () => ({
   listCategories: vi.fn().mockResolvedValue([{ id: 1, name: "Beverages", sortOrder: 1, active: true }]),
-  getProductDetail: vi.fn().mockResolvedValue({ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [] }),
-  upsertProduct: vi.fn(), bulkImportProducts: vi.fn(), uploadProductImage: vi.fn(), uploadProductImages: vi.fn(), patchProduct: vi.fn(), queueImageEnhancements: vi.fn(), getImageEnhancements: vi.fn(), reviewImageEnhancements: vi.fn(), createCategory: vi.fn(), updateCategory: vi.fn(),
+  listAdminProducts: vi.fn().mockResolvedValue({ items: [{ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true }], page: 1, limit: 10, totalCount: 1, nextPage: null }),
+  getProductDetail: vi.fn().mockResolvedValue({ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:00:00Z" }),
+  upsertProduct: vi.fn(), bulkImportProducts: vi.fn(), uploadProductImage: vi.fn(), uploadProductImages: vi.fn(), releaseProductUploads: vi.fn(), checkSkuAvailability: vi.fn(), updateProductStatus: vi.fn(), patchProduct: vi.fn(), queueImageEnhancements: vi.fn(), getImageEnhancements: vi.fn(), reviewImageEnhancements: vi.fn(), createCategory: vi.fn(), updateCategory: vi.fn(),
 }));
 
 describe("admin application workflows", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.mocked(getBuyers).mockResolvedValue({ buyers: [{ id: 2, business: "Pending Shop", contact: "Buyer", district: "Colombo", type: "Retailer", status: "pending_approval", spend: 0, orders: 0, lastActive: null }], page: 1, limit: 10, totalCount: 1, nextPage: null });
+    vi.mocked(listAdminProducts).mockResolvedValue({ items: [{ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true }], page: 1, limit: 10, totalCount: 1, nextPage: null });
+    vi.mocked(getProductDetail).mockResolvedValue({ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:00:00Z" });
+    vi.mocked(patchProduct).mockResolvedValue({ ok: true, product: { id: 1, sku: "TEA", name: "Updated Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:01:00Z" } });
+    window.history.replaceState(null, "", "/");
+  });
 
   it("navigates management sections and approves a pending buyer", async () => {
     render(<LanguageProvider><App /></LanguageProvider>);
@@ -57,12 +78,96 @@ describe("admin application workflows", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: "Buyer management" })[0]);
     await screen.findByRole("table", { name: "Buyer management" });
-    fireEvent.click(screen.getByRole("button", { name: /^Approve$/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Approve$/ }));
     await waitFor(() => expect(updateBuyerStatus).toHaveBeenCalledWith(2, "active", undefined));
 
     fireEvent.click(screen.getByRole("button", { name: "Order management" }));
     await screen.findByRole("table", { name: "Order management" });
-    fireEvent.click(screen.getByRole("button", { name: "Catalog" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Catalog" })[0]);
     await screen.findByRole("table", { name: "Catalog management" });
+  });
+
+  it("sends buyer and catalog filters to paginated APIs", async () => {
+    window.history.replaceState(null, "", "/?section=buyers&buyerSearch=shop&buyerStatus=disabled&buyerPage=2");
+    render(<LanguageProvider><App /></LanguageProvider>);
+    await waitFor(() => expect(getBuyers).toHaveBeenCalledWith({ page: 2, search: "shop", status: "disabled" }));
+    window.history.replaceState(null, "", "/?section=catalog");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await waitFor(() => expect(listAdminProducts).toHaveBeenCalledWith(expect.objectContaining({ page: 1, activity: "active" }), expect.any(AbortSignal)));
+  });
+
+  it("restores the order page from the URL and requests that server page", async () => {
+    window.history.replaceState(null, "", "/?section=orders&orderPage=2&orderSearch=AT-2&orderStatus=approved");
+    vi.mocked(listAdminOrders).mockResolvedValue({ items: [], page: 2, limit: 10, totalCount: 11, nextPage: null });
+    render(<LanguageProvider><App /></LanguageProvider>);
+    await waitFor(() => expect(listAdminOrders).toHaveBeenCalledWith({ page: 2, limit: 10, search: "AT-2", status: "approved" }));
+  });
+
+  it("requires a reason before rejecting a buyer", async () => {
+    window.history.replaceState(null, "", "/?section=buyers");
+    render(<LanguageProvider><App /></LanguageProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /^Reject$/ }));
+    const confirm = screen.getAllByRole("button", { name: "Confirm" }).at(-1)!;
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Incomplete registration" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(updateBuyerStatus).toHaveBeenCalledWith(2, "rejected", "Incomplete registration"));
+  });
+
+  it("shows field validation and does not submit an invalid product", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(<LanguageProvider><App /></LanguageProvider>);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    fireEvent.submit(screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!);
+    expect(await screen.findByText("SKU is required.")).toBeTruthy();
+    expect(screen.getByText("Product name is required.")).toBeTruthy();
+    expect(screen.getByText("Pack size is required.")).toBeTruthy();
+  });
+
+  it("translates catalog API error codes into actionable messages", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(listAdminProducts).mockRejectedValue(
+      new RequestError("Upload failed", 422, "UPLOAD_TYPE_REJECTED"),
+    );
+
+    render(<LanguageProvider><App /></LanguageProvider>);
+
+    expect(await screen.findByText("Only JPEG, PNG, WebP allowed")).toBeTruthy();
+  });
+
+  it("rejects oversized uploads at the image field before calling the API", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(<LanguageProvider><App /></LanguageProvider>);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const input = document.querySelector<HTMLInputElement>('input[name="product-images"]')!;
+    const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "large.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [oversized] } });
+    expect(await screen.findByText("Image too large (max 5MB)")).toBeTruthy();
+    expect(uploadProductImages).not.toHaveBeenCalled();
+  });
+
+  it("requires an archive reason and sends the audited status mutation", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(updateProductStatus).mockResolvedValue({ ok: true, product: { id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: false } });
+    render(<LanguageProvider><App /></LanguageProvider>);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Archive" }))[0]);
+    const confirm = screen.getAllByRole("button", { name: "Archive" }).at(-1)!;
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Archive reason"), { target: { value: "Discontinued by supplier" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(updateProductStatus).toHaveBeenCalledWith(1, false, "Discontinued by supplier"));
+  });
+
+  it("sends the product version when saving an edit", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(<LanguageProvider><App /></LanguageProvider>);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: "Tea" });
+    fireEvent.change(screen.getByLabelText("Product name"), { target: { value: "Updated Tea" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(patchProduct).toHaveBeenCalledWith(1, expect.objectContaining({
+      name: "Updated Tea",
+      expected_updated_at: "2026-08-14T07:00:00Z",
+    })));
   });
 });

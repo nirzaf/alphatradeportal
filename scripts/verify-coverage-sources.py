@@ -50,6 +50,7 @@ def requires_coverage(path: str) -> bool:
         "/tests/" in path
         or "/test/" in path
         or "/migrations/" in path
+        or "/src/types/" in path
         or path.endswith(".d.ts")
         or Path(path).name.startswith(("seed-", "migrate-"))
     )

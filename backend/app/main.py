@@ -22,6 +22,9 @@ from app.routers import admin_orders, buyers, catalog, notifications, onboarding
 from app.routers.system_logs import router as system_logs_router
 from app.services import outbox_service
 from app.services.image_enhancement import worker_loop as image_enhancement_worker_loop
+from app.services.product_uploads import worker_loop as product_upload_worker_loop
+from app.services.reservation_expiry import worker_loop as reservation_expiry_worker_loop
+from app.security.redaction import redact_text
 
 
 async def _outbox_flush_loop() -> None:
@@ -38,6 +41,7 @@ async def _outbox_flush_loop() -> None:
                 values = await get_values(session)
                 if values["outbox_flush_enabled"]:
                     await outbox_service.flush_pending(session, max_items=values["outbox_flush_batch_size"])
+                await outbox_service.backlog_snapshot(session)
                 await session.commit()
                 interval_seconds = values["outbox_flush_interval_seconds"]
         except asyncio.CancelledError:
@@ -51,8 +55,12 @@ async def _outbox_flush_loop() -> None:
 async def lifespan(app: FastAPI):
     flush_task: asyncio.Task[None] | None = None
     image_task: asyncio.Task[None] | None = None
+    upload_cleanup_task: asyncio.Task[None] | None = None
+    reservation_expiry_task: asyncio.Task[None] | None = None
     flush_task = asyncio.create_task(_outbox_flush_loop())
     image_task = asyncio.create_task(image_enhancement_worker_loop())
+    upload_cleanup_task = asyncio.create_task(product_upload_worker_loop())
+    reservation_expiry_task = asyncio.create_task(reservation_expiry_worker_loop())
     yield
     # Shutdown: stop the flusher, then release pooled connections cleanly
     if flush_task is not None:
@@ -65,6 +73,18 @@ async def lifespan(app: FastAPI):
         image_task.cancel()
         try:
             await image_task
+        except asyncio.CancelledError:
+            pass
+    if upload_cleanup_task is not None:
+        upload_cleanup_task.cancel()
+        try:
+            await upload_cleanup_task
+        except asyncio.CancelledError:
+            pass
+    if reservation_expiry_task is not None:
+        reservation_expiry_task.cancel()
+        try:
+            await reservation_expiry_task
         except asyncio.CancelledError:
             pass
     await engine.dispose()
@@ -111,7 +131,7 @@ async def log_requests(request: Request, call_next):
             "correlation_id": request_id,
             "method": request.method,
             "path": request.url.path,
-            "query": str(request.url.query) if request.url.query else None,
+            "query": redact_text(str(request.url.query)) if request.url.query else None,
             "status": status_code,
             "duration_ms": elapsed_ms,
             "outcome": outcome,
@@ -158,14 +178,40 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     for err in exc.errors():
         location = ".".join(str(part) for part in err.get("loc", ()) if part != "body")
         messages.append(f"{location}: {err.get('msg', 'invalid')}" if location else str(err.get("msg", "invalid")))
+    request_id = request.state.request_id if hasattr(request.state, "request_id") else _get_correlation_id(request)
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
             "detail": "VALIDATION_ERROR",
             "message": "; ".join(messages),
-            "request_id": request.state.request_id if hasattr(request.state, "request_id") else request.headers.get("x-request-id"),
+            "request_id": request_id,
         },
-        headers={"x-correlation-id": request.state.request_id if hasattr(request.state, "request_id") else _get_correlation_id(request)},
+        headers={"x-correlation-id": request_id, "x-request-id": request_id},
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_error_handler(request: Request, exc: HTTPException):
+    """Attach an actionable message and trace ID without changing legacy detail codes."""
+    request_id = request.state.request_id if hasattr(request.state, "request_id") else _get_correlation_id(request)
+    raw_detail = exc.detail
+    if isinstance(raw_detail, dict):
+        coded_detail = raw_detail.get("detail") or raw_detail.get("code")
+        detail = coded_detail if coded_detail is not None else raw_detail
+        message = raw_detail.get("message") or (
+            str(coded_detail).replace("_", " ").title()
+            if coded_detail is not None
+            else "The request could not be completed."
+        )
+    else:
+        detail = raw_detail
+        message = str(raw_detail).replace("_", " ").title() if raw_detail else "The request could not be completed."
+    headers = dict(exc.headers or {})
+    headers.update({"x-correlation-id": request_id, "x-request-id": request_id})
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": detail, "message": message, "request_id": request_id},
+        headers=headers,
     )
 
 
@@ -186,7 +232,7 @@ async def unhandled_error_handler(request: Request, exc: Exception):
                 "request_id": request_id,
                 "path": request.url.path,
                 "method": request.method,
-                "error": str(exc),
+                "error": redact_text(str(exc)),
             }
         )
     )

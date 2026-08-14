@@ -1,85 +1,239 @@
-"""Product image upload to RustFS (S3-compatible object storage).
+"""Validated, administrator-owned staging for product images."""
+from __future__ import annotations
 
-Admin uploads image → Backend validates (5MB, JPEG/PNG/WebP) → Backend uploads to RustFS → Backend returns public URL.
-"""
+import io
 import uuid
+import warnings
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-import boto3
-from botocore.exceptions import ClientError
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
+from app.database import get_db
+from app.models.product import StagedProductUpload
 from app.models.user import User
 from app.security.permissions import require_role
+from app.services import audit_service
+from app.services.object_storage import get_s3_client
+from app.services.product_uploads import delete_object, release_pending_uploads
 
 router = APIRouter(prefix="/api/admin/upload", tags=["uploads"])
 
-ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
-MAX_SIZE = 5 * 1024 * 1024  # 5MB
+ALLOWED_FORMATS = {
+    "JPEG": ("jpg", "image/jpeg"),
+    "PNG": ("png", "image/png"),
+    "WEBP": ("webp", "image/webp"),
+}
+MAX_SIZE = 5 * 1024 * 1024
+# Files are consumed and uploaded sequentially, bounding resident payload memory
+# to one 5 MB file. The aggregate cap additionally bounds request work and wire
+# size below the 60 MB theoretical maximum for twelve files.
+MAX_AGGREGATE_SIZE = 40 * 1024 * 1024
 MAX_PRODUCT_IMAGES = 12
+READ_CHUNK_SIZE = 64 * 1024
 
 
-def _get_s3_client():
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.rustfs_endpoint,
-        aws_access_key_id=settings.rustfs_access_key,
-        aws_secret_access_key=settings.rustfs_secret_key,
+class StagedUploadOut(BaseModel):
+    id: str
+    url: str
+    mimeType: str
+    size: int
+
+
+class UploadResponse(BaseModel):
+    ok: bool = True
+    url: str | None = None
+    urls: list[str]
+    uploads: list[StagedUploadOut]
+
+
+class ReleaseUploadsRequest(BaseModel):
+    upload_ids: list[str] = Field(min_length=1, max_length=12)
+
+
+_get_s3_client = get_s3_client
+
+
+async def _read_limited(file: UploadFile, *, maximum_bytes: int = MAX_SIZE) -> bytes:
+    content = bytearray()
+    while chunk := await file.read(READ_CHUNK_SIZE):
+        content.extend(chunk)
+        if len(content) > min(MAX_SIZE, maximum_bytes):
+            raise HTTPException(status_code=413, detail="UPLOAD_SIZE_EXCEEDED")
+    if not content:
+        raise HTTPException(status_code=400, detail="UPLOAD_IMAGE_INVALID")
+    return bytes(content)
+
+
+def _detect_image(content: bytes, declared_mime_type: str | None) -> tuple[str, str]:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(content)) as image:
+                detected_format = (image.format or "").upper()
+                width, height = image.size
+                image.verify()
+            # verify() checks structure without decoding pixels. Reopen and
+            # decode to reject truncated or malformed payloads completely.
+            with Image.open(io.BytesIO(content)) as image:
+                image.load()
+    except (
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+    ) as error:
+        raise HTTPException(status_code=400, detail="UPLOAD_IMAGE_INVALID") from error
+    if detected_format not in ALLOWED_FORMATS:
+        raise HTTPException(status_code=400, detail="UPLOAD_TYPE_REJECTED")
+    extension, detected_mime_type = ALLOWED_FORMATS[detected_format]
+    normalized_declared_type = (declared_mime_type or "").split(";", 1)[0].strip().lower()
+    declared_specific_image_type = normalized_declared_type.startswith("image/")
+    if declared_specific_image_type and normalized_declared_type != detected_mime_type:
+        raise HTTPException(status_code=400, detail="UPLOAD_TYPE_REJECTED")
+    dimensions_outside_limits = (
+        width < settings.min_image_dimension_px
+        or height < settings.min_image_dimension_px
+        or width > settings.max_image_dimension_px
+        or height > settings.max_image_dimension_px
     )
+    if dimensions_outside_limits:
+        raise HTTPException(status_code=400, detail="UPLOAD_IMAGE_INVALID")
+    return extension, detected_mime_type
 
 
-async def _upload_image(file: UploadFile) -> str:
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid file type. Only JPEG, PNG, WebP allowed.",
-        )
-
-    # Read and validate size
-    content = await file.read()
-    if len(content) > MAX_SIZE:
-        raise HTTPException(
-            status_code=400,
-            detail="File too large. Maximum 5MB allowed.",
-        )
-
-    extension_by_type = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-    ext = extension_by_type[file.content_type]
-    key = f"products/{uuid.uuid4()}.{ext}"
-
-    # Upload to RustFS
-    s3 = _get_s3_client()
+async def _stage_image(
+    file: UploadFile,
+    admin: User,
+    db: AsyncSession,
+    *,
+    maximum_bytes: int = MAX_SIZE,
+) -> StagedProductUpload:
+    content = await _read_limited(file, maximum_bytes=maximum_bytes)
+    extension, mime_type = await run_in_threadpool(_detect_image, content, file.content_type)
+    upload_id = str(uuid.uuid4())
+    object_key = f"products/staged/{admin.id}/{upload_id}.{extension}"
     try:
         await run_in_threadpool(
-            s3.put_object,
+            _get_s3_client().put_object,
             Bucket=settings.rustfs_bucket,
-            Key=key,
+            Key=object_key,
             Body=content,
-            ContentType=file.content_type,
+            ContentType=mime_type,
         )
-    except ClientError as error:
-        raise HTTPException(status_code=502, detail="Object storage upload failed") from error
+    except (BotoCoreError, ClientError) as error:
+        raise HTTPException(status_code=502, detail="UPLOAD_STORAGE_FAILED") from error
 
-    return f"{settings.rustfs_public_url}/{key}"
+    public_url = f"{settings.rustfs_public_url.rstrip('/')}/{object_key}"
+    upload = StagedProductUpload(
+        id=upload_id,
+        actor_user_id=admin.id,
+        object_key=object_key,
+        public_url=public_url,
+        mime_type=mime_type,
+        detected_format=extension,
+        size_bytes=len(content),
+        status="pending",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=settings.product_upload_ttl_hours),
+    )
+    db.add(upload)
+    # Persist each staged record before the next object upload starts so a
+    # later partial failure can compensate both RustFS and PostgreSQL safely.
+    try:
+        await db.flush()
+    except Exception:
+        # The object already exists at this point. Compensate immediately when
+        # PostgreSQL cannot register it so no unreachable RustFS object remains.
+        await delete_object(object_key)
+        raise
+    return upload
 
 
-@router.post("/product-image")
+@router.post("/product-image", response_model=UploadResponse)
 async def upload_product_image(
-    file: Annotated[UploadFile, File(...)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
-) -> dict[str, str | bool]:
-    public_url = await _upload_image(file)
-    return {"ok": True, "url": public_url}
+    file: Annotated[UploadFile, File()],
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> UploadResponse:
+    upload = await _stage_image(file, admin, db)
+    try:
+        # Persist the lifecycle record before any later audit/response failure.
+        # This guarantees the expiry worker can always discover the object.
+        await db.commit()
+    except Exception:
+        await delete_object(upload.object_key)
+        await db.rollback()
+        raise
+    await audit_service.record_event(
+        db, event_type="product_image_staged", actor_id=admin.id,
+        target_type="product_upload", target_id=upload.id,
+        new={"count": 1, "keys": [upload.object_key], "size": upload.size_bytes, "mime_type": upload.mime_type},
+        request_id=request.headers.get("x-request-id"),
+    )
+    item = StagedUploadOut(id=upload.id, url=upload.public_url, mimeType=upload.mime_type, size=upload.size_bytes)
+    return UploadResponse(url=upload.public_url, urls=[upload.public_url], uploads=[item])
 
 
-@router.post("/product-images")
+@router.post("/product-images", response_model=UploadResponse)
 async def upload_product_images(
     files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_PRODUCT_IMAGES)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
-) -> dict[str, bool | list[str]]:
-    urls = []
-    for file in files:
-        urls.append(await _upload_image(file))
-    return {"ok": True, "urls": urls}
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> UploadResponse:
+    if len(files) > MAX_PRODUCT_IMAGES:
+        raise HTTPException(status_code=422, detail="UPLOAD_COUNT_EXCEEDED")
+    uploads: list[StagedProductUpload] = []
+    aggregate_size = 0
+    try:
+        for file in files:
+            remaining_bytes = MAX_AGGREGATE_SIZE - aggregate_size
+            if remaining_bytes <= 0:
+                raise HTTPException(status_code=413, detail="UPLOAD_SIZE_EXCEEDED")
+            upload = await _stage_image(file, admin, db, maximum_bytes=remaining_bytes)
+            uploads.append(upload)
+            aggregate_size += upload.size_bytes
+        await db.commit()
+    except Exception:
+        for upload in uploads:
+            if await delete_object(upload.object_key):
+                await db.delete(upload)
+        # Keep records for objects whose compensating delete failed so the
+        # PostgreSQL-backed expiry worker can retry them later.
+        try:
+            await db.commit()
+        except Exception:
+            await db.rollback()
+        raise
+    await audit_service.record_event(
+        db, event_type="product_images_staged", actor_id=admin.id,
+        target_type="product_upload",
+        new={"count": len(uploads), "keys": [upload.object_key for upload in uploads]},
+        request_id=request.headers.get("x-request-id"),
+    )
+    items = [StagedUploadOut(id=item.id, url=item.public_url, mimeType=item.mime_type, size=item.size_bytes) for item in uploads]
+    return UploadResponse(urls=[item.url for item in items], uploads=items)
+
+
+@router.post("/product-images/release")
+async def release_product_images(
+    body: ReleaseUploadsRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, int | bool]:
+    released = await release_pending_uploads(db, admin.id, body.upload_ids)
+    await audit_service.record_event(
+        db, event_type="product_images_released", actor_id=admin.id,
+        target_type="product_upload", new={"count": released},
+        request_id=request.headers.get("x-request-id"),
+    )
+    return {"ok": True, "released": released}

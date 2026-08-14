@@ -13,9 +13,12 @@ function booleanValue(name: string, fallback: boolean): boolean {
 }
 
 const production = (process.env.ENVIRONMENT ?? "development").toLowerCase() === "production";
+const otpTraceRequested = booleanValue("OTP_TRACE_ENABLED", false);
+const authRateLimitRequested = booleanValue("AUTH_RATE_LIMIT_ENABLED", true);
 const authBaseUrl = required("AUTH_BASE_URL");
 const authUrl = new URL(authBaseUrl);
 const derivedBaseDomain = authUrl.hostname.replace(/^api\./, "");
+const configuredBaseDomain = process.env.BASE_DOMAIN?.trim() || derivedBaseDomain;
 const defaultPortalProtocol = authUrl.protocol;
 
 export const config = {
@@ -24,6 +27,7 @@ export const config = {
   databaseUrl: required("AUTH_DATABASE_URL"),
   secret: production ? required("BETTER_AUTH_SECRET") : (process.env.BETTER_AUTH_SECRET ?? "local-only-change-me"),
   baseUrl: authBaseUrl,
+  baseDomain: configuredBaseDomain,
   buyerBaseUrl: process.env.BUYER_BASE_URL?.trim() || `${defaultPortalProtocol}//${derivedBaseDomain}`,
   adminBaseUrl: process.env.ADMIN_BASE_URL?.trim() || `${defaultPortalProtocol}//admin.${derivedBaseDomain}`,
   superAdminBaseUrl: process.env.SUPER_ADMIN_BASE_URL?.trim() || `${defaultPortalProtocol}//superadmin.${derivedBaseDomain}`,
@@ -58,6 +62,7 @@ export const config = {
   },
   mail: {
     provider: (process.env.MAIL_PROVIDER ?? "smtp").trim().toLowerCase(),
+    fallbackProvider: (process.env.MAIL_FALLBACK_PROVIDER ?? "smtp").trim().toLowerCase(),
     resendApiKey: process.env.RESEND_API_KEY?.trim() || "",
     resendApiBaseUrl: process.env.RESEND_API_BASE_URL?.trim() || "https://api.resend.com",
     requestTimeoutMs: Number(process.env.MAIL_REQUEST_TIMEOUT_MS ?? 10_000),
@@ -66,12 +71,20 @@ export const config = {
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
+  secureCookies: production,
+  otpTraceEnabled: otpTraceRequested && !production,
+  authRateLimitEnabled: production ? true : authRateLimitRequested,
 };
 
 export function assertProductionSecrets(): void {
   if (!production) return;
+  if (otpTraceRequested) throw new Error("OTP_TRACE_ENABLED is forbidden in production");
+  if (!authRateLimitRequested) throw new Error("AUTH_RATE_LIMIT_ENABLED cannot be disabled in production");
   if (!new Set(["smtp", "resend"]).has(config.mail.provider)) {
     throw new Error("MAIL_PROVIDER must be smtp or resend in production");
+  }
+  if (!new Set(["disabled", "smtp"]).has(config.mail.fallbackProvider)) {
+    throw new Error("MAIL_FALLBACK_PROVIDER must be disabled or smtp in production");
   }
   if (config.mail.provider === "smtp" && !config.smtp.password) {
     throw new Error("SMTP_PASSWORD is required when MAIL_PROVIDER=smtp");

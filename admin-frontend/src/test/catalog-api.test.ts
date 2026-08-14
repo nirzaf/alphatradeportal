@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { request, requestFormData } from "@alphatrade/shared/api";
+import {
+  bulkImportProducts,
+  checkSkuAvailability,
+  createCategory,
+  getImageEnhancements,
+  getProductDetail,
+  listAdminProducts,
+  listCategories,
+  patchProduct,
+  queueImageEnhancements,
+  releaseProductUploads,
+  reviewImageEnhancements,
+  updateCategory,
+  updateProductStatus,
+  uploadProductImage,
+  uploadProductImages,
+  upsertProduct,
+} from "@/api/catalog";
+
+vi.mock("@alphatrade/shared/api", () => ({
+  request: vi.fn(),
+  requestFormData: vi.fn(),
+}));
+
+describe("admin catalog API client", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(request).mockResolvedValue({ ok: true });
+    vi.mocked(requestFormData).mockResolvedValue({ ok: true, urls: [], uploads: [] });
+  });
+
+  it("sends strict product create, bulk import, patch, and status requests", async () => {
+    const product = { sku: "TEA-1", name: "Tea", category: "Beverages", pack: "12 boxes", price: 1250, stock: 8 };
+    await upsertProduct({ ...product, staged_upload_ids: ["upload-1"] });
+    await bulkImportProducts([product]);
+    await patchProduct(42, { name: "Premium Tea", expected_updated_at: "2026-08-14T00:00:00Z" });
+    await updateProductStatus(42, false, "Supplier discontinued this item");
+    await updateProductStatus(42, true);
+
+    expect(request).toHaveBeenNthCalledWith(1, "/admin/products", {
+      method: "POST",
+      body: JSON.stringify({ ...product, staged_upload_ids: ["upload-1"] }),
+    });
+    expect(request).toHaveBeenNthCalledWith(2, "/admin/catalog", {
+      method: "PUT",
+      body: JSON.stringify({ products: [product] }),
+    });
+    expect(request).toHaveBeenNthCalledWith(3, "/admin/products/42", {
+      method: "PATCH",
+      body: JSON.stringify({ name: "Premium Tea", expected_updated_at: "2026-08-14T00:00:00Z" }),
+    });
+    expect(request).toHaveBeenNthCalledWith(4, "/admin/products/42/status", {
+      method: "PATCH",
+      body: JSON.stringify({ active: false, reason: "Supplier discontinued this item" }),
+    });
+    expect(request).toHaveBeenNthCalledWith(5, "/admin/products/42/status", {
+      method: "PATCH",
+      body: JSON.stringify({ active: true }),
+    });
+  });
+
+  it("uploads one or many images with abort support and releases staged uploads", async () => {
+    const signal = new AbortController().signal;
+    const first = new File(["one"], "one.png", { type: "image/png" });
+    const second = new File(["two"], "two.webp", { type: "image/webp" });
+
+    await uploadProductImage(first, signal);
+    await uploadProductImages([first, second], signal);
+    await releaseProductUploads(["upload-1", "upload-2"]);
+
+    const singleForm = vi.mocked(requestFormData).mock.calls[0][1] as FormData;
+    const multiForm = vi.mocked(requestFormData).mock.calls[1][1] as FormData;
+    expect(singleForm.get("file")).toBe(first);
+    expect(multiForm.getAll("files")).toEqual([first, second]);
+    expect(requestFormData).toHaveBeenNthCalledWith(1, "/admin/upload/product-image", singleForm, { signal });
+    expect(requestFormData).toHaveBeenNthCalledWith(2, "/admin/upload/product-images", multiForm, { signal });
+    expect(request).toHaveBeenCalledWith("/admin/upload/product-images/release", {
+      method: "POST",
+      body: JSON.stringify({ upload_ids: ["upload-1", "upload-2"] }),
+    });
+  });
+
+  it("builds paginated product filters and detail requests", async () => {
+    const signal = new AbortController().signal;
+    await listAdminProducts({ page: 3, search: "green tea", category: "Tea & Coffee", inStock: true, activity: "all" }, signal);
+    await listAdminProducts({}, signal);
+    await getProductDetail(7, signal);
+    await checkSkuAvailability("TEA / 7", signal);
+
+    expect(request).toHaveBeenNthCalledWith(1, "/admin/products?page=3&limit=10&activity=all&search=green+tea&category=Tea+%26+Coffee&in_stock=true", { signal });
+    expect(request).toHaveBeenNthCalledWith(2, "/admin/products?page=1&limit=10&activity=active", { signal });
+    expect(request).toHaveBeenNthCalledWith(3, "/admin/products/7", { signal });
+    expect(request).toHaveBeenNthCalledWith(4, "/admin/products/sku-availability?sku=TEA%20%2F%207", { signal });
+  });
+
+  it("sends image enhancement and category management requests", async () => {
+    const signal = new AbortController().signal;
+    await queueImageEnhancements(9, { image_ids: [1, 2], force: true });
+    await queueImageEnhancements(9);
+    await getImageEnhancements(9, signal);
+    await reviewImageEnhancements(9, [1], "approve");
+    await listCategories();
+    await createCategory("Tea");
+    await updateCategory(3, { name: "Premium Tea", sort_order: 2, active: false });
+
+    expect(request).toHaveBeenNthCalledWith(1, "/admin/products/9/image-enhancements", {
+      method: "POST",
+      body: JSON.stringify({ image_ids: [1, 2], force: true }),
+    });
+    expect(request).toHaveBeenNthCalledWith(2, "/admin/products/9/image-enhancements", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    expect(request).toHaveBeenNthCalledWith(3, "/admin/products/9/image-enhancements", { signal });
+    expect(request).toHaveBeenNthCalledWith(4, "/admin/products/9/image-enhancements/review", {
+      method: "POST",
+      body: JSON.stringify({ image_ids: [1], decision: "approve" }),
+    });
+    expect(request).toHaveBeenNthCalledWith(5, "/admin/categories");
+    expect(request).toHaveBeenNthCalledWith(6, "/admin/categories", {
+      method: "POST",
+      body: JSON.stringify({ name: "Tea" }),
+    });
+    expect(request).toHaveBeenNthCalledWith(7, "/admin/categories/3", {
+      method: "PATCH",
+      body: JSON.stringify({ name: "Premium Tea", sort_order: 2, active: false }),
+    });
+  });
+});

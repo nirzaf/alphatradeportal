@@ -51,12 +51,20 @@ def test_failed_response_log_reuses_response_correlation_id(client, caplog):
 
     response = client.get("/api/users/me")
 
-    entry = json.loads(caplog.records[-1].message)
+    request_record = next(
+        record for record in reversed(caplog.records)
+        if record.name == "alphatrade" and record.message.startswith("{")
+    )
+    entry = json.loads(request_record.message)
     assert response.status_code == 401
     assert entry["outcome"] == "failure"
     assert entry["status"] == 401
     assert entry["request_id"] == response.headers["x-request-id"]
     assert entry["correlation_id"] == response.headers["x-correlation-id"]
+    payload = response.json()
+    assert payload["detail"] == "Authentication required"
+    assert payload["message"] == "Authentication Required"
+    assert payload["request_id"] == response.headers["x-request-id"]
 
 
 def test_readiness_returns_503_when_database_is_unavailable(client, monkeypatch):

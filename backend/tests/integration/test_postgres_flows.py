@@ -101,6 +101,26 @@ async def test_cancellation_releases_reservation_once(api_client):
     assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
 
 
+async def test_concurrent_cancellation_releases_reservation_exactly_once(api_client):
+    created = await submit(api_client, quantity=4, key="concurrent-cancel")
+    assert created.status_code == 200
+    order_id = await scalar("SELECT id FROM orders")
+    approved = await api_client.post(f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS)
+    assert approved.status_code == 200
+
+    async def cancel(reason: str):
+        return await api_client.patch(
+            f"/api/admin/orders/{order_id}/status",
+            headers=ADMIN_HEADERS,
+            json={"status": "cancelled", "reason": reason},
+        )
+
+    first, second = await asyncio.gather(cancel("Concurrent cancellation A"), cancel("Concurrent cancellation B"))
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
+    assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
+
+
 async def test_bulk_import_rejects_duplicate_skus_without_writes(api_client):
     row = {
         "sku": "DUPLICATE-SKU",
@@ -136,6 +156,11 @@ async def test_sinhala_and_tamil_profile_round_trip(api_client):
     assert response.json()["language_preference"] == "ta"
 
     catalog_name = "සිංහල තේ — தமிழ் தேநீர்"
+    async with async_session.begin() as session:
+        await session.execute(text(
+            "INSERT INTO product_categories (name,sort_order,active) "
+            "VALUES ('දේශීය / உள்ளூர்', 2, true)"
+        ))
     created = await api_client.post(
         "/api/admin/products/bulk-upsert",
         headers=ADMIN_HEADERS,
@@ -179,10 +204,10 @@ async def test_catalog_search_uses_the_deployed_gin_expression_index():
         dialect=postgresql.dialect(),
         compile_kwargs={"literal_binds": True},
     )
-    statement = (
-        "EXPLAIN SELECT id FROM products "
-        f"WHERE active IS TRUE AND {compiled_condition}"
-    )
+    # Isolate the full-text predicate when proving index eligibility. With the
+    # fixture's single row PostgreSQL can legitimately prefer the separate
+    # partial active-stock index when both predicates are present.
+    statement = f"EXPLAIN SELECT id FROM products WHERE {compiled_condition}"
 
     async with async_session() as session:
         await session.execute(text("SET LOCAL enable_seqscan = off"))

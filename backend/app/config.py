@@ -24,17 +24,22 @@ class Settings(BaseSettings):
     outbox_flush_enabled: bool = True
     outbox_flush_interval_seconds: int = 15
     outbox_flush_batch_size: int = 20
+    outbox_pending_warning_threshold: int = 50
+    outbox_failed_warning_threshold: int = 1
     # Unapproved reservations auto-release after this many days (spec §7.2).
-    # Not yet enforced: no auto-release job exists (Planned); reserved stock is
-    # currently released only on reject/cancel. Kept here so the future job can
-    # read a single setting.
     reservation_expiry_days: int = 7
+    reservation_expiry_interval_seconds: int = 3600
+    reservation_expiry_batch_size: int = 100
     # RustFS / S3-compatible object storage for product images
     rustfs_endpoint: str = "http://rustfs:9000"
     rustfs_access_key: str = "alphatrade"
     rustfs_secret_key: str = "alphatrade-secret"
     rustfs_bucket: str = "products"
     rustfs_public_url: str = "http://localhost:9000"
+    min_image_dimension_px: int = 200
+    max_image_dimension_px: int = 6000
+    product_upload_ttl_hours: int = 24
+    product_upload_cleanup_interval_seconds: int = 900
     # Loki + observability
     loki_url: str = "http://loki:3100"
     loki_basic_auth: str = ""
@@ -70,6 +75,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
+        if self.min_image_dimension_px < 1:
+            raise ValueError("MIN_IMAGE_DIMENSION_PX must be at least 1")
+        if self.max_image_dimension_px < self.min_image_dimension_px:
+            raise ValueError("MAX_IMAGE_DIMENSION_PX must be greater than or equal to MIN_IMAGE_DIMENSION_PX")
         if self.environment.lower() == "production":
             if self.internal_mail_token == "local-mail-token":
                 raise ValueError("INTERNAL_MAIL_TOKEN must be configured in production")

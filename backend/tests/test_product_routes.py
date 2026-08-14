@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -12,13 +13,18 @@ from app.routers.products import (
     CategoryCreate,
     CategoryPatch,
     ProductCreate,
+    ProductPatch,
     _product_out,
     _product_row,
     bulk_upsert,
     catalog_detail,
     create_category,
     list_catalog,
+    list_admin_products,
     patch_category,
+    patch_product,
+    sku_availability,
+    update_product_status,
 )
 
 from .conftest import FakeResult, FakeSession, make_user
@@ -47,6 +53,7 @@ def request():
 
 def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypatch):
     product = make_product()
+    product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
     original = ProductImage(id=1, product_id=1, url="https://cdn.test/original.jpg", position=0)
     enhanced = ProductImage(id=2, product_id=1, url="https://cdn.test/second.jpg", position=1)
     enhanced.enhancement = ProductImageEnhancement(
@@ -59,6 +66,8 @@ def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypa
 
     output = _product_out(product)
     assert output["image"] == original.url
+    assert output["sku"] == "SKU-1"
+    assert output["updatedAt"] == product.updated_at
     assert output["imageAssets"][0]["status"] == "not_started"
     assert output["imageAssets"][1]["candidateUrl"] == "https://cdn.test/candidate.webp"
     assert output["imageAssets"][1]["attempts"] == 2
@@ -94,7 +103,9 @@ async def test_catalog_filters_sorting_pagination_and_empty_page(monkeypatch):
 @pytest.mark.asyncio
 async def test_catalog_detail_returns_product_or_not_found():
     product = make_product()
-    assert (await catalog_detail(1, FakeSession([FakeResult(product)]), make_user()))["name"] == product.name
+    detail = await catalog_detail(1, FakeSession([FakeResult(product)]), make_user())
+    assert detail["name"] == product.name
+    assert detail["sku"] == product.sku
     with pytest.raises(HTTPException, match="Product not found"):
         await catalog_detail(999, FakeSession([FakeResult(None)]), make_user())
 
@@ -145,10 +156,10 @@ async def test_bulk_upsert_rejects_duplicates_then_creates_and_updates_atomicall
         return None
 
     monkeypatch.setattr(products, "sync_product_images", no_op)
-    monkeypatch.setattr(products, "ensure_category", no_op)
     monkeypatch.setattr(products.audit_service, "record_event", no_op)
     existing = make_product("EXISTING")
-    session = FakeSession([FakeResult(rows=[existing])])
+    active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
+    session = FakeSession([FakeResult(rows=[existing]), FakeResult(rows=[active_category])])
     result = await bulk_upsert(
         BulkProductsRequest(products=[product_body("EXISTING"), product_body("NEW")]),
         request(), session, admin,
@@ -156,3 +167,100 @@ async def test_bulk_upsert_rejects_duplicates_then_creates_and_updates_atomicall
     assert result == {"ok": True, "created": 1, "updated": 1}
     assert existing.name == "Product EXISTING"
     assert any(isinstance(item, Product) and item.sku == "NEW" for item in session.added)
+
+
+@pytest.mark.asyncio
+async def test_admin_product_list_returns_server_pagination_and_inactive_products():
+    product = make_product()
+    product.active = False
+    session = FakeSession([FakeResult(value=11), FakeResult(rows=[product])])
+    result = await list_admin_products(
+        session, make_user(role="admin"), page=2, limit=10, search="SKU",
+        category="Beverages", in_stock=True, activity="all",
+    )
+    assert result["page"] == 2
+    assert result["totalCount"] == 11
+    assert result["nextPage"] is None
+    assert result["items"][0]["active"] is False
+
+
+def test_product_validation_trims_required_values_and_rejects_zero_price():
+    body = ProductCreate(sku=" SKU ", name=" Tea ", category=" Beverages ", pack=" case ", price=1, stock=0)
+    assert (body.sku, body.name, body.category, body.pack) == ("SKU", "Tea", "Beverages", "case")
+    with pytest.raises(Exception):
+        ProductCreate(sku=" ", name="Tea", category="Beverages", pack="case", price=1, stock=0)
+    with pytest.raises(Exception):
+        ProductCreate(sku="SKU", name="Tea", category="Beverages", pack="case", price=0, stock=0)
+    with pytest.raises(Exception):
+        ProductPatch(image_urls=[f"https://cdn.test/{index}.png" for index in range(12)], staged_upload_ids=["new"])
+    with pytest.raises(Exception):
+        CategoryCreate(name="   ")
+    with pytest.raises(Exception, match="no more than 12"):
+        ProductCreate(
+            sku="SKU", name="Tea", category="Beverages", pack="case", price=1,
+            image_url="https://cdn.test/cover.png",
+            image_urls=[f"https://cdn.test/{index}.png" for index in range(12)],
+        )
+    with pytest.raises(Exception, match="reason is required"):
+        products.ProductStatusUpdate(active=False, reason="   ")
+    assert ProductCreate.trim_required_strings(5) == 5
+
+
+@pytest.mark.asyncio
+async def test_product_patch_rejects_a_stale_editor_before_applying_changes():
+    product = make_product()
+    product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
+    stale_timestamp = product.updated_at - timedelta(minutes=1)
+
+    with pytest.raises(HTTPException) as error:
+        await patch_product(
+            product.id,
+            ProductPatch(name="Changed elsewhere", expected_updated_at=stale_timestamp),
+            request(),
+            FakeSession([FakeResult(product)]),
+            make_user(role="admin"),
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail == "PRODUCT_EDIT_CONFLICT"
+    assert product.name == "Ceylon Tea"
+
+
+@pytest.mark.asyncio
+async def test_sku_availability_trims_input_and_reports_existing_records():
+    admin = make_user(role="admin")
+    assert await sku_availability(" NEW-SKU ", FakeSession([FakeResult(None)]), admin) == {"available": True}
+    assert await sku_availability("EXISTING", FakeSession([FakeResult(1)]), admin) == {"available": False}
+    with pytest.raises(HTTPException, match="SKU_REQUIRED"):
+        await sku_availability("   ", FakeSession([]), admin)
+
+
+@pytest.mark.asyncio
+async def test_product_patch_rejects_an_empty_mutation():
+    with pytest.raises(HTTPException, match="No fields provided"):
+        await patch_product(
+            1, ProductPatch(), request(), FakeSession([FakeResult(make_product())]), make_user(role="admin"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
+    async def no_op(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(products.audit_service, "record_event", no_op)
+    admin = make_user(role="admin")
+    product = make_product()
+    archived = await update_product_status(
+        1, products.ProductStatusUpdate(active=False, reason="Discontinued"), request(),
+        FakeSession([FakeResult(product)]), admin,
+    )
+    assert archived["product"]["active"] is False
+
+    product.price = Decimal("0")
+    active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
+    with pytest.raises(HTTPException, match="PRODUCT_NOT_READY_FOR_RESTORE"):
+        await update_product_status(
+            1, products.ProductStatusUpdate(active=True), request(),
+            FakeSession([FakeResult(product), FakeResult(active_category)]), admin,
+        )

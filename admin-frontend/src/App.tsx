@@ -22,7 +22,7 @@ function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
 export default function App() {
   const { t } = useLanguage();
   const { user, loading: authLoading, mfaEnabled, logout } = useAuth();
-  const { products, portalData, isFetching, error, refetch } = usePortalData(!!user);
+  const { portalData, isFetching, error, refetch } = usePortalData(!!user);
   const { toast, showToast } = useToast();
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
@@ -49,7 +49,6 @@ export default function App() {
           portalData={portalData}
           isFetching={isFetching}
           onPortalRefresh={refetch}
-          products={products}
           navOpen={adminNavOpen}
           onCloseNav={() => setAdminNavOpen(false)}
         />

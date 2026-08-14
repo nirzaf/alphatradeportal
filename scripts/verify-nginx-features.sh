@@ -1,6 +1,19 @@
 #!/usr/bin/env sh
 set -eu
 
+root_dir="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+grep -q 'zone=admin_upload:10m rate=30r/m' "$root_dir/nginx/nginx.conf"
+grep -q 'limit_req zone=admin_upload burst=20 nodelay' "$root_dir/nginx/snippets/api.conf"
+grep -q 'location \^~ /api/admin/upload/' "$root_dir/nginx/snippets/api.conf"
+grep -q 'zone=auth_limit:10m rate=30r/m' "$root_dir/nginx/nginx.conf"
+grep -q 'limit_req zone=auth_limit burst=10 nodelay' "$root_dir/nginx/snippets/api.conf"
+grep -q 'zone=order_submit:10m rate=30r/m' "$root_dir/nginx/nginx.conf"
+grep -q 'location = /api/orders' "$root_dir/nginx/snippets/api.conf"
+grep -q 'limit_req zone=order_submit burst=10 nodelay' "$root_dir/nginx/snippets/api.conf"
+grep -q 'zone=super_admin_mutation:10m rate=60r/m' "$root_dir/nginx/nginx.conf"
+grep -q 'location \^~ /api/super-admin/' "$root_dir/nginx/snippets/api.conf"
+grep -q 'limit_req zone=super_admin_mutation burst=20 nodelay' "$root_dir/nginx/snippets/api.conf"
+
 image="${NGINX_IMAGE:-alphatrade-nginx:production}"
 require_extras="${REQUIRE_NGINX_EXTRAS:-true}"
 version_output="$(docker run --rm "$image" nginx -V 2>&1 || true)"

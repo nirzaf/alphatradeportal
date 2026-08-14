@@ -1,5 +1,7 @@
 # Deployment Guide — ALPHA TRADE CENTRE Portal
 
+> Test-only OTP tracing: `OTP_TRACE_ENABLED=true` is permitted only in the disposable isolated test stack and can be queried with `npm run test:otp -- <recipient> [purpose]`. The auth service rejects this setting when `ENVIRONMENT=production`; do not use it in shared, staging, or production environments. Production also forces `AUTH_RATE_LIMIT_ENABLED=true`.
+
 Target: production VPS (`/opt/ckc`) behind a **Cloudflare Tunnel**.
 
 Set the deployment domain once and derive every public hostname from it:
@@ -133,6 +135,10 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `RUSTFS_BUCKET` | Object storage bucket name | `products` |
 | `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` (Docker network) |
 | `RUSTFS_PUBLIC_URL` | Public CDN base URL | `https://cdn.${BASE_DOMAIN}` — baked into image URLs stored in DB |
+| `PRODUCT_UPLOAD_TTL_HOURS` / `PRODUCT_UPLOAD_CLEANUP_INTERVAL_SECONDS` | Staged product-image retention and cleanup cadence | Defaults `24` hours / `900` seconds |
+| `MIN_IMAGE_DIMENSION_PX` / `MAX_IMAGE_DIMENSION_PX` | Decoded image dimension validation | Defaults `200` / `6000` pixels |
+| `RESERVATION_EXPIRY_DAYS` / `RESERVATION_EXPIRY_INTERVAL_SECONDS` / `RESERVATION_EXPIRY_BATCH_SIZE` | Expire abandoned submitted-order reservations | Defaults `7` / `3600` / `100` |
+| `OUTBOX_PENDING_WARNING_THRESHOLD` / `OUTBOX_FAILED_WARNING_THRESHOLD` | Backlog health thresholds | Defaults `50` / `1` |
 | `GEMINI_API_KEY` | Server-side Gemini API secret for image enhancement | Required in production secrets; never expose to the browser or commit |
 | `GEMINI_MODEL` | Approved Gemini image model | `gemini-3.1-flash-image` |
 | `GEMINI_WORKER_ENABLED` | Enable the background enhancement worker | `true` |
@@ -148,10 +154,12 @@ ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUST
 ```
 
 Mail secret validation is provider-aware inside `auth-service`: Resend requires
-`RESEND_API_KEY`; SMTP requires `SMTP_PASSWORD`. The current production Compose
-override additionally uses `${SMTP_PASSWORD:?...}` interpolation, so Compose
-configuration fails without the SMTP fallback secret even while Resend is
-active. Keep both provider secrets VPS-only and rotate them independently.
+`RESEND_API_KEY`; SMTP requires `SMTP_PASSWORD`. `MAIL_FALLBACK_PROVIDER=smtp`
+automatically retries a failed Resend request through SMTP without changing the
+message template or exposing either provider secret. The current production
+Compose override additionally requires the SMTP fallback secret even while
+Resend is primary. Keep both provider secrets VPS-only and rotate them
+independently.
 
 > **If `.env` is ever lost** (rm, bad rsync, etc.) you can reconstruct it from the
 > running containers: `docker inspect alphatrade-{db,app,auth}` exposes every
@@ -205,7 +213,8 @@ RSYNC_RSH="ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes"
 for d in backend buyers-frontend admin-frontend super-admin-frontend packages auth-service scripts docs nginx; do
   RSYNC_RSH="$RSYNC_RSH" rsync -az --delete \
     --exclude node_modules --exclude dist --exclude .vite --exclude '*.tsbuildinfo' \
-    --exclude '/ssl/' --exclude '/acme/' --exclude '/cache/' \
+    --filter 'protect ssl/***' --filter 'protect acme/***' --filter 'protect cache/***' \
+    --exclude ssl --exclude acme --exclude cache \
     "$d" root@200.141.10.97:/opt/ckc/
 done
 
@@ -216,6 +225,9 @@ done
 
 Verify the host fingerprint before first use. Never put an SSH password,
 Cloudflare credential, or API key in this runbook or shell history.
+The `protect` filters are mandatory: an exclusion alone is not a sufficient
+guarantee that a remote-only certificate directory survives `--delete` across
+all rsync invocation styles.
 
 > Port overrides (Nginx localhost binding, db/rustfs unpublish) are in
 > `docker-compose.prod.yml`. FastAPI currently retains the base file's
@@ -252,7 +264,7 @@ tail -f up.log
 
 - Migrations run automatically as one-shot services (`ckc-migrate-1`,
   `ckc-auth-migrate-1`) **before** `app`/`auth-service` start; both must exit 0.
-- The current Alembic head is `012_pg18_performance`. Confirm it
+- The current Alembic head is `014_product_optimistic_lock`. Confirm it
   after deployment with `docker compose $FILES exec -T db psql -U alphatrade
   -d alphatrade -Atc 'select version_num from alembic_version'`.
 - Rebuild only what changed to cut downtime, e.g. `docker compose $FILES build

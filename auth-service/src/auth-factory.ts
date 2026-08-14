@@ -3,6 +3,7 @@ import { jwt, phoneNumber, twoFactor } from "better-auth/plugins";
 import { isSyntheticPhoneEmail, normalizeSriLankanMobile } from "./phone.js";
 import type { SmsGateway } from "./sms.js";
 import { deliverBuyerVerificationOtp, type BuyerOtpMailSender } from "./otp-delivery.js";
+import type { OtpTracePurpose } from "./otp-trace.js";
 
 type PortalDatabase = {
   query: (text: string, values?: unknown[]) => Promise<unknown>;
@@ -17,6 +18,8 @@ export type AuthFactoryOptions = {
   portalDatabase: PortalDatabase;
   secret: string;
   baseUrl: string;
+  cookieDomain?: string;
+  secureCookies?: boolean;
   trustedOrigins: string[];
   trustedProxies: string[];
   jwtIssuer: string;
@@ -26,6 +29,7 @@ export type AuthFactoryOptions = {
   sendVerificationMail: VerificationMailSender;
   sendPasswordResetMail: PasswordResetMailSender;
   sendPasswordChangedMail: PasswordChangedMailSender;
+  traceOtp?: (event: { purpose: OtpTracePurpose; recipient: string; code: string }) => void;
   rateLimit?: { enabled?: boolean; window?: number; max?: number; storage?: "memory" | "database" | "secondary-storage" };
 };
 
@@ -59,6 +63,18 @@ export function createAuthService(options: AuthFactoryOptions) {
     trustedOrigins: options.trustedOrigins,
     rateLimit: options.rateLimit,
     advanced: {
+      useSecureCookies: options.secureCookies,
+      defaultCookieAttributes: {
+        httpOnly: true,
+        secure: options.secureCookies ?? options.baseUrl.startsWith("https://"),
+        sameSite: "lax",
+      },
+      ...(options.cookieDomain ? {
+        crossSubDomainCookies: {
+          enabled: true,
+          domain: options.cookieDomain.startsWith(".") ? options.cookieDomain : `.${options.cookieDomain}`,
+        },
+      } : {}),
       ipAddress: {
         ipAddressHeaders: ["x-forwarded-for", "x-real-ip"],
         trustedProxies: options.trustedProxies,
@@ -132,6 +148,7 @@ export function createAuthService(options: AuthFactoryOptions) {
         requireVerification: true,
         phoneNumberValidator: async (value) => normalizeSriLankanMobile(value) === value,
         sendOTP: async ({ phoneNumber: destination, code }, ctx) => {
+          options.traceOtp?.({ purpose: "buyer-phone-verification", recipient: destination, code });
           const user = await ctx?.context.adapter.findOne({
             model: "user",
             where: [{ field: "phoneNumber", value: destination }],
@@ -148,6 +165,7 @@ export function createAuthService(options: AuthFactoryOptions) {
           });
         },
         sendPasswordResetOTP: async ({ phoneNumber: destination, code }) => {
+          options.traceOtp?.({ purpose: "buyer-password-reset", recipient: destination, code });
           await options.smsGateway.sendOtp(destination, code, "password-reset");
         },
         callbackOnVerification: async ({ phoneNumber: verifiedPhone, user }) => {

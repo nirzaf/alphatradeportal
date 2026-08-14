@@ -6,7 +6,7 @@ export const E2E_PASSWORD = "TestingPassword12!";
 export const BUYER_URL = "http://127.0.0.1:5173";
 export const ADMIN_URL = "http://127.0.0.1:5174";
 export const AUTH_URL = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
-export const API_URL = "http://127.0.0.1:8000";
+export const API_URL = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
 export const MAILPIT_URL = `http://127.0.0.1:${process.env.TEST_MAILPIT_PORT ?? "58025"}`;
 
 export async function browserSignIn(page: Page, portalUrl: string, email: string): Promise<void> {
@@ -89,7 +89,14 @@ export async function latestPasswordResetLink(recipient: string, requestedAfter:
         const detail = await detailResponse.json() as { Text?: string; HTML?: string };
         const content = `${detail.Text ?? ""} ${detail.HTML ?? ""}`.replaceAll("&amp;", "&");
         const link = content.match(/https?:\/\/[^\s"'<>]+\/api\/auth\/reset-password\/[^\s"'<>]+/)?.[0];
-        if (link) return link;
+        if (link) {
+          const providerLink = new URL(link);
+          // The isolated stack publishes auth on a configurable host port,
+          // while Better Auth correctly generates links from its container
+          // base URL. Preserve the signed path/query and navigate through the
+          // externally reachable test origin.
+          return new URL(`${providerLink.pathname}${providerLink.search}`, AUTH_URL).toString();
+        }
       }
     }
     await new Promise(resolve => setTimeout(resolve, 250));

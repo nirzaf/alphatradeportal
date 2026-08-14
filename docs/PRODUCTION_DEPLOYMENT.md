@@ -22,7 +22,8 @@ verified sender `mail@alphatradecentre.com`, and display name `Alpha Trade
 Centre`. `RESEND_API_KEY` is a VPS-only secret and must never be committed,
 returned to a browser, or logged.
 
-SMTP remains the rollback provider. Set `MAIL_PROVIDER=smtp` to use
+SMTP remains the rollback provider and can also be configured as the automatic
+fallback with `MAIL_FALLBACK_PROVIDER=smtp`. Set `MAIL_PROVIDER=smtp` to use
 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and
 `SMTP_DISPLAY_NAME`; TLS verification remains enabled. Runtime validation is
 provider-aware: Resend requires `RESEND_API_KEY`, while SMTP requires
@@ -34,9 +35,10 @@ fallback secret even while Resend is active.
 
 The image enhancement worker is server-side only. Set `GEMINI_API_KEY` in the deployment secret environment after revoking any key shared during development. Do not place it in source control, Vite variables, runtime settings, browser responses, or logs. The safe production defaults are `GEMINI_MODEL=gemini-3.1-flash-image`, `GEMINI_OUTPUT_SIZE=1200`, and `GEMINI_OUTPUT_QUALITY=88`. The Super Admin portal can disable processing and adjust approved non-secret settings; it cannot read or change the API key.
 
-Apply the Alembic migration before starting the application workers. The current
-backend head is `012_pg18_performance`; migration 011 adds catalog filter/sort
-indexes and the PostgreSQL full-text search index. Product saves and uploads
+Apply the Alembic migrations before starting the application workers. The current
+backend head is `014_product_optimistic_lock`; migration 011 adds catalog
+filter/sort and full-text indexes, migration 013 owns staged image uploads, and
+migration 014 prevents silent overwrites from concurrent Admin edits. Product saves and uploads
 never queue Gemini automatically: an Admin or Super Admin must explicitly
 select and queue images. Generated WebP candidates remain separate from
 immutable originals and any previously approved derivative. Buyers use a
@@ -98,7 +100,7 @@ Confirm the migrated backend revision:
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db \
   psql -U alphatrade -d alphatrade -Atc 'select version_num from alembic_version'
-# expected: 012_pg18_performance
+# expected: 014_product_optimistic_lock
 ```
 
 If the feature gate blocks the release, use a pinned custom Nginx image containing both `--with-http_v3_module` and Brotli, set `NGINX_BASE_IMAGE` to that image, rebuild, and rerun the gate. Set `REQUIRE_NGINX_EXTRAS=false` only when an HTTP/2+gzip deployment has been explicitly accepted.

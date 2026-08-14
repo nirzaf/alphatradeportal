@@ -37,6 +37,7 @@ This document is the authoritative specification for implementation, testing, an
 | 2.5 | 2026-08-13 | — | PostgreSQL 18 production profile: worker-based asynchronous I/O sized for four vCPUs, 2 GB database memory limit with 512 MB shared buffers, SSD-aware planner/I/O concurrency, WAL/checkpoint and proactive autovacuum tuning, checksum-preserving durability, bounded FastAPI pools, I/O timing, and migration-backed `pg_stat_statements` observability |
 | 2.6 | 2026-08-13 | — | Super Admin operations console: allowlisted read-only database record inspection with secret redaction and audited domain-action routing; live Loki search, incremental monitoring, correlation tracing, and export UI; production startup now includes the loopback-only persistent observability profile |
 | 2.7 | 2026-08-13 | — | Portal and operations refresh: shared Admin authentication shell and responsive header, localized dashboard controls, Buyer segmented OTP/account/cart/catalog/dashboard improvements, and a fail-safe non-interactive daily production log-maintenance runbook |
+| 2.8 | 2026-08-14 | — | Production hardening: strict server-paginated Admin catalog CRUD, staged decoded-image uploads with cleanup, product optimistic locking, differentiated Nginx mutation limits, auth Origin/Referer checks and secure cookies, centralized secret redaction, reservation expiry, Resend-to-SMTP failover, outbox health signals, expanded Grafana/PostgreSQL diagnostics, and isolated provider-backed browser coverage |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -124,12 +125,14 @@ Role changes are admin-only and audited (§16). Super Admin can promote active a
 | Session revocation on password reset | `revokeSessionsOnPasswordReset: true` | Implemented |
 | Session revocation on suspension | Portal status check rejects immediately; Better Auth sessions are revoked as part of the suspend operation | Partial — automate session revocation in the suspend endpoint |
 
-### 5.3 Cookie & CSRF requirements (Planned hardening)
+### 5.3 Cookie & CSRF requirements (Implemented)
 
 Because Better Auth session cookies are browser-facing:
 
 - `HttpOnly`, `Secure`, `SameSite=Lax`, cookie domain restricted to the portal domain.
-- CSRF protection for state-changing Better Auth routes; `Origin`/`Referer` validation at Nginx for `/api/auth/*`.
+- State-changing Better Auth routes validate the browser `Origin`/`Referer`
+  against `AUTH_TRUSTED_ORIGINS`; hostile or missing browser origins fail
+  closed. Non-browser internal clients remain supported.
 - Session rotation after sign-in (provided by Better Auth), and after MFA enable/disable.
 
 ### 5.4 Admin and Super Admin email OTP (Implemented)
@@ -394,8 +397,9 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 
 Both groups use `auth-service/src/mailer.ts`: auth routes call it directly and
 FastAPI calls the authenticated `/internal/mail/send` endpoint. Production
-currently uses the Resend HTTPS API (`MAIL_PROVIDER=resend`); SMTP remains a
-supported fallback. All 15 English templates use the official embedded ATC
+currently uses the Resend HTTPS API (`MAIL_PROVIDER=resend`); with
+`MAIL_FALLBACK_PROVIDER=smtp`, failed Resend delivery is retried through SMTP.
+All 15 English templates use the official embedded ATC
 logo, brand palette, responsive email-safe HTML, matching plain text, and
 contextual details where available. Provider secrets remain deployment-only.
 
@@ -403,6 +407,8 @@ contextual details where available. Provider secrets remain deployment-only.
 
 - Transactional outbox table (`email_outbox`): order creation never fails because the configured mail provider is down. Records: email type, recipient, delivery status, retry count, last error, related entity id, sent timestamp.
 - Retry policy: max 5 attempts, then flagged for manual review.
+- Structured pending/failed backlog snapshots degrade Super Admin health at
+  configured thresholds and feed the loopback Grafana dashboard.
 
 ### 11.3 In-app notifications (Implemented)
 
@@ -531,14 +537,14 @@ Portal domain tables are managed by Alembic migrations (`backend/app/migrations/
 |-------------|--------|
 | TLS 1.2/1.3 termination at Nginx; HTTP/2 | Implemented |
 | Security headers (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) | Implemented |
-| API rate limiting (30 req/s, burst 50) + auth-endpoint stricter limits | Implemented (general); auth-specific limit Planned |
+| API rate limiting | Implemented: independent Nginx zones for auth, buyer order submission, Super Admin mutations, and general API traffic; safe methods do not consume mutation-only quotas |
 | CORS restricted to configured origins | Implemented |
 | Password policy: 12–128 chars | Implemented |
 | Mandatory Admin email OTP — session-bound and enforced by the backend through the compatibility JWT `mfa` claim | Implemented |
 | Authenticator TOTP as an Admin or Super Admin portal gate | Not used by current portal flows; compatibility plugin/data and Super Admin reset controls remain |
 | **Admin step-up freshness** beyond the current session email OTP | Planned; the present Admin gate checks only the session-derived `mfa` claim |
 | Secrets only via environment injection; Resend/SMTP credentials never reach the browser | Implemented |
-| No credentials, tokens, or MFA secrets in logs or audit data | Implemented (policy); log scrubbing test Planned |
+| No credentials, tokens, OTPs, provider keys, or MFA secrets in logs/audit/outbox diagnostics | Implemented with recursive configured-secret redaction and backend/auth tests |
 | fail2ban / host hardening on the VPS | Implemented at host level (see VPS report) |
 
 ---
@@ -591,15 +597,15 @@ Implemented:
 - Production TLS uses a Cloudflare Tunnel at the edge and a Cloudflare Origin CA certificate on the VPS for the apex and wildcard hostnames; HTTP/2, gzip, immutable caching for hashed static assets, and an optional ACME challenge path remain available for direct-origin/reference deployments.
 - Health check endpoint used by Nginx/Docker monitoring.
 
-Planned operational controls:
+Operational controls:
 
 | Control | Detail |
 |---------|--------|
-| Liveness vs readiness | `GET /api/health/live` (process up) separate from `/api/health/ready` (PostgreSQL reachable, auth-service reachable); never expose credentials, versions, or stack traces |
+| Liveness vs readiness | Implemented: `GET /api/health/live` is process liveness; `/api/health/ready` requires PostgreSQL and auth service and drives Docker/Nginx/deployment probes |
 | PostgreSQL backups | Nightly `pg_dump` + off-server storage; monthly restore test (§19) |
 | Migration safety | Alembic migrations backed up; documented rollback procedure (downgrade script per release) |
 | Log aggregation | Centralized structured JSON logs with correlation IDs (`/api`, auth-service, nginx), per-request reconstruction in `/api/v1/system/logs/{correlation_id}`, and Super Admin wide-query/export at `/api/super-admin/logs` + `/api/super-admin/logs/export`. For AI-debug runs, prefer scripted log APIs over UI clicks. |
-| Metrics & alerts | Disk space, DB connection count, TLS expiry, failed-login spikes, mail delivery failures |
+| Metrics & alerts | Grafana panels cover request volume/errors/latency, order submission rate, auth failures, mail outbox backlog, log-pipeline errors, and top `pg_stat_statements`; disk/TLS alerts remain host-provider responsibilities |
 | Error tracking | Sentry (or equivalent) for FastAPI and auth service |
 | Graceful shutdown | Uvicorn graceful drain; worker restart policy `unless-stopped` |
 | Dependency timeouts | DB statement timeout 5 s; JWKS fetch timeout 5 s (implemented); mail API timeout is configurable (`MAIL_REQUEST_TIMEOUT_MS`, 10 s default) with outbox retry |
@@ -631,7 +637,7 @@ Runbook note:
 
 ## 20. Testing Strategy
 
-The fast suite covers backend units, frontend components/typechecks, and auth-service behavior. Docker-backed suites add migrated PostgreSQL integration tests, a real Better Auth → JWKS → FastAPI chain, Mailpit OTP delivery, critical browser journeys, and a backup/restore drill. The following tests remain the production sign-off checklist — **Planned where not yet present**:
+The fast suite covers backend units, frontend components/typechecks, and auth-service behavior. Docker-backed suites add migrated PostgreSQL integration tests, a real Better Auth → JWKS → FastAPI chain, Mailpit OTP delivery, critical browser journeys, and a backup/restore drill. The isolated stack may temporarily emit machine-readable `test_otp_trace` events for autonomous agents; `npm run test:otp -- <recipient> [purpose]` reads the latest matching code. This facility is disabled by default and the auth service rejects it in production. The following tests remain the production sign-off checklist — **Planned where not yet present**:
 
 | # | Test | Status |
 |---|------|--------|
@@ -696,6 +702,7 @@ the URL. Dashboard summary widgets remain intentionally bounded previews.
 | Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView`; offset `GET /api/catalog`; cursor `GET /api/catalog/v2` includes SKU, facets, all ordered preferred images, approved enhancements, and legacy fallback |
 | Cart & order submission with locking | Implemented | `routers/orders.py`; row locking ordered by product id (§7.2) |
 | **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
+| **Abandoned reservation expiry** *(optional inventory module)* | Implemented | PostgreSQL worker locks stale submitted orders with `SKIP LOCKED`, releases outstanding reservations exactly once, cancels the order, and appends history; configured by `RESERVATION_EXPIRY_*` |
 | **Idempotent order creation** | Implemented | `Idempotency-Key` header + SHA-256 payload hash, 24h TTL (§8.2); test_orders.py |
 | **Immutable order snapshots** | Implemented | Buyer + product snapshots on Order/OrderItem at submission (§8.3); test_orders.py |
 | **Order state machine + history** | Implemented | `submitted → approved/rejected → processing → dispatched → delivered` (+ admin cancel); `services/order_state.py` + `order_status_history` (§9); test_orders.py |
@@ -703,23 +710,23 @@ the URL. Dashboard summary widgets remain intentionally bounded previews.
 | Buyer order history | Implemented | `GET /api/orders` with pagination contract |
 | Admin order cancellation | Implemented | `PATCH /api/admin/orders/{id}/status` with reason; releases reserved stock when inventory enabled; test_orders.py |
 | Admin KPI dashboard & retention analytics | Implemented | `retention_snapshots` + portal endpoint |
-| Product management (add + bulk upsert) | Implemented | `routers/products.py`: admin CRUD + validate-before-execute bulk-upsert (§13) |
-| Multi-image product gallery | Implemented | Ordered `product_images`, 1–12 image upload API, admin previews, buyer gallery/slider, and legacy `image_url` fallback |
+| Product management (strict create, edit, archive/restore + bulk upsert) | Implemented | `routers/products.py`: active-category and positive-price validation, duplicate-SKU conflict/availability checks, server-paginated Admin list/detail, optimistic `expected_updated_at` conflict detection, audited reversible archival, and validate-before-execute bulk-upsert (§13) |
+| Multi-image product gallery | Implemented | Ordered `product_images`, decoded JPEG/PNG/WebP validation (5 MB each, maximum 12), administrator-owned staged uploads with claim/release/expiry cleanup, admin previews, buyer gallery/slider, and legacy `image_url` fallback; Nginx permits a 64 MB multipart request |
 | Configurable product categories | Implemented | `product_categories`; active public list plus admin create/rename/reorder/enable/disable APIs and UI |
 | Extended product model (barcode, MOQ increment, si/ta content) | Partial | `order_increment`, `max_quantity`, `low_stock_threshold` done; barcode + si/ta fields planned (§7.1) |
 | Trilingual UI shell | Implemented | i18n in frontend |
 | si/ta product content & emails | Planned | §12.1 |
 | In-app notifications (API-backed) | Implemented | `routers/notifications.py` + unread count in `/api/portal`; status updates emit notifications |
-| Transactional email transport (Resend production, SMTP fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; provider chosen by `MAIL_PROVIDER` |
+| Transactional email transport (Resend production, SMTP fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; provider chosen by `MAIL_PROVIDER`, with automatic fallback selected by `MAIL_FALLBACK_PROVIDER` |
 | Professional branded transactional templates | Implemented | 15 English templates in `auth-service/src/templates.ts`; official CID logo for SMTP/Resend, responsive HTML/plain-text parity, secure CTA fallbacks, and account/order context; covered by auth template/mailer and backend context tests |
 | Email outbox for reliability | Implemented | `services/outbox_service.py`; retry tracking, max 5 attempts (§11.2) |
 | Business audit trail | Implemented | `services/audit_service.py` + append-only `audit_events` (§16), alongside `auth_audit_logs` |
 | Health endpoint | Implemented | `/api/health` and `/api/health/live` provide process liveness; `/api/health/ready` probes PostgreSQL and auth service and is used by Docker/Nginx/acceptance checks |
 | Curated Super Admin database operations | Implemented | Fixed SQLAlchemy entity registry exposes bounded read-only operational records with allowlisted search/filter/sort fields, nested secret redaction, two-second PostgreSQL read-only transactions, query auditing, and links to existing validated management workflows; raw auth/session/OTP/JWK/idempotency tables and all hard deletes are excluded |
 | Super Admin live-log console | Implemented | Service/level/text/time filtering, five-second incremental cursor polling, pause/resume, bounded deduplication, correlation tracing, structured metadata, and CSV/JSON export over the redacting Loki proxy APIs |
-| Observability stack | Implemented | Production startup enables the persistent `observability` Compose profile for Loki, Vector, and Grafana; resource limits and health checks apply, Loki/Grafana remain loopback-only, and Grafana requires an explicit administrator password |
+| Observability stack | Implemented | Production startup enables persistent Loki, Vector, and Grafana; ports remain loopback-only, Grafana requires an explicit password, and provisioned Loki/PostgreSQL dashboards cover order/auth/mail/pipeline/query health |
 | Pagination contract | Implemented | Endpoint-specific offset limits plus cursor-based Catalog V2; portal list pages cap buyer/Admin rows at 10 (§13.4) |
-| CSRF + cookie hardening | Planned | §5.3 |
+| CSRF + cookie hardening | Implemented | State-changing Better Auth browser requests validate trusted origins; production cookies are `HttpOnly`, `Secure`, `SameSite=Lax`, and base-domain scoped (§5.3) |
 | Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |
 | PostgreSQL 18.4 runtime and major-upgrade safety | Implemented | Runtime/CI images are pinned to `postgres:18.4-alpine`; PostgreSQL 18's `/var/lib/postgresql` mount is used; §18 and `docs/PRODUCTION_DEPLOYMENT.md` require a verified logical restore into a fresh volume while retaining the PostgreSQL 16 rollback volume |
 | PostgreSQL 18 production performance profile | Implemented | Four-worker AIO (the VPS blocks `io_uring`), 512 MB shared buffers within a 2 GB limit, SSD planner/I/O concurrency, compressed WAL, smoother checkpoints, lower autovacuum thresholds, data/WAL I/O timing, `pg_stat_statements`, and bounded per-worker FastAPI pools; fsync, full-page writes, synchronous commit, and checksums remain enabled |
@@ -731,8 +738,8 @@ the URL. Dashboard summary widgets remain intentionally bounded previews.
 | Brand color rebrand (blue → red) | Implemented | CSS variables `--brand-red: #ed1c24`, `--brand-red-dark`, `--brand-red-soft`, `--brand-black` in `globals.css`; hero, metric cards, charts, focus rings, active states, skip link, badges |
 | Favicon + theme-color | Implemented | Both `index.html` files: `theme-color` → `#ed1c24`, `<link rel="icon">` → `atc-logo-transparent.png` |
 | Buyer status Dialog (replaces prompt) | Implemented | `AdminDashboard.tsx`: rejection/suspension reason captured via `Dialog` component with `textarea` + form validation; replaces `window.prompt` |
-| Admin catalog filters | Implemented | `AdminDashboard.tsx`: search input, category dropdown, "in stock only" checkbox; client-side filtering on `filteredProducts` |
-| Admin buyer status filter | Implemented | `AdminDashboard.tsx`: status dropdown (`active`/`pending_approval`/`suspended`/`rejected`); client-side filtering on `filteredBuyers` |
+| Admin catalog filters | Implemented | `AdminDashboard.tsx`: server-backed 10-row pagination with URL-restorable search, category, stock, and active/archive filters; obsolete requests are aborted and stale results ignored |
+| Admin buyer status filter | Implemented | `AdminDashboard.tsx`: server-backed 10-row pagination with URL-restorable search and active/pending/suspended/disabled/rejected filters |
 | Admin mobile nav | Implemented | `AdminDashboard.tsx` + `AdminHeader.tsx`: hamburger `Menu` trigger, `.adminNavScrim` overlay, `.dashNav.show` slide-in; `onCloseNav` callback on section change |
 | Admin portal UX refresh | Implemented | Shared `AdminAuthShell` for login, email OTP, reset, and access-denied states; branded responsive header with localized controls and profile/notification affordances; localized retention labels and explicit dashboard refresh feedback |
 | Accessible responsive UI foundation | Implemented | Shared dialog focus management, keyboard-visible focus, localized async states, semantic tables with mobile card rendering, 44px action targets, reduced-motion support, responsive search flow, safe-area handling, and trilingual responsive navigation |
@@ -802,8 +809,8 @@ main.py (FastAPI app, router registration, health endpoints)
                           order_override.py (Super Admin order decision override)
   ├── models/             SQLAlchemy ORM (one file per entity)
   ├── schemas/            Pydantic request/response contracts (one file per domain)
-  └── migrations/         Alembic head 012_pg18_performance
-                          (versions/012_postgres_performance_observability.py)
+  └── migrations/         Alembic head 014_product_optimistic_lock
+                          (013 staged uploads; 012 pg_stat_statements)
 ```
 
 Configuration is centralized in `config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`).
@@ -896,13 +903,13 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Buyer portal UI/UX refresh | §6–§9, §12.2 | — | Buyer-only shell in `buyers-frontend/src/App.tsx`; auth layout and `SegmentedOtpInput.tsx`; catalog skeleton/virtualization in `CatalogView.tsx`; accessible spend chart and empty actions in `BuyerDashboard.tsx`; cart removal/review confirmation in `CartDrawer.tsx` and `CartContext.tsx`; scoped tokens in `packages/shared/src/styles/globals.css` |
 | Admin portal UI/UX refresh | §10, §12.2 | — | `AdminAuthShell.tsx` shared by staff authentication states; `AdminHeader.tsx` responsive brand/status/account controls; `AdminDashboard.tsx` localized retention and refresh behavior; shared presentation rules in `packages/shared/src/styles/globals.css` |
 | Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx` (status Dialog with reason textarea, `requestBuyerStatus`/`confirmBuyerStatus`), `admin-frontend/src/api/buyers.ts` |
-| Catalog browse, categories & product gallery | §7, §13 | `models/product.py` (`ProductImage`, `ProductCategory`), `services/product_catalog.py`, `routers/portal.py`, `routers/products.py`, `routers/uploads.py` | buyer gallery: `CatalogView.tsx`, `ProductDetailDrawer.tsx`; admin multi-upload/category management: `AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
+| Catalog browse, categories & product gallery | §7, §13 | `models/product.py` (`ProductImage`, `ProductCategory`, `StagedProductUpload`), `services/product_catalog.py`, `services/product_uploads.py`, `routers/portal.py`, `routers/products.py`, `routers/uploads.py`, migration `013_staged_product_uploads.py` | buyer gallery: `CatalogView.tsx`, `ProductDetailDrawer.tsx`; admin staged multi-upload, strict CRUD, archive/restore, server filters and category management: `AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
 | Cart | §8.1 | — (client-side only) | `buyers-frontend/src/contexts/CartContext.tsx`, `buyers-frontend/src/components/catalog/CartDrawer.tsx` |
 | Order submission: idempotency, locking, snapshots, price warnings | §8.2, §8.3 | `routers/orders.py` (`create_order`, `_payload_hash`, `_lookup_idempotency`), `schemas/order.py` (`OrderCreate`) | `buyers-frontend/src/api/orders.ts`; tests: `backend/tests/test_orders.py` (creation + idempotency blocks) |
 | Order state machine & stock effects | §9, §7.2 | `services/order_state.py` (`ORDER_TRANSITIONS`, `validate_transition`, `transition_order`, `_apply_stock_effects`) | tests: `backend/tests/test_orders.py` (transition blocks) |
 | Buyer order history & detail | §9 | `routers/orders.py` (`list_orders`, `order_detail`, `_get_owned_order`) | `buyers-frontend/src/components/dashboard/buyer/BuyerDashboard.tsx`, `buyers-frontend/src/components/common/TrackingDrawer.tsx` |
 | Admin order review: list, detail, approve, reject, fulfilment, shipment | §10.2 | `routers/admin_orders.py` (`POST .../approve`, `POST .../reject`, `PATCH .../status`, `PUT .../items`, `POST .../shipment`) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `AdminOrderDetailModal.tsx`, `admin-frontend/src/api/adminOrders.ts` |
-| Admin product management, categories & bulk upsert | §13 | `routers/products.py` (`admin_products_router`, `admin_categories_router`), `routers/uploads.py` (single + multi-image compatibility endpoints) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
+| Admin product management, categories & bulk upsert | §13 | `routers/products.py` (strict create/detail/list/SKU/status plus bulk), `routers/uploads.py` (validated staged single/multi upload and release), `services/product_uploads.py` (claim and cleanup worker) | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `admin-frontend/src/api/catalog.ts` |
 | In-app notifications | §11.3 | `routers/notifications.py`, `models/notification.py`, unread count in `routers/portal.py` | `packages/shared/src/components/common/NotificationMenu.tsx` |
 | Transactional email & outbox | §11 | `services/outbox_service.py`, `services/mail_service.py`, `models/email_outbox.py`; order/account producers pass contextual status, reason, and reference data | `auth-service/src/mailer.ts`, `auth-service/src/templates.ts`, `auth-service/assets/atc-logo-email.png`; tests: `auth-service/test/templates.test.ts`, `auth-service/test/mailer.test.ts`, `backend/tests/test_mail_context.py`, `backend/tests/test_orders.py` |
 | Business audit trail | §16 | `services/audit_service.py`, `models/audit_event.py` | auth audit: Better Auth `auth_audit_logs` (§14) |
@@ -914,11 +921,11 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Shared brand logo & assets | — | — | `packages/shared/src/components/common/BrandLogo.tsx` (SVG, `variant` prop), `packages/shared/src/assets/atc-logo-transparent.png`, `atc-logo-white.png`, `packages/shared/src/assets.d.ts` |
 | Brand color system (CSS variables) | — | — | `packages/shared/src/styles/globals.css`: `--brand-red`, `--brand-red-dark`, `--brand-red-soft`, `--brand-black`; applied to hero, metrics, charts, focus rings, active states, skip link, badges, buttons |
 | Admin mobile navigation | — | — | `admin-frontend/src/components/layout/AdminHeader.tsx` (hamburger `Menu` trigger), `admin-frontend/src/components/dashboard/AdminDashboard.tsx` (`.adminNavScrim`, `.dashNav.show`), `admin-frontend/src/App.tsx` (`adminNavOpen` state); responsive toolbars and touch-sized actions are shared through `globals.css` |
-| Admin catalog search, category & stock filters | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `catalogSearch`, `catalogCategory`, `catalogStock` state; `filteredProducts` computation; `listSearch` + category `<select>` + checkbox |
-| Admin buyer status filter | — | — | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`: `buyerStatus` state; status `<select>` with active/pending/suspended/rejected options; `filteredBuyers` computation |
+| Admin catalog search, category, stock & archive filters | — | `GET /api/admin/products` | `AdminDashboard.tsx`: URL-restorable server filters and fixed 10-row pagination; catalog loading/errors are isolated from orders and buyers |
+| Admin buyer status filter | — | `GET /api/admin/buyers` | `AdminDashboard.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/database_inspector.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), head `012_pg18_performance` in `backend/app/migrations/versions/012_postgres_performance_observability.py`; `backend/app/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
+| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), head `014_product_optimistic_lock`; `backend/app/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; CI in `.github/workflows/` |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Daily production maintenance loop | §19 | — | `docs/MAINTAINER_LOG_OPERATIONS.md`: non-interactive credential policy, loopback Loki/Grafana observation, authenticated redacted API fallback, correlation tracing, validation/deployment gates, and post-deployment checks |

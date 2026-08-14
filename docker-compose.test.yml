@@ -28,6 +28,39 @@ services:
     tmpfs:
       - /tmp
 
+  test-rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: local-test-rustfs
+      RUSTFS_SECRET_KEY: local-test-rustfs-secret
+      RUSTFS_ADDRESS: :9000
+      RUSTFS_CONSOLE_ADDRESS: :9001
+    ports:
+      - "${TEST_RUSTFS_PORT:-59000}:9000"
+    tmpfs:
+      - /data:uid=10001,gid=10001,mode=0700
+      - /logs:uid=10001,gid=10001,mode=0700
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9000/minio/health/live || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  test-rustfs-init:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      RUSTFS_ENDPOINT: http://test-rustfs:9000
+      RUSTFS_ACCESS_KEY: local-test-rustfs
+      RUSTFS_SECRET_KEY: local-test-rustfs-secret
+      RUSTFS_BUCKET: products
+    depends_on:
+      test-rustfs:
+        condition: service_healthy
+    command: ["python", "/code/scripts/init-rustfs-bucket.py"]
+    restart: "no"
+
   test-migrate:
     build:
       context: .
@@ -44,6 +77,7 @@ services:
     build:
       context: ./auth-service
       dockerfile: Dockerfile
+      target: migration
     environment: &auth-environment
       ENVIRONMENT: test
       AUTH_DATABASE_URL: postgres://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test
@@ -58,6 +92,8 @@ services:
       INTERNAL_MAIL_TOKEN: ${TEST_INTERNAL_MAIL_TOKEN:-local-test-mail-token}
       INTERNAL_AUTH_ADMIN_TOKEN: ${TEST_INTERNAL_AUTH_TOKEN:-local-test-auth-admin-token}
       SMS_PROVIDER: console
+      OTP_TRACE_ENABLED: "true"
+      AUTH_RATE_LIMIT_ENABLED: "false"
       SMTP_HOST: test-mailpit
       SMTP_PORT: "1025"
       SMTP_USERNAME: test
@@ -66,6 +102,10 @@ services:
       SMTP_DISPLAY_NAME: ALPHA TRADE CENTRE Tests
       SMTP_REQUIRE_TLS: "false"
       SMTP_REJECT_UNAUTHORIZED: "false"
+      MAIL_PROVIDER: resend
+      MAIL_FALLBACK_PROVIDER: smtp
+      RESEND_API_KEY: local-test-resend-key
+      RESEND_API_BASE_URL: http://test-resend-failure:8080
     depends_on:
       test-db:
         condition: service_healthy
@@ -99,6 +139,8 @@ services:
         condition: service_completed_successfully
       test-mailpit:
         condition: service_started
+      test-resend-failure:
+        condition: service_started
     ports:
       - "${TEST_AUTH_PORT:-3000}:3000"
     healthcheck:
@@ -106,6 +148,13 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  test-resend-failure:
+    image: python:3.13-alpine
+    command: ["python", "-m", "http.server", "8080"]
+    read_only: true
+    tmpfs:
+      - /tmp
 
   test-app:
     build:
@@ -125,10 +174,17 @@ services:
       OUTBOX_FLUSH_ENABLED: "true"
       OUTBOX_FLUSH_INTERVAL_SECONDS: "5"
       GEMINI_WORKER_ENABLED: "false"
+      RUSTFS_ENDPOINT: http://test-rustfs:9000
+      RUSTFS_ACCESS_KEY: local-test-rustfs
+      RUSTFS_SECRET_KEY: local-test-rustfs-secret
+      RUSTFS_BUCKET: products
+      RUSTFS_PUBLIC_URL: http://127.0.0.1:${TEST_RUSTFS_PORT:-59000}
     depends_on:
       test-auth:
         condition: service_healthy
       test-seed:
+        condition: service_completed_successfully
+      test-rustfs-init:
         condition: service_completed_successfully
     ports:
       - "${TEST_APP_PORT:-8000}:8000"
