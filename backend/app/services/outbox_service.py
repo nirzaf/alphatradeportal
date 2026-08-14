@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import time
 from typing import Any
 
-from sqlalchemy import and_, func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session
@@ -17,10 +17,17 @@ from app.services.mail_service import send_business_mail
 
 MAX_ATTEMPTS = 5
 STALE_PROCESSING_MINUTES = 10
+RETRY_BASE_SECONDS = 15
+RETRY_MAX_SECONDS = 300
 
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _next_attempt_at(retry_count: int, now: datetime | None = None) -> datetime:
+    delay = min(RETRY_MAX_SECONDS, RETRY_BASE_SECONDS * (2 ** max(retry_count - 1, 0)))
+    return (now or _utcnow()) + timedelta(seconds=delay)
 
 
 async def backlog_snapshot(
@@ -146,6 +153,7 @@ async def try_deliver(
         entry.sent_at = _utcnow()
         entry.last_error = None
         entry.claimed_at = None
+        entry.next_attempt_at = None
         log_event(
             action="email.delivery.sent",
             status=200,
@@ -167,6 +175,7 @@ async def try_deliver(
         entry.last_error = redact_text(str(exc))[:2000]
         entry.status = "failed" if entry.retry_count >= MAX_ATTEMPTS else "pending"
         entry.claimed_at = None
+        entry.next_attempt_at = None if entry.status == "failed" else _next_attempt_at(entry.retry_count)
         log_event(
             action="email.delivery.failed",
             status=500 if entry.retry_count >= MAX_ATTEMPTS else 200,
@@ -205,7 +214,7 @@ async def _recover_stale_processing_rows(
                     EmailOutbox.claimed_at < threshold,
                 )
             )
-            .values(status="pending", claimed_at=None)
+            .values(status="pending", claimed_at=None, next_attempt_at=None)
             .returning(EmailOutbox.id)
         )
         rows = (await session.execute(reset_stmt)).scalars().all()
@@ -238,6 +247,7 @@ async def _claim_pending_entries(
             .where(
                 EmailOutbox.status == "pending",
                 EmailOutbox.retry_count < MAX_ATTEMPTS,
+                or_(EmailOutbox.next_attempt_at.is_(None), EmailOutbox.next_attempt_at <= _utcnow()),
             )
             .order_by(EmailOutbox.created_at.asc())
             .limit(max_items)
@@ -308,6 +318,7 @@ async def _deliver_claimed_row(
             row.sent_at = _utcnow()
             row.last_error = None
             row.claimed_at = None
+            row.next_attempt_at = None
             row.retry_count = row.retry_count or 0
             session.add(row)
             await session.commit()
@@ -332,6 +343,7 @@ async def _deliver_claimed_row(
             row.last_error = redact_text(str(exc))[:2000]
             row.status = "failed" if row.retry_count >= MAX_ATTEMPTS else "pending"
             row.claimed_at = None
+            row.next_attempt_at = None if row.status == "failed" else _next_attempt_at(row.retry_count)
             session.add(row)
             await session.commit()
             log_event(

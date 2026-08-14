@@ -83,7 +83,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 | Container | Image | Status | Notes |
 |---|---|---|---|
 | `alphatrade-db` | `postgres:18.4-alpine` | Up (healthy) | 2 GB container limit; 512 MB shared buffers; PostgreSQL 18 worker AIO; SSD planner/I/O costs; compressed WAL; tuned checkpoints/autovacuum; I/O timing and `pg_stat_statements`; volume `ckc_pgdata18` mounted at `/var/lib/postgresql`; no production host port. The retired `ckc_pgdata` PostgreSQL 16 volume is retained temporarily for rollback. |
-| `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head`; source head `015_add_outbox_ctx` (verify live value after deployment) |
+| `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head`; source head `018_outbox_retry_schedule` (verify live value after deployment) |
 | `ckc-auth-migrate-1` | `ckc-auth-migrate` | Exited (0) | Better Auth schema migration |
 | `alphatrade-auth` | `ckc-auth-service` | Up (healthy) | Better Auth + Hono, internal port 3000 |
 | `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 workers; readiness includes PostgreSQL and auth-service checks |
@@ -284,7 +284,7 @@ firewall or Cloudflare Tunnel.
 | Cloudflare API-key rotation deferred | DNS/tunnel automation remains dashboard-managed | Owner will rotate the exposed key later; prefer a scoped token afterward |
 | Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if suspected |
 
-**Resolved baseline:** DNS is live, a Cloudflare Origin CA certificate is installed, Resend is the primary production mail provider with SMTP fallback retained, PostgreSQL 18.4 query observability is enabled, and nightly backups target Neon Postgres. The repository now expects Alembic head `015_add_outbox_ctx`; confirm the live migration job reports that value after the next deployment rather than treating this document as runtime evidence.
+**Resolved baseline:** DNS is live, a Cloudflare Origin CA certificate is installed, Resend is the primary production mail provider with SMTP fallback retained, PostgreSQL 18.4 query observability is enabled, and nightly backups target Neon Postgres. The repository now expects Alembic head `018_outbox_retry_schedule`; confirm the live migration job reports that value after the next deployment rather than treating this document as runtime evidence.
 
 ---
 

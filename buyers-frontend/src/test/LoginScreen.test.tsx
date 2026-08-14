@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginScreen from "../components/auth/LoginScreen";
 
@@ -134,23 +134,33 @@ describe("buyer duplicate registration", () => {
 
   afterEach(cleanup);
 
-  it("authenticates an existing applicant with the supplied mobile and password", async () => {
-    authMocks.login.mockResolvedValue(undefined);
+  it("switches to explicit sign-in without authenticating the existing account", async () => {
     render(<LoginScreen />);
 
     submitRegistration();
 
-    await waitFor(() => expect(authMocks.login).toHaveBeenCalledWith("0771234567", "StrongPassword12!"));
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toBe("accountAlreadyExistsSignIn");
+    expect(authMocks.login).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "signInToPortal" })).toBeTruthy();
+    expect((screen.getByLabelText("emailOrMobile") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("password") as HTMLInputElement).value).toBe("");
   });
 
-  it("continues an unverified existing account into OTP verification", async () => {
+  it("only starts OTP verification after explicit sign-in for an unverified account", async () => {
     authMocks.login.mockRejectedValue(new authMocks.PhoneVerificationRequiredError("+94771234567"));
     render(<LoginScreen />);
 
     submitRegistration();
 
+    expect((await screen.findByRole("alert")).textContent).toBe("accountAlreadyExistsSignIn");
+    expect(authMocks.login).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("emailOrMobile"), { target: { value: "0771234567" } });
+    fireEvent.change(screen.getByLabelText("password"), { target: { value: "StrongPassword12!" } });
+    fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
+
     expect(await screen.findByLabelText("verificationCode")).toBeTruthy();
+    expect(authMocks.login).toHaveBeenCalledWith("0771234567", "StrongPassword12!");
     expect(authMocks.sendPhoneOtp).toHaveBeenCalledWith("+94771234567");
     expect(screen.getByRole("status").textContent).toBe("otpSentTo:+9477****67");
   });
@@ -162,5 +172,11 @@ describe("buyer duplicate registration", () => {
     submitRegistration();
 
     expect((await screen.findByRole("alert")).textContent).toBe("accountAlreadyExistsSignIn");
+    fireEvent.change(screen.getByLabelText("emailOrMobile"), { target: { value: "0771234567" } });
+    fireEvent.change(screen.getByLabelText("password"), { target: { value: "WrongPassword12!" } });
+    fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("accountAlreadyExistsSignIn");
+    expect(authMocks.login).toHaveBeenCalledWith("0771234567", "WrongPassword12!");
   });
 });

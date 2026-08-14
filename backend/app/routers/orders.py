@@ -133,10 +133,23 @@ async def create_order(
 
     for item in body.items:
         product = products.get(item.product_id)
-        if product is None or not product.active:
+        if product is None:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Product {item.product_id} not found or inactive",
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "PRODUCT_NOT_FOUND",
+                    "message": f"Product {item.product_id} was not found",
+                    "product_id": item.product_id,
+                },
+            )
+        if not product.active:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={
+                    "code": "PRODUCT_NOT_ACTIVE",
+                    "message": f"Product {product.name} is no longer available",
+                    "product_id": product.id,
+                },
             )
         if item.quantity < product.minimum_order:
             raise HTTPException(
@@ -153,10 +166,19 @@ async def create_order(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Product {product.name} has a maximum order quantity of {product.max_quantity}",
             )
-        if runtime_values["enable_inventory"] and item.quantity > product.available_stock:
+        requested_for_product = sum(
+            data["quantity"] for data in order_items_data if data["product_id"] == product.id
+        )
+        if runtime_values["enable_inventory"] and item.quantity + requested_for_product > product.available_stock:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Insufficient stock for {product.name}",
+                detail={
+                    "code": "INSUFFICIENT_STOCK",
+                    "message": f"Insufficient stock for {product.name}",
+                    "product_id": product.id,
+                    "available_stock": max(product.available_stock - requested_for_product, 0),
+                    "requested_quantity": item.quantity,
+                },
             )
         if item.expected_unit_price is not None and item.expected_unit_price != product.price:
             price_warnings.append(
@@ -170,8 +192,6 @@ async def create_order(
         line_total = product.price * item.quantity
         total += line_total
         total_items += item.quantity
-        if runtime_values["enable_inventory"]:
-            product.reserved_stock += item.quantity
         order_items_data.append(
             {
                 "product_id": product.id,
@@ -185,6 +205,20 @@ async def create_order(
                 "fulfilled_quantity": 0,
             }
         )
+
+    if price_warnings:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "PRICE_CHANGED",
+                "message": "One or more product prices changed; review the current prices before submitting",
+                "priceWarnings": [warning.model_dump(mode="json") for warning in price_warnings],
+            },
+        )
+
+    if runtime_values["enable_inventory"]:
+        for item_data in order_items_data:
+            products[item_data["product_id"]].reserved_stock += item_data["quantity"]
 
     order_number = f"AT-{secrets.token_hex(5).upper()}"
     order = Order(

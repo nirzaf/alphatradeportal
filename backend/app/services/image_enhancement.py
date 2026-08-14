@@ -40,6 +40,7 @@ STATUS_FAILED = "failed"
 STATUS_PAUSED = "paused"
 JOB_DONE = "completed"
 JOB_FAILED = "failed"
+IMAGE_JOB_LEASE_SECONDS = 120
 MAX_SOURCE_BYTES = 15 * 1024 * 1024
 MAX_MODEL_BYTES = 25 * 1024 * 1024
 NON_RETRYABLE_ERROR_CODES = {
@@ -523,7 +524,7 @@ async def process_one_available_job(db: AsyncSession, *, worker_cycle_id: str | 
             )
         return False
     job.status = STATUS_PROCESSING
-    job.locked_until = now + timedelta(minutes=10)
+    job.locked_until = now + timedelta(seconds=IMAGE_JOB_LEASE_SECONDS)
     job.attempts += 1
     enhancement = await db.get(ProductImageEnhancement, job.enhancement_id)
     if enhancement is None:

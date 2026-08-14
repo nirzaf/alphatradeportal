@@ -184,6 +184,7 @@ async def http_error_handler(request: Request, exc: HTTPException):
     """Attach an actionable message and trace ID without changing legacy detail codes."""
     request_id = request.state.request_id if hasattr(request.state, "request_id") else _default_request_id(request)
     raw_detail = exc.detail
+    error_data = None
     if isinstance(raw_detail, dict):
         coded_detail = raw_detail.get("detail") or raw_detail.get("code")
         detail = coded_detail if coded_detail is not None else raw_detail
@@ -192,6 +193,12 @@ async def http_error_handler(request: Request, exc: HTTPException):
             if coded_detail is not None
             else "The request could not be completed."
         )
+        if coded_detail is not None:
+            error_data = {
+                key: value
+                for key, value in raw_detail.items()
+                if key not in {"detail", "code", "message"}
+            } or None
     else:
         detail = raw_detail
         message = str(raw_detail).replace("_", " ").title() if raw_detail else "The request could not be completed."
@@ -214,9 +221,14 @@ async def http_error_handler(request: Request, exc: HTTPException):
     if hasattr(request.state, "parent_correlation_id") and request.state.parent_correlation_id:
         headers["x-parent-correlation-id"] = request.state.parent_correlation_id
     headers.update({"x-correlation-id": request_id, "x-request-id": request_id})
+    content = {"detail": detail, "message": message, "request_id": request_id}
+    if isinstance(raw_detail, dict) and (raw_detail.get("code") or raw_detail.get("detail")):
+        content["code"] = raw_detail.get("code") or raw_detail.get("detail")
+    if error_data is not None:
+        content["data"] = error_data
     return JSONResponse(
         status_code=exc.status_code,
-        content={"detail": detail, "message": message, "request_id": request_id},
+        content=content,
         headers=headers,
     )
 

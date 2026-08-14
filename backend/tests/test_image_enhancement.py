@@ -552,6 +552,10 @@ async def test_worker_claims_enhancement_and_dispatches_processing(monkeypatch):
     job, enhancement = make_job()
     session = WorkerSession([FakeResult(job)], {(ProductImageEnhancement, enhancement.id): enhancement})
     dispatched = []
+    from datetime import datetime, timezone
+
+    claimed_at = datetime(2026, 8, 15, tzinfo=timezone.utc)
+    monkeypatch.setattr(image_enhancement, "_utcnow", lambda: claimed_at)
     monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     monkeypatch.setattr(image_enhancement, "_process_job", lambda _db, job_id: dispatched.append(job_id) or async_value(None))
@@ -559,4 +563,5 @@ async def test_worker_claims_enhancement_and_dispatches_processing(monkeypatch):
     assert await process_one_available_job(session) is True
     assert job.status == "processing"
     assert enhancement.status == "processing"
+    assert job.locked_until == claimed_at.replace(second=0) + image_enhancement.timedelta(seconds=120)
     assert dispatched == [job.id]

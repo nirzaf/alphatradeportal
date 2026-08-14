@@ -63,6 +63,7 @@ async def claim_uploads(
     unique_ids = list(dict.fromkeys(upload_ids))
     if not unique_ids:
         return []
+    now = datetime.now(timezone.utc)
     records = (
         await db.execute(
             select(StagedProductUpload)
@@ -70,7 +71,6 @@ async def claim_uploads(
                 StagedProductUpload.id.in_(unique_ids),
                 StagedProductUpload.actor_user_id == actor_user_id,
                 StagedProductUpload.status == "pending",
-                StagedProductUpload.expires_at > datetime.now(timezone.utc),
             )
             .with_for_update()
         )
@@ -79,7 +79,14 @@ async def claim_uploads(
     if len(by_id) != len(unique_ids):
         from fastapi import HTTPException
 
-        raise HTTPException(status_code=422, detail="INVALID_OR_EXPIRED_PRODUCT_UPLOAD")
+        raise HTTPException(status_code=422, detail="INVALID_PRODUCT_UPLOAD")
+    if any(
+        (record.expires_at if record.expires_at.tzinfo else record.expires_at.replace(tzinfo=timezone.utc)) <= now
+        for record in records
+    ):
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=422, detail="EXPIRED_UPLOAD")
     log_event(
         action="product.upload.claim_started",
         status=200,

@@ -129,6 +129,19 @@ def test_create_order_without_inventory_module_ignores_stock(client, buyer_ident
     assert response.status_code == 200
 
 
+def test_create_order_rejects_inactive_product_with_machine_readable_code(client, buyer_identity):
+    buyer = make_user()
+    product = make_product()
+    product.active = False
+    queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
+
+    response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 1}]})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "PRODUCT_NOT_ACTIVE"
+    assert response.json()["data"]["product_id"] == 10
+
+
 def test_create_order_rejects_insufficient_available_stock_when_inventory_enabled(client, buyer_identity, monkeypatch):
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user()
@@ -138,7 +151,12 @@ def test_create_order_rejects_insufficient_available_stock_when_inventory_enable
     response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 3}]})
 
     assert response.status_code == 409
-    assert "Insufficient stock" in response.json()["detail"]
+    assert response.json()["detail"] == "INSUFFICIENT_STOCK"
+    assert response.json()["data"] == {
+        "product_id": 10,
+        "available_stock": 2,
+        "requested_quantity": 3,
+    }
 
 
 def test_create_order_reserves_stock_when_inventory_enabled(client, buyer_identity, monkeypatch):
@@ -165,7 +183,7 @@ def test_create_order_enforces_order_increment(client, buyer_identity):
     assert "multiples of 24" in response.json()["detail"]
 
 
-def test_create_order_surfaces_price_change_warnings(client, buyer_identity):
+def test_create_order_rejects_price_change_with_current_prices(client, buyer_identity):
     buyer = make_user()
     product = make_product(price="250.00")
     queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
@@ -176,8 +194,10 @@ def test_create_order_surfaces_price_change_warnings(client, buyer_identity):
         json={"items": [{"product_id": 10, "quantity": 1, "expected_unit_price": "200.00"}]},
     )
 
-    assert response.status_code == 200
-    warnings = response.json()["priceWarnings"]
+    assert response.status_code == 409
+    body = response.json()
+    assert body["detail"] == "PRICE_CHANGED"
+    warnings = body["data"]["priceWarnings"]
     assert len(warnings) == 1
     assert warnings[0]["expected"] == "200.00"
     assert warnings[0]["current"] == "250.00"
@@ -417,6 +437,21 @@ def test_reject_requires_reason(client, admin_identity):
         f"/api/admin/orders/{order.id}/reject",
         headers=AUTH,
         json={"reason": ""},
+    )
+
+    assert response.status_code == 422
+    assert order.status == "submitted"
+
+
+def test_reject_requires_three_non_whitespace_reason_characters(client, admin_identity):
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(status="submitted")
+    queue(client, FakeSession([FakeResult(admin)]), FakeSession([FakeResult(order)]))
+
+    response = client.post(
+        f"/api/admin/orders/{order.id}/reject",
+        headers=AUTH,
+        json={"reason": " x "},
     )
 
     assert response.status_code == 422

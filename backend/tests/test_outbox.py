@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from app.models.email_outbox import EmailOutbox
 from app.services import outbox_service
 from .conftest import FakeResult, FakeSession
@@ -19,6 +21,16 @@ async def test_outbox_marks_entry_failed_after_retry_budget(monkeypatch):
     for attempt in range(outbox_service.MAX_ATTEMPTS):
         assert await outbox_service.try_deliver(entry) is False
         assert entry.retry_count == attempt + 1
+        if attempt < outbox_service.MAX_ATTEMPTS - 1:
+            assert entry.next_attempt_at is not None
+            expected_delay = min(
+                outbox_service.RETRY_MAX_SECONDS,
+                outbox_service.RETRY_BASE_SECONDS * (2**attempt),
+            )
+            delay = (entry.next_attempt_at - datetime.now(timezone.utc)).total_seconds()
+            assert expected_delay - 1 <= delay <= expected_delay + 1
+        else:
+            assert entry.next_attempt_at is None
 
     assert entry.status == "failed"
     assert entry.last_error == "SMTP timed out"
