@@ -178,7 +178,7 @@ async def test_claim_uploads_enforces_owner_and_claims_in_order():
 async def test_release_and_expiry_cleanup_only_delete_after_storage_success(monkeypatch):
     now = datetime.now(timezone.utc)
     record = StagedProductUpload(id="a", actor_user_id=1, object_key="a", public_url="u", mime_type="image/png", detected_format="png", size_bytes=1, status="pending", expires_at=now - timedelta(hours=1))
-    monkeypatch.setattr(product_uploads, "delete_object", lambda _key: _async_value(True))
+    monkeypatch.setattr(product_uploads, "delete_object", lambda _key, **_kwargs: _async_value(True))
     release_session = FakeSession([FakeResult(rows=[record])])
     assert await product_uploads.release_pending_uploads(release_session, 1, ["a"]) == 1
     assert release_session.deleted == [record]
@@ -188,7 +188,7 @@ async def test_release_and_expiry_cleanup_only_delete_after_storage_success(monk
 
     assert await product_uploads.release_pending_uploads(FakeSession([]), 1, []) == 0
 
-    monkeypatch.setattr(product_uploads, "delete_object", lambda _key: _async_value(False))
+    monkeypatch.setattr(product_uploads, "delete_object", lambda _key, **_kwargs: _async_value(False))
     failed_release_session = FakeSession([FakeResult(rows=[record])])
     assert await product_uploads.release_pending_uploads(failed_release_session, 1, ["a"]) == 0
     assert failed_release_session.deleted == []
