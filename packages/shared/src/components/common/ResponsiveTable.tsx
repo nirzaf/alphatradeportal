@@ -15,9 +15,15 @@ type ResponsiveTableProps<Row> = {
   loading?: boolean;
   loadingLabel?: string;
   caption?: string;
+  onRowActivate?: (row: Row) => void;
+  getRowLabel?: (row: Row) => string;
 };
 
-export default function ResponsiveTable<Row>({ columns, rows, getRowKey, empty, loading = false, loadingLabel, caption }: ResponsiveTableProps<Row>) {
+export default function ResponsiveTable<Row>({ columns, rows, getRowKey, empty, loading = false, loadingLabel, caption, onRowActivate, getRowLabel }: ResponsiveTableProps<Row>) {
+  function isInteractiveTarget(target: EventTarget | null) {
+    return target instanceof HTMLElement && Boolean(target.closest("button,a,input,select,textarea"));
+  }
+
   return (
     <div className="responsiveTableWrap">
       <table className="dataTable">
@@ -32,7 +38,22 @@ export default function ResponsiveTable<Row>({ columns, rows, getRowKey, empty, 
               {Array.from({ length: 4 }, (_, rowIndex) => <tr className="skeletonTableRow" key={`loading-${rowIndex}`} aria-hidden="true">{columns.map(column => <td key={column.key}><span /></td>)}</tr>)}
             </>
           ) : rows.length ? rows.map((row, index) => (
-            <tr key={getRowKey(row, index)}>
+            <tr
+              key={getRowKey(row, index)}
+              className={onRowActivate ? "dataTableRowAction" : undefined}
+              role={onRowActivate ? "link" : undefined}
+              tabIndex={onRowActivate ? 0 : undefined}
+              aria-label={onRowActivate ? getRowLabel?.(row) : undefined}
+              onClick={event => {
+                if (onRowActivate && !isInteractiveTarget(event.target)) onRowActivate(row);
+              }}
+              onKeyDown={event => {
+                if (onRowActivate && (event.key === "Enter" || event.key === " ") && !isInteractiveTarget(event.target)) {
+                  event.preventDefault();
+                  onRowActivate(row);
+                }
+              }}
+            >
               {columns.map(column => <td className={column.className} data-label={column.label} key={column.key}>{column.render(row)}</td>)}
             </tr>
           )) : (
