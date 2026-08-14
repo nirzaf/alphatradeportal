@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Product } from "@alphatrade/shared";
-import { Dialog, localizeCategory, useLanguage } from "@alphatrade/shared";
+import { Dialog, IconButton, localizeCategory, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, X } from "lucide-react";
 
@@ -46,8 +46,8 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
         <div className="drawerItems productDetailContent">
           <div className="productGallery">
             {currentImage ? <img className="productDetailImage" src={currentImage} alt={`${p.name} ${selectedImage + 1}`} width={720} height={520} /> : <div className="productDetailImage productImagePlaceholder" aria-hidden="true" />}
-            {images.length > 1 && <><button className="galleryArrow galleryPrevious" type="button" aria-label={t("previousImage")} onClick={() => showImage(-1)}><ChevronLeft aria-hidden="true" /></button><button className="galleryArrow galleryNext" type="button" aria-label={t("nextImage")} onClick={() => showImage(1)}><ChevronRight aria-hidden="true" /></button></>}
-            {currentImage && <button className="galleryFullscreen" type="button" aria-label={`${t("viewFullScreen")}: ${p.name}`} onClick={() => setFullScreenOpen(true)}><Maximize2 size={17} aria-hidden="true" /><span>{t("viewFullScreen")}</span></button>}
+            {images.length > 1 && <><IconButton className="galleryArrow galleryPrevious" label={t("previousImage")} icon={<ChevronLeft />} onClick={() => showImage(-1)} /><IconButton className="galleryArrow galleryNext" label={t("nextImage")} icon={<ChevronRight />} onClick={() => showImage(1)} /></>}
+            {currentImage && <IconButton className="galleryFullscreen" label={`${t("viewFullScreen")}: ${p.name}`} icon={<Maximize2 size={17} />} onClick={() => setFullScreenOpen(true)} />}
           </div>
           {images.length > 1 && <div className="productThumbnails" role="list" aria-label={t("productImages")}>{images.map((image, index) => <button key={image} type="button" role="listitem" className={selectedImage === index ? "active" : ""} aria-label={t("productImageNumber", { number: index + 1 })} aria-current={selectedImage === index ? "true" : undefined} onClick={() => setSelectedImage(index)}><img src={image} alt="" width={72} height={72} /></button>)}</div>}
           <div className="productDetailBody">
@@ -72,9 +72,9 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
         <div className="drawerFoot productDetailFoot">
           {getProductQty(p.id) ? (
             <div className="stepper productDetailStepper">
-              <button aria-label={`${t("decrease")} ${p.name}`} onClick={() => decrease(p.id)}><Minus size={16} aria-hidden="true" /></button>
+              <IconButton className="stepperControl" label={t("decreaseProductAction", { name: p.name })} icon={<Minus size={16} />} onClick={() => decrease(p.id)} />
               <b>{formatNumber(getProductQty(p.id))}</b>
-              <button aria-label={`${t("add")} ${p.name}`} onClick={() => add(p.id)}><Plus size={16} aria-hidden="true" /></button>
+              <IconButton className="stepperControl" label={t("increaseProductAction", { name: p.name })} icon={<Plus size={16} />} onClick={() => add(p.id)} />
             </div>
           ) : (
             <button onClick={() => add(p.id)}>{t("addToCart")}</button>
@@ -84,9 +84,9 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
           <div className="fullScreenGallery">
             <div className="fullScreenStage">
               {currentImage ? <img src={currentImage} alt={`${p.name} ${selectedImage + 1}`} width={1400} height={1400} /> : <div className="productImagePlaceholder" aria-hidden="true" />}
-              {images.length > 1 && <><button className="galleryArrow galleryPrevious" type="button" aria-label={t("previousImage")} onClick={() => showImage(-1)}><ChevronLeft aria-hidden="true" /></button><button className="galleryArrow galleryNext" type="button" aria-label={t("nextImage")} onClick={() => showImage(1)}><ChevronRight aria-hidden="true" /></button></>}
+              {images.length > 1 && <><IconButton className="galleryArrow galleryPrevious" label={t("previousImage")} icon={<ChevronLeft />} onClick={() => showImage(-1)} /><IconButton className="galleryArrow galleryNext" label={t("nextImage")} icon={<ChevronRight />} onClick={() => showImage(1)} /></>}
             </div>
-            <div className="fullScreenToolbar"><span aria-live="polite">{t("imageCount", { current: selectedImage + 1, total: images.length })}</span><button type="button" onClick={() => setFullScreenOpen(false)}><X size={16} aria-hidden="true" />{t("closeFullScreen")}</button></div>
+            <div className="fullScreenToolbar"><span aria-live="polite">{t("imageCount", { current: selectedImage + 1, total: images.length })}</span><IconButton label={t("closeFullScreen")} icon={<X size={16} />} onClick={() => setFullScreenOpen(false)} /></div>
             {images.length > 1 && <div className="productThumbnails" role="list" aria-label={t("productImages")}>{images.map((image, index) => <button key={image} type="button" role="listitem" className={selectedImage === index ? "active" : ""} aria-label={t("productImageNumber", { number: index + 1 })} aria-current={selectedImage === index ? "true" : undefined} onClick={() => setSelectedImage(index)}><img src={image} alt="" width={72} height={72} /></button>)}</div>}
           </div>
         </Dialog>}
