@@ -4,7 +4,7 @@ import { useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
-import { AsyncButton, Dialog, useAsyncAction } from "@alphatrade/shared";
+import { AsyncButton, Dialog, IconButton, useAsyncAction } from "@alphatrade/shared";
 
 type Props = {
   products: Product[];
@@ -54,12 +54,12 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
                 <div className="drawerItem" key={id}>
                   <img className="thumb" src={p.image ?? ""} alt={p.name} width={82} height={82} loading="lazy" />
                   <div className="drawerItemContent">
-                    <div className="drawerItemTitle"><h4 title={p.name}>{p.name}</h4><button type="button" className="drawerRemoveButton" aria-label={`${t("removeFromCart")} ${p.name}`} onClick={() => remove(p.id)}><Trash2 size={16} aria-hidden="true" /></button></div>
+                    <div className="drawerItemTitle"><h4 title={p.name}>{p.name}</h4><IconButton className="drawerRemoveButton" variant="danger" label={t("removeCartItemAction", { name: p.name })} icon={<Trash2 size={16} />} onClick={() => remove(p.id)} /></div>
                     <small>{p.pack}</small>
                     <div className="drawerItemControls"><b>{formatCurrency(p.price * qty)}</b><div className="stepper">
-                      <button aria-label={`${t("decrease")} ${p.name}`} onClick={() => decrease(p.id)}><Minus size={14} aria-hidden="true" /></button>
+                      <IconButton className="stepperControl" label={t("decreaseProductAction", { name: p.name })} icon={<Minus size={14} />} onClick={() => decrease(p.id)} />
                       <b>{formatNumber(qty)}</b>
-                      <button aria-label={`${t("add")} ${p.name}`} onClick={() => add(p.id)}><Plus size={14} aria-hidden="true" /></button>
+                      <IconButton className="stepperControl" label={t("increaseProductAction", { name: p.name })} icon={<Plus size={14} />} onClick={() => add(p.id)} />
                     </div></div>
                   </div>
                 </div>
