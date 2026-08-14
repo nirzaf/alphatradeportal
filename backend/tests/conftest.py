@@ -77,6 +77,9 @@ class FakeSession:
     async def flush(self):
         return None
 
+    async def refresh(self, _instance, attribute_names=None):
+        return None
+
     async def commit(self):
         return None
 
