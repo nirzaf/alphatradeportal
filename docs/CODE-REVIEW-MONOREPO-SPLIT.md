@@ -24,7 +24,7 @@
 
 > **2026-08-14 addendum:** The split remains intact after the
 > PostgreSQL 18.4, operations, and portal-UI work. Alembic head is now
-> `014_product_optimistic_lock`; migration 012 enables `pg_stat_statements`,
+> `015_add_outbox_ctx`; migration 012 enables `pg_stat_statements`,
 > migration 013 adds staged image uploads, and migration 014 rejects stale concurrent product edits. Production
 > Compose applies a four-worker database connection budget and a tuned
 > PostgreSQL 18 profile. The separate Super Admin workspace now contains
