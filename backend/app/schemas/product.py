@@ -7,6 +7,7 @@ class ProductOut(BaseModel):
     id: int
     sku: str
     name: str
+    description: str = ""
     category: str
     pack: str
     price: Decimal
@@ -23,14 +24,15 @@ class ProductOut(BaseModel):
 class ProductCreate(BaseModel):
     sku: str = Field(min_length=1, max_length=60)
     name: str = Field(min_length=1, max_length=180)
+    description: str = Field(default="", max_length=10000)
     category: str = Field(min_length=1, max_length=100)
-    pack: str = Field(min_length=1, max_length=120)
+    pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     stock: int = Field(default=0, ge=0)
     image_url: str | None = None
     image_urls: list[str] = Field(default_factory=list, max_length=12)
 
-    @field_validator("sku", "name", "category", "pack", mode="before")
+    @field_validator("sku", "name", "description", "category", "pack", mode="before")
     @classmethod
     def trim_required_strings(cls, value):
         return value.strip() if isinstance(value, str) else value
