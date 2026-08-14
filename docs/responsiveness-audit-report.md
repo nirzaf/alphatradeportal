@@ -25,6 +25,14 @@
 > preserve reduced-motion behavior and 44px targets; the historical breakpoint
 > inventory and 7.5/10 score below were not recalculated.
 
+> **Current-status update (2026-08-14):** The latest interaction pass adds
+> shared Lucide `IconButton`/`Tooltip` primitives and collapsible desktop rails
+> for Buyer catalog filters, Admin navigation, and Super Admin navigation. Each
+> rail has a localized accessible name, 44px control target, persisted desktop
+> preference, and mobile drawer reset. Use the current component/CSS sources for
+> measurements; the breakpoint and score tables below remain historical audit
+> evidence rather than an assertion that the old concerns are still open.
+
 ---
 
 ## 1. Executive Summary
