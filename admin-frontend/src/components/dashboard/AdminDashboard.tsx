@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AsyncButton, Dialog } from "@alphatrade/shared";
+import { AsyncButton, Dialog, IconButton } from "@alphatrade/shared";
 import type { AdminOrderRow, BuyerRow, PortalData, ProductImageAsset } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
@@ -16,7 +16,7 @@ import ProductFormFields from "./ProductFormFields";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import { useLanguage } from "@alphatrade/shared";
 import {
-  BarChart3, Check, ChevronRight, ClipboardList, Plus, ShieldCheck,
+  BarChart3, Check, ChevronRight, ClipboardList, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck,
   Store, Users,
 } from "lucide-react";
 
@@ -26,6 +26,8 @@ type Props = {
   onPortalRefresh: () => void | Promise<void>;
   navOpen: boolean;
   onCloseNav: () => void;
+  navCollapsed: boolean;
+  onToggleNavCollapsed: () => void;
 };
 
 type AdminSection = "overview" | "orders" | "buyers" | "catalog";
@@ -53,7 +55,7 @@ function readAdminQuery() {
   };
 }
 
-export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, navOpen, onCloseNav }: Props) {
+export default function AdminDashboard({ portalData, isFetching, onPortalRefresh, navOpen, onCloseNav, navCollapsed, onToggleNavCollapsed }: Props) {
   const { t } = useLanguage();
   const queryState = useMemo(readAdminQuery, []);
   const [section, setSectionState] = useState<AdminSection>(queryState.section);
@@ -170,6 +172,14 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   function setCatalogCategory(value: string) { setCatalogCategoryState(value); setCatalogPageState(1); updateQuery({ catalogCategory: value, catalogPage: 1 }); }
   function setCatalogStock(value: boolean) { setCatalogStockState(value); setCatalogPageState(1); updateQuery({ catalogStock: value, catalogPage: 1 }); }
   function setCatalogActivity(value: "active" | "archived" | "all") { setCatalogActivityState(value); setCatalogPageState(1); updateQuery({ catalogActivity: value, catalogPage: 1 }); }
+  function clearCatalogFilters() {
+    setCatalogSearchState("");
+    setCatalogCategoryState("");
+    setCatalogStockState(false);
+    setCatalogActivityState("active");
+    setCatalogPageState(1);
+    updateQuery({ catalogSearch: "", catalogCategory: "", catalogStock: false, catalogActivity: "active", catalogPage: 1 });
+  }
 
   useEffect(() => {
     const handlePopState = () => {
@@ -614,7 +624,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   const hasSelectedActiveEnhancements = imageEnhancements.some(item =>
     selectedEnhancementIds.includes(item.imageId)
-    && (item.status === "queued" || item.status === "processing"),
+    && (item.status === "queued" || (item.status === "processing" && !item.stale)),
   );
 
   useEffect(() => {
@@ -625,16 +635,49 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     return () => window.clearInterval(timer);
   }, [newProductId, editingProduct?.id, hasSelectedActiveEnhancements]);
 
-  function enhancementStatusLabel(status: ProductImageAsset["status"]) {
+  function enhancementStatusLabel(status: ProductImageAsset["status"], stale = false) {
+    if (stale) return t("enhancementStalled");
     const labels: Record<ProductImageAsset["status"], string> = {
       not_started: t("enhancementNotStarted"), queued: t("enhancementQueued"), processing: t("enhancementProcessing"), pending_approval: t("enhancementPendingApproval"), approved: t("enhancementApproved"), rejected: t("enhancementRejected"), failed: t("enhancementFailed"), paused: t("enhancementPaused"),
     };
     return labels[status];
   }
 
+  function enhancementProgressState(item: ProductImageAsset) {
+    if (item.stale) return null;
+    if (item.status === "queued") return { step: 1, label: t("enhancementPreparing") };
+    if (item.status === "processing") return { step: 2, label: t("enhancementGenerating") };
+    return null;
+  }
+
+  function renderEnhancementProgress(item: ProductImageAsset) {
+    const progress = enhancementProgressState(item);
+    if (!progress) return null;
+    const stepLabel = t("enhancementStep", { step: progress.step });
+    return (
+      <div className="enhancementProgressPlaceholder" role="status" aria-live="polite">
+        <div className="enhancementProgressMeta">
+          <strong>{progress.label}</strong>
+          <span>{stepLabel}</span>
+        </div>
+        <div
+          className="enhancementProgressTrack"
+          role="progressbar"
+          aria-label={t("enhancementLiveProgress")}
+          aria-valuetext={`${progress.label}. ${stepLabel}`}
+        >
+          <span className={`enhancementProgressBar enhancementProgressBar-${progress.step}`} />
+        </div>
+        <div className="enhancementProgressSteps" aria-hidden="true">
+          {[1, 2, 3].map(step => <span key={step} className={step <= progress.step ? "is-active" : ""} />)}
+        </div>
+      </div>
+    );
+  }
+
   function renderEnhancementPanel() {
     const pendingItems = imageEnhancements.filter(item => item.status === "pending_approval" && item.candidateUrl);
-    const failedItems = imageEnhancements.filter(item => item.status === "failed" || item.status === "paused");
+    const failedItems = imageEnhancements.filter(item => item.status === "failed" || item.status === "paused" || item.stale);
     const runnableItems = imageEnhancements.filter(item =>
       selectedEnhancementIds.includes(item.imageId)
       && !["queued", "processing", "pending_approval"].includes(item.status),
@@ -653,14 +696,14 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         {enhancementLoading ? <div className="fieldHint">{t("loadingImageEnhancements")}</div> : imageEnhancements.length === 0 ? <div className="fieldHint">{t("enhancementNotStarted")}</div> : (
           <div className="enhancementReviewGrid">
             {imageEnhancements.map(item => {
-              const selectionDisabled = ["queued", "processing", "pending_approval"].includes(item.status);
+              const selectionDisabled = ["queued", "pending_approval"].includes(item.status) || (item.status === "processing" && !item.stale);
               return <article key={item.imageId} className="enhancementReviewCard">
                 <label className="enhancementSelection"><input type="checkbox" checked={selectedEnhancementIds.includes(item.imageId)} disabled={selectionDisabled} onChange={event => toggleImage(item.imageId, event.target.checked)} /> {t("productImageNumber", { number: item.position + 1 })}</label>
                 <div className="enhancementComparison">
                   <figure><img src={item.originalUrl} alt={t("originalImage")} /><figcaption>{t("originalImage")}</figcaption></figure>
-                  <figure>{item.status === "pending_approval" && item.candidateUrl ? <img src={item.candidateUrl} alt={t("enhancedCandidate")} /> : <div className="enhancementPlaceholder">{enhancementStatusLabel(item.status)}</div>}<figcaption>{t("enhancedCandidate")}</figcaption></figure>
+                  <figure>{item.status === "pending_approval" && item.candidateUrl ? <img src={item.candidateUrl} alt={t("enhancedCandidate")} /> : renderEnhancementProgress(item) ?? <div className="enhancementPlaceholder">{enhancementStatusLabel(item.status, item.stale)}</div>}<figcaption>{t("enhancedCandidate")}</figcaption></figure>
                 </div>
-                <span className={`dataStatus enhancement-${item.status}`}>{enhancementStatusLabel(item.status)}</span>
+                <span className={`dataStatus enhancement-${item.status}${item.stale ? " enhancement-stale" : ""}`}>{enhancementStatusLabel(item.status, item.stale)}</span>
                 {item.lastError && <small className="enhancementError">{item.lastError}</small>}
                 {item.status === "pending_approval" && <div className="enhancementDecisionActions"><button type="button" className="approve" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("approve", [item.imageId])}>{t("approveEnhancedImage")}</button><button type="button" className="reject" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("reject", [item.imageId])}>{t("rejectEnhancedImage")}</button></div>}
               </article>;
@@ -785,19 +828,19 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const catalogCategories = categories.map(category => category.name);
 
   return (
-    <div className="dashboardShell">
+    <div className={`dashboardShell${navCollapsed ? " navCollapsed" : ""}`}>
       {navOpen && <button type="button" className="adminNavScrim" onClick={onCloseNav} aria-label={t("close")} />}
-      <aside className={`dashNav${navOpen ? " show" : ""}`} aria-label={t("adminConsole")}>
+      <aside id="admin-dashboard-navigation" className={`dashNav${navOpen ? " show" : ""}${navCollapsed ? " collapsed" : ""}`} aria-label={t("adminConsole")}>
         <div>
-          <span className="navLabel">{t("adminConsole")}</span>
-          <button className={section === "overview" ? "active" : ""} aria-current={section === "overview" ? "page" : undefined} onClick={() => { setSection("overview"); onCloseNav(); }}><BarChart3 size={17} aria-hidden="true" /> {t("overview")}</button>
-          <button className={section === "orders" ? "active" : ""} aria-current={section === "orders" ? "page" : undefined} onClick={() => { setSection("orders"); onCloseNav(); }}><ClipboardList size={17} aria-hidden="true" /> {t("orderManagement")}</button>
-          <button className={section === "buyers" ? "active" : ""} aria-current={section === "buyers" ? "page" : undefined} onClick={() => { setSection("buyers"); onCloseNav(); }}><Users size={17} aria-hidden="true" /> {t("buyerManagement")}</button>
-          <button className={section === "catalog" ? "active" : ""} aria-current={section === "catalog" ? "page" : undefined} onClick={() => { setSection("catalog"); onCloseNav(); }}><Store size={17} aria-hidden="true" /> {t("catalog")}</button>
+          <div className="dashNavHeader"><span className="navLabel">{t("adminConsole")}</span><IconButton className="dashNavCollapseToggle" label={navCollapsed ? t("expandSidebar") : t("collapseSidebar")} aria-controls="admin-dashboard-navigation" aria-expanded={!navCollapsed} icon={navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />} onClick={onToggleNavCollapsed} /></div>
+          <button className={section === "overview" ? "active" : ""} aria-current={section === "overview" ? "page" : undefined} onClick={() => { setSection("overview"); onCloseNav(); }}><BarChart3 size={17} aria-hidden="true" /><span className="dashNavText">{t("overview")}</span></button>
+          <button className={section === "orders" ? "active" : ""} aria-current={section === "orders" ? "page" : undefined} onClick={() => { setSection("orders"); onCloseNav(); }}><ClipboardList size={17} aria-hidden="true" /><span className="dashNavText">{t("orderManagement")}</span></button>
+          <button className={section === "buyers" ? "active" : ""} aria-current={section === "buyers" ? "page" : undefined} onClick={() => { setSection("buyers"); onCloseNav(); }}><Users size={17} aria-hidden="true" /><span className="dashNavText">{t("buyerManagement")}</span></button>
+          <button className={section === "catalog" ? "active" : ""} aria-current={section === "catalog" ? "page" : undefined} onClick={() => { setSection("catalog"); onCloseNav(); }}><Store size={17} aria-hidden="true" /><span className="dashNavText">{t("catalog")}</span></button>
         </div>
         <div className="adminIdentity">
           <span>SA</span>
-          <div><b>{t("systemAdmin")}</b><small>{t("administrator")}</small></div>
+          <div className="dashNavIdentityText"><b>{t("systemAdmin")}</b><small>{t("administrator")}</small></div>
           <ShieldCheck size={17} aria-hidden="true" />
         </div>
       </aside>
@@ -871,6 +914,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               onCategory={setCatalogCategory}
               onStock={setCatalogStock}
               onActivity={setCatalogActivity}
+              onClearFilters={clearCatalogFilters}
               onPage={page => {
                 setCatalogPageState(page);
                 updateQuery({ catalogPage: page });
@@ -891,7 +935,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             />
 
             {showAddProduct && (
-              <Dialog kicker={t("newProduct")} title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeAddProduct}>
+              <Dialog className="productEditorDialog" kicker={t("newProduct")} title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeAddProduct}>
                   <form onSubmit={handleAddProduct}>
                     {catalogError && <div className="apiError" role="alert">{catalogError}</div>}
                     <ProductFormFields
@@ -922,7 +966,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               </Dialog>
             )}
             {editingProduct && (
-              <Dialog kicker={t("editProduct")} title={editingProduct.name} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeEditProduct}>
+              <Dialog className="productEditorDialog" kicker={t("editProduct")} title={editingProduct.name} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeEditProduct}>
                   <form onSubmit={handleSaveEditProduct}>
                     {catalogError && <div className="apiError" role="alert">{catalogError}</div>}
                     <ProductFormFields
