@@ -85,7 +85,7 @@ async def _outbox_flush_loop() -> None:
                     )
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as exc:
             # A single flush failure must not terminate the app.
             with observability_context(correlation_id=job_id):
                 log_event(
@@ -102,6 +102,7 @@ async def _outbox_flush_loop() -> None:
                     job_id=job_id,
                     component="outbox",
                     component_id="background",
+                    error=exc,
                 )
         await asyncio.sleep(interval_seconds)
 
