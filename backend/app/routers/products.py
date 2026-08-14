@@ -301,8 +301,9 @@ async def catalog_detail(
 class ProductCreate(BaseModel):
     sku: str = Field(min_length=1, max_length=60)
     name: str = Field(min_length=1, max_length=180)
+    description: str = Field(default="", max_length=10000)
     category: str = Field(min_length=1, max_length=100)
-    pack: str = Field(min_length=1, max_length=120)
+    pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     image_url: str | None = None
@@ -316,7 +317,7 @@ class ProductCreate(BaseModel):
     featured_rank: int = Field(default=100, ge=0)
     active: bool = True
 
-    @field_validator("sku", "name", "category", "pack", mode="before")
+    @field_validator("sku", "name", "description", "category", "pack", mode="before")
     @classmethod
     def trim_required_strings(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
@@ -334,8 +335,9 @@ class ProductCreate(BaseModel):
 class ProductPatch(BaseModel):
     expected_updated_at: datetime | None = None
     name: str | None = Field(default=None, min_length=1, max_length=180)
+    description: str | None = Field(default=None, max_length=10000)
     category: str | None = Field(default=None, min_length=1, max_length=100)
-    pack: str | None = Field(default=None, min_length=1, max_length=120)
+    pack: str | None = Field(default=None, max_length=120)
     price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     image_url: str | None = None
@@ -348,7 +350,7 @@ class ProductPatch(BaseModel):
     stock: int | None = Field(default=None, ge=0)
     featured_rank: int | None = Field(default=None, ge=0)
 
-    @field_validator("name", "category", "pack", mode="before")
+    @field_validator("name", "description", "category", "pack", mode="before")
     @classmethod
     def trim_optional_strings(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
@@ -379,12 +381,14 @@ def _product_out(product: Product) -> dict[str, Any]:
         "id": product.id,
         "sku": product.sku,
         "name": product.name,
+        "description": getattr(product, "description", "") or "",
         "category": product.category,
         "pack": product.pack,
         "price": product.price,
         "oldPrice": product.old_price,
         "stock": product.stock,
         "reservedStock": product.reserved_stock,
+        "lowStockThreshold": product.low_stock_threshold,
         "image": product.preferred_image_urls[0] if product.preferred_image_urls else product.image_url,
         "images": product.preferred_image_urls,
         "imageAssets": [
@@ -408,7 +412,9 @@ def _product_out(product: Product) -> dict[str, Any]:
         "min": product.minimum_order,
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
+        "featuredRank": product.featured_rank,
         "active": product.active,
+        "createdAt": product.created_at,
         "updatedAt": product.updated_at,
     }
 
@@ -522,6 +528,7 @@ async def create_product(
     product = Product(
         sku=body.sku,
         name=body.name,
+        description=body.description,
         category=category.name,
         pack=body.pack,
         price=body.price,
@@ -583,6 +590,7 @@ async def create_product(
         sku=product.sku,
         request_id=request_id,
     )
+    await _refresh_product_timestamp(db, product)
     return {"ok": True, "product": _product_out(product)}
 
 
@@ -596,6 +604,11 @@ async def _get_product_or_404(db: AsyncSession, product_id: int, *, for_update: 
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
     return product
+
+
+async def _refresh_product_timestamp(db: AsyncSession, product: Product) -> None:
+    """Load the server-maintained timestamp before serializing an async ORM object."""
+    await db.refresh(product, attribute_names=["updated_at"])
 
 
 @admin_products_router.patch("/{product_id}")
@@ -716,6 +729,7 @@ async def patch_product(
         product_id=product.id,
         request_id=request_id,
     )
+    await _refresh_product_timestamp(db, product)
     return {"ok": True, "product": _product_out(product)}
 
 
@@ -745,7 +759,7 @@ async def update_product_status(
         await require_active_category(db, product.category)
         has_required_identity = all(
             value and value.strip()
-            for value in (product.sku, product.name, product.pack)
+            for value in (product.sku, product.name)
         )
     if not has_required_identity or product.price <= 0:
         log_event(
@@ -787,6 +801,8 @@ async def update_product_status(
         new_active=body.active,
         request_id=request_id,
     )
+    await db.flush()
+    await _refresh_product_timestamp(db, product)
     return {"ok": True, "product": _product_out(product)}
 
 
@@ -821,6 +837,7 @@ async def replace_product(
     previous = {"sku": product.sku, "name": product.name, "price": str(product.price)}
     product.sku = body.sku
     product.name = body.name
+    product.description = body.description
     product.category = category.name
     product.pack = body.pack
     product.price = body.price
@@ -859,6 +876,7 @@ async def replace_product(
         product_id=product.id,
         request_id=request_id,
     )
+    await _refresh_product_timestamp(db, product)
     return {"ok": True, "product": _product_out(product)}
 
 
