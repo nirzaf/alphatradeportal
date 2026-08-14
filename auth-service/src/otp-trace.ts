@@ -29,7 +29,7 @@ export function traceTestOtp(
 ): void {
   if (!config.enabled) return;
   const environment = config.environment.trim().toLowerCase();
-  if (environment === "production") {
+  if (environment === "production" || environment === "prod") {
     throw new Error("OTP trace logging is forbidden in production");
   }
   const payload = {
