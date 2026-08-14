@@ -6355,6 +6355,18 @@
             ],
             "title": "Name"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "category": {
             "anyOf": [
               {
@@ -6372,8 +6384,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 120,
-                "minLength": 1
+                "maxLength": 120
               },
               {
                 "type": "null"
@@ -7375,6 +7386,12 @@
             "minLength": 1,
             "title": "Name"
           },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Description",
+            "default": ""
+          },
           "category": {
             "type": "string",
             "maxLength": 100,
@@ -7384,8 +7401,8 @@
           "pack": {
             "type": "string",
             "maxLength": 120,
-            "minLength": 1,
-            "title": "Pack"
+            "title": "Pack",
+            "default": ""
           },
           "price": {
             "anyOf": [
@@ -7502,7 +7519,6 @@
           "sku",
           "name",
           "category",
-          "pack",
           "price"
         ],
         "title": "ProductCreate"
@@ -7521,6 +7537,12 @@
             "minLength": 1,
             "title": "Name"
           },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Description",
+            "default": ""
+          },
           "category": {
             "type": "string",
             "maxLength": 100,
@@ -7530,8 +7552,8 @@
           "pack": {
             "type": "string",
             "maxLength": 120,
-            "minLength": 1,
-            "title": "Pack"
+            "title": "Pack",
+            "default": ""
           },
           "price": {
             "anyOf": [
@@ -7577,7 +7599,6 @@
           "sku",
           "name",
           "category",
-          "pack",
           "price"
         ],
         "title": "ProductCreate"
