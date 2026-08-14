@@ -188,6 +188,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    healthcheck:
+      disable: true
     volumes:
       - ./backend/app:/code/app
     command: ["python", "-m", "app.worker"]
