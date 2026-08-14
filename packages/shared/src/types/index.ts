@@ -56,6 +56,10 @@ export type ProductImageAsset = {
   processedAt?: string | null;
   reviewedAt?: string | null;
   reviewedBy?: number | null;
+  jobStatus?: string | null;
+  leasedUntil?: string | null;
+  nextAttemptAt?: string | null;
+  stale?: boolean;
 };
 
 export type User = {
