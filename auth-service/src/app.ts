@@ -24,7 +24,9 @@ type AuthAppDependencies = {
 };
 
 const SENSITIVE_KEY = /(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp|credential|mfa)/i;
-const CORRELATION_ID_RE = /^[0-9a-fA-F-]{8,64}$/;
+// Accept gateway/client correlation IDs while preventing header/log injection.
+// UUIDs remain valid, as do safe opaque IDs such as corr-a1b2c3d4.
+const CORRELATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
 
 function sanitizeCorrelationId(raw: string | undefined): string | null {
   const value = raw?.trim() ?? "";
