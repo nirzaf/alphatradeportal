@@ -26,6 +26,7 @@ export default function App() {
   const { toast, showToast } = useToast();
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
+  const [adminNavCollapsed, setAdminNavCollapsed] = useState(() => window.localStorage.getItem("atc.admin.navCollapsed") === "1");
 
   if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
   if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
@@ -41,7 +42,8 @@ export default function App() {
         portalData={portalData}
         onLogout={() => void logout()}
         onProfile={() => setShowProfileModal(true)}
-        onMenu={() => setAdminNavOpen(true)}
+          navOpen={adminNavOpen}
+          onMenu={() => setAdminNavOpen(value => !value)}
       />
 
       <main id="main-content" className="adminPortalMain">
@@ -51,6 +53,8 @@ export default function App() {
           onPortalRefresh={refetch}
           navOpen={adminNavOpen}
           onCloseNav={() => setAdminNavOpen(false)}
+          navCollapsed={adminNavCollapsed}
+          onToggleNavCollapsed={() => setAdminNavCollapsed(value => { const next = !value; window.localStorage.setItem("atc.admin.navCollapsed", next ? "1" : "0"); return next; })}
         />
       </main>
 
