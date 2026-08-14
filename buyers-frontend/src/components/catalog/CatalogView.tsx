@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { List } from "react-window";
 import type { CatalogListResponse, Product } from "@alphatrade/shared";
-import { localizeCategory, useLanguage } from "@alphatrade/shared";
+import { IconButton, localizeCategory, useLanguage } from "@alphatrade/shared";
 import type { RowComponentProps } from "react-window";
 import { getCatalogPage } from "@alphatrade/shared/api";
 import { useCart } from "@/contexts/CartContext";
 import {
-  ChevronRight, Heart, Minus, PackageCheck, Plus, Search,
+  ChevronRight, Heart, Minus, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Search,
   SlidersHorizontal, Truck, X,
 } from "lucide-react";
 
@@ -109,6 +109,7 @@ export default function CatalogView({
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const [favorites, setFavorites] = useState<number[]>([]);
   const [mobileFilters, setMobileFilters] = useState(false);
+  const [filtersCollapsed, setFiltersCollapsed] = useState(() => window.localStorage.getItem("atc.buyer.filtersCollapsed") === "1");
   const [items, setItems] = useState<Product[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -376,18 +377,16 @@ export default function CatalogView({
                     onClick={() => clickProduct(product)}
                   />
                   {product.badge && <span className={product.badge.toLowerCase().includes("off") ? "sale badge" : "badge"}>{product.badge}</span>}
-                  <button
-                    type="button"
+                  <IconButton
                     className={isFavorite ? "favorite active" : "favorite"}
-                    aria-label={`${t("favorite")}: ${product.name}`}
+                    label={`${t("favorite")}: ${product.name}`}
+                    icon={<Heart size={18} />}
                     aria-pressed={isFavorite}
                     onClick={(event) => {
                       event.stopPropagation();
                       onFavoriteToggle(product.id);
                     }}
-                  >
-                    <Heart size={18} aria-hidden="true" />
-                  </button>
+                  />
                   <div className="quickAdd">
                     <button type="button" onClick={() => addToCart(product.id)}><Plus size={15} aria-hidden="true" /> {t("addToCart")}</button>
                   </div>
@@ -406,9 +405,9 @@ export default function CatalogView({
                     </div>
                     {quantity ? (
                       <div className="stepper">
-                        <button type="button" aria-label={`${t("decrease")} ${product.name}`} onClick={() => decreaseFromCart(product.id)}><Minus size={15} aria-hidden="true" /></button>
+                        <IconButton className="stepperControl" label={t("decreaseProductAction", { name: product.name })} icon={<Minus size={15} />} onClick={() => decreaseFromCart(product.id)} />
                         <b>{quantity}</b>
-                        <button type="button" aria-label={`${t("addToCart")} ${product.name}`} onClick={() => addToCart(product.id)}><Plus size={15} aria-hidden="true" /></button>
+                        <IconButton className="stepperControl" label={t("increaseProductAction", { name: product.name })} icon={<Plus size={15} />} onClick={() => addToCart(product.id)} />
                       </div>
                     ) : (
                       <button type="button" className="addButton" onClick={() => addToCart(product.id)}>
@@ -457,21 +456,24 @@ export default function CatalogView({
         </div>
       </section>
 
-      <section className="catalog">
-        <aside className={mobileFilters ? "show" : ""}>
+      <section className={`catalog${filtersCollapsed ? " filtersCollapsed" : ""}`}>
+        <aside className={`${mobileFilters ? "show " : ""}${filtersCollapsed ? "filtersCollapsed" : ""}`}>
           <div className="asideTitle">
             <h3>{t("categories")}</h3>
-            <button type="button" aria-label={t("close")} onClick={() => setMobileFilters(false)}><X aria-hidden="true" /></button>
+            <IconButton className="catalogFilterToggle" label={filtersCollapsed ? t("expandFilters") : t("collapseFilters")} aria-controls="buyer-catalog-filters" aria-expanded={!filtersCollapsed} icon={filtersCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />} onClick={() => setFiltersCollapsed(value => { const next = !value; window.localStorage.setItem("atc.buyer.filtersCollapsed", next ? "1" : "0"); return next; })} />
+            <IconButton className="catalogFilterClose" label={t("closeFilters")} icon={<X />} onClick={() => setMobileFilters(false)} />
           </div>
-          {categoryRows}
-          <div className="filterGroup">
+          <div id="buyer-catalog-filters" className="catalogFilterBody">
+            {categoryRows}
+            <div className="filterGroup">
             <h3>{t("availability")}</h3>
             <label><input type="checkbox" checked={filters.inStockOnly} onChange={event => setInStockOnly(event.target.checked)} /> {t("inStock")} <small>{formatNumber(inStockCount)}</small></label>
             <label><input type="checkbox" checked={filters.specialOffersOnly} onChange={event => setSpecialOffersOnly(event.target.checked)} /> {t("specialOffers")} <small>{formatNumber(offerCount)}</small></label>
-          </div>
-          <div className="buyerCard">
+            </div>
+            <div className="buyerCard">
             <Truck size={23} aria-hidden="true" /><b>{t("freeDelivery")}</b><p>{t("overAmount", { amount: formatCurrency(50000) })}</p>
             <button className="textLink" onClick={onDeliveryPolicy}>{t("viewDeliveryPolicy")} <ChevronRight size={14} aria-hidden="true" /></button>
+            </div>
           </div>
         </aside>
 
