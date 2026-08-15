@@ -123,9 +123,16 @@ export default function BuyersSection({
               key: "status",
               label: t("status"),
               render: (buyer) => (
-                <span className={`dataStatus ${buyer.status}`}>
-                  {localizeStatus(buyer.status, language)}
-                </span>
+                buyer.status === "active" ? (
+                  <span className="statusCheckIcon" title={localizeStatus(buyer.status, language)}>
+                    <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                    <span className="srOnly">{localizeStatus(buyer.status, language)}</span>
+                  </span>
+                ) : (
+                  <span className={`dataStatus ${buyer.status}`}>
+                    {localizeStatus(buyer.status, language)}
+                  </span>
+                )
               ),
             },
             { key: "lastActive", label: t("lastActive"), render: (buyer) => buyer.lastActive || "—" },
