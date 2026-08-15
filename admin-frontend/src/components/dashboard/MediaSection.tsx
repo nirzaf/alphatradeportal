@@ -310,22 +310,25 @@ export default function MediaSection() {
 
           <button
             type="button"
-            className="secondaryAction mediaSyncHeaderBtn"
+            className="secondaryAction mediaSyncHeaderBtn mediaHeaderIconButton"
             onClick={handleSyncCatalog}
             disabled={isSyncing}
             title={t("syncFromCatalog")}
             aria-label={t("syncFromCatalog")}
           >
-            <RefreshCw size={15} className={isSyncing ? "spinning" : ""} aria-hidden="true" />
+            <RefreshCw size={16} className={isSyncing ? "spinning" : ""} aria-hidden="true" />
             <span className="srOnly">{isSyncing ? t("syncing") : t("syncFromCatalog")}</span>
           </button>
 
           <button
             type="button"
-            className="secondaryAction mediaCameraHeaderBtn"
+            className="secondaryAction mediaCameraHeaderBtn mediaHeaderIconButton"
             onClick={() => setShowCamera(true)}
+            title={t("takePhoto")}
+            aria-label={t("takePhoto")}
           >
-            <Camera size={15} aria-hidden="true" /> {t("takePhoto")}
+            <Camera size={16} aria-hidden="true" />
+            <span className="srOnly">{t("takePhoto")}</span>
           </button>
 
           <button
