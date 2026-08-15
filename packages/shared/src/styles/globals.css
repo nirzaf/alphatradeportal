@@ -866,6 +866,7 @@ button:disabled{cursor:not-allowed}
 .tableActionButton.approve:hover:not(:disabled){background:#d1fae5;border-color:#6ee7b7;color:#047857;transform:scale(1.06);box-shadow:0 2px 6px rgba(5,150,105,0.16)}
 .tableActionButton:active:not(:disabled){transform:scale(0.94)}
 .tableActionButton:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.statusCheckIcon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#ecfdf5;color:#059669;border:1.5px solid #a7f3d0;box-shadow:0 1px 2px rgba(5,150,105,0.12)}
 .tableIconButton{width:44px;height:44px}
 .dataTable td::before,.dataTable th,.superAdminPanel .dataTable th,.superAdminStatus{font-size:11px}
 .approval small,.deliverySteps small,.activityItem small,.funnelRow small,.healthStats small,.sectionMetrics small,.tableFooter,.categoryMetric>span,.cohortTable span,.cohortTable b,.productCategory,.stock,.minimum,.priceRow del,.priceRow>div:first-child small{font-size:11px}
