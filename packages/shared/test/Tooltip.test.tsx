@@ -58,4 +58,14 @@ describe("Tooltip", () => {
     expect(tooltip.getAttribute("data-placement")).toBe("bottom");
     expect(tooltip.style.top).toBe("56px");
   });
+
+  it("suppresses tooltip on touch tap", () => {
+    render(<Tooltip label="Open menu"><button type="button">Menu</button></Tooltip>);
+    const trigger = screen.getByRole("button", { name: "Menu" });
+    fireEvent.touchStart(trigger);
+    fireEvent.focus(trigger);
+
+    const tooltip = screen.getByRole("tooltip", { name: "Open menu" });
+    expect(tooltip.getAttribute("data-visible")).toBe("false");
+  });
 });

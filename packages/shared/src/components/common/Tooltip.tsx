@@ -81,8 +81,21 @@ export default function Tooltip({ label, children, disabled = false }: TooltipPr
     };
   }, [disabled, updatePosition, visible]);
 
-  const showTooltip = () => setVisible(true);
+  const isTouchRef = useRef(false);
+  const showTooltip = () => {
+    if (isTouchRef.current) return;
+    setVisible(true);
+  };
   const hideTooltip = () => setVisible(false);
+  const handleTouchStart = () => {
+    isTouchRef.current = true;
+    hideTooltip();
+  };
+  const handleTouchEnd = () => {
+    window.setTimeout(() => {
+      isTouchRef.current = false;
+    }, 500);
+  };
   const handleBlur = (event: FocusEvent<HTMLSpanElement>) => {
     const nextTarget = event.relatedTarget;
     if (!nextTarget || !event.currentTarget.contains(nextTarget)) hideTooltip();
@@ -114,6 +127,8 @@ export default function Tooltip({ label, children, disabled = false }: TooltipPr
       onMouseLeave={handleMouseLeave}
       onFocusCapture={showTooltip}
       onBlurCapture={handleBlur}
+      onTouchStartCapture={handleTouchStart}
+      onTouchEndCapture={handleTouchEnd}
     >
       {child}
       {tooltip}
