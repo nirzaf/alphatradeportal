@@ -89,6 +89,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const uploadController = useRef<AbortController | null>(null);
   const detailController = useRef<AbortController | null>(null);
   const enhancementController = useRef<AbortController | null>(null);
+  const enhancementStatusRequestId = useRef(0);
   const dialogGeneration = useRef(0);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(false);
@@ -542,6 +543,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   async function loadImageEnhancements(productId: number, signal?: AbortSignal, generation = dialogGeneration.current) {
     if (generation !== dialogGeneration.current) return;
+    const requestId = ++enhancementStatusRequestId.current;
     const controller = signal ? null : new AbortController();
     if (controller) {
       enhancementController.current?.abort();
@@ -550,12 +552,12 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     setEnhancementLoading(true);
     try {
       const response = await getImageEnhancements(productId, signal ?? controller?.signal);
-      if (generation !== dialogGeneration.current) return;
+      if (generation !== dialogGeneration.current || requestId !== enhancementStatusRequestId.current) return;
       setImageEnhancements(response.items);
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError") && generation === dialogGeneration.current) setCatalogError(error instanceof Error ? error.message : t("unableLoadImageEnhancements"));
+      if (!(error instanceof DOMException && error.name === "AbortError") && generation === dialogGeneration.current && requestId === enhancementStatusRequestId.current) setCatalogError(error instanceof Error ? error.message : t("unableLoadImageEnhancements"));
     } finally {
-      if (generation === dialogGeneration.current) setEnhancementLoading(false);
+      if (generation === dialogGeneration.current && requestId === enhancementStatusRequestId.current) setEnhancementLoading(false);
       if (controller && enhancementController.current === controller) enhancementController.current = null;
     }
   }
@@ -564,6 +566,9 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     const productId = newProductId ?? editingProduct?.id;
     if (!productId || enhancementActionRef.current || imageIds.length === 0) return;
     const generation = dialogGeneration.current;
+    enhancementStatusRequestId.current += 1;
+    enhancementController.current?.abort();
+    setEnhancementLoading(false);
     enhancementActionRef.current = true;
     setEnhancementAction(true);
     try {
@@ -679,7 +684,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     if (!progress) return null;
     const stepLabel = t("enhancementStep", { step: progress.step });
     return (
-      <div className="enhancementProgressPlaceholder" role="status" aria-live="polite">
+      <div className="enhancementProgressPlaceholder" role="status" aria-live="polite" data-step={progress.step}>
         <div className="enhancementProgressMeta">
           <strong>{progress.label}</strong>
           <span>{stepLabel}</span>
@@ -719,11 +724,12 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             className="imageEnhancementTrigger"
             type="button"
             label={t("enhanceSelectedImages")}
-            tooltip={t("enhanceSelectedImages")}
+            tooltip={t("enhanceTriggerTooltip")}
             icon={<Sparkles size={19} strokeWidth={2.2} />}
             pending={enhancementAction}
             pendingLabel={t("queueingEnhancement")}
-            disabled={runnableItems.length === 0}
+            disabled={enhancementLoading || enhancementAction || runnableItems.length === 0}
+            data-processing={enhancementAction ? "true" : undefined}
             onClick={() => void requestImageEnhancements(requiresForce, runnableItems.map(item => item.imageId))}
           />
         </div>

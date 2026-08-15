@@ -240,6 +240,51 @@ describe("admin application workflows", () => {
     await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(true));
   });
 
+  it("waits for authoritative enhancement status before accepting the first click", async () => {
+    const imageAsset = {
+      imageId: 11,
+      position: 0,
+      originalUrl: "https://cdn.example/original.webp",
+      status: "not_started" as const,
+      attempts: 0,
+    };
+    const product = {
+      id: 1,
+      sku: "TEA",
+      name: "Tea",
+      category: "Beverages",
+      pack: "case",
+      price: 100,
+      stock: 10,
+      images: [imageAsset.originalUrl],
+      imageAssets: [imageAsset],
+      active: true,
+      updatedAt: "2026-08-14T07:00:00Z",
+    };
+    vi.mocked(listAdminProducts).mockResolvedValue({ items: [product], page: 1, limit: 10, totalCount: 1, nextPage: null });
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    let resolveStatus!: (value: { items: typeof imageAsset[] }) => void;
+    vi.mocked(getImageEnhancements).mockReturnValue(new Promise(resolve => { resolveStatus = resolve; }));
+    const queuedAsset = { ...imageAsset, status: "queued" as const };
+    vi.mocked(queueImageEnhancements).mockResolvedValue({ ok: true, queued: 1, items: [queuedAsset] });
+
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(<LanguageProvider><App /></LanguageProvider>);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: "Tea" });
+
+    const trigger = await screen.findByRole("button", { name: "Enhance selected images" });
+    expect((trigger as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(trigger);
+    expect(queueImageEnhancements).not.toHaveBeenCalled();
+
+    resolveStatus({ items: [imageAsset] });
+    await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(trigger);
+    await waitFor(() => expect(queueImageEnhancements).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("Queued")).toBeTruthy();
+  });
+
   it("opens a view-only product detail modal from a catalog row and preserves the product query", async () => {
     window.history.replaceState(null, "", "/?section=catalog&catalogPage=2");
     render(<LanguageProvider><App /></LanguageProvider>);
