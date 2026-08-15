@@ -1,7 +1,7 @@
 # Regeneration Summary — ALPHA TRADE CENTRE Architecture Model
 
 **Current baseline:** three frontends, six Cloudflare public hostnames, and
-Alembic head `019_identity_normalization` (updated 2026-08-15).
+Alembic head `020_media_library` (updated 2026-08-15).
 
 **Current transport/auth baseline (2026-08-13):** `MAIL_PROVIDER` selects
 Resend HTTPS API or STARTTLS SMTP; Admin verification is session-bound email
