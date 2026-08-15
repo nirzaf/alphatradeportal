@@ -10,6 +10,7 @@ from app.security.permissions import ActiveUser
 from app.models.notification import Notification
 from app.models.product import Product, ProductCategory, ProductImage
 from app.models.retention import RetentionSnapshot
+from app.security.observability import log_event
 from app.schemas.portal import (
     OrderRow,
     PortalResponse,
@@ -111,6 +112,13 @@ async def get_portal_data(
             ORDER BY "retention30" DESC, "lastActive" DESC NULLS LAST
         """))
         user_retention = [UserRetentionRow(**dict(row._mapping)) for row in user_retention_result.all()]
+        log_event(
+            action="portal.buyer_activity_matrix.viewed",
+            message=f"Buyer activity matrix computed for {len(user_retention)} buyers",
+            outcome="success",
+            buyers_count=len(user_retention),
+            retention_snapshots_count=len(retention),
+        )
 
     if is_admin:
         order_query = """
