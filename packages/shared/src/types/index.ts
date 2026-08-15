@@ -70,6 +70,7 @@ export type User = {
   contact_name: string;
   phone: string | null;
   phone_verified: boolean;
+  email_verified: boolean;
   district: string | null;
   business_type: string | null;
   role: "buyer" | "admin" | "super_admin";

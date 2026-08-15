@@ -11,6 +11,7 @@ class UserOut(BaseModel):
     contact_name: str
     phone: str | None = None
     phone_verified: bool = False
+    email_verified: bool = False
     district: str | None = None
     business_type: str | None = None
     role: str
@@ -29,3 +30,7 @@ class OnboardingProfile(BaseModel):
 class OnboardingStatus(BaseModel):
     status: str
     profile_required: bool
+
+
+class EmailUpdate(BaseModel):
+    email: EmailStr

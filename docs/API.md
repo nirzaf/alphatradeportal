@@ -104,6 +104,7 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | GET | `/api/users/me` | Current user profile, including `language_preference` (`en`, `ta`, or `si`; defaults to `en`) |
 | GET | `/api/users/active` | Whether the current account is active |
 | PATCH | `/api/users/me/profile` | Update own non-identity profile fields; mobile changes require auth-service OTP verification |
+| POST | `/api/users/me/email` | Copy an auth-service-confirmed email to the active buyer portal profile |
 | GET | `/api/onboarding/status` | Onboarding state for the current identity |
 | POST | `/api/onboarding/profile` | Submit business onboarding profile after mobile verification; phone is copied from trusted JWT claims |
 
@@ -191,6 +192,8 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | POST | `/api/auth/phone-number/request-password-reset` | Send a password-recovery SMS OTP without account enumeration |
 | POST | `/api/auth/phone-number/reset-password` | Consume the SMS OTP and set a new password |
 | POST | `/api/auth/request-password-reset` | Send an email recovery link only when the real contact email is verified |
+| POST | `/api/auth/buyer/add-email` | Send a verification link for an active phone-verified buyer to add a real email |
+| POST/GET | `/api/auth/verify-email` | Confirm an add-email verification token; GET redirects to the buyer portal |
 
 `POST /api/auth/buyer/register` keeps its success response as
 `{ otpRequired: true, maskedPhoneNumber, expiresIn }`. SMS and optional email

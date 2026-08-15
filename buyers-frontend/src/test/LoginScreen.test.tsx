@@ -41,6 +41,8 @@ vi.mock("@alphatrade/shared", async () => {
 
 vi.mock("@alphatrade/shared/auth", () => ({
   authClient: { requestPasswordReset: vi.fn() },
+  PASSWORD_MAX_LENGTH: 20,
+  PASSWORD_MIN_LENGTH: 8,
   isEmailIdentifier: (value: string) => value.includes("@"),
   normalizeSriLankanMobile: () => "+94771234567",
   PhoneVerificationRequiredError: authMocks.PhoneVerificationRequiredError,

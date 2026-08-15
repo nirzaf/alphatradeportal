@@ -13,6 +13,8 @@ const authMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@alphatrade/shared/auth", () => ({
+  PASSWORD_MAX_LENGTH: 20,
+  PASSWORD_MIN_LENGTH: 8,
   authClient: {
     requestPasswordReset: authMocks.requestPasswordReset,
     resetPassword: authMocks.resetPassword,

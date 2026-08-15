@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { authClient } from "@alphatrade/shared/auth";
+import { authClient, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@alphatrade/shared/auth";
 import { AsyncButton, PasswordField, useLanguage } from "@alphatrade/shared";
 import AdminAuthShell from "./AdminAuthShell";
 
@@ -29,8 +29,8 @@ export default function ResetPasswordScreen() {
   return (
     <AdminAuthShell eyebrow={t("passwordRecovery")} title={t("chooseNewPassword")} description={t("chooseNewPasswordDesc")}>
       <form className="adminAuthForm" onSubmit={submit}>
-        <PasswordField id="admin-new-password" label={t("newPassword")} required minLength={12} name="new-password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
-        <PasswordField id="admin-confirm-password" label={t("confirmPassword")} required minLength={12} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+        <PasswordField id="admin-new-password" label={t("newPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="new-password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
+        <PasswordField id="admin-confirm-password" label={t("confirmPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} />
         {error && <div className="loginError" role="alert">{error}</div>}
         {message && <div className="loginMessage" role="status">{message}</div>}
         <AsyncButton className="loginSubmit" type="submit" pending={saving} pendingLabel={t("saving")}>{t("updatePassword")}</AsyncButton>

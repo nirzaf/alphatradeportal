@@ -37,3 +37,10 @@ export function updateProfile(fields: ProfileFields) {
     body: JSON.stringify(fields),
   });
 }
+
+export function updatePortalEmail(email: string) {
+  return request<User>("/users/me/email", {
+    method: "POST",
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+}

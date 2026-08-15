@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { useAuth } from "@alphatrade/shared/auth";
+import { authClient, useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { usePortalData } from "@alphatrade/shared/api";
 import { Toast, useLanguage, useToast, type Product } from "@alphatrade/shared";
 import { ProfileModal } from "@alphatrade/shared/api";
+import { updatePortalEmail } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
 import AccountStatusScreen from "@/components/auth/AccountStatusScreen";
@@ -22,7 +23,7 @@ import MobileTabBar from "@/components/layout/MobileTabBar";
 
 export default function App() {
   const { t } = useLanguage();
-  const { user, loading: authLoading, logout } = useAuth();
+  const { user, loading: authLoading, logout, refreshUser } = useAuth();
   const { products, portalData, isFetching, error, refetch } = usePortalData(!!user);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>(products);
   const { toast, showToast } = useToast();
@@ -53,6 +54,26 @@ export default function App() {
     setSearchQueryState(next);
     updateQuery({ q: next });
   }, [updateQuery]);
+
+  useEffect(() => {
+    if (!user || new URLSearchParams(window.location.search).get("email_verified") !== "1") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await refreshUser();
+        const session = await authClient.getSession();
+        const email = session.data?.user?.email;
+        if (typeof email !== "string" || email.endsWith("@phone.invalid")) return;
+        await updatePortalEmail(email);
+        await refreshUser();
+        if (!cancelled) updateQuery({ email_verified: undefined });
+      } catch {
+        // The verification is complete at the auth layer; a later refresh can
+        // retry syncing the portal profile without blocking the buyer portal.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [refreshUser, updateQuery, user]);
 
   useEffect(() => {
     setCatalogProductCache((current) => {

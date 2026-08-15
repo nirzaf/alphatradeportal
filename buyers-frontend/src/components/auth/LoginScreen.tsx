@@ -4,6 +4,8 @@ import {
   authClient,
   isEmailIdentifier,
   normalizeSriLankanMobile,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
   PhoneVerificationRequiredError,
   registerBuyer,
   requestPhonePasswordReset,
@@ -160,8 +162,9 @@ export default function LoginScreen() {
       setMaskedOtpDestination(destination);
       setMessage(t("otpSentTo", { destination }));
       setResendSeconds(60);
-    } catch {
-      setError(t("otpSendFailed"));
+    } catch (caught) {
+      const detail = caught instanceof Error ? caught.message : "";
+      setError(detail === "OTP_DELIVERY_UNAVAILABLE" ? t("otpDeliveryUnavailable") : t("otpSendFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -209,11 +212,11 @@ export default function LoginScreen() {
               <label>{t("optionalEmail")}<div className="loginInput"><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" disabled={busy} /></div></label>
             </>}
             {(mode === "login" || mode === "forgot") && <label>{t("emailOrMobile")}<div className="loginInput"><input required value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" disabled={busy} /></div></label>}
-            {(mode === "login" || mode === "register") && <PasswordField label={t("password")} required minLength={12} name="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} disabled={busy} />}
+            {(mode === "login" || mode === "register") && <PasswordField label={t("password")} required minLength={mode === "register" ? PASSWORD_MIN_LENGTH : undefined} maxLength={mode === "register" ? PASSWORD_MAX_LENGTH : undefined} name="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} disabled={busy} />}
             {(mode === "verify-phone" || mode === "reset-phone") && <SegmentedOtpInput label={t("verificationCode")} value={otp} onChange={setOtp} autoComplete="one-time-code" disabled={busy} invalid={!!error} />}
             {mode === "reset-phone" && <>
-              <PasswordField label={t("newPassword")} required minLength={12} name="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
-              <PasswordField label={t("confirmPassword")} required minLength={12} name="confirm-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
+              <PasswordField label={t("newPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
+              <PasswordField label={t("confirmPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="confirm-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
             </>}
             {error && <div className="loginError" role="alert">{error}</div>}
             {message && <div className="loginMessage" role="status">{message}</div>}

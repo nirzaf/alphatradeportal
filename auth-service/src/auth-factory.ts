@@ -4,6 +4,7 @@ import { isSyntheticPhoneEmail, normalizeSriLankanMobile } from "./phone.js";
 import type { SmsGateway } from "./sms.js";
 import { deliverBuyerVerificationOtp, type BuyerOtpMailSender } from "./otp-delivery.js";
 import type { OtpTraceEvent, OtpTracePurpose } from "./otp-trace.js";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
 
 type PortalDatabase = {
   query: (text: string, values?: unknown[]) => Promise<unknown>;
@@ -45,6 +46,7 @@ export function buildJwtPayload(raw: unknown, now = Date.now()) {
   return {
     email: user.email,
     contact_email: isSyntheticPhoneEmail(user.email) ? null : user.email,
+    email_verified: user.emailVerified === true,
     phone_number: user.phoneNumber ?? null,
     phone_number_verified: user.phoneNumberVerified === true,
     mfa: Boolean(mfaVerifiedAt),
@@ -111,8 +113,8 @@ export function createAuthService(options: AuthFactoryOptions) {
       enabled: true,
       requireEmailVerification: true,
       autoSignIn: false,
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         if (isSyntheticPhoneEmail(user.email)) return;

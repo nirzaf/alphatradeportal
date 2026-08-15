@@ -81,6 +81,14 @@ export async function resetPasswordByPhone(value: string, otp: string, newPasswo
   if (result.error) throw new Error(result.error.message || "PASSWORD_RESET_FAILED");
 }
 
+export function requestBuyerEmailVerification(email: string): Promise<{ ok: true; email: string; expiresIn: number }> {
+  const normalizedEmail = email.trim().toLowerCase();
+  return authRequest<{ ok: true; email: string; expiresIn: number }>("/buyer/add-email", {
+    email: normalizedEmail,
+    callbackURL: window.location.origin,
+  });
+}
+
 export async function requestSuperAdminOtp(): Promise<{ expiresIn: number }> {
   const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/super-admin/request-otp`, { method: "POST", credentials: "include" });
   const body = await response.json().catch(() => ({}));

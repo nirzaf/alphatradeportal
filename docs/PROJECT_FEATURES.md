@@ -63,7 +63,7 @@ This document is the authoritative specification for implementation, testing, an
 
 ### In scope (current release)
 
-- Email/password authentication with email verification and password reset; Admin and Super Admin portals use session-bound email OTP verification
+- Email/password authentication with email verification and password reset; phone-only buyers can add a verified email from Profile; Admin and Super Admin portals use session-bound email OTP verification
 - Buyer onboarding with business profile submission and admin approval
 - Catalog browsing, search, filtering; cart and order submission
 - Buyer dashboard with order history, spend stats, and retention metrics
@@ -449,6 +449,7 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | ANY | `/api/auth/*` | Public/session | Better Auth and custom auth-service routes: email/mobile sign-in, buyer registration/recovery, email verification, Admin/Super Admin email OTP, sessions, token issuance | Implemented |
 | GET | `/api/users/me` | Session | Current profile and statuses | Implemented |
 | PATCH | `/api/users/me/profile` | Session | Update own profile fields, including persisted language preference | Implemented |
+| POST | `/api/users/me/email` | Active buyer | Synchronize the auth-service-confirmed email | Implemented |
 | GET | `/api/onboarding/status` | Session | Onboarding state | Implemented |
 | POST | `/api/onboarding/profile` | Verified | Submit buyer application | Implemented |
 | GET | `/api/portal` | Session | Lightweight bootstrap payload (§13.3) | Partial — see migration note |
@@ -555,7 +556,7 @@ Portal domain tables are managed by Alembic migrations (`backend/app/migrations/
 | Security headers (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) | Implemented |
 | API rate limiting | Implemented: independent Nginx zones for auth, buyer order submission, Super Admin mutations, and general API traffic; safe methods do not consume mutation-only quotas |
 | CORS restricted to configured origins | Implemented |
-| Password policy: 12–128 chars | Implemented |
+| Password policy: 8–20 chars | Implemented | Auth-service and all password creation/reset forms enforce the shared 8–20 character range |
 | Mandatory Admin email OTP — session-bound and enforced by the backend through the compatibility JWT `mfa` claim | Implemented |
 | Authenticator TOTP as an Admin or Super Admin portal gate | Not used by current portal flows; compatibility plugin/data and Super Admin reset controls remain |
 | **Admin step-up freshness** beyond the current session email OTP | Planned; the present Admin gate checks only the session-derived `mfa` claim |
@@ -710,13 +711,14 @@ intentionally bounded previews.
 | Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth-factory.ts`); test_security.py |
 | Email verification enforced | Implemented | `requireEmailVerification: true` |
 | Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Text.lk SMS acceptance is mandatory and optional email is supplemental; failed SMS registration rolls back the new identity; Sri Lankan E.164 normalization; masked provider diagnostics; recoverable unverified-login OTP UI; SQLite route integration, auth/SMS, buyer component, and Playwright registration-to-login coverage |
+| Phone-only buyer email enrollment | Implemented | Active phone-verified Profile flow sends a single-use `verify-email` link; auth-service updates `auth_users.email`/`email_verified`, then the buyer app syncs `POST /api/users/me/email`; localized status/resend UI |
 | Password reset + session revocation | Implemented | Buyers use SMS OTP recovery; verified-email administrators can request a self-service reset link from the Admin Console, complete it at `/reset-password`, and revoke existing sessions via `revokeSessionsOnPasswordReset: true`; covered by auth integration and admin component tests |
-| Admin email OTP enforcement | Implemented | `/api/auth/admin/request-otp` + `/verify-otp` stamp `mfaVerifiedAt`; JWT compatibility claim `mfa` is checked by `require_role` |
+| Admin email OTP enforcement | Implemented | Successful Admin sign-in automatically calls `/api/auth/admin/request-otp` and opens the OTP input; `/verify-otp` stamps `mfaVerifiedAt`; JWT compatibility claim `mfa` is checked by `require_role` |
 | Authenticator TOTP / backup-code recovery workflow | Retained but inactive as a portal gate | Better Auth plugin/schema and reset endpoint remain for compatibility; Admin and Super Admin portals use email OTP |
 | JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/security/jwt_verifier.py`; unit claim/refresh tests and `e2e/cross-service-auth.spec.ts` exercise the live auth-service JWKS chain |
 | Live DB status enforcement on every request | Implemented | `backend/app/security/permissions.py` |
 | Buyer onboarding & profile submission | Implemented | `routers/onboarding.py` |
-| Buyer approval/suspend/disable | Implemented | `routers/buyers.py` incl. reject + reason capture |
+| Buyer approval/suspend/disable | Implemented | `routers/buyers.py` incl. reject + reason capture; initial approval calls the protected auth-service action that marks the linked email verified |
 | Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView`; offset `GET /api/catalog`; cursor `GET /api/catalog/v2` includes SKU, facets, all ordered preferred images, approved enhancements, and legacy fallback |
 | Cart & order submission with locking | Implemented | `routers/orders.py`; row locking ordered by product id (§7.2) |
 | **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
@@ -916,7 +918,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Feature | Spec | Backend | Frontend / Other |
 |---------|------|---------|------------------|
 | Sign-in, sessions, email/mobile verification, password reset, and staff email OTP | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts`, `auth-service/src/templates.ts`; `admin-frontend/src/components/auth/AdminEmailOtpScreen.tsx`; shared auth helpers and tests; Better Auth TOTP plugin/schema remains compatibility-only for portal access |
-| Admin and Super Admin OTP flows | §5.4 | `auth-service/src/app.ts` (Admin/Super Admin request and verify routes), `auth-service/src/templates.ts` | Admin UI: `AdminEmailOtpScreen.tsx`; Super Admin responsive verification card: `super-admin-frontend/src/App.tsx` with presentation/accessibility rules in `packages/shared/src/styles/globals.css`; shared methods in `packages/shared/src/auth/auth-client.ts` |
+| Admin and Super Admin OTP flows | §5.4 | `auth-service/src/app.ts` (Admin/Super Admin request and verify routes), `auth-service/src/templates.ts` | Admin UI: `AdminEmailOtpScreen.tsx` automatically requests the code and opens the input; Super Admin responsive verification card: `super-admin-frontend/src/App.tsx` with presentation/accessibility rules in `packages/shared/src/styles/globals.css`; shared methods in `packages/shared/src/auth/auth-client.ts` |
 | Super Admin backend endpoints (users, database inspection, logs, overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/services/database_inspector.py`, `backend/app/services/auth_admin_service.py` | `super-admin-frontend/src/api/superAdmin.ts`, `components/DatabasePanel.tsx`, `components/LogsPanel.tsx`; PostgreSQL coverage in `backend/tests/integration/test_super_admin_postgres.py` |
 | Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login/recovery → OTP step-up → complete control plane), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Gemini product-image enhancement | §7, §10.3 | `backend/app/services/image_enhancement.py`, `backend/app/models/product.py`, migrations `006_image_enhancement.py` and `009_image_enhancement_approval.py`, `routers/products.py`, `routers/super_admin.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `admin-frontend/src/api/catalog.ts`, `super-admin-frontend/src/api/superAdmin.ts` |
@@ -925,7 +927,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Onboarding & profile submission | §6 | `routers/onboarding.py`, `routers/users.py` require the verified JWT phone and block direct phone mutation | `ProfileSetupScreen.tsx`, `PhoneEnrollmentScreen.tsx`, shared OTP-protected `ProfileModal` |
 | Buyer portal UI/UX refresh | §6–§9, §12.2 | — | Buyer-only shell in `buyers-frontend/src/App.tsx`; auth layout and `SegmentedOtpInput.tsx`; catalog skeleton/virtualization in `CatalogView.tsx`; accessible spend chart and empty actions in `BuyerDashboard.tsx`; cart removal/review confirmation in `CartDrawer.tsx` and `CartContext.tsx`; scoped tokens in `packages/shared/src/styles/globals.css` |
 | Admin portal UI/UX refresh & modular sections | §10, §12.2 | — | `AdminAuthShell.tsx` shared by staff authentication states; `AdminHeader.tsx` responsive brand/status/account controls; `AdminDashboard.tsx` decomposed into `OverviewSection.tsx`, `OrdersSection.tsx`, `BuyersSection.tsx`, `CatalogSection.tsx`, `ProductFormFields.tsx`, and `CategoryManagerDialog.tsx`; shared presentation rules in `packages/shared/src/styles/globals.css` |
-| Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py` | `admin-frontend/src/components/dashboard/BuyersSection.tsx` (status Dialog with reason textarea, `requestBuyerStatus`/`confirmBuyerStatus`), `admin-frontend/src/api/buyers.ts` |
+| Buyer approval / suspend / reject | §6, §10.1 | `routers/buyers.py`, `schemas/buyer.py`, `services/auth_admin_service.py` (approval email verification) | `admin-frontend/src/components/dashboard/BuyersSection.tsx` (status Dialog with reason textarea, `requestBuyerStatus`/`confirmBuyerStatus`), `admin-frontend/src/api/buyers.ts`; auth-service internal approval verification in `auth-service/src/app.ts` |
 | Catalog browse, categories & product gallery | §7, §13 | `models/product.py` (`ProductImage`, `ProductCategory`, `StagedProductUpload`), `services/product_catalog.py`, `services/product_uploads.py`, `routers/portal.py`, `routers/products.py`, `routers/uploads.py`, migration `013_staged_product_uploads.py` | buyer gallery: `CatalogView.tsx`, `ProductDetailDrawer.tsx`; admin staged multi-upload, strict CRUD, archive/restore, server filters and category management: `CatalogSection.tsx`, `CategoryManagerDialog.tsx`, `admin-frontend/src/api/catalog.ts` |
 | Admin product detail modal and descriptions | §7, §12.2, §13 | `models/product.py`, `routers/products.py`, migration `016_product_description.py` | `admin-frontend/src/components/dashboard/ProductDetailModal.tsx`, `CatalogSection.tsx`, `ProductFormFields.tsx`, and `admin-frontend/src/api/catalog.ts`; view-only modal, ordered image gallery, operational metadata, description editing, URL-restorable `productId`, and existing editor reuse |
 | Cart | §8.1 | — (client-side only) | `buyers-frontend/src/contexts/CartContext.tsx`, `buyers-frontend/src/components/catalog/CartDrawer.tsx` |

@@ -15,6 +15,7 @@
     "seed:test": "tsx src/seed-test.ts"
   },
   "dependencies": {
+    "@alphatrade/shared": "workspace:*",
     "@hono/node-server": "^2.0.12",
     "better-auth": "^1.6.25",
     "dotenv": "^17.2.1",

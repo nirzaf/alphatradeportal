@@ -1,12 +1,14 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import CurrentUser
 from app.schemas.notification import ProfileUpdate
-from app.schemas.users import UserOut
+from app.schemas.users import EmailUpdate, UserOut
+from app.models.user import User
 from app.security.permissions import ActiveUser
 from app.security.jwt_verifier import CurrentIdentity
 from app.services import audit_service
@@ -14,7 +16,7 @@ from app.services import audit_service
 router = APIRouter(prefix="/api/users", tags=["users"])
 
 
-def to_user_out(user: object, phone_verified: bool = False) -> UserOut:
+def to_user_out(user: object, phone_verified: bool = False, email_verified: bool = False) -> UserOut:
     return UserOut(
         id=user.id,
         email=user.email,
@@ -23,6 +25,7 @@ def to_user_out(user: object, phone_verified: bool = False) -> UserOut:
         contact_name=user.contact_name,
         phone=user.phone,
         phone_verified=phone_verified,
+        email_verified=email_verified,
         district=user.district,
         business_type=user.business_type,
         role=user.role,
@@ -33,12 +36,44 @@ def to_user_out(user: object, phone_verified: bool = False) -> UserOut:
 
 @router.get("/me", response_model=UserOut)
 async def me(current_user: CurrentUser, identity: CurrentIdentity) -> UserOut:
-    return to_user_out(current_user, identity.get("phone_number_verified") is True)
+    return to_user_out(
+        current_user,
+        identity.get("phone_number_verified") is True,
+        identity.get("email_verified") is True,
+    )
 
 
 @router.get("/active", response_model=UserOut)
 async def active_me(current_user: ActiveUser, identity: CurrentIdentity) -> UserOut:
-    return to_user_out(current_user, identity.get("phone_number_verified") is True)
+    return to_user_out(
+        current_user,
+        identity.get("phone_number_verified") is True,
+        identity.get("email_verified") is True,
+    )
+
+
+@router.post("/me/email", response_model=UserOut)
+async def update_email(
+    body: EmailUpdate,
+    current_user: ActiveUser,
+    identity: CurrentIdentity,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> UserOut:
+    """Copy an auth-service-confirmed email to the buyer portal profile."""
+    normalized_email = str(body.email).strip().lower()
+    verified_email = identity.get("contact_email")
+    if identity.get("email_verified") is not True or not isinstance(verified_email, str):
+        raise HTTPException(status_code=409, detail="EMAIL_VERIFICATION_REQUIRED")
+    if verified_email.strip().lower() != normalized_email:
+        raise HTTPException(status_code=409, detail="EMAIL_VERIFICATION_REQUIRED")
+    existing = await db.execute(
+        select(User).where(func.lower(User.email) == normalized_email, User.id != current_user.id),
+    )
+    if existing.scalar_one_or_none() is not None:
+        raise HTTPException(status_code=409, detail="EMAIL_ALREADY_IN_USE")
+    current_user.email = normalized_email
+    await db.flush()
+    return to_user_out(current_user, identity.get("phone_number_verified") is True, True)
 
 
 UPDATABLE_PROFILE_FIELDS = {

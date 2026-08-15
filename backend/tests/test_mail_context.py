@@ -60,3 +60,31 @@ def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypa
 
     assert response.status_code == 200
     assert deliveries[0][0] == "account-reactivated"
+
+
+def test_initial_buyer_approval_marks_auth_email_verified(client, monkeypatch):
+    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", _admin_identity)
+    auth_actions = []
+
+    async def capture_auth_action(auth_user_id, action):
+        auth_actions.append((auth_user_id, action))
+
+    async def ignore_mail(*_args):
+        return None
+
+    monkeypatch.setattr("app.routers.buyers.auth_admin_service.invoke", capture_auth_action)
+    monkeypatch.setattr("app.routers.buyers.send_business_mail", ignore_mail)
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    buyer = make_user(user_id=1)
+    buyer.status = "pending_approval"
+    queue_session(client, FakeResult(admin), FakeResult(buyer))
+
+    response = client.patch(
+        "/api/admin/buyers/1/status",
+        headers=AUTH,
+        json={"id": 1, "status": "active"},
+    )
+
+    assert response.status_code == 200
+    assert buyer.status == "active"
+    assert auth_actions == [("auth-1", "verify-email")]

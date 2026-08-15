@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { authClient } from "@alphatrade/shared/auth";
+import { authClient, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@alphatrade/shared/auth";
 import { AsyncButton, BrandLogo, LanguageSwitcher, PasswordField, useLanguage } from "@alphatrade/shared";
 
 export default function ResetPasswordScreen() {
@@ -40,8 +40,8 @@ export default function ResetPasswordScreen() {
           <h2>{t("chooseNewPassword")}</h2>
           <p>{t("chooseNewPasswordDesc")}</p>
           <form onSubmit={submit}>
-            <PasswordField label={t("newPassword")} required minLength={12} name="new-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <PasswordField label={t("confirmPassword")} required minLength={12} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
+            <PasswordField label={t("newPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="new-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordField label={t("confirmPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
             {error && <div className="loginError">{error}</div>}
             {message && <div className="loginMessage">{message}</div>}
             <AsyncButton className="loginSubmit" type="submit" pending={saving} pendingLabel={t("saving")}>{t("updatePassword")}</AsyncButton>

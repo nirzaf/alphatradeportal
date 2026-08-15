@@ -2,7 +2,7 @@
 
 ## 2026-08-14 — Release candidate validation
 
-- **Current migration head:** `015_add_outbox_ctx`, with `014_product_optimistic_lock` immediately before it.
+- **Current migration head:** `019_identity_normalization`, with `018_outbox_retry_schedule` immediately before it.
 - **Catalog and upload reliability:** Admin product reads are server-paginated; create and update paths use strict schemas, optimistic concurrency, active-category rules, reversible archive/restore, staged RustFS uploads, decoded image validation, and abandoned-upload cleanup.
 - **Security and operations:** Auth mutations enforce trusted browser origins, logs recursively redact sensitive values, reservation expiry and order transitions use database locking, readiness checks cover dependencies, and Grafana/Loki remain loopback-only in production.
 - **Temporary autonomous OTP aid:** The isolated test Compose stack sets `OTP_TRACE_ENABLED=true` and emits a structured `test_otp_trace` event for Buyer phone verification/password reset and Admin/Super Admin email verification. Read it with `npm run test:otp -- <recipient> [purpose]`. The auth service refuses to start with OTP tracing enabled in production, but it is allowed for staging when `ENVIRONMENT=staging` (and `OTP_TRACE_ENABLED=true`) is set explicitly.
