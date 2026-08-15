@@ -24,12 +24,19 @@ from app.services import audit_service
 from app.services.object_storage import get_s3_client
 from app.services.product_uploads import delete_object, release_pending_uploads
 
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
+
 router = APIRouter(prefix="/api/admin/upload", tags=["uploads"])
 
 ALLOWED_FORMATS = {
     "JPEG": ("jpg", "image/jpeg"),
     "PNG": ("png", "image/png"),
     "WEBP": ("webp", "image/webp"),
+    "AVIF": ("avif", "image/avif"),
 }
 MAX_SIZE = 5 * 1024 * 1024
 # Files are consumed and uploaded sequentially, bounding resident payload memory

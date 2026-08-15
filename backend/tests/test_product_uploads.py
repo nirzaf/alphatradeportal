@@ -44,7 +44,12 @@ async def test_stage_image_rejects_content_that_disagrees_with_supplied_image_mi
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("image_format", "extension", "mime_type"),
-    [("JPEG", ".jpg", "image/jpeg"), ("PNG", ".png", "image/png"), ("WEBP", ".webp", "image/webp")],
+    [
+        ("JPEG", ".jpg", "image/jpeg"),
+        ("PNG", ".png", "image/png"),
+        ("WEBP", ".webp", "image/webp"),
+        ("AVIF", ".avif", "image/avif"),
+    ],
 )
 async def test_stage_image_supports_only_approved_decoded_formats(monkeypatch, image_format, extension, mime_type):
     class S3:
