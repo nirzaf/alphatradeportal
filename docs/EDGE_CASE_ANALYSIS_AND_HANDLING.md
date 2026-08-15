@@ -263,7 +263,7 @@ Focused checks run against this checkout on 2026-08-15:
   failure where `localStorage` is undefined in existing UI tests.
 - Repository build: **passed** for all three frontends, backend compile, auth
   TypeScript, and E2E TypeScript.
-- Alembic revision inspection: **019_identity_normalization** is the single
+- Alembic revision inspection: **020_media_library** is the single
   migration head. Live `alembic check` still requires a PostgreSQL instance;
   none was listening on local port 5432 during this review.
 
