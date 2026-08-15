@@ -1,0 +1,306 @@
+import React, { useState } from "react";
+import type { Product } from "@alphatrade/shared";
+import { IconButton, StatusBadge, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
+import { Heart, Plus, Minus, Check } from "lucide-react";
+
+export interface ProductCardProps {
+  product: Product;
+  isFavorite: boolean;
+  onToggleFavorite: (id: number) => void;
+  onProductClick: (p: Product) => void;
+  onAddToCart: (p: Product, qty: number) => void;
+  inCartQty?: number;
+}
+
+export function ProductCard({
+  product,
+  isFavorite,
+  onToggleFavorite,
+  onProductClick,
+  onAddToCart,
+  inCartQty = 0,
+}: ProductCardProps) {
+  const { t, language, formatCurrency, formatNumber } = useLanguage();
+  const minQty = Math.max(product.min || 1, 1);
+  const maxQty = Math.max(product.stock, minQty);
+  const isOutOfStock = product.stock <= 0;
+
+  const [quantity, setQuantity] = useState<number>(minQty);
+  const [typedQty, setTypedQty] = useState<string>(String(minQty));
+  const [justAdded, setJustAdded] = useState(false);
+
+  const imgSrc = product.images?.[0] ?? product.image ?? "";
+  const hasDiscount = product.oldPrice != null && product.oldPrice > product.price;
+
+  const handleDecrease = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (quantity > minQty) {
+      const next = quantity - 1;
+      setQuantity(next);
+      setTypedQty(String(next));
+    }
+  };
+
+  const handleIncrease = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (quantity < maxQty) {
+      const next = quantity + 1;
+      setQuantity(next);
+      setTypedQty(String(next));
+    }
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    setTypedQty(raw);
+    if (raw === "") return;
+    const parsed = parseInt(raw, 10);
+    if (!isNaN(parsed) && parsed >= minQty && parsed <= maxQty) {
+      setQuantity(parsed);
+    }
+  };
+
+  const handleInputBlur = () => {
+    const parsed = parseInt(typedQty, 10);
+    if (isNaN(parsed) || parsed < minQty) {
+      setQuantity(minQty);
+      setTypedQty(String(minQty));
+    } else if (parsed > maxQty) {
+      setQuantity(maxQty);
+      setTypedQty(String(maxQty));
+    } else {
+      setQuantity(parsed);
+      setTypedQty(String(parsed));
+    }
+  };
+
+  const handleAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isOutOfStock) return;
+    onAddToCart(product, quantity);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1200);
+  };
+
+  const stockStatusVariant = isOutOfStock
+    ? "empty"
+    : product.stock <= 10
+    ? "low"
+    : "ok";
+
+  const stockStatusLabel = isOutOfStock
+    ? t("outOfStock")
+    : product.stock <= 10
+    ? t("lowStockWarning", { count: formatNumber(product.stock) })
+    : t("casesAvailable", { count: formatNumber(product.stock) });
+
+  return (
+    <article
+      tabIndex={0}
+      role="group"
+      aria-label={product.name}
+      onClick={() => onProductClick(product)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          if (
+            (e.target as HTMLElement).tagName !== "BUTTON" &&
+            (e.target as HTMLElement).tagName !== "INPUT"
+          ) {
+            e.preventDefault();
+            onProductClick(product);
+          }
+        }
+      }}
+      className={cn(
+        "productCard group flex flex-col w-full min-w-0 bg-surface rounded-2xl border border-border overflow-hidden",
+        "transition-all duration-200 hover:border-slate-300 hover:shadow-card-hover hover:-translate-y-0.5",
+        "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
+        "cursor-pointer",
+        isOutOfStock && "opacity-85 bg-slate-50/70"
+      )}
+    >
+      {/* Product Image Box */}
+      <div className="relative w-full h-48 sm:h-52 bg-slate-100 overflow-hidden shrink-0">
+        {imgSrc ? (
+          <img
+            src={imgSrc}
+            alt={product.name}
+            width={640}
+            height={480}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200" />
+        )}
+
+        {/* Badge */}
+        {product.badge && (
+          <span
+            className={cn(
+              "absolute left-3 top-3 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider rounded-md border shadow-xs select-none",
+              product.badge.toLowerCase().includes("off")
+                ? "bg-amber-50 text-amber-800 border-amber-200"
+                : "bg-emerald-50 text-emerald-800 border-emerald-200"
+            )}
+          >
+            {product.badge}
+          </span>
+        )}
+
+        {/* Favorite Button */}
+        <div className="absolute right-2.5 top-2.5 z-10" onClick={(e) => e.stopPropagation()}>
+          <IconButton
+            label={`${t("favorite")}: ${product.name}`}
+            icon={
+              <Heart
+                size={18}
+                className={cn(
+                  "transition-colors",
+                  isFavorite ? "fill-brand text-brand" : "text-slate-500 hover:text-brand"
+                )}
+              />
+            }
+            aria-pressed={isFavorite}
+            className="size-9 bg-white/90 hover:bg-white backdrop-blur-xs rounded-full shadow-xs border-0 flex items-center justify-center"
+            onClick={() => onToggleFavorite(product.id)}
+          />
+        </div>
+      </div>
+
+      {/* Product Info */}
+      <div className="flex flex-col flex-1 p-4 min-w-0">
+        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1 truncate">
+          {localizeCategory(product.category, language)}
+        </span>
+
+        <h3 className="font-display font-bold text-base text-slate-900 line-clamp-2 leading-snug mb-1">
+          {product.name}
+        </h3>
+
+        <p className="text-xs text-slate-500 mb-3 truncate">{product.pack}</p>
+
+        {/* Stock Status Pill */}
+        <div className="mb-4">
+          <StatusBadge status={stockStatusVariant} label={stockStatusLabel} />
+        </div>
+
+        {/* Purchasing Controls Area */}
+        <div
+          className="mt-auto pt-3 border-t border-slate-100 flex flex-col gap-3"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Price Block */}
+          <div>
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <b className="font-display font-extrabold text-lg text-slate-900 tabular-nums">
+                {formatCurrency(product.price)}
+              </b>
+              <span className="text-xs text-slate-500 font-semibold">/ {t("case")}</span>
+            </div>
+
+            {hasDiscount && product.oldPrice && (
+              <div className="flex items-center gap-2 mt-0.5 text-xs">
+                <del className="text-slate-400 line-through">
+                  {formatCurrency(product.oldPrice)}
+                </del>
+                <span className="bg-red-50 text-red-700 font-bold text-[11px] px-1.5 py-0.5 rounded-sm">
+                  {t("saveAmount", {
+                    amount: formatCurrency(product.oldPrice - product.price),
+                  })}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Minimum Order Label */}
+          {product.min > 1 && (
+            <span className="text-xs text-slate-500 font-medium -mt-1">
+              {t("minimumOrderLabel", {
+                count: formatNumber(product.min),
+                unit: product.min === 1 ? t("case") : t("cases"),
+              })}
+            </span>
+          )}
+
+          {/* Quantity Controls Row */}
+          <div className="flex items-center justify-between gap-2 mt-0.5">
+            <span className="text-xs font-bold text-slate-700 font-sans">
+              {t("quantityLabel")}
+            </span>
+
+            <div
+              role="group"
+              aria-label={`${t("quantityLabel")}: ${product.name}`}
+              className="inline-flex items-center border border-border rounded-xl overflow-hidden bg-white shadow-2xs"
+            >
+              <button
+                type="button"
+                disabled={isOutOfStock || quantity <= minQty}
+                onClick={handleDecrease}
+                aria-label={t("decreaseProductAction", { name: product.name })}
+                className="size-8 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
+              >
+                <Minus className="size-3.5" aria-hidden="true" />
+              </button>
+
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                disabled={isOutOfStock}
+                aria-label={`${t("quantityLabel")}: ${product.name}`}
+                value={typedQty}
+                onChange={handleInputChange}
+                onBlur={handleInputBlur}
+                className="w-11 h-8 text-center font-display font-bold text-sm text-slate-900 bg-white border-x border-border focus:outline-none focus:ring-1 focus:ring-brand focus:z-10 disabled:bg-slate-50"
+              />
+
+              <button
+                type="button"
+                disabled={isOutOfStock || quantity >= maxQty}
+                onClick={handleIncrease}
+                aria-label={t("increaseProductAction", { name: product.name })}
+                className="size-8 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* Add to Cart Button */}
+          <button
+            type="button"
+            disabled={isOutOfStock}
+            onClick={handleAdd}
+            aria-label={t("addToCart")}
+            className={cn(
+              "w-full min-h-[44px] px-4 py-2 text-sm font-display font-bold tracking-tight text-white rounded-xl select-none",
+              "inline-flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer shadow-xs active:scale-[0.98]",
+              "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
+              justAdded
+                ? "bg-emerald-600 hover:bg-emerald-700"
+                : "bg-brand hover:bg-brand-dark active:bg-brand-dark",
+              isOutOfStock && "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none"
+            )}
+          >
+            {justAdded ? (
+              <>
+                <Check className="size-4 shrink-0" aria-hidden="true" />
+                <span>{t("addToCart")}</span>
+              </>
+            ) : isOutOfStock ? (
+              <span>{t("outOfStock")}</span>
+            ) : (
+              <>
+                <Plus className="size-4 shrink-0" aria-hidden="true" />
+                <span>{t("addToCart")}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
