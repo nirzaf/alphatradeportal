@@ -549,7 +549,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       enhancementController.current?.abort();
       enhancementController.current = controller;
     }
-    setEnhancementLoading(true);
+    /* Only show the loading indicator on the first load (no existing data).
+       Background polling refreshes update silently so the trigger button
+       stays clickable — fixes the "first click ignored" race. */
+    const isFirstLoad = imageEnhancements.length === 0;
+    if (isFirstLoad) setEnhancementLoading(true);
     try {
       const response = await getImageEnhancements(productId, signal ?? controller?.signal);
       if (generation !== dialogGeneration.current || requestId !== enhancementStatusRequestId.current) return;
