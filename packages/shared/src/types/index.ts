@@ -62,6 +62,34 @@ export type ProductImageAsset = {
   stale?: boolean;
 };
 
+export type MediaAssetItem = {
+  id: number;
+  filename: string;
+  objectKey: string;
+  publicUrl: string;
+  mimeType: string;
+  sizeBytes: number;
+  width?: number | null;
+  height?: number | null;
+  title?: string | null;
+  altText?: string | null;
+  status: string;
+  enhancedUrl?: string | null;
+  enhancementStatus: "not_started" | "queued" | "processing" | "ready" | "approved" | "failed";
+  enhancementError?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  usageCount: number;
+};
+
+export type MediaListResponse = {
+  items: MediaAssetItem[];
+  page: number;
+  limit: number;
+  totalCount: number;
+  nextPage: number | null;
+};
+
 export type User = {
   id: number;
   email: string | null;

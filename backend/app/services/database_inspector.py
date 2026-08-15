@@ -17,6 +17,7 @@ from app.models.email_outbox import EmailOutbox
 from app.models.notification import Notification
 from app.models.order import Order, OrderItem, OrderStatusHistory
 from app.models.product import (
+    MediaAsset,
     Product,
     ProductCategory,
     ProductImage,
@@ -83,6 +84,7 @@ ENTITY_REGISTRY: dict[str, EntityDefinition] = {
     "email_outbox": _definition("email_outbox", EmailOutbox, ("id", "template", "recipient", "status", "retry_count", "last_error", "next_attempt_at", "entity_type", "entity_id", "created_at", "sent_at"), search=("template", "recipient", "last_error", "entity_id"), filters=("status", "template", "entity_type"), sorts=("id", "template", "status", "retry_count", "next_attempt_at", "created_at", "sent_at"), default_sort="created_at", actions=("retry_outbox",)),
     "image_enhancements": _definition("image_enhancements", ProductImageEnhancement, ("id", "product_image_id", "status", "optimized_url", "candidate_url", "model", "prompt_version", "width", "height", "mime_type", "attempts", "next_attempt_at", "leased_until", "last_error", "created_at", "updated_at", "processed_at", "reviewed_at", "reviewed_by"), search=("model", "prompt_version", "last_error"), filters=("product_image_id", "status", "model", "reviewed_by"), sorts=("id", "product_image_id", "status", "attempts", "created_at", "updated_at"), default_sort="updated_at", actions=("reprocess_images",)),
     "image_jobs": _definition("image_jobs", ProductImageJob, ("id", "enhancement_id", "status", "available_at", "locked_until", "attempts", "last_error", "created_at", "updated_at"), search=("last_error",), filters=("enhancement_id", "status"), sorts=("id", "enhancement_id", "status", "available_at", "attempts", "created_at", "updated_at"), default_sort="updated_at", actions=("reprocess_images",)),
+    "media_assets": _definition("media_assets", MediaAsset, ("id", "filename", "mime_type", "size_bytes", "width", "height", "title", "alt_text", "status", "enhancement_status", "created_at", "updated_at"), search=("filename", "title", "alt_text"), filters=("status", "mime_type", "enhancement_status"), sorts=("id", "filename", "size_bytes", "created_at", "updated_at"), default_sort="created_at"),
     "system_settings": _definition("system_settings", SystemSetting, ("key", "value_json", "updated_by", "updated_at"), search=("key",), filters=("updated_by",), sorts=("key", "updated_by", "updated_at"), default_sort="key", actions=("manage_settings",)),
     "retention_snapshots": _definition("retention_snapshots", RetentionSnapshot, ("id", "snapshot_date", "period_days", "rate"), filters=("period_days",), sorts=("id", "snapshot_date", "period_days", "rate"), default_sort="snapshot_date"),
     "audit_events": _definition("audit_events", AuditEvent, ("id", "event_type", "actor_id", "target_type", "target_id", "previous_values", "new_values", "reason", "request_id", "created_at"), search=("event_type", "target_type", "target_id", "reason", "request_id"), filters=("event_type", "actor_id", "target_type"), sorts=("id", "event_type", "actor_id", "target_type", "created_at"), default_sort="created_at"),

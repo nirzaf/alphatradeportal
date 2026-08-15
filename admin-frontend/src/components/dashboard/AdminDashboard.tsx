@@ -3,7 +3,8 @@ import { AsyncButton, Dialog, IconButton } from "@alphatrade/shared";
 import type { AdminOrderRow, BuyerRow, PortalData, ProductImageAsset } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
-import { checkSkuAvailability, createCategory, getImageEnhancements, getProductDetail, listAdminProducts, listCategories, patchProduct, queueImageEnhancements, releaseProductUploads, reviewImageEnhancements, updateCategory, updateProductStatus, uploadProductImages, upsertProduct } from "@/api/catalog";
+import { checkSkuAvailability, createCategory, getImageEnhancements, getProductDetail, listAdminProducts, listCategories, patchProduct, queueImageEnhancements, releaseProductUploads, reviewImageEnhancements, updateCategory, updateProductStatus, upsertProduct } from "@/api/catalog";
+import { uploadMediaFiles } from "@/api/media";
 import type { AdminProductDetail, ProductCategory, StagedProductUpload } from "@/api/catalog";
 import { listAdminOrders } from "@/api/adminOrders";
 import AdminOrderDetailModal from "./AdminOrderDetailModal";
@@ -15,9 +16,12 @@ import OverviewSection from "./OverviewSection";
 import ProductDetailModal from "./ProductDetailModal";
 import ProductFormFields from "./ProductFormFields";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
+import MediaSection from "./MediaSection";
+import MediaPickerModal from "./MediaPickerModal";
+import CameraCaptureModal from "./CameraCaptureModal";
 import { useLanguage } from "@alphatrade/shared";
 import {
-  BarChart3, Check, ChevronRight, ClipboardList, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Sparkles,
+  BarChart3, Check, ChevronRight, ClipboardList, Images, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Sparkles,
   Store, Users,
 } from "lucide-react";
 
@@ -31,7 +35,7 @@ type Props = {
   onToggleNavCollapsed: () => void;
 };
 
-type AdminSection = "overview" | "orders" | "buyers" | "catalog";
+type AdminSection = "overview" | "orders" | "buyers" | "catalog" | "media";
 type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & { price: string; stock: string };
 
 const isPendingApproval = (status: string) => status === "pending" || status === "pending_approval";
@@ -39,7 +43,7 @@ const isPendingApproval = (status: string) => status === "pending" || status ===
 function readAdminQuery() {
   const params = new URLSearchParams(window.location.search);
   const requestedSection = params.get("section");
-  const validSections: AdminSection[] = ["overview", "orders", "buyers", "catalog"];
+  const validSections: AdminSection[] = ["overview", "orders", "buyers", "catalog", "media"];
   return {
     section: validSections.includes(requestedSection as AdminSection) ? requestedSection as AdminSection : "overview",
     buyerSearch: params.get("buyerSearch") ?? "",
@@ -126,6 +130,40 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [productStatusRequest, setProductStatusRequest] = useState<{ product: AdminProductDetail; active: boolean } | null>(null);
   const [productStatusReason, setProductStatusReason] = useState("");
   const [productStatusSaving, setProductStatusSaving] = useState(false);
+  const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
+  const [cameraTarget, setCameraTarget] = useState<"new" | "edit" | null>(null);
+
+  async function handleCameraPhoto(file: File) {
+    if (!cameraTarget) return;
+    const currentTarget = cameraTarget;
+    setCameraTarget(null);
+    setImageUploading(true);
+    try {
+      const uploadRes = await uploadMediaFiles([file]);
+      if (uploadRes.ok && uploadRes.items.length) {
+        const newUrls = uploadRes.items.map(item => item.publicUrl);
+        if (currentTarget === "new") {
+          setNewProduct(current => ({ ...current, image_urls: [...current.image_urls, ...newUrls] }));
+        } else if (currentTarget === "edit") {
+          setEditingProduct(current => current ? { ...current, images: [...current.images, ...newUrls] } : null);
+        }
+      }
+    } catch (err) {
+      setCatalogError(catalogErrorMessage(err, t("objectStorageUploadFailed")));
+    } finally {
+      setImageUploading(false);
+    }
+  }
+
+  function handleMediaPickerSelect(urls: string[]) {
+    if (!pickerTarget || !urls.length) return;
+    if (pickerTarget === "new") {
+      setNewProduct(current => ({ ...current, image_urls: Array.from(new Set([...current.image_urls, ...urls])) }));
+    } else if (pickerTarget === "edit") {
+      setEditingProduct(current => current ? { ...current, images: Array.from(new Set([...current.images, ...urls])) } : null);
+    }
+    setPickerTarget(null);
+  }
 
   function catalogErrorMessage(error: unknown, fallback: string) {
     if (error instanceof RequestError) {
@@ -135,6 +173,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         CATEGORY_INACTIVE: t("categoryRequired"),
         PRODUCT_EDIT_CONFLICT: t("productEditConflict"),
         UPLOAD_SIZE_EXCEEDED: t("imageTooLarge"),
+        UPLOAD_DIMENSIONS_REJECTED: t("imageDimensionsRejected"),
         UPLOAD_TYPE_REJECTED: t("invalidImageType"),
         UPLOAD_IMAGE_INVALID: t("invalidImageContent"),
         UPLOAD_COUNT_EXCEEDED: t("tooManyProductImages"),
@@ -400,7 +439,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setCatalogError("");
       const response = await upsertProduct({
         ...newProduct, price: Number(newProduct.price), stock: Number(newProduct.stock),
-        image_urls: [], staged_upload_ids: stagedUploads.map(upload => upload.id),
+        image_urls: newProduct.image_urls, staged_upload_ids: stagedUploads.map(upload => upload.id),
       });
       setStagedUploads([]);
       setNewProductId(response.product.id);
@@ -489,7 +528,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setProductFormErrors(errors => ({ ...errors, images: t("imageTooLarge") }));
       return;
     }
-    if (files.some(file => !file.type.match(/^image\/(jpeg|png|webp)$/))) {
+    if (files.some(file => !file.type.match(/^image\/(jpeg|png|webp|avif)$/))) {
       setProductFormErrors(errors => ({ ...errors, images: t("invalidImageType") }));
       return;
     }
@@ -502,15 +541,13 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setProductFormErrors(errors => ({ ...errors, images: undefined }));
       setImageUploading(true);
       uploadController.current = controller;
-      const response = await uploadProductImages(files, controller.signal);
+      const response = await uploadMediaFiles(files, controller.signal);
       if (generation !== dialogGeneration.current) {
-        void releaseProductUploads(response.uploads.map(upload => upload.id));
         return;
       }
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
-      setStagedUploads(current => [...current, ...response.uploads]);
-      setNewProduct(product => ({ ...product, image_urls: [...product.image_urls, ...response.urls] }));
+      setNewProduct(product => ({ ...product, image_urls: [...product.image_urls, ...response.items.map(item => item.publicUrl)] }));
     } catch (error) {
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
@@ -810,7 +847,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setProductFormErrors(errors => ({ ...errors, images: t("imageTooLarge") }));
       return;
     }
-    if (files.some(file => !file.type.match(/^image\/(jpeg|png|webp)$/))) {
+    if (files.some(file => !file.type.match(/^image\/(jpeg|png|webp|avif)$/))) {
       setProductFormErrors(errors => ({ ...errors, images: t("invalidImageType") }));
       return;
     }
@@ -823,15 +860,13 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setProductFormErrors(errors => ({ ...errors, images: undefined }));
       setImageUploading(true);
       uploadController.current = controller;
-      const response = await uploadProductImages(files, controller.signal);
+      const response = await uploadMediaFiles(files, controller.signal);
       if (generation !== dialogGeneration.current) {
-        void releaseProductUploads(response.uploads.map(upload => upload.id));
         return;
       }
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
-      setStagedUploads(current => [...current, ...response.uploads]);
-      setEditingProduct(product => product ? { ...product, images: [...product.images, ...response.urls] } : null);
+      setEditingProduct(product => product ? { ...product, images: [...product.images, ...response.items.map(item => item.publicUrl)] } : null);
     } catch (error) {
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
@@ -888,6 +923,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           <button className={section === "orders" ? "active" : ""} aria-current={section === "orders" ? "page" : undefined} onClick={() => { setSection("orders"); onCloseNav(); }}><ClipboardList size={17} aria-hidden="true" /><span className="dashNavText">{t("orderManagement")}</span></button>
           <button className={section === "buyers" ? "active" : ""} aria-current={section === "buyers" ? "page" : undefined} onClick={() => { setSection("buyers"); onCloseNav(); }}><Users size={17} aria-hidden="true" /><span className="dashNavText">{t("buyerManagement")}</span></button>
           <button className={section === "catalog" ? "active" : ""} aria-current={section === "catalog" ? "page" : undefined} onClick={() => { setSection("catalog"); onCloseNav(); }}><Store size={17} aria-hidden="true" /><span className="dashNavText">{t("catalog")}</span></button>
+          <button className={section === "media" ? "active" : ""} aria-current={section === "media" ? "page" : undefined} onClick={() => { setSection("media"); onCloseNav(); }}><Images size={17} aria-hidden="true" /><span className="dashNavText">{t("mediaGallery")}</span></button>
         </div>
         <div className="adminIdentity">
           <span>SA</span>
@@ -946,6 +982,10 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             }}
             onBuyerStatus={requestBuyerStatus}
           />
+        )}
+
+        {section === "media" && (
+          <MediaSection />
         )}
 
         {section === "catalog" && (
@@ -1010,6 +1050,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                         removeStagedImage(url);
                         setNewProduct(product => ({ ...product, image_urls: product.image_urls.filter(image => image !== url) }));
                       }}
+                      onOpenMediaPicker={() => setPickerTarget("new")}
+                      onOpenCamera={() => setCameraTarget("new")}
                     />
                     {newProductId !== null && renderEnhancementPanel()}
                     <div className="modalActions">
@@ -1041,6 +1083,8 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                         removeStagedImage(url);
                         setEditingProduct(product => product ? { ...product, images: product.images.filter(image => image !== url) } : null);
                       }}
+                      onOpenMediaPicker={() => setPickerTarget("edit")}
+                      onOpenCamera={() => setCameraTarget("edit")}
                     />
                     {renderEnhancementPanel()}
                     <div className="modalActions">
@@ -1093,6 +1137,22 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           </Dialog>
         )}
       </div>
+
+      {pickerTarget !== null && (
+        <MediaPickerModal
+          onClose={() => setPickerTarget(null)}
+          onSelect={handleMediaPickerSelect}
+          multiple={true}
+          selectedUrls={pickerTarget === "new" ? newProduct.image_urls : (editingProduct?.images ?? [])}
+        />
+      )}
+
+      {cameraTarget !== null && (
+        <CameraCaptureModal
+          onClose={() => setCameraTarget(null)}
+          onCapture={(file) => void handleCameraPhoto(file)}
+        />
+      )}
     </div>
   );
 }

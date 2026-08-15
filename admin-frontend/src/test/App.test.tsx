@@ -156,7 +156,7 @@ describe("admin application workflows", () => {
 
     render(<LanguageProvider><App /></LanguageProvider>);
 
-    expect(await screen.findByText("Only JPEG, PNG, WebP allowed")).toBeTruthy();
+    expect(await screen.findByText("Only JPEG, PNG, WebP, or AVIF allowed")).toBeTruthy();
   });
 
   it("rejects oversized uploads at the image field before calling the API", async () => {

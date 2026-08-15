@@ -10,7 +10,7 @@ def test_database_registry_is_explicit_and_excludes_authentication_secrets():
         "auth_jwks", "auth_super_admin_challenges", "idempotency_keys",
     }
     assert forbidden_entities.isdisjoint(ENTITY_REGISTRY)
-    assert len(ENTITY_REGISTRY) == 16
+    assert len(ENTITY_REGISTRY) == 17
     for entity in ENTITY_REGISTRY.values():
         table_fields = set(entity.model.__mapper__.column_attrs.keys())
         assert set(entity.fields) <= table_fields
