@@ -476,7 +476,8 @@ export default function MediaSection() {
 
                       {asset.enhancedUrl && (
                         <span className="mediaCardAiPill" title={t("enhancedBadge")}>
-                          <Sparkles size={11} aria-hidden="true" /> {t("enhancedBadge")}
+                          <Sparkles size={11} aria-hidden="true" />
+                          <span className="srOnly">{t("enhancedBadge")}</span>
                         </span>
                       )}
 
@@ -553,7 +554,8 @@ export default function MediaSection() {
                         <td>
                           {asset.enhancedUrl ? (
                             <span className="dataStatus active">
-                              <Sparkles size={11} /> {t("enhancedBadge")}
+                              <Sparkles size={11} aria-hidden="true" />
+                              <span className="srOnly">{t("enhancedBadge")}</span>
                             </span>
                           ) : (
                             <span className="dataStatus disabled">{t("enhancementNotStarted")}</span>
