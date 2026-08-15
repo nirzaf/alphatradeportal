@@ -314,9 +314,10 @@ export default function MediaSection() {
             onClick={handleSyncCatalog}
             disabled={isSyncing}
             title={t("syncFromCatalog")}
+            aria-label={t("syncFromCatalog")}
           >
             <RefreshCw size={15} className={isSyncing ? "spinning" : ""} aria-hidden="true" />
-            {isSyncing ? t("syncing") : t("syncFromCatalog")}
+            <span className="srOnly">{isSyncing ? t("syncing") : t("syncFromCatalog")}</span>
           </button>
 
           <button
