@@ -12,6 +12,7 @@ from app.security.observability import (
 )
 from app.services import outbox_service
 from app.services.image_enhancement import worker_loop as image_enhancement_worker_loop
+from app.services.media_enhancement import worker_loop as media_enhancement_worker_loop
 from app.services.product_uploads import worker_loop as product_upload_worker_loop
 from app.services.reservation_expiry import worker_loop as reservation_expiry_worker_loop
 from app.services.runtime_settings import get_values
@@ -75,6 +76,7 @@ async def main() -> None:
     tasks: list[asyncio.Task[None]] = [
         asyncio.create_task(_outbox_flush_loop()),
         asyncio.create_task(image_enhancement_worker_loop()),
+        asyncio.create_task(media_enhancement_worker_loop()),
         asyncio.create_task(product_upload_worker_loop()),
         asyncio.create_task(reservation_expiry_worker_loop()),
     ]

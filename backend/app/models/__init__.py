@@ -1,6 +1,6 @@
 from app.models.user import User
 from app.models.auth_audit_log import AuthAuditLog
-from app.models.product import Product, ProductCategory, ProductImage, ProductImageEnhancement, ProductImageJob, StagedProductUpload, StockAdjustment
+from app.models.product import MediaAsset, MediaAssetJob, Product, ProductCategory, ProductImage, ProductImageEnhancement, ProductImageJob, StagedProductUpload, StockAdjustment
 from app.models.order import Order, OrderItem, OrderStatusHistory, IdempotencyKey
 from app.models.retention import RetentionSnapshot
 from app.models.notification import Notification
@@ -17,6 +17,8 @@ __all__ = [
     "ProductImageJob",
     "StagedProductUpload",
     "StockAdjustment",
+    "MediaAsset",
+    "MediaAssetJob",
     "Order",
     "OrderItem",
     "OrderStatusHistory",

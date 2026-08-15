@@ -1,0 +1,163 @@
+import io
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock
+import pytest
+from fastapi import BackgroundTasks, HTTPException, UploadFile
+from PIL import Image
+from starlette.requests import Request
+
+from app.models.product import MediaAsset
+from app.routers import media
+from app.routers.media import (
+    MediaUpdateRequest,
+    MediaEnhanceReviewRequest,
+    _format_media_out,
+    _inspect_image,
+    delete_media_asset,
+    enhance_media_asset,
+    get_media_asset,
+    list_media_assets,
+    update_media_asset,
+)
+from .conftest import FakeResult, FakeSession, make_user
+
+
+def make_valid_png_bytes(width=300, height=300) -> bytes:
+    img = Image.new("RGB", (width, height), color="red")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def make_media_asset(id=1, filename="tea.png") -> MediaAsset:
+    return MediaAsset(
+        id=id,
+        actor_user_id=1,
+        filename=filename,
+        object_key=f"media/1/{id}.png",
+        public_url=f"http://localhost:9000/media/1/{id}.png",
+        mime_type="image/png",
+        size_bytes=1024,
+        width=300,
+        height=300,
+        title="Tea Image",
+        alt_text="A photo of tea",
+        status="active",
+        enhanced_url=None,
+        enhancement_status="not_started",
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+    )
+
+
+def test_inspect_image_valid():
+    content = make_valid_png_bytes(400, 400)
+    ext, mime, w, h = _inspect_image(content, "image/png")
+    assert ext == "png"
+    assert mime == "image/png"
+    assert w == 400
+    assert h == 400
+
+
+@pytest.mark.parametrize(
+    ("image_format", "expected_ext", "expected_mime"),
+    [
+        ("JPEG", "jpg", "image/jpeg"),
+        ("PNG", "png", "image/png"),
+        ("WEBP", "webp", "image/webp"),
+        ("AVIF", "avif", "image/avif"),
+    ],
+)
+def test_inspect_image_supports_all_allowed_formats(image_format, expected_ext, expected_mime):
+    img = Image.new("RGB", (300, 300), color="blue")
+    buf = io.BytesIO()
+    img.save(buf, format=image_format)
+    content = buf.getvalue()
+    ext, mime, w, h = _inspect_image(content, expected_mime)
+    assert ext == expected_ext
+    assert mime == expected_mime
+    assert w == 300
+    assert h == 300
+
+
+def test_inspect_image_invalid_content():
+    with pytest.raises(HTTPException) as exc:
+        _inspect_image(b"not an image", "image/png")
+    assert exc.value.status_code == 400
+
+
+def test_inspect_image_rejects_undersized_dimensions(monkeypatch):
+    monkeypatch.setattr(media.settings, "min_image_dimension_px", 400)
+    with pytest.raises(HTTPException) as exc:
+        _inspect_image(make_valid_png_bytes(300, 300), "image/png")
+    assert exc.value.detail == "UPLOAD_DIMENSIONS_REJECTED"
+
+
+def test_format_media_out():
+    asset = make_media_asset(id=10, filename="photo.png")
+    out = _format_media_out(asset, usage_count=3)
+    assert out.id == 10
+    assert out.filename == "photo.png"
+    assert out.publicUrl == "http://localhost:9000/media/1/10.png"
+    assert out.usageCount == 3
+    assert out.enhancementStatus == "not_started"
+
+
+@pytest.mark.asyncio
+async def test_get_media_asset_not_found():
+    db = FakeSession([FakeResult(rows=[])])
+    admin = make_user(role="admin")
+    with pytest.raises(HTTPException) as exc:
+        await get_media_asset(999, db, admin)
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_update_media_asset():
+    asset = make_media_asset(id=1)
+    db = FakeSession([FakeResult(asset)])
+    admin = make_user(role="admin")
+    req = Request({"type": "http", "method": "PATCH", "path": "/api/admin/media/1", "headers": []})
+    
+    updated = await update_media_asset(1, MediaUpdateRequest(title="New Title", alt_text="New Alt"), req, db, admin)
+    assert updated.title == "New Title"
+    assert updated.altText == "New Alt"
+
+
+@pytest.mark.asyncio
+async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
+    asset = make_media_asset(id=4)
+    db = FakeSession([FakeResult(asset)])
+    admin = make_user(role="admin")
+    request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/4/enhance", "headers": []})
+    monkeypatch.setattr(media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True}))
+    monkeypatch.setattr(media, "get_gemini_api_key", AsyncMock(return_value="configured"))
+
+    async def fake_enqueue(_db, queued_asset):
+        queued_asset.enhancement_status = "queued"
+
+    monkeypatch.setattr(media, "enqueue_media_asset", fake_enqueue)
+    monkeypatch.setattr(media.audit_service, "record_event", AsyncMock())
+
+    queued = await enhance_media_asset(4, request, db, admin)
+
+    assert queued.enhancementStatus == "queued"
+    assert db.results == []
+
+
+@pytest.mark.asyncio
+async def test_delete_media_asset_checks_usage_and_job_state(monkeypatch):
+    asset = make_media_asset(id=7)
+    db = FakeSession([
+        FakeResult(asset),
+        FakeResult(rows=[]),
+        FakeResult(rows=[]),
+    ])
+    admin = make_user(role="admin")
+    request = Request({"type": "http", "method": "DELETE", "path": "/api/admin/media/7", "headers": []})
+    monkeypatch.setattr(media.audit_service, "record_event", AsyncMock())
+
+    result = await delete_media_asset(7, request, BackgroundTasks(), db, admin)
+
+    assert result == {"ok": True, "id": 7}
+    assert db.deleted == [asset]
