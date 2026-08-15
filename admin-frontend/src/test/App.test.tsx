@@ -5,7 +5,7 @@ import { RequestError } from "@alphatrade/shared/api";
 import App from "@/App";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { listAdminOrders } from "@/api/adminOrders";
-import { getProductDetail, listAdminProducts, patchProduct, updateProductStatus, uploadProductImages } from "@/api/catalog";
+import { getImageEnhancements, getProductDetail, listAdminProducts, patchProduct, queueImageEnhancements, updateProductStatus, uploadProductImages } from "@/api/catalog";
 
 const logout = vi.fn();
 const refetch = vi.fn();
@@ -170,6 +170,51 @@ describe("admin application workflows", () => {
       name: "Updated Tea",
       expected_updated_at: "2026-08-14T07:00:00Z",
     })));
+  });
+
+  it("queues selected image enhancement only once during rapid repeated clicks", async () => {
+    const imageAsset = {
+      imageId: 11,
+      position: 0,
+      originalUrl: "https://cdn.example/original.webp",
+      status: "not_started" as const,
+      attempts: 0,
+    };
+    const product = {
+      id: 1,
+      sku: "TEA",
+      name: "Tea",
+      category: "Beverages",
+      pack: "case",
+      price: 100,
+      stock: 10,
+      images: [imageAsset.originalUrl],
+      imageAssets: [imageAsset],
+      active: true,
+      updatedAt: "2026-08-14T07:00:00Z",
+    };
+    vi.mocked(listAdminProducts).mockResolvedValue({ items: [product], page: 1, limit: 10, totalCount: 1, nextPage: null });
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(getImageEnhancements).mockResolvedValue({ items: [imageAsset] });
+    const queuedAsset = { ...imageAsset, status: "queued" as const };
+    const queueResponse = { ok: true, queued: 1, items: [queuedAsset] };
+    let resolveQueue!: (value: typeof queueResponse) => void;
+    vi.mocked(queueImageEnhancements).mockReturnValue(new Promise(resolve => { resolveQueue = resolve; }));
+
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(<LanguageProvider><App /></LanguageProvider>);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: "Tea" });
+
+    const trigger = await screen.findByRole("button", { name: "Enhance selected images" });
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+
+    expect(queueImageEnhancements).toHaveBeenCalledTimes(1);
+    expect(queueImageEnhancements).toHaveBeenCalledWith(1, { force: false, image_ids: [11] });
+
+    resolveQueue(queueResponse);
+    await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(true));
   });
 
   it("opens a view-only product detail modal from a catalog row and preserves the product query", async () => {
