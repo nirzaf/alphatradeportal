@@ -13,8 +13,9 @@
 > V2, dependency-aware readiness, loopback-only observability ports, and
 > migration 015 are now part of the trusted baseline.
 
-> **2026-08-14 refresh:** PostgreSQL 18.4 remains the runtime baseline;
-> Alembic head `015_add_outbox_ctx` now follows staged product uploads and
+> **2026-08-15 refresh:** PostgreSQL 18.4 remains the runtime baseline;
+> Alembic head `019_identity_normalization` now follows identity normalization,
+> outbox retry scheduling, outbox processing state, staged product uploads, and
 > product optimistic locking
 > and the `012_pg18_performance` observability extension migration.
 > Migration 012 enables `pg_stat_statements`; production Compose applies the
@@ -70,7 +71,7 @@ routing, outbox, audit, retention, and deployment topology. See
   startup, Loki WAL and retention are enabled, and Vector stores checkpoints in
   a named volume while consuming only the ALPHA TRADE CENTRE containers.
 - **Deployment topology** — tunnel, variable-derived hostnames, selectable
-  Resend/SMTP mail, Neon backup, migration head 015, and l4l isolation.
+  Resend/SMTP mail, Neon backup, migration head 019, and l4l isolation.
 
 ## 4. Corrections applied in the 2026-08-09 snapshot
 
