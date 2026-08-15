@@ -5,8 +5,9 @@ type CartContextType = {
   items: Record<number, number>;
   cartCount: number;
   cartTotal: number;
-  add: (id: number) => void;
-  decrease: (id: number) => void;
+  add: (id: number, amount?: number) => void;
+  decrease: (id: number, amount?: number) => void;
+  setProductQty: (id: number, qty: number) => void;
   remove: (id: number) => void;
   clear: () => void;
   getProductQty: (id: number) => number;
@@ -17,22 +18,39 @@ const CartContext = createContext<CartContextType | null>(null);
 export function CartProvider({ products, children }: { products: Product[]; children: React.ReactNode }) {
   const [cart, setCart] = useState<Record<number, number>>({});
 
-  const add = useCallback((id: number) => {
+  const add = useCallback((id: number, amount: number = 1) => {
     setCart(c => {
       const product = products.find(item => item.id === id);
-      if (!product || (c[id] || 0) >= product.stock) return c;
-      return { ...c, [id]: (c[id] || 0) + 1 };
+      if (!product || product.stock <= 0) return c;
+      const current = c[id] || 0;
+      const nextQty = Math.min(current + amount, product.stock);
+      return { ...c, [id]: nextQty };
     });
   }, [products]);
 
-  const decrease = useCallback((id: number) => {
+  const decrease = useCallback((id: number, amount: number = 1) => {
     setCart(c => {
       const next = { ...c };
-      if ((next[id] || 0) <= 1) delete next[id];
-      else next[id]--;
+      const current = next[id] || 0;
+      if (current <= amount) delete next[id];
+      else next[id] = current - amount;
       return next;
     });
   }, []);
+
+  const setProductQty = useCallback((id: number, qty: number) => {
+    setCart(c => {
+      const product = products.find(item => item.id === id);
+      if (!product) return c;
+      if (qty <= 0) {
+        const next = { ...c };
+        delete next[id];
+        return next;
+      }
+      const clamped = Math.min(qty, product.stock);
+      return { ...c, [id]: clamped };
+    });
+  }, [products]);
 
   const clear = useCallback(() => setCart({}), []);
 
@@ -57,7 +75,7 @@ export function CartProvider({ products, children }: { products: Product[]; chil
   }, [cart, products]);
 
   return (
-    <CartContext.Provider value={{ items: cart, cartCount, cartTotal, add, decrease, remove, clear, getProductQty }}>
+    <CartContext.Provider value={{ items: cart, cartCount, cartTotal, add, decrease, setProductQty, remove, clear, getProductQty }}>
       {children}
     </CartContext.Provider>
   );
