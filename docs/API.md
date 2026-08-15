@@ -160,6 +160,22 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | GET | `/api/admin/products/{product_id}/image-enhancements` | Read original, approved, and candidate URLs plus processing/review state |
 | POST | `/api/admin/products/{product_id}/image-enhancements/review` | Atomically approve or reject selected pending candidates |
 
+### Admin media library
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/admin/media` | Paginated media library with search, MIME filtering, and sorting |
+| POST | `/api/admin/media/upload` | Upload up to 20 validated JPEG, PNG, WebP, or AVIF assets |
+| GET | `/api/admin/media/{id}` | Read metadata, enhancement state, and catalog usage |
+| PATCH | `/api/admin/media/{id}` | Update title and alternative text |
+| DELETE | `/api/admin/media/{id}` | Delete an unused asset and purge stored objects |
+| POST | `/api/admin/media/{id}/enhance` | Queue a durable Gemini enhancement job (HTTP 202) |
+| POST | `/api/admin/media/{id}/enhance/apply` | Approve a ready candidate or revert it while retaining the original |
+
+The dedicated worker processes `media_asset_jobs`; the Admin gallery polls
+queued/processing assets and leaves the original active until explicit approval.
+Assets referenced by `product_images` cannot be deleted.
+
 ### Notifications
 
 | Method | Path | Purpose |
@@ -260,14 +276,15 @@ ordered bounds and a non-negative duration.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `019_identity_normalization`. Migration 013 adds
+- The backend schema head is `020_media_library`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
   migration 016 adds the editable product description; migration 017 adds
   outbox processing-state tracking; migration 018 adds the outbox retry
   schedule; migration 019 normalizes portal identity fields (case-insensitive
-  email and nullable unique phone indexes).
+  email and nullable unique phone indexes); migration 020 adds the centralized
+  media library and durable media-enhancement queue.
 - Admin products use strict `POST /api/admin/products`, paginated
   `GET /api/admin/products`, detail and SKU-availability reads, and audited
   archive/restore through `PATCH /api/admin/products/{id}/status`. Uploads are
