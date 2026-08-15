@@ -30,8 +30,10 @@ auth-service/dist
 __pycache__/
 *.py[cod]
 
-# Nginx runtime cache
+# Nginx runtime cache and TLS certs
 nginx/cache
+nginx/ssl/*.pem
+nginx/letsencrypt
 
 # Generated analysis artifacts (graphify, better-harness, etc.)
 .graphify_*.json
