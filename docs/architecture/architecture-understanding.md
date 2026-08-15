@@ -12,7 +12,7 @@
 > Super Admin access uses a separate email OTP with a 15-minute elevation.
 > `sendTemplateMail` selects either Resend HTTPS API or STARTTLS SMTP through
 > `MAIL_PROVIDER`, with optional automatic SMTP fallback. The current Alembic
-> head is `019_identity_normalization`; Catalog V2, staged uploads, readiness probes, and
+> head is `020_media_library`; Catalog V2, staged uploads, readiness probes, and
 > loopback-only observability are included below. Deployment remains manual.
 
 > **HEAD `83c366b` refresh:** the primary database is PostgreSQL 18.4 with a
@@ -204,7 +204,7 @@ cancel) run **only** when the optional inventory module is enabled.
 ## 6. Data topology
 
 Single Postgres `alphatrade` database, Alembic-managed (current head:
-`019_identity_normalization`; migrations `001_initial` through `019`).
+`020_media_library`; migrations `001_initial` through `020`).
 
 Migration 011 adds the catalog sort/search indexes used by Catalog V2; its
 PostgreSQL search expression is aligned with the query's `coalesce(...)`
