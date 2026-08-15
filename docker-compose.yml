@@ -33,8 +33,8 @@ services:
 
   auth-migrate:
     build:
-      context: ./auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: auth-service/Dockerfile
       target: migration
     environment:
       AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:-alphatrade}@db:5432/alphatrade
@@ -62,8 +62,8 @@ services:
 
   auth-service:
     build:
-      context: ./auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: auth-service/Dockerfile
     container_name: alphatrade-auth
     restart: unless-stopped
     environment:
@@ -221,8 +221,8 @@ services:
 
   seed-auth:
     build:
-      context: ./auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: auth-service/Dockerfile
     profiles: ["seed"]
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
