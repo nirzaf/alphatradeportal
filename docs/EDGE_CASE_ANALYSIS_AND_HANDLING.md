@@ -63,20 +63,20 @@ verification.
 | E4 | Case-insensitive email duplicate | **Implemented** | Registration lowercases supplied email and checks `lower(email)` before identity creation. |
 | E5 | Email collision with a different phone | **Implemented** | The registration query checks phone and case-insensitive email together and returns `409 ACCOUNT_ALREADY_EXISTS`. |
 | E6 | SMS provider outage during registration | **Implemented** | The newly created identity and verification record are rolled back where possible; the route returns `503 OTP_DELIVERY_UNAVAILABLE`. Focused auth tests cover cleanup and retry. |
-| E7 | Historical unverified account after a crash | **Implemented** | Phone sign-in detects an unverified account, requests a fresh OTP, and exposes the phone-verification flow. |
+| E7 | Historical unverified account after a crash | **Implemented** | Phone sign-in detects an unverified account, requests a fresh OTP, and exposes the phone-verification flow. Phone-reset SMS outages return the distinct localized `otpDeliveryUnavailable` notice. |
 | E8 | OTP brute force | **Implemented** | Better Auth phone configuration uses six digits, five-minute expiry, three attempts, and constant-time hash comparison in the verification path. |
 | E9 | Repeated OTP requests / SMS bombing | **Implemented with bounded scope** | The buyer UI has a 60-second resend countdown and auth-service rate limiting is enabled by default and forced on in production. Provider-level anti-abuse controls are outside this repository. |
 | E10 | Expired OTP | **Implemented** | Expired verification values are rejected and the user must request a new OTP. |
 | E11 | User verifies phone and abandons profile setup | **Implemented** | [`/api/onboarding/status`](../backend/app/routers/onboarding.py#L20-L30) returns `profile_required`; the buyer app routes the user to profile setup before portal access. |
 | E12 | Forged phone in profile payload | **Implemented** | The profile endpoint ignores a client-supplied phone field and uses verified `phone_number` and `sub` values from the JWT. |
-| E13 | Legacy mixed-case email in `portal_users` | **Implemented** | Onboarding lowercases the incoming email and matches existing records with `lower(User.email)`, so legacy mixed-case rows are linked idempotently without requiring a data rewrite. |
+| E13 | Legacy mixed-case email in `portal_users` | **Implemented** | Migration `019_identity_normalization` lowercases existing values, replaces the case-sensitive email constraint/index with partial unique `ix_portal_users_email_lower`, and adds partial unique `ix_portal_users_phone`; onboarding, admin seed, and write paths normalize with `.strip().lower()`. |
 | E14 | Phone number change | **Implemented** | Better Auth’s phone-number update flow requires OTP verification; the shared profile UI uses `updatePhoneNumber`, and the callback updates the buyer profile phone. |
 | E15 | Double-click/retry on onboarding profile submission | **Implemented** | [`create_profile`](../backend/app/routers/onboarding.py#L33-L85) catches the unique collision, rolls back, re-reads the profile, and returns its current status. |
 | E16 | Suspended or disabled buyer places an order | **Implemented** | Active-user and role dependencies reject non-active buyers with `403` before the order route executes. |
 | E17 | Buyer attempts to use the Admin Console | **Implemented** | `require_role("admin")` accepts only active admin/super-admin identities and requires the admin MFA claim; buyer sessions are rejected with `403`. |
 | E18 | Super Admin elevation expires during an operation | **Implemented** | Super Admin dependencies validate role, elevation, expiry, and recent step-up state before protected operations. |
 | E19 | Password reset for phone-first buyer | **Implemented** | Synthetic phone identities use the Better Auth phone OTP reset path; the email reset route ignores synthetic phone emails. |
-| E20 | Phone-only account profile completion | **Implemented** | `syntheticEmailForPhone()` supplies a deterministic internal email while the user-facing workflow remains phone-first. |
+| E20 | Phone-only account profile completion | **Implemented** | Active phone-verified buyers can add an email from Profile; auth-service sends a one-time verification link, `POST /api/auth/verify-email` confirms it, and `POST /api/users/me/email` synchronizes the confirmed address to `portal_users`. |
 
 ## 3. Cart, inventory, and ordering concurrency
 
@@ -263,7 +263,7 @@ Focused checks run against this checkout on 2026-08-15:
   failure where `localStorage` is undefined in existing UI tests.
 - Repository build: **passed** for all three frontends, backend compile, auth
   TypeScript, and E2E TypeScript.
-- Alembic revision inspection: **018_outbox_retry_schedule** is the single
+- Alembic revision inspection: **019_identity_normalization** is the single
   migration head. Live `alembic check` still requires a PostgreSQL instance;
   none was listening on local port 5432 during this review.
 

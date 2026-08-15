@@ -41,7 +41,7 @@ async def create_profile(
     phone = identity.get("phone_number")
     if not isinstance(auth_user_id, str) or not isinstance(phone, str) or identity.get("phone_number_verified") is not True:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PHONE_VERIFICATION_REQUIRED")
-    normalized_email = email.lower() if isinstance(email, str) and "@" in email else None
+    normalized_email = email.strip().lower() if isinstance(email, str) and "@" in email else None
     matching_identity = User.auth_user_id == auth_user_id
     if normalized_email:
         matching_identity = matching_identity | (func.lower(User.email) == normalized_email)

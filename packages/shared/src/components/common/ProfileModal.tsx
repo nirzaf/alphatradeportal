@@ -1,6 +1,6 @@
 import Dialog from "./Dialog";
 import { useLanguage } from "../../i18n";
-import { authClient, sendPhoneOtp, verifyPhoneOtp } from "../../auth/auth-client";
+import { authClient, requestBuyerEmailVerification, sendPhoneOtp, verifyPhoneOtp } from "../../auth/auth-client";
 import { updateProfile, type ProfileFields } from "../../api/auth";
 import type { User } from "../../types";
 import { useAuth } from "../../contexts/AuthContext";
@@ -33,6 +33,9 @@ export default function ProfileModal({ user, onClose }: Props) {
   const [phoneOtp, setPhoneOtp] = useState("");
   const [phoneStep, setPhoneStep] = useState<"idle" | "verify">("idle");
   const [phoneSaving, setPhoneSaving] = useState(false);
+  const [emailDraft, setEmailDraft] = useState("");
+  const [emailPending, setEmailPending] = useState(false);
+  const [emailSaving, setEmailSaving] = useState(false);
 
   useEffect(() => {
     setForm(profileFormFromUser(user));
@@ -100,6 +103,22 @@ export default function ProfileModal({ user, onClose }: Props) {
     }
   }
 
+  async function sendEmailVerification() {
+    if (emailSaving || !emailDraft.trim()) return;
+    setEmailSaving(true);
+    setMessage("");
+    try {
+      await requestBuyerEmailVerification(emailDraft);
+      setEmailPending(true);
+      setMessage(t("emailVerificationSent"));
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      setMessage(code === "EMAIL_ALREADY_IN_USE" ? t("emailAlreadyInUse") : t("emailVerificationFailed"));
+    } finally {
+      setEmailSaving(false);
+    }
+  }
+
   const setField = (name: keyof typeof EMPTY_FORM) => (event: React.ChangeEvent<HTMLInputElement>) =>
     setForm(current => ({ ...current, [name]: event.target.value }));
 
@@ -132,6 +151,26 @@ export default function ProfileModal({ user, onClose }: Props) {
                 <button type="submit" disabled={saving}>{saving ? t("saving") : t("saveProfile")}</button>
               </div>
             </form>
+          )}
+
+          {user.role === "buyer" && (
+            <div className="profileForm">
+              <span className="dashEyebrow">{t("emailAddress")}</span>
+              {user.email ? (
+                <div className="dialogSummary">
+                  <div>{user.email}</div>
+                  <span className="statusPill">{user.email_verified ? t("emailVerified") : t("emailUnverified")}</span>
+                </div>
+              ) : (
+                <>
+                  <label>{t("addEmailAddress")} <input type="email" autoComplete="email" value={emailDraft} onChange={event => setEmailDraft(event.target.value)} disabled={emailSaving} /></label>
+                  {emailPending && <p className="loginMessage">{t("emailVerificationPending")}</p>}
+                  <div className="modalActions">
+                    <button type="button" disabled={emailSaving || !emailDraft.trim()} onClick={() => void sendEmailVerification()}>{emailSaving ? t("submitting") : emailPending ? t("resendEmailVerification") : t("sendVerificationCode")}</button>
+                  </div>
+                </>
+              )}
+            </div>
           )}
 
           {user.role === "buyer" && (

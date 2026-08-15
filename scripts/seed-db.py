@@ -48,7 +48,7 @@ async def seed_catalog(conn: asyncpg.Connection) -> None:
 
 
 async def seed_admin(conn: asyncpg.Connection) -> None:
-    email = required("SEED_ADMIN_EMAIL").lower()
+    email = required("SEED_ADMIN_EMAIL").lower().strip()
     auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
     if not auth_user_id:
         raise RuntimeError("Better Auth admin identity is missing; run the auth seed first")
@@ -56,7 +56,7 @@ async def seed_admin(conn: asyncpg.Connection) -> None:
         """
         INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
         VALUES ($1,$2,$3,$4,NULL,'admin','active',NULL,'Administration',NOW())
-        ON CONFLICT (email) DO UPDATE SET
+        ON CONFLICT (lower(email)) WHERE email IS NOT NULL DO UPDATE SET
             business_name=EXCLUDED.business_name,
             contact_name=EXCLUDED.contact_name,
             auth_user_id=EXCLUDED.auth_user_id,
@@ -71,7 +71,7 @@ async def seed_admin(conn: asyncpg.Connection) -> None:
 
 
 async def seed_super_admin(conn: asyncpg.Connection) -> None:
-    email = os.environ.get("SEED_SUPER_ADMIN_EMAIL", "").strip().lower()
+    email = os.environ.get("SEED_SUPER_ADMIN_EMAIL", "").lower().strip()
     if not email:
         return
     auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
@@ -81,7 +81,7 @@ async def seed_super_admin(conn: asyncpg.Connection) -> None:
         """
         INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
         VALUES ($1,$2,$3,$4,NULL,'super_admin','active',NULL,'Administration',NOW())
-        ON CONFLICT (email) DO UPDATE SET
+        ON CONFLICT (lower(email)) WHERE email IS NOT NULL DO UPDATE SET
             business_name=EXCLUDED.business_name, contact_name=EXCLUDED.contact_name,
             auth_user_id=EXCLUDED.auth_user_id, role='super_admin', status='active', last_active_at=NOW()
         """,
@@ -94,7 +94,7 @@ async def seed_super_admin(conn: asyncpg.Connection) -> None:
 
 async def seed_demo_fixtures(conn: asyncpg.Connection) -> None:
     """Create non-production fixtures only when explicitly enabled."""
-    email = required("SEED_BUYER_EMAIL").lower()
+    email = required("SEED_BUYER_EMAIL").lower().strip()
     auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
     if not auth_user_id:
         raise RuntimeError("Better Auth buyer identity is missing; create and verify the buyer first")
@@ -102,7 +102,7 @@ async def seed_demo_fixtures(conn: asyncpg.Connection) -> None:
         """
         INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
         VALUES ($1,$2,$3,$4,$5,'buyer','active',$6,'Retailer',NOW())
-        ON CONFLICT (email) DO UPDATE SET auth_user_id=EXCLUDED.auth_user_id, status='active', last_active_at=NOW()
+        ON CONFLICT (lower(email)) WHERE email IS NOT NULL DO UPDATE SET auth_user_id=EXCLUDED.auth_user_id, status='active', last_active_at=NOW()
         RETURNING id
         """,
         auth_user_id,

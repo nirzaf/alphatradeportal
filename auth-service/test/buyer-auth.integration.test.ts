@@ -53,6 +53,18 @@ async function createHarness(options: HarnessOptions = {}) {
         const normalizedRow = row ? { email_verified: row.email_verified === 1 } : undefined;
         return { rows: (normalizedRow ? [normalizedRow] : []) as T[], rowCount: normalizedRow ? 1 : 0 };
       }
+      if (sql.startsWith("SELECT email FROM auth_users WHERE id=$1")) {
+        const row = database.prepare("SELECT email FROM auth_users WHERE id = ? LIMIT 1").get(values[0]) as T | undefined;
+        return { rows: (row ? [row] : []) as T[], rowCount: row ? 1 : 0 };
+      }
+      if (sql.startsWith("UPDATE auth_users SET email_verified=true")) {
+        database.prepare("UPDATE auth_users SET email_verified = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(values[0]);
+        return { rows: [] as T[], rowCount: 1 };
+      }
+      if (sql.startsWith("DELETE FROM auth_verifications WHERE identifier=$1")) {
+        database.prepare("DELETE FROM auth_verifications WHERE identifier = ?").run(values[0]);
+        return { rows: [] as T[], rowCount: 1 };
+      }
       if (sql.startsWith("INSERT INTO auth_audit_logs")) {
         auditEvents.push(String(values[1]));
         auditPayloads.push(values[3]);
@@ -256,7 +268,7 @@ test("registration and OTP logs and audit payloads never contain credentials", a
   console.error = (...values: unknown[]) => logLines.push(values.map(String).join(" "));
   t.after(() => { console.info = originalInfo; console.error = originalError; });
 
-  const password = "NeverLogThisPassword12!";
+  const password = "NeverLogPwd12!";
   const registration = await harness.post("/api/auth/buyer/register", {
     name: "Redaction Buyer",
     phoneNumber: "+94771234998",
@@ -350,6 +362,32 @@ test("registration delivers one identical OTP to SMS and email without verifying
   ).get("+94771234568") as { email_verified: number; phone_number_verified: number };
   assert.equal(Boolean(user.phone_number_verified), true);
   assert.equal(Boolean(user.email_verified), false);
+});
+
+test("internal buyer approval marks the linked email verified", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  const registration = await harness.register("+94771234570", "approved-buyer@example.com");
+  assert.equal(registration.response.status, 201);
+  const authUser = harness.database.prepare(
+    "SELECT id, email_verified FROM auth_users WHERE email = ?",
+  ).get("approved-buyer@example.com") as { id: string; email_verified: number };
+  assert.equal(Boolean(authUser.email_verified), false);
+
+  const approval = await harness.postWithHeaders(
+    `/internal/auth/users/${authUser.id}/verify-email`,
+    {},
+    undefined,
+    new Headers({ "x-internal-auth-admin-token": "admin-token" }),
+  );
+
+  assert.equal(approval.response.status, 200);
+  const verified = harness.database.prepare(
+    "SELECT email_verified FROM auth_users WHERE id = ?",
+  ).get(authUser.id) as { email_verified: number };
+  assert.equal(Boolean(verified.email_verified), true);
+  assert.ok(harness.auditEvents.includes("email_verified_by_admin"));
 });
 
 test("registration and resend require SMS while optional email remains supplemental", async (t) => {
@@ -507,7 +545,7 @@ test("verified admin email recovery resets credentials and revokes existing sess
   t.after(() => harness.database.close());
   const email = "admin@example.com";
   const originalPassword = "OriginalPassword12!";
-  const replacementPassword = "ReplacementPassword12!";
+  const replacementPassword = "ReplacedPwd12!";
   const callbackUrl = "http://localhost:5174/reset-password";
 
   const registration = await harness.post("/api/auth/sign-up/email", {

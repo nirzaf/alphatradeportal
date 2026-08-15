@@ -1,4 +1,4 @@
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
@@ -9,6 +9,7 @@ import { isSyntheticPhoneEmail, maskPhoneNumber, normalizeSriLankanMobile, synth
 import type { SmsGateway } from "./sms.js";
 import { OtpDeliveryUnavailableError } from "./otp-delivery.js";
 import { traceTestOtp } from "./otp-trace.js";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
 
 type CorrelationContext = {
   requestId: string;
@@ -61,6 +62,8 @@ function actionFromPath(path: string): string {
   if (path.includes("/super-admin/request-otp")) return "auth.super_admin.otp.request";
   if (path.includes("/super-admin/verify-otp")) return "auth.super_admin.otp.verify";
   if (path.includes("/buyer/register")) return "auth.buyer.register";
+  if (path.includes("/buyer/add-email")) return "auth.buyer.email.add";
+  if (path.includes("/verify-email")) return "auth.buyer.email.verify";
   return "auth.http.request";
 }
 
@@ -227,6 +230,24 @@ function codeHash(sessionId: string, code: string): string {
   return createHmac("sha256", config.secret).update(`${sessionId}:${code}`).digest("hex");
 }
 
+function emailTokenHash(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function trustedBuyerCallback(raw: unknown): string {
+  if (typeof raw !== "string" || !raw) return config.buyerBaseUrl;
+  try {
+    const candidate = new URL(raw);
+    return config.trustedOrigins.includes(candidate.origin) ? candidate.toString() : config.buyerBaseUrl;
+  } catch {
+    return config.buyerBaseUrl;
+  }
+}
+
+function emailLooksValid(value: string): boolean {
+  return value.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
 function internalAuthorized(token: string | undefined): boolean {
   if (!token) return false;
   const received = Buffer.from(token);
@@ -306,7 +327,7 @@ app.post("/api/auth/buyer/register", async (c) => {
   const phone = typeof body?.phoneNumber === "string" ? normalizeSriLankanMobile(body.phoneNumber) : null;
   const suppliedEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const emailIsValid = !suppliedEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail);
-  if (!name || name.length > 120 || !phone || !emailIsValid || password.length < 12 || password.length > 128) {
+  if (!name || name.length > 120 || !phone || !emailIsValid || password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
     return c.json({ error: "INVALID_REGISTRATION" }, 422);
   }
   if (!suppliedEmail && !smsGateway.available) {
@@ -452,6 +473,46 @@ app.post("/api/auth/request-password-reset", async (c) => {
   return c.json(result);
 });
 
+app.post("/api/auth/buyer/add-email", async (c) => {
+  const sessionResult = await currentSession(c);
+  if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
+  const { user } = sessionResult;
+  const profile = await database.query<{ role: string; status: string }>(
+    "SELECT role, status FROM portal_users WHERE auth_user_id=$1",
+    [user.id],
+  );
+  if (profile.rows[0]?.role !== "buyer" || profile.rows[0]?.status !== "active" || user.phoneNumberVerified !== true || !isSyntheticPhoneEmail(user.email)) {
+    return c.json({ error: "PHONE_VERIFIED_BUYER_SESSION_REQUIRED" }, 403);
+  }
+  const body = await c.req.json().catch(() => ({})) as { email?: unknown; callbackURL?: unknown };
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!emailLooksValid(email) || isSyntheticPhoneEmail(email)) return c.json({ error: "INVALID_EMAIL" }, 422);
+  const taken = await database.query(
+    `SELECT 1 FROM auth_users WHERE lower(email)=lower($1)
+     UNION ALL SELECT 1 FROM portal_users WHERE lower(email)=lower($1) LIMIT 1`,
+    [email],
+  );
+  if (taken.rows.length) return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
+
+  const token = randomBytes(32).toString("base64url");
+  const identifier = `buyer-email:${user.id}:${email}`;
+  await database.query("DELETE FROM auth_verifications WHERE identifier LIKE $1", [`buyer-email:${user.id}:%`]);
+  await database.query(
+    "INSERT INTO auth_verifications (id, identifier, value, expires_at, created_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '24 hours',NOW(),NOW())",
+    [randomUUID(), identifier, emailTokenHash(token)],
+  );
+  const callbackURL = trustedBuyerCallback(body.callbackURL);
+  const verificationURL = `${config.buyerBaseUrl}/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(callbackURL)}`;
+  try {
+    await sendTemplateMail("verify-email", email, { name: user.name, url: verificationURL });
+  } catch {
+    await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identifier]);
+    return c.json({ error: "EMAIL_DELIVERY_UNAVAILABLE" }, 503);
+  }
+  await auditAuthEvent(user.id, "buyer_email_verification_requested", "success");
+  return c.json({ ok: true, email, expiresIn: 86400 });
+});
+
 app.post("/api/auth/admin/request-otp", async (c) => {
   const sessionResult = await currentSession(c);
   if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
@@ -590,6 +651,17 @@ app.post("/internal/auth/users/:authUserId/revoke-sessions", async (c) => {
   return c.json({ ok: true });
 });
 
+app.post("/internal/auth/users/:authUserId/verify-email", async (c) => {
+  if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
+  const authUserId = c.req.param("authUserId");
+  const identity = await database.query<{ email: string }>("SELECT email FROM auth_users WHERE id=$1", [authUserId]);
+  if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
+  await database.query("UPDATE auth_users SET email_verified=true, updated_at=NOW() WHERE id=$1", [authUserId]);
+  await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identity.rows[0].email]);
+  await auditAuthEvent(authUserId, "email_verified_by_admin", "success", { source: "buyer_approval" });
+  return c.json({ ok: true });
+});
+
 app.post("/internal/auth/users/revoke-sessions", async (c) => {
   if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
   const body = await c.req.json().catch(() => ({})) as { authUserIds?: unknown };
@@ -620,6 +692,54 @@ app.post("/internal/auth/users/:authUserId/reset-mfa", async (c) => {
   }
   await auditAuthEvent(authUserId, "mfa_reset", "success");
   return c.json({ ok: true });
+});
+
+async function verifyBuyerEmailToken(c: Context, token: string, callbackURL: unknown, redirect: boolean, fallbackToBetterAuth = false): Promise<Response> {
+  if (!token || token.length > 256) {
+    return fallbackToBetterAuth ? auth.handler(c.req.raw) : c.json({ error: "INVALID_VERIFICATION_TOKEN" }, 400);
+  }
+  const verification = await database.query<{ identifier: string }>(
+    "SELECT identifier FROM auth_verifications WHERE value=$1 AND identifier LIKE 'buyer-email:%' AND expires_at > NOW() LIMIT 1",
+    [emailTokenHash(token)],
+  );
+  const identifier = verification.rows[0]?.identifier;
+  if (!identifier) {
+    return fallbackToBetterAuth ? auth.handler(c.req.raw) : c.json({ error: "INVALID_OR_EXPIRED_VERIFICATION_TOKEN" }, 400);
+  }
+  const [, authUserId, email] = identifier.match(/^buyer-email:([^:]+):(.+)$/) ?? [];
+  if (!authUserId || !email || !emailLooksValid(email)) return c.json({ error: "INVALID_VERIFICATION_TOKEN" }, 400);
+  const conflict = await database.query(
+    "SELECT 1 FROM auth_users WHERE lower(email)=lower($1) AND id<>$2 LIMIT 1",
+    [email, authUserId],
+  );
+  if (conflict.rows.length) return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
+  try {
+    await database.query(
+      "UPDATE auth_users SET email=$1, email_verified=true, updated_at=NOW() WHERE id=$2 AND email_verified=false",
+      [email, authUserId],
+    );
+  } catch (error: any) {
+    if (error?.code === "23505") return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
+    throw error;
+  }
+  await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identifier]);
+  await auditAuthEvent(authUserId, "buyer_email_verified", "success");
+  if (redirect) {
+    const destination = new URL(trustedBuyerCallback(callbackURL));
+    destination.searchParams.set("email_verified", "1");
+    return c.redirect(destination.toString(), 302);
+  }
+  return c.json({ ok: true, email });
+}
+
+app.post("/api/auth/verify-email", async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { token?: unknown; callbackURL?: unknown };
+  return verifyBuyerEmailToken(c, typeof body.token === "string" ? body.token : "", body.callbackURL, false);
+});
+
+app.get("/api/auth/verify-email", async (c) => {
+  const token = c.req.query("token");
+  return verifyBuyerEmailToken(c, token ?? "", c.req.query("callbackURL"), true, true);
 });
 
 app.post("/internal/auth/users/:authUserId/password-reset", async (c) => {

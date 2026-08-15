@@ -86,7 +86,7 @@ app.post("/api/auth/buyer/register", async (c) => {
   const phone = typeof body?.phoneNumber === "string" ? normalizeSriLankanMobile(body.phoneNumber) : null;
   const suppliedEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const emailIsValid = !suppliedEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail);
-  if (!name || name.length > 120 || !phone || !emailIsValid || password.length < 12 || password.length > 128) {
+  if (!name || name.length > 120 || !phone || !emailIsValid || password.length < 8 || password.length > 20) {
     return c.json({ error: "INVALID_REGISTRATION" }, 422);
   }
   if (!suppliedEmail && !smsGateway.available) {

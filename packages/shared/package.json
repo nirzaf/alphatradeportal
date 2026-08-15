@@ -11,6 +11,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./auth": "./src/auth/index.ts",
+    "./auth/phone": "./src/auth/phone.ts",
     "./api": "./src/api/index.ts",
     "./i18n": "./src/i18n.tsx",
     "./types": "./src/types/index.ts",

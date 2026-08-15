@@ -82,6 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         contact_name: sessionUser.name,
         phone: sessionUser.phoneNumber ?? null,
         phone_verified: sessionUser.phoneNumberVerified === true,
+        email_verified: sessionUser.emailVerified === true,
         district: null,
         business_type: null,
         role: "buyer",

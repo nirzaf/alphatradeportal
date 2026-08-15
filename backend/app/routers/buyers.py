@@ -8,7 +8,7 @@ from app.database import get_db
 from app.models.user import User
 from app.schemas.buyer import BuyerListResponse, BuyerStatusUpdate, BuyerOut
 from app.security.permissions import require_role
-from app.services import audit_service
+from app.services import audit_service, auth_admin_service
 from app.services.mail_service import send_business_mail
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -87,6 +87,9 @@ async def update_buyer_status(
     if buyer is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Buyer not found")
     previous_status = buyer.status
+    is_initial_approval = body.status == "active" and previous_status in {"pending", "pending_approval", "email_unverified"}
+    if is_initial_approval and buyer.auth_user_id:
+        await auth_admin_service.invoke(buyer.auth_user_id, "verify-email")
     buyer.status = body.status
     from app.models.auth_audit_log import AuthAuditLog
     db.add(AuthAuditLog(

@@ -15,11 +15,12 @@ const identities = [
 const passwordHash = await hashPassword(password);
 
 for (const identity of identities) {
+  const email = identity.email.toLowerCase().trim();
   await database.query(
     `INSERT INTO auth_users (id,name,email,email_verified,created_at,updated_at)
      VALUES ($1,$2,$3,true,NOW(),NOW())
      ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,email=EXCLUDED.email,email_verified=true,updated_at=NOW()`,
-    [identity.id, identity.name, identity.email],
+    [identity.id, identity.name, email],
   );
   await database.query("DELETE FROM auth_accounts WHERE user_id=$1 AND provider_id='credential'", [identity.id]);
   await database.query(
@@ -32,7 +33,7 @@ for (const identity of identities) {
      VALUES ($1,$2,$3,$4,$5,$6,$7,'Colombo','Retailer',NOW())
      ON CONFLICT (auth_user_id) DO UPDATE SET business_name=EXCLUDED.business_name,contact_name=EXCLUDED.contact_name,
        email=EXCLUDED.email,role=EXCLUDED.role,status=EXCLUDED.status,last_active_at=NOW()`,
-    [identity.id, identity.business, identity.name, identity.email, "+94770000000", identity.role, identity.status],
+    [identity.id, identity.business, identity.name, email, "+94770000000", identity.role, identity.status],
   );
 }
 

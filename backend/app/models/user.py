@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, String, func
+from sqlalchemy import BigInteger, DateTime, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -28,7 +28,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     business_name: Mapped[str] = mapped_column(String(160), nullable=False)
     contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    email: Mapped[str | None] = mapped_column(String(190), nullable=True, unique=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(190), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     auth_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="buyer")
@@ -40,3 +40,18 @@ class User(Base):
     business_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index(
+            "ix_portal_users_email_lower",
+            func.lower(email),
+            unique=True,
+            postgresql_where=email.is_not(None),
+        ),
+        Index(
+            "ix_portal_users_phone",
+            phone,
+            unique=True,
+            postgresql_where=phone.is_not(None),
+        ),
+    )
