@@ -2,8 +2,10 @@
 
 Deterministic checks to keep `docs/architecture/` aligned with the codebase.
 Run locally before a manual deployment or as an operator-invoked pre-commit
-check. The repository has GitHub Actions test workflows, but deployment remains
-manual; neither GitHub Actions nor Woodpecker is a deployment mechanism.
+check. The repository has no hosted CI workflows; tests run locally via the
+`scripts/run-*-tests.sh` runners and the coverage gate in `scripts/run-coverage.sh`,
+and deployment remains manual — neither GitHub Actions nor Woodpecker is a
+deployment mechanism.
 
 ## 1. Diagram syntax gate
 
@@ -42,7 +44,7 @@ Current deployment smoke checks:
 | Deployment claim | Controlling source | Smoke check |
 |---|---|---|
 | Six public hosts share the Cloudflare Tunnel origin | `docs/DEPLOYMENT.md`, `docs/VPS-INFRASTRUCTURE.md` | Verify `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}` are present in the tunnel dashboard and route to `http://127.0.0.1:8081` |
-| Current Alembic head follows outbox correlation, optimistic locking, staged uploads, and PostgreSQL performance observability | `backend/app/migrations/versions/015_add_outbox_correlation_fields.py`, `014_product_optimistic_lock.py`, `013_staged_product_uploads.py`, `012_postgres_performance_observability.py` | `cd backend && alembic heads`; expect `015_add_outbox_ctx` |
+| Current Alembic head follows identity normalization, outbox retry scheduling, outbox processing state, correlation, optimistic locking, staged uploads, and PostgreSQL performance observability | `backend/app/migrations/versions/019_identity_normalization.py`, `018_outbox_retry_schedule.py`, `017_add_outbox_processing_state.py`, `015_add_outbox_correlation_fields.py`, `014_product_optimistic_lock.py`, `013_staged_product_uploads.py`, `012_postgres_performance_observability.py` | `cd backend && alembic heads`; expect `019_identity_normalization` |
 | Runtime is pinned to PostgreSQL 18.4 with a dedicated volume | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -q 'postgres:18.4-alpine' docker-compose.yml` and `grep -q 'pgdata18:/var/lib/postgresql' docker-compose.yml` |
 | Migration 012 creates `pg_stat_statements` | `backend/app/migrations/versions/012_postgres_performance_observability.py` | `grep -q 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' backend/app/migrations/versions/012_postgres_performance_observability.py` |
 | Super Admin database access is allowlisted, read-only, bounded, redacted, and audited | `backend/app/services/database_inspector.py`, `backend/app/routers/super_admin.py` | `grep -q 'ENTITY_REGISTRY' backend/app/services/database_inspector.py` and `grep -q 'SET TRANSACTION READ ONLY' backend/app/services/database_inspector.py` and `grep -q 'super_admin_database_records_viewed' backend/app/routers/super_admin.py` |
