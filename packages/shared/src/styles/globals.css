@@ -754,8 +754,40 @@ button:disabled{cursor:not-allowed}
 .imagePreview{position:relative;width:56px;height:56px}
 .imagePreview img{display:block;width:56px;height:56px;object-fit:cover;border-radius:7px;border:1px solid #e0e3e8}
 .imagePreview.uploading{opacity:.6}.imagePreview.uploading img{border:2px dashed #dce2e9;border-style:dashed}
-.imagePreview button{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border:0;border-radius:50%;background:var(--brand-red);color:#fff;display:grid;place-items:center;padding:0}
-.imagePreviewList{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;padding-top:4px}.imagePreviewList .imagePreview{width:72px;height:auto}.imagePreviewList .imagePreview img{width:72px;height:72px}.imagePreview span{display:block;margin-top:5px;color:var(--brand-red-dark);font-size:9px;font-weight:900;text-align:center}.imagePreviewStatus{display:block!important;color:var(--success,#087e58)!important;font-size:8px!important;text-align:center}.uploadField small{color:#707b89;font-size:10px;line-height:1.5}.categoryManager{display:grid;gap:18px}.categoryCreateRow{display:flex;align-items:flex-end;gap:10px}.categoryCreateRow label{flex:1;margin:0!important}.categoryManageList{display:grid;max-height:330px;overflow:auto;border:1px solid #e3e7ec;border-radius:9px}.categoryManageList>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border-bottom:1px solid #edf0f3}.categoryManageList>div:last-child{border-bottom:0}.categoryManageList span{display:grid;gap:3px}.categoryManageList small{color:#788391;font-size:9px;text-transform:uppercase}.categoryManageList button{border:1px solid #dce2e9;background:#fff;border-radius:7px;padding:7px 10px;color:#525d6d;font-size:10px;font-weight:800}
+.imagePreviewList{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;padding-top:4px}.imagePreviewList .imagePreview{width:72px;height:auto}.imagePreviewList .imagePreview img{width:72px;height:72px}.imagePreview span{display:block;margin-top:5px;color:var(--brand-red-dark);font-size:9px;font-weight:900;text-align:center}.imagePreviewStatus{display:block!important;color:var(--success,#087e58)!important;font-size:8px!important;text-align:center}.uploadField small{color:#707b89;font-size:10px;line-height:1.5}
+.categoryManager{display:grid;gap:18px}
+.categoryCreateRow{display:flex;align-items:flex-end;gap:10px}
+.categoryCreateRow label{flex:1;margin:0!important}
+.categoryManageList{display:grid;max-height:360px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.03)}
+.categoryManageItem{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 16px;border-bottom:1px solid #f1f5f9;transition:background-color .15s ease}
+.categoryManageItem:last-child{border-bottom:0}
+.categoryManageItem:hover{background:#f8fafc}
+.categoryManageItem.isDisabled{background:#fafbfc}
+.categoryItemDetails{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.categoryItemNameGroup{display:grid;gap:2px;min-width:0}
+.categoryItemName{font-size:14px;font-weight:700;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.categoryManageItem.isDisabled .categoryItemName{color:#64748b}
+.categoryStatusBadge{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.categoryStatusBadge.isActive{color:#059669}
+.categoryStatusBadge.isDisabled{color:#94a3b8}
+.categoryRenameTriggerBtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:#94a3b8;cursor:pointer;transition:all .15s ease;flex-shrink:0}
+.categoryRenameTriggerBtn:hover{background:#e2e8f0;color:#334155;border-color:#cbd5e1}
+.categoryInlineEditForm{display:flex;align-items:center;gap:6px;flex:1;min-width:0;flex-wrap:wrap}
+.categoryInlineEditInput{flex:1;min-width:140px;padding:6px 10px;font-size:13px;font-weight:600;color:#0f172a;background:#fff;border:1.5px solid var(--brand-red,#dc2626);border-radius:6px;outline:none;box-shadow:0 0 0 2px rgba(220,38,38,0.1)}
+.categoryInlineEditActions{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.categorySaveNameBtn,.categoryCancelNameBtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border-radius:6px;cursor:pointer;transition:all .15s ease}
+.categorySaveNameBtn{background:#059669;border:1px solid #047857;color:#fff}
+.categorySaveNameBtn:hover:not(:disabled){background:#047857}
+.categoryCancelNameBtn{background:#f1f5f9;border:1px solid #cbd5e1;color:#64748b}
+.categoryCancelNameBtn:hover:not(:disabled){background:#e2e8f0;color:#334155}
+.categoryItemActions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.iosLockButton{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border-radius:50%;cursor:pointer;transition:all .2s cubic-bezier(0.4,0,0.2,1);box-shadow:0 1px 2px rgba(0,0,0,0.06);border:1px solid transparent}
+.iosLockButton.isUnlocked{background:#f1f5f9;border-color:#e2e8f0;color:#475569}
+.iosLockButton.isUnlocked:hover{background:#fee2e2;border-color:#fca5a5;color:#dc2626;transform:scale(1.06);box-shadow:0 2px 6px rgba(220,38,38,0.16)}
+.iosLockButton.isLocked{background:#fef2f2;border-color:#fecaca;color:#ef4444}
+.iosLockButton.isLocked:hover{background:#ecfdf5;border-color:#a7f3d0;color:#059669;transform:scale(1.06);box-shadow:0 2px 6px rgba(5,150,105,0.16)}
+.iosLockButton:active{transform:scale(0.94)}
+.iosLockButton:disabled{opacity:.5;cursor:not-allowed;transform:none}
 .orderDetailDialog{width:min(760px,calc(100% - 28px))}
 .infoDialog{width:min(540px,calc(100% - 28px))}
 .profileDialog{width:min(520px,calc(100% - 28px))}
