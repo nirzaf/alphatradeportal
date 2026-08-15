@@ -443,15 +443,17 @@ export default function CatalogView({
           <span className="eyebrow">{t("wholesaleMarketplace")}</span>
           <h1>{t("stockBusiness")}<br /><em>{t("growConfidence")}</em></h1>
           <p>{t("marketplaceDesc")}</p>
-          <div className="heroStats">
-            <span><b>{formatNumber(totalCount)}</b><small>{t("products")}</small></span>
-            <span><b>{formatNumber(inStockCount)}</b><small>{t("inStock")}</small></span>
-            <span><b>{formatNumber(categories.length)}</b><small>{t("categories")}</small></span>
-          </div>
-          <div className="heroActions">
-            <button className="heroLink" type="button" onClick={onSupplierAssurance}>
-              <PackageCheck size={17} aria-hidden="true" /> {t("verifiedSuppliers")}
-            </button>
+          <div className="heroBottom">
+            <div className="heroStats">
+              <span><b>{formatNumber(totalCount)}</b><small>{t("products")}</small></span>
+              <span><b>{formatNumber(inStockCount)}</b><small>{t("inStock")}</small></span>
+              <span><b>{formatNumber(categories.length)}</b><small>{t("categories")}</small></span>
+            </div>
+            <div className="heroActions">
+              <button className="heroLink" type="button" onClick={onSupplierAssurance}>
+                <PackageCheck size={17} aria-hidden="true" /> {t("verifiedSuppliers")}
+              </button>
+            </div>
           </div>
         </div>
       </section>
