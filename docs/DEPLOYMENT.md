@@ -265,7 +265,7 @@ tail -f up.log
 
 - Migrations run automatically as one-shot services (`ckc-migrate-1`,
   `ckc-auth-migrate-1`) **before** `app`/`auth-service` start; both must exit 0.
-- The current Alembic head is `019_identity_normalization`. Confirm it
+- The current Alembic head is `020_media_library`. Confirm it
   after deployment with `docker compose $FILES exec -T db psql -U alphatrade
   -d alphatrade -Atc 'select version_num from alembic_version'`.
 - Rebuild only what changed to cut downtime, e.g. `docker compose $FILES build
