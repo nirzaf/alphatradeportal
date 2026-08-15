@@ -833,7 +833,7 @@ main.py (FastAPI app, router registration, health endpoints)
                           order_override.py (Super Admin order decision override)
   ├── models/             SQLAlchemy ORM (one file per entity)
   ├── schemas/            Pydantic request/response contracts (one file per domain)
-  └── migrations/         Alembic head 015_add_outbox_ctx
+  └── migrations/         Alembic head 019_identity_normalization
                           (014 optimistic locking; 013 staged uploads;
                            012 pg_stat_statements)
 ```
@@ -955,8 +955,8 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | `GET /api/admin/buyers` | `BuyersSection.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/database_inspector.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), head `016_product_description`; `backend/app/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
-| Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; CI in `.github/workflows/` |
+| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), head `019_identity_normalization`; `backend/app/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
+| Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; local runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; no hosted CI workflows (tests run locally/manually) |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Daily production maintenance loop | §19 | — | `docs/MAINTAINER_LOG_OPERATIONS.md`: non-interactive credential policy, loopback Loki/Grafana observation, authenticated redacted API fallback, correlation tracing, validation/deployment gates, and post-deployment checks |
 | Base-domain configuration | §18, §19 | — | `.env` `BASE_DOMAIN` is the single hostname root; `nginx/Dockerfile` generates host routing; Vite receives `VITE_BASE_DOMAIN`; certificate SAN defaults derive from the same value |
