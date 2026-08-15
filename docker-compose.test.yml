@@ -75,8 +75,8 @@ services:
 
   test-auth-migrate:
     build:
-      context: ./auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: auth-service/Dockerfile
       target: migration
     environment: &auth-environment
       ENVIRONMENT: test
@@ -116,8 +116,8 @@ services:
 
   test-seed:
     build:
-      context: ./auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: auth-service/Dockerfile
     environment:
       <<: *auth-environment
       E2E_PASSWORD: TestingPassword12!
@@ -131,8 +131,8 @@ services:
 
   test-auth:
     build:
-      context: ./auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: auth-service/Dockerfile
     environment: *auth-environment
     depends_on:
       test-seed:
