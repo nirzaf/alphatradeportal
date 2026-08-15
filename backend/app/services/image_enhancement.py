@@ -21,6 +21,12 @@ from botocore.exceptions import BotoCoreError, ClientError
 from google import genai
 from google.genai import types
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -187,7 +193,7 @@ async def _download_original(url: str) -> tuple[bytes, str]:
             detected_format = (image.format or "").upper()
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
         raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
-    mime_type = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}.get(detected_format)
+    mime_type = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "AVIF": "image/avif"}.get(detected_format)
     if mime_type is None:
         raise ImageEnhancementError("SOURCE_IMAGE_UNSUPPORTED_FORMAT")
     return response.content, mime_type

@@ -16,8 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import engine, get_db
-from app.routers import admin_orders, buyers, catalog, notifications, onboarding, orders, portal, products, super_admin, uploads, users
+from app.routers import admin_orders, buyers, catalog, media, notifications, onboarding, orders, portal, products, super_admin, uploads, users
 from app.routers.system_logs import router as system_logs_router
+
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
 from app.security.observability import (
     configure_logging,
     exception_event,
@@ -137,6 +143,7 @@ app.include_router(products.admin_products_router)
 app.include_router(products.admin_categories_router)
 app.include_router(notifications.router)
 app.include_router(uploads.router)
+app.include_router(media.router)
 app.include_router(super_admin.router)
 
 
