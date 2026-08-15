@@ -859,6 +859,13 @@ button:disabled{cursor:not-allowed}
 
 /* Final responsive/accessibility pass */
 .tableActions button,.tableIconButton{min-height:44px}
+.tableActionButton{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;min-width:38px;min-height:38px!important;padding:0;border-radius:8px;cursor:pointer;transition:all .18s cubic-bezier(0.4,0,0.2,1);border:1px solid transparent}
+.tableActionButton.suspend,.tableActionButton.reject{background:#fef2f2;border-color:#fecaca;color:#dc2626}
+.tableActionButton.suspend:hover:not(:disabled),.tableActionButton.reject:hover:not(:disabled){background:#fee2e2;border-color:#f87171;color:#b91c1c;transform:scale(1.06);box-shadow:0 2px 6px rgba(220,38,38,0.16)}
+.tableActionButton.approve{background:#ecfdf5;border-color:#a7f3d0;color:#059669}
+.tableActionButton.approve:hover:not(:disabled){background:#d1fae5;border-color:#6ee7b7;color:#047857;transform:scale(1.06);box-shadow:0 2px 6px rgba(5,150,105,0.16)}
+.tableActionButton:active:not(:disabled){transform:scale(0.94)}
+.tableActionButton:disabled{opacity:.5;cursor:not-allowed;transform:none}
 .tableIconButton{width:44px;height:44px}
 .dataTable td::before,.dataTable th,.superAdminPanel .dataTable th,.superAdminStatus{font-size:11px}
 .approval small,.deliverySteps small,.activityItem small,.funnelRow small,.healthStats small,.sectionMetrics small,.tableFooter,.categoryMetric>span,.cohortTable span,.cohortTable b,.productCategory,.stock,.minimum,.priceRow del,.priceRow>div:first-child small{font-size:11px}
