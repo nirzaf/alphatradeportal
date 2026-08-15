@@ -45,6 +45,7 @@
 .uiTooltipBubble[data-visible="true"]{opacity:1;visibility:visible;transform:translateY(0);transition-delay:0s}
 .uiTooltipBubble[data-placement="bottom"]{transform:translateY(-4px)}
 .uiTooltipBubble[data-placement="bottom"][data-visible="true"]{transform:translateY(0)}
+@media (hover:none),(pointer:coarse),(max-width:768px){.uiTooltipBubble{display:none!important}}
 .iconButtonControl{width:44px;height:44px;flex:0 0 44px;padding:0;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);display:inline-grid;place-items:center;touch-action:manipulation}
 .iconButtonControl:hover:not(:disabled){border-color:#e3b9bc;background:var(--brand-red-soft);color:var(--brand-red-dark);transform:translateY(-1px)}
 .iconButtonControl:active:not(:disabled){transform:scale(.96)}
