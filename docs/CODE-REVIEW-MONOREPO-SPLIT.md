@@ -24,7 +24,7 @@
 
 > **2026-08-14 addendum:** The split remains intact after the
 > PostgreSQL 18.4, operations, and portal-UI work. Alembic head is now
-> `019_identity_normalization`; migration 012 enables `pg_stat_statements`,
+> `020_media_library`; migration 012 enables `pg_stat_statements`,
 > migration 013 adds staged image uploads, migration 014 rejects stale concurrent product edits, migration 015 adds outbox correlation fields, migration 016 adds the editable product description, migration 017 adds outbox processing state, migration 018 adds the outbox retry schedule, and migration 019 normalizes portal identity fields. Production
 > Compose applies a four-worker database connection budget and a tuned
 > PostgreSQL 18 profile. The separate Super Admin workspace now contains
