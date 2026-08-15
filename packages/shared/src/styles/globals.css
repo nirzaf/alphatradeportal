@@ -41,8 +41,10 @@
 /* Compact, icon-led controls. Labels remain available to assistive technology;
    the tooltip is an additional pointer and keyboard affordance. */
 .uiTooltip{position:relative;display:inline-flex;vertical-align:middle;max-width:100%}
-.uiTooltipBubble{position:absolute;z-index:var(--z-tooltip,1000);inset-inline-start:50%;bottom:calc(100% + 8px);width:max-content;max-width:min(260px,calc(100vw - 32px));padding:7px 9px;border:1px solid rgba(23,23,23,.12);border-radius:7px;background:#171717;color:#fff;font-size:11px;font-weight:700;line-height:1.35;text-align:center;white-space:normal;pointer-events:none;opacity:0;transform:translate(-50%,4px);transition:opacity var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out)}
-.uiTooltip:hover .uiTooltipBubble,.uiTooltip:focus-within .uiTooltipBubble{opacity:1;transform:translate(-50%,0)}
+.uiTooltipBubble{position:fixed;z-index:var(--z-tooltip,1000);width:max-content;max-width:min(260px,calc(100vw - 24px));padding:7px 9px;border:1px solid rgba(23,23,23,.12);border-radius:7px;background:#171717;color:#fff;font-size:11px;font-weight:700;line-height:1.35;text-align:center;white-space:normal;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out),visibility 0s linear var(--duration-fast)}
+.uiTooltipBubble[data-visible="true"]{opacity:1;visibility:visible;transform:translateY(0);transition-delay:0s}
+.uiTooltipBubble[data-placement="bottom"]{transform:translateY(-4px)}
+.uiTooltipBubble[data-placement="bottom"][data-visible="true"]{transform:translateY(0)}
 .iconButtonControl{width:44px;height:44px;flex:0 0 44px;padding:0;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);display:inline-grid;place-items:center;touch-action:manipulation}
 .iconButtonControl:hover:not(:disabled){border-color:#e3b9bc;background:var(--brand-red-soft);color:var(--brand-red-dark);transform:translateY(-1px)}
 .iconButtonControl:active:not(:disabled){transform:scale(.96)}
