@@ -911,6 +911,22 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     }
   }
 
+  async function handleRenameCategory(category: ProductCategory, newName: string) {
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === category.name || categoryActionId !== null) return;
+    setCategoryActionId(category.id);
+    try {
+      await updateCategory(category.id, { name: trimmed });
+      await loadCategories();
+      await loadCatalog(catalogPage);
+    } catch (error) {
+      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
+      throw error;
+    } finally {
+      setCategoryActionId(null);
+    }
+  }
+
   const catalogCategories = categories.map(category => category.name);
 
   return (
@@ -1103,6 +1119,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
               onNameChange={setNewCategoryName}
               onCreate={handleCreateCategory}
               onToggle={category => void toggleCategory(category)}
+              onRename={handleRenameCategory}
               onClose={() => setShowCategories(false)}
             />}
           </>
