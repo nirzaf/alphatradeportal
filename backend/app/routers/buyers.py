@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.user import User
 from app.schemas.buyer import BuyerListResponse, BuyerStatusUpdate, BuyerOut
+from app.security.observability import log_event
 from app.security.permissions import require_role
 from app.services import audit_service, auth_admin_service
 from app.services.mail_service import send_business_mail
@@ -65,6 +66,14 @@ async def list_buyers(
         }
         for r in result.all()
     ]
+    log_event(
+        action="admin.buyers.list_viewed",
+        message=f"Admin viewed buyers list (page {page}, total {total})",
+        outcome="success",
+        page=page,
+        total=total,
+        status_filter=status_filter,
+    )
     return BuyerListResponse(buyers=[BuyerOut(**buyer) for buyer in buyers], page=page, limit=limit, totalCount=total, nextPage=page + 1 if page * limit < total else None)
 
 
@@ -111,6 +120,15 @@ async def update_buyer_status(
         reason=body.reason,
     )
     await db.commit()
+    log_event(
+        action="admin.buyer_status.updated",
+        message=f"Admin updated buyer {buyer.id} ({buyer.business_name}) status from '{previous_status}' to '{body.status}'",
+        outcome="success",
+        buyer_id=buyer.id,
+        previous_status=previous_status,
+        new_status=body.status,
+        reason=body.reason,
+    )
     try:
         account_was_reactivated = body.status == "active" and previous_status in {"suspended", "disabled"}
         template = {

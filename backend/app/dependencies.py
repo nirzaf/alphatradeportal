@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.user import User
 from app.security.jwt_verifier import CurrentIdentity
-from app.security.observability import set_context
+from app.security.observability import log_event, set_context
 
 
 async def get_current_portal_user(
@@ -32,6 +32,15 @@ async def get_current_portal_user(
         user.last_active_at = now
         db.add(user)
         await db.flush()
+        if user.role == "buyer":
+            log_event(
+                action="buyer.activity.heartbeat",
+                message=f"Buyer activity tracked for user {user.id} ({user.business_name or user.email})",
+                outcome="success",
+                user_id=str(user.id),
+                business=user.business_name,
+                buyer_status=user.status,
+            )
     return user
 
 
