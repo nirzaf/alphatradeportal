@@ -114,21 +114,28 @@ export default function MediaSection() {
       return;
     }
 
+    let isMounted = true;
     const controller = new AbortController();
     const refreshStatus = async () => {
       try {
         const updated = await getMediaAsset(selectedAsset.id, controller.signal);
+        if (!isMounted) return;
         setSelectedAsset(current => current?.id === updated.id ? updated : current);
         setItems(current => current.map(item => item.id === updated.id ? updated : item));
-      } catch (err) {
-        if (!(err instanceof DOMException && err.name === "AbortError")) {
-          setEnhanceError(err instanceof Error ? err.message : t("unableLoadImageEnhancements"));
+        if (["ready", "approved"].includes(updated.enhancementStatus)) {
+          setEnhanceError("");
         }
+      } catch (err) {
+        if (!isMounted || controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (err instanceof Error && (err.name === "AbortError" || err.message.toLowerCase().includes("abort"))) return;
+        setEnhanceError(err instanceof Error ? err.message : t("unableLoadImageEnhancements"));
       }
     };
 
     const interval = window.setInterval(() => void refreshStatus(), 2500);
     return () => {
+      isMounted = false;
       controller.abort();
       window.clearInterval(interval);
     };
@@ -228,6 +235,8 @@ export default function MediaSection() {
       setSelectedAsset(updated);
       setItems(curr => curr.map(item => item.id === updated.id ? updated : item));
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (err instanceof Error && (err.name === "AbortError" || err.message.toLowerCase().includes("abort"))) return;
       setEnhanceError(err instanceof Error ? err.message : t("unableQueueImageEnhancements"));
     } finally {
       setIsEnhancing(false);
