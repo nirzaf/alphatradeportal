@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage } from "@alphatrade/shared";
+import React, { useEffect, useRef, useState } from "react";
+import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage, cn } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -20,20 +20,48 @@ type Props = {
   onSearchChange: (query: string) => void;
 };
 
-export default function Header({ user, portalData, setCartOpen, view, setView, onLogout, onProfile, searchQuery, onSearchChange }: Props) {
+export default function Header({
+  user,
+  portalData,
+  setCartOpen,
+  view,
+  setView,
+  onLogout,
+  onProfile,
+  searchQuery,
+  onSearchChange,
+}: Props) {
   const { cartCount } = useCart();
   const { t } = useLanguage();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
-  async function handleLogout() { if (loggingOut) return; setLoggingOut(true); try { await onLogout(); } finally { setLoggingOut(false); } }
-  const initials = user.name.split(" ").map(word => word[0]).join("").slice(0, 2).toUpperCase() || "TB";
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await onLogout();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  const initials =
+    user.name
+      .split(" ")
+      .map((word) => word[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "TB";
 
   useEffect(() => {
     if (!accountMenuOpen) return;
     const handlePointerDown = (event: PointerEvent) => {
-      if (!accountMenuRef.current?.contains(event.target as Node)) setAccountMenuOpen(false);
+      if (!accountMenuRef.current?.contains(event.target as Node)) {
+        setAccountMenuOpen(false);
+      }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setAccountMenuOpen(false);
@@ -48,57 +76,193 @@ export default function Header({ user, portalData, setCartOpen, view, setView, o
 
   return (
     <>
-      <div className="announcement">
-        <span className="announcementText" aria-live="polite"><Sparkles size={13} aria-hidden="true" />{t("announcementMessage")}</span>
-        <span className="announcementHelp"><Headphones size={14} aria-hidden="true" /> {t("needHelp")} +94 77 123 4567</span>
+      {/* Top Announcement Bar */}
+      <div className="announcement bg-slate-900 text-slate-200 text-xs px-4 py-2 flex items-center justify-between border-b border-slate-800">
+        <span className="announcementText flex items-center gap-2 font-medium" aria-live="polite">
+          <Sparkles size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
+          <span>{t("announcementMessage")}</span>
+        </span>
+        <span className="announcementHelp hidden sm:flex items-center gap-1.5 text-slate-400 text-[11px] font-medium">
+          <Headphones size={13} className="shrink-0" aria-hidden="true" />
+          <span>{t("needHelp")} +94 77 123 4567</span>
+        </span>
       </div>
 
-      <header>
-        <a className="brand" href="/" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a>
-        <label className="search" aria-label={t("searchProducts")}>
-          <Search size={19} aria-hidden="true" />
-          <input name="catalog-search" value={searchQuery} onChange={e => onSearchChange(e.target.value)} placeholder={t("searchProducts")} />
-          {searchQuery && <IconButton className="searchClearControl" label={t("clearSearch")} icon={<X size={16} />} onClick={() => onSearchChange("")} />}
+      {/* Main App Header */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-border px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+        {/* Brand Logo */}
+        <a className="brand shrink-0 flex items-center" href="/" aria-label="ALPHA TRADE CENTRE">
+          <BrandLogo />
+        </a>
+
+        {/* Search Bar */}
+        <label
+          className="search hidden md:flex items-center relative flex-1 max-w-md mx-2"
+          aria-label={t("searchProducts")}
+        >
+          <Search
+            size={18}
+            className="absolute left-3.5 text-slate-400 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            name="catalog-search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={t("searchProducts")}
+            className="w-full min-h-[42px] pl-10 pr-10 py-2 text-sm text-slate-900 bg-slate-100 hover:bg-slate-100/80 focus:bg-white border border-transparent focus:border-brand rounded-xl transition-all outline-none focus:ring-3 focus:ring-brand-soft"
+          />
+          {searchQuery && (
+            <div className="absolute right-2.5 flex items-center">
+              <IconButton
+                className="searchClearControl size-7 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600"
+                label={t("clearSearch")}
+                icon={<X size={14} />}
+                onClick={() => onSearchChange("")}
+              />
+            </div>
+          )}
         </label>
-        <div className="viewSwitch">
-          <button type="button" className={view === "catalog" ? "active" : ""} aria-label={t("catalog")} aria-pressed={view === "catalog"} onClick={() => setView("catalog")}>
-            <Store size={15} aria-hidden="true" /> {t("catalog")}
+
+        {/* View Switch */}
+        <div className="viewSwitch hidden lg:inline-flex items-center p-1 bg-slate-100 rounded-xl border border-border">
+          <button
+            type="button"
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
+              view === "catalog"
+                ? "bg-white text-slate-900 shadow-2xs"
+                : "text-slate-500 hover:text-slate-900"
+            )}
+            aria-label={t("catalog")}
+            aria-pressed={view === "catalog"}
+            onClick={() => setView("catalog")}
+          >
+            <Store size={15} aria-hidden="true" />
+            <span>{t("catalog")}</span>
           </button>
-          <button type="button" className={view === "buyer" ? "active" : ""} aria-label={t("dashboard")} aria-pressed={view === "buyer"} onClick={() => setView("buyer")}>
-            <LayoutDashboard size={15} aria-hidden="true" /> {t("dashboard")}
+          <button
+            type="button"
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
+              view === "buyer"
+                ? "bg-white text-slate-900 shadow-2xs"
+                : "text-slate-500 hover:text-slate-900"
+            )}
+            aria-label={t("dashboard")}
+            aria-pressed={view === "buyer"}
+            onClick={() => setView("buyer")}
+          >
+            <LayoutDashboard size={15} aria-hidden="true" />
+            <span>{t("dashboard")}</span>
           </button>
         </div>
-        <nav>
+
+        {/* Actions & Navigation */}
+        <nav className="flex items-center gap-3">
+          {/* Notifications */}
           <Tooltip label={t("notifications")}>
-            <button className="iconButton" type="button" aria-label={t("notifications")} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(v => !v)}>
-              <Bell size={21} aria-hidden="true" />{!notificationsOpen && <i aria-hidden="true" />}
+            <button
+              className="iconButton relative size-10 rounded-xl border border-border bg-white hover:bg-slate-50 active:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              type="button"
+              aria-label={t("notifications")}
+              aria-expanded={notificationsOpen}
+              onClick={() => setNotificationsOpen((v) => !v)}
+            >
+              <Bell size={19} aria-hidden="true" />
+              {!notificationsOpen && (
+                <span className="absolute top-2 right-2 size-2 bg-brand rounded-full ring-2 ring-white" />
+              )}
             </button>
           </Tooltip>
-          <div className="buyerAccountMenu" ref={accountMenuRef}>
-          <button className="account" type="button" aria-expanded={accountMenuOpen} aria-haspopup="menu" onClick={() => setAccountMenuOpen(open => !open)}>
-            <span>{initials}</span>
-            <span>
-              <small>{t("verifiedBuyer")}</small>
-              <b>{user.name}</b>
-            </span>
-            <ChevronDown size={15} aria-hidden="true" />
-          </button>
-          {accountMenuOpen && <div className="buyerAccountDropdown" role="menu" aria-label={t("accountMenu")}>
-            <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); onProfile(); }}>{t("manageProfile")}</button>
-            <AsyncButton className="logoutButton" type="button" role="menuitem" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => void handleLogout()}>
-              <LogOut size={18} aria-hidden="true" /><span>{t("logout")}</span>
-            </AsyncButton>
-          </div>}
+
+          {/* Account Menu */}
+          <div className="buyerAccountMenu relative" ref={accountMenuRef}>
+            <button
+              className="account flex items-center gap-2.5 p-1.5 pl-2 pr-3 bg-white hover:bg-slate-50 border border-border rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              type="button"
+              aria-expanded={accountMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setAccountMenuOpen((open) => !open)}
+            >
+              <span className="size-8 rounded-lg bg-brand-soft text-brand font-display font-extrabold text-xs flex items-center justify-center shrink-0">
+                {initials}
+              </span>
+              <span className="hidden xl:flex flex-col text-left">
+                <small className="text-[10px] uppercase font-extrabold tracking-wider text-emerald-700">
+                  {t("verifiedBuyer")}
+                </small>
+                <b className="text-xs font-bold text-slate-900 truncate max-w-[120px]">
+                  {user.name}
+                </b>
+              </span>
+              <ChevronDown size={14} className="text-slate-400 shrink-0" aria-hidden="true" />
+            </button>
+
+            {accountMenuOpen && (
+              <div
+                className="buyerAccountDropdown absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-border shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100"
+                role="menu"
+                aria-label={t("accountMenu")}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onProfile();
+                  }}
+                  className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 text-left transition-colors cursor-pointer"
+                >
+                  {t("manageProfile")}
+                </button>
+                <div className="border-t border-slate-100 my-1" />
+                <AsyncButton
+                  className="logoutButton w-full px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                  type="button"
+                  role="menuitem"
+                  pending={loggingOut}
+                  pendingLabel={t("submitting")}
+                  onClick={() => void handleLogout()}
+                >
+                  <LogOut size={16} aria-hidden="true" />
+                  <span>{t("logout")}</span>
+                </AsyncButton>
+              </div>
+            )}
           </div>
-          <button className="cartButton" onClick={() => setCartOpen(true)} aria-label={t("shoppingCart")}>
-            <ShoppingCart size={21} aria-hidden="true" />
-            <span className="cartText">{t("shoppingCart")}<small>{cartCount} {cartCount === 1 ? t("item") : t("items")}</small></span>
-            {cartCount > 0 && <em>{cartCount}</em>}
+
+          {/* Cart Button */}
+          <button
+            className="cartButton relative flex items-center gap-2.5 px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
+            onClick={() => setCartOpen(true)}
+            aria-label={t("shoppingCart")}
+          >
+            <ShoppingCart size={19} aria-hidden="true" />
+            <span className="cartText hidden sm:flex flex-col text-left leading-tight">
+              <span className="text-xs font-bold font-display">{t("shoppingCart")}</span>
+              <small className="text-[10px] text-red-100/90 font-medium">
+                {cartCount} {cartCount === 1 ? t("item") : t("items")}
+              </small>
+            </span>
+            {cartCount > 0 && (
+              <span className="sm:hidden absolute -top-1.5 -right-1.5 size-5 rounded-full bg-white text-brand font-bold text-[11px] flex items-center justify-center shadow-xs border-2 border-brand">
+                {cartCount}
+              </span>
+            )}
           </button>
         </nav>
+
+        {/* Language Switcher */}
         <LanguageSwitcher />
+
+        {/* Notification Flyout Menu */}
         {notificationsOpen && (
-          <NotificationMenu user={user} portalData={portalData} onClose={() => setNotificationsOpen(false)} />
+          <NotificationMenu
+            user={user}
+            portalData={portalData}
+            onClose={() => setNotificationsOpen(false)}
+          />
         )}
       </header>
     </>
