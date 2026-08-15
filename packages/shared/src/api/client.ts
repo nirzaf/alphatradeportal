@@ -33,6 +33,13 @@ async function parseError(response: Response, fallback: string) {
   return new RequestError(displayMessage, response.status, code, nestedDetail ?? data);
 }
 
+function isAbortError(cause: unknown, signal?: AbortSignal | null): boolean {
+  if (signal?.aborted) return true;
+  if (cause instanceof DOMException && cause.name === "AbortError") return true;
+  if (cause instanceof Error && (cause.name === "AbortError" || cause.message.toLowerCase().includes("aborted"))) return true;
+  return false;
+}
+
 export async function request<T>(path: string, options?: RequestInit, retried = false): Promise<T> {
   const token = await getAccessToken(retried);
   let res: Response;
@@ -47,7 +54,11 @@ export async function request<T>(path: string, options?: RequestInit, retried = 
       },
     });
   } catch (cause) {
-    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    if (isAbortError(cause, options?.signal)) {
+      throw (cause instanceof DOMException && cause.name === "AbortError")
+        ? cause
+        : new DOMException("The user aborted a request.", "AbortError");
+    }
     throw new RequestError(cause instanceof Error ? cause.message : "Network request failed");
   }
   if (res.status === 401 && !retried) return request<T>(path, options, true);
@@ -73,7 +84,11 @@ export async function requestFormData<T>(path: string, body: FormData, options?:
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options?.headers },
     });
   } catch (cause) {
-    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    if (isAbortError(cause, options?.signal)) {
+      throw (cause instanceof DOMException && cause.name === "AbortError")
+        ? cause
+        : new DOMException("The user aborted a request.", "AbortError");
+    }
     throw new RequestError(cause instanceof Error ? cause.message : "Network request failed");
   }
   if (response.status === 401 && !retried) return requestFormData<T>(path, body, options, true);
