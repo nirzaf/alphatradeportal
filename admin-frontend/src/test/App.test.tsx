@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -70,6 +70,29 @@ describe("admin application workflows", () => {
     vi.mocked(getProductDetail).mockResolvedValue({ id: 1, sku: "TEA", name: "Tea", description: "A detailed tea product description.", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:00:00Z" });
     vi.mocked(patchProduct).mockResolvedValue({ ok: true, product: { id: 1, sku: "TEA", name: "Updated Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:01:00Z" } });
     window.history.replaceState(null, "", "/");
+  });
+
+  it("opens and closes the mobile navigation drawer", async () => {
+    render(<LanguageProvider><App /></LanguageProvider>);
+
+    const menuTrigger = screen.getByRole("button", { name: "Open menu" });
+    expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(menuTrigger);
+
+    const navigation = document.querySelector<HTMLElement>("#admin-dashboard-navigation");
+    expect(navigation?.className).toContain("show");
+    expect(menuTrigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector(".adminNavScrim")).toBeTruthy();
+
+    fireEvent.click(within(navigation!).getByRole("button", { name: "Buyer management" }));
+    await screen.findByRole("table", { name: "Buyer management" });
+    expect(navigation?.className).not.toContain("show");
+
+    fireEvent.click(menuTrigger);
+    fireEvent.click(document.querySelector(".adminNavScrim")!);
+    expect(navigation?.className).not.toContain("show");
+    expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("navigates management sections and approves a pending buyer", async () => {
