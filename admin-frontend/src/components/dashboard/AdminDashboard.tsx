@@ -17,7 +17,7 @@ import ProductFormFields from "./ProductFormFields";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import { useLanguage } from "@alphatrade/shared";
 import {
-  BarChart3, Check, ChevronRight, ClipboardList, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck,
+  BarChart3, Check, ChevronRight, ClipboardList, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Sparkles,
   Store, Users,
 } from "lucide-react";
 
@@ -108,6 +108,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [imageEnhancements, setImageEnhancements] = useState<ProductImageAsset[]>([]);
   const [enhancementLoading, setEnhancementLoading] = useState(false);
   const [enhancementAction, setEnhancementAction] = useState(false);
+  const enhancementActionRef = useRef(false);
   const [enhancementReviewAction, setEnhancementReviewAction] = useState(false);
   const [selectedEnhancementIds, setSelectedEnhancementIds] = useState<number[]>([]);
 
@@ -452,6 +453,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     clearPendingPreviews();
     setImageEnhancements([]);
     setSelectedEnhancementIds([]);
+    setEnhancementAction(false);
     setProductFormErrors({});
   }
 
@@ -467,6 +469,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     setNewProductId(null);
     setImageEnhancements([]);
     setSelectedEnhancementIds([]);
+    setEnhancementAction(false);
     clearPendingPreviews();
     setProductFormErrors({});
     setSkuAvailable(null);
@@ -559,8 +562,9 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
   async function requestImageEnhancements(force = false, imageIds = selectedEnhancementIds) {
     const productId = newProductId ?? editingProduct?.id;
-    if (!productId || enhancementAction || imageIds.length === 0) return;
+    if (!productId || enhancementActionRef.current || imageIds.length === 0) return;
     const generation = dialogGeneration.current;
+    enhancementActionRef.current = true;
     setEnhancementAction(true);
     try {
       setCatalogError("");
@@ -569,6 +573,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     } catch (error) {
       if (generation === dialogGeneration.current) setCatalogError(error instanceof Error ? error.message : t("unableQueueImageEnhancements"));
     } finally {
+      enhancementActionRef.current = false;
       if (generation === dialogGeneration.current) setEnhancementAction(false);
     }
   }
@@ -710,7 +715,17 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       <section className="imageEnhancementPanel" aria-live="polite">
         <div className="imageEnhancementHeader">
           <div><b>{t("imageEnhancement")}</b><small>{t("manualImageEnhancementDesc")}</small></div>
-          <AsyncButton type="button" pending={enhancementAction} pendingLabel={t("queueingEnhancement")} disabled={runnableItems.length === 0} onClick={() => void requestImageEnhancements(requiresForce, runnableItems.map(item => item.imageId))}>{t("enhanceSelectedImages")}</AsyncButton>
+          <IconButton
+            className="imageEnhancementTrigger"
+            type="button"
+            label={t("enhanceSelectedImages")}
+            tooltip={t("enhanceSelectedImages")}
+            icon={<Sparkles size={19} strokeWidth={2.2} />}
+            pending={enhancementAction}
+            pendingLabel={t("queueingEnhancement")}
+            disabled={runnableItems.length === 0}
+            onClick={() => void requestImageEnhancements(requiresForce, runnableItems.map(item => item.imageId))}
+          />
         </div>
         {enhancementLoading ? <div className="fieldHint">{t("loadingImageEnhancements")}</div> : imageEnhancements.length === 0 ? <div className="fieldHint">{t("enhancementNotStarted")}</div> : (
           <div className="enhancementReviewGrid">
