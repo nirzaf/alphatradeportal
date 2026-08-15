@@ -260,11 +260,14 @@ ordered bounds and a non-negative duration.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `016_product_description`. Migration 013 adds
+- The backend schema head is `019_identity_normalization`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
-  migration 016 adds the editable product description.
+  migration 016 adds the editable product description; migration 017 adds
+  outbox processing-state tracking; migration 018 adds the outbox retry
+  schedule; migration 019 normalizes portal identity fields (case-insensitive
+  email and nullable unique phone indexes).
 - Admin products use strict `POST /api/admin/products`, paginated
   `GET /api/admin/products`, detail and SKU-availability reads, and audited
   archive/restore through `PATCH /api/admin/products/{id}/status`. Uploads are
