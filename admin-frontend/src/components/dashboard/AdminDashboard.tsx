@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AsyncButton, Dialog, IconButton } from "@alphatrade/shared";
+import { AsyncButton, Dialog, IconButton, isAbortError } from "@alphatrade/shared";
 import type { AdminOrderRow, BuyerRow, PortalData, ProductImageAsset } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
@@ -301,7 +301,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       setCatalogTotalCount(response.totalCount);
       setCatalogPageState(response.page);
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (isAbortError(error, controller.signal)) return;
       if (requestId === catalogRequestId.current) setCatalogError(catalogErrorMessage(error, t("unableLoad")));
     } finally {
       if (requestId === catalogRequestId.current) setCatalogLoading(false);
@@ -360,7 +360,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         const response = await checkSkuAvailability(newProduct.sku.trim(), controller.signal);
         setSkuAvailable(response.available);
       } catch (error) {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setSkuAvailable(null);
+        if (!isAbortError(error, controller.signal)) setSkuAvailable(null);
       }
     }, 350);
     return () => { window.clearTimeout(timer); controller.abort(); };
@@ -551,7 +551,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     } catch (error) {
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
-      if (!(error instanceof DOMException && error.name === "AbortError")) setProductFormErrors(errors => ({ ...errors, images: catalogErrorMessage(error, t("unableSaveProduct")) }));
+      if (!isAbortError(error, controller.signal)) setProductFormErrors(errors => ({ ...errors, images: catalogErrorMessage(error, t("unableSaveProduct")) }));
     } finally {
       if (generation === dialogGeneration.current) {
         setImageUploading(false);
@@ -596,7 +596,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       if (generation !== dialogGeneration.current || requestId !== enhancementStatusRequestId.current) return;
       setImageEnhancements(response.items);
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError") && generation === dialogGeneration.current && requestId === enhancementStatusRequestId.current) setCatalogError(error instanceof Error ? error.message : t("unableLoadImageEnhancements"));
+      if (!isAbortError(error) && generation === dialogGeneration.current && requestId === enhancementStatusRequestId.current) setCatalogError(error instanceof Error ? error.message : t("unableLoadImageEnhancements"));
     } finally {
       if (generation === dialogGeneration.current && requestId === enhancementStatusRequestId.current) setEnhancementLoading(false);
       if (controller && enhancementController.current === controller) enhancementController.current = null;
@@ -684,7 +684,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         setSelectedEnhancementIds(detail.imageAssets.map(image => image.imageId));
       }
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError") && generation === dialogGeneration.current) setCatalogError(error instanceof Error ? error.message : t("unableLoadProductImages"));
+      if (!isAbortError(error) && generation === dialogGeneration.current) setCatalogError(error instanceof Error ? error.message : t("unableLoadProductImages"));
     } finally {
       if (generation === dialogGeneration.current) setProductDetailLoading(false);
     }
@@ -870,7 +870,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     } catch (error) {
       setPendingPreviews(prev => prev.filter(blob => !blobs.includes(blob)));
       blobs.forEach(url => URL.revokeObjectURL(url));
-      if (!(error instanceof DOMException && error.name === "AbortError")) setProductFormErrors(errors => ({ ...errors, images: catalogErrorMessage(error, t("unableSaveProduct")) }));
+      if (!isAbortError(error, controller.signal)) setProductFormErrors(errors => ({ ...errors, images: catalogErrorMessage(error, t("unableSaveProduct")) }));
     } finally {
       if (generation === dialogGeneration.current) {
         setImageUploading(false);

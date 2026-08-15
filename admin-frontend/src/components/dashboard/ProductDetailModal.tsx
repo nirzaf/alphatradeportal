@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Dialog, useLanguage } from "@alphatrade/shared";
+import { Dialog, isAbortError, useLanguage } from "@alphatrade/shared";
 import type { ProductImageAsset } from "@alphatrade/shared";
 import { getProductDetail } from "@/api/catalog";
 import type { AdminProductDetail } from "@/api/catalog";
@@ -35,7 +35,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
         setProduct(response);
       })
       .catch(reason => {
-        if (!current || (reason instanceof DOMException && reason.name === "AbortError")) return;
+        if (!current || isAbortError(reason, controller.signal)) return;
         setError(reason instanceof Error ? reason.message : t("productDetailLoadFailed"));
       })
       .finally(() => {

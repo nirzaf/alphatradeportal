@@ -23,3 +23,4 @@ export { default as AsyncState } from "./components/common/AsyncState";
 export { default as Pagination } from "./components/common/Pagination";
 export { default as IconButton, type IconButtonProps } from "./components/common/IconButton";
 export { default as Tooltip, type TooltipProps } from "./components/common/Tooltip";
+export { isAbortError } from "./api/client";

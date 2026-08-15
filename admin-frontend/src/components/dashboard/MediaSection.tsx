@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconButton, useLanguage } from "@alphatrade/shared";
+import { IconButton, isAbortError, useLanguage } from "@alphatrade/shared";
 import type { MediaAssetItem } from "@alphatrade/shared";
 import {
   deleteMediaAsset,
@@ -126,9 +126,7 @@ export default function MediaSection() {
           setEnhanceError("");
         }
       } catch (err) {
-        if (!isMounted || controller.signal.aborted) return;
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (err instanceof Error && (err.name === "AbortError" || err.message.toLowerCase().includes("abort"))) return;
+        if (!isMounted || isAbortError(err, controller.signal)) return;
         setEnhanceError(err instanceof Error ? err.message : t("unableLoadImageEnhancements"));
       }
     };
@@ -235,8 +233,7 @@ export default function MediaSection() {
       setSelectedAsset(updated);
       setItems(curr => curr.map(item => item.id === updated.id ? updated : item));
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      if (err instanceof Error && (err.name === "AbortError" || err.message.toLowerCase().includes("abort"))) return;
+      if (isAbortError(err)) return;
       setEnhanceError(err instanceof Error ? err.message : t("unableQueueImageEnhancements"));
     } finally {
       setIsEnhancing(false);
