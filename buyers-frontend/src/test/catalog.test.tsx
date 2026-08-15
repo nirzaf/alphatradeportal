@@ -2,7 +2,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, type Product } from "@alphatrade/shared";
-import CatalogView, { getCatalogRowHeight } from "@/components/catalog/CatalogView";
+import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import { submitOrder } from "@/api/orders";
@@ -70,12 +70,6 @@ describe("buyer catalog and cart", () => {
     );
   };
 
-  it("uses responsive virtual row heights", () => {
-    expect(getCatalogRowHeight(1)).toBe(520);
-    expect(getCatalogRowHeight(2)).toBe(500);
-    expect(getCatalogRowHeight(3)).toBe(470);
-    expect(getCatalogRowHeight(4)).toBe(470);
-  });
 
   it("shows eight product skeleton cards while the first catalog page loads", () => {
     mockedGetCatalogPage.mockReturnValue(new Promise(() => {}));
@@ -131,7 +125,7 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(screen.getByRole("button", { name: /Beverages [0-9]+/ }));
     fireEvent.click(screen.getByRole("button", { name: "Verified suppliers" }));
     fireEvent.click(screen.getByRole("button", { name: /View delivery policy/i }));
-    expect(screen.getByRole("button", { name: /Beverages/ })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Beverages/ }).length).toBeGreaterThan(0);
 
     expect(onSupplierAssurance).toHaveBeenCalledOnce();
     expect(onDeliveryPolicy).toHaveBeenCalledOnce();
@@ -198,15 +192,14 @@ describe("buyer catalog and cart", () => {
     expect(screen.getAllByText("Ceylon Tea")).toHaveLength(1);
   });
 
-  it("renders the initial mobile grid at the measured single-column width", async () => {
+  it("renders the catalog grid and supports favorite toggling and add-to-cart", async () => {
     mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
-    const { container } = renderCatalog();
+    renderCatalog();
 
     await screen.findByText("Ceylon Tea");
-    const grid = container.querySelector<HTMLElement>(".catalogGrid");
-    const firstCard = container.querySelector<HTMLElement>(".productCard");
-    expect(grid?.style.width).toBe("390px");
-    expect(firstCard?.style.width).toBe("380px");
+    const grid = document.querySelector<HTMLElement>(".productGrid");
+    expect(grid).toBeTruthy();
+    expect(document.querySelectorAll(".productCard")).toHaveLength(2);
 
     const favorite = screen.getByRole("button", { name: /Favorite: Ceylon Tea/i });
     fireEvent.click(favorite);

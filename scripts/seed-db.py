@@ -12,13 +12,13 @@ from decimal import Decimal
 import asyncpg
 
 PRODUCTS = [
-    ("ATC-TEA-100", "Ceylon Premium Tea Bags", "Beverages", "100 bags x 12 boxes", 12850, 14200, 124, "https://images.unsplash.com/photo-1594631252845-29fc4cc8cde9?auto=format&fit=crop&w=700&q=85", "Best seller", 2, 1),
+    ("ATC-TEA-100", "Ceylon Premium Tea Bags", "Beverages", "100 bags x 12 boxes", 12850, 14200, 124, "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=700&q=85", "Best seller", 2, 1),
     ("ATC-OIL-1L", "Pure Coconut Oil", "Cooking Essentials", "1L x 12 bottles", 18600, None, 68, "https://images.unsplash.com/photo-1621939514649-280e2ee25f60?auto=format&fit=crop&w=700&q=85", "New", 1, 2),
-    ("ATC-CAS-250", "Roasted Cashew Nuts", "Snacks", "250g x 24 packs", 22400, 24800, 42, "https://images.unsplash.com/photo-1563292769-4e05b684851a?auto=format&fit=crop&w=700&q=85", "10% off", 1, 3),
+    ("ATC-CAS-250", "Roasted Cashew Nuts", "Snacks", "250g x 24 packs", 22400, 24800, 42, "https://cdn.alphatradecentre.com/products/atc-cashew-roasted-250.jpg", "10% off", 1, 3),
     ("ATC-RICE-5K", "Basmati Rice - Extra Long", "Rice & Grains", "5kg x 4 bags", 15900, None, 210, "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=85", None, 3, 4),
     ("ATC-PAS-500", "Italian Style Pasta", "Pantry", "500g x 20 packs", 11800, None, 86, "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=700&q=85", "Popular", 2, 5),
     ("ATC-MILK-1K", "Dairy Milk Powder", "Dairy", "1kg x 12 packs", 27600, None, 31, "https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=700&q=85", None, 1, 6),
-    ("ATC-HON-500", "Natural Bee Honey", "Cooking Essentials", "500ml x 12 jars", 19800, None, 55, "https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=700&q=85", "New", 1, 7),
+    ("ATC-HON-500", "Natural Bee Honey", "Cooking Essentials", "500ml x 12 jars", 19800, None, 55, "https://images.unsplash.com/photo-1471943311424-646960669fbc?auto=format&fit=crop&w=700&q=85", "New", 1, 7),
     ("ATC-BIS-400", "Assorted Cream Biscuits", "Snacks", "400g x 24 packs", 13600, None, 102, "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=700&q=85", None, 2, 8),
 ]
 

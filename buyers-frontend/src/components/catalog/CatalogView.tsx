@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { List } from "react-window";
 import type { CatalogListResponse, Product } from "@alphatrade/shared";
 import { IconButton, localizeCategory, useLanguage } from "@alphatrade/shared";
-import type { RowComponentProps } from "react-window";
 import { getCatalogPage } from "@alphatrade/shared/api";
 import { useCart } from "@/contexts/CartContext";
 import {
@@ -35,24 +33,9 @@ type UrlFilterState = {
   search: string;
 };
 
-type CatalogRowProps = {
-  items: Product[];
-  favorites: number[];
-  getQuantity: (productId: number) => number;
-  onProductClick: (product: Product) => void;
-  addToCart: (productId: number) => void;
-  decreaseFromCart: (productId: number) => void;
-  onFavoriteToggle: (productId: number) => void;
-  rowHeight: number;
-};
-
 const DEFAULT_CATEGORY = "All products";
 const PAGE_SIZE = 24;
-export function getCatalogRowHeight(gridColumns: number): number {
-  if (gridColumns <= 1) return 520;
-  if (gridColumns === 2) return 500;
-  return 470;
-}
+const LOW_STOCK_THRESHOLD = 10;
 
 function toBackendSort(sort: CatalogFilters["sort"]): string {
   if (sort === "Price: low to high") return "price";
@@ -86,14 +69,14 @@ function parseCatalogState(): UrlFilterState {
   };
 }
 
-function buildGridHeight(rows: number, rowHeight: number): number {
-  if (rows <= 0) return 0;
-  const estimate = rows * rowHeight;
-  return Math.min(Math.max(estimate, 420), 920);
-}
-
 function getProductImage(product: Product): string {
   return product.images?.[0] ?? product.image ?? "";
+}
+
+function stockStatus(stock: number): "ok" | "low" | "empty" {
+  if (stock <= 0) return "empty";
+  if (stock <= LOW_STOCK_THRESHOLD) return "low";
+  return "ok";
 }
 
 export default function CatalogView({
@@ -126,8 +109,6 @@ export default function CatalogView({
     inStockOnly: false,
     specialOffersOnly: false,
   });
-  const [gridWidth, setGridWidth] = useState(0);
-  const gridRef = useRef<HTMLDivElement | null>(null);
   const activeRequestRef = useRef<{ controller: AbortController; generation: number } | null>(null);
   const requestGenerationRef = useRef(0);
 
@@ -260,20 +241,6 @@ export default function CatalogView({
   }, [filters.category, filters.sort, filters.inStockOnly, filters.specialOffersOnly, searchDebounced, loadCatalog, updateQuery]);
 
   useEffect(() => {
-    const container = gridRef.current;
-    if (!container || items.length === 0) return;
-    const measure = () => setGridWidth(container.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", measure);
-      return () => window.removeEventListener("resize", measure);
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [items.length]);
-
-  useEffect(() => {
     const handlePopState = () => {
       const state = parseCatalogState();
       setFilters({
@@ -288,16 +255,29 @@ export default function CatalogView({
     return () => window.removeEventListener("popstate", handlePopState);
   }, [setSearchQuery]);
 
-  const gridColumns = useMemo(() => {
-    if (gridWidth >= 1150) return 4;
-    if (gridWidth >= 820) return 3;
-    if (gridWidth >= 560) return 2;
-    return 1;
-  }, [gridWidth]);
+  // Active filter chips derived from current filter state
+  const activeFilters = useMemo(() => {
+    const chips: { key: string; label: string; remove: () => void }[] = [];
+    if (filters.category !== DEFAULT_CATEGORY) {
+      chips.push({ key: "cat", label: localizeCategory(filters.category, language), remove: () => setCategory(DEFAULT_CATEGORY) });
+    }
+    if (filters.inStockOnly) {
+      chips.push({ key: "stock", label: t("inStockFilter"), remove: () => setInStockOnly(false) });
+    }
+    if (filters.specialOffersOnly) {
+      chips.push({ key: "offers", label: t("specialOffersFilter"), remove: () => setSpecialOffersOnly(false) });
+    }
+    if (searchDebounced) {
+      chips.push({ key: "q", label: `"${searchDebounced}"`, remove: () => setSearchQuery("") });
+    }
+    return chips;
+  }, [filters, searchDebounced, language, t, setCategory, setInStockOnly, setSpecialOffersOnly, setSearchQuery]);
 
-  const rows = useMemo(() => Math.ceil(items.length / gridColumns), [items.length, gridColumns]);
-  const rowHeight = useMemo(() => getCatalogRowHeight(gridColumns), [gridColumns]);
-  const height = useMemo(() => buildGridHeight(rows, rowHeight), [rows, rowHeight]);
+  const toggleFavorite = useCallback((productId: number) => {
+    setFavorites(current =>
+      current.includes(productId) ? current.filter(value => value !== productId) : [...current, productId],
+    );
+  }, []);
 
   const categoryRows = useMemo(() => {
     const uniqueCategories = Array.from(new Set([DEFAULT_CATEGORY, ...categories, ...Object.keys(categoryCounts)]));
@@ -321,128 +301,186 @@ export default function CatalogView({
     );
   }, [categories, categoryCounts, filters.category, formatNumber, language, setCategory, totalCount]);
 
-  const rowRenderer = useCallback(({
-    index: rowIndex,
-    style,
-    ariaAttributes,
-    items: rowItems,
-    favorites: favoriteIds,
-    getQuantity,
-    onProductClick: clickProduct,
-    addToCart,
-    decreaseFromCart,
-    onFavoriteToggle,
-    rowHeight: activeRowHeight,
-  }: RowComponentProps<CatalogRowProps>) => {
-      const firstIndex = rowIndex * gridColumns;
-      const rowItemsSlice = rowItems.slice(firstIndex, firstIndex + gridColumns);
-      if (rowItemsSlice.length === 0) return null;
+  const [cardQtities, setCardQtities] = useState<Record<number, number>>({});
 
+  const handleQtyChange = useCallback((productId: number, val: number, minQty: number, maxQty: number) => {
+    const clamped = Math.max(minQty, Math.min(val, maxQty));
+    setCardQtities(prev => ({ ...prev, [productId]: clamped }));
+  }, []);
+
+  const handleAddToCart = useCallback((product: Product, quantityToAdd: number) => {
+    add(product.id, quantityToAdd);
+  }, [add]);
+
+  function renderStockPill(product: Product) {
+    const status = stockStatus(product.stock);
+    if (status === "empty") {
       return (
-        <div
-          {...ariaAttributes}
-          className="catalogGridRow"
-          style={{
-            ...style,
-            display: "flex",
-            justifyContent: "flex-start",
-            width: "100%",
-            boxSizing: "border-box",
-          }}
-        >
-          {rowItemsSlice.map((product) => {
-            const isFavorite = favoriteIds.includes(product.id);
-            const quantity = getQuantity(product.id);
-            return (
-              <article
-                key={product.id}
-                className="productCard"
-                style={{
-                  width: Math.max((gridWidth / gridColumns) - 10, 240),
-                  height: activeRowHeight - 12,
-                  boxSizing: "border-box",
-                  margin: "6px",
-                }}
-              >
-                <div className="productImage">
-                  {getProductImage(product) ? (
-                    <img src={getProductImage(product)} alt={product.name} width={640} height={480} loading="lazy" decoding="async" />
-                  ) : (
-                    <div className="productImagePlaceholder" aria-hidden="true" />
-                  )}
-                  <button
-                    className="productImageAction"
-                    type="button"
-                    aria-label={`${t("viewDetails")}: ${product.name}`}
-                    onClick={() => clickProduct(product)}
-                  />
-                  {product.badge && <span className={product.badge.toLowerCase().includes("off") ? "sale badge" : "badge"}>{product.badge}</span>}
-                  <IconButton
-                    className={isFavorite ? "favorite active" : "favorite"}
-                    label={`${t("favorite")}: ${product.name}`}
-                    icon={<Heart size={18} />}
-                    aria-pressed={isFavorite}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onFavoriteToggle(product.id);
-                    }}
-                  />
-                  <div className="quickAdd">
-                    <button type="button" onClick={() => addToCart(product.id)}><Plus size={15} aria-hidden="true" /> {t("addToCart")}</button>
-                  </div>
-                </div>
-                <div className="productInfo">
-                  <span className="productCategory">{localizeCategory(product.category, language)}</span>
-                  <h3><button className="productTitle" type="button" onClick={() => clickProduct(product)}>{product.name}</button></h3>
-                  <button className="productViewDetails" type="button" onClick={() => clickProduct(product)}>{t("viewDetails")} <ChevronRight size={14} aria-hidden="true" /></button>
-                  <p>{product.pack}</p>
-                  <div className="stock"><i /> {t("inStock")} - {formatNumber(product.stock)} {t("cases")}</div>
-                  <div className="priceRow">
-                    <div>
-                      <b>{formatCurrency(product.price)}</b>
-                      {product.oldPrice && <del>{formatCurrency(product.oldPrice)}</del>}
-                      <small>{t("perCase")}</small>
-                    </div>
-                    {quantity ? (
-                      <div className="stepper">
-                        <IconButton className="stepperControl" label={t("decreaseProductAction", { name: product.name })} icon={<Minus size={15} />} onClick={() => decreaseFromCart(product.id)} />
-                        <b>{quantity}</b>
-                        <IconButton className="stepperControl" label={t("increaseProductAction", { name: product.name })} icon={<Plus size={15} />} onClick={() => addToCart(product.id)} />
-                      </div>
-                    ) : (
-                      <button type="button" className="addButton" onClick={() => addToCart(product.id)}>
-                        <Plus size={17} aria-hidden="true" /> {t("addToCart")}
-                      </button>
-                    )}
-                  </div>
-                <small className="minimum">
-                  {t("minimumOrder", { count: formatNumber(product.min), unit: product.min === 1 ? t("case") : t("cases") })}
-                </small>
-              </div>
-            </article>
-          );
-          })}
+        <div className="stockPill empty">
+          <i aria-hidden="true" />
+          {t("outOfStock")}
         </div>
       );
-    },
-    [gridColumns, gridWidth, getProductImage, localizeCategory, t, formatCurrency, formatNumber, rowHeight],
-  );
-
-  const toggleFavorite = useCallback((productId: number) => {
-    setFavorites(current =>
-      current.includes(productId) ? current.filter(value => value !== productId) : [...current, productId],
+    }
+    if (status === "low") {
+      return (
+        <div className="stockPill low" aria-label={t("lowStockWarning", { count: formatNumber(product.stock) })}>
+          <i aria-hidden="true" />
+          {t("lowStockWarning", { count: formatNumber(product.stock) })}
+        </div>
+      );
+    }
+    return (
+      <div className="stockPill ok">
+        <i aria-hidden="true" />
+        {t("casesAvailable", { count: formatNumber(product.stock) })}
+      </div>
     );
-  }, []);
+  }
+
+  function renderProductCard(product: Product) {
+    const isFavorite = favorites.includes(product.id);
+    const inCartQty = getProductQty(product.id);
+    const imgSrc = getProductImage(product);
+    const isOutOfStock = product.stock <= 0;
+    const minQty = Math.max(product.min || 1, 1);
+    const maxQty = Math.max(product.stock, minQty);
+    const currentQty = isOutOfStock ? 0 : (cardQtities[product.id] ?? minQty);
+    const hasDiscount = product.oldPrice != null && product.oldPrice > product.price;
+
+    return (
+      <article
+        key={product.id}
+        className={`productCard${isOutOfStock ? " outOfStockCard" : ""}`}
+        role="group"
+        tabIndex={0}
+        aria-label={product.name}
+        onClick={() => onProductClick(product)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            if ((e.target as HTMLElement).tagName !== "BUTTON" && (e.target as HTMLElement).tagName !== "INPUT") {
+              e.preventDefault();
+              onProductClick(product);
+            }
+          }
+        }}
+      >
+        <div className="productImage">
+          {imgSrc ? (
+            <img src={imgSrc} alt={product.name} width={640} height={480} loading="lazy" decoding="async" />
+          ) : (
+            <div className="productImagePlaceholder" aria-hidden="true" />
+          )}
+          {product.badge && <span className={product.badge.toLowerCase().includes("off") ? "sale badge" : "badge"}>{product.badge}</span>}
+          <IconButton
+            className={isFavorite ? "favorite active" : "favorite"}
+            label={`${t("favorite")}: ${product.name}`}
+            icon={<Heart size={18} />}
+            aria-pressed={isFavorite}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleFavorite(product.id);
+            }}
+          />
+        </div>
+
+        <div className="productInfo">
+          <span className="productCategory">{localizeCategory(product.category, language)}</span>
+          <h3 className="productTitle">{product.name}</h3>
+          <p className="productPack">{product.pack}</p>
+
+          {renderStockPill(product)}
+
+          <div className="productPurchaseSection" onClick={(e) => e.stopPropagation()}>
+            <div className="priceBlock">
+              <div className="priceMain">
+                <b>{formatCurrency(product.price)}</b>
+                <span className="priceUnit">/ {t("case")}</span>
+              </div>
+              {hasDiscount && product.oldPrice && (
+                <div className="priceSavings">
+                  <del>{formatCurrency(product.oldPrice)}</del>
+                  <span className="saveBadge">
+                    {t("saveAmount", { amount: formatCurrency(product.oldPrice - product.price) })}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {product.min > 1 && (
+              <small className="minimum">
+                {t("minimumOrderLabel", { count: formatNumber(product.min), unit: product.min === 1 ? t("case") : t("cases") })}
+              </small>
+            )}
+
+            <div className="quantityRow">
+              <span className="quantityLabel">{t("quantityLabel")}</span>
+              <div className="stepperInputGroup" role="group" aria-label={t("quantityLabel")}>
+                <IconButton
+                  className="stepperControl"
+                  label={t("decreaseProductAction", { name: product.name })}
+                  icon={<Minus size={15} />}
+                  disabled={isOutOfStock || currentQty <= minQty}
+                  onClick={() => handleQtyChange(product.id, currentQty - 1, minQty, maxQty)}
+                />
+                <input
+                  type="number"
+                  className="stepperInput"
+                  aria-label={`${t("quantityLabel")}: ${product.name}`}
+                  value={currentQty}
+                  min={minQty}
+                  max={maxQty}
+                  disabled={isOutOfStock}
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    if (!isNaN(parsed)) {
+                      handleQtyChange(product.id, parsed, minQty, maxQty);
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    handleQtyChange(product.id, isNaN(parsed) ? minQty : parsed, minQty, maxQty);
+                  }}
+                />
+                <IconButton
+                  className="stepperControl"
+                  label={t("increaseProductAction", { name: product.name })}
+                  icon={<Plus size={15} />}
+                  disabled={isOutOfStock || currentQty >= maxQty}
+                  onClick={() => handleQtyChange(product.id, currentQty + 1, minQty, maxQty)}
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="addToCartButton"
+              disabled={isOutOfStock}
+              onClick={() => handleAddToCart(product, currentQty)}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>
+                {isOutOfStock
+                  ? t("outOfStock")
+                  : inCartQty > 0
+                    ? `${t("addToCart")} (${inCartQty} ${t("cases")})`
+                    : t("addToCart")}
+              </span>
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <>
       <div className="breadcrumbs"><span>{t("overview")}</span><ChevronRight size={14} aria-hidden="true" /><b>{t("tradeCatalog")}</b></div>
 
-      <section className="hero">
+      <section className="hero heroCompact">
         <div>
           <span className="eyebrow">{t("wholesaleMarketplace")}</span>
-          <h1>{t("stockBusiness")}<br /><em>{t("growConfidence")}</em></h1>
-          <p>{t("marketplaceDesc")}</p>
+          <h1>{t("stockBusiness")} <em>{t("growConfidence")}</em></h1>
           <div className="heroBottom">
             <div className="heroStats">
               <span><b>{formatNumber(totalCount)}</b><small>{t("products")}</small></span>
@@ -468,13 +506,13 @@ export default function CatalogView({
           <div id="buyer-catalog-filters" className="catalogFilterBody">
             {categoryRows}
             <div className="filterGroup">
-            <h3>{t("availability")}</h3>
-            <label><input type="checkbox" checked={filters.inStockOnly} onChange={event => setInStockOnly(event.target.checked)} /> {t("inStock")} <small>{formatNumber(inStockCount)}</small></label>
-            <label><input type="checkbox" checked={filters.specialOffersOnly} onChange={event => setSpecialOffersOnly(event.target.checked)} /> {t("specialOffers")} <small>{formatNumber(offerCount)}</small></label>
+              <h3>{t("availability")}</h3>
+              <label><input type="checkbox" checked={filters.inStockOnly} onChange={event => setInStockOnly(event.target.checked)} /> {t("inStock")} <small>{formatNumber(inStockCount)}</small></label>
+              <label><input type="checkbox" checked={filters.specialOffersOnly} onChange={event => setSpecialOffersOnly(event.target.checked)} /> {t("specialOffers")} <small>{formatNumber(offerCount)}</small></label>
             </div>
             <div className="buyerCard">
-            <Truck size={23} aria-hidden="true" /><b>{t("freeDelivery")}</b><p>{t("overAmount", { amount: formatCurrency(50000) })}</p>
-            <button className="textLink" onClick={onDeliveryPolicy}>{t("viewDeliveryPolicy")} <ChevronRight size={14} aria-hidden="true" /></button>
+              <Truck size={23} aria-hidden="true" /><b>{t("freeDelivery")}</b><p>{t("overAmount", { amount: formatCurrency(50000) })}</p>
+              <button className="textLink" onClick={onDeliveryPolicy}>{t("viewDeliveryPolicy")} <ChevronRight size={14} aria-hidden="true" /></button>
             </div>
           </div>
         </aside>
@@ -498,31 +536,36 @@ export default function CatalogView({
             </div>
           </div>
 
+          {activeFilters.length > 0 && (
+            <div className="activeFilterBar" role="group" aria-label={t("activeFiltersLabel")}>
+              {activeFilters.map(chip => (
+                <span key={chip.key} className="filterChip">
+                  {chip.label}
+                  <button
+                    type="button"
+                    aria-label={t("removeFilter", { label: chip.label })}
+                    onClick={chip.remove}
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+              {activeFilters.length > 1 && (
+                <button type="button" className="clearAllFilters" onClick={clearFilters}>
+                  {t("clearAll")}
+                </button>
+              )}
+            </div>
+          )}
+
           {loading && items.length === 0 ? <div className="buyerCatalogSkeleton" aria-label={t("loadingPortal")} aria-busy="true">{Array.from({ length: 8 }, (_, index) => <div className="buyerProductSkeleton" key={index}><i /><span /><span /><b /></div>)}</div> : null}
           {errorMessage && !loading ? <p className="errorMessage">{t(errorMessage)}</p> : null}
+
           {!loading && items.length > 0 ? (
-            <div ref={gridRef}>
-              {gridWidth > 0 ? (
-                <List
-                  className="catalogGrid"
-                  rowCount={rows}
-                  rowHeight={rowHeight}
-                  style={{ height: height || 420, width: gridWidth }}
-                  rowComponent={rowRenderer}
-                  rowProps={{
-                    items,
-                    favorites,
-                    onProductClick,
-                    addToCart: add,
-                    decreaseFromCart: decrease,
-                    getQuantity: getProductQty,
-                    onFavoriteToggle: toggleFavorite,
-                    rowHeight,
-                  }}
-                />
-              ) : <div className="empty" aria-live="polite">{t("loadingPortal")}</div>}
+            <div className="productGrid">
+              {items.map(product => renderProductCard(product))}
             </div>
-          ) : !loading ? (
+          ) : !loading && !errorMessage ? (
             <div className="empty">
               <Search aria-hidden="true" /><h3>{t("noProducts")}</h3><p>{t("tryAnother")}</p>
               <button type="button" onClick={clearFilters}>{t("clearFilters")}</button>
