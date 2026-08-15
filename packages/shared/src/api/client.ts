@@ -33,10 +33,15 @@ async function parseError(response: Response, fallback: string) {
   return new RequestError(displayMessage, response.status, code, nestedDetail ?? data);
 }
 
-function isAbortError(cause: unknown, signal?: AbortSignal | null): boolean {
+export function isAbortError(cause: unknown, signal?: AbortSignal | null): boolean {
   if (signal?.aborted) return true;
-  if (cause instanceof DOMException && cause.name === "AbortError") return true;
-  if (cause instanceof Error && (cause.name === "AbortError" || cause.message.toLowerCase().includes("aborted"))) return true;
+  if (cause instanceof DOMException && (cause.name === "AbortError" || cause.code === 20)) return true;
+  if (cause instanceof Error) {
+    const msg = cause.message.toLowerCase();
+    if (cause.name === "AbortError" || msg.includes("abort") || msg.includes("cancelled") || msg.includes("canceled")) {
+      return true;
+    }
+  }
   return false;
 }
 
