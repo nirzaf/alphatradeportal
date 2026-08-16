@@ -16,7 +16,9 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@alphatrade/shared": ["../packages/shared/src/index.ts"],
+      "@alphatrade/shared/*": ["../packages/shared/src/*"]
     }
   },
   "include": ["src"]

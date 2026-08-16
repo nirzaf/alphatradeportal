@@ -15,9 +15,15 @@
     "incremental": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@alphatrade/shared": ["./packages/shared/src/index.ts"],
+      "@alphatrade/shared/*": ["./packages/shared/src/*"]
     }
   },
   "include": [],
-  "references": [{ "path": "./buyers-frontend/tsconfig.json" }, { "path": "./admin-frontend/tsconfig.json" }]
+  "references": [
+    { "path": "./buyers-frontend/tsconfig.json" },
+    { "path": "./admin-frontend/tsconfig.json" },
+    { "path": "./super-admin-frontend/tsconfig.json" }
+  ]
 }

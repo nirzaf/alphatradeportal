@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@alphatrade/shared/styles/theme.css";
+@import "@alphatrade/shared/styles/base.css";
+
+@source "../../packages/shared/src";
