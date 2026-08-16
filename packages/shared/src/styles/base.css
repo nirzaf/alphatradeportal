@@ -1,0 +1,51 @@
+:root {
+  --font-sans: "DM Sans", sans-serif;
+  --font-display: "Manrope", sans-serif;
+  --page-gutter: clamp(16px, 4vw, 64px);
+}
+
+html {
+  font-family: var(--font-sans);
+  color: #171717;
+  background-color: #f8fafc;
+  -webkit-font-smoothing: antialiased;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  color: var(--color-ink, #171717);
+  overflow-x: hidden;
+}
+
+html[lang="ta-LK"] body {
+  font-family: "Noto Sans Tamil", "DM Sans", sans-serif;
+}
+
+html[lang="si-LK"] body {
+  font-family: "Noto Sans Sinhala", "DM Sans", sans-serif;
+}
+
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}

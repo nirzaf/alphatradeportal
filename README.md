@@ -50,7 +50,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 - **React 19** with TypeScript
 - **Vite 6** for dev server and production builds
 - **lucide-react** for icons
-- Custom CSS with CSS variables (no framework dependency)
+- **Tailwind CSS 4** (via `@tailwindcss/vite`) plus custom CSS with CSS variables (`packages/shared/src/styles/`)
 - **@alphatrade/shared** for auth, API, i18n, types, and common UI
 
 ### Infrastructure
@@ -200,7 +200,7 @@ AlphaTradeBuyersPortal/
 │       │   └── useToast.ts         # Toast notification hook
 │       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal, AsyncButton, AsyncState, Pagination, PasswordField, IconButton, Tooltip
 │       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
-│       └── styles/globals.css      # Global styles (imported as @alphatrade/shared/styles)
+│       └── styles/                 # Tailwind CSS 4 modular styles (app.css, theme.css, base.css, utilities.css, components.css, animations.css)
 ├── nginx/
 │   ├── Dockerfile                  # Multi-stage: builds all three SPA frontends, serves via Nginx
 │   ├── nginx.conf                  # Production config (SSL, caching, proxy, triple-domain)

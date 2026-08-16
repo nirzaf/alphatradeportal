@@ -10,7 +10,7 @@ type BrandLogoProps = {
 };
 
 function BrandLogoFallback({ variant = "transparent", alt, className }: Pick<BrandLogoProps, "variant" | "alt" | "className">) {
-  const classes = ["brandLogo", "brandLogoFallback", className].filter(Boolean).join(" ");
+  const classes = ["brandLogo", "brandLogoFallback", "h-9", "w-auto", "max-w-full", "max-h-full", className].filter(Boolean).join(" ");
   const markColor = variant === "white" ? "#ffffff" : "#292929";
 
   return (
@@ -19,8 +19,6 @@ function BrandLogoFallback({ variant = "transparent", alt, className }: Pick<Bra
       viewBox="0 0 1600 1600"
       role="img"
       aria-label={alt}
-      width={1400}
-      height={1355}
       preserveAspectRatio="xMidYMid meet"
       xmlns="http://www.w3.org/2000/svg"
     >
@@ -44,13 +42,23 @@ export default function BrandLogo({
   className = "",
   alt = "ALPHA TRADE CENTRE",
 }: BrandLogoProps) {
+  const [imgSrc, setImgSrc] = useState<string>(() => src ?? (variant === "white" ? whiteLogo : transparentLogo));
   const [useFallbackLogo, setUseFallbackLogo] = useState(false);
-  const logoSource = src ?? (variant === "white" ? whiteLogo : transparentLogo);
-  const classes = ["brandLogo", className].filter(Boolean).join(" ");
+  const classes = ["brandLogo", "h-9", "w-auto", "max-w-full", "max-h-full", "object-contain", className].filter(Boolean).join(" ");
 
   useEffect(() => {
+    setImgSrc(src ?? (variant === "white" ? whiteLogo : transparentLogo));
     setUseFallbackLogo(false);
-  }, [logoSource]);
+  }, [src, variant]);
+
+  const handleError = () => {
+    const publicFallback = variant === "white" ? "/atc-logo-white.png" : "/atc-logo-transparent.png";
+    if (imgSrc !== publicFallback) {
+      setImgSrc(publicFallback);
+    } else {
+      setUseFallbackLogo(true);
+    }
+  };
 
   if (useFallbackLogo) {
     return <BrandLogoFallback variant={variant} alt={alt} className={className} />;
@@ -59,12 +67,10 @@ export default function BrandLogo({
   return (
     <img
       className={classes}
-      src={logoSource}
+      src={imgSrc}
       alt={alt}
-      width={1400}
-      height={1355}
       decoding="async"
-      onError={() => setUseFallbackLogo(true)}
+      onError={handleError}
     />
   );
 }

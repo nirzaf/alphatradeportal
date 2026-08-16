@@ -108,7 +108,7 @@ export default function App() {
   }, []);
 
   if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
-  if (authLoading) return <main className="appLoading" aria-live="polite">{t("loadingPortal")}</main>;
+  if (authLoading) return <main className="min-h-dvh grid place-items-center text-[#17335f] font-bold" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
   if (user.status === "phone_verification_required") return <PhoneEnrollmentScreen />;
   if (user.status === "profile_required") return <ProfileSetupScreen onSwitchToSignIn={logout} />;
@@ -117,8 +117,8 @@ export default function App() {
 
   return (
     <CartProvider products={catalogProductCache}>
-      <div className="buyerPortalApp">
-        <a className="skipLink" href="#main-content">{t("skipToContent")}</a>
+      <div className="min-h-screen bg-slate-50 text-ink">
+        <a className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-ink focus:shadow-lg focus:rounded-lg focus:border focus:border-slate-300" href="#main-content">{t("skipToContent")}</a>
         <Header
           user={user}
           portalData={portalData}
@@ -170,7 +170,7 @@ export default function App() {
         {showSupplierAssurance && <SupplierAssuranceModal onClose={() => setShowSupplierAssurance(false)} />}
         {trackingOrder && <TrackingDrawer order={trackingOrder} onClose={() => setTrackingOrder(null)} />}
         {toast && <Toast message={toast} />}
-        {error && <div className="apiError" role="alert">{t(error)}</div>}
+        {error && <div className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold" role="alert">{t(error)}</div>}
         </main>
       </div>
     </CartProvider>

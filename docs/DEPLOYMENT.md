@@ -258,7 +258,7 @@ FILES="-f docker-compose.yml -f docker-compose.prod.yml"
 
 # long builds — wrap with nohup and poll; this VPS Compose version requires
 # build and up as separate commands
-nohup sh -c "docker compose $FILES build app auth-service nginx && docker compose $FILES up -d app auth-service nginx" > up.log 2>&1 &
+nohup sh -c "docker compose $FILES build app auth-service nginx worker && docker compose $FILES up -d app auth-service nginx worker" > up.log 2>&1 &
 tail -f up.log
 # Ctrl-C once you see "Container alphatrade-nginx Started"
 ```
@@ -283,7 +283,7 @@ docker compose $FILES exec -T db pg_dump -U alphatrade -d alphatrade -Fc \
   > "backups/alphatrade-$(date +%Y%m%d-%H%M%S).dump"
 docker compose $FILES --profile observability up -d db loki vector grafana
 docker compose $FILES up --build migrate auth-migrate
-docker compose $FILES up -d app auth-service nginx
+docker compose $FILES up -d app auth-service nginx worker
 ```
 
 PostgreSQL is `postgres:18.4-alpine`, uses the `pgdata18` volume mounted at

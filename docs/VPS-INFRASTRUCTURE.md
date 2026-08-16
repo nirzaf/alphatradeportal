@@ -34,7 +34,7 @@
 | 22 | sshd | SSH |
 | 80 / 443 (+443/udp) | `l4l-caddy-1` | Pre-existing L4L storefront (Caddy) — **do not touch** |
 | 8081 | `alphatrade-nginx` | CKC portal HTTP; target of the Cloudflare Tunnel |
-| 8443 | `alphatrade-nginx` | CKC portal HTTPS (direct access by IP only) |
+| 8443 | `alphatrade-nginx` | CKC portal HTTPS (loopback-only; reachable only via SSH tunnel or the Cloudflare Tunnel, not directly by public IP) |
 | 8000 | `alphatrade-app` | FastAPI host port inherited from the base Compose file; currently binds all interfaces and should not be used as public ingress |
 | 3001 | `alphatrade-grafana` | Production observability UI, loopback-only |
 | 3100 | `alphatrade-loki` | Production observability API, loopback-only |
@@ -187,7 +187,7 @@ single transaction — each run is a full idempotent restore. Log:
 `/var/log/ckc-backup.log`.
 
 Operational notes:
-- The Neon URL is embedded in the script (mode `750`, root-only)
+- The Neon URL is **not** embedded in the script; it is read from a root-only env file `/etc/ckc-backup.env` (the script sources it and fails if `NEON_URL` is unset)
 - Neon's pooler can return an empty `search_path` between sessions — when verifying restored data, qualify tables: `SELECT count(*) FROM public.products`
 - Restore drill: point `psql` at a fresh database and pipe the same dump
 

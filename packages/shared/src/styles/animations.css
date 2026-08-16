@@ -73,3 +73,38 @@
     scroll-behavior: auto !important;
   }
 }
+
+@keyframes toastFadeOut {
+  to {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+
+/* AI image enhancement progress animations */
+
+/* AI image enhancement progress animations */
+@keyframes enhancementBgShift{
+  0%,100%{background:linear-gradient(145deg,#fff 0%,#f7f9fc 40%,#f5f0f7 100%)}
+  50%{background:linear-gradient(145deg,#fdf8f9 0%,#f4f0fa 40%,#f7f9fc 100%)}
+}
+
+@keyframes enhancementOrbit{
+  from{transform:rotate(0deg)}to{transform:rotate(360deg)}
+}
+
+@keyframes enhancementTextFade{
+  0%,100%{opacity:1}50%{opacity:.65}
+}
+
+@keyframes enhancementStepPulse{
+  0%,100%{box-shadow:0 0 6px rgba(237,28,36,.35);transform:scale(1.3)}
+  50%{box-shadow:0 0 14px rgba(237,28,36,.55);transform:scale(1.45)}
+}
+
+@keyframes enhancementWave{
+  0%{background-position:0% 50%;opacity:.6}
+  50%{background-position:100% 50%;opacity:1}
+  100%{background-position:0% 50%;opacity:.6}
+}

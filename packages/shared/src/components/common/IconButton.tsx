@@ -1,6 +1,7 @@
 import { LoaderCircle } from "lucide-react";
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import Tooltip from "./Tooltip";
+import { cn } from "../../utils/cn";
 
 type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label"> & {
   label: string;
@@ -9,6 +10,12 @@ type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" 
   pending?: boolean;
   pendingLabel?: string;
   variant?: "default" | "danger" | "success";
+};
+
+const variantStyles = {
+  default: "text-slate-500 hover:text-brand hover:bg-brand-soft hover:border-red-200 border-transparent",
+  danger: "text-brand-dark hover:bg-brand-soft hover:border-red-200 border-transparent",
+  success: "text-success hover:bg-success-soft hover:border-emerald-200 border-transparent",
 };
 
 const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton({
@@ -27,14 +34,18 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       {...props}
       ref={ref}
       type={props.type ?? "button"}
-      className={`iconButtonControl iconButtonControl-${variant}${className ? ` ${className}` : ""}`}
+      className={cn(
+        "iconButtonControl size-11 shrink-0 p-0 border rounded-xl bg-transparent inline-grid place-items-center touch-manipulation cursor-pointer select-none transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none",
+        variantStyles[variant],
+        className
+      )}
       aria-label={label}
       aria-busy={pending}
       title={undefined}
       disabled={disabled || pending}
     >
-      {pending ? <LoaderCircle className="asyncSpinner" size={18} aria-hidden="true" /> : <span aria-hidden="true">{icon}</span>}
-      {pendingLabel && pending && <span className="srOnly">{pendingLabel}</span>}
+      {pending ? <LoaderCircle className="size-4.5 animate-spin" aria-hidden="true" /> : <span aria-hidden="true">{icon}</span>}
+      {pendingLabel && pending && <span className="sr-only">{pendingLabel}</span>}
     </button>
   );
 

@@ -14,32 +14,156 @@ export default function CatalogSection({ products, categories, loading, error, p
     return Array.from(new Set([...(product.images ?? []), product.image].filter((url): url is string => Boolean(url))));
   }
 
-  return <div className="listPage catalogPage">
-    <div className="pageToolbar">
-      <div><span className="dashEyebrow">{t("adminConsole")}</span><h1>{t("catalogManagement")}</h1><p>{t("catalogManagementDesc")}</p></div>
-      <div className="toolbarActions"><button className="secondaryAction" type="button" onClick={onManageCategories}>{t("manageCategories")}</button><button className="catalogActions" type="button" onClick={onAddProduct}><Plus size={15} aria-hidden="true" /> {t("saveProduct")}</button></div>
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">{t("adminConsole")}</span>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("catalogManagement")}</h1>
+          <p className="text-sm text-slate-600 mt-1">{t("catalogManagementDesc")}</p>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <button className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center transition-colors cursor-pointer" type="button" onClick={onManageCategories}>
+            {t("manageCategories")}
+          </button>
+          <button className="min-h-[40px] px-4 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer" type="button" onClick={onAddProduct}>
+            <Plus size={15} aria-hidden="true" /> {t("saveProduct")}
+          </button>
+        </div>
+      </div>
+
+      <section className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200 bg-white shadow-xs" aria-live="polite">
+        <div className="size-10 rounded-xl bg-brand-soft text-brand-dark grid place-items-center shrink-0" aria-hidden="true"><Image size={20} /></div>
+        <div>
+          <strong className="block text-sm font-bold text-ink">{t("paginationShowing", { start: pageStart, end: pageEnd, total: totalCount })}</strong>
+          <span className="text-xs text-slate-500">{hasFilters ? t("clearFilters") : t("catalogManagementDesc")}</span>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+        {error && <div className="p-3 m-4 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs" role="alert">{error}</div>}
+        <div className="flex flex-wrap items-center gap-3 p-4 sm:p-5 border-b border-slate-100">
+          <div className="relative flex-1 min-w-[220px] flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
+            <Search size={16} className="text-slate-400 shrink-0" aria-hidden="true" />
+            <span className="sr-only">{t("searchCatalog")}</span>
+            <input name="catalog-search" value={search} onChange={event => onSearch(event.target.value)} placeholder={t("searchCatalog")} autoComplete="off" spellCheck={false} className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2" />
+            {search && <IconButton className="size-7 rounded-lg" label={t("clearSearch")} icon={<X size={14} />} onClick={() => onSearch("")} />}
+          </div>
+          <select name="catalog-category" value={category} onChange={event => onCategory(event.target.value)} aria-label={t("filterByCategory")} className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none">
+            <option value="">{t("allCategories")}</option>
+            {categories.map(item => <option key={item} value={item}>{localizeCategory(item, language)}</option>)}
+          </select>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input type="checkbox" checked={inStock} onChange={event => onStock(event.target.checked)} className="rounded text-brand focus:ring-brand" /> {t("inStockOnly")}
+          </label>
+          <select name="catalog-activity" value={activity} onChange={event => onActivity(event.target.value as Props["activity"])} aria-label={t("productActivityFilter")} className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none">
+            <option value="active">{t("activeProducts")}</option>
+            <option value="archived">{t("archivedProducts")}</option>
+            <option value="all">{t("allProducts")}</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap px-4 py-3 bg-slate-50/60 border-b border-slate-100 text-xs" aria-live="polite">
+          <span className="inline-flex items-center gap-1.5 font-bold text-slate-600 mr-1"><SlidersHorizontal size={14} aria-hidden="true" /> {hasFilters ? t("filters") : t("allProducts")}</span>
+          {category && <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer" onClick={() => onCategory("")}>{localizeCategory(category, language)} <X size={12} aria-hidden="true" /></button>}
+          {inStock && <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer" onClick={() => onStock(false)}>{t("inStockOnly")} <X size={12} aria-hidden="true" /></button>}
+          {activity !== "active" && <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer" onClick={() => onActivity("active")}>{activity === "archived" ? t("archivedProducts") : t("allProducts")} <X size={12} aria-hidden="true" /></button>}
+          {search && <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer" onClick={() => onSearch("")}>“{search}” <X size={12} aria-hidden="true" /></button>}
+          {hasFilters && <button type="button" className="text-xs font-bold text-slate-500 hover:text-brand cursor-pointer underline ml-2" onClick={onClearFilters}>{t("clearFilters")}</button>}
+        </div>
+
+        <ResponsiveTable<AdminProductDetail>
+          caption={t("catalogManagement")}
+          loading={loading}
+          loadingLabel={t("loadingCatalog")}
+          rows={products}
+          getRowKey={product => product.id}
+          onRowActivate={onOpenProduct}
+          getRowLabel={product => t("openProductDetailsAction", { name: product.name })}
+          empty={
+            <div className="py-12 text-center">
+              <span className="size-12 rounded-2xl bg-slate-100 text-slate-400 grid place-items-center mx-auto mb-3" aria-hidden="true"><Package size={24} /></span>
+              <h3 className="font-display font-bold text-base text-ink mb-1">{t("noCatalogProducts")}</h3>
+              <p className="text-xs text-slate-500 mb-4">{t("tryAnother")}</p>
+              <div className="flex items-center justify-center gap-2.5">
+                {hasFilters && <button type="button" className="min-h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer" onClick={onClearFilters}>{t("clearFilters")}</button>}
+                <button type="button" className="min-h-[38px] px-3.5 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center gap-1.5 cursor-pointer" onClick={onAddProduct}><Plus size={15} aria-hidden="true" /> {t("saveProduct")}</button>
+              </div>
+            </div>
+          }
+          columns={[
+            {
+              key: "name",
+              label: t("productName"),
+              render: product => {
+                const images = imageUrlsFor(product);
+                return (
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center shrink-0" aria-hidden="true">
+                      {images.slice(0, 3).map((url, idx) => (
+                        <span key={url} className={`size-10 rounded-lg overflow-hidden border-2 border-white shadow-2xs bg-slate-100 flex items-center justify-center shrink-0 ${idx > 0 ? "-ml-3" : ""}`}>
+                          <img src={url} alt="" className="size-full object-cover" loading="lazy" decoding="async" />
+                        </span>
+                      ))}
+                      {!images.length && (
+                        <span className="size-10 rounded-lg border border-slate-200 bg-slate-100 text-slate-400 grid place-items-center shrink-0">
+                          <Package size={18} />
+                        </span>
+                      )}
+                      {images.length > 3 && (
+                        <span className="size-6 rounded-full bg-slate-900 text-white font-bold text-[10px] grid place-items-center shrink-0 -ml-2 border border-white z-10">
+                          +{images.length - 3}
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <button type="button" className="font-bold text-ink text-xs text-left hover:text-brand hover:underline cursor-pointer border-0 bg-transparent block truncate max-w-[240px]" onClick={() => onOpenProduct(product)}>
+                        {product.name}
+                      </button>
+                      <small className="block text-[11px] text-slate-500 truncate">{product.sku} · {product.pack}</small>
+                    </div>
+                  </div>
+                );
+              }
+            },
+            { key: "category", label: t("category"), render: product => <span className="text-xs text-slate-600 font-medium">{localizeCategory(product.category, language)}</span> },
+            { key: "price", label: t("price"), render: product => <span className="text-xs font-bold text-ink tabular-nums">{formatCurrency(product.price)}</span> },
+            { key: "stock", label: t("stock"), render: product => <span className="text-xs font-semibold tabular-nums text-slate-700">{formatNumber(product.stock)}</span> },
+            {
+              key: "status",
+              label: t("status"),
+              render: product => {
+                const badgeClass = product.active
+                  ? product.stock > 0
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-amber-50 text-amber-700 border-amber-200"
+                  : "bg-slate-100 text-slate-600 border-slate-200";
+                const label = product.active
+                  ? product.stock > 0
+                    ? t("active")
+                    : t("outOfStock")
+                  : t("archived");
+                return (
+                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeClass}`}>
+                    {label}
+                  </span>
+                );
+              }
+            },
+            {
+              key: "actions",
+              label: t("actions"),
+              render: product => (
+                <div className="flex items-center gap-1.5">
+                  <IconButton className="size-8 rounded-lg" label={t("edit")} tooltip={t("editProductAction", { name: product.name })} icon={<Pencil size={14} />} onClick={() => onEditProduct(product)} />
+                  <IconButton className="size-8 rounded-lg" variant={product.active ? "danger" : "success"} label={product.active ? t("archive") : t("restore")} tooltip={product.active ? t("archiveProductAction", { name: product.name }) : t("restoreProductAction", { name: product.name })} icon={product.active ? <Archive size={14} /> : <ArchiveRestore size={14} />} onClick={() => onStatus(product, !product.active)} />
+                </div>
+              )
+            }
+          ]}
+        />
+        <Pagination page={page} pageSize={10} totalCount={totalCount} disabled={loading} onPageChange={onPage} />
+      </section>
     </div>
-    <section className="catalogSummary" aria-live="polite">
-      <div className="catalogSummaryIcon" aria-hidden="true"><Image size={20} /></div>
-      <div><strong>{t("paginationShowing", { start: pageStart, end: pageEnd, total: totalCount })}</strong><span>{hasFilters ? t("clearFilters") : t("catalogManagementDesc")}</span></div>
-    </section>
-    <section className="panel listPanel">
-      {error && <div className="apiError catalogError" role="alert">{error}</div>}
-      <div className="listToolbar catalogToolbar">
-        <div className="catalogSearchGroup"><label className="listSearch"><Search size={16} aria-hidden="true" /><span className="srOnly">{t("searchCatalog")}</span><input name="catalog-search" value={search} onChange={event => onSearch(event.target.value)} placeholder={t("searchCatalog")} autoComplete="off" spellCheck={false} /></label>{search && <IconButton className="clearSearchButton" label={t("clearSearch")} icon={<X size={15} />} onClick={() => onSearch("")} />}</div>
-        <select name="catalog-category" value={category} onChange={event => onCategory(event.target.value)} aria-label={t("filterByCategory")}><option value="">{t("allCategories")}</option>{categories.map(item => <option key={item} value={item}>{localizeCategory(item, language)}</option>)}</select>
-        <label className="checkFilter"><input type="checkbox" checked={inStock} onChange={event => onStock(event.target.checked)} /> {t("inStockOnly")}</label>
-        <select name="catalog-activity" value={activity} onChange={event => onActivity(event.target.value as Props["activity"])} aria-label={t("productActivityFilter")}><option value="active">{t("activeProducts")}</option><option value="archived">{t("archivedProducts")}</option><option value="all">{t("allProducts")}</option></select>
-      </div>
-      <div className="catalogFilterSummary" aria-live="polite">
-        <span className="catalogFilterLabel"><SlidersHorizontal size={15} aria-hidden="true" /> {hasFilters ? t("filters") : t("allProducts")}</span>
-        {category && <button type="button" className="filterChip" onClick={() => onCategory("")}>{localizeCategory(category, language)} <X size={12} aria-hidden="true" /></button>}
-        {inStock && <button type="button" className="filterChip" onClick={() => onStock(false)}>{t("inStockOnly")} <X size={12} aria-hidden="true" /></button>}
-        {activity !== "active" && <button type="button" className="filterChip" onClick={() => onActivity("active")}>{activity === "archived" ? t("archivedProducts") : t("allProducts")} <X size={12} aria-hidden="true" /></button>}
-        {search && <button type="button" className="filterChip" onClick={() => onSearch("")}>“{search}” <X size={12} aria-hidden="true" /></button>}
-        {hasFilters && <button type="button" className="clearCatalogFilters" onClick={onClearFilters}>{t("clearFilters")}</button>}
-      </div>
-      <ResponsiveTable<AdminProductDetail> caption={t("catalogManagement")} loading={loading} loadingLabel={t("loadingCatalog")} rows={products} getRowKey={product => product.id} onRowActivate={onOpenProduct} getRowLabel={product => t("openProductDetailsAction", { name: product.name })} empty={<div className="catalogEmptyState"><span className="catalogEmptyIcon" aria-hidden="true"><Package size={24} /></span><h3>{t("noCatalogProducts")}</h3><p>{t("tryAnother")}</p><div className="emptyStateActions">{hasFilters && <button type="button" className="secondaryAction" onClick={onClearFilters}>{t("clearFilters")}</button>}<button type="button" className="catalogActions" onClick={onAddProduct}><Plus size={15} aria-hidden="true" /> {t("saveProduct")}</button></div></div>} columns={[{ key: "name", label: t("productName"), render: product => { const images = imageUrlsFor(product); return <div className="catalogProductCell"><span className="catalogImageCluster" aria-hidden="true">{images.slice(0, 3).map(url => <span className="catalogProductThumb" key={url}><img src={url} alt="" width={56} height={56} loading="lazy" decoding="async" /></span>)}{!images.length && <span className="catalogProductThumb"><Package size={19} /></span>}{images.length > 3 && <span className="catalogImageCount">+{images.length - 3}</span>}</span><span className="primaryCell"><button type="button" className="tableRowLink" onClick={() => onOpenProduct(product)}>{product.name}</button><small className="tableSubtext">{product.sku} · {product.pack}</small></span></div>; } }, { key: "category", label: t("category"), render: product => localizeCategory(product.category, language) }, { key: "price", label: t("price"), render: product => <span className="catalogNumeric">{formatCurrency(product.price)}</span> }, { key: "stock", label: t("stock"), render: product => <span className="catalogNumeric">{formatNumber(product.stock)}</span> }, { key: "status", label: t("status"), render: product => <span className={`dataStatus catalogStatus ${product.active ? product.stock > 0 ? "active" : "low-stock" : "disabled"}`}>{product.active ? product.stock > 0 ? t("active") : t("outOfStock") : t("archived")}</span> }, { key: "actions", label: t("actions"), className: "actionsCell", render: product => <div className="tableActions"><IconButton className="approve" label={t("edit")} tooltip={t("editProductAction", { name: product.name })} icon={<Pencil size={15} />} onClick={() => onEditProduct(product)} /><IconButton className={product.active ? "reject" : "approve"} variant={product.active ? "danger" : "success"} label={product.active ? t("archive") : t("restore")} tooltip={product.active ? t("archiveProductAction", { name: product.name }) : t("restoreProductAction", { name: product.name })} icon={product.active ? <Archive size={15} /> : <ArchiveRestore size={15} />} onClick={() => onStatus(product, !product.active)} /></div> }]} /><Pagination page={page} pageSize={10} totalCount={totalCount} disabled={loading} onPageChange={onPage} />
-    </section>
-  </div>;
+  );
 }

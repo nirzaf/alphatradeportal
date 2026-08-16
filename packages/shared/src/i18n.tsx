@@ -21,6 +21,7 @@ const translations = {
     language: "Language",
     skipToContent: "Skip to content",
     openMenu: "Open menu",
+    closeMenu: "Close menu",
     collapseSidebar: "Collapse navigation",
     expandSidebar: "Expand navigation",
     collapseFilters: "Collapse filters",
@@ -801,6 +802,7 @@ const translations = {
     language: "மொழி",
     skipToContent: "உள்ளடக்கத்திற்குச் செல்லவும்",
     openMenu: "மெனுவைத் திறக்கவும்",
+    closeMenu: "மெனுவை மூடுக",
     collapseSidebar: "வழிசெலுத்தலைச் சுருக்கவும்",
     expandSidebar: "வழிசெலுத்தலை விரிவாக்கவும்",
     collapseFilters: "வடிகட்டிகளைச் சுருக்கவும்",
@@ -1581,6 +1583,7 @@ const translations = {
     language: "භාෂාව",
     skipToContent: "අන්තර්ගතයට යන්න",
     openMenu: "මෙනුව විවෘත කරන්න",
+    closeMenu: "මෙනුව වසන්න",
     collapseSidebar: "සංචාලනය හකුළන්න",
     expandSidebar: "සංචාලනය පුළුල් කරන්න",
     collapseFilters: "පෙරහන් හකුළන්න",
@@ -2596,13 +2599,14 @@ export function LanguageSwitcher() {
   }
 
   return (
-    <label className={`languageSwitcher${switching ? " isSwitching" : ""}`}>
+    <label className={`flex items-center min-h-11 relative${switching ? " [&>select]:border-brand [&>select]:bg-[#fffafa] [&>select]:shadow-[0_0_0_3px_rgba(237,28,36,.10)]" : ""}`}>
       <span className="srOnly">{t("language")}</span>
       <select
         value={language}
         onChange={event => handleLanguageChange(event.target.value as Language)}
         aria-label={t("language")}
         aria-busy={switching}
+        className="min-h-11 min-w-[100px] border border-[#dce2ea] rounded-md bg-white px-[11px] pr-[30px] text-ink text-xs font-semibold leading-snug transition-[border-color,box-shadow] duration-150 ease-out"
       >
         {(Object.keys(labels) as Language[]).map(option => (
           <option key={option} value={option}>

@@ -67,52 +67,120 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
   }
 
   return (
-    <Dialog className="productDetailModal" kicker={t("productDetailReadOnly")} title={product?.name ?? t("productDetail")} closeLabel={t("close")} onClose={onClose}>
-      {loading && <div className="productDetailLoading" role="status" aria-live="polite"><span className="loadingSkeletonBlock" /><strong>{t("loadingProductDetail")}</strong></div>}
-      {!loading && error && <div className="productDetailError" role="alert"><p>{error}</p><button type="button" className="secondaryAction" onClick={onClose}><ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}</button></div>}
-      {!loading && !error && !product && <div className="productDetailError" role="alert"><p>{t("productNotFound")}</p><button type="button" className="secondaryAction" onClick={onClose}><ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}</button></div>}
+    <Dialog kicker={t("productDetailReadOnly")} title={product?.name ?? t("productDetail")} closeLabel={t("close")} onClose={onClose}>
+      {loading && (
+        <div className="py-12 text-center space-y-3" role="status" aria-live="polite">
+          <div className="size-10 rounded-xl bg-slate-100 animate-pulse mx-auto" />
+          <strong className="block text-xs font-bold text-slate-500">{t("loadingProductDetail")}</strong>
+        </div>
+      )}
+      {!loading && error && (
+        <div className="py-8 text-center space-y-4" role="alert">
+          <p className="text-xs text-red-600 font-semibold">{error}</p>
+          <button type="button" className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer" onClick={onClose}>
+            <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
+          </button>
+        </div>
+      )}
+      {!loading && !error && !product && (
+        <div className="py-8 text-center space-y-4" role="alert">
+          <p className="text-xs text-slate-500 font-semibold">{t("productNotFound")}</p>
+          <button type="button" className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer" onClick={onClose}>
+            <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
+          </button>
+        </div>
+      )}
       {!loading && !error && product && (
-        <div className="productDetailContent">
-          <div className="productDetailToolbar">
-            <button type="button" className="secondaryAction" onClick={onClose}><ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}</button>
-            <button type="button" className="catalogActions" onClick={() => onEdit(product)}><Edit3 size={15} aria-hidden="true" /> {t("editProductActionLabel")}</button>
+        <div className="space-y-6">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <button type="button" className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={onClose}>
+              <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
+            </button>
+            <button type="button" className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" onClick={() => onEdit(product)}>
+              <Edit3 size={15} aria-hidden="true" /> {t("editProductActionLabel")}
+            </button>
           </div>
-          <section className="productDetailHero" aria-labelledby="product-detail-overview">
-            <div className="productDetailGallery">
-              <div className="productDetailMainImage">
-                {images[safeImageIndex] ? <img src={images[safeImageIndex]} alt={`${product.name} ${t("productImageNumber", { number: safeImageIndex + 1 })}`} width={420} height={420} /> : <Package size={48} aria-hidden="true" />}
+
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start" aria-labelledby="product-detail-overview">
+            <div className="space-y-3">
+              <div className="aspect-square rounded-2xl overflow-hidden bg-slate-50 border border-slate-200 flex items-center justify-center">
+                {images[safeImageIndex] ? (
+                  <img src={images[safeImageIndex]} alt={`${product.name} ${t("productImageNumber", { number: safeImageIndex + 1 })}`} className="size-full object-contain" width={420} height={420} />
+                ) : (
+                  <Package size={48} className="text-slate-300" aria-hidden="true" />
+                )}
               </div>
-              {images.length > 1 && <div className="productDetailThumbnails" aria-label={t("imageGallery")}>{images.map((url, index) => <button type="button" className={index === safeImageIndex ? "selected" : ""} key={url} onClick={() => setSelectedImage(index)} aria-label={t("productImageNumber", { number: index + 1 })}><img src={url} alt="" width={64} height={64} /></button>)}</div>}
+              {images.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1" aria-label={t("imageGallery")}>
+                  {images.map((url, index) => (
+                    <button
+                      type="button"
+                      className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${index === safeImageIndex ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
+                      key={url}
+                      onClick={() => setSelectedImage(index)}
+                      aria-label={t("productImageNumber", { number: index + 1 })}
+                    >
+                      <img src={url} alt="" className="size-full object-cover" width={64} height={64} />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="productDetailIdentity">
-              <span className="dashEyebrow">{t("productDetailReadOnly")}</span>
-              <h3 id="product-detail-overview">{product.name}</h3>
-              <p className="productDetailSku">{product.sku}</p>
-              <span className={`dataStatus ${product.active ? "active" : "disabled"}`}>{product.active ? t("active") : t("archived")}</span>
-              <dl className="productDetailStats">
-                <div><dt>{t("price")}</dt><dd>{formatCurrency(product.price)}</dd></div>
-                <div><dt>{t("stock")}</dt><dd>{formatNumber(product.stock)}</dd></div>
-                <div><dt>{t("category")}</dt><dd>{product.category}</dd></div>
+
+            <div className="space-y-4">
+              <div>
+                <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">{t("productDetailReadOnly")}</span>
+                <h3 id="product-detail-overview" className="font-display font-extrabold text-xl text-ink tracking-tight">{product.name}</h3>
+                <p className="text-xs font-semibold text-slate-500 mt-0.5">{product.sku}</p>
+                <div className="mt-2">
+                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${product.active ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                    {product.active ? t("active") : t("archived")}
+                  </span>
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-3 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/50">
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("price")}</dt>
+                  <dd className="font-display font-extrabold text-base text-ink mt-0.5 tabular-nums">{formatCurrency(product.price)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("stock")}</dt>
+                  <dd className="font-display font-extrabold text-base text-ink mt-0.5 tabular-nums">{formatNumber(product.stock)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("category")}</dt>
+                  <dd className="text-xs font-bold text-ink mt-1 truncate">{product.category}</dd>
+                </div>
               </dl>
             </div>
           </section>
-          <section className="productDetailSection"><h3>{t("productDescription")}</h3><p className="productDescriptionBlock">{product.description?.trim() || t("noDescription")}</p></section>
-          <section className="productDetailSection"><h3>{t("productDetails")}</h3><dl className="productDetailGrid">
-            <div><dt>{t("sku")}</dt><dd>{product.sku}</dd></div>
-            <div><dt>{t("category")}</dt><dd>{product.category}</dd></div>
-            <div><dt>{t("packSize")}</dt><dd>{detailValue(product.pack)}</dd></div>
-            <div><dt>{t("offerPrice")}</dt><dd>{product.oldPrice == null ? t("notProvided") : formatCurrency(product.oldPrice)}</dd></div>
-            <div><dt>{t("reservedStock")}</dt><dd>{formatNumber(reservedStock)}</dd></div>
-            <div><dt>{t("availableStock")}</dt><dd>{formatNumber(availableStock)}</dd></div>
-            <div><dt>{t("minimumOrderLabel")}</dt><dd>{formatNumber(product.min ?? 1)}</dd></div>
-            <div><dt>{t("orderIncrement")}</dt><dd>{formatNumber(product.increment ?? 1)}</dd></div>
-            <div><dt>{t("maxQuantity")}</dt><dd>{product.maxQuantity == null ? t("notProvided") : formatNumber(product.maxQuantity)}</dd></div>
-            <div><dt>{t("badge")}</dt><dd>{detailValue(product.badge)}</dd></div>
-            <div><dt>{t("featuredRank")}</dt><dd>{formatNumber(product.featuredRank ?? 100)}</dd></div>
-            <div><dt>{t("createdAt")}</dt><dd>{product.createdAt ? formatDate(product.createdAt) : t("notProvided")}</dd></div>
-            <div><dt>{t("updatedAt")}</dt><dd>{product.updatedAt ? formatDate(product.updatedAt) : t("notProvided")}</dd></div>
-          </dl></section>
-          {!images.length && <div className="productDetailEmptyMedia"><ImageIcon size={18} aria-hidden="true" /> {t("notProvided")}</div>}
+
+          <section className="space-y-2">
+            <h3 className="font-display font-bold text-sm text-ink">{t("productDescription")}</h3>
+            <p className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-600 leading-relaxed">
+              {product.description?.trim() || t("noDescription")}
+            </p>
+          </section>
+
+          <section className="space-y-3">
+            <h3 className="font-display font-bold text-sm text-ink">{t("productDetails")}</h3>
+            <dl className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 text-xs">
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("sku")}</dt><dd className="font-bold text-ink mt-0.5">{product.sku}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("category")}</dt><dd className="font-bold text-ink mt-0.5">{product.category}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("packSize")}</dt><dd className="font-bold text-ink mt-0.5">{detailValue(product.pack)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("offerPrice")}</dt><dd className="font-bold text-ink mt-0.5">{product.oldPrice == null ? t("notProvided") : formatCurrency(product.oldPrice)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("reservedStock")}</dt><dd className="font-bold text-ink mt-0.5 tabular-nums">{formatNumber(reservedStock)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("availableStock")}</dt><dd className="font-bold text-ink mt-0.5 tabular-nums">{formatNumber(availableStock)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("minimumOrderLabel")}</dt><dd className="font-bold text-ink mt-0.5 tabular-nums">{formatNumber(product.min ?? 1)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("orderIncrement")}</dt><dd className="font-bold text-ink mt-0.5 tabular-nums">{formatNumber(product.increment ?? 1)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("maxQuantity")}</dt><dd className="font-bold text-ink mt-0.5 tabular-nums">{product.maxQuantity == null ? t("notProvided") : formatNumber(product.maxQuantity)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("badge")}</dt><dd className="font-bold text-ink mt-0.5">{detailValue(product.badge)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("featuredRank")}</dt><dd className="font-bold text-ink mt-0.5 tabular-nums">{formatNumber(product.featuredRank ?? 100)}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("createdAt")}</dt><dd className="font-bold text-ink mt-0.5">{product.createdAt ? formatDate(product.createdAt) : t("notProvided")}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-slate-400">{t("updatedAt")}</dt><dd className="font-bold text-ink mt-0.5">{product.updatedAt ? formatDate(product.updatedAt) : t("notProvided")}</dd></div>
+            </dl>
+          </section>
         </div>
       )}
     </Dialog>

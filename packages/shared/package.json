@@ -16,7 +16,7 @@
     "./i18n": "./src/i18n.tsx",
     "./types": "./src/types/index.ts",
     "./components/*": "./src/components/*.tsx",
-    "./styles": "./src/styles/globals.css"
+    "./styles": "./src/styles/app.css"
   },
   "dependencies": {
     "better-auth": "^1.6.25",

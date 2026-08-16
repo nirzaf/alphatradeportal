@@ -2,12 +2,12 @@ import { config } from "./config.js";
 import { database } from "./auth.js";
 import { hashPassword } from "better-auth/crypto";
 
-async function seedIdentity(prefix: "ADMIN" | "SUPER_ADMIN", fallbackName: string) {
+async function seedIdentity(prefix: "ADMIN" | "SUPER_ADMIN" | "BUYER", fallbackName: string) {
   const email = process.env[`SEED_${prefix}_EMAIL`]?.trim().toLowerCase();
   const password = process.env[`SEED_${prefix}_PASSWORD`];
   const name = process.env[`SEED_${prefix}_NAME`] ?? fallbackName;
   if (!email || !password) {
-    if (prefix === "SUPER_ADMIN") return;
+    if (prefix === "SUPER_ADMIN" || prefix === "BUYER") return;
     throw new Error("SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are required");
   }
   const existing = await database.query<{ id: string }>("SELECT id FROM auth_users WHERE email = $1", [email]);
@@ -29,6 +29,9 @@ async function seedIdentity(prefix: "ADMIN" | "SUPER_ADMIN", fallbackName: strin
 
 if (process.env.SEED_ONLY_SUPER_ADMIN !== "true") {
   await seedIdentity("ADMIN", "System Administrator");
+  if (process.env.SEED_INCLUDE_DEMO_DATA === "true") {
+    await seedIdentity("BUYER", "Staging Buyer");
+  }
 }
 await seedIdentity("SUPER_ADMIN", "Super Administrator");
 await database.end();

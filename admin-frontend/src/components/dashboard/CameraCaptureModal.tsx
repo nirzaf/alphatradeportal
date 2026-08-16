@@ -149,7 +149,6 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
 
   return (
     <Dialog
-      className="cameraCaptureModal"
       title={t("takePhoto")}
       kicker={t("camera")}
       closeLabel={t("closeCamera")}
@@ -158,82 +157,79 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
         onClose();
       }}
     >
-      <div className="cameraModalBody">
-        <canvas ref={canvasRef} style={{ display: "none" }} />
+      <div className="space-y-4">
+        <canvas ref={canvasRef} className="hidden" />
 
         {error ? (
-          <div className="cameraErrorState" role="alert">
-            <CameraOff size={48} className="cameraErrorIcon" aria-hidden="true" />
-            <p>{error}</p>
-            <label className="primaryButton cameraFallbackUploadButton">
+          <div className="py-8 text-center space-y-4" role="alert">
+            <CameraOff size={48} className="mx-auto text-slate-400" aria-hidden="true" />
+            <p className="text-xs text-slate-600 font-medium max-w-xs mx-auto">{error}</p>
+            <label className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors">
               <Camera size={16} aria-hidden="true" /> {t("takePhoto")}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif"
                 capture="environment"
                 onChange={handleFallbackUpload}
-                style={{ display: "none" }}
+                className="hidden"
               />
             </label>
           </div>
         ) : capturedBlobUrl ? (
-          <div className="cameraPreviewState">
-            <div className="cameraFreezeFrame">
-              <img src={capturedBlobUrl} alt={t("takePhoto")} />
+          <div className="space-y-4">
+            <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-black border border-slate-200 shadow-inner flex items-center justify-center">
+              <img src={capturedBlobUrl} alt={t("takePhoto")} className="size-full object-contain" />
             </div>
-            <div className="cameraPreviewActions">
-              <button type="button" className="secondaryAction" onClick={handleRetake}>
-                <RotateCcw size={16} aria-hidden="true" /> {t("retakePhoto")}
+            <div className="flex items-center justify-end gap-2.5">
+              <button type="button" className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={handleRetake}>
+                <RotateCcw size={15} aria-hidden="true" /> {t("retakePhoto")}
               </button>
-              <button type="button" className="primaryButton" onClick={handleAccept}>
-                <Check size={16} aria-hidden="true" /> {t("usePhoto")}
+              <button type="button" className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" onClick={handleAccept}>
+                <Check size={15} aria-hidden="true" /> {t("usePhoto")}
               </button>
             </div>
           </div>
         ) : (
-          <div className="cameraLiveState">
-            <div className="cameraViewfinder">
-              <video ref={videoRef} playsInline autoPlay muted className="cameraVideoFeed" />
-              {loading && <div className="cameraLoadingOverlay">{t("loading")}…</div>}
-              <div className="cameraGuideOverlay" aria-hidden="true">
-                <div className="cameraGuideCorners" />
-              </div>
+          <div className="space-y-4">
+            <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-black border border-slate-200 shadow-inner flex items-center justify-center">
+              <video ref={videoRef} playsInline autoPlay muted className="size-full object-cover" />
+              {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xs font-semibold">{t("loading")}…</div>}
+              <div className="absolute inset-6 border-2 border-white/40 border-dashed rounded-xl pointer-events-none" aria-hidden="true" />
             </div>
 
-            <p className="cameraGuideNotice">{t("cameraCaptureNotice")}</p>
+            <p className="text-center text-[11px] text-slate-500">{t("cameraCaptureNotice")}</p>
 
-            <div className="cameraControlsRow">
+            <div className="flex items-center justify-center gap-6 pt-2">
               {hasMultipleCameras && (
                 <button
                   type="button"
-                  className="cameraFlipButton"
+                  className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
                   onClick={toggleCamera}
                   title={t("switchCamera")}
                   aria-label={t("switchCamera")}
                 >
-                  <RefreshCw size={20} aria-hidden="true" />
+                  <RefreshCw size={18} aria-hidden="true" />
                 </button>
               )}
 
               <button
                 type="button"
-                className="cameraShutterButton"
+                className="size-16 rounded-full border-4 border-brand p-1 bg-white hover:bg-slate-50 grid place-items-center cursor-pointer transition-transform active:scale-95 disabled:opacity-50"
                 onClick={takeSnapshot}
                 disabled={loading}
                 aria-label={t("capturePhoto")}
               >
-                <span className="shutterRing" />
-                <span className="shutterCore" />
+                <span className="size-full rounded-full bg-brand block" />
               </button>
 
-              <label className="cameraFallbackFileBtn" title={t("uploadFiles")}>
+              <label className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors" title={t("uploadFiles")}>
                 <Camera size={18} aria-hidden="true" />
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
                   capture="environment"
                   onChange={handleFallbackUpload}
-                  style={{ display: "none" }}
+                  className="hidden"
                 />
               </label>
             </div>

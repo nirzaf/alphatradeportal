@@ -99,24 +99,23 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
   return (
     <>
       <Dialog
-        className="mediaPickerModal"
         title={t("chooseFromMediaLibrary")}
         kicker={t("mediaGallery")}
         closeLabel={t("close")}
         onClose={onClose}
       >
-        <div className="mediaPickerContainer">
-          <div className="mediaPickerTabs">
+        <div className="space-y-4">
+          <div className="flex border-b border-slate-200">
             <button
               type="button"
-              className={`mediaPickerTab ${activeTab === "library" ? "active" : ""}`}
+              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 cursor-pointer transition-colors ${activeTab === "library" ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-700"}`}
               onClick={() => setActiveTab("library")}
             >
               <ImageIcon size={16} aria-hidden="true" /> {t("mediaLibraryTab")}
             </button>
             <button
               type="button"
-              className={`mediaPickerTab ${activeTab === "upload" ? "active" : ""}`}
+              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 cursor-pointer transition-colors ${activeTab === "upload" ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-700"}`}
               onClick={() => setActiveTab("upload")}
             >
               <Upload size={16} aria-hidden="true" /> {t("uploadTab")}
@@ -124,21 +123,21 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
           </div>
 
           {activeTab === "upload" ? (
-            <div className="mediaPickerUploadView">
+            <div>
               <div
-                className="mediaPickerDropzone"
+                className="p-8 border-2 border-dashed border-slate-300 hover:border-brand rounded-2xl text-center flex flex-col items-center justify-center space-y-3 bg-slate-50/50 transition-colors"
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
                   if (e.dataTransfer.files) void handleFileUpload(e.dataTransfer.files);
                 }}
               >
-                <Upload size={40} className="mediaDropzoneIcon" aria-hidden="true" />
-                <h4>{t("dropFilesToUpload")}</h4>
-                <p>{t("uploadFirstMedia")}</p>
+                <Upload size={40} className="text-slate-400" aria-hidden="true" />
+                <h4 className="font-display font-bold text-sm text-ink">{t("dropFilesToUpload")}</h4>
+                <p className="text-xs text-slate-500 max-w-xs">{t("uploadFirstMedia")}</p>
 
-                <div className="mediaPickerUploadActions">
-                  <label className="primaryButton">
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                  <label className="inline-flex items-center gap-2 min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors">
                     <Plus size={16} aria-hidden="true" /> {t("uploadFiles")}
                     <input
                       type="file"
@@ -148,39 +147,41 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                       onChange={(e) => {
                         if (e.target.files) void handleFileUpload(e.target.files);
                       }}
-                      style={{ display: "none" }}
+                      className="hidden"
                     />
                   </label>
 
                   <button
                     type="button"
-                    className="secondaryAction"
+                    className="inline-flex items-center gap-2 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
                     onClick={() => setShowCamera(true)}
                   >
                     <Camera size={16} aria-hidden="true" /> {t("takePhoto")}
                   </button>
                 </div>
-                {isUploading && <div className="mediaUploadingBar">{t("uploading")}…</div>}
+                {isUploading && <div className="text-xs font-bold text-brand animate-pulse pt-2">{t("uploading")}…</div>}
               </div>
             </div>
           ) : (
-            <div className="mediaPickerLibraryView">
-              <div className="mediaPickerToolbar">
-                <div className="mediaSearchGroup">
-                  <Search size={15} className="mediaSearchIcon" aria-hidden="true" />
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="relative flex-1 min-w-[200px] flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
+                  <Search size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
                   <input
                     type="search"
                     placeholder={t("mediaSearchPlaceholder")}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
+                    className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2"
                   />
                 </div>
 
-                <div className="mediaFilterGroup">
+                <div className="flex items-center gap-2">
                   <select
                     value={mimeType}
                     onChange={(e) => setMimeType(e.target.value)}
                     aria-label={t("allFormats")}
+                    className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none"
                   >
                     <option value="">{t("allFormats")}</option>
                     <option value="image/jpeg">JPEG</option>
@@ -191,7 +192,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
 
                   <button
                     type="button"
-                    className="mediaToolbarCameraBtn"
+                    className="size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
                     onClick={() => setShowCamera(true)}
                     title={t("takePhoto")}
                   >
@@ -200,16 +201,16 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                 </div>
               </div>
 
-              <div className="mediaPickerGrid" role="listbox" aria-multiselectable={multiple}>
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[340px] overflow-y-auto pr-1" role="listbox" aria-multiselectable={multiple}>
                 {loading ? (
-                  <div className="mediaPickerLoading">{t("loading")}…</div>
+                  <div className="col-span-full py-12 text-center text-xs text-slate-500 animate-pulse">{t("loading")}…</div>
                 ) : items.length === 0 ? (
-                  <div className="mediaPickerEmpty">
-                    <ImageIcon size={40} aria-hidden="true" />
-                    <p>{t("noMediaFound")}</p>
+                  <div className="col-span-full py-12 text-center space-y-3">
+                    <ImageIcon size={40} className="mx-auto text-slate-300" aria-hidden="true" />
+                    <p className="text-xs text-slate-500">{t("noMediaFound")}</p>
                     <button
                       type="button"
-                      className="primaryButton"
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-brand text-white font-bold text-xs cursor-pointer hover:bg-brand-dark transition-colors"
                       onClick={() => setActiveTab("upload")}
                     >
                       <Upload size={15} aria-hidden="true" /> {t("uploadMedia")}
@@ -230,7 +231,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                     return (
                       <div
                         key={item.id}
-                        className={`mediaPickerCard ${isSelected ? "isSelected" : ""}`}
+                        className={`relative rounded-xl border overflow-hidden cursor-pointer transition-all ${isSelected ? "border-brand ring-2 ring-brand/30" : "border-slate-200 hover:border-slate-300"}`}
                         onClick={() => toggleSelect(activeUrl, item.publicUrl)}
                         role="option"
                         aria-selected={isSelected}
@@ -242,20 +243,20 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                           }
                         }}
                       >
-                        <div className="mediaCardThumbWrapper">
-                          <img src={activeUrl} alt={item.altText || item.title || item.filename} loading="lazy" />
+                        <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
+                          <img src={activeUrl} alt={item.altText || item.title || item.filename} className="size-full object-cover" loading="lazy" />
                           {item.enhancedUrl && (
-                            <span className="mediaCardAiBadge" title={t("enhancedBadge")}>
+                            <span className="absolute top-1 left-1 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center" title={t("enhancedBadge")}>
                               <Sparkles size={11} aria-hidden="true" />
                             </span>
                           )}
                           {isSelected && (
-                            <span className="mediaCardCheckBadge">
+                            <span className="absolute top-1 right-1 size-5 rounded-md bg-brand text-white font-bold text-[10px] grid place-items-center shadow-xs">
                               {multiple ? selectedIndex : <Check size={12} />}
                             </span>
                           )}
                         </div>
-                        <span className="mediaCardTitle" title={item.filename}>
+                        <span className="block p-1.5 text-[11px] font-medium text-ink truncate bg-white border-t border-slate-100" title={item.filename}>
                           {item.title || item.filename}
                         </span>
                       </div>
@@ -264,17 +265,17 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                 )}
               </div>
 
-              <div className="mediaPickerFooter">
-                <span className="mediaSelectedCount">
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                <span className="text-xs font-bold text-slate-600">
                   {selected.length > 0 ? t("selectedMediaCount", { count: selected.length }) : ""}
                 </span>
-                <div className="mediaPickerFooterActions">
-                  <button type="button" className="secondaryAction" onClick={onClose}>
+                <div className="flex items-center gap-2.5">
+                  <button type="button" className="min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={onClose}>
                     {t("cancel")}
                   </button>
                   <button
                     type="button"
-                    className="primaryButton"
+                    className="min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors"
                     disabled={selected.length === 0}
                     onClick={handleInsert}
                   >

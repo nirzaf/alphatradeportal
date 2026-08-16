@@ -46,23 +46,23 @@ export default function MfaSetupScreen() {
   }
 
   return (
-    <AdminAuthShell eyebrow={t("mfaSetupEyebrow")} title={t("mfaSetupTitle")} description={t("mfaSetupDesc")} footer={<AsyncButton className="authFooterAction" type="button" pending={working} pendingLabel={t("signingOut")} onClick={() => { if (working) return; setWorking(true); void logout().finally(() => setWorking(false)); }}>{t("signOut")}</AsyncButton>}>
-      {!uri ? <form className="adminAuthForm" onSubmit={enable}>
+    <AdminAuthShell eyebrow={t("mfaSetupEyebrow")} title={t("mfaSetupTitle")} description={t("mfaSetupDesc")} footer={<AsyncButton className="border-0 bg-transparent text-slate-500 font-bold text-xs hover:text-ink cursor-pointer" type="button" pending={working} pendingLabel={t("signingOut")} onClick={() => { if (working) return; setWorking(true); void logout().finally(() => setWorking(false)); }}>{t("signOut")}</AsyncButton>}>
+      {!uri ? <form className="space-y-4" onSubmit={enable}>
         <PasswordField id="admin-mfa-current-password" label={t("currentPassword")} required name="current-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <AsyncButton className="loginSubmit" type="submit" pending={working} pendingLabel={t("generatingSetupCode")}>{t("generateSetupCode")}</AsyncButton>
-      </form> : <form className="adminAuthForm" onSubmit={verify}>
-        <p className="adminAuthFormHint">{t("mfaScanDesc")}</p>
-        <div className="mfaQrCode"><QRCode value={uri} size={180} aria-label={t("mfaQrLabel")} /></div>
-        <div className="authLinks"><button className="authLinkButton" type="button" onClick={() => setShowManualKey((v) => !v)}>{showManualKey ? t("hideSetupKey") : t("manualSetupKey")}</button></div>
-        {showManualKey && manualKey && <div className="loginMessage"><b>{t("setupKey")}:</b> {manualKey}</div>}
-        <div className="adminAuthField">
-          <label htmlFor="admin-mfa-code">{t("authenticatorCode")}</label>
-          <div className="loginInput"><input id="admin-mfa-code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></div>
+        <AsyncButton className="w-full min-h-[48px] rounded-xl font-bold text-sm cursor-pointer" type="submit" pending={working} pendingLabel={t("generatingSetupCode")}>{t("generateSetupCode")}</AsyncButton>
+      </form> : <form className="space-y-4" onSubmit={verify}>
+        <p className="text-sm text-slate-600 leading-relaxed">{t("mfaScanDesc")}</p>
+        <div className="flex justify-center p-4 bg-white rounded-xl border border-slate-200"><QRCode value={uri} size={180} aria-label={t("mfaQrLabel")} /></div>
+        <div className="flex justify-center"><button className="border-0 bg-transparent text-brand text-xs font-bold cursor-pointer hover:underline" type="button" onClick={() => setShowManualKey((v) => !v)}>{showManualKey ? t("hideSetupKey") : t("manualSetupKey")}</button></div>
+        {showManualKey && manualKey && <div className="p-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-xs font-mono break-all"><b>{t("setupKey")}:</b> {manualKey}</div>}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-bold text-slate-700" htmlFor="admin-mfa-code">{t("authenticatorCode")}</label>
+          <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20"><input id="admin-mfa-code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className="w-full border-0 outline-none bg-transparent text-ink text-sm tracking-widest text-center font-bold" /></div>
         </div>
-        <AsyncButton className="loginSubmit" type="submit" pending={working} pendingLabel={t("verifyingCode")}>{t("verifyAndContinue")}</AsyncButton>
-        <div className="loginMessage"><b>{t("saveBackupCodes")}:</b><br />{backupCodes.join(" · ")}</div>
+        <AsyncButton className="w-full min-h-[48px] rounded-xl font-bold text-sm cursor-pointer" type="submit" pending={working} pendingLabel={t("verifyingCode")}>{t("verifyAndContinue")}</AsyncButton>
+        <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-mono"><b>{t("saveBackupCodes")}:</b><br />{backupCodes.join(" · ")}</div>
       </form>}
-      {error && <div className="loginError" role="alert">{error}</div>}
+      {error && <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs mt-3" role="alert">{error}</div>}
     </AdminAuthShell>
   );
 }

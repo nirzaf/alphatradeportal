@@ -37,7 +37,7 @@
 
 ## 1. Executive Summary
 
-The codebase demonstrates a **mature, well-structured responsive design** built entirely on custom CSS with no utility framework. A single shared stylesheet (`packages/shared/src/styles/globals.css`, 590 lines at this audit) serves all three frontend SPAs, ensuring visual consistency. The design employs **8 distinct breakpoints** and progressively transforms layouts from desktop grids to mobile-friendly single-column and card-based patterns. Key highlights include a dedicated mobile tab bar, slide-out navigation drawers, responsive table-to-card conversions, and strong accessibility foundations. The Super Admin mobile navigation now uses the same menu-button, drawer, and scrim pattern as the other portals.
+The codebase demonstrates a **mature, well-structured responsive design** built on **Tailwind CSS 4** (via `@tailwindcss/vite`, `@import "tailwindcss"` in `packages/shared/src/styles/app.css`) together with a modular design-token, utility, and component layer in `packages/shared/src/styles/` (`theme.css`, `base.css`, `utilities.css`, `components.css`, `animations.css`). This combination serves all three frontend SPAs, ensuring visual consistency. The design employs **8 distinct breakpoints** and progressively transforms layouts from desktop grids to mobile-friendly single-column and card-based patterns. Key highlights include a dedicated mobile tab bar, slide-out navigation drawers, responsive table-to-card conversions, and strong accessibility foundations. The Super Admin mobile navigation now uses the same menu-button, drawer, and scrim pattern as the other portals.
 
 **Overall Rating: 7.5 / 10 — Good, with targeted improvements needed.**
 
@@ -45,7 +45,7 @@ The codebase demonstrates a **mature, well-structured responsive design** built 
 
 ## 2. Breakpoint Inventory
 
-All breakpoints are defined in `packages/shared/src/styles/globals.css` using `max-width` media queries (desktop-down approach):
+Tailwind utility classes and the custom breakpoint/responsive rules live across `app.css`, `theme.css`, `base.css`, `utilities.css`, `components.css`, and `animations.css` under `packages/shared/src/styles/`, using `max-width` media queries (desktop-down approach):
 
 | Breakpoint | Category | Key Transformations |
 |---|---|---|

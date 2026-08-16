@@ -77,9 +77,9 @@ export default function SegmentedOtpInput({
   }
 
   return (
-    <fieldset className="buyerOtpField" disabled={disabled} aria-invalid={invalid || undefined}>
-      <legend id={labelId}>{label}</legend>
-      <div className="buyerOtpInputs" data-label-id={labelId}>
+    <fieldset className="w-full m-0 p-0 border-0 disabled:opacity-50" disabled={disabled} aria-invalid={invalid || undefined}>
+      <legend id={labelId} className="block text-xs font-bold text-slate-700 mb-2">{label}</legend>
+      <div className="grid grid-cols-6 gap-2" data-label-id={labelId}>
         {digits.map((digit, index) => (
           <input
             key={index}
@@ -96,6 +96,7 @@ export default function SegmentedOtpInput({
             aria-invalid={invalid || undefined}
             autoComplete={index === 0 ? autoComplete : "off"}
             disabled={disabled}
+            className="w-full h-12 text-center font-display font-extrabold text-xl tabular-nums rounded-xl border border-slate-200 bg-white text-ink caret-brand focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 aria-invalid:border-red-500"
           />
         ))}
       </div>

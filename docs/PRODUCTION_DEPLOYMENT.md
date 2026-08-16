@@ -89,7 +89,7 @@ sh scripts/verify-nginx-features.sh
 # nginx/ssl/ before starting the stack. The Certbot script is for direct-origin
 # deployments only.
 
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d db auth-migrate migrate auth-service app nginx loki vector grafana
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d db rustfs rustfs-init auth-migrate migrate auth-service app worker nginx loki vector grafana
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed build seed-auth seed
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed-auth
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed
