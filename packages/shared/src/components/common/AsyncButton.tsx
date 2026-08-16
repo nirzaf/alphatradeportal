@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
+import { cn } from "../../utils/cn";
 
 type AsyncButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   pending?: boolean;
@@ -7,16 +8,33 @@ type AsyncButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode;
 };
 
-export default function AsyncButton({ pending = false, pendingLabel, children, disabled, className = "", ...props }: AsyncButtonProps) {
+export default function AsyncButton({
+  pending = false,
+  pendingLabel,
+  children,
+  disabled,
+  className = "",
+  ...props
+}: AsyncButtonProps) {
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-2 min-h-[34px] whitespace-nowrap border-0 bg-brand text-white ${className}${pending ? " cursor-wait" : ""}`.trim()}
+      className={cn(
+        "inline-flex items-center justify-center gap-2 min-h-[38px] px-4 py-2 rounded-xl text-sm font-bold transition-all select-none border-0 bg-brand text-white hover:bg-brand-dark active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none cursor-pointer",
+        pending && "cursor-wait",
+        className
+      )}
       disabled={disabled || pending}
       aria-busy={pending}
     >
-      {pending && <LoaderCircle className="animate-spin" size={16} aria-hidden="true" />}
-      <span>{pending && pendingLabel ? pendingLabel : children}</span>
+      {pending ? (
+        <>
+          <LoaderCircle className="animate-spin shrink-0" size={16} aria-hidden="true" />
+          <span>{pendingLabel || children}</span>
+        </>
+      ) : (
+        children
+      )}
     </button>
   );
 }
