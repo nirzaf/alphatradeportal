@@ -18,10 +18,9 @@ import ProductFormFields from "./ProductFormFields";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import MediaSection from "./MediaSection";
 import MediaPickerModal from "./MediaPickerModal";
-import CameraCaptureModal from "./CameraCaptureModal";
 import { useLanguage } from "@alphatrade/shared";
 import {
-  BarChart3, Check, ChevronRight, ClipboardList, Images, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Sparkles,
+  BarChart3, Check, ClipboardList, Images, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Sparkles,
   Store, Users,
 } from "lucide-react";
 
@@ -37,8 +36,6 @@ type Props = {
 
 type AdminSection = "overview" | "orders" | "buyers" | "catalog" | "media";
 type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & { price: string; stock: string };
-
-const isPendingApproval = (status: string) => status === "pending" || status === "pending_approval";
 
 function readAdminQuery() {
   const params = new URLSearchParams(window.location.search);
@@ -131,29 +128,6 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const [productStatusReason, setProductStatusReason] = useState("");
   const [productStatusSaving, setProductStatusSaving] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
-  const [cameraTarget, setCameraTarget] = useState<"new" | "edit" | null>(null);
-
-  async function handleCameraPhoto(file: File) {
-    if (!cameraTarget) return;
-    const currentTarget = cameraTarget;
-    setCameraTarget(null);
-    setImageUploading(true);
-    try {
-      const uploadRes = await uploadMediaFiles([file]);
-      if (uploadRes.ok && uploadRes.items.length) {
-        const newUrls = uploadRes.items.map(item => item.publicUrl);
-        if (currentTarget === "new") {
-          setNewProduct(current => ({ ...current, image_urls: [...current.image_urls, ...newUrls] }));
-        } else if (currentTarget === "edit") {
-          setEditingProduct(current => current ? { ...current, images: [...current.images, ...newUrls] } : null);
-        }
-      }
-    } catch (err) {
-      setCatalogError(catalogErrorMessage(err, t("objectStorageUploadFailed")));
-    } finally {
-      setImageUploading(false);
-    }
-  }
 
   function handleMediaPickerSelect(urls: string[]) {
     if (!pickerTarget || !urls.length) return;
@@ -1196,7 +1170,6 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                         setNewProduct(product => ({ ...product, image_urls: product.image_urls.filter(image => image !== url) }));
                       }}
                       onOpenMediaPicker={() => setPickerTarget("new")}
-                      onOpenCamera={() => setCameraTarget("new")}
                     />
                     {newProductId !== null && renderEnhancementPanel()}
                     <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
@@ -1233,7 +1206,6 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                         setEditingProduct(product => product ? { ...product, images: product.images.filter(image => image !== url) } : null);
                       }}
                       onOpenMediaPicker={() => setPickerTarget("edit")}
-                      onOpenCamera={() => setCameraTarget("edit")}
                     />
                     {renderEnhancementPanel()}
                     <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
@@ -1307,13 +1279,6 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           onSelect={handleMediaPickerSelect}
           multiple={true}
           selectedUrls={pickerTarget === "new" ? newProduct.image_urls : (editingProduct?.images ?? [])}
-        />
-      )}
-
-      {cameraTarget !== null && (
-        <CameraCaptureModal
-          onClose={() => setCameraTarget(null)}
-          onCapture={(file) => void handleCameraPhoto(file)}
         />
       )}
     </div>
