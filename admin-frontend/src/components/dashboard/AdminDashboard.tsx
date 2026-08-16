@@ -699,21 +699,45 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     if (!progress) return null;
     const stepLabel = t("enhancementStep", { step: progress.step });
     return (
-      <div className="enhancementProgressPlaceholder" role="status" aria-live="polite" data-step={progress.step}>
-        <div className="enhancementProgressMeta">
-          <strong>{progress.label}</strong>
-          <span>{stepLabel}</span>
+      <div
+        className="relative grid content-center gap-3.5 w-full min-h-full p-5 py-3.5 border border-slate-200/60 rounded-xl bg-gradient-to-br from-white via-[#f7f9fc] to-[#f5f0f7] text-[#3c4655] overflow-hidden"
+        role="status"
+        aria-live="polite"
+        data-step={progress.step}
+      >
+        <div className="grid gap-1.5 text-center relative z-10">
+          <strong className="text-[11px] leading-[1.35] tracking-[0.2px] animate-enhancement-text-fade">
+            {progress.label}
+          </strong>
+          <span className="text-[#7a8492] text-[9px] font-bold tracking-[0.4px] uppercase">
+            {stepLabel}
+          </span>
         </div>
         <div
-          className="enhancementProgressTrack"
+          className="relative h-1.5 overflow-hidden rounded-full bg-slate-200/70 z-10 shadow-inner"
           role="progressbar"
           aria-label={t("enhancementLiveProgress")}
           aria-valuetext={`${progress.label}. ${stepLabel}`}
         >
-          <span className={`enhancementProgressBar enhancementProgressBar-${progress.step}`} />
+          <span
+            className={`block size-full rounded-inherit bg-[linear-gradient(90deg,var(--color-brand),#ff6a64,#e03860,var(--color-brand))] bg-[length:300%_100%] ${
+              progress.step === 1
+                ? "animate-[enhancementWave_2.8s_ease-in-out_infinite]"
+                : "animate-[enhancementWave_1.8s_ease-in-out_infinite]"
+            }`}
+          />
         </div>
-        <div className="enhancementProgressSteps" aria-hidden="true">
-          {[1, 2, 3].map(step => <span key={step} className={step <= progress.step ? "is-active" : ""} />)}
+        <div className="flex justify-center gap-1.5 z-10" aria-hidden="true">
+          {[1, 2, 3].map(step => (
+            <span
+              key={step}
+              className={`size-2 rounded-full transition-all duration-350 ${
+                step <= progress.step
+                  ? "bg-brand scale-130 shadow-[0_0_8px_rgba(237,28,36,0.4)] animate-enhancement-step-pulse"
+                  : "bg-[#d8dde5]"
+              }`}
+            />
+          ))}
         </div>
       </div>
     );
@@ -962,16 +986,16 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       {navOpen && (
         <button
           type="button"
-          className="adminNavScrim fixed inset-0 bg-black/40 z-40 lg:hidden cursor-pointer backdrop-blur-xs border-0"
+          className="fixed inset-0 bg-black/40 z-40 lg:hidden cursor-pointer backdrop-blur-xs border-0"
           onClick={onCloseNav}
-          aria-label={t("close")}
+          aria-label={t("closeMenu")}
         />
       )}
 
       {/* Sidebar Navigation */}
       <aside
         id="admin-dashboard-navigation"
-        className={`dashNav fixed lg:sticky top-0 left-0 h-screen z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 ${navCollapsed ? "collapsed w-16" : "w-64"} ${navOpen ? "show translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        className={`fixed lg:sticky top-0 left-0 h-screen z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         aria-label={t("adminConsole")}
       >
         <div className="p-3 space-y-1.5 overflow-y-auto">
