@@ -38,7 +38,7 @@ exist, but current staff authorization uses session-bound email OTP.
 | Backend verifies JWTs, maps `sub` → `portal_users.auth_user_id` | high | AGENTS.md; migration `002_production_auth.py` (unique `auth_user_id`); `backend/app/dependencies.py` auth deps |
 | Admin email OTP is bound to the current session and stamps `mfaVerifiedAt`; admin routes require the resulting JWT `mfa` claim | high | `auth-service/src/app.ts` admin OTP routes; `auth-factory.ts`; `backend/app/security/permissions.py` |
 | Super Admin email OTP stamps `superAdminVerifiedAt` and grants 15-minute elevation; selected mutations require a five-minute-fresh elevation | high | `auth-service/src/app.ts`; `auth-factory.ts`; `backend/app/security/permissions.py` |
-| Outbox email queue: app writes `email_outbox`, flusher drains → internal mail endpoint | high | `backend/app/services/outbox_service.py`; `backend/app/main.py` lifespan; `backend/app/routers/orders.py` (`queue_email`) |
+| Outbox email queue: app writes `email_outbox`, worker drains → internal mail endpoint | high | `backend/app/services/outbox_service.py`; `backend/app/worker.py`; `backend/app/routers/orders.py` (`queue_email`) |
 | Auth-service sends verification/reset/staff OTP mail directly through `sendTemplateMail` (not the app outbox) | high | `auth-service/src/auth.ts`, `app.ts`, `mailer.ts` |
 | Mail provider is selectable: Resend HTTPS API or STARTTLS SMTP fallback | high | `auth-service/src/config.ts` `MAIL_PROVIDER`; `mailer.ts` provider branches; Compose environment |
 | App mail path: `email_outbox` → flusher → authenticated `/internal/mail/send` → selected Resend/SMTP provider | high | `backend/app/services/mail_service.py`; `auth-service/src/app.ts`; `auth-service/src/mailer.ts` |

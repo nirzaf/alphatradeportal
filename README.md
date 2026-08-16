@@ -205,7 +205,7 @@ AlphaTradeBuyersPortal/
 │       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal, AsyncButton, AsyncState, Pagination, PasswordField, IconButton, Tooltip
 │       ├── components/ui/          # Tailwind CSS 4 UI primitives: Button, TextInput, Select, StatusBadge, Badge, FilterChip, QuantityStepper, Skeleton, EmptyState
 │       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
-│       └── styles/                 # Tailwind CSS 4 modular styles (app.css, theme.css, base.css, utilities.css, components.css, animations.css)
+│       └── styles/                 # Tailwind CSS 4 modular styles (app.css, theme.css, base.css)
 ├── nginx/
 │   ├── Dockerfile                  # Multi-stage: builds all three SPA frontends, serves via Nginx
 │   ├── nginx.conf                  # Production config (SSL, caching, proxy, triple-domain)
