@@ -239,7 +239,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                   { key: "items", label: t("items"), render: order => `${formatNumber(order.items)} ${t("cases")}` },
                   { key: "amount", label: t("amount"), render: order => <b>{order.amount}</b> },
                   { key: "status", label: t("status"), render: order => <span>{order.status}</span> },
-                  { key: "action", label: t("actions"), className: "actionsCell", render: order => <button type="button" className="size-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors" aria-label={`${t("tracking")} ${order.id}`} onClick={() => setTrackingOrder(order)}><ChevronRight size={16} aria-hidden="true" /></button> },
+                  { key: "action", label: t("actions"), className: "w-[1%] whitespace-nowrap max-tablet:w-auto max-tablet:whitespace-normal", render: order => <button type="button" className="size-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors" aria-label={`${t("tracking")} ${order.id}`} onClick={() => setTrackingOrder(order)}><ChevronRight size={16} aria-hidden="true" /></button> },
                 ]}
               />
             </section>

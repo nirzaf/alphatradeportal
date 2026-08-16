@@ -81,17 +81,17 @@ describe("admin application workflows", () => {
     fireEvent.click(menuTrigger);
 
     const navigation = document.querySelector<HTMLElement>("#admin-dashboard-navigation");
-    expect(navigation?.className).toContain("show");
+    expect(navigation?.className).not.toContain("-translate-x-full");
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("true");
-    expect(document.querySelector(".adminNavScrim")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Close menu" })).toBeTruthy();
 
     fireEvent.click(within(navigation!).getByRole("button", { name: "Buyer management" }));
     await screen.findByRole("table", { name: "Buyer management" });
-    expect(navigation?.className).not.toContain("show");
+    expect(navigation?.className).toContain("-translate-x-full");
 
     fireEvent.click(menuTrigger);
-    fireEvent.click(document.querySelector(".adminNavScrim")!);
-    expect(navigation?.className).not.toContain("show");
+    fireEvent.click(screen.getByRole("button", { name: "Close menu" }));
+    expect(navigation?.className).toContain("-translate-x-full");
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
   });
 
