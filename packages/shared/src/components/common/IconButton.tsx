@@ -35,7 +35,7 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       ref={ref}
       type={props.type ?? "button"}
       className={cn(
-        "iconButtonControl size-11 shrink-0 p-0 border rounded-xl bg-transparent inline-grid place-items-center touch-manipulation cursor-pointer select-none transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none",
+        "size-11 shrink-0 p-0 border rounded-xl bg-transparent inline-grid place-items-center touch-manipulation cursor-pointer select-none transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none",
         variantStyles[variant],
         className
       )}

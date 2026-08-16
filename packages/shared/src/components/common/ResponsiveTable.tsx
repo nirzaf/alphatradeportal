@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "../../utils/cn";
 
 export type ResponsiveTableColumn<Row> = {
   key: string;
@@ -19,45 +20,107 @@ type ResponsiveTableProps<Row> = {
   getRowLabel?: (row: Row) => string;
 };
 
-export default function ResponsiveTable<Row>({ columns, rows, getRowKey, empty, loading = false, loadingLabel, caption, onRowActivate, getRowLabel }: ResponsiveTableProps<Row>) {
+export default function ResponsiveTable<Row>({
+  columns,
+  rows,
+  getRowKey,
+  empty,
+  loading = false,
+  loadingLabel,
+  caption,
+  onRowActivate,
+  getRowLabel,
+}: ResponsiveTableProps<Row>) {
   function isInteractiveTarget(target: EventTarget | null) {
     return target instanceof HTMLElement && Boolean(target.closest("button,a,input,select,textarea"));
   }
 
   return (
     <div className="overflow-x-auto rounded-xl">
-      <table className="dataTable">
-        {caption && <caption className="srOnly">{caption}</caption>}
-        <thead>
-          <tr>{columns.map(column => <th className={column.className} key={column.key} scope="col">{column.label}</th>)}</tr>
+      <table className="w-full border-separate border-spacing-0 bg-white max-tablet:block">
+        {caption && <caption className="sr-only">{caption}</caption>}
+        <thead className="max-tablet:sr-only">
+          <tr>
+            {columns.map(column => (
+              <th
+                className={cn(
+                  "px-4 py-[13px] bg-[#f7f8fa] border-b border-[#e1e5eb] text-[#596373] text-[10px] font-extrabold tracking-[0.06em] text-left uppercase whitespace-nowrap",
+                  column.className
+                )}
+                key={column.key}
+                scope="col"
+              >
+                {column.label}
+              </th>
+            ))}
+          </tr>
         </thead>
-        <tbody>
+        <tbody className="max-tablet:grid max-tablet:gap-3 max-tablet:p-3">
           {loading ? (
             <>
-              <tr><td colSpan={columns.length}><span className="srOnly" role="status" aria-live="polite">{loadingLabel}</span></td></tr>
-              {Array.from({ length: 4 }, (_, rowIndex) => <tr className="[&>td]:px-4 [&>td]:py-[15px] [&>td]:border-b [&>td]:border-[#edf0f3] [&>td>span]:block [&>td>span]:w-[72%] [&>td>span]:h-3 [&>td>span]:rounded-[5px] [&>td>span]:bg-[linear-gradient(90deg,#edf0f4_25%,#f8f9fa_50%,#edf0f4_75%)] [&>td>span]:bg-[length:200%_100%] [&>td>span]:animate-[skeletonSweep_1.3s_ease-in-out_infinite] odd:[&>td>span]:w-[54%]" key={`loading-${rowIndex}`} aria-hidden="true">{columns.map(column => <td key={column.key}><span /></td>)}</tr>)}
+              <tr>
+                <td colSpan={columns.length}>
+                  <span className="sr-only" role="status" aria-live="polite">
+                    {loadingLabel}
+                  </span>
+                </td>
+              </tr>
+              {Array.from({ length: 4 }, (_, rowIndex) => (
+                <tr
+                  className="[&>td]:px-4 [&>td]:py-[15px] [&>td]:border-b [&>td]:border-[#edf0f3] [&>td>span]:block [&>td>span]:w-[72%] [&>td>span]:h-3 [&>td>span]:rounded-[5px] [&>td>span]:bg-[linear-gradient(90deg,#edf0f4_25%,#f8f9fa_50%,#edf0f4_75%)] [&>td>span]:bg-[length:200%_100%] [&>td>span]:animate-skeleton-sweep odd:[&>td>span]:w-[54%]"
+                  key={`loading-${rowIndex}`}
+                  aria-hidden="true"
+                >
+                  {columns.map(column => (
+                    <td key={column.key}>
+                      <span />
+                    </td>
+                  ))}
+                </tr>
+              ))}
             </>
-          ) : rows.length ? rows.map((row, index) => (
-            <tr
-              key={getRowKey(row, index)}
-              className={onRowActivate ? "dataTableRowAction" : undefined}
-              role={onRowActivate ? "link" : undefined}
-              tabIndex={onRowActivate ? 0 : undefined}
-              aria-label={onRowActivate ? getRowLabel?.(row) : undefined}
-              onClick={event => {
-                if (onRowActivate && !isInteractiveTarget(event.target)) onRowActivate(row);
-              }}
-              onKeyDown={event => {
-                if (onRowActivate && (event.key === "Enter" || event.key === " ") && !isInteractiveTarget(event.target)) {
-                  event.preventDefault();
-                  onRowActivate(row);
-                }
-              }}
-            >
-              {columns.map(column => <td className={column.className} data-label={column.label} key={column.key}>{column.render(row)}</td>)}
+          ) : rows.length ? (
+            rows.map((row, index) => (
+              <tr
+                key={getRowKey(row, index)}
+                className={cn(
+                  "hover:bg-[#fffafa] max-tablet:block max-tablet:w-full max-tablet:border max-tablet:border-[#e0e5ec] max-tablet:rounded-[10px] max-tablet:bg-white max-tablet:shadow-[0_2px_8px_rgba(15,23,42,0.04)] max-tablet:p-[8px_14px]",
+                  onRowActivate &&
+                    "cursor-pointer focus-visible:outline focus-visible:outline-3 focus-visible:outline-[rgba(237,28,36,0.24)] focus-visible:-outline-offset-3 focus-visible:bg-[#fff8f8]"
+                )}
+                role={onRowActivate ? "link" : undefined}
+                tabIndex={onRowActivate ? 0 : undefined}
+                aria-label={onRowActivate ? getRowLabel?.(row) : undefined}
+                onClick={event => {
+                  if (onRowActivate && !isInteractiveTarget(event.target)) onRowActivate(row);
+                }}
+                onKeyDown={event => {
+                  if (onRowActivate && (event.key === "Enter" || event.key === " ") && !isInteractiveTarget(event.target)) {
+                    event.preventDefault();
+                    onRowActivate(row);
+                  }
+                }}
+              >
+                {columns.map(column => (
+                  <td
+                    className={cn(
+                      "p-4 border-b border-[#edf0f3] text-[#313b48] text-[13px] align-middle last:border-b-0 max-tablet:grid max-tablet:grid-cols-[minmax(92px,38%)_minmax(0,1fr)] max-tablet:gap-3 max-tablet:py-[9px] max-tablet:px-0 max-tablet:border-b-0 max-tablet:text-[13px] max-tablet:overflow-wrap-anywhere max-tablet:before:content-[attr(data-label)] max-tablet:before:text-[#697586] max-tablet:before:text-[10px] max-tablet:before:font-extrabold max-tablet:before:tracking-[0.05em] max-tablet:before:uppercase",
+                      column.className
+                    )}
+                    data-label={column.label}
+                    key={column.key}
+                  >
+                    {column.render(row)}
+                  </td>
+                ))}
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={columns.length} className="p-0 border-b-0 max-tablet:block max-tablet:before:hidden">
+                <div className="min-h-[120px] flex items-center justify-center">{empty}</div>
+              </td>
             </tr>
-          )) : (
-            <tr><td colSpan={columns.length}><div className="empty">{empty}</div></td></tr>
           )}
         </tbody>
       </table>

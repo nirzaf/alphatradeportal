@@ -2636,7 +2636,7 @@ export function LanguageSwitcher() {
 
   return (
     <label className={`flex items-center min-h-11 relative${switching ? " [&>select]:border-brand [&>select]:bg-[#fffafa] [&>select]:shadow-[0_0_0_3px_rgba(237,28,36,.10)]" : ""}`}>
-      <span className="srOnly">{t("language")}</span>
+      <span className="sr-only">{t("language")}</span>
       <select
         value={language}
         onChange={event => handleLanguageChange(event.target.value as Language)}
