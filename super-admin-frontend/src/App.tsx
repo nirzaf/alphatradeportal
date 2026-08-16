@@ -35,77 +35,423 @@ export default function App() {
 function LoginScreen() {
   const { t } = useLanguage();
   const { login } = useAuth();
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
-  const [error, setError] = useState(""); const [working, setWorking] = useState(false); const [resetSent, setResetSent] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [working, setWorking] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+
   const requestReset = async () => {
     if (!email.trim()) return setError(t("businessEmail"));
-    setWorking(true); setError("");
+    setWorking(true);
+    setError("");
     try {
-      const result = await authClient.requestPasswordReset({ email: email.trim().toLowerCase(), redirectTo: `${window.location.origin}/reset-password` });
+      const result = await authClient.requestPasswordReset({
+        email: email.trim().toLowerCase(),
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
       if (result.error) throw new Error(result.error.message);
       setResetSent(true);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : t("otpSendFailed")); }
-    finally { setWorking(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("otpSendFailed"));
+    } finally {
+      setWorking(false);
+    }
   };
-  return <main className="min-h-dvh grid grid-cols-1 bg-white"><section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)]"><form className="w-[min(460px,100%)] p-[42px] rounded-[20px] border border-[#e4e8ef] bg-white/96 shadow-[0_24px_70px_rgba(23,23,23,.10)]" onSubmit={async event => {
-    event.preventDefault(); setWorking(true); setError("");
-    try { await login(email, password); } catch (cause) { setError(cause instanceof Error ? cause.message : t("invalidCredentials")); } finally { setWorking(false); }
-  }}><BrandLogo variant="white" /><span className="block mb-[18px] text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("superAdminPortal")}</span><h1 className="m-0 mb-2 font-display font-extrabold text-[clamp(28px,4vw,38px)] leading-[1.12] text-balance">{t("superAdminAccess")}</h1><p className="m-0 mb-[26px] text-ink-muted text-sm leading-relaxed">{t("issuedCredentials")}</p><label className="grid gap-2 mt-[18px] text-[#344054] text-sm font-bold">{t("businessEmail")}<input name="email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required className="w-full min-h-12 px-3.5 rounded-[10px] border border-[#cfd6df] bg-white text-ink text-base leading-snug focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark" /></label><PasswordField label={t("password")} name="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /><AsyncButton type="submit" pending={working} pendingLabel={t("signingIn")}>{t("signIn")}</AsyncButton><button type="button" disabled={working} onClick={() => void requestReset()} className="min-h-11 border-0 bg-transparent text-brand-dark text-xs font-extrabold disabled:opacity-60">{t("forgotPassword")}</button>{resetSent && <div className="bg-[#eef7ff] text-[#24558c] border border-[#cfe3fa] rounded-md px-2.5 py-2 text-xs leading-relaxed mt-2.5 break-words">{t("passwordResetSentNotice")}</div>}{error && <div className="m-0 mt-4 px-4 py-3 rounded-lg border border-[#f0c4c4] bg-[#fff3f3] text-[#a72e2e] text-xs" role="alert">{error}</div>}</form></section></main>;
+
+  return (
+    <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
+      <section className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-[#dfe3e8] bg-white shadow-[0_28px_70px_rgba(19,24,34,.12)]" aria-labelledby="super-admin-login-title">
+        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-[#101216] text-white">
+          <div className="flex items-center gap-3">
+            <span className="size-10 p-1.5 rounded-lg bg-white grid place-items-center shadow-xs">
+              <BrandLogo />
+            </span>
+            <span className="grid gap-0.5 min-w-0">
+              <b className="text-white font-display font-extrabold text-xs tracking-wider">ALPHA TRADE CENTRE</b>
+              <small className="text-[#c4c8cf] text-[9px] font-extrabold tracking-widest uppercase">{t("superAdminPortal")}</small>
+            </span>
+          </div>
+          <LanguageSwitcher />
+        </header>
+
+        <div className="p-6 sm:p-8">
+          <div className="size-12 rounded-2xl bg-brand-soft text-brand-dark flex items-center justify-center mb-5" aria-hidden="true">
+            <ShieldAlert size={24} />
+          </div>
+          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("superAdminPortal")}</span>
+          <h1 id="super-admin-login-title" className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight">{t("superAdminAccess")}</h1>
+          <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">{t("issuedCredentials")}</p>
+
+          <form
+            className="space-y-4"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setWorking(true);
+              setError("");
+              try {
+                await login(email, password);
+              } catch (cause) {
+                setError(cause instanceof Error ? cause.message : t("invalidCredentials"));
+              } finally {
+                setWorking(false);
+              }
+            }}
+          >
+            <label className="block text-sm font-bold text-[#344054]">
+              {t("businessEmail")}
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+                className="mt-1.5 w-full min-h-12 px-3.5 rounded-[10px] border border-[#cfd6df] bg-white text-ink text-sm leading-snug focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark transition-all"
+              />
+            </label>
+
+            <PasswordField
+              label={t("password")}
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+
+            {error && (
+              <div className="p-3 rounded-lg border border-[#f0c4c4] bg-[#fff3f3] text-[#a72e2e] text-xs leading-relaxed" role="alert">
+                {error}
+              </div>
+            )}
+
+            {resetSent && (
+              <div className="bg-[#eef7ff] text-[#24558c] border border-[#cfe3fa] rounded-md px-3 py-2.5 text-xs leading-relaxed break-words" role="status">
+                {t("passwordResetSentNotice")}
+              </div>
+            )}
+
+            <div className="pt-2 space-y-3">
+              <AsyncButton
+                className="w-full min-h-[48px] rounded-xl font-bold text-sm"
+                type="submit"
+                pending={working}
+                pendingLabel={t("signingIn")}
+              >
+                {t("signIn")}
+              </AsyncButton>
+
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  disabled={working}
+                  onClick={() => void requestReset()}
+                  className="min-h-11 px-2 border-0 bg-transparent text-brand text-xs font-bold hover:underline cursor-pointer disabled:opacity-60"
+                >
+                  {t("forgotPassword")}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <footer className="px-6 py-3.5 border-t border-[#e8eaee] bg-[#fafafa] flex items-center justify-between gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5"><LockKeyhole size={14} aria-hidden="true" /> {t("secureSessionNotice")}</span>
+        </footer>
+      </section>
+    </main>
+  );
 }
 
 function ResetPasswordScreen() {
-  const { t } = useLanguage(); const token = new URLSearchParams(window.location.search).get("token") ?? "";
-  const [password, setPassword] = useState(""); const [confirmation, setConfirmation] = useState(""); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [saving, setSaving] = useState(false);
-  return <main className="min-h-dvh grid grid-cols-1 bg-white"><section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)]"><form className="w-[min(480px,100%)]" onSubmit={async event => { event.preventDefault(); setError(""); if (!token) return setError(t("resetLinkMissingToken")); if (password !== confirmation) return setError(t("passwordsDoNotMatch")); setSaving(true); try { const result = await authClient.resetPassword({ newPassword: password, token }); if (result.error) throw new Error(result.error.message); setMessage(t("passwordChangedSuccess")); } catch { setError(t("resetLinkInvalid")); } finally { setSaving(false); } }}><BrandLogo variant="white" /><span className="block mb-[18px] text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("passwordRecovery")}</span><h1 className="m-0 mb-2 font-display font-extrabold text-[clamp(28px,4vw,38px)] leading-[1.12] text-balance">{t("chooseNewPassword")}</h1><p className="m-0 mb-[26px] text-ink-muted text-sm leading-relaxed">{t("chooseNewPasswordDesc")}</p><PasswordField label={t("newPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="new-password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /><PasswordField label={t("confirmPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="confirm-password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} /><AsyncButton type="submit" pending={saving} pendingLabel={t("saving")}>{t("updatePassword")}</AsyncButton>{error && <div className="m-0 mt-4 px-4 py-3 rounded-lg border border-[#f0c4c4] bg-[#fff3f3] text-[#a72e2e] text-xs" role="alert">{error}</div>}{message && <div className="bg-[#eef7ff] text-[#24558c] border border-[#cfe3fa] rounded-md px-2.5 py-2 text-xs leading-relaxed mt-2.5 break-words">{message}</div>}<button type="button" onClick={() => { window.location.href = "/"; }} className="min-h-11 border-0 bg-transparent text-brand text-xs font-bold">{t("backToSignIn")}</button></form></section></main>;
+  const { t } = useLanguage();
+  const token = new URLSearchParams(window.location.search).get("token") ?? "";
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  return (
+    <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
+      <section className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-[#dfe3e8] bg-white shadow-[0_28px_70px_rgba(19,24,34,.12)]" aria-labelledby="super-admin-reset-title">
+        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-[#101216] text-white">
+          <div className="flex items-center gap-3">
+            <span className="size-10 p-1.5 rounded-lg bg-white grid place-items-center shadow-xs">
+              <BrandLogo />
+            </span>
+            <span className="grid gap-0.5 min-w-0">
+              <b className="text-white font-display font-extrabold text-xs tracking-wider">ALPHA TRADE CENTRE</b>
+              <small className="text-[#c4c8cf] text-[9px] font-extrabold tracking-widest uppercase">{t("superAdminPortal")}</small>
+            </span>
+          </div>
+          <LanguageSwitcher />
+        </header>
+
+        <div className="p-6 sm:p-8">
+          <div className="size-12 rounded-2xl bg-brand-soft text-brand-dark flex items-center justify-center mb-5" aria-hidden="true">
+            <KeyRound size={24} />
+          </div>
+          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("passwordRecovery")}</span>
+          <h1 id="super-admin-reset-title" className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight">{t("chooseNewPassword")}</h1>
+          <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">{t("chooseNewPasswordDesc")}</p>
+
+          <form
+            className="space-y-4"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setError("");
+              if (!token) return setError(t("resetLinkMissingToken"));
+              if (password !== confirmation) return setError(t("passwordsDoNotMatch"));
+              setSaving(true);
+              try {
+                const result = await authClient.resetPassword({ newPassword: password, token });
+                if (result.error) throw new Error(result.error.message);
+                setMessage(t("passwordChangedSuccess"));
+              } catch {
+                setError(t("resetLinkInvalid"));
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            <PasswordField
+              label={t("newPassword")}
+              required
+              minLength={PASSWORD_MIN_LENGTH}
+              maxLength={PASSWORD_MAX_LENGTH}
+              name="new-password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <PasswordField
+              label={t("confirmPassword")}
+              required
+              minLength={PASSWORD_MIN_LENGTH}
+              maxLength={PASSWORD_MAX_LENGTH}
+              name="confirm-password"
+              autoComplete="new-password"
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+            />
+
+            {error && (
+              <div className="p-3 rounded-lg border border-[#f0c4c4] bg-[#fff3f3] text-[#a72e2e] text-xs leading-relaxed" role="alert">
+                {error}
+              </div>
+            )}
+
+            {message && (
+              <div className="bg-[#eef7ff] text-[#24558c] border border-[#cfe3fa] rounded-md px-3 py-2.5 text-xs leading-relaxed break-words" role="status">
+                {message}
+              </div>
+            )}
+
+            <div className="pt-2 space-y-3">
+              <AsyncButton
+                className="w-full min-h-[48px] rounded-xl font-bold text-sm"
+                type="submit"
+                pending={saving}
+                pendingLabel={t("saving")}
+              >
+                {t("updatePassword")}
+              </AsyncButton>
+
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => { window.location.href = "/"; }}
+                  className="min-h-11 px-2 border-0 bg-transparent text-brand text-xs font-bold hover:underline cursor-pointer"
+                >
+                  {t("backToSignIn")}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <footer className="px-6 py-3.5 border-t border-[#e8eaee] bg-[#fafafa] flex items-center justify-between gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5"><LockKeyhole size={14} aria-hidden="true" /> {t("secureSessionNotice")}</span>
+        </footer>
+      </section>
+    </main>
+  );
 }
 
 function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => void }) {
-  const { t } = useLanguage(); const { requestSuperAdminOtp, verifySuperAdminOtp, logout } = useAuth();
+  const { t } = useLanguage();
+  const { requestSuperAdminOtp, verifySuperAdminOtp, logout } = useAuth();
   const codeInputId = useId();
-  const [code, setCode] = useState(""); const [sent, setSent] = useState(false); const [working, setWorking] = useState(false); const [cooldown, setCooldown] = useState(0); const [error, setError] = useState("");
-  useEffect(() => { if (cooldown <= 0) return; const timer = window.setInterval(() => setCooldown(value => Math.max(0, value - 1)), 1000); return () => window.clearInterval(timer); }, [cooldown > 0]);
-  const send = async () => { if (working || cooldown > 0) return; setWorking(true); setError(""); try { await requestSuperAdminOtp(); setSent(true); setCooldown(60); } catch (cause) { setCooldown(0); setError(cause instanceof Error ? cause.message : t("otpSendFailed")); } finally { setWorking(false); } };
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown > 0]);
+
+  const send = async () => {
+    if (working || cooldown > 0) return;
+    setWorking(true);
+    setError("");
+    try {
+      await requestSuperAdminOtp();
+      setSent(true);
+      setCooldown(60);
+    } catch (cause) {
+      setCooldown(0);
+      setError(cause instanceof Error ? cause.message : t("otpSendFailed"));
+    } finally {
+      setWorking(false);
+    }
+  };
+
   const maskedEmail = email.replace(/^(.{2}).*(@.*)$/, "$1••••$2");
   const errorId = error ? `${codeInputId}-error` : undefined;
   const descriptionId = sent ? `${codeInputId}-description` : undefined;
   const inputDescription = [descriptionId, errorId].filter(Boolean).join(" ") || undefined;
 
-  return <main className="min-h-dvh p-[clamp(20px,5vw,64px)] grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
-    <section className="w-[min(500px,100%)] overflow-hidden rounded-[20px] border border-[#dfe3e8] bg-white shadow-[0_28px_70px_rgba(19,24,34,.12)]" aria-labelledby="super-admin-otp-title">
-      <header className="static h-auto px-7 py-5 flex items-center gap-3.5 border-0 bg-[#101216] text-white">
-        <span className="size-[52px] p-1.5 rounded-[10px] bg-white grid place-items-center shadow-[inset_0_0_0_1px_rgba(0,0,0,.06)]"><BrandLogo /></span>
-        <span className="grid gap-1 min-w-0"><b className="text-white font-display font-extrabold text-[13px] leading-snug tracking-[0.08em]">ALPHA TRADE CENTRE</b><small className="text-[#c4c8cf] text-[9px] font-extrabold tracking-[0.17em]">{t("superAdminPortal")}</small></span>
-      </header>
-      <div className="px-[38px] pt-[34px] pb-7">
-        <span className="size-[52px] mb-[21px] grid place-items-center rounded-[14px] border border-[#f2c7ca] bg-[#fff1f2] text-brand-dark" aria-hidden="true"><ShieldCheck size={27} /></span>
-        <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("secureVerification")}</span>
-        <h1 id="super-admin-otp-title" className="m-0 font-display font-extrabold text-[clamp(28px,5vw,36px)] leading-[1.12] tracking-[-0.03em] text-balance">{sent ? t("checkYourEmail") : t("verifyYourIdentity")}</h1>
-        <p className="my-2.5 mb-[22px] text-[#616a77] text-sm leading-relaxed text-pretty">{sent ? t("otpSentDesc") : t("superAdminVerificationDesc")}</p>
-        <div className="min-w-0 px-[15px] py-3.5 rounded-[11px] border border-[#e0e4e9] bg-[#f8f9fa] flex items-center gap-3 text-[#606a77]">
-          <Mail size={20} aria-hidden="true" />
-          <div className="min-w-0 grid gap-[3px]"><small className="text-[#737c88] text-[11px] font-bold">{t("codeDeliveryAddress")}</small><b className="break-words text-[#20242b] text-sm">{maskedEmail}</b></div>
-          {sent && <CircleCheck size={20} aria-label={t("codeSent")} className="ml-auto text-success flex-none" />}
+  return (
+    <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
+      <section className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-[#dfe3e8] bg-white shadow-[0_28px_70px_rgba(19,24,34,.12)]" aria-labelledby="super-admin-otp-title">
+        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-[#101216] text-white">
+          <div className="flex items-center gap-3">
+            <span className="size-10 p-1.5 rounded-lg bg-white grid place-items-center shadow-xs">
+              <BrandLogo />
+            </span>
+            <span className="grid gap-0.5 min-w-0">
+              <b className="text-white font-display font-extrabold text-xs tracking-wider">ALPHA TRADE CENTRE</b>
+              <small className="text-[#c4c8cf] text-[9px] font-extrabold tracking-widest uppercase">{t("superAdminPortal")}</small>
+            </span>
+          </div>
+          <LanguageSwitcher />
+        </header>
+        <div className="p-6 sm:p-8">
+          <span className="size-12 mb-5 grid place-items-center rounded-2xl bg-brand-soft text-brand-dark" aria-hidden="true">
+            <ShieldCheck size={24} />
+          </span>
+          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("secureVerification")}</span>
+          <h1 id="super-admin-otp-title" className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight">
+            {sent ? t("checkYourEmail") : t("verifyYourIdentity")}
+          </h1>
+          <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">
+            {sent ? t("otpSentDesc") : t("superAdminVerificationDesc")}
+          </p>
+          <div className="min-w-0 px-4 py-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-3 text-slate-600">
+            <Mail size={18} aria-hidden="true" className="text-slate-400 shrink-0" />
+            <div className="min-w-0 grid gap-0.5">
+              <small className="text-slate-500 text-[11px] font-bold">{t("codeDeliveryAddress")}</small>
+              <b className="break-words text-slate-800 text-sm font-semibold">{maskedEmail}</b>
+            </div>
+            {sent && <CircleCheck size={18} aria-label={t("codeSent")} className="ml-auto text-emerald-600 shrink-0" />}
+          </div>
+          {sent ? (
+            <form
+              className="mt-6 space-y-4"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setWorking(true);
+                setError("");
+                try {
+                  await verifySuperAdminOtp(code);
+                  onVerified();
+                } catch (cause) {
+                  setError(cause instanceof Error ? cause.message : t("otpInvalid"));
+                } finally {
+                  setWorking(false);
+                }
+              }}
+            >
+              <label htmlFor={codeInputId} className="block text-sm font-bold text-slate-700">
+                {t("verificationCode")}
+              </label>
+              <input
+                id={codeInputId}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="••••••"
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+                aria-invalid={Boolean(error)}
+                aria-describedby={inputDescription}
+                disabled={working}
+                autoFocus
+                required
+                className="w-full h-14 px-4 rounded-xl border border-slate-300 bg-white text-center font-display font-extrabold text-2xl tracking-[0.3em] tabular-nums caret-brand focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark aria-invalid:border-red-500 disabled:bg-slate-100 transition-all"
+              />
+              {error && (
+                <div id={errorId} className="p-3 rounded-lg border border-[#efc6c9] bg-[#fff2f3] text-[#8f151c] text-xs leading-relaxed" role="alert">
+                  {error}
+                </div>
+              )}
+              <AsyncButton
+                className="w-full min-h-[48px] rounded-xl font-bold text-sm"
+                type="submit"
+                pending={working}
+                pendingLabel={t("verifyingCode")}
+                disabled={code.length !== 6}
+              >
+                {t("verifyAndContinue")}
+              </AsyncButton>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-1.5 text-slate-500 text-xs">
+                <span>{t("didNotReceiveCode")}</span>
+                <button
+                  type="button"
+                  disabled={working || cooldown > 0}
+                  onClick={() => void send()}
+                  className="min-h-11 px-1.5 border-0 bg-transparent text-brand text-xs font-bold hover:underline cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {cooldown ? t("resendIn", { seconds: cooldown }) : t("resendCode")}
+                </button>
+              </div>
+              <div id={descriptionId} className="pt-4 border-t border-slate-100 flex items-start gap-2 text-slate-500 text-xs leading-relaxed">
+                <LockKeyhole size={14} aria-hidden="true" className="shrink-0 mt-0.5 text-slate-400" />
+                <span>{t("otpExpiryNotice")}</span>
+              </div>
+            </form>
+          ) : (
+            <div className="mt-6 space-y-3">
+              <AsyncButton
+                className="w-full min-h-[48px] rounded-xl font-bold text-sm"
+                type="button"
+                pending={working}
+                pendingLabel={t("sendingCode")}
+                onClick={() => void send()}
+              >
+                {t("sendVerificationCode")}
+              </AsyncButton>
+              {error && (
+                <div className="p-3 rounded-lg border border-[#efc6c9] bg-[#fff2f3] text-[#8f151c] text-xs leading-relaxed" role="alert">
+                  {error}
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        {sent ? <form className="mt-[22px]" onSubmit={async event => {
-          event.preventDefault(); setWorking(true); setError("");
-          try { await verifySuperAdminOtp(code); onVerified(); }
-          catch (cause) { setError(cause instanceof Error ? cause.message : t("otpInvalid")); }
-          finally { setWorking(false); }
-        }}>
-          <label htmlFor={codeInputId} className="block mb-2 text-[#313741] text-[13px] font-extrabold">{t("verificationCode")}</label>
-          <input id={codeInputId} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="••••••" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} aria-invalid={Boolean(error)} aria-describedby={inputDescription} disabled={working} autoFocus required className="w-full h-[58px] px-[18px] rounded-[10px] border border-[#cfd5dd] bg-white text-center font-display font-extrabold text-[22px] leading-none tracking-[0.34em] tabular-nums caret-brand placeholder:text-[#b5bbc4] focus-visible:outline-3 focus-visible:outline-brand/15 focus-visible:border-brand aria-invalid:border-[#b4232b] disabled:cursor-wait disabled:bg-[#f4f5f7]" />
-          {error && <div id={errorId} className="mt-3 px-3.5 py-3 rounded-lg border border-[#efc6c9] bg-[#fff2f3] text-[#8f151c] text-xs leading-relaxed" role="alert">{error}</div>}
-          <AsyncButton className="w-full min-h-[50px] mt-5 rounded-[10px] text-sm font-extrabold touch-manipulation disabled:bg-[#c7cbd1] disabled:text-white" type="submit" pending={working} pendingLabel={t("verifyingCode")} disabled={code.length !== 6}>{t("verifyAndContinue")}</AsyncButton>
-          <div className="mt-[17px] flex flex-wrap items-center justify-center gap-1.5 text-[#626b78] text-xs"><span>{t("didNotReceiveCode")}</span><button type="button" disabled={working || cooldown > 0} onClick={() => void send()} className="min-h-11 px-1.5 border-0 bg-transparent text-[#961219] text-xs font-extrabold disabled:cursor-not-allowed disabled:text-[#7c8490]">{cooldown ? t("resendIn", { seconds: cooldown }) : t("resendCode")}</button></div>
-          <div id={descriptionId} className="mt-2.5 pt-[18px] border-t border-[#eceef1] flex items-start gap-2.5 text-[#68717d] text-xs leading-relaxed"><LockKeyhole size={16} aria-hidden="true" className="flex-none mt-[1px]" /><span>{t("otpExpiryNotice")}</span></div>
-        </form> : <>
-          <AsyncButton className="w-full min-h-[50px] mt-5 rounded-[10px] text-sm font-extrabold touch-manipulation disabled:bg-[#c7cbd1] disabled:text-white" type="button" pending={working} pendingLabel={t("sendingCode")} onClick={() => void send()}>{t("sendVerificationCode")}</AsyncButton>
-          {error && <div className="mt-3 px-3.5 py-3 rounded-lg border border-[#efc6c9] bg-[#fff2f3] text-[#8f151c] text-xs leading-relaxed" role="alert">{error}</div>}
-        </>}
-      </div>
-      <footer className="static h-auto px-7 py-3.5 border-0 border-t border-[#e8eaee] bg-[#fafafa] flex items-center justify-between gap-4"><span className="flex items-center gap-[7px] text-[#626b77] text-[10px] font-bold"><LockKeyhole size={14} aria-hidden="true" />{t("secureSessionNotice")}</span><button type="button" onClick={() => void logout()} className="min-w-11 min-h-11 px-2 border-0 bg-transparent text-[#8e151b] text-xs font-extrabold">{t("logout")}</button></footer>
-    </section>
-  </main>;
+        <footer className="px-6 py-3.5 border-t border-[#e8eaee] bg-[#fafafa] flex items-center justify-between gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5">
+            <LockKeyhole size={14} aria-hidden="true" />
+            {t("secureSessionNotice")}
+          </span>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="min-h-11 px-2 border-0 bg-transparent text-brand text-xs font-bold hover:underline cursor-pointer"
+          >
+            {t("logout")}
+          </button>
+        </footer>
+      </section>
+    </main>
+  );
 }
 
 function Denied() { const { t } = useLanguage(); const { logout } = useAuth(); return <main className="min-h-dvh grid grid-cols-1 bg-white"><section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)]"><div className="w-[min(480px,100%)]"><h1 className="font-display font-extrabold text-[clamp(28px,4vw,38px)] leading-[1.12] text-balance">{t("superAdminAccess")}</h1><p className="text-ink-muted text-sm leading-relaxed my-4">{t("accessUnavailableDesc")}</p><button onClick={() => void logout()} className="min-h-11 px-4 rounded-lg border border-[#d9e0e8] bg-white text-[#627084] text-xs font-bold">{t("logout")}</button></div></section></main>; }
