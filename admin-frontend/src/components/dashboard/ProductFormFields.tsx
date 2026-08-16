@@ -1,7 +1,7 @@
 import { IconButton, useLanguage } from "@alphatrade/shared";
 import type { ProductImageAsset } from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
-import { Camera, Image as ImageIcon, Upload, X } from "lucide-react";
+import { Image as ImageIcon, Upload, X } from "lucide-react";
 
 export type ProductFormState = { sku: string; name: string; description: string; category: string; pack: string; price: string; stock: string; image_urls: string[] };
 export type ProductFormErrors = Partial<Record<"sku" | "name" | "category" | "pack" | "price" | "stock" | "images", string>>;
@@ -22,7 +22,6 @@ type Props = {
   onImageUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveImage: (url: string) => void;
   onOpenMediaPicker?: () => void;
-  onOpenCamera?: () => void;
 };
 
 export default function ProductFormFields({
@@ -40,7 +39,6 @@ export default function ProductFormFields({
   onImageUpload,
   onRemoveImage,
   onOpenMediaPicker,
-  onOpenCamera,
 }: Props) {
   const { t } = useLanguage();
   const currentCategoryIsInactive = categories.some(category => category.name === value.category && !category.active);
@@ -183,17 +181,6 @@ export default function ProductFormFields({
               disabled={imageUploading}
             >
               <ImageIcon size={14} aria-hidden="true" /> {t("pickFromMedia")}
-            </button>
-          )}
-
-          {onOpenCamera && (
-            <button
-              type="button"
-              className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-              onClick={onOpenCamera}
-              disabled={imageUploading}
-            >
-              <Camera size={14} aria-hidden="true" /> {t("takePhoto")}
             </button>
           )}
         </div>
