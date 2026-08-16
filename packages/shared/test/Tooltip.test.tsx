@@ -24,9 +24,9 @@ describe("Tooltip", () => {
   });
 
   it("keeps a tooltip inside the viewport when the trigger is near the right edge", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function getBoundingClientRect() {
-      if (this.classList.contains("uiTooltip")) return createRect({ left: 240, right: 284, top: 80, bottom: 124, width: 44, height: 44 });
-      if (this.classList.contains("uiTooltipBubble")) return createRect({ width: 200, height: 32 });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function getBoundingClientRect(this: HTMLElement) {
+      if (this.getAttribute("role") === "tooltip") return createRect({ width: 200, height: 32 });
+      if (this.tagName === "SPAN" && !this.getAttribute("role")) return createRect({ left: 240, right: 284, top: 80, bottom: 124, width: 44, height: 44 });
       return createRect({});
     });
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 300 });
@@ -43,9 +43,9 @@ describe("Tooltip", () => {
   });
 
   it("moves below a trigger when there is not enough room above", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function getBoundingClientRect() {
-      if (this.classList.contains("uiTooltip")) return createRect({ left: 100, right: 144, top: 4, bottom: 48, width: 44, height: 44 });
-      if (this.classList.contains("uiTooltipBubble")) return createRect({ width: 160, height: 36 });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function getBoundingClientRect(this: HTMLElement) {
+      if (this.getAttribute("role") === "tooltip") return createRect({ width: 160, height: 36 });
+      if (this.tagName === "SPAN" && !this.getAttribute("role")) return createRect({ left: 100, right: 144, top: 4, bottom: 48, width: 44, height: 44 });
       return createRect({});
     });
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 400 });
