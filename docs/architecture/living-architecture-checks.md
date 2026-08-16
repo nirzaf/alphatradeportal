@@ -33,7 +33,7 @@ controlling source changes:
 | Admin status PATCH with reason | `backend/app/routers/buyers.py` | `grep -q 'REASON_REQUIRED_STATUSES' backend/app/routers/buyers.py` |
 | App mail via outbox → internal endpoint | `backend/app/services/mail_service.py` | `grep -q '/internal/mail/send' backend/app/services/mail_service.py` |
 | Auth/internal mail selects Resend HTTPS or SMTP | `auth-service/src/config.ts`, `auth-service/src/mailer.ts` | `grep -q 'MAIL_PROVIDER' auth-service/src/config.ts` and `grep -q 'sendWithResend' auth-service/src/mailer.ts` and `grep -q 'sendMail' auth-service/src/mailer.ts` |
-| Outbox flusher lifespan task | `backend/app/main.py` | `grep -q '_outbox_flush_loop' backend/app/main.py` |
+| Outbox flusher background loop | `backend/app/worker.py` | `grep -q '_outbox_flush_loop' backend/app/worker.py` |
 | Inventory optional (default off) | `backend/app/config.py` | `grep -q 'enable_inventory: bool = False' backend/app/config.py` |
 | Catalog V2 returns cursor metadata and preferred images | `backend/app/routers/products.py`, `backend/app/services/product_catalog.py` | `grep -q 'nextCursor' backend/app/routers/products.py` and `grep -q 'preferred_image_urls' backend/app/services/product_catalog.py` |
 | Dependency-aware readiness | `backend/app/main.py`, `nginx/snippets/api.conf`, `docker-compose.yml` | `grep -q '/api/health/ready' backend/app/main.py` and `grep -q 'api/health/ready' nginx/snippets/api.conf docker-compose.yml` |
@@ -75,7 +75,7 @@ map_source_to_artifact() {
     backend/app/models/*.py|backend/app/migrations/versions/*.py)
                                           echo docs/architecture/system-containers.dot docs/architecture/system-model.evidence.md ;;
     backend/app/config.py)                echo docs/architecture/system-model.evidence.md ;;
-    backend/app/main.py|backend/app/services/outbox_service.py|backend/app/services/mail_service.py)
+    backend/app/worker.py|backend/app/services/outbox_service.py|backend/app/services/mail_service.py)
                                           echo docs/architecture/business-flow.dot docs/architecture/system-model.evidence.md ;;
   esac
 }

@@ -87,6 +87,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 | `ckc-auth-migrate-1` | `ckc-auth-migrate` | Exited (0) | Better Auth schema migration |
 | `alphatrade-auth` | `ckc-auth-service` | Up (healthy) | Better Auth + Hono, internal port 3000 |
 | `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 workers; readiness includes PostgreSQL and auth-service checks |
+| `ckc-worker-1` | `ckc-worker` | Up | Background worker: outbox emails, reservation expiry, staged upload cleanup, Gemini image/media jobs |
 | `alphatrade-nginx` | `alphatrade-nginx:production` | Up | Serves built frontend + reverse proxy, 8081/8443 |
 | `alphatrade-rustfs` | `rustfs/rustfs:latest` | Up (healthy) | S3-compatible product image storage; internal ports 9000/9001 |
 | `alphatrade-loki` | `grafana/loki:3.1.0` | Up (healthy, observability profile) | Structured log store; 14-day default retention; loopback `127.0.0.1:3100` only |
