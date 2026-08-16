@@ -5,7 +5,7 @@ import type { PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
   Bell, ChevronDown, Headphones, LayoutDashboard, Sparkles,
-  LogOut, Search, ShoppingCart, Store, X,
+  LogOut, Search, ShoppingCart, Store, User as UserIcon, X,
 } from "lucide-react";
 
 type Props = {
@@ -201,10 +201,22 @@ export default function Header({
 
             {accountMenuOpen && (
               <div
-                className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-50"
+                className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100"
                 role="menu"
                 aria-label={t("accountMenu")}
               >
+                <div className="px-3 py-2 bg-slate-50/80 rounded-xl mb-1.5 border border-slate-100/80">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-7 rounded-lg bg-brand-soft text-brand font-display font-extrabold text-[11px] flex items-center justify-center shrink-0">
+                      {initials}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-900 truncate leading-tight">{user.name}</p>
+                      <p className="text-[10px] text-slate-500 truncate leading-tight mt-0.5">{user.email}</p>
+                    </div>
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   role="menuitem"
@@ -212,20 +224,23 @@ export default function Header({
                     setAccountMenuOpen(false);
                     onProfile();
                   }}
-                  className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 text-left transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer"
                 >
-                  {t("manageProfile")}
+                  <UserIcon size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+                  <span>{t("manageProfile")}</span>
                 </button>
+
                 <div className="border-t border-slate-100 my-1" />
+
                 <AsyncButton
-                  className="w-full px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 min-h-0 bg-transparent hover:bg-red-50 text-red-600 hover:text-red-700 active:bg-red-100 justify-start rounded-xl text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer border-0 shadow-none"
                   type="button"
                   role="menuitem"
                   pending={loggingOut}
                   pendingLabel={t("submitting")}
                   onClick={() => void handleLogout()}
                 >
-                  <LogOut size={16} aria-hidden="true" />
+                  <LogOut size={15} className="shrink-0 text-red-500" aria-hidden="true" />
                   <span>{t("logout")}</span>
                 </AsyncButton>
               </div>
