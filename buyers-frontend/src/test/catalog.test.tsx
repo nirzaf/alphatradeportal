@@ -205,6 +205,11 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(favorite);
     expect(favorite.getAttribute("aria-pressed")).toBe("true");
 
+    // Switch to Favourites tab
+    fireEvent.click(screen.getByRole("button", { name: /Favourites/i }));
+    expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
+    expect(screen.queryByText("Basmati Rice")).toBeNull();
+
     fireEvent.click(screen.getAllByRole("button", { name: /^Add to cart$/i })[0]);
     expect(screen.getByRole("button", { name: /Decrease Ceylon Tea/i })).toBeTruthy();
   });

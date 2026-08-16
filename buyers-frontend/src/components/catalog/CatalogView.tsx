@@ -3,7 +3,7 @@ import type { CatalogListResponse, Product } from "@alphatrade/shared";
 import { FilterChip, EmptyState, Button, useLanguage, localizeCategory } from "@alphatrade/shared";
 import { getCatalogPage } from "@alphatrade/shared/api";
 import { useCart } from "@/contexts/CartContext";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Heart, Search } from "lucide-react";
 import { ProductCard } from "./ProductCard";
 import { CatalogSidebar } from "./CatalogSidebar";
 import { CatalogHero } from "./CatalogHero";
@@ -82,7 +82,21 @@ export default function CatalogView({
 }: Props) {
   const { add, getProductQty } = useCart();
   const { t, language, formatNumber } = useLanguage();
-  const [favorites, setFavorites] = useState<number[]>([]);
+  const [favorites, setFavorites] = useState<number[]>(() => {
+    try {
+      const stored = window.localStorage.getItem("atc.buyer.favorites");
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("atc.buyer.favorites", JSON.stringify(favorites));
+    } catch {}
+  }, [favorites]);
+
   const [mobileFilters, setMobileFilters] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(
     () => window.localStorage.getItem("atc.buyer.filtersCollapsed") === "1"
@@ -195,13 +209,15 @@ export default function CatalogView({
       setLoading(true);
       setErrorMessage("");
 
+      const isFavCategory = filters.category === "Favourites";
+
       try {
         const response: CatalogListResponse = await getCatalogPage(
           {
             cursor: cursor ?? undefined,
-            limit: PAGE_SIZE,
+            limit: isFavCategory ? 50 : PAGE_SIZE,
             search: searchDebounced || undefined,
-            category: filters.category === DEFAULT_CATEGORY ? undefined : filters.category,
+            category: isFavCategory || filters.category === DEFAULT_CATEGORY ? undefined : filters.category,
             on_offer: filters.specialOffersOnly || undefined,
             in_stock: filters.inStockOnly || undefined,
             sort: toBackendSort(filters.sort),
@@ -289,9 +305,22 @@ export default function CatalogView({
     return () => window.removeEventListener("popstate", handlePopState);
   }, [setSearchQuery]);
 
+  const displayedItems = useMemo(() => {
+    if (filters.category === "Favourites") {
+      return items.filter((product) => favorites.includes(product.id));
+    }
+    return items;
+  }, [items, favorites, filters.category]);
+
   const activeFilters = useMemo(() => {
     const chips: { key: string; label: string; remove: () => void }[] = [];
-    if (filters.category !== DEFAULT_CATEGORY) {
+    if (filters.category === "Favourites") {
+      chips.push({
+        key: "cat",
+        label: t("favourites"),
+        remove: () => setCategory(DEFAULT_CATEGORY),
+      });
+    } else if (filters.category !== DEFAULT_CATEGORY) {
       chips.push({
         key: "cat",
         label: localizeCategory(filters.category, language),
@@ -371,6 +400,7 @@ export default function CatalogView({
           categoryCounts={categoryCounts}
           selectedCategory={filters.category}
           totalCount={totalCount}
+          favoritesCount={favorites.length}
           onSelectCategory={setCategory}
           inStockOnly={filters.inStockOnly}
           onToggleInStockOnly={setInStockOnly}
@@ -396,8 +426,8 @@ export default function CatalogView({
           {/* Toolbar */}
           <CatalogToolbar
             category={filters.category}
-            totalCount={totalCount}
-            itemsCount={items.length}
+            totalCount={filters.category === "Favourites" ? displayedItems.length : totalCount}
+            itemsCount={displayedItems.length}
             sort={filters.sort}
             onSortChange={setSort}
             onOpenMobileFilters={() => setMobileFilters(true)}
@@ -459,9 +489,9 @@ export default function CatalogView({
           ) : null}
 
           {/* Product Grid */}
-          {!loading && items.length > 0 ? (
+          {!loading && displayedItems.length > 0 ? (
             <div className="productGrid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full">
-              {items.map((product) => (
+              {displayedItems.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}
@@ -474,22 +504,35 @@ export default function CatalogView({
               ))}
             </div>
           ) : !loading && !errorMessage ? (
-            <EmptyState
-              icon={<Search size={28} />}
-              title={t("noProducts")}
-              description={t("tryAnother")}
-              action={
-                <Button variant="secondary" onClick={clearFilters}>
-                  {t("clearFilters")}
-                </Button>
-              }
-            />
+            filters.category === "Favourites" ? (
+              <EmptyState
+                icon={<Heart size={28} className="text-brand fill-brand/20" />}
+                title={t("noFavoritesYet")}
+                description={t("noFavoritesDesc")}
+                action={
+                  <Button variant="secondary" onClick={() => setCategory(DEFAULT_CATEGORY)}>
+                    {t("browseCatalog")}
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<Search size={28} />}
+                title={t("noProducts")}
+                description={t("tryAnother")}
+                action={
+                  <Button variant="secondary" onClick={clearFilters}>
+                    {t("clearFilters")}
+                  </Button>
+                }
+              />
+            )
           ) : null}
 
           {/* Load More Button / Showing All Summary */}
-          {items.length > 0 && (
+          {displayedItems.length > 0 && (
             <div className="mt-10 flex justify-center">
-              {hasMore ? (
+              {hasMore && filters.category !== "Favourites" ? (
                 <Button
                   variant="secondary"
                   size="lg"
@@ -504,7 +547,7 @@ export default function CatalogView({
                 </Button>
               ) : (
                 <p className="text-xs text-slate-400 font-medium tracking-wide">
-                  {t("showingAll", { count: formatNumber(items.length) })}
+                  {t("showingAll", { count: formatNumber(displayedItems.length) })}
                 </p>
               )}
             </div>

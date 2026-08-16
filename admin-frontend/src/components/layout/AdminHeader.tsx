@@ -19,6 +19,7 @@ export default function AdminHeader({ user, portalData, onLogout, onProfile, onM
   const [loggingOut, setLoggingOut] = useState(false);
   async function handleLogout() { if (loggingOut) return; setLoggingOut(true); try { await onLogout(); } finally { setLoggingOut(false); } }
   const initials = user.name.trim().split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase() || "AD";
+  const pendingCount = portalData.userRetention.filter(b => b.status === "pending" || b.status === "pending_approval").length;
 
   return (
     <>
@@ -39,8 +40,19 @@ export default function AdminHeader({ user, portalData, onLogout, onProfile, onM
           <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60"><i className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />{t("allSystemsOperational")}</span>
           <LanguageSwitcher />
           <Tooltip label={t("notifications")}>
-            <button className="relative size-10 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand" type="button" aria-label={t("notifications")} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(v => !v)}>
-              <Bell size={18} aria-hidden="true" />{!notificationsOpen && <i className="absolute top-2 right-2 size-2 rounded-full bg-brand" aria-hidden="true" />}
+            <button
+              className="relative size-10 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand"
+              type="button"
+              aria-label={t("notifications")}
+              aria-expanded={notificationsOpen}
+              onClick={() => setNotificationsOpen(v => !v)}
+            >
+              <Bell size={18} aria-hidden="true" />
+              {pendingCount > 0 && !notificationsOpen && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200">
+                  {pendingCount > 9 ? "9+" : pendingCount}
+                </span>
+              )}
             </button>
           </Tooltip>
           <button className="flex items-center gap-2.5 p-1.5 pr-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-slate-100/80 transition-colors cursor-pointer text-left" onClick={onProfile} aria-label={t("openProfile")}>
