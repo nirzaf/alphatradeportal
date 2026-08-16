@@ -1,51 +1,65 @@
-:root {
-  --font-sans: "DM Sans", sans-serif;
-  --font-display: "Manrope", sans-serif;
-  --page-gutter: clamp(16px, 4vw, 64px);
-}
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-surface-subtle);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-html {
-  font-family: var(--font-sans);
-  color: #171717;
-  background-color: #f8fafc;
-  -webkit-font-smoothing: antialiased;
-  scroll-behavior: smooth;
-}
+  body {
+    margin: 0;
+    overflow-x: hidden;
+  }
 
-body {
-  margin: 0;
-  color: var(--color-ink, #171717);
-  overflow-x: hidden;
-}
+  html[lang="ta-LK"] body {
+    font-family: var(--font-tamil);
+  }
 
-html[lang="ta-LK"] body {
-  font-family: "Noto Sans Tamil", "DM Sans", sans-serif;
-}
+  html[lang="si-LK"] body {
+    font-family: var(--font-sinhala);
+  }
 
-html[lang="si-LK"] body {
-  font-family: "Noto Sans Sinhala", "DM Sans", sans-serif;
-}
+  button,
+  a,
+  input,
+  select {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
 
-button,
-a,
-input,
-select {
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
+  /* Standard CSS scrollbar styling */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-dark) transparent;
+  }
 
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  /* WebKit custom scrollbar styling for pixel-precise pill thumb */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border-dark);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-subtle);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }

@@ -40,4 +40,134 @@
   --shadow-card-hover: 0 8px 24px -4px rgba(0, 0, 0, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.04);
   --shadow-drawer: -15px 0 40px rgba(7, 22, 50, 0.18);
   --shadow-modal: 0 20px 50px rgba(0, 0, 0, 0.16);
+
+  --breakpoint-tablet: 51.25rem;
+
+  --animate-toast-slide-up: toastSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-toast-fade-out: toastFadeOut 0.3s ease forwards;
+  --animate-shimmer-sweep: shimmerSweep 1.3s ease-in-out infinite;
+  --animate-pulse-glow: pulseGlow 2s ease-in-out infinite;
+  --animate-spin-smooth: spinSmooth 0.75s linear infinite;
+  --animate-modal-fade-in: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-drawer-slide-right: drawerSlideRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-drawer-slide-left: drawerSlideLeft 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-skeleton-sweep: skeletonSweep 1.3s ease-in-out infinite;
+  --animate-enhancement-text-fade: enhancementTextFade 2.5s ease-in-out infinite;
+  --animate-enhancement-wave: enhancementWave 2s ease-in-out infinite;
+  --animate-enhancement-step-pulse: enhancementStepPulse 1.5s ease-in-out infinite;
+
+  @keyframes toastSlideUp {
+    from {
+      transform: translateY(16px);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes toastFadeOut {
+    to {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  @keyframes shimmerSweep {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+
+  @keyframes skeletonSweep {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  @keyframes pulseGlow {
+    0%, 100% {
+      box-shadow: 0 0 0 0 rgba(237, 28, 36, 0.4);
+    }
+    50% {
+      box-shadow: 0 0 0 8px rgba(237, 28, 36, 0);
+    }
+  }
+
+  @keyframes spinSmooth {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes modalFadeIn {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  @keyframes drawerSlideRight {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes drawerSlideLeft {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes enhancementTextFade {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.65;
+    }
+  }
+
+  @keyframes enhancementStepPulse {
+    0%, 100% {
+      box-shadow: 0 0 6px rgba(237, 28, 36, 0.35);
+      transform: scale(1.3);
+    }
+    50% {
+      box-shadow: 0 0 14px rgba(237, 28, 36, 0.55);
+      transform: scale(1.45);
+    }
+  }
+
+  @keyframes enhancementWave {
+    0% {
+      background-position: 0% 50%;
+      opacity: 0.6;
+    }
+    50% {
+      background-position: 100% 50%;
+      opacity: 1;
+    }
+    100% {
+      background-position: 0% 50%;
+      opacity: 0.6;
+    }
+  }
 }
