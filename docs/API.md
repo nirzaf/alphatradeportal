@@ -132,7 +132,6 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | --- | --- | --- |
 | GET | `/api/admin/buyers` | List buyers with status |
 | PATCH | `/api/admin/buyers/{buyer_id}/status` | Approve / suspend a buyer |
-| GET | `/api/admin/catalog` | Admin catalog view (incl. inactive) |
 | POST | `/api/admin/catalog` | Catalog sync |
 | PUT | `/api/admin/catalog` | Replace catalog in the legacy bulk-sync contract |
 | GET | `/api/admin/orders` | All orders |
@@ -171,6 +170,7 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | DELETE | `/api/admin/media/{id}` | Delete an unused asset and purge stored objects |
 | POST | `/api/admin/media/{id}/enhance` | Queue a durable Gemini enhancement job (HTTP 202) |
 | POST | `/api/admin/media/{id}/enhance/apply` | Approve a ready candidate or revert it while retaining the original |
+| POST | `/api/admin/media/sync` | Synchronize catalog product images into the centralized media library |
 
 The dedicated worker processes `media_asset_jobs`; the Admin gallery polls
 queued/processing assets and leaves the original active until explicit approval.
