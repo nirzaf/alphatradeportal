@@ -28,6 +28,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
 | Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
 | Email delivery | Resend HTTPS API (production); SMTP fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
+| Background worker | FastAPI + Python | Processes outbox emails, reservation expiry, Gemini image enhancement, and media enhancement jobs |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
 | Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
 | Database | PostgreSQL 18.4 | Primary data store |
@@ -107,6 +108,7 @@ AlphaTradeBuyersPortal/
 ├── backend/                        # FastAPI backend
 │   ├── app/
 │   │   ├── main.py                 # FastAPI application, CORS, lifespan, health endpoints
+│   │   ├── worker.py               # Background worker: outbox flush, reservation expiry, Gemini jobs
 │   │   ├── config.py               # Pydantic Settings (env-based, production validation)
 │   │   ├── database.py             # Async engine, session factory, Base class
 │   │   ├── dependencies.py         # get_current_portal_user, CurrentUser type
@@ -129,7 +131,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── product.py          # Product/category schemas
 │   │   │   ├── super_admin.py      # Super Admin operation schemas
 │   │   │   └── users.py            # User profile schemas
-│   │   ├── routers/                # API route handlers (12 files)
+│   │   ├── routers/                # API route handlers (13 files)
 │   │   │   ├── users.py            # GET /api/users/me, /api/users/active, PATCH /api/users/me/profile
 │   │   │   ├── onboarding.py       # GET/POST /api/onboarding/status, /api/onboarding/profile
 │   │   │   ├── portal.py           # GET /api/portal (aggregated data)
@@ -141,8 +143,9 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── notifications.py    # Notification endpoints
 │   │   │   ├── uploads.py          # POST /api/admin/upload/product-images (RustFS; singular compatibility route retained)
 │   │   │   ├── super_admin.py      # Super Admin: users, database/log operations, overrides, settings, audit, health
+│   │   │   ├── media.py            # Centralized media library: upload, metadata, usage, Gemini enhancement
 │   │   │   └── system_logs.py      # GET /api/v1/system/logs/{correlation_id} (Loki trace)
-│   │   ├── services/               # Business logic (15 modules)
+│   │   ├── services/               # Business logic (16 modules)
 │   │   │   ├── order_state.py      # Order state machine
 │   │   │   ├── outbox_service.py   # Transactional email outbox with retry
 │   │   │   ├── mail_service.py     # HTTP client to auth-service /internal/mail/send
@@ -157,6 +160,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── reservation_expiry.py  # Scheduled release of expired order reservations
 │   │   │   ├── object_storage.py      # S3/RustFS client factory and bucket operations
 │   │   │   ├── image_enhancement.py   # Gemini image enhancement worker + review pipeline
+│   │   │   ├── media_enhancement.py   # Media-library Gemini queue + worker
 │   │   │   └── order_override.py      # Super Admin order decision override logic
 │   │   └── migrations/versions/    # Alembic through revision 020_media_library
 │   ├── Dockerfile
@@ -199,6 +203,7 @@ AlphaTradeBuyersPortal/
 │       │   ├── usePortalData.ts    # Portal data fetching hook
 │       │   └── useToast.ts         # Toast notification hook
 │       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal, AsyncButton, AsyncState, Pagination, PasswordField, IconButton, Tooltip
+│       ├── components/ui/          # Tailwind CSS 4 UI primitives: Button, TextInput, Select, StatusBadge, Badge, FilterChip, QuantityStepper, Skeleton, EmptyState
 │       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
 │       └── styles/                 # Tailwind CSS 4 modular styles (app.css, theme.css, base.css, utilities.css, components.css, animations.css)
 ├── nginx/
@@ -221,6 +226,7 @@ AlphaTradeBuyersPortal/
 │   ├── renew-cert.sh               # TLS certificate renewal
 │   ├── verify-nginx-features.sh    # Nginx feature gate check
 │   └── backup-to-neon.sh           # Nightly backup to Neon Postgres
+├── products/                       # Product catalog assets and reference images
 ├── docs/MAINTAINER_LOG_OPERATIONS.md # Non-interactive daily production observation/remediation runbook
 ├── docker-compose.yml              # Local development stack
 ├── docker-compose.prod.yml         # Production overrides
@@ -255,7 +261,6 @@ out the primary application flows.
 | GET | `/api/admin/buyers` | Admin | List buyers with spend metrics |
 | PATCH | `/api/admin/buyers/{id}/status` | Admin + email OTP | Update buyer status (approve/suspend/disable/reject) |
 | POST / PUT | `/api/admin/catalog` | Admin | Catalog sync (legacy bulk upsert) |
-| GET | `/api/admin/catalog` | Admin | Admin catalog view (incl. inactive) |
 | GET | `/api/admin/orders` | Admin | All orders with search/filters |
 | GET | `/api/admin/orders/{order_id}` | Admin | Order detail with timeline |
 | POST | `/api/admin/orders/{order_id}/approve` | Admin | Approve a pending order |
@@ -298,6 +303,17 @@ out the primary application flows.
 | GET | `/api/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV |
 | GET | `/api/super-admin/system/health` | Super Admin (elevated) | System health checks |
 | POST | `/api/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry failed outbox entries |
+| GET | `/api/admin/media` | Admin | Paginated media library with search, MIME filtering, and sorting |
+| POST | `/api/admin/media/upload` | Admin | Upload up to 20 validated JPEG, PNG, WebP, or AVIF assets |
+| GET | `/api/admin/media/{id}` | Admin | Read media asset metadata, enhancement state, and catalog usage |
+| PATCH | `/api/admin/media/{id}` | Admin | Update media asset title and alt text |
+| DELETE | `/api/admin/media/{id}` | Admin | Delete an unused media asset and purge stored objects |
+| POST | `/api/admin/media/{id}/enhance` | Admin | Queue a durable Gemini enhancement job for a media asset |
+| POST | `/api/admin/media/{id}/enhance/apply` | Admin | Approve a ready enhancement candidate or revert to original |
+| GET | `/api/admin/categories` | Admin | List configurable product categories |
+| POST | `/api/admin/categories` | Admin | Create a configurable product category |
+| PATCH | `/api/admin/categories/{category_id}` | Admin | Rename, reorder, enable, or disable a category |
+| GET | `/api/admin/products/sku-availability` | Admin | Debounced SKU uniqueness check |
 | GET | `/api/v1/system/logs/{correlation_id}` | Super Admin (elevated) | Reconstruct one request by correlation ID |
 
 ## Database Schema
@@ -319,6 +335,8 @@ out the primary application flows.
 - **system_settings** – Runtime-tunable configuration (buyer maintenance mode, inventory flag, outbox settings)
 - **staged_product_uploads** – Administrator-owned RustFS objects awaiting a successful product save
 - **product_image_enhancements** / **product_image_jobs** – Gemini candidates, review state, retries, and processing metadata
+- **media_assets** – Centralized media library: uploaded images with metadata, alt text, enhancement state, and catalog usage tracking
+- **media_asset_jobs** – Durable Gemini enhancement queue for media library assets (status, retry, approval)
 
 ### Auth tables (managed by Better Auth):
 
@@ -603,6 +621,7 @@ Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERAT
 | `npm run build:super-admin-frontend` | Build the Super Admin SPA through the pnpm workspace |
 | `npm run db:seed` | Seed PostgreSQL via `scripts/seed-db.py` |
 | `PYTHONPATH=backend python scripts/export_openapi.py` | Regenerate OpenAPI spec |
+| `python scripts/sync_media_assets.py` | Synchronize media library assets with RustFS storage |
 
 ## Environment Variables
 
