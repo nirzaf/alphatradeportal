@@ -1,12 +1,13 @@
 import React from "react";
 import { IconButton, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
-import { ChevronRight, PanelLeftClose, PanelLeftOpen, Truck, X } from "lucide-react";
+import { ChevronRight, Heart, PanelLeftClose, PanelLeftOpen, Store, Truck, X } from "lucide-react";
 
 export interface CatalogSidebarProps {
   categories: string[];
   categoryCounts: Record<string, number>;
   selectedCategory: string;
   totalCount: number;
+  favoritesCount?: number;
   onSelectCategory: (cat: string) => void;
   inStockOnly: boolean;
   onToggleInStockOnly: (val: boolean) => void;
@@ -26,6 +27,7 @@ export function CatalogSidebar({
   categoryCounts,
   selectedCategory,
   totalCount,
+  favoritesCount = 0,
   onSelectCategory,
   inStockOnly,
   onToggleInStockOnly,
@@ -42,7 +44,7 @@ export function CatalogSidebar({
   const { t, language, formatCurrency, formatNumber } = useLanguage();
 
   const uniqueCategories = Array.from(
-    new Set(["All products", ...categories, ...Object.keys(categoryCounts)])
+    new Set(["All products", "Favourites", ...categories, ...Object.keys(categoryCounts).filter((c) => c !== "Favourites")])
   );
 
   return (
@@ -97,6 +99,34 @@ export function CatalogSidebar({
           </div>
         </div>
 
+        {/* Collapsed Shortcut Buttons */}
+        {collapsed && (
+          <div className="flex flex-col items-center gap-2 mt-2">
+            <IconButton
+              label={t("allProducts")}
+              icon={<Store size={18} />}
+              className={cn(
+                "size-10 rounded-xl transition-all",
+                selectedCategory === "All products"
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              )}
+              onClick={() => onSelectCategory("All products")}
+            />
+            <IconButton
+              label={`${t("favourites")} (${favoritesCount})`}
+              icon={<Heart size={18} className={selectedCategory === "Favourites" ? "fill-white text-white" : "fill-brand text-brand"} />}
+              className={cn(
+                "size-10 rounded-xl transition-all relative",
+                selectedCategory === "Favourites"
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-brand hover:bg-brand-soft"
+              )}
+              onClick={() => onSelectCategory("Favourites")}
+            />
+          </div>
+        )}
+
         {/* Sidebar Body */}
         {!collapsed && (
           <div className="flex flex-col gap-5">
@@ -104,7 +134,8 @@ export function CatalogSidebar({
             <div className="flex flex-col gap-0.5">
               {uniqueCategories.map((category) => {
                 const isAll = category === "All products";
-                const count = isAll ? totalCount : categoryCounts[category] || 0;
+                const isFavourites = category === "Favourites";
+                const count = isAll ? totalCount : isFavourites ? favoritesCount : categoryCounts[category] || 0;
                 const isSelected = selectedCategory === category;
 
                 return (
@@ -116,19 +147,29 @@ export function CatalogSidebar({
                       onCloseMobile();
                     }}
                     className={cn(
-                      "flex items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-all text-left cursor-pointer",
+                      "flex items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-all text-left cursor-pointer group",
                       isSelected
                         ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
                         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     )}
                   >
-                    <span className="truncate pr-2">
-                      {localizeCategory(category, language)}
+                    <span className="truncate pr-2 flex items-center gap-2">
+                      {isFavourites && (
+                        <Heart
+                          size={13}
+                          className={cn(
+                            "shrink-0 transition-colors",
+                            isSelected ? "fill-brand text-brand" : "text-slate-400 group-hover:text-brand"
+                          )}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{localizeCategory(category, language)}</span>
                     </span>
                     <span
                       className={cn(
                         "text-[11px] tabular-nums font-semibold shrink-0",
-                        isSelected ? "text-brand" : "text-slate-400"
+                        isSelected ? "text-brand font-bold" : "text-slate-400"
                       )}
                     >
                       {formatNumber(count)}

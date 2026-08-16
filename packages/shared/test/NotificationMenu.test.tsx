@@ -1,0 +1,154 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import NotificationMenu from "../src/components/common/NotificationMenu";
+import { LanguageProvider } from "../src/i18n";
+import type { PortalData, User } from "../src/types";
+
+const mockAdminUser: User = {
+  id: 1,
+  email: "admin@alphatrade.lk",
+  name: "System Administrator",
+  business_name: "ALPHA TRADE CENTRE",
+  contact_name: "Administrator",
+  phone: "+94771234567",
+  phone_verified: true,
+  email_verified: true,
+  district: "Colombo",
+  business_type: "Wholesale",
+  role: "admin",
+  status: "active",
+  language_preference: "en",
+};
+
+const mockPortalDataWithPending: PortalData = {
+  products: [],
+  categories: [],
+  retention: [],
+  userRetention: [
+    {
+      id: 101,
+      business: "City Grocers",
+      contact: "Kamal Perera",
+      status: "pending",
+      orders: 0,
+      lastActive: "2026-08-16T12:00:00Z",
+      retention7: 0,
+      retention30: 0,
+      retention90: 0,
+    },
+  ],
+  orders: [
+    {
+      id: "ORD-991",
+      date: "2026-08-16",
+      items: 4,
+      amount: 45000,
+      status: "processing",
+    },
+  ],
+  stats: null,
+  unreadCount: 0,
+};
+
+const mockPortalDataEmpty: PortalData = {
+  products: [],
+  categories: [],
+  retention: [],
+  userRetention: [],
+  orders: [],
+  stats: null,
+  unreadCount: 0,
+};
+
+describe("NotificationMenu", () => {
+  afterEach(cleanup);
+
+  it("renders pending approval requests for staff users and allows navigation", () => {
+    const handleClose = vi.fn();
+    const handleNavigate = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataWithPending}
+          onClose={handleClose}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>
+    );
+
+    expect(screen.getByText("ADMIN ALERTS")).toBeTruthy();
+    expect(screen.getByText("City Grocers")).toBeTruthy();
+    expect(screen.getByText("Kamal Perera")).toBeTruthy();
+    expect(screen.getByText("Pending review")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Review"));
+    expect(handleNavigate).toHaveBeenCalledWith(
+      expect.stringContaining("section=buyers")
+    );
+  });
+
+  it("switches to activity tab in staff mode", () => {
+    const handleClose = vi.fn();
+    const handleNavigate = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataWithPending}
+          onClose={handleClose}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>
+    );
+
+    fireEvent.click(screen.getByText("Activity"));
+    expect(screen.getByText("Order #ORD-991")).toBeTruthy();
+    expect(screen.getByText("processing")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Order #ORD-991"));
+    expect(handleNavigate).toHaveBeenCalledWith(
+      expect.stringContaining("section=orders")
+    );
+  });
+
+  it("renders empty state when there are no approval requests for staff", () => {
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+        />
+      </LanguageProvider>
+    );
+
+    expect(screen.getByText("ADMIN ALERTS")).toBeTruthy();
+    expect(screen.getByText("All caught up")).toBeTruthy();
+    expect(screen.getByText("New buyer registration requests will appear here for verification and approval.")).toBeTruthy();
+  });
+
+  it("closes when close button or escape is pressed", () => {
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+        />
+      </LanguageProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(handleClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(handleClose).toHaveBeenCalledTimes(2);
+  });
+});

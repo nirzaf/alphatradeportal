@@ -995,11 +995,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
       {/* Sidebar Navigation */}
       <aside
         id="admin-dashboard-navigation"
-        className={`fixed lg:sticky top-0 left-0 h-screen z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        className={`fixed lg:sticky top-0 left-0 h-screen lg:h-[calc(100vh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         aria-label={t("adminConsole")}
       >
-        <div className="p-3 space-y-1.5 overflow-y-auto">
-          <div className="flex items-center justify-between px-3 py-3 mb-2 border-b border-slate-100">
+        <div className={`space-y-1.5 overflow-x-hidden ${navCollapsed ? "p-2" : "p-3"}`}>
+          <div className={`flex items-center mb-2 border-b border-slate-100 ${navCollapsed ? "justify-center py-2" : "justify-between px-3 py-3"}`}>
             {!navCollapsed && <span className="text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark">{t("adminConsole")}</span>}
             <IconButton
               className="size-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors"
@@ -1012,7 +1012,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           </div>
 
           <button
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              navCollapsed
+                ? "size-10 mx-auto justify-center"
+                : "w-full gap-3 px-3 py-2.5"
+            } ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "overview" ? "page" : undefined}
             onClick={() => { setSection("overview"); onCloseNav(); }}
             title={navCollapsed ? t("overview") : undefined}
@@ -1022,7 +1026,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           </button>
 
           <button
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              navCollapsed
+                ? "size-10 mx-auto justify-center"
+                : "w-full gap-3 px-3 py-2.5"
+            } ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "orders" ? "page" : undefined}
             onClick={() => { setSection("orders"); onCloseNav(); }}
             title={navCollapsed ? t("orderManagement") : undefined}
@@ -1032,7 +1040,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           </button>
 
           <button
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              navCollapsed
+                ? "size-10 mx-auto justify-center"
+                : "w-full gap-3 px-3 py-2.5"
+            } ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "buyers" ? "page" : undefined}
             onClick={() => { setSection("buyers"); onCloseNav(); }}
             title={navCollapsed ? t("buyerManagement") : undefined}
@@ -1042,7 +1054,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           </button>
 
           <button
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              navCollapsed
+                ? "size-10 mx-auto justify-center"
+                : "w-full gap-3 px-3 py-2.5"
+            } ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "catalog" ? "page" : undefined}
             onClick={() => { setSection("catalog"); onCloseNav(); }}
             title={navCollapsed ? t("catalog") : undefined}
@@ -1052,7 +1068,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           </button>
 
           <button
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              navCollapsed
+                ? "size-10 mx-auto justify-center"
+                : "w-full gap-3 px-3 py-2.5"
+            } ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "media" ? "page" : undefined}
             onClick={() => { setSection("media"); onCloseNav(); }}
             title={navCollapsed ? t("mediaGallery") : undefined}
@@ -1062,7 +1082,7 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
           </button>
         </div>
 
-        <div className="p-3 border-t border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+        <div className={`border-t border-slate-100 flex items-center bg-slate-50/50 ${navCollapsed ? "p-2 justify-center" : "p-3 gap-2.5"}`}>
           <span className="size-8 rounded-full bg-brand-soft text-brand font-bold text-xs grid place-items-center shrink-0">SA</span>
           {!navCollapsed && (
             <div className="flex-1 min-w-0">

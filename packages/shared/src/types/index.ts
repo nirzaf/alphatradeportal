@@ -149,6 +149,7 @@ export type PortalData = {
   userRetention: UserRetentionRow[];
   orders: OrderRow[];
   stats: PortalStats | null;
+  unreadCount?: number;
 };
 
 export type BuyerRow = {
