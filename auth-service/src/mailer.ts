@@ -49,9 +49,10 @@ export function mailTransportOptions() {
     port: config.smtp.port,
     secure: false,
     requireTLS: config.smtp.requireTls,
+    ignoreTLS: !config.smtp.requireTls,
     tls: { rejectUnauthorized: config.smtp.rejectUnauthorized },
   };
-  if (config.smtp.user || config.smtp.password) {
+  if (config.smtp.user && config.smtp.password) {
     return { ...transportOptions, auth: { user: config.smtp.user, pass: config.smtp.password } };
   }
   return transportOptions;
