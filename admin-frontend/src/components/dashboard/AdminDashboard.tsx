@@ -758,15 +758,18 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
     );
 
     return (
-      <section className="imageEnhancementPanel" aria-live="polite">
-        <div className="imageEnhancementHeader">
-          <div><b>{t("imageEnhancement")}</b><small>{t("manualImageEnhancementDesc")}</small></div>
+      <section className="p-4 rounded-2xl border border-purple-200 bg-purple-50/50 space-y-4" aria-live="polite">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <b className="block text-xs font-bold text-purple-950">{t("imageEnhancement")}</b>
+            <small className="block text-[11px] text-purple-700 leading-tight">{t("manualImageEnhancementDesc")}</small>
+          </div>
           <IconButton
-            className="imageEnhancementTrigger"
+            className="size-9 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
             type="button"
             label={t("enhanceSelectedImages")}
             tooltip={t("enhanceTriggerTooltip")}
-            icon={<Sparkles size={19} strokeWidth={2.2} />}
+            icon={<Sparkles size={17} strokeWidth={2.2} />}
             pending={enhancementAction}
             pendingLabel={t("queueingEnhancement")}
             disabled={enhancementLoading || enhancementAction || runnableItems.length === 0}
@@ -774,25 +777,76 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             onClick={() => void requestImageEnhancements(requiresForce, runnableItems.map(item => item.imageId))}
           />
         </div>
-        {enhancementLoading ? <div className="fieldHint">{t("loadingImageEnhancements")}</div> : imageEnhancements.length === 0 ? <div className="fieldHint">{t("enhancementNotStarted")}</div> : (
-          <div className="enhancementReviewGrid">
+        {enhancementLoading ? (
+          <div className="text-xs text-purple-700 italic">{t("loadingImageEnhancements")}</div>
+        ) : imageEnhancements.length === 0 ? (
+          <div className="text-xs text-purple-700">{t("enhancementNotStarted")}</div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {imageEnhancements.map(item => {
               const selectionDisabled = ["queued", "pending_approval"].includes(item.status) || (item.status === "processing" && !item.stale);
-              return <article key={item.imageId} className="enhancementReviewCard">
-                <label className="enhancementSelection"><input type="checkbox" checked={selectedEnhancementIds.includes(item.imageId)} disabled={selectionDisabled} onChange={event => toggleImage(item.imageId, event.target.checked)} /> {t("productImageNumber", { number: item.position + 1 })}</label>
-                <div className="enhancementComparison">
-                  <figure><img src={item.originalUrl} alt={t("originalImage")} /><figcaption>{t("originalImage")}</figcaption></figure>
-                  <figure>{item.status === "pending_approval" && item.candidateUrl ? <img src={item.candidateUrl} alt={t("enhancedCandidate")} /> : item.status === "approved" && item.optimizedUrl ? <img src={item.optimizedUrl} alt={t("enhancedCandidate")} /> : renderEnhancementProgress(item) ?? <div className="enhancementPlaceholder">{enhancementStatusLabel(item.status, item.stale)}</div>}<figcaption>{t("enhancedCandidate")}</figcaption></figure>
-                </div>
-                <span className={`dataStatus enhancement-${item.status}${item.stale ? " enhancement-stale" : ""}`}>{enhancementStatusLabel(item.status, item.stale)}</span>
-                {item.lastError && <small className="enhancementError">{item.lastError}</small>}
-                {item.status === "pending_approval" && <div className="enhancementDecisionActions"><button type="button" className="approve" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("approve", [item.imageId])}>{t("approveEnhancedImage")}</button><button type="button" className="reject" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("reject", [item.imageId])}>{t("rejectEnhancedImage")}</button></div>}
-              </article>;
+              return (
+                <article key={item.imageId} className="p-3 rounded-xl border border-purple-100 bg-white shadow-2xs space-y-2.5">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selectedEnhancementIds.includes(item.imageId)}
+                      disabled={selectionDisabled}
+                      onChange={event => toggleImage(item.imageId, event.target.checked)}
+                      className="rounded text-purple-600 focus:ring-purple-500"
+                    />
+                    {t("productImageNumber", { number: item.position + 1 })}
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <figure className="space-y-1">
+                      <img src={item.originalUrl} alt={t("originalImage")} className="aspect-square rounded-lg object-cover bg-slate-50 w-full border border-slate-200" />
+                      <figcaption className="text-[10px] font-bold text-center text-slate-400 uppercase">{t("originalImage")}</figcaption>
+                    </figure>
+                    <figure className="space-y-1">
+                      {item.status === "pending_approval" && item.candidateUrl ? (
+                        <img src={item.candidateUrl} alt={t("enhancedCandidate")} className="aspect-square rounded-lg object-cover bg-slate-50 w-full border border-purple-200" />
+                      ) : item.status === "approved" && item.optimizedUrl ? (
+                        <img src={item.optimizedUrl} alt={t("enhancedCandidate")} className="aspect-square rounded-lg object-cover bg-slate-50 w-full border border-purple-200" />
+                      ) : renderEnhancementProgress(item) ?? (
+                        <div className="aspect-square rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center p-2 text-center text-[11px] font-semibold text-slate-500">{enhancementStatusLabel(item.status, item.stale)}</div>
+                      )}
+                      <figcaption className="text-[10px] font-bold text-center text-purple-700 uppercase">{t("enhancedCandidate")}</figcaption>
+                    </figure>
+                  </div>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                    {enhancementStatusLabel(item.status, item.stale)}
+                  </span>
+                  {item.lastError && <small className="block text-[11px] font-semibold text-red-600">{item.lastError}</small>}
+                  {item.status === "pending_approval" && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <button type="button" className="flex-1 min-h-[32px] rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("approve", [item.imageId])}>
+                        {t("approveEnhancedImage")}
+                      </button>
+                      <button type="button" className="flex-1 min-h-[32px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("reject", [item.imageId])}>
+                        {t("rejectEnhancedImage")}
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
             })}
           </div>
         )}
-        {pendingItems.length > 0 && <div className="enhancementBulkActions"><button type="button" className="approve" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("approve", pendingItems.map(item => item.imageId))}>{t("approveAllEnhancedImages")}</button><button type="button" className="reject" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("reject", pendingItems.map(item => item.imageId))}>{t("rejectAllEnhancedImages")}</button></div>}
-        {failedItems.length > 0 && <button type="button" className="textLink" onClick={() => void requestImageEnhancements(true, failedItems.map(item => item.imageId))} disabled={enhancementAction}>{t("retryEnhancements")}</button>}
+        {pendingItems.length > 0 && (
+          <div className="flex items-center gap-2.5 pt-1">
+            <button type="button" className="min-h-[36px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("approve", pendingItems.map(item => item.imageId))}>
+              {t("approveAllEnhancedImages")}
+            </button>
+            <button type="button" className="min-h-[36px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" disabled={enhancementReviewAction} onClick={() => void reviewEnhancements("reject", pendingItems.map(item => item.imageId))}>
+              {t("rejectAllEnhancedImages")}
+            </button>
+          </div>
+        )}
+        {failedItems.length > 0 && (
+          <button type="button" className="text-xs font-bold text-purple-700 hover:underline border-0 bg-transparent cursor-pointer" onClick={() => void requestImageEnhancements(true, failedItems.map(item => item.imageId))} disabled={enhancementAction}>
+            {t("retryEnhancements")}
+          </button>
+        )}
       </section>
     );
   }
@@ -930,25 +984,100 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
   const catalogCategories = categories.map(category => category.name);
 
   return (
-    <div className={`dashboardShell${navCollapsed ? " navCollapsed" : ""}`}>
-      {navOpen && <button type="button" className="adminNavScrim" onClick={onCloseNav} aria-label={t("close")} />}
-      <aside id="admin-dashboard-navigation" className={`dashNav${navOpen ? " show" : ""}${navCollapsed ? " collapsed" : ""}`} aria-label={t("adminConsole")}>
-        <div>
-          <div className="dashNavHeader"><span className="navLabel">{t("adminConsole")}</span><IconButton className="dashNavCollapseToggle" label={navCollapsed ? t("expandSidebar") : t("collapseSidebar")} aria-controls="admin-dashboard-navigation" aria-expanded={!navCollapsed} icon={navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />} onClick={onToggleNavCollapsed} /></div>
-          <button className={section === "overview" ? "active" : ""} aria-current={section === "overview" ? "page" : undefined} onClick={() => { setSection("overview"); onCloseNav(); }}><BarChart3 size={17} aria-hidden="true" /><span className="dashNavText">{t("overview")}</span></button>
-          <button className={section === "orders" ? "active" : ""} aria-current={section === "orders" ? "page" : undefined} onClick={() => { setSection("orders"); onCloseNav(); }}><ClipboardList size={17} aria-hidden="true" /><span className="dashNavText">{t("orderManagement")}</span></button>
-          <button className={section === "buyers" ? "active" : ""} aria-current={section === "buyers" ? "page" : undefined} onClick={() => { setSection("buyers"); onCloseNav(); }}><Users size={17} aria-hidden="true" /><span className="dashNavText">{t("buyerManagement")}</span></button>
-          <button className={section === "catalog" ? "active" : ""} aria-current={section === "catalog" ? "page" : undefined} onClick={() => { setSection("catalog"); onCloseNav(); }}><Store size={17} aria-hidden="true" /><span className="dashNavText">{t("catalog")}</span></button>
-          <button className={section === "media" ? "active" : ""} aria-current={section === "media" ? "page" : undefined} onClick={() => { setSection("media"); onCloseNav(); }}><Images size={17} aria-hidden="true" /><span className="dashNavText">{t("mediaGallery")}</span></button>
+    <div className="flex min-h-screen bg-slate-50/50">
+      {navOpen && (
+        <button
+          type="button"
+          className="adminNavScrim fixed inset-0 bg-black/40 z-40 lg:hidden cursor-pointer backdrop-blur-xs border-0"
+          onClick={onCloseNav}
+          aria-label={t("close")}
+        />
+      )}
+
+      {/* Sidebar Navigation */}
+      <aside
+        id="admin-dashboard-navigation"
+        className={`dashNav fixed lg:sticky top-0 left-0 h-screen z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 ${navCollapsed ? "collapsed w-16" : "w-64"} ${navOpen ? "show translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        aria-label={t("adminConsole")}
+      >
+        <div className="p-3 space-y-1.5 overflow-y-auto">
+          <div className="flex items-center justify-between px-3 py-3 mb-2 border-b border-slate-100">
+            {!navCollapsed && <span className="text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark">{t("adminConsole")}</span>}
+            <IconButton
+              className="size-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors"
+              label={navCollapsed ? t("expandSidebar") : t("collapseSidebar")}
+              aria-controls="admin-dashboard-navigation"
+              aria-expanded={!navCollapsed}
+              icon={navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+              onClick={onToggleNavCollapsed}
+            />
+          </div>
+
+          <button
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            aria-current={section === "overview" ? "page" : undefined}
+            onClick={() => { setSection("overview"); onCloseNav(); }}
+            title={navCollapsed ? t("overview") : undefined}
+          >
+            <BarChart3 size={17} aria-hidden="true" className="shrink-0" />
+            {!navCollapsed && <span>{t("overview")}</span>}
+          </button>
+
+          <button
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            aria-current={section === "orders" ? "page" : undefined}
+            onClick={() => { setSection("orders"); onCloseNav(); }}
+            title={navCollapsed ? t("orderManagement") : undefined}
+          >
+            <ClipboardList size={17} aria-hidden="true" className="shrink-0" />
+            {!navCollapsed && <span>{t("orderManagement")}</span>}
+          </button>
+
+          <button
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            aria-current={section === "buyers" ? "page" : undefined}
+            onClick={() => { setSection("buyers"); onCloseNav(); }}
+            title={navCollapsed ? t("buyerManagement") : undefined}
+          >
+            <Users size={17} aria-hidden="true" className="shrink-0" />
+            {!navCollapsed && <span>{t("buyerManagement")}</span>}
+          </button>
+
+          <button
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            aria-current={section === "catalog" ? "page" : undefined}
+            onClick={() => { setSection("catalog"); onCloseNav(); }}
+            title={navCollapsed ? t("catalog") : undefined}
+          >
+            <Store size={17} aria-hidden="true" className="shrink-0" />
+            {!navCollapsed && <span>{t("catalog")}</span>}
+          </button>
+
+          <button
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            aria-current={section === "media" ? "page" : undefined}
+            onClick={() => { setSection("media"); onCloseNav(); }}
+            title={navCollapsed ? t("mediaGallery") : undefined}
+          >
+            <Images size={17} aria-hidden="true" className="shrink-0" />
+            {!navCollapsed && <span>{t("mediaGallery")}</span>}
+          </button>
         </div>
-        <div className="adminIdentity">
-          <span>SA</span>
-          <div className="dashNavIdentityText"><b>{t("systemAdmin")}</b><small>{t("administrator")}</small></div>
-          <ShieldCheck size={17} aria-hidden="true" />
+
+        <div className="p-3 border-t border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+          <span className="size-8 rounded-full bg-brand-soft text-brand font-bold text-xs grid place-items-center shrink-0">SA</span>
+          {!navCollapsed && (
+            <div className="flex-1 min-w-0">
+              <b className="block text-xs font-bold text-ink truncate">{t("systemAdmin")}</b>
+              <small className="block text-[10px] text-slate-500 truncate">{t("administrator")}</small>
+            </div>
+          )}
+          {!navCollapsed && <ShieldCheck size={16} className="text-brand shrink-0" aria-hidden="true" />}
         </div>
       </aside>
 
-      <div className="dashContent">
+      {/* Main Content Area */}
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
         {section === "overview" && (
           <OverviewSection
             portalData={portalData}
@@ -1045,9 +1174,9 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             {selectedProductId !== null && <ProductDetailModal productId={selectedProductId} onClose={closeProductDetails} onEdit={product => { reopenProductIdAfterEdit.current = product.id; closeProductDetails(); void openEditProduct(product); }} />}
 
             {showAddProduct && (
-              <Dialog className="productEditorDialog" kicker={t("newProduct")} title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeAddProduct}>
-                  <form onSubmit={handleAddProduct}>
-                    {catalogError && <div className="apiError" role="alert">{catalogError}</div>}
+              <Dialog kicker={t("newProduct")} title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeAddProduct}>
+                  <form onSubmit={handleAddProduct} className="space-y-6">
+                    {catalogError && <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs" role="alert">{catalogError}</div>}
                     <ProductFormFields
                       value={newProduct}
                       categories={categories}
@@ -1070,17 +1199,21 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                       onOpenCamera={() => setCameraTarget("new")}
                     />
                     {newProductId !== null && renderEnhancementPanel()}
-                    <div className="modalActions">
-                      <button type="button" disabled={imageUploading || productSaving} onClick={closeAddProduct}>{newProductId ? t("close") : t("cancel")}</button>
-                      {newProductId === null && <AsyncButton type="submit" pending={productSaving} disabled={imageUploading || skuAvailable === false} pendingLabel={t("saving")}><Plus size={14} aria-hidden="true" /> {t("saveProduct")}</AsyncButton>}
+                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                      <button type="button" className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" disabled={imageUploading || productSaving} onClick={closeAddProduct}>{newProductId ? t("close") : t("cancel")}</button>
+                      {newProductId === null && (
+                        <AsyncButton type="submit" className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5" pending={productSaving} disabled={imageUploading || skuAvailable === false} pendingLabel={t("saving")}>
+                          <Plus size={14} aria-hidden="true" /> {t("saveProduct")}
+                        </AsyncButton>
+                      )}
                     </div>
                   </form>
               </Dialog>
             )}
             {editingProduct && (
-              <Dialog className="productEditorDialog" kicker={t("editProduct")} title={editingProduct.name} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeEditProduct}>
-                  <form onSubmit={handleSaveEditProduct}>
-                    {catalogError && <div className="apiError" role="alert">{catalogError}</div>}
+              <Dialog kicker={t("editProduct")} title={editingProduct.name} closeLabel={imageUploading ? t("uploadInProgress") : t("close")} onClose={closeEditProduct}>
+                  <form onSubmit={handleSaveEditProduct} className="space-y-6">
+                    {catalogError && <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs" role="alert">{catalogError}</div>}
                     <ProductFormFields
                       value={{ ...editingProduct, description: editingProduct.description ?? "", image_urls: editingProduct.images }}
                       categories={categories}
@@ -1103,9 +1236,11 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
                       onOpenCamera={() => setCameraTarget("edit")}
                     />
                     {renderEnhancementPanel()}
-                    <div className="modalActions">
-                      <button type="button" disabled={imageUploading || productSaving} onClick={closeEditProduct}>{t("cancel")}</button>
-                      <AsyncButton type="submit" pending={productSaving} disabled={productDetailLoading || imageUploading} pendingLabel={t("saving")}><Check size={14} aria-hidden="true" /> {t("saveChanges")}</AsyncButton>
+                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                      <button type="button" className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" disabled={imageUploading || productSaving} onClick={closeEditProduct}>{t("cancel")}</button>
+                      <AsyncButton type="submit" className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5" pending={productSaving} disabled={productDetailLoading || imageUploading} pendingLabel={t("saving")}>
+                        <Check size={14} aria-hidden="true" /> {t("saveChanges")}
+                      </AsyncButton>
                     </div>
                   </form>
               </Dialog>
@@ -1134,26 +1269,37 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
         )}
         {statusRequest && (
           <Dialog kicker={t("confirmStatusChange")} title={`${statusRequest.status === "rejected" ? t("reject") : t("suspend")}: ${statusRequest.business}`} closeLabel={t("close")} onClose={() => setStatusRequest(null)}>
-            <form onSubmit={confirmBuyerStatus}>
-              <p className="dialogNotice">{t("statusChangeWarning")}</p>
-              <label>{t("rejectReason")}<textarea name="status-reason" value={statusReason} onChange={event => setStatusReason(event.target.value)} required maxLength={500} rows={4} placeholder={t("reasonPlaceholder")} /></label>
-              <div className="modalActions">
-                <button type="button" onClick={() => setStatusRequest(null)}>{t("cancel")}</button>
-                <button type="submit" className="reject" disabled={!statusReason.trim()}>{t("confirm")}</button>
+            <form onSubmit={confirmBuyerStatus} className="space-y-4">
+              <p className="text-xs text-slate-600">{t("statusChangeWarning")}</p>
+              <label className="block space-y-1 text-xs font-bold text-slate-700">
+                {t("rejectReason")}
+                <textarea name="status-reason" value={statusReason} onChange={event => setStatusReason(event.target.value)} required maxLength={500} rows={4} placeholder={t("reasonPlaceholder")} className="w-full rounded-xl border border-slate-300 p-3 text-xs focus:border-brand focus:outline-none" />
+              </label>
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" className="min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer" onClick={() => setStatusRequest(null)}>{t("cancel")}</button>
+                <button type="submit" className="min-h-[38px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50" disabled={!statusReason.trim()}>{t("confirm")}</button>
               </div>
             </form>
           </Dialog>
         )}
         {productStatusRequest && (
           <Dialog kicker={t("catalogManagement")} title={`${productStatusRequest.active ? t("restore") : t("archive")}: ${productStatusRequest.product.name}`} closeLabel={t("close")} onClose={() => { if (!productStatusSaving) setProductStatusRequest(null); }}>
-            <form onSubmit={confirmProductStatus}>
-              <p className="dialogNotice">{productStatusRequest.active ? t("restoreProductNotice") : t("archiveProductNotice")}</p>
-              {!productStatusRequest.active && <label>{t("archiveReason")}<textarea value={productStatusReason} onChange={event => setProductStatusReason(event.target.value)} required maxLength={500} rows={4} placeholder={t("reasonPlaceholder")} /></label>}
-              <div className="modalActions"><button type="button" disabled={productStatusSaving} onClick={() => setProductStatusRequest(null)}>{t("cancel")}</button><AsyncButton type="submit" className={productStatusRequest.active ? "approve" : "reject"} pending={productStatusSaving} disabled={!productStatusRequest.active && !productStatusReason.trim()} pendingLabel={t("saving")}>{productStatusRequest.active ? t("restore") : t("archive")}</AsyncButton></div>
+            <form onSubmit={confirmProductStatus} className="space-y-4">
+              <p className="text-xs text-slate-600">{productStatusRequest.active ? t("restoreProductNotice") : t("archiveProductNotice")}</p>
+              {!productStatusRequest.active && (
+                <label className="block space-y-1 text-xs font-bold text-slate-700">
+                  {t("archiveReason")}
+                  <textarea value={productStatusReason} onChange={event => setProductStatusReason(event.target.value)} required maxLength={500} rows={4} placeholder={t("reasonPlaceholder")} className="w-full rounded-xl border border-slate-300 p-3 text-xs focus:border-brand focus:outline-none" />
+                </label>
+              )}
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" className="min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer" disabled={productStatusSaving} onClick={() => setProductStatusRequest(null)}>{t("cancel")}</button>
+                <AsyncButton type="submit" className={`min-h-[38px] px-4 rounded-xl font-bold text-xs cursor-pointer text-white ${productStatusRequest.active ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}`} pending={productStatusSaving} disabled={!productStatusRequest.active && !productStatusReason.trim()} pendingLabel={t("saving")}>{productStatusRequest.active ? t("restore") : t("archive")}</AsyncButton>
+              </div>
             </form>
           </Dialog>
         )}
-      </div>
+      </main>
 
       {pickerTarget !== null && (
         <MediaPickerModal

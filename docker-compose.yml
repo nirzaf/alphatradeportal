@@ -237,6 +237,9 @@ services:
       SEED_SUPER_ADMIN_EMAIL: ${SEED_SUPER_ADMIN_EMAIL:-}
       SEED_SUPER_ADMIN_PASSWORD: ${SEED_SUPER_ADMIN_PASSWORD:-}
       SEED_SUPER_ADMIN_NAME: ${SEED_SUPER_ADMIN_NAME:-Super Administrator}
+      SEED_INCLUDE_DEMO_DATA: ${SEED_INCLUDE_DEMO_DATA:-false}
+      SEED_BUYER_EMAIL: ${SEED_BUYER_EMAIL:-}
+      SEED_BUYER_PASSWORD: ${SEED_BUYER_PASSWORD:-}
     depends_on:
       auth-migrate:
         condition: service_completed_successfully

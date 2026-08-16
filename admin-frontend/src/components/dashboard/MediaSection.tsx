@@ -269,7 +269,7 @@ export default function MediaSection() {
 
   return (
     <div
-      className={`mediaGalleryWorkspace ${isDragOver ? "isDragOverTarget" : ""}`}
+      className={`space-y-6 relative ${isDragOver ? "ring-4 ring-brand/20 rounded-2xl" : ""}`}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragOver(true);
@@ -290,24 +290,25 @@ export default function MediaSection() {
         type="file"
         accept="image/jpeg,image/png,image/webp,image/avif"
         multiple
-        style={{ display: "none" }}
+        className="hidden"
         onChange={(e) => {
           if (e.target.files) void handleFileUpload(e.target.files);
         }}
       />
 
       {/* Header bar */}
-      <div className="mediaGalleryHeader">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2>{t("mediaGallery")}</h2>
-          <p>{t("manualImageEnhancementDesc")}</p>
+          <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">{t("adminConsole")}</span>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("mediaGallery")}</h1>
+          <p className="text-sm text-slate-600 mt-1">{t("manualImageEnhancementDesc")}</p>
         </div>
 
-        <div className="mediaHeaderActions">
+        <div className="flex items-center gap-2 flex-wrap">
           {selectedIds.length > 0 && (
             <button
               type="button"
-              className="dangerButton mediaBulkDeleteBtn"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer"
               onClick={handleBulkDelete}
             >
               <Trash2 size={14} aria-hidden="true" /> {t("bulkDelete")} ({selectedIds.length})
@@ -316,30 +317,30 @@ export default function MediaSection() {
 
           <button
             type="button"
-            className="secondaryAction mediaSyncHeaderBtn mediaHeaderIconButton"
+            className="size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
             onClick={handleSyncCatalog}
             disabled={isSyncing}
             title={t("syncFromCatalog")}
             aria-label={t("syncFromCatalog")}
           >
-            <RefreshCw size={16} className={isSyncing ? "spinning" : ""} aria-hidden="true" />
-            <span className="srOnly">{isSyncing ? t("syncing") : t("syncFromCatalog")}</span>
+            <RefreshCw size={16} className={isSyncing ? "animate-spin text-brand" : ""} aria-hidden="true" />
+            <span className="sr-only">{isSyncing ? t("syncing") : t("syncFromCatalog")}</span>
           </button>
 
           <button
             type="button"
-            className="secondaryAction mediaCameraHeaderBtn mediaHeaderIconButton"
+            className="size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
             onClick={() => setShowCamera(true)}
             title={t("takePhoto")}
             aria-label={t("takePhoto")}
           >
             <Camera size={16} aria-hidden="true" />
-            <span className="srOnly">{t("takePhoto")}</span>
+            <span className="sr-only">{t("takePhoto")}</span>
           </button>
 
           <button
             type="button"
-            className="primaryButton mediaUploadHeaderBtn"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors disabled:opacity-50"
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
           >
@@ -348,34 +349,36 @@ export default function MediaSection() {
         </div>
       </div>
 
-      {syncMessage && <div className="fieldSuccess" role="status" style={{ padding: "10px 14px", borderRadius: 8, background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontSize: 13, fontWeight: 600 }}>{syncMessage}</div>}
-      {error && <div className="fieldError" role="alert">{error}</div>}
+      {syncMessage && <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold" role="status">{syncMessage}</div>}
+      {error && <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs" role="alert">{error}</div>}
 
       {/* Drag overlay notice */}
       {isDragOver && (
-        <div className="mediaDragOverlayNotice" aria-hidden="true">
-          <Upload size={48} />
+        <div className="absolute inset-0 bg-brand/10 backdrop-blur-xs rounded-2xl border-2 border-dashed border-brand z-20 flex flex-col items-center justify-center space-y-2 pointer-events-none text-brand font-bold text-sm" aria-hidden="true">
+          <Upload size={40} className="animate-bounce" />
           <span>{t("dropFilesToUpload")}</span>
         </div>
       )}
 
       {/* Toolbar */}
-      <div className="mediaToolbar">
-        <div className="mediaSearchGroup">
-          <Search size={15} className="mediaSearchIcon" aria-hidden="true" />
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
+        <div className="relative flex-1 min-w-[200px] flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
+          <Search size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
           <input
             type="search"
             placeholder={t("mediaSearchPlaceholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2"
           />
         </div>
 
-        <div className="mediaFilterGroup">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <select
             value={mimeType}
             onChange={(e) => setMimeType(e.target.value)}
             aria-label={t("allFormats")}
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none"
           >
             <option value="">{t("allFormats")}</option>
             <option value="image/jpeg">JPEG</option>
@@ -388,6 +391,7 @@ export default function MediaSection() {
             value={sort}
             onChange={(e) => setSort(e.target.value as any)}
             aria-label={t("sortField")}
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none"
           >
             <option value="newest">{t("newestFirst")}</option>
             <option value="oldest">{t("oldestFirst")}</option>
@@ -395,10 +399,10 @@ export default function MediaSection() {
             <option value="size">{t("sortBySize")}</option>
           </select>
 
-          <div className="mediaViewToggle">
+          <div className="flex items-center rounded-xl border border-slate-200 p-0.5 bg-slate-50">
             <button
               type="button"
-              className={viewMode === "grid" ? "active" : ""}
+              className={`size-8 rounded-lg grid place-items-center cursor-pointer transition-colors ${viewMode === "grid" ? "bg-white text-brand shadow-2xs font-bold" : "text-slate-500 hover:text-slate-800"}`}
               onClick={() => setViewMode("grid")}
               title={t("gridView")}
               aria-label={t("gridView")}
@@ -407,7 +411,7 @@ export default function MediaSection() {
             </button>
             <button
               type="button"
-              className={viewMode === "list" ? "active" : ""}
+              className={`size-8 rounded-lg grid place-items-center cursor-pointer transition-colors ${viewMode === "list" ? "bg-white text-brand shadow-2xs font-bold" : "text-slate-500 hover:text-slate-800"}`}
               onClick={() => setViewMode("list")}
               title={t("listView")}
               aria-label={t("listView")}
@@ -419,42 +423,42 @@ export default function MediaSection() {
       </div>
 
       {/* Main content grid or list */}
-      <div className="mediaGalleryLayout">
-        <div className="mediaGalleryGridContainer">
+      <div className="flex gap-6 items-start">
+        <div className="flex-1 min-w-0 space-y-4">
           {loading ? (
-            <div className="mediaLoadingState">{t("loading")}…</div>
+            <div className="py-16 text-center text-xs text-slate-500 animate-pulse">{t("loading")}…</div>
           ) : items.length === 0 ? (
-            <div className="mediaEmptyState">
-              <ImageIcon size={48} className="mediaEmptyIcon" aria-hidden="true" />
-              <h3>{t("noMediaFound")}</h3>
-              <p>{t("uploadFirstMedia")}</p>
-              <div className="mediaEmptyActions">
+            <div className="p-12 rounded-2xl border border-slate-200 bg-white shadow-xs text-center space-y-3">
+              <ImageIcon size={48} className="mx-auto text-slate-300" aria-hidden="true" />
+              <h3 className="font-display font-bold text-base text-ink">{t("noMediaFound")}</h3>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">{t("uploadFirstMedia")}</p>
+              <div className="flex items-center justify-center gap-2.5 pt-2">
                 <button
                   type="button"
-                  className="primaryButton"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Upload size={15} aria-hidden="true" /> {t("uploadFiles")}
                 </button>
                 <button
                   type="button"
-                  className="secondaryAction"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
                   onClick={() => setShowCamera(true)}
                 >
                   <Camera size={15} aria-hidden="true" /> {t("takePhoto")}
                 </button>
                 <button
                   type="button"
-                  className="secondaryAction"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
                   onClick={handleSyncCatalog}
                   disabled={isSyncing}
                 >
-                  <RefreshCw size={15} className={isSyncing ? "spinning" : ""} aria-hidden="true" /> {isSyncing ? t("syncing") : t("syncFromCatalog")}
+                  <RefreshCw size={15} className={isSyncing ? "animate-spin" : ""} aria-hidden="true" /> {isSyncing ? t("syncing") : t("syncFromCatalog")}
                 </button>
               </div>
             </div>
           ) : viewMode === "grid" ? (
-            <div className="mediaAssetGrid">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
               {items.map((asset) => {
                 const isSelected = selectedAsset?.id === asset.id;
                 const isMultiSelected = selectedIds.includes(asset.id);
@@ -465,19 +469,19 @@ export default function MediaSection() {
                 return (
                   <article
                     key={asset.id}
-                    className={`mediaAssetCard ${isSelected ? "isInspected" : ""} ${isMultiSelected ? "isMultiSelected" : ""}`}
+                    className={`group relative rounded-2xl border bg-white overflow-hidden shadow-xs hover:shadow-sm transition-all cursor-pointer ${isSelected ? "border-brand ring-2 ring-brand/30" : isMultiSelected ? "border-brand bg-brand-soft/20" : "border-slate-200 hover:border-slate-300"}`}
                     onClick={() => handleSelectAsset(asset)}
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleSelectAsset(asset);
                     }}
                   >
-                    <div className="mediaCardThumbnail">
-                      <img src={displayUrl} alt={asset.altText || asset.title || asset.filename} loading="lazy" />
+                    <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
+                      <img src={displayUrl} alt={asset.altText || asset.title || asset.filename} className="size-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" />
 
                       <button
                         type="button"
-                        className={`mediaCardSelectCheckbox ${isMultiSelected ? "checked" : ""}`}
+                        className={`absolute top-2 left-2 size-5 rounded-md border grid place-items-center cursor-pointer transition-all ${isMultiSelected ? "bg-brand border-brand text-white" : "bg-white/80 border-slate-300 text-transparent opacity-0 group-hover:opacity-100"}`}
                         onClick={(e) => toggleMultiSelect(asset.id, e)}
                         aria-label={t("selectMediaAsset")}
                       >
@@ -485,24 +489,24 @@ export default function MediaSection() {
                       </button>
 
                       {asset.enhancedUrl && (
-                        <span className="mediaCardAiPill" title={t("enhancedBadge")}>
+                        <span className="absolute top-2 right-2 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center shadow-2xs" title={t("enhancedBadge")}>
                           <Sparkles size={11} aria-hidden="true" />
-                          <span className="srOnly">{t("enhancedBadge")}</span>
+                          <span className="sr-only">{t("enhancedBadge")}</span>
                         </span>
                       )}
 
                       {asset.usageCount > 0 && (
-                        <span className="mediaCardUsageBadge" title={t("usedInProducts", { count: asset.usageCount })}>
+                        <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold" title={t("usedInProducts", { count: asset.usageCount })}>
                           {t("usedInProducts", { count: asset.usageCount })}
                         </span>
                       )}
                     </div>
 
-                    <div className="mediaCardInfo">
-                      <strong className="mediaCardName" title={asset.filename}>
+                    <div className="p-2.5 bg-white border-t border-slate-100">
+                      <strong className="block text-xs font-bold text-ink truncate" title={asset.filename}>
                         {asset.title || asset.filename}
                       </strong>
-                      <span className="mediaCardMeta">
+                      <span className="block text-[10px] text-slate-400 font-medium truncate mt-0.5">
                         {asset.width && asset.height ? `${asset.width}×${asset.height} • ` : ""}
                         {formatBytes(asset.sizeBytes)}
                       </span>
@@ -512,21 +516,21 @@ export default function MediaSection() {
               })}
             </div>
           ) : (
-            <div className="mediaAssetListTableWrapper">
-              <table className="mediaAssetListTable">
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+              <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr>
-                    <th style={{ width: 36 }}></th>
-                    <th style={{ width: 64 }}>{t("preview")}</th>
-                    <th>{t("name")}</th>
-                    <th>{t("dimensions")}</th>
-                    <th>{t("fileSize")}</th>
-                    <th>{t("aiStatus")}</th>
-                    <th>{t("catalogUsage")}</th>
-                    <th>{t("uploaded")}</th>
+                  <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+                    <th className="p-3 w-9"></th>
+                    <th className="p-3 w-16">{t("preview")}</th>
+                    <th className="p-3">{t("name")}</th>
+                    <th className="p-3">{t("dimensions")}</th>
+                    <th className="p-3">{t("fileSize")}</th>
+                    <th className="p-3">{t("aiStatus")}</th>
+                    <th className="p-3">{t("catalogUsage")}</th>
+                    <th className="p-3">{t("uploaded")}</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-100">
                   {items.map((asset) => {
                     const isSelected = selectedAsset?.id === asset.id;
                     const isMultiSelected = selectedIds.includes(asset.id);
@@ -537,50 +541,51 @@ export default function MediaSection() {
                     return (
                       <tr
                         key={asset.id}
-                        className={`${isSelected ? "isInspected" : ""} ${isMultiSelected ? "isMultiSelected" : ""}`}
+                        className={`hover:bg-slate-50/50 cursor-pointer ${isSelected ? "bg-brand-soft/20" : isMultiSelected ? "bg-slate-50" : ""}`}
                         onClick={() => handleSelectAsset(asset)}
                       >
-                        <td onClick={(e) => toggleMultiSelect(asset.id, e)}>
+                        <td className="p-3" onClick={(e) => toggleMultiSelect(asset.id, e)}>
                           <input
                             type="checkbox"
                             checked={isMultiSelected}
                             onChange={() => {}}
+                            className="rounded text-brand focus:ring-brand cursor-pointer"
                           />
                         </td>
-                        <td>
+                        <td className="p-3">
                           <img
                             src={displayUrl}
                             alt=""
-                            className="mediaListTableThumb"
+                            className="size-10 rounded-lg object-cover bg-slate-100"
                             loading="lazy"
                           />
                         </td>
-                        <td>
-                          <strong>{asset.title || asset.filename}</strong>
-                          <small>{asset.filename}</small>
+                        <td className="p-3">
+                          <strong className="block font-bold text-ink">{asset.title || asset.filename}</strong>
+                          <small className="text-[11px] text-slate-400">{asset.filename}</small>
                         </td>
-                        <td>{asset.width && asset.height ? `${asset.width} × ${asset.height}` : "—"}</td>
-                        <td>{formatBytes(asset.sizeBytes)}</td>
-                        <td>
+                        <td className="p-3 tabular-nums">{asset.width && asset.height ? `${asset.width} × ${asset.height}` : "—"}</td>
+                        <td className="p-3 tabular-nums">{formatBytes(asset.sizeBytes)}</td>
+                        <td className="p-3">
                           {asset.enhancedUrl ? (
-                            <span className="dataStatus active">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
                               <Sparkles size={11} aria-hidden="true" />
-                              <span className="srOnly">{t("enhancedBadge")}</span>
+                              {t("enhancedBadge")}
                             </span>
                           ) : (
-                            <span className="dataStatus disabled">{t("enhancementNotStarted")}</span>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">{t("enhancementNotStarted")}</span>
                           )}
                         </td>
-                        <td>
+                        <td className="p-3">
                           {asset.usageCount > 0 ? (
-                            <span className="mediaUsageCountTag">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700">
                               {t("usedInProducts", { count: asset.usageCount })}
                             </span>
                           ) : (
                             "—"
                           )}
                         </td>
-                        <td>{formatDate(asset.createdAt)}</td>
+                        <td className="p-3 text-slate-400 tabular-nums">{formatDate(asset.createdAt)}</td>
                       </tr>
                     );
                   })}
@@ -591,21 +596,21 @@ export default function MediaSection() {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="mediaPagination">
+            <div className="flex items-center justify-between gap-3 pt-2">
               <button
                 type="button"
-                className="secondaryAction"
+                className="size-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors disabled:opacity-40"
                 disabled={page <= 1}
                 onClick={() => void fetchAssets(page - 1)}
               >
                 <ChevronLeft size={16} />
               </button>
-              <span>
+              <span className="text-xs font-semibold text-slate-600">
                 {t("pageOfItems", { page, totalPages, count: totalCount })}
               </span>
               <button
                 type="button"
-                className="secondaryAction"
+                className="size-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors disabled:opacity-40"
                 disabled={page >= totalPages}
                 onClick={() => void fetchAssets(page + 1)}
               >
@@ -617,12 +622,12 @@ export default function MediaSection() {
 
         {/* Side Inspector Drawer */}
         {selectedAsset && (
-          <aside className="mediaInspectorDrawer" aria-label={t("mediaDetails")}>
-            <div className="mediaInspectorHeader">
-              <h3>{t("mediaDetails")}</h3>
+          <aside className="w-80 shrink-0 rounded-2xl border border-slate-200 bg-white shadow-xs p-5 space-y-5 sticky top-20" aria-label={t("mediaDetails")}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="font-display font-bold text-sm text-ink">{t("mediaDetails")}</h3>
               <button
                 type="button"
-                className="mediaInspectorCloseBtn"
+                className="size-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border-0 bg-transparent"
                 onClick={handleCloseInspector}
                 aria-label={t("close")}
               >
@@ -630,68 +635,65 @@ export default function MediaSection() {
               </button>
             </div>
 
-            <div className="mediaInspectorBody">
+            <div className="space-y-4">
               {/* Before/after preview keeps the original visible during review. */}
-              <div className={`mediaInspectorPreviewBox ${selectedAsset.enhancedUrl ? "hasComparison" : ""}`}>
-                <div className="mediaEnhancementComparison">
-                  <figure>
+              <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 p-2 space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <figure className="space-y-1">
                     <img
                       src={selectedAsset.publicUrl}
                       alt={selectedAsset.altText || selectedAsset.filename}
+                      className="aspect-square rounded-lg object-cover bg-white w-full"
                     />
-                    <figcaption>{t("originalImage")}</figcaption>
+                    <figcaption className="text-[10px] font-bold text-center text-slate-400 uppercase">{t("originalImage")}</figcaption>
                   </figure>
                   {selectedAsset.enhancedUrl && (
-                    <figure>
+                    <figure className="space-y-1">
                       <img
                         src={selectedAsset.enhancedUrl}
                         alt={selectedAsset.altText || selectedAsset.filename}
+                        className="aspect-square rounded-lg object-cover bg-white w-full border border-purple-200"
                       />
-                      <figcaption>{t("enhancedCandidate")}</figcaption>
+                      <figcaption className="text-[10px] font-bold text-center text-purple-700 uppercase">{t("enhancedCandidate")}</figcaption>
                     </figure>
                   )}
                 </div>
-                {selectedAsset.enhancedUrl && (
-                  <div className="mediaInspectorEnhanceBadge">
-                    <Sparkles size={12} /> {t("enhancedBadge")}
-                  </div>
-                )}
               </div>
 
               {/* AI Enhancement panel inside inspector */}
-              <div className="mediaInspectorAiBox">
-                <div className="mediaInspectorAiHeader">
+              <div className="p-3.5 rounded-xl border border-purple-200 bg-purple-50/50 space-y-3">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <strong>{t("imageEnhancement")}</strong>
-                    <small>{t("imageEnhancementDesc")}</small>
+                    <strong className="block text-xs font-bold text-purple-950">{t("imageEnhancement")}</strong>
+                    <small className="block text-[11px] text-purple-700 leading-tight">{t("imageEnhancementDesc")}</small>
                   </div>
 
                   <button
                     type="button"
-                    className="imageEnhancementTrigger iconButtonControl"
+                    className="size-8 rounded-lg bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0"
                     disabled={isEnhancing || ["queued", "processing"].includes(selectedAsset.enhancementStatus)}
                     onClick={() => void handleTriggerEnhance(selectedAsset.id)}
                     title={t("enhanceWithAI")}
                   >
-                    <Sparkles size={16} />
+                    <Sparkles size={15} />
                   </button>
                 </div>
 
                 {isEnhancing && (
-                  <div className="enhancementProgressPlaceholder" role="status">
-                    <div className="enhancementProgressMeta">
-                      <strong>{t("enhancementGenerating")}</strong>
+                  <div className="space-y-1" role="status">
+                    <div className="flex justify-between text-[11px] font-bold text-purple-900">
+                      <span>{t("enhancementGenerating")}</span>
                       <span>{t("enhancementStep", { step: 2 })}</span>
                     </div>
-                    <div className="enhancementProgressTrack">
-                      <span className="enhancementProgressBar enhancementProgressBar-2" />
+                    <div className="h-1.5 w-full bg-purple-200 rounded-full overflow-hidden">
+                      <div className="h-full bg-purple-600 rounded-full animate-pulse w-2/3" />
                     </div>
                   </div>
                 )}
 
-                {enhanceError && <small className="fieldError">{enhanceError}</small>}
+                {enhanceError && <small className="block text-xs font-semibold text-red-600">{enhanceError}</small>}
 
-                <div className="mediaEnhancementStatus" role="status">
+                <div className="text-[11px] font-semibold text-purple-800" role="status">
                   {selectedAsset.enhancementStatus === "queued" && t("enhancementQueued")}
                   {selectedAsset.enhancementStatus === "processing" && t("enhancementProcessing")}
                   {selectedAsset.enhancementStatus === "ready" && t("enhancementReady")}
@@ -703,7 +705,7 @@ export default function MediaSection() {
                 {selectedAsset.enhancementStatus === "ready" && selectedAsset.enhancedUrl && (
                   <button
                     type="button"
-                    className="primaryButton"
+                    className="w-full min-h-[36px] rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     onClick={() => void handleReviewEnhance(selectedAsset.id, "approve")}
                   >
                     <Check size={14} /> {t("applyEnhancement")}
@@ -711,10 +713,10 @@ export default function MediaSection() {
                 )}
 
                 {selectedAsset.enhancedUrl && (
-                  <div className="mediaEnhanceReviewActions">
+                  <div className="flex justify-end pt-1">
                     <button
                       type="button"
-                      className="textLink danger"
+                      className="text-[11px] font-bold text-red-600 hover:underline border-0 bg-transparent cursor-pointer"
                       onClick={() => void handleReviewEnhance(selectedAsset.id, "revert")}
                     >
                       {t("revertEnhancement")}
@@ -724,63 +726,65 @@ export default function MediaSection() {
               </div>
 
               {/* Metadata list */}
-              <dl className="mediaInspectorMetaList">
-                <div>
-                  <dt>{t("imageTitle")}</dt>
+              <dl className="space-y-3 text-xs">
+                <div className="space-y-1">
+                  <dt className="font-bold text-slate-700">{t("imageTitle")}</dt>
                   <dd>
                     <input
                       type="text"
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
                       placeholder={t("titlePlaceholder")}
+                      className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-ink focus:border-brand focus:outline-none"
                     />
                   </dd>
                 </div>
 
-                <div>
-                  <dt>{t("altText")}</dt>
+                <div className="space-y-1">
+                  <dt className="font-bold text-slate-700">{t("altText")}</dt>
                   <dd>
                     <input
                       type="text"
                       value={editAlt}
                       onChange={(e) => setEditAlt(e.target.value)}
                       placeholder={t("altTextPlaceholder")}
+                      className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-ink focus:border-brand focus:outline-none"
                     />
                   </dd>
                 </div>
 
-                <div>
-                  <dt>{t("fileSize")}</dt>
-                  <dd>{formatBytes(selectedAsset.sizeBytes)}</dd>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <dt className="text-slate-400 font-medium">{t("fileSize")}</dt>
+                  <dd className="font-bold text-ink tabular-nums">{formatBytes(selectedAsset.sizeBytes)}</dd>
                 </div>
 
-                <div>
-                  <dt>{t("dimensions")}</dt>
-                  <dd>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <dt className="text-slate-400 font-medium">{t("dimensions")}</dt>
+                  <dd className="font-bold text-ink tabular-nums">
                     {selectedAsset.width && selectedAsset.height
                       ? `${selectedAsset.width} × ${selectedAsset.height} px`
                       : "—"}
                   </dd>
                 </div>
 
-                <div>
-                  <dt>{t("uploadedOn")}</dt>
-                  <dd>{formatDate(selectedAsset.createdAt)}</dd>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <dt className="text-slate-400 font-medium">{t("uploadedOn")}</dt>
+                  <dd className="font-bold text-ink tabular-nums">{formatDate(selectedAsset.createdAt)}</dd>
                 </div>
 
                 {selectedAsset.usageCount > 0 && (
-                  <div>
-                    <dt>{t("usage")}</dt>
-                    <dd>{t("usedInProducts", { count: selectedAsset.usageCount })}</dd>
+                  <div className="flex justify-between py-1 border-b border-slate-100">
+                    <dt className="text-slate-400 font-medium">{t("usage")}</dt>
+                    <dd className="font-bold text-brand">{t("usedInProducts", { count: selectedAsset.usageCount })}</dd>
                   </div>
                 )}
               </dl>
 
               {/* Actions */}
-              <div className="mediaInspectorActions">
+              <div className="space-y-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  className="primaryButton"
+                  className="w-full min-h-[38px] rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors"
                   disabled={isSavingDetails}
                   onClick={handleSaveDetails}
                 >
@@ -789,16 +793,16 @@ export default function MediaSection() {
 
                 <button
                   type="button"
-                  className="secondaryAction"
+                  className="w-full min-h-[38px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   onClick={() => handleCopyUrl(selectedAsset.enhancedUrl || selectedAsset.publicUrl)}
                 >
-                  {copiedUrl ? <Check size={14} /> : <Copy size={14} />}
+                  {copiedUrl ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
                   {copiedUrl ? t("copiedToClipboard") : t("copyImageUrl")}
                 </button>
 
                 <button
                   type="button"
-                  className="dangerButton"
+                  className="w-full min-h-[38px] rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   onClick={() => void handleDeleteAsset(selectedAsset.id)}
                 >
                   <Trash2 size={14} /> {t("deleteMedia")}

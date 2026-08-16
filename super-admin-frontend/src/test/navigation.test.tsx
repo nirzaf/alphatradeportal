@@ -26,12 +26,14 @@ describe("Super Admin mobile navigation", () => {
     const triggerRef = { current: null } as RefObject<HTMLButtonElement | null>;
     await act(async () => root.render(<LanguageProvider><><SuperAdminNavTrigger mobileNavOpen triggerRef={triggerRef} onToggle={vi.fn()} /><SuperAdminNavigation section="users" navigation={[["users", Activity, "All users"]]} baseDomain="example.test" mobileNavOpen onClose={vi.fn()} onNavigate={vi.fn()} /></></LanguageProvider>));
 
-    const trigger = container.querySelector<HTMLButtonElement>(".superAdminNavTrigger");
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-controls="super-admin-navigation"]');
     expect(trigger?.getAttribute("aria-expanded")).toBe("true");
     expect(container.querySelector("#super-admin-navigation")).toBeTruthy();
-    expect(container.querySelector(".superAdminNavScrim")).toBeTruthy();
-    expect(container.querySelector(".superAdminNav button.active")?.textContent).toContain("All users");
-    expect(container.querySelector(".adminConsoleLink")?.textContent).toContain("ADMIN CONSOLE");
+    const scrim = container.querySelector<HTMLButtonElement>('button[aria-label="Close menu"]');
+    expect(scrim).toBeTruthy();
+    const activeSection = container.querySelector<HTMLButtonElement>('button[aria-current="page"]');
+    expect(activeSection?.textContent).toContain("All users");
+    expect(container.querySelector('a[href="https://admin.example.test"]')?.textContent).toContain("ADMIN CONSOLE");
   });
 
   it("sends navigation and close actions through semantic controls", async () => {
@@ -40,9 +42,10 @@ describe("Super Admin mobile navigation", () => {
     const triggerRef = { current: null } as RefObject<HTMLButtonElement | null>;
     await act(async () => root.render(<LanguageProvider><><SuperAdminNavTrigger mobileNavOpen triggerRef={triggerRef} onToggle={vi.fn()} /><SuperAdminNavigation section="overview" navigation={[["overview", Activity, "Overview"], ["users", Activity, "All users"]]} baseDomain="example.test" mobileNavOpen onClose={onClose} onNavigate={onNavigate} /></></LanguageProvider>));
 
-    container.querySelector<HTMLButtonElement>(".superAdminNavScrim")?.click();
-    container.querySelector<HTMLButtonElement>(".superAdminNav button:nth-child(2)")?.click();
+    container.querySelector<HTMLButtonElement>('button[aria-label="Close menu"]')?.click();
     expect(onClose).toHaveBeenCalledOnce();
+    const navButtons = container.querySelectorAll<HTMLButtonElement>("#super-admin-navigation nav button");
+    navButtons[1]?.click();
     expect(onNavigate).toHaveBeenCalledWith("users");
   });
 });

@@ -73,7 +73,7 @@ if (mode === "register") {
 The authentication service validates the inputs and executes an atomic query against the database before initiating identity creation:
 
 ```typescript
-// auth-service/src/app.ts (Lines 297-320)
+// auth-service/src/app.ts (Lines 318–453)
 app.post("/api/auth/buyer/register", async (c) => {
   const body = await c.req.json().catch(() => null) as {
     name?: unknown;
@@ -159,10 +159,10 @@ The platform informs the applicant in their selected language:
 // English (en) - Line 119:
 accountAlreadyExistsSignIn: "This account is already registered. Sign in explicitly or recover your password.",
 
-// Tamil (ta) - Line 810:
+// Tamil (ta) - Line 899:
 accountAlreadyExistsSignIn: "இந்த கணக்கு ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையவும் அல்லது உங்கள் கடவுச்சொல்லை மீட்டெடுக்கவும்.",
 
-// Sinhala (si) - Line 1501:
+// Sinhala (si) - Line 1679:
 accountAlreadyExistsSignIn: "මෙම ගිණුම දැනටමත් ලියාපදිංචි කර ඇත. පැහැදිලිව පුරනය වන්න හෝ ඔබගේ මුරපදය නැවත සකසන්න.",
 ```
 

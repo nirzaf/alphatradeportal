@@ -39,7 +39,7 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
 ## Code Style Guidelines
 
 - Backend: async SQLAlchemy 2.0 + Pydantic v2 throughout; routers stay thin, business logic goes in `backend/app/services/`; extract complex conditions into named booleans; descriptive variable names.
-- Frontend: TypeScript everywhere; API calls go through `buyers-frontend/src/api/` (buyer-specific) or `packages/shared/src/api/` (common) client modules, not inline `fetch`; custom CSS with CSS variables (no UI framework).
+- Frontend: TypeScript everywhere; API calls go through `buyers-frontend/src/api/` (buyer-specific) or `packages/shared/src/api/` (common) client modules, not inline `fetch`; styling uses **Tailwind CSS 4** (via `@tailwindcss/vite`, `@import "tailwindcss"` in `packages/shared/src/styles/app.css`) with modular design-token, base, utility, and component files in `packages/shared/src/styles/`.
 - **i18n is mandatory:** all user-facing strings must be added to `packages/shared/src/i18n.tsx` (en/ta/si) — do not hardcode UI text.
 - Shared compact controls use `IconButton` and `Tooltip` from `@alphatrade/shared`; keep 44px touch targets, accessible names, visible labels for high-consequence actions, and reduced-motion behavior.
 - Desktop side panels may persist their collapsed state in local storage; mobile navigation/filter panels must remain drawer-based with keyboard Escape handling and focus-safe controls.

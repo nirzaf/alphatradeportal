@@ -44,61 +44,183 @@ export default function ProductFormFields({
 }: Props) {
   const { t } = useLanguage();
   const currentCategoryIsInactive = categories.some(category => category.name === value.category && !category.active);
-  return <fieldset className="productFormFields" disabled={disabled}>
-    <legend className="srOnly">{t("productDetails")}</legend>
-    <label>{t("sku")} <input name="sku" value={value.sku} onChange={event => onFieldChange("sku", event.target.value)} aria-invalid={Boolean(errors.sku) || skuAvailable === false} required readOnly={!skuEditable} />{errors.sku && <small className="fieldError">{errors.sku}</small>}{skuEditable && skuAvailable === false && <small className="fieldError">{t("skuAlreadyExists")}</small>}{skuEditable && skuAvailable === true && <small className="fieldSuccess">{t("skuAvailable")}</small>}</label>
-    <label>{t("productName")} <input name="product-name" value={value.name} onChange={event => onFieldChange("name", event.target.value)} aria-invalid={Boolean(errors.name)} required />{errors.name && <small className="fieldError">{errors.name}</small>}</label>
-    <label>{t("productDescription")} <textarea name="product-description" value={value.description} onChange={event => onFieldChange("description", event.target.value)} rows={4} aria-describedby="product-description-hint" /><small id="product-description-hint" className="fieldHint">{t("productDescriptionHint")}</small></label>
-    <div className="formTwo"><label>{t("category")}<select name="category" value={value.category} aria-invalid={Boolean(errors.category)} onChange={event => onFieldChange("category", event.target.value)} required><option value="" disabled>{t("selectCategory")}</option>{categories.filter(category => category.active).map(category => <option key={category.id} value={category.name}>{category.name}</option>)}{currentCategoryIsInactive && <option value={value.category} disabled>{value.category} ({t("disabled")})</option>}</select>{errors.category && <small className="fieldError">{errors.category}</small>}</label><label>{t("packSize")} <span className="fieldOptional">({t("optional")})</span><input name="pack" value={value.pack} onChange={event => onFieldChange("pack", event.target.value)} aria-invalid={Boolean(errors.pack)} />{errors.pack && <small className="fieldError">{errors.pack}</small>}</label></div>
-    <div className="formTwo"><label>{t("price")} <input name="price" type="number" min="0.01" step="0.01" inputMode="decimal" value={value.price} onChange={event => onFieldChange("price", event.target.value)} aria-invalid={Boolean(errors.price)} required />{errors.price && <small className="fieldError">{errors.price}</small>}</label><label>{t("stock")} <input name="stock" type="number" min="0" step="1" inputMode="numeric" value={value.stock} onChange={event => onFieldChange("stock", event.target.value)} aria-invalid={Boolean(errors.stock)} required />{errors.stock && <small className="fieldError">{errors.stock}</small>}</label></div>
-    <div className="uploadField">
-      <span className="formLabel">{t("productImages")}</span>
-      <small className="fieldHint">{t("productImagesHint")}</small>
-      <small className="imageCount" aria-live="polite">{imagesLoading ? t("loadingProductImages") : t("attachedImageCount", { count: value.image_urls.length })}</small>
-      {errors.images && <small className="fieldError" role="alert">{errors.images}</small>}
-      <div className="uploadRow">
-        <label className="uploadButton">
-          <Upload size={14} aria-hidden="true" />
-          {imageUploading ? t("uploading") : t("uploadImages")}
-          <input type="file" name={skuEditable ? "product-images" : "edit-product-images"} accept="image/jpeg,image/png,image/webp,image/avif" multiple onChange={onImageUpload} disabled={imageUploading} />
+
+  return (
+    <fieldset className="space-y-4" disabled={disabled}>
+      <legend className="sr-only">{t("productDetails")}</legend>
+
+      <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+        <span>{t("sku")}</span>
+        <input
+          name="sku"
+          value={value.sku}
+          onChange={event => onFieldChange("sku", event.target.value)}
+          aria-invalid={Boolean(errors.sku) || skuAvailable === false}
+          required
+          readOnly={!skuEditable}
+          className={`w-full rounded-xl border ${errors.sku || skuAvailable === false ? "border-red-300" : "border-slate-300"} ${!skuEditable ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white text-ink"} px-3.5 py-2.5 text-xs placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors`}
+        />
+        {errors.sku && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.sku}</small>}
+        {skuEditable && skuAvailable === false && <small className="block text-xs font-semibold text-red-600 mt-1">{t("skuAlreadyExists")}</small>}
+        {skuEditable && skuAvailable === true && <small className="block text-xs font-semibold text-emerald-600 mt-1">{t("skuAvailable")}</small>}
+      </label>
+
+      <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+        <span>{t("productName")}</span>
+        <input
+          name="product-name"
+          value={value.name}
+          onChange={event => onFieldChange("name", event.target.value)}
+          aria-invalid={Boolean(errors.name)}
+          required
+          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+        />
+        {errors.name && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.name}</small>}
+      </label>
+
+      <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+        <span>{t("productDescription")}</span>
+        <textarea
+          name="product-description"
+          value={value.description}
+          onChange={event => onFieldChange("description", event.target.value)}
+          rows={3}
+          aria-describedby="product-description-hint"
+          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors resize-y"
+        />
+        <small id="product-description-hint" className="block text-[11px] font-medium text-slate-500 mt-1">{t("productDescriptionHint")}</small>
+      </label>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("category")}</span>
+          <select
+            name="category"
+            value={value.category}
+            aria-invalid={Boolean(errors.category)}
+            onChange={event => onFieldChange("category", event.target.value)}
+            required
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+          >
+            <option value="" disabled>{t("selectCategory")}</option>
+            {categories.filter(category => category.active).map(category => (
+              <option key={category.id} value={category.name}>{category.name}</option>
+            ))}
+            {currentCategoryIsInactive && <option value={value.category} disabled>{value.category} ({t("disabled")})</option>}
+          </select>
+          {errors.category && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.category}</small>}
         </label>
 
-        {onOpenMediaPicker && (
-          <button
-            type="button"
-            className="secondaryAction productFormMediaPickerBtn"
-            onClick={onOpenMediaPicker}
-            disabled={imageUploading}
-          >
-            <ImageIcon size={14} aria-hidden="true" /> {t("pickFromMedia")}
-          </button>
-        )}
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("packSize")} <span className="text-slate-400 font-normal">({t("optional")})</span></span>
+          <input
+            name="pack"
+            value={value.pack}
+            onChange={event => onFieldChange("pack", event.target.value)}
+            aria-invalid={Boolean(errors.pack)}
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+          />
+          {errors.pack && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.pack}</small>}
+        </label>
+      </div>
 
-        {onOpenCamera && (
-          <button
-            type="button"
-            className="secondaryAction productFormCameraBtn"
-            onClick={onOpenCamera}
-            disabled={imageUploading}
-          >
-            <Camera size={14} aria-hidden="true" /> {t("takePhoto")}
-          </button>
-        )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("price")}</span>
+          <input
+            name="price"
+            type="number"
+            min="0.01"
+            step="0.01"
+            inputMode="decimal"
+            value={value.price}
+            onChange={event => onFieldChange("price", event.target.value)}
+            aria-invalid={Boolean(errors.price)}
+            required
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+          />
+          {errors.price && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.price}</small>}
+        </label>
 
-        <div className="imagePreviewList" aria-label={t("productImages")} aria-busy={imagesLoading}>
-          {pendingPreviews.map(url => <div className="imagePreview uploading" key={url}><img src={url} alt={t("uploading")} width={64} height={64} loading="lazy" /><span>{t("uploading")}</span></div>)}
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("stock")}</span>
+          <input
+            name="stock"
+            type="number"
+            min="0"
+            step="1"
+            inputMode="numeric"
+            value={value.stock}
+            onChange={event => onFieldChange("stock", event.target.value)}
+            aria-invalid={Boolean(errors.stock)}
+            required
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+          />
+          {errors.stock && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.stock}</small>}
+        </label>
+      </div>
+
+      <div className="pt-2 border-t border-slate-100">
+        <div className="flex items-center justify-between mb-1">
+          <span className="block text-xs font-bold text-slate-700">{t("productImages")}</span>
+          <small className="text-[11px] font-semibold text-slate-500" aria-live="polite">{imagesLoading ? t("loadingProductImages") : t("attachedImageCount", { count: value.image_urls.length })}</small>
+        </div>
+        <small className="block text-[11px] text-slate-500 mb-3">{t("productImagesHint")}</small>
+        {errors.images && <small className="block text-xs font-semibold text-red-600 mb-3" role="alert">{errors.images}</small>}
+
+        <div className="flex flex-wrap items-center gap-2.5 mb-3">
+          <label className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer relative overflow-hidden">
+            <Upload size={14} aria-hidden="true" />
+            {imageUploading ? t("uploading") : t("uploadImages")}
+            <input type="file" name={skuEditable ? "product-images" : "edit-product-images"} accept="image/jpeg,image/png,image/webp,image/avif" multiple onChange={onImageUpload} disabled={imageUploading} className="sr-only" />
+          </label>
+
+          {onOpenMediaPicker && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+              onClick={onOpenMediaPicker}
+              disabled={imageUploading}
+            >
+              <ImageIcon size={14} aria-hidden="true" /> {t("pickFromMedia")}
+            </button>
+          )}
+
+          {onOpenCamera && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+              onClick={onOpenCamera}
+              disabled={imageUploading}
+            >
+              <Camera size={14} aria-hidden="true" /> {t("takePhoto")}
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3" aria-label={t("productImages")} aria-busy={imagesLoading}>
+          {pendingPreviews.map(url => (
+            <div className="relative size-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center animate-pulse" key={url}>
+              <img src={url} alt={t("uploading")} className="size-full object-cover opacity-60" width={64} height={64} loading="lazy" />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-[10px] font-bold text-white uppercase">{t("uploading")}</span>
+            </div>
+          ))}
           {value.image_urls.map((url, index) => {
             const asset = imageAssets.find(item => item.originalUrl === url);
             const previewUrl = asset?.status === "approved" && asset.optimizedUrl ? asset.optimizedUrl : url;
-            return <div className="imagePreview" key={url}>
-              <img src={previewUrl} alt={t("productImageNumber", { number: index + 1 })} width={64} height={64} loading="lazy" />
-              {index === 0 && <span>{t("primaryImage")}</span>}
-              {asset?.status === "approved" && <small className="imagePreviewStatus">{t("enhancementApproved")}</small>}
-              <IconButton variant="danger" label={t("removeProductImageAction", { number: index + 1 })} tooltip={t("removeProductImageAction", { number: index + 1 })} icon={<X size={14} />} disabled={imageUploading} onClick={() => onRemoveImage(url)} />
-            </div>;
+            return (
+              <div className="relative size-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center group" key={url}>
+                <img src={previewUrl} alt={t("productImageNumber", { number: index + 1 })} className="size-full object-cover" width={64} height={64} loading="lazy" />
+                {index === 0 && <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-slate-900/80 text-white text-[9px] font-bold uppercase">{t("primaryImage")}</span>}
+                {asset?.status === "approved" && <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-emerald-700/80 text-white text-[9px] font-bold">{t("enhancementApproved")}</span>}
+                <div className="absolute top-1 right-1 opacity-90 group-hover:opacity-100">
+                  <IconButton className="size-6 rounded-md bg-white/90 shadow-2xs" variant="danger" label={t("removeProductImageAction", { number: index + 1 })} tooltip={t("removeProductImageAction", { number: index + 1 })} icon={<X size={12} />} disabled={imageUploading} onClick={() => onRemoveImage(url)} />
+                </div>
+              </div>
+            );
           })}
         </div>
       </div>
-    </div>
-  </fieldset>;
+    </fieldset>
+  );
 }

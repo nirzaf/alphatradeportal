@@ -77,27 +77,27 @@ export default function Header({
   return (
     <>
       {/* Top Announcement Bar */}
-      <div className="announcement bg-slate-900 text-slate-200 text-xs px-4 py-2 flex items-center justify-between border-b border-slate-800">
-        <span className="announcementText flex items-center gap-2 font-medium" aria-live="polite">
+      <div className="bg-slate-900 text-slate-200 text-xs px-4 py-2 flex items-center justify-between border-b border-slate-800">
+        <span className="flex items-center gap-2 font-medium" aria-live="polite">
           <Sparkles size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
           <span>{t("announcementMessage")}</span>
         </span>
-        <span className="announcementHelp hidden sm:flex items-center gap-1.5 text-slate-400 text-[11px] font-medium">
+        <span className="hidden sm:flex items-center gap-1.5 text-slate-400 text-[11px] font-medium">
           <Headphones size={13} className="shrink-0" aria-hidden="true" />
           <span>{t("needHelp")} +94 77 123 4567</span>
         </span>
       </div>
 
       {/* Main App Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-border px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
         {/* Brand Logo */}
-        <a className="brand shrink-0 flex items-center" href="/" aria-label="ALPHA TRADE CENTRE">
+        <a className="shrink-0 flex items-center" href="/" aria-label="ALPHA TRADE CENTRE">
           <BrandLogo />
         </a>
 
         {/* Search Bar */}
         <label
-          className="search hidden md:flex items-center relative flex-1 max-w-md mx-2"
+          className="hidden md:flex items-center relative flex-1 max-w-md mx-2"
           aria-label={t("searchProducts")}
         >
           <Search
@@ -110,12 +110,12 @@ export default function Header({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={t("searchProducts")}
-            className="w-full min-h-[42px] pl-10 pr-10 py-2 text-sm text-slate-900 bg-slate-100 hover:bg-slate-100/80 focus:bg-white border border-transparent focus:border-brand rounded-xl transition-all outline-none focus:ring-3 focus:ring-brand-soft"
+            className="w-full min-h-[42px] pl-10 pr-10 py-2 text-sm text-slate-900 bg-slate-100 hover:bg-slate-100/80 focus:bg-white border border-transparent focus:border-brand rounded-xl transition-all outline-none focus:ring-3 focus:ring-brand/20"
           />
           {searchQuery && (
             <div className="absolute right-2.5 flex items-center">
               <IconButton
-                className="searchClearControl size-7 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600"
+                className="size-7 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 grid place-items-center cursor-pointer"
                 label={t("clearSearch")}
                 icon={<X size={14} />}
                 onClick={() => onSearchChange("")}
@@ -125,7 +125,7 @@ export default function Header({
         </label>
 
         {/* View Switch */}
-        <div className="viewSwitch hidden lg:inline-flex items-center p-1 bg-slate-100 rounded-xl border border-border">
+        <div className="hidden lg:inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
           <button
             type="button"
             className={cn(
@@ -163,7 +163,7 @@ export default function Header({
           {/* Notifications */}
           <Tooltip label={t("notifications")}>
             <button
-              className="iconButton relative size-10 rounded-xl border border-border bg-white hover:bg-slate-50 active:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="relative size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               aria-label={t("notifications")}
               aria-expanded={notificationsOpen}
@@ -177,9 +177,9 @@ export default function Header({
           </Tooltip>
 
           {/* Account Menu */}
-          <div className="buyerAccountMenu relative" ref={accountMenuRef}>
+          <div className="relative" ref={accountMenuRef}>
             <button
-              className="account flex items-center gap-2.5 p-1.5 pl-2 pr-3 bg-white hover:bg-slate-50 border border-border rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="flex items-center gap-2.5 p-1.5 pl-2 pr-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               aria-expanded={accountMenuOpen}
               aria-haspopup="menu"
@@ -201,7 +201,7 @@ export default function Header({
 
             {accountMenuOpen && (
               <div
-                className="buyerAccountDropdown absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-border shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100"
+                className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-50"
                 role="menu"
                 aria-label={t("accountMenu")}
               >
@@ -218,7 +218,7 @@ export default function Header({
                 </button>
                 <div className="border-t border-slate-100 my-1" />
                 <AsyncButton
-                  className="logoutButton w-full px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                  className="w-full px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2 text-left transition-colors cursor-pointer"
                   type="button"
                   role="menuitem"
                   pending={loggingOut}
@@ -234,12 +234,12 @@ export default function Header({
 
           {/* Cart Button */}
           <button
-            className="cartButton relative flex items-center gap-2.5 px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className="relative flex items-center gap-2.5 px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
             onClick={() => setCartOpen(true)}
             aria-label={t("shoppingCart")}
           >
             <ShoppingCart size={19} aria-hidden="true" />
-            <span className="cartText hidden sm:flex flex-col text-left leading-tight">
+            <span className="hidden sm:flex flex-col text-left leading-tight">
               <span className="text-xs font-bold font-display">{t("shoppingCart")}</span>
               <small className="text-[10px] text-red-100/90 font-medium">
                 {cartCount} {cartCount === 1 ? t("item") : t("items")}

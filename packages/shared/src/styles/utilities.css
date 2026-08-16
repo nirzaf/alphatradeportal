@@ -1,0 +1,19 @@
+@utility scrollbar-hidden {
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@utility touch-manipulation {
+  touch-action: manipulation;
+}
+
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--color-brand, #ed1c24);
+    outline-offset: 2px;
+  }
+}

@@ -9,19 +9,31 @@ import {
 
 function Metric({ icon, label, value, foot }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode }) {
   return (
-    <div className="metricCard">
-      <div className="metricTop"><span aria-hidden="true">{icon}</span><small>{label.toUpperCase()}</small></div>
-      <p>{label}</p><h3>{value}</h3>
-      <div className="metricFoot"><span className="metricStatusDot" aria-hidden="true" />{foot}</div>
+    <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between shadow-2xs">
+      <div className="flex items-center justify-between">
+        <span className="size-9 rounded-xl bg-brand-soft text-brand grid place-items-center" aria-hidden="true">{icon}</span>
+        <small className="text-[10px] font-black tracking-wider text-slate-400 uppercase">{label}</small>
+      </div>
+      <div className="my-3">
+        <p className="text-xs text-slate-500 font-medium mb-1">{label}</p>
+        <h3 className="font-display font-extrabold text-2xl text-ink tracking-tight tabular-nums">{value}</h3>
+      </div>
+      <div className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5 pt-2 border-t border-slate-100">
+        <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+        <span>{foot}</span>
+      </div>
     </div>
   );
 }
 
 function PanelHead({ kicker, title, action }: { kicker: string; title: string; action?: string }) {
   return (
-    <div className="panelHead">
-      <div><span>{kicker}</span><h2>{title}</h2></div>
-      {action && <span className="panelMeta">{action}</span>}
+    <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+      <div>
+        <span className="block text-[10px] font-black uppercase tracking-wider text-brand mb-0.5">{kicker}</span>
+        <h2 className="font-display font-extrabold text-base text-ink tracking-tight">{title}</h2>
+      </div>
+      {action && <span className="text-xs font-bold text-slate-500">{action}</span>}
     </div>
   );
 }
@@ -92,126 +104,190 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
   const chartTicks = [maxMonthlySpend, maxMonthlySpend / 2, 0];
 
   return (
-    <div className="dashboardShell">
-      <aside className="dashNav">
-        <div>
-          <span className="navLabel">{t("buyerPortal")}</span>
-          <button type="button" className={section === "overview" ? "active" : ""} aria-current={section === "overview" ? "page" : undefined} onClick={() => setSection("overview")}><LayoutDashboard size={17} aria-hidden="true" /> {t("overview")}</button>
-          <button type="button" className={section === "orders" ? "active" : ""} aria-current={section === "orders" ? "page" : undefined} onClick={() => setSection("orders")}><ShoppingBag size={17} aria-hidden="true" /> {t("myOrders")} <em>{formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)}</em></button>
-          <button type="button" className={section === "saved" ? "active" : ""} aria-current={section === "saved" ? "page" : undefined} onClick={() => setSection("saved")}><Heart size={17} aria-hidden="true" /> {t("savedProducts")}</button>
-          <button type="button" className={section === "reorders" ? "active" : ""} aria-current={section === "reorders" ? "page" : undefined} onClick={() => setSection("reorders")}><RefreshCw size={17} aria-hidden="true" /> {t("reorderLists")}</button>
+    <div className="min-h-[calc(100vh-114px)] grid grid-cols-1 md:grid-cols-[230px_1fr] bg-slate-100/60">
+      <aside className="hidden md:flex flex-col justify-between bg-white border-r border-slate-200 p-5">
+        <div className="space-y-1">
+          <span className="block px-3 py-2 text-[10px] font-black tracking-widest text-slate-400 uppercase">{t("buyerPortal")}</span>
+          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${section === "overview" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "overview" ? "page" : undefined} onClick={() => setSection("overview")}><LayoutDashboard size={17} aria-hidden="true" /> {t("overview")}</button>
+          <button type="button" className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${section === "orders" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "orders" ? "page" : undefined} onClick={() => setSection("orders")}>
+            <span className="flex items-center gap-2.5"><ShoppingBag size={17} aria-hidden="true" /> {t("myOrders")}</span>
+            <em className="not-italic size-5 rounded-full bg-brand text-white text-[10px] font-extrabold flex items-center justify-center">{formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)}</em>
+          </button>
+          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${section === "saved" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "saved" ? "page" : undefined} onClick={() => setSection("saved")}><Heart size={17} aria-hidden="true" /> {t("savedProducts")}</button>
+          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${section === "reorders" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "reorders" ? "page" : undefined} onClick={() => setSection("reorders")}><RefreshCw size={17} aria-hidden="true" /> {t("reorderLists")}</button>
         </div>
-        <div className="accountHealth"><UserCheck size={21} aria-hidden="true" /><span><b>{t("verifiedBuyer")}</b><small>{t("activeTradeAccount")}</small></span></div>
+        <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center gap-2.5 text-emerald-800">
+          <UserCheck size={20} className="shrink-0 text-emerald-600" aria-hidden="true" />
+          <div className="min-w-0">
+            <b className="block text-xs font-bold text-slate-900 truncate">{t("verifiedBuyer")}</b>
+            <small className="block text-[10px] text-emerald-700 font-medium truncate">{t("activeTradeAccount")}</small>
+          </div>
+        </div>
       </aside>
 
-      <div className="dashContent">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
         {section === "overview" ? (
           <>
-            <div className="dashWelcome">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <span className="dashEyebrow">{t("buyerDashboard")}</span>
-                <h1>{t("goodMorning", { name: user.name })}</h1>
-                <p>{t("buyerDashboardDesc")}</p>
+                <span className="block text-[11px] font-black uppercase tracking-wider text-brand mb-1">{t("buyerDashboard")}</span>
+                <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("goodMorning", { name: user.name })}</h1>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1">{t("buyerDashboardDesc")}</p>
               </div>
-              <button type="button" onClick={() => setView("catalog")}><Plus size={17} aria-hidden="true" /> {t("createNewOrder")}</button>
+              <button type="button" className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs shrink-0" onClick={() => setView("catalog")}>
+                <Plus size={16} aria-hidden="true" /> {t("createNewOrder")}
+              </button>
             </div>
+
             {isFetching ? (
-              <div className="skeletonGrid">{Array(4).fill(0).map((_, i) => <div key={i} className="skeletonCard" />)}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {Array(4).fill(0).map((_, i) => <div key={i} className="h-32 rounded-2xl bg-white border border-slate-200 animate-pulse" />)}
+              </div>
             ) : (
-              <div className="metricGrid buyerMetrics">
-                <Metric icon={<CircleDollarSign />} label={t("recordedSpend")} value={formatCurrency(totalSpend)} foot={t("submittedOrders")} />
-                <Metric icon={<ShoppingBag />} label={t("ordersOnRecord")} value={formatNumber(liveOrders.length)} foot={t("submittedOrders")} />
-                <Metric icon={<Truck />} label={t("inTransit")} value={formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)} foot={t("estimatedArrival")} />
-                <Metric icon={<Clock3 />} label={t("accountStatus")} value={t("active")} foot={t("contactFinance")} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <Metric icon={<CircleDollarSign size={20} />} label={t("recordedSpend")} value={formatCurrency(totalSpend)} foot={t("submittedOrders")} />
+                <Metric icon={<ShoppingBag size={20} />} label={t("ordersOnRecord")} value={formatNumber(liveOrders.length)} foot={t("submittedOrders")} />
+                <Metric icon={<Truck size={20} />} label={t("inTransit")} value={formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)} foot={t("estimatedArrival")} />
+                <Metric icon={<Clock3 size={20} />} label={t("accountStatus")} value={t("active")} foot={t("contactFinance")} />
               </div>
             )}
-            <div className="dashTwoCol buyerCols">
-              <section className="panel spendPanel">
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-col justify-between">
                 <PanelHead kicker={t("purchasing")} title={t("monthlySpend")} action={t("lastSixMonths")} />
-                <div className="spendTotal"><div><small>{t("totalSpend")}</small><b>{formatCurrency(totalSpend)}</b></div></div>
-                <div className="buyerSpendChart" role="img" aria-label={chartSummary}>
-                  <div className="buyerSpendAxis" aria-hidden="true">{chartTicks.map(tick => <span key={tick}>{formatCurrency(tick)}</span>)}</div>
-                  <div className="barChart">
-                  {monthlySpend.map((month, i) => (
-                    <div key={month.label}><span title={`${month.label}: ${formatCurrency(month.total)}`} style={{ height: `${month.height}%` }} className={i === monthlySpend.length - 1 ? "current" : ""} /><small>{month.label}</small></div>
-                  ))}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between mb-4">
+                  <div>
+                    <small className="block text-[10px] font-black uppercase text-slate-400 tracking-wider">{t("totalSpend")}</small>
+                    <b className="font-display font-extrabold text-xl text-ink tabular-nums">{formatCurrency(totalSpend)}</b>
                   </div>
                 </div>
-                <table className="srOnly"><caption>{t("monthlySpendTable")}</caption><thead><tr><th>{t("date")}</th><th>{t("amount")}</th></tr></thead><tbody>{monthlySpend.map(month => <tr key={month.label}><th scope="row">{month.label}</th><td>{formatCurrency(month.total)}</td></tr>)}</tbody></table>
-              </section>
-              <section className="panel deliveryPanel">
-                <PanelHead kicker={t("liveOrder")} title={t("deliveryProgress")} />
-                {liveOrders[0] ? <>
-                <div className="deliveryOrder"><span>Order #{liveOrders[0].id}</span><b>{liveOrders[0].amount}</b></div>
-                <div className="deliverySteps">
-                  {(() => {
-                    const status = (liveOrders[0]?.status || "").toLowerCase();
-                    const isPrep = status === "processing" || status === "dispatched" || status === "delivered";
-                    const isShipped = status === "dispatched" || status === "delivered";
-                    const isDelivered = status === "delivered";
-                    return (
-                      <>
-                        <div className="done"><i><Check size={13} /></i><span><b>{t("orderConfirmed")}</b><small>{liveOrders[0]?.date}</small></span></div>
-                        <div className={isPrep ? "done" : ""}><i>{isPrep ? <Check size={13} /> : <Truck size={13} />}</i><span><b>{t("preparingOrder")}</b><small>{t("packingItems")}</small></span></div>
-                        <div className={isShipped ? "done" : ""}><i>{isShipped ? <Check size={13} /> : <Truck size={13} />}</i><span><b>{t("outForDelivery")}</b><small>{t("expectedTomorrow")}</small></span></div>
-                        <div className={isDelivered ? "done" : ""}><i>{isDelivered ? <Check size={13} /> : <PackageCheck size={13} />}</i><span><b>{t("delivered")}</b></span></div>
-                      </>
-                    );
-                  })()}
+                <div className="h-44 flex items-end gap-3 pt-4 border-t border-slate-100" role="img" aria-label={chartSummary}>
+                  <div className="flex-1 flex items-end justify-between gap-2 h-full">
+                    {monthlySpend.map((month, i) => (
+                      <div key={month.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                        <span
+                          title={`${month.label}: ${formatCurrency(month.total)}`}
+                          style={{ height: `${month.height}%` }}
+                          className={`w-full max-w-[36px] rounded-t-lg transition-all ${i === monthlySpend.length - 1 ? "bg-brand" : "bg-slate-200 hover:bg-slate-300"}`}
+                        />
+                        <small className="text-[10px] font-bold text-slate-400 uppercase">{month.label}</small>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <button type="button" className="outlineButton" onClick={() => setTrackingOrder(liveOrders[0])}>{t("tracking")}</button>
-                </> : <div className="empty"><PackageCheck /><h3>{t("noDeliveries")}</h3><p>{t("ordersWillAppear")}</p></div>}
+                <table className="sr-only"><caption>{t("monthlySpendTable")}</caption><thead><tr><th>{t("date")}</th><th>{t("amount")}</th></tr></thead><tbody>{monthlySpend.map(month => <tr key={month.label}><th scope="row">{month.label}</th><td>{formatCurrency(month.total)}</td></tr>)}</tbody></table>
+              </section>
+
+              <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-col justify-between">
+                <PanelHead kicker={t("liveOrder")} title={t("deliveryProgress")} />
+                {liveOrders[0] ? (
+                  <div className="space-y-4">
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-600">Order #{liveOrders[0].id}</span>
+                      <b className="font-display font-extrabold text-sm text-ink tabular-nums">{liveOrders[0].amount}</b>
+                    </div>
+                    <div className="space-y-3 py-2">
+                      {(() => {
+                        const status = (liveOrders[0]?.status || "").toLowerCase();
+                        const isPrep = status === "processing" || status === "dispatched" || status === "delivered";
+                        const isShipped = status === "dispatched" || status === "delivered";
+                        const isDelivered = status === "delivered";
+                        return (
+                          <>
+                            <div className="flex items-center gap-3 text-xs">
+                              <span className="size-6 rounded-full bg-emerald-500 text-white grid place-items-center text-xs font-bold"><Check size={13} /></span>
+                              <div><b className="block font-bold text-ink">{t("orderConfirmed")}</b><small className="text-slate-400">{liveOrders[0]?.date}</small></div>
+                            </div>
+                            <div className="flex items-center gap-3 text-xs">
+                              <span className={`size-6 rounded-full grid place-items-center text-xs font-bold ${isPrep ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"}`}>{isPrep ? <Check size={13} /> : <Truck size={13} />}</span>
+                              <div><b className="block font-bold text-ink">{t("preparingOrder")}</b><small className="text-slate-400">{t("packingItems")}</small></div>
+                            </div>
+                            <div className="flex items-center gap-3 text-xs">
+                              <span className={`size-6 rounded-full grid place-items-center text-xs font-bold ${isShipped ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"}`}>{isShipped ? <Check size={13} /> : <Truck size={13} />}</span>
+                              <div><b className="block font-bold text-ink">{t("outForDelivery")}</b><small className="text-slate-400">{t("expectedTomorrow")}</small></div>
+                            </div>
+                            <div className="flex items-center gap-3 text-xs">
+                              <span className={`size-6 rounded-full grid place-items-center text-xs font-bold ${isDelivered ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"}`}>{isDelivered ? <Check size={13} /> : <PackageCheck size={13} />}</span>
+                              <div><b className="block font-bold text-ink">{t("delivered")}</b></div>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+                    <button type="button" className="w-full min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={() => setTrackingOrder(liveOrders[0])}>{t("tracking")}</button>
+                  </div>
+                ) : (
+                  <div className="py-12 text-center text-slate-400 space-y-2">
+                    <PackageCheck size={36} className="mx-auto text-slate-300" />
+                    <h3 className="font-display font-bold text-sm text-ink">{t("noDeliveries")}</h3>
+                    <p className="text-xs text-slate-500">{t("ordersWillAppear")}</p>
+                  </div>
+                )}
               </section>
             </div>
-            <section className="panel tablePanel">
+
+            <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
               <PanelHead kicker={t("orderHistory")} title={t("recentOrders")} action={t("viewAllOrders")} />
               <ResponsiveTable
                 caption={t("recentOrders")}
                 rows={liveOrders.slice(0, 5)}
                 getRowKey={order => order.id}
-                empty={<><h3>{t("noOrders")}</h3><p>{t("ordersWillAppear")}</p></>}
+                empty={<><h3 className="font-display font-bold text-sm text-ink">{t("noOrders")}</h3><p className="text-xs text-slate-500">{t("ordersWillAppear")}</p></>}
                 columns={[
                   { key: "order", label: t("order"), render: order => <b>#{order.id}</b> },
                   { key: "date", label: t("date"), render: order => order.date },
                   { key: "items", label: t("items"), render: order => `${formatNumber(order.items)} ${t("cases")}` },
                   { key: "amount", label: t("amount"), render: order => <b>{order.amount}</b> },
-                  { key: "status", label: t("status"), render: order => <span><i className={`status ${order.status.toLowerCase()}`} />{order.status}</span> },
-                  { key: "action", label: t("actions"), className: "actionsCell", render: order => <button type="button" className="tableIconButton" aria-label={`${t("tracking")} ${order.id}`} onClick={() => setTrackingOrder(order)}><ChevronRight size={16} aria-hidden="true" /></button> },
+                  { key: "status", label: t("status"), render: order => <span>{order.status}</span> },
+                  { key: "action", label: t("actions"), className: "actionsCell", render: order => <button type="button" className="size-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors" aria-label={`${t("tracking")} ${order.id}`} onClick={() => setTrackingOrder(order)}><ChevronRight size={16} aria-hidden="true" /></button> },
                 ]}
               />
             </section>
           </>
         ) : (
-          <div className="listPage">
-            <div className="dashWelcome"><div><span className="dashEyebrow">{section === "orders" ? t("myOrders") : section === "saved" ? t("savedProducts") : t("reorderLists")}</span><h1>{section === "orders" ? t("myOrders") : section === "saved" ? t("savedProducts") : t("reorderLists")}</h1></div></div>
+          <div className="space-y-6">
+            <div>
+              <span className="block text-[11px] font-black uppercase tracking-wider text-brand mb-1">{section === "orders" ? t("myOrders") : section === "saved" ? t("savedProducts") : t("reorderLists")}</span>
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{section === "orders" ? t("myOrders") : section === "saved" ? t("savedProducts") : t("reorderLists")}</h1>
+            </div>
             {section === "orders" && (
-              <section className="panel listPanel">
-                <div className="listToolbar">
-                  <label className="listSearch"><Search size={16} aria-hidden="true" /><span className="srOnly">{t("searchOrders")}</span><input name="order-search" value={orderSearch} onChange={event => setOrderSearch(event.target.value)} placeholder={t("searchOrders")} aria-label={t("searchOrders")} autoComplete="off" spellCheck={false} /></label>
+              <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+                <div className="flex items-center">
+                  <label className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 w-full max-w-sm">
+                    <Search size={16} className="text-slate-400 shrink-0" aria-hidden="true" />
+                    <span className="sr-only">{t("searchOrders")}</span>
+                    <input name="order-search" value={orderSearch} onChange={event => setOrderSearch(event.target.value)} placeholder={t("searchOrders")} aria-label={t("searchOrders")} autoComplete="off" spellCheck={false} className="w-full border-0 bg-transparent text-xs text-ink outline-none" />
+                  </label>
                 </div>
                 <ResponsiveTable
                   caption={t("myOrders")}
                   rows={filteredOrders}
                   getRowKey={order => order.id}
-                  empty={<><h3>{t("noOrders")}</h3><p>{t("ordersWillAppear")}</p></>}
+                  empty={<><h3 className="font-display font-bold text-sm text-ink">{t("noOrders")}</h3><p className="text-xs text-slate-500">{t("ordersWillAppear")}</p></>}
                   columns={[
-                    { key: "order", label: t("order"), render: order => <span className="primaryCell">#{order.id}</span> },
+                    { key: "order", label: t("order"), render: order => <span className="font-bold text-brand">#{order.id}</span> },
                     { key: "date", label: t("date"), render: order => order.date },
                     { key: "items", label: t("items"), render: order => `${formatNumber(order.items)} ${t("cases")}` },
                     { key: "amount", label: t("totalSpend"), render: order => <b>{order.amount}</b> },
-                    { key: "status", label: t("status"), render: order => <span className={`dataStatus ${order.status.toLowerCase()}`}>{order.status}</span> },
+                    { key: "status", label: t("status"), render: order => <span>{order.status}</span> },
                   ]}
                 />
               </section>
             )}
             {section === "saved" && (
-              <div className="savedGrid">
-                <div className="empty buyerActionEmpty"><Heart /><h3>{t("noSavedProducts")}</h3><p>{t("saveProductsDesc")}</p><button type="button" onClick={() => setView("catalog")}>{t("browseCatalog")}</button></div>
+              <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
+                <Heart size={36} className="mx-auto text-slate-300" />
+                <h3 className="font-display font-bold text-sm text-ink">{t("noSavedProducts")}</h3>
+                <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("saveProductsDesc")}</p>
+                <button type="button" className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" onClick={() => setView("catalog")}>{t("browseCatalog")}</button>
               </div>
             )}
             {section === "reorders" && (
-              <div className="reorderGrid">
-                <div className="empty buyerActionEmpty"><RefreshCw /><h3>{t("noReorderLists")}</h3><p>{t("reorderListsDesc")}</p><button type="button" onClick={() => setView("catalog")}>{t("browseCatalog")}</button></div>
+              <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
+                <RefreshCw size={36} className="mx-auto text-slate-300" />
+                <h3 className="font-display font-bold text-sm text-ink">{t("noReorderLists")}</h3>
+                <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("reorderListsDesc")}</p>
+                <button type="button" className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" onClick={() => setView("catalog")}>{t("browseCatalog")}</button>
               </div>
             )}
           </div>

@@ -25,7 +25,7 @@ export default function ResponsiveTable<Row>({ columns, rows, getRowKey, empty, 
   }
 
   return (
-    <div className="responsiveTableWrap">
+    <div className="overflow-x-auto rounded-xl">
       <table className="dataTable">
         {caption && <caption className="srOnly">{caption}</caption>}
         <thead>
@@ -35,7 +35,7 @@ export default function ResponsiveTable<Row>({ columns, rows, getRowKey, empty, 
           {loading ? (
             <>
               <tr><td colSpan={columns.length}><span className="srOnly" role="status" aria-live="polite">{loadingLabel}</span></td></tr>
-              {Array.from({ length: 4 }, (_, rowIndex) => <tr className="skeletonTableRow" key={`loading-${rowIndex}`} aria-hidden="true">{columns.map(column => <td key={column.key}><span /></td>)}</tr>)}
+              {Array.from({ length: 4 }, (_, rowIndex) => <tr className="[&>td]:px-4 [&>td]:py-[15px] [&>td]:border-b [&>td]:border-[#edf0f3] [&>td>span]:block [&>td>span]:w-[72%] [&>td>span]:h-3 [&>td>span]:rounded-[5px] [&>td>span]:bg-[linear-gradient(90deg,#edf0f4_25%,#f8f9fa_50%,#edf0f4_75%)] [&>td>span]:bg-[length:200%_100%] [&>td>span]:animate-[skeletonSweep_1.3s_ease-in-out_infinite] odd:[&>td>span]:w-[54%]" key={`loading-${rowIndex}`} aria-hidden="true">{columns.map(column => <td key={column.key}><span /></td>)}</tr>)}
             </>
           ) : rows.length ? rows.map((row, index) => (
             <tr

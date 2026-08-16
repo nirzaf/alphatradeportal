@@ -37,39 +37,60 @@ export default function BuyersSection({
 }: Props) {
   const { t, language, formatNumber } = useLanguage();
 
+  const getStatusBadge = (buyerStatus: string) => {
+    switch (buyerStatus) {
+      case "active":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "pending":
+      case "pending_approval":
+        return "bg-amber-50 text-amber-700 border-amber-200";
+      case "suspended":
+        return "bg-red-50 text-red-700 border-red-200";
+      case "disabled":
+      case "rejected":
+        return "bg-slate-100 text-slate-600 border-slate-200";
+      default:
+        return "bg-slate-50 text-slate-700 border-slate-200";
+    }
+  };
+
   return (
-    <div className="listPage">
-      <div className="pageToolbar">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="dashEyebrow">{t("adminConsole")}</span>
-          <h1>{t("buyerManagement")}</h1>
-          <p>{t("buyerManagementDesc")}</p>
+          <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">{t("adminConsole")}</span>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("buyerManagement")}</h1>
+          <p className="text-sm text-slate-600 mt-1">{t("buyerManagementDesc")}</p>
         </div>
       </div>
-      <div className="sectionMetrics">
-        <span>
-          <b>{formatNumber(totalCount)}</b>
-          <small>{t("totalBuyers")}</small>
-        </span>
-        <span>
-          <b>{formatNumber(portalData.userRetention.filter((buyer) => buyer.status === "active").length)}</b>
-          <small>{t("active")}</small>
-        </span>
-        <span>
-          <b>{formatNumber(portalData.userRetention.filter((buyer) => isPendingApproval(buyer.status)).length)}</b>
-          <small>{t("pending")}</small>
-        </span>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <b className="font-display font-extrabold text-2xl text-ink block">{formatNumber(totalCount)}</b>
+          <small className="text-xs font-semibold text-slate-500">{t("totalBuyers")}</small>
+        </div>
+        <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 shadow-xs">
+          <b className="font-display font-extrabold text-2xl text-emerald-800 block">
+            {formatNumber(portalData.userRetention.filter((buyer) => buyer.status === "active").length)}
+          </b>
+          <small className="text-xs font-semibold text-emerald-700">{t("active")}</small>
+        </div>
+        <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/40 shadow-xs col-span-2 sm:col-span-1">
+          <b className="font-display font-extrabold text-2xl text-amber-800 block">
+            {formatNumber(portalData.userRetention.filter((buyer) => isPendingApproval(buyer.status)).length)}
+          </b>
+          <small className="text-xs font-semibold text-amber-700">{t("pending")}</small>
+        </div>
       </div>
-      <section className="panel listPanel">
+      <section className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
         {error && (
-          <div className="apiError" role="alert">
+          <div className="p-3 m-4 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs" role="alert">
             {error}
           </div>
         )}
-        <div className="listToolbar">
-          <label className="listSearch">
-            <Search size={16} aria-hidden="true" />
-            <span className="srOnly">{t("searchBuyers")}</span>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 sm:p-5 border-b border-slate-100">
+          <label className="relative flex-1 flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
+            <Search size={16} className="text-slate-400 shrink-0" aria-hidden="true" />
+            <span className="sr-only">{t("searchBuyers")}</span>
             <input
               name="buyer-search"
               value={search}
@@ -77,6 +98,7 @@ export default function BuyersSection({
               placeholder={t("searchBuyers")}
               autoComplete="off"
               spellCheck={false}
+              className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2"
             />
           </label>
           <select
@@ -84,6 +106,7 @@ export default function BuyersSection({
             value={status}
             onChange={(event) => onStatus(event.target.value)}
             aria-label={t("filterByStatus")}
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none"
           >
             <option value="">{t("allStatuses")}</option>
             {[
@@ -106,55 +129,54 @@ export default function BuyersSection({
           rows={buyers}
           getRowKey={(buyer) => buyer.id}
           empty={
-            <>
-              <h3>{t("noBuyers")}</h3>
-              <p>{t("tryAnother")}</p>
-            </>
+            <div className="py-12 text-center">
+              <h3 className="font-display font-bold text-base text-ink mb-1">{t("noBuyers")}</h3>
+              <p className="text-xs text-slate-500">{t("tryAnother")}</p>
+            </div>
           }
           columns={[
             {
               key: "business",
               label: t("business"),
-              render: (buyer) => <span className="primaryCell">{buyer.business}</span>,
+              render: (buyer) => <span className="font-bold text-ink text-xs block">{buyer.business}</span>,
             },
-            { key: "contact", label: t("contact"), render: (buyer) => buyer.contact },
-            { key: "orders", label: t("orders"), render: (buyer) => formatNumber(buyer.orders) },
+            { key: "contact", label: t("contact"), render: (buyer) => <span className="text-xs text-slate-600">{buyer.contact}</span> },
+            { key: "orders", label: t("orders"), render: (buyer) => <span className="text-xs font-semibold tabular-nums">{formatNumber(buyer.orders)}</span> },
             {
               key: "status",
               label: t("status"),
               render: (buyer) => (
                 buyer.status === "active" ? (
-                  <span className="statusCheckIcon" title={localizeStatus(buyer.status, language)}>
-                    <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                    <span className="srOnly">{localizeStatus(buyer.status, language)}</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full text-[11px]" title={localizeStatus(buyer.status, language)}>
+                    <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+                    {localizeStatus(buyer.status, language)}
                   </span>
                 ) : (
-                  <span className={`dataStatus ${buyer.status}`}>
+                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getStatusBadge(buyer.status)}`}>
                     {localizeStatus(buyer.status, language)}
                   </span>
                 )
               ),
             },
-            { key: "lastActive", label: t("lastActive"), render: (buyer) => buyer.lastActive || "—" },
+            { key: "lastActive", label: t("lastActive"), render: (buyer) => <span className="text-xs text-slate-400 tabular-nums">{buyer.lastActive || "—"}</span> },
             {
               key: "actions",
               label: t("actions"),
-              className: "actionsCell",
               render: (buyer) => (
-                <div className="tableActions">
+                <div className="flex items-center gap-1.5">
                   {isPendingApproval(buyer.status) && (
                     <>
                       <Tooltip label={t("approveBuyerAction", { name: buyer.business })}>
                         <button
                           type="button"
-                          className="approve"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                           disabled={actionId !== null}
                           onClick={() => onBuyerStatus(buyer.id, "active", buyer.business)}
                         >
                           {actionId === buyer.id ? (
-                            <Loader2 size={14} className="spinning" aria-hidden="true" />
+                            <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                           ) : (
-                            <Check size={14} aria-hidden="true" />
+                            <Check size={13} aria-hidden="true" />
                           )}
                           {actionId === buyer.id ? t("submitting") : t("approve")}
                         </button>
@@ -162,11 +184,11 @@ export default function BuyersSection({
                       <Tooltip label={t("rejectBuyerAction", { name: buyer.business })}>
                         <button
                           type="button"
-                          className="reject"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                           disabled={actionId !== null}
                           onClick={() => onBuyerStatus(buyer.id, "rejected", buyer.business)}
                         >
-                          <X size={14} aria-hidden="true" />
+                          <X size={13} aria-hidden="true" />
                           {t("reject")}
                         </button>
                       </Tooltip>
@@ -176,18 +198,18 @@ export default function BuyersSection({
                     <Tooltip label={t("suspendBuyerAction", { name: buyer.business })}>
                       <button
                         type="button"
-                        className="tableActionButton suspend"
+                        className="size-8 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
                         disabled={actionId !== null}
                         onClick={() => onBuyerStatus(buyer.id, "suspended", buyer.business)}
                         aria-label={t("suspendBuyerAction", { name: buyer.business })}
                         title={t("suspendBuyerAction", { name: buyer.business })}
                       >
                         {actionId === buyer.id ? (
-                          <Loader2 size={15} className="spinning" aria-hidden="true" />
+                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                         ) : (
-                          <UserX size={15} aria-hidden="true" />
+                          <UserX size={14} aria-hidden="true" />
                         )}
-                        <span className="srOnly">
+                        <span className="sr-only">
                           {actionId === buyer.id ? t("submitting") : t("suspend")}
                         </span>
                       </button>
@@ -197,18 +219,18 @@ export default function BuyersSection({
                     <Tooltip label={t("reactivateBuyerAction", { name: buyer.business })}>
                       <button
                         type="button"
-                        className="tableActionButton approve"
+                        className="size-8 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
                         disabled={actionId !== null}
                         onClick={() => onBuyerStatus(buyer.id, "active", buyer.business)}
                         aria-label={t("reactivateBuyerAction", { name: buyer.business })}
                         title={t("reactivateBuyerAction", { name: buyer.business })}
                       >
                         {actionId === buyer.id ? (
-                          <Loader2 size={15} className="spinning" aria-hidden="true" />
+                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                         ) : (
-                          <RotateCcw size={15} aria-hidden="true" />
+                          <RotateCcw size={14} aria-hidden="true" />
                         )}
-                        <span className="srOnly">
+                        <span className="sr-only">
                           {actionId === buyer.id ? t("submitting") : t("reactivate")}
                         </span>
                       </button>

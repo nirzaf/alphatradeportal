@@ -29,37 +29,51 @@ export default function TrackingDrawer({ order, onClose }: Props) {
   const shipment = [detail?.carrier, detail?.tracking_reference].filter(Boolean).join(" · ");
 
   return (
-    <Dialog variant="drawer" kicker={t("orderStatus")} title={t("tracking", { id: order.id })} closeLabel={t("close")} onClose={onClose} className="trackingDialog">
-        <div className="drawerItems trackingContent">
-          <div className="trackingStatusCard">
-            <span>{t("currentStatus")}</span>
-            <h3>{localizeStatus(status, language)}</h3>
-            <p>{shipment || t("trackingUnavailable")}</p>
+    <Dialog variant="drawer" kicker={t("orderStatus")} title={t("tracking", { id: order.id })} closeLabel={t("close")} onClose={onClose}>
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+          <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("currentStatus")}</span>
+            <h3 className="font-display font-extrabold text-lg text-ink">{localizeStatus(status, language)}</h3>
+            <p className="text-xs text-slate-500">{shipment || t("trackingUnavailable")}</p>
           </div>
-          <h4>{t("packageBreakdown")}</h4>
-          {loading ? <p className="asyncRegion" role="status" aria-live="polite">{t("loadingOrders")}</p> : error ? <div className="loginError" role="alert">{t("trackingUnavailable")}</div> : detail ? (
-            <>
-              {detail.items.map(item => (
-                <div className="drawerItem" key={item.id}>
-                  <div>
-                    <b>{item.name ?? item.sku}</b>
-                    <small>
-                      {formatNumber(item.quantity)} × {formatCurrency(Number(item.unit_price))}
-                      {item.fulfilled > 0 ? ` · ${t("fulfilled")}: ${formatNumber(item.fulfilled)}` : ""}
-                    </small>
+
+          <h4 className="font-display font-bold text-xs uppercase tracking-wider text-slate-400">{t("packageBreakdown")}</h4>
+
+          {loading ? (
+            <p className="text-xs text-slate-500 animate-pulse" role="status" aria-live="polite">{t("loadingOrders")}</p>
+          ) : error ? (
+            <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-medium" role="alert">{t("trackingUnavailable")}</div>
+          ) : detail ? (
+            <div className="space-y-3">
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white overflow-hidden">
+                {detail.items.map(item => (
+                  <div className="p-3 flex items-center justify-between gap-3 text-xs" key={item.id}>
+                    <div>
+                      <b className="block font-bold text-ink">{item.name ?? item.sku}</b>
+                      <small className="text-[11px] text-slate-500">
+                        {formatNumber(item.quantity)} × {formatCurrency(Number(item.unit_price))}
+                        {item.fulfilled > 0 ? ` · ${t("fulfilled")}: ${formatNumber(item.fulfilled)}` : ""}
+                      </small>
+                    </div>
+                    <b className="font-bold text-ink tabular-nums">{formatCurrency(Number(item.line_total ?? Number(item.unit_price) * item.quantity))}</b>
                   </div>
-                  <b>{formatCurrency(Number(item.line_total ?? Number(item.unit_price) * item.quantity))}</b>
-                </div>
-              ))}
-              <p className="trackingTotal">
-                {t("amount")}: {formatCurrency(Number(detail.total))}
-              </p>
-            </>
+                ))}
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-600">{t("amount")}</span>
+                <b className="font-display font-extrabold text-base text-ink tabular-nums">{formatCurrency(Number(detail.total))}</b>
+              </div>
+            </div>
           ) : (
-            <p className="mutedText">{t("totalOrder", { count: formatNumber(order.items) })}</p>
+            <p className="text-xs text-slate-500">{t("totalOrder", { count: formatNumber(order.items) })}</p>
           )}
         </div>
-        <div className="drawerFoot"><button onClick={onClose}><PackageCheck size={18} aria-hidden="true" /> {t("closeTracking")}</button></div>
+        <div className="p-4 sm:p-6 border-t border-slate-200 bg-white">
+          <button className="w-full min-h-[44px] px-5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors" onClick={onClose}>
+            <PackageCheck size={16} aria-hidden="true" /> {t("closeTracking")}
+          </button>
+        </div>
     </Dialog>
   );
 }

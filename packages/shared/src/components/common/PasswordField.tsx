@@ -53,12 +53,12 @@ export default function PasswordField({ label, id, disabled, ...inputProps }: Pa
     event.preventDefault();
   }
 
-  return <div className="passwordControl">
-    <label className="passwordLabel" htmlFor={inputId}>{label}</label>
-    <div className="loginInput passwordField">
-      <input ref={inputRef} {...inputProps} id={inputId} disabled={disabled} type={visible ? "text" : "password"} />
+  return <div className="grid gap-2 text-[#344054] text-sm font-bold">
+    <label className="block text-[#4e5b70] text-[13px] leading-snug" htmlFor={inputId}>{label}</label>
+    <div className="relative h-12 pr-[52px] flex items-center rounded-[10px] border border-[#cfd6df] bg-white pl-3.5 gap-2.5 text-[#8490a1] focus-within:border-brand-dark focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.15)]">
+      <input ref={inputRef} {...inputProps} id={inputId} disabled={disabled} type={visible ? "text" : "password"} className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px] focus-visible:outline-none" />
       <button
-        className="passwordToggle"
+        className="absolute right-0 top-1/2 -translate-y-1/2 size-11 grid place-items-center rounded-lg border-0 bg-transparent text-[#667085] touch-manipulation hover:not-disabled:bg-[#f2f4f7] hover:not-disabled:text-ink aria-pressed:bg-[#f2f4f7] aria-pressed:text-ink focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
         type="button"
         aria-controls={inputId}
         aria-label={toggleLabel}

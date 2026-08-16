@@ -78,10 +78,10 @@ export default function CategoryManagerDialog({
       closeLabel={t("close")}
       onClose={onClose}
     >
-      <div className="categoryManager">
-        <form className="categoryCreateRow" onSubmit={onCreate} aria-busy={saving}>
-          <label>
-            <span>{t("newCategory")}</span>
+      <div className="space-y-4">
+        <form className="flex gap-2.5 items-end" onSubmit={onCreate} aria-busy={saving}>
+          <label className="flex-1 space-y-1">
+            <span className="block text-xs font-bold text-slate-700">{t("newCategory")}</span>
             <input
               name="category-name"
               autoComplete="off"
@@ -90,9 +90,10 @@ export default function CategoryManagerDialog({
               placeholder={t("categoryNamePlaceholder")}
               maxLength={100}
               required
+              className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none transition-colors"
             />
           </label>
-          <button type="submit" disabled={!newCategoryName.trim() || saving}>
+          <button type="submit" disabled={!newCategoryName.trim() || saving} className="h-10 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shrink-0">
             {saving ? (
               t("saving")
             ) : (
@@ -105,12 +106,12 @@ export default function CategoryManagerDialog({
         </form>
 
         {loading && (
-          <div className="asyncRegion" role="status" aria-live="polite">
+          <div className="py-6 text-center text-xs text-slate-500 animate-pulse" role="status" aria-live="polite">
             {t("loadingPortal")}
           </div>
         )}
 
-        <div className="categoryManageList">
+        <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
           {categories.map((category) => {
             const isEditing = editingId === category.id;
             const isBusy = actionId === category.id || (isEditing && isRenaming);
@@ -118,11 +119,11 @@ export default function CategoryManagerDialog({
             return (
               <div
                 key={category.id}
-                className={`categoryManageItem ${!category.active ? "isDisabled" : ""}`}
+                className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${!category.active ? "border-slate-200 bg-slate-50/70 opacity-75" : "border-slate-200 bg-white"} transition-colors`}
               >
                 {isEditing ? (
                   <form
-                    className="categoryInlineEditForm"
+                    className="flex-1 flex items-center gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
                       void saveRename(category);
@@ -130,7 +131,7 @@ export default function CategoryManagerDialog({
                   >
                     <input
                       type="text"
-                      className="categoryInlineEditInput"
+                      className="flex-1 h-9 rounded-lg border border-brand bg-white px-2.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
                       value={editingName}
                       onChange={(e) => setEditingName(e.target.value)}
                       maxLength={100}
@@ -141,23 +142,23 @@ export default function CategoryManagerDialog({
                         if (e.key === "Escape") cancelEditing();
                       }}
                     />
-                    <div className="categoryInlineEditActions">
+                    <div className="flex items-center gap-1">
                       <button
                         type="submit"
-                        className="categorySaveNameBtn"
+                        className="size-8 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
                         disabled={isBusy || !editingName.trim()}
                         title={t("saveChanges")}
                         aria-label={t("saveChanges")}
                       >
                         {isBusy ? (
-                          <Loader2 size={13} className="spinning" aria-hidden="true" />
+                          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                         ) : (
                           <Check size={13} aria-hidden="true" />
                         )}
                       </button>
                       <button
                         type="button"
-                        className="categoryCancelNameBtn"
+                        className="size-8 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
                         disabled={isBusy}
                         onClick={cancelEditing}
                         title={t("cancel")}
@@ -166,25 +167,24 @@ export default function CategoryManagerDialog({
                         <X size={13} aria-hidden="true" />
                       </button>
                     </div>
-                    {renameError && <small className="fieldError">{renameError}</small>}
+                    {renameError && <small className="block text-xs text-red-600 font-semibold">{renameError}</small>}
                   </form>
                 ) : (
-                  <div className="categoryItemDetails">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className="categoryItemNameGroup"
+                      className="flex items-center gap-2 cursor-pointer truncate"
                       onDoubleClick={() => !actionId && startEditing(category)}
                       title={t("edit")}
-                      style={{ cursor: "pointer" }}
                     >
-                      <strong className="categoryItemName">{category.name}</strong>
-                      <small className={`categoryStatusBadge ${category.active ? "isActive" : "isDisabled"}`}>
+                      <strong className="text-xs font-bold text-ink truncate">{category.name}</strong>
+                      <small className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${category.active ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
                         {category.active ? t("active") : t("disabled")}
                       </small>
                     </span>
 
                     <button
                       type="button"
-                      className="categoryRenameTriggerBtn"
+                      className="size-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border-0 bg-transparent"
                       onClick={() => startEditing(category)}
                       disabled={actionId !== null}
                       title={t("edit")}
@@ -195,10 +195,10 @@ export default function CategoryManagerDialog({
                   </div>
                 )}
 
-                <div className="categoryItemActions">
+                <div className="flex items-center shrink-0">
                   <button
                     type="button"
-                    className={`iosLockButton ${category.active ? "isUnlocked" : "isLocked"}`}
+                    className={`size-8 rounded-lg border grid place-items-center cursor-pointer transition-colors disabled:opacity-50 ${category.active ? "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200" : "bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"}`}
                     disabled={actionId !== null || isEditing}
                     onClick={() => onToggle(category)}
                     title={
@@ -217,13 +217,13 @@ export default function CategoryManagerDialog({
                     }
                   >
                     {actionId === category.id ? (
-                      <Loader2 size={15} className="spinning" aria-hidden="true" />
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                     ) : category.active ? (
-                      <LockOpen size={15} className="iosLockIcon" aria-hidden="true" />
+                      <LockOpen size={14} aria-hidden="true" />
                     ) : (
-                      <Lock size={15} className="iosLockIcon" aria-hidden="true" />
+                      <Lock size={14} aria-hidden="true" />
                     )}
-                    <span className="srOnly">
+                    <span className="sr-only">
                       {actionId === category.id
                         ? t("saving")
                         : category.active

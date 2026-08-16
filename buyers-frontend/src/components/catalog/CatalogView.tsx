@@ -428,7 +428,7 @@ export default function CatalogView({
           {/* Skeletons on Initial Load */}
           {loading && items.length === 0 ? (
             <div
-              className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full"
+              className="productGrid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full"
               aria-busy="true"
               aria-label={t("loadingPortal")}
             >

@@ -178,55 +178,55 @@ export default function LoginScreen() {
   const progressStep = isVerificationStep ? 2 : mode === "register" ? 1 : 0;
 
   return (
-    <main className="loginPage buyerAuthPage">
-      <aside className="buyerAuthStory" aria-hidden="true">
-        <div className="brand buyerAuthBrand"><BrandLogo variant="white" /></div>
-        <div className="buyerAuthStoryContent">
-          <span className="buyerAuthKicker">{t("wholesaleMarketplace")}</span>
-          <h1>{t("buyerAuthTrustTitle")}</h1>
-          <p>{t("buyerAuthTrustCopy")}</p>
-          <ul>
-            <li>{t("buyerAuthTrustPointOne")}</li>
-            <li>{t("buyerAuthTrustPointTwo")}</li>
+    <main className="min-h-dvh grid grid-cols-1 min-[880px]:grid-cols-[minmax(280px,.8fr)_minmax(400px,1fr)] bg-white">
+      <aside className="hidden min-[880px]:flex relative overflow-hidden p-[clamp(32px,5vw,72px)] flex-col justify-between bg-[linear-gradient(145deg,#14171c_0%,#421116_52%,#a6121a_100%)] text-white before:content-[''] before:absolute before:size-[520px] before:rounded-full before:border before:border-white/15 before:-right-[210px] before:-bottom-[250px] after:content-[''] after:absolute after:size-[280px] after:rounded-full after:border after:border-white/15 after:-left-[130px] after:top-[35%]" aria-hidden="true">
+        <div className="flex items-center gap-2.5 no-underline text-white min-w-[190px] relative z-10"><BrandLogo variant="white" /></div>
+        <div className="relative z-10 max-w-[460px] my-auto">
+          <span className="block mb-4 text-[#ffc7ca] text-xs font-extrabold tracking-[0.12em]">{t("wholesaleMarketplace")}</span>
+          <h1 className="m-0 font-display font-extrabold text-[clamp(36px,4vw,56px)] leading-[1.06] tracking-[-0.04em] text-balance">{t("buyerAuthTrustTitle")}</h1>
+          <p className="max-w-[41ch] my-5 mb-[26px] text-[#ffe4e5] text-base leading-relaxed">{t("buyerAuthTrustCopy")}</p>
+          <ul className="grid gap-[11px] m-0 p-0 list-none">
+            <li className="flex items-center gap-2.5 text-white text-sm font-bold before:content-[''] before:size-2 before:rounded-full before:bg-[#ffb6bc] before:shadow-[0_0_0_5px_rgba(255,255,255,.12)]">{t("buyerAuthTrustPointOne")}</li>
+            <li className="flex items-center gap-2.5 text-white text-sm font-bold before:content-[''] before:size-2 before:rounded-full before:bg-[#ffb6bc] before:shadow-[0_0_0_5px_rgba(255,255,255,.12)]">{t("buyerAuthTrustPointTwo")}</li>
           </ul>
         </div>
       </aside>
-      <section className="loginPanel buyerAuthPanel">
-        <div className="loginBox">
-          <div className="buyerAuthTopbar">
-            <a className="brand loginBrandCol" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a>
+      <section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)] lg:bg-[radial-gradient(circle_at_90%_10%,rgba(237,28,36,.06),transparent_29%),#fff]">
+        <div className="w-[min(480px,100%)]">
+          <div className="flex items-center justify-between gap-5 mb-[25px]">
+            <a className="flex items-center gap-2.5 no-underline text-ink min-w-0" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a>
             <LanguageSwitcher />
           </div>
-          <ol className="buyerAuthProgress" aria-label={t("buyerAuthProgress")}>
+          <ol className="flex items-start gap-0 m-0 mb-[30px] p-0 list-none" aria-label={t("buyerAuthProgress")}>
             {[t("buyerAuthStepSignIn"), t("buyerAuthStepVerify"), t("buyerAuthStepComplete")].map((step, index) => (
-              <li key={step} className={index <= progressStep ? "active" : ""} aria-current={index === progressStep ? "step" : undefined}><i>{index + 1}</i><span>{step}</span></li>
+              <li key={step} className={`relative flex-1 grid gap-1.5 text-[11px] font-extrabold text-center ${index <= progressStep ? "text-brand-dark" : "text-[#7b8798]"} not-last:after:content-[''] not-last:after:absolute not-last:after:top-[14px] not-last:after:left-[calc(50%+18px)] not-last:after:w-[calc(100%-36px)] not-last:after:h-0.5 not-last:after:bg-[#e2e7ed] ${index <= progressStep && index < 2 ? "not-last:after:bg-[linear-gradient(90deg,var(--color-brand),#e2e7ed)]" : ""}`} aria-current={index === progressStep ? "step" : undefined}><i className={`relative z-10 size-[30px] mx-auto border rounded-full bg-white grid place-items-center not-italic ${index <= progressStep ? "border-brand bg-brand text-white shadow-[0_0_0_4px_var(--color-brand-soft)]" : "border-[#cfd7e1] text-[#647083]"}`}>{index + 1}</i><span className="text-[10px]">{step}</span></li>
             ))}
           </ol>
-          <span className="dashEyebrow">{mode === "verify-phone" || mode === "reset-phone" ? t("mobileVerification") : t("securePortal")}</span>
-          <h2>{title}</h2>
-          <p>{mode === "register" ? t("mobileRegistrationDesc") : mode === "verify-phone" ? t("enterSmsOtp") : mode === "reset-phone" ? t("smsResetDesc") : mode === "forgot" ? t("resetIdentifierDesc") : t("mobileSignInDesc")}</p>
+          <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{mode === "verify-phone" || mode === "reset-phone" ? t("mobileVerification") : t("securePortal")}</span>
+          <h2 className="font-display font-extrabold text-[clamp(30px,4vw,42px)] tracking-[-0.035em] my-[7px] mb-[3px] text-balance">{title}</h2>
+          <p className="text-[15px] leading-relaxed text-[#64748b] mb-[25px]">{mode === "register" ? t("mobileRegistrationDesc") : mode === "verify-phone" ? t("enterSmsOtp") : mode === "reset-phone" ? t("smsResetDesc") : mode === "forgot" ? t("resetIdentifierDesc") : t("mobileSignInDesc")}</p>
           <form onSubmit={submit} aria-busy={busy}>
             {mode === "register" && <>
-              <label>{t("contactName")}<div className="loginInput"><input required value={name} onChange={event => setName(event.target.value)} autoComplete="name" disabled={busy} /></div></label>
-              <label>{t("mobileNumber")}<div className="loginInput"><input required type="tel" value={phoneNumber} onChange={event => setPhoneNumber(event.target.value)} autoComplete="tel" placeholder="07XXXXXXXX" disabled={busy} /></div></label>
-              <label>{t("optionalEmail")}<div className="loginInput"><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" disabled={busy} /></div></label>
+              <label className="block text-[13px] leading-snug font-bold text-[#4e5b70] my-3.5 mb-1.5">{t("contactName")}<div className="h-[50px] border border-[#cfd6df] bg-white rounded-[10px] flex items-center px-3 gap-2.5 text-[#8490a1] mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]"><input required value={name} onChange={event => setName(event.target.value)} autoComplete="name" disabled={busy} className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]" /></div></label>
+              <label className="block text-[13px] leading-snug font-bold text-[#4e5b70] my-3.5 mb-1.5">{t("mobileNumber")}<div className="h-[50px] border border-[#cfd6df] bg-white rounded-[10px] flex items-center px-3 gap-2.5 text-[#8490a1] mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]"><input required type="tel" value={phoneNumber} onChange={event => setPhoneNumber(event.target.value)} autoComplete="tel" placeholder="07XXXXXXXX" disabled={busy} className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]" /></div></label>
+              <label className="block text-[13px] leading-snug font-bold text-[#4e5b70] my-3.5 mb-1.5">{t("optionalEmail")}<div className="h-[50px] border border-[#cfd6df] bg-white rounded-[10px] flex items-center px-3 gap-2.5 text-[#8490a1] mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]"><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" disabled={busy} className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]" /></div></label>
             </>}
-            {(mode === "login" || mode === "forgot") && <label>{t("emailOrMobile")}<div className="loginInput"><input required value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" disabled={busy} /></div></label>}
+            {(mode === "login" || mode === "forgot") && <label className="block text-[13px] leading-snug font-bold text-[#4e5b70] my-3.5 mb-1.5">{t("emailOrMobile")}<div className="h-[50px] border border-[#cfd6df] bg-white rounded-[10px] flex items-center px-3 gap-2.5 text-[#8490a1] mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]"><input required value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" disabled={busy} className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]" /></div></label>}
             {(mode === "login" || mode === "register") && <PasswordField label={t("password")} required minLength={mode === "register" ? PASSWORD_MIN_LENGTH : undefined} maxLength={mode === "register" ? PASSWORD_MAX_LENGTH : undefined} name="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} disabled={busy} />}
             {(mode === "verify-phone" || mode === "reset-phone") && <SegmentedOtpInput label={t("verificationCode")} value={otp} onChange={setOtp} autoComplete="one-time-code" disabled={busy} invalid={!!error} />}
             {mode === "reset-phone" && <>
               <PasswordField label={t("newPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
               <PasswordField label={t("confirmPassword")} required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} name="confirm-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" disabled={busy} />
             </>}
-            {error && <div className="loginError" role="alert">{error}</div>}
-            {message && <div className="loginMessage" role="status">{message}</div>}
-            <button className="loginSubmit" type="submit" disabled={busy}>{busy ? t("submitting") : mode === "login" ? t("signInToPortal") : mode === "register" ? t("sendVerificationCode") : mode === "forgot" ? t("continue") : mode === "reset-phone" ? t("updatePassword") : t("verifyAndContinue")}</button>
+            {error && <div className="bg-[#fff0f2] text-[#b83d4e] border border-[#f4ced4] rounded-md px-2.5 py-2 text-[13px] leading-snug mt-0" role="alert">{error}</div>}
+            {message && <div className="bg-[#eef7ff] text-[#24558c] border border-[#cfe3fa] rounded-md px-2.5 py-2 text-[13px] leading-snug mt-0 break-words" role="status">{message}</div>}
+            <button className="w-full min-h-[50px] mt-0.5 border-0 bg-brand text-white rounded-[10px] flex items-center justify-center gap-2 px-3.5 py-3 text-sm font-bold hover:bg-brand-dark hover:shadow-[0_8px_20px_rgba(181,18,26,.2)] disabled:opacity-72 disabled:cursor-not-allowed" type="submit" disabled={busy}>{busy ? t("submitting") : mode === "login" ? t("signInToPortal") : mode === "register" ? t("sendVerificationCode") : mode === "forgot" ? t("continue") : mode === "reset-phone" ? t("updatePassword") : t("verifyAndContinue")}</button>
           </form>
-          <div className="authLinks">
-            {mode === "login" && <><button type="button" onClick={() => changeMode("forgot")} disabled={busy}>{t("forgotPassword")}</button><button type="button" onClick={() => changeMode("register")} disabled={busy}>{t("createBuyerAccount")}</button></>}
-            {(mode === "verify-phone" || mode === "reset-phone") && <button type="button" onClick={() => void resendOtp()} disabled={busy || resendSeconds > 0}>{resendSeconds > 0 ? t("resendIn", { seconds: resendSeconds }) : t("resendCode")}</button>}
-            {mode === "verify-phone" && <button type="button" onClick={() => changeMode("register")} disabled={busy}>{t("newMobileNumber")}</button>}
-            {mode !== "login" && <button type="button" onClick={() => changeMode("login")} disabled={busy}>{t("backToSignIn")}</button>}
+          <div className="flex justify-between gap-3 mt-[22px]">
+            {mode === "login" && <><button type="button" onClick={() => changeMode("forgot")} disabled={busy} className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-[#a3adc0] disabled:cursor-not-allowed">{t("forgotPassword")}</button><button type="button" onClick={() => changeMode("register")} disabled={busy} className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-[#a3adc0] disabled:cursor-not-allowed">{t("createBuyerAccount")}</button></>}
+            {(mode === "verify-phone" || mode === "reset-phone") && <button type="button" onClick={() => void resendOtp()} disabled={busy || resendSeconds > 0} className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-[#a3adc0] disabled:cursor-not-allowed">{resendSeconds > 0 ? t("resendIn", { seconds: resendSeconds }) : t("resendCode")}</button>}
+            {mode === "verify-phone" && <button type="button" onClick={() => changeMode("register")} disabled={busy} className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-[#a3adc0] disabled:cursor-not-allowed">{t("newMobileNumber")}</button>}
+            {mode !== "login" && <button type="button" onClick={() => changeMode("login")} disabled={busy} className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-[#a3adc0] disabled:cursor-not-allowed">{t("backToSignIn")}</button>}
           </div>
         </div>
       </section>
