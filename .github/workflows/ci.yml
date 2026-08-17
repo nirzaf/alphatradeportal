@@ -65,6 +65,22 @@ jobs:
           pnpm exec tsc -p tsconfig.e2e.json
       - name: Validate Compose files
         run: |
+          export BASE_DOMAIN=localhost
+          export AUTH_BASE_URL=http://localhost:8080
+          export AUTH_JWKS_URL=http://localhost:8080/api/auth/jwks
+          export AUTH_JWT_ISSUER=http://localhost:8080
+          export AUTH_TRUSTED_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175
+          export CORS_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175
+          export DB_PASSWORD=ci-only-password
+          export BETTER_AUTH_SECRET=ci-only-auth-secret
+          export INTERNAL_AUTH_ADMIN_TOKEN=ci-only-auth-token
+          export INTERNAL_MAIL_TOKEN=ci-only-mail-token
+          export RUSTFS_ACCESS_KEY=ci-only-rustfs
+          export RUSTFS_SECRET_KEY=ci-only-rustfs-secret
+          export RUSTFS_PUBLIC_URL=http://localhost:9000
+          export GRAFANA_ADMIN_PASSWORD=ci-only-grafana
+          export SEED_ADMIN_EMAIL=ci-admin@example.test
+          export SEED_ADMIN_PASSWORD=ci-only-seed-password
           docker compose -f docker-compose.test.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
       - name: Remove workspace secrets and generated state
