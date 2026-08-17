@@ -284,7 +284,8 @@ def test_isolated_e2e_stack_uses_disposable_providers_and_no_production_secrets(
     assert "tmpfs:" in test_compose
     assert "local-test-rustfs-secret" in test_compose
     assert "RESEND_API_BASE_URL: http://test-resend-failure:8080" in test_compose
-    assert "RUSTFS_PUBLIC_URL: http://127.0.0.1:${TEST_RUSTFS_PORT:-59000}" in test_compose
+    assert "RUSTFS_PUBLIC_URL:" in test_compose
+    assert "TEST_RUSTFS_PUBLIC_URL" in test_compose
     assert "${RESEND_API_KEY}" not in test_compose
     assert "${RUSTFS_SECRET_KEY}" not in test_compose
     assert "test-rustfs-init" in e2e_script
