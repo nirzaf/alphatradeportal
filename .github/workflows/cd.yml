@@ -35,7 +35,12 @@ jobs:
         env:
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          git remote set-url origin "https://github.com/${{ github.repository }}.git"
+          if [ ! -d .git ]; then
+            git init
+            git remote add origin "https://github.com/${{ github.repository }}.git"
+          else
+            git remote set-url origin "https://github.com/${{ github.repository }}.git"
+          fi
           git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${RELEASE_SHA}"
           git checkout --detach FETCH_HEAD
       - name: Verify trusted release identity
