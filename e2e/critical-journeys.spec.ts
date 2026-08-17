@@ -174,7 +174,9 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
       response => response.url().includes("/api/admin/buyers/") && response.url().endsWith("/status") && response.request().method() === "PATCH",
     );
     await statusDialog.getByRole("button", { name: "Confirm", exact: true }).click();
-    await expect((await buyerStatusResponse).status()).toBe(200);
+    const buyerStatusResult = await buyerStatusResponse;
+    await expect(buyerStatusResult.status()).toBe(200);
+    await expect((await buyerStatusResult.json()).ok).toBeTruthy();
     await page.reload();
     await page.getByLabel("ADMIN CONSOLE").getByRole("button", { name: "Buyer management" }).click();
   } else {
@@ -198,13 +200,17 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
       response => response.url().includes("/api/admin/orders/") && response.url().endsWith("/approve") && response.request().method() === "POST",
     );
     await approveButton.click();
-    await expect((await approvalResponse).status()).toBe(200);
+    const approvalResult = await approvalResponse;
+    await expect(approvalResult.status()).toBe(200);
+    await expect((await approvalResult.json()).status).toBe("approved");
     const statusResponse = page.waitForResponse(
       response => response.url().includes("/api/admin/orders/") && response.url().endsWith("/status") && response.request().method() === "PATCH",
     );
     await orderDialog.getByLabel("Update status").selectOption("processing");
     await orderDialog.getByRole("button", { name: "Update status" }).click();
-    await expect((await statusResponse).status()).toBe(200);
+    const statusResult = await statusResponse;
+    await expect(statusResult.status()).toBe(200);
+    await expect((await statusResult.json()).status).toBe("processing");
   }
   // The mutation response is durable, but the open detail dialog is not
   // automatically refetched by this dashboard. Reopen the same semantic order
