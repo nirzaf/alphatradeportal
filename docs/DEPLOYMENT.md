@@ -28,6 +28,52 @@ export CDN_URL="https://cdn.${BASE_DOMAIN}"
 > All portal traffic flows through the outbound-only Cloudflare Tunnel to
 > `127.0.0.1:8081`. See `docs/VPS-INFRASTRUCTURE.md`.
 
+## 0. Enterprise release controls (mandatory)
+
+Every production deployment is a controlled release. A deployment is not
+complete until the exact source commit, artifact, host state, health checks,
+and rollback evidence have been recorded. If any mandatory gate fails, stop
+before rebuilding or restarting services.
+
+### 0.1 Non-negotiable preservation rules
+
+- **Never overwrite or truncate the deployment key configuration.** Use the
+  preconfigured private key from the approved local secret store or SSH agent.
+  If a VPS account must receive a new public key, append one line to
+  `/root/.ssh/authorized_keys` using `>>` only after taking a mode-preserving
+  backup; never replace the file with `>` and never remove existing keys.
+- **Never copy, sync, delete, or regenerate `/opt/ckc/.env`.** It is a
+  production secret boundary, must remain mode `0600`, and is not part of the
+  release artifact. Verify its checksum/metadata before and after deployment,
+  but never print its values.
+- **Never remove or recreate database or RustFS volumes.** Do not use
+  `down --volumes`, `docker compose down -v`, `docker volume rm`, or a compose
+  project name other than `ckc`.
+- **Never touch the unrelated `l4l` Compose project or its containers.** Record
+  its container IDs and uptimes before deployment and prove they are unchanged
+  afterward.
+- **Never deploy uncommitted source.** The deployed commit must be immutable,
+  recorded, and independently recoverable for rollback.
+- **Never expose credentials, OTPs, JWTs, cookies, `.env` contents, or raw
+  sensitive payloads in command output, logs, tickets, or this document.**
+
+### 0.2 Required release record
+
+Before starting, record the following in the change ticket or protected
+release log (not in the repository):
+
+- release/branch name and exact commit SHA;
+- operator, UTC start time, reason, and expected impact;
+- source and artifact checksums;
+- VPS hostname, deployment key fingerprint (never the private key), and
+  current `/opt/ckc/.env` mode/checksum metadata;
+- database/RustFS volume names and l4l baseline container IDs/uptimes;
+- preflight results, post-deployment results, and rollback decision.
+
+The release record must not contain secret values. A second operator or an
+automated approval gate should review the record for high-risk changes to
+database, authentication, TLS, DNS, or observability configuration.
+
 ---
 
 ## 1. Architecture at a glance
@@ -63,6 +109,43 @@ Browser ─► Cloudflare edge (TLS terminated)
 ## 2. Pre-deployment checklist
 
 Run through **every** item before touching the VPS.
+
+### 2.0 Release gate
+
+- [ ] A release record exists with the exact commit SHA, scope, owner, and
+      rollback target.
+- [ ] The working tree is clean and the commit is present in the intended
+      branch; no generated files, local `.env` files, certificates, or secrets
+      are included in the artifact.
+- [ ] The deployment key is available through the approved secret store/SSH
+      agent, its fingerprint is recognized, and `IdentitiesOnly=yes` will be
+      used. Do not fall back to password authentication.
+- [ ] The deployment target is confirmed as `/opt/ckc` on the intended VPS;
+      `$HOME`, `/`, and unrelated project directories are not deployment
+      targets.
+- [ ] A rollback artifact or previously deployed commit has been identified
+      and is readable before the release starts.
+- [ ] The change has been classified as application-only, database-affecting,
+      authentication-affecting, TLS/DNS-affecting, or observability-affecting;
+      the stricter checklist for that class is selected.
+
+Capture a non-secret baseline before transfer:
+
+```bash
+git status --porcelain=v1
+git rev-parse HEAD
+git archive --format=tar.gz --output="release-$(git rev-parse --short HEAD).tar.gz" HEAD
+sha256sum "release-$(git rev-parse --short HEAD).tar.gz"
+
+ssh -o IdentitiesOnly=yes -i "$DEPLOY_KEY" root@<vps> \
+  'cd /opt/ckc && stat -c "%a %U %G %s" .env && \
+   sha256sum .env 2>/dev/null | cut -c1-16 && \
+   docker volume ls --format "{{.Name}}" | grep -E "^(ckc_pgdata18|ckc_rustfs_)" && \
+   docker ps --format "{{.ID}} {{.Names}} {{.Status}}" | sort'
+```
+
+The `.env` checksum is evidence only; do not place the full checksum or file
+contents in a public issue or chat transcript.
 
 ### 2.1 Local code health
 
@@ -148,10 +231,13 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `GRAFANA_ADMIN_PASSWORD` | Grafana administrator secret | Required by the production override; no production default |
 | `LOKI_RETENTION_PERIOD` | Loki retention window | Defaults to `14d`; applies to the loopback-only observability profile |
 
-Before deploying, sanity-check the live file:
+Before deploying, verify the live file exists with the expected owner and mode.
+Do not print its values or copy it from the workstation:
 
 ```bash
-ssh root@<vps> "grep -E '^(AUTH_BASE_URL|AUTH_JWT_ISSUER|CORS_ORIGINS|AUTH_TRUSTED_ORIGINS|VITE_API_URL)=' /opt/ckc/.env"
+ssh -o IdentitiesOnly=yes -i "$DEPLOY_KEY" root@<vps> \
+  'test -f /opt/ckc/.env && test "$(stat -c "%a" /opt/ckc/.env)" = "600" && \
+   test "$(stat -c "%U" /opt/ckc/.env)" = "root" && echo ".env protected"'
 ```
 
 Mail secret validation is provider-aware inside `auth-service`: Resend requires
@@ -162,10 +248,12 @@ Compose override additionally requires the SMTP fallback secret even while
 Resend is primary. Keep both provider secrets VPS-only and rotate them
 independently.
 
-> **If `.env` is ever lost** (rm, bad rsync, etc.) you can reconstruct it from the
-> running containers: `docker inspect alphatrade-{db,app,auth}` exposes every
-> variable compose interpolated. Seed password can't be recovered (hashed in DB)
-> — use a placeholder and only set a real value before re-running `seed-auth`.
+> **If `.env` is missing or changed, stop immediately.** Do not reconstruct it
+> from `docker inspect`, shell history, logs, or running-process arguments; those
+> sources can expose secrets and may be incomplete. Restore only from the
+> approved root-only secret store/backup through the incident procedure, verify
+> mode `0600`, then re-run the complete pre-deployment gate. Never proceed with
+> a guessed or newly generated production secret.
 
 ### 2.4 Infrastructure preconditions
 
@@ -201,34 +289,44 @@ independently.
 
 #### (a) Ship sources from the local repo
 
-Use **per-directory rsync** with `--delete` so removed files (e.g. deleted
-components) are cleaned up on the VPS. **Do NOT** pass multiple source
-directories in one rsync invocation — rsync flattens them into the destination
-root and corrupts the layout.
+Prefer an immutable commit archive over a broad directory sync. This prevents
+local `node_modules`, build output, editor files, `.env` files, certificates,
+and untracked content from reaching production. It also avoids `rsync
+--delete`, which can remove production-only files when a source path is wrong.
 
 ```bash
-# from the repo root; use a protected deployment key, not password auth
-export DEPLOY_KEY="$HOME/.ssh/alphatrade-vps"
-RSYNC_RSH="ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes"
+# from the repo root; use the approved preconfigured key, not password auth
+export DEPLOY_KEY="$HOME/.ssh/alphatrade-vps-deploy"
+export RELEASE_SHA="$(git rev-parse HEAD)"
+export RELEASE_ARCHIVE="release-${RELEASE_SHA}.tar.gz"
 
-for d in backend buyers-frontend admin-frontend super-admin-frontend packages auth-service scripts docs nginx; do
-  RSYNC_RSH="$RSYNC_RSH" rsync -az --delete \
-    --exclude node_modules --exclude dist --exclude .vite --exclude '*.tsbuildinfo' \
-    --filter 'protect ssl/***' --filter 'protect acme/***' --filter 'protect cache/***' \
-    --exclude ssl --exclude acme --exclude cache \
-    "$d" root@DEPLOYMENT_HOST_REDACTED:/opt/ckc/
-done
+test -z "$(git status --porcelain=v1)"
+git archive --format=tar.gz --output="$RELEASE_ARCHIVE" "$RELEASE_SHA"
+sha256sum "$RELEASE_ARCHIVE"
 
-for f in docker-compose.yml docker-compose.prod.yml pnpm-workspace.yaml pnpm-lock.yaml package.json; do
-  RSYNC_RSH="$RSYNC_RSH" rsync -az "$f" root@DEPLOYMENT_HOST_REDACTED:/opt/ckc/
-done
+scp -o IdentitiesOnly=yes -i "$DEPLOY_KEY" "$RELEASE_ARCHIVE" \
+  root@<vps>:/tmp/"$RELEASE_ARCHIVE"
+
+ssh -o IdentitiesOnly=yes -i "$DEPLOY_KEY" root@<vps> \
+  "cd /opt/ckc && sha256sum /tmp/$RELEASE_ARCHIVE && \
+   mkdir -p deploy-backups && \
+   tar -czf deploy-backups/pre-$RELEASE_SHA.tar.gz \
+     --exclude='./deploy-backups' --exclude='./.env' \
+     --exclude='./nginx/ssl' --exclude='./nginx/acme' \
+     --exclude='./nginx/cache' --exclude='./db-data' \
+     --exclude='./rustfs-data' . && \
+   tar -xzf /tmp/$RELEASE_ARCHIVE -C /opt/ckc && \
+   rm -f /tmp/$RELEASE_ARCHIVE && \
+   printf '%s\\n' '$RELEASE_SHA' > .deployed-commit"
 ```
 
-Verify the host fingerprint before first use. Never put an SSH password,
-Cloudflare credential, or API key in this runbook or shell history.
-The `protect` filters are mandatory: an exclusion alone is not a sufficient
-guarantee that a remote-only certificate directory survives `--delete` across
-all rsync invocation styles.
+The archive extraction overwrites tracked application files only. It does not
+contain or overwrite `.env`, `nginx/ssl`, `nginx/acme`, `nginx/cache`, or
+Docker volumes. Verify the host fingerprint before first use. Never put an
+SSH password, Cloudflare credential, or API key in this runbook or shell
+history. If rsync is unavoidable for a very large artifact, use a staged
+directory plus an explicit allowlist and protected merge; never use `--delete`
+against `/opt/ckc`.
 
 > Port overrides (Nginx localhost binding, db/rustfs unpublish) are in
 > `docker-compose.prod.yml`. FastAPI currently retains the base file's
@@ -245,9 +343,10 @@ ssh root@<vps> 'cd /opt/ckc && ls -A'
 # package.json  packages  pnpm-{lock.yaml,workspace.yaml}  scripts
 ```
 
-If you see stray files at root (`app/`, `src/`, `tests/`, `Dockerfile`,
-`alembic.ini`, `*.md` at root, etc.) — they're leftovers from a previous bad
-rsync. Remove them; they aren't referenced by compose.
+If you see unexpected files at root (`app/`, `src/`, `tests/`, `Dockerfile`,
+`alembic.ini`, `*.md` at root, etc.), stop and record them as drift. Do not
+remove or quarantine them during a release; investigate them in a separate,
+reviewed maintenance change after confirming they are not an operator asset.
 
 #### (c) Rebuild and bring up
 
@@ -400,6 +499,30 @@ correctly maps to `http://rustfs:9000/products/products/abc-123.jpg` internally.
 
 Run in order; stop and roll back (§6) on any failure.
 
+### 5.0 Release identity and preservation gate
+
+Before checking application behavior, prove that the intended release is the
+one running and that protected state was not changed:
+
+```bash
+cd /opt/ckc
+test "$(cat .deployed-commit)" = "$RELEASE_SHA"
+stat -c '%a %U %G %s' .env
+docker volume ls --format '{{.Name}}' | grep -E '^(ckc_pgdata18|ckc_rustfs_)'
+docker inspect alphatrade-db alphatrade-rustfs \
+  --format '{{.Name}} {{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}'
+docker ps --format '{{.ID}} {{.Names}} {{.Status}}' | sort > post-portal-containers.txt
+```
+
+- [ ] `.deployed-commit` equals the approved release SHA
+- [ ] `.env` still exists with mode `0600`; its secret values were not printed
+      or replaced
+- [ ] PostgreSQL and RustFS volume names/mount destinations match the
+      preflight record; no volume was recreated or removed
+- [ ] The release backup exists under `deploy-backups/` and excludes secrets
+- [ ] l4l container IDs and uptimes match the preflight record exactly
+- [ ] No unexpected project/container was restarted
+
 ### 5.1 Containers
 
 ```bash
@@ -536,6 +659,40 @@ curl -s -A "$UA" "$ADMIN_URL/" | grep -o '/assets/index-[^"]*\.js'
       browser auth/session requests (if missing: `VITE_API_URL` was not `/api`
       in `.env` or the nginx image was not rebuilt)
 
+### 5.6a Admin-managed business content
+
+For a release containing business-content changes, verify that the settings
+architecture and the buyer projection are both healthy. This is a read-only
+smoke check; do not place an Admin JWT, cookie, or setting value in this
+document or in shell history.
+
+```bash
+# Public projection: only the explicitly allowlisted customer-facing fields.
+curl -fsS -A "$UA" "$API_URL/api/business-content" \
+  | jq 'has("content") and (.content | has("delivery_free_threshold") and has("delivery_coverage") and has("delivery_headline"))'
+
+# The Admin editor must be checked in an already-authenticated browser session:
+# 1. Open Admin Console → Business content.
+# 2. Confirm the saved threshold/headline/logistics values load.
+# 3. Change one non-production-safe test value only when the release procedure
+#    explicitly authorizes it; save with a reason, refresh, and confirm it persists.
+# 4. Confirm the buyer Delivery Policy, catalog promo, Supplier Assurance, cart,
+#    and dashboard surfaces reflect the same saved value.
+# 5. Restore the approved value if a test edit was made and confirm the audit event.
+```
+
+- [ ] Public projection returns only the allowlisted business-content shape; no
+      database credentials, runtime secrets, auth records, tokens, or private
+      settings are present
+- [ ] Admin access remains role-protected and every update requires a 10–500
+      character reason and creates an audit event
+- [ ] The free-delivery threshold is the same value in the Admin editor, catalog
+      promo, delivery policy, and any applicable business logic
+- [ ] Failure of the public settings read leaves the Buyer portal usable through
+      the built-in safe defaults
+- [ ] No database migration or volume replacement occurred for this settings
+      change; the existing `system_settings` persistence remains intact
+
 ### 5.7 l4l non-interference proof
 
 ```bash
@@ -556,11 +713,22 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 
 ## 6. Rollback
 
-1. `git checkout <last-known-good-commit>` locally, re-upload the file set (§3.2)
-2. `docker compose $FILES build`, then `docker compose $FILES --profile observability up -d`
-3. Re-run post-checks §5.1–§5.5
-4. Database migrations are forward-only (Alembic); if a migration itself is
-   bad, restore from the latest `pg_dump` — which is why backups (§8) matter
+Rollback is an incident-controlled operation, not a routine `git checkout` on
+the VPS:
+
+1. Freeze further deployments and record the incident, current SHA, health
+   evidence, and last-known-good SHA.
+2. Build and transfer the previously approved immutable release archive using
+   §3.2(a). Never reset the VPS checkout, overwrite `.env`, or delete volumes.
+3. Validate Compose configuration, then rebuild and restart only the affected
+   `ckc` services. Use `--profile observability` when those services are in
+   scope. Never run `down --volumes` or restart the `l4l` project.
+4. Re-run post-checks §5.0–§5.5 and public/browser checks before reopening the
+   release gate.
+5. Database migrations are forward-only (Alembic). If a migration itself is
+   bad, stop application traffic according to the incident plan and restore
+   from the latest verified `pg_dump` under an approved database recovery
+   procedure; do not improvise a downgrade in production.
 
 ---
 
@@ -585,7 +753,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 | Compose requests `SMTP_PASSWORD` while Resend is active | Production override interpolates the SMTP fallback secret before startup | Keep a rotated SMTP fallback secret configured; runtime delivery still follows `MAIL_PROVIDER=resend` |
 | Auth service rejects mail configuration | Selected provider secret is missing or `MAIL_PROVIDER` is invalid | Use `resend` with `RESEND_API_KEY`, or `smtp` with `SMTP_PASSWORD`; never use both as active providers |
 | New subdomain returns `000` / NXDOMAIN | DNS or tunnel ingress missing | follow §3.4 step-by-step; verify with `dig @1.1.1.1 <host>` |
-| `.env` wiped after rsync | `rsync --delete` on a wrong source dir | reconstruct from `docker inspect` of the running containers (§2.3) |
+| `.env` missing or changed after a transfer | unsafe sync or incorrect target | stop; restore only from the approved root-only secret store/backup, verify mode `0600`, and repeat the full preflight (§2.3) |
 | `docker-compose.ports.yml` references in old commands | Consolidated into `docker-compose.prod.yml` | Use only `-f docker-compose.yml -f docker-compose.prod.yml` |
 | `rustfs-init`: `python: can't open file '…/init-rustfs-bucket.py'` | `backend/Dockerfile` didn't COPY the script | add `COPY scripts/init-rustfs-bucket.py ./scripts/init-rustfs-bucket.py` to the Dockerfile; `docker compose build --no-cache rustfs-init` |
 | CDN returns `404` for uploaded objects | RustFS uses **path-style** URLs (`/<bucket>/<key>`) not virtual-hosted | nginx CDN location blocks need `rewrite ^ /products$uri break;` before `proxy_pass http://rustfs` |

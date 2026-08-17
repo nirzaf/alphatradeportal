@@ -43,46 +43,80 @@ function ScreenshotPreview({
 
   return (
     <figure
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm"
+      className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-card"
       aria-label={label}
     >
-      <div className="border-b border-slate-200 bg-white px-3 py-2.5">
+      <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2">
+        <span className="size-2 rounded-full bg-[#ef6b6b]" aria-hidden="true" />
+        <span className="size-2 rounded-full bg-[#e7b34c]" aria-hidden="true" />
+        <span className="size-2 rounded-full bg-[#57b982]" aria-hidden="true" />
+        <span className="ml-2 min-w-0 flex-1 truncate rounded-md bg-white px-2 py-1 text-[9px] font-semibold text-slate-400 shadow-sm">
+          admin.alphatradecentre.com
+        </span>
+      </div>
+      <div className="border-b border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center gap-2">
-          <span className="grid size-7 place-items-center rounded-lg bg-brand text-[10px] font-black text-white">
+          <span className="grid size-8 place-items-center rounded-lg bg-brand text-[10px] font-black text-white shadow-sm">
             ATC
           </span>
-          <span className="text-[11px] font-extrabold tracking-wide text-ink">
+          <span className="text-xs font-extrabold tracking-wide text-ink">
             {t("adminConsole")}
           </span>
-          <span
-            className="ml-auto size-2 rounded-full bg-emerald-500"
-            aria-hidden="true"
-          />
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-extrabold text-emerald-700">
+            <span
+              className="size-1.5 rounded-full bg-emerald-500"
+              aria-hidden="true"
+            />
+            {t("allSystemsOperational")}
+          </span>
         </div>
       </div>
 
-      <div className="grid min-h-52 grid-cols-[76px_1fr] gap-3 p-3 sm:grid-cols-[96px_1fr]">
-        <div className="space-y-2 rounded-xl bg-slate-900 p-2">
-          {[BarChart3, ClipboardList, Users, Store].map((Icon, index) => (
+      <div className="grid min-h-64 grid-cols-[104px_1fr] gap-3 p-4 sm:grid-cols-[122px_1fr]">
+        <div className="space-y-1.5 rounded-xl bg-slate-900 p-2">
+          {[
+            [BarChart3, t("overview")],
+            [ClipboardList, t("orders")],
+            [Users, t("buyer")],
+            [Store, t("catalog")],
+          ].map(([Icon, itemLabel], index) => (
             <span
-              key={index}
-              className={`grid size-8 place-items-center rounded-lg ${index === 0 && kind === "overview" ? "bg-brand text-white" : "text-slate-400"}`}
+              key={itemLabel as string}
+              className={`flex min-h-8 items-center gap-2 rounded-lg px-2 text-[9px] font-bold ${index === 0 && kind === "overview" ? "bg-brand text-white" : "text-slate-400"}`}
             >
-              <Icon size={14} aria-hidden="true" />
+              {(() => {
+                const NavigationIcon = Icon as ElementType;
+                return <NavigationIcon size={13} aria-hidden="true" />;
+              })()}
+              <span className="truncate">{itemLabel as string}</span>
             </span>
           ))}
+          <span className="mt-3 block border-t border-white/10 pt-3 text-[8px] font-bold text-slate-500">
+            {t("adminSecurityNotice")}
+          </span>
         </div>
 
         <div className="min-w-0 space-y-3">
           {kind === "signin" && (
-            <div className="mx-auto max-w-xs space-y-2 rounded-xl border border-slate-200 bg-white p-3">
-              <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-brand">
+            <div className="mx-auto max-w-xs space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <span className="block text-[10px] font-black uppercase tracking-[0.16em] text-brand">
                 {t("adminSignInEyebrow")}
               </span>
-              <span className="block h-2 w-28 rounded bg-slate-200" />
-              <span className="block h-7 rounded-lg border border-slate-200 bg-slate-50" />
-              <span className="block h-7 rounded-lg border border-slate-200 bg-slate-50" />
-              <span className="block h-8 rounded-lg bg-brand" />
+              <span className="block text-sm font-black text-ink">
+                {t("adminAccessOnly")}
+              </span>
+              <span className="block text-[9px] text-slate-500">
+                {t("adminAccessOnlyHint")}
+              </span>
+              <span className="block h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[9px] text-slate-400">
+                {t("emailAddress")}
+              </span>
+              <span className="block h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[9px] text-slate-400">
+                {t("password")}
+              </span>
+              <span className="block h-9 rounded-lg bg-brand text-center py-2 text-[10px] font-extrabold text-white">
+                {t("signIn")}
+              </span>
             </div>
           )}
           {kind === "overview" && (
@@ -101,10 +135,12 @@ function ScreenshotPreview({
                     key={label}
                     className="rounded-xl border border-slate-200 bg-white p-2"
                   >
-                    <span className="block truncate text-[8px] font-bold text-slate-500">
+                    <span className="block truncate text-[10px] font-bold text-slate-500">
                       {label}
                     </span>
-                    <span className="mt-2 block h-4 w-8 rounded bg-slate-800" />
+                    <span className="mt-2 block text-lg font-black tabular-nums text-slate-900">
+                      {["1,248", "18", "342"][index]}
+                    </span>
                     <span
                       className={`mt-2 block h-1.5 w-full rounded ${index === 1 ? "bg-amber-300" : "bg-emerald-300"}`}
                     />
@@ -120,11 +156,11 @@ function ScreenshotPreview({
           {kind === "buyers" && (
             <>
               <div className="flex items-center gap-2">
-                <span className="flex h-7 flex-1 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[9px] text-slate-400">
+                <span className="flex h-9 flex-1 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[10px] text-slate-400 shadow-sm">
                   <Search size={11} aria-hidden="true" />
                   {t("searchBuyers")}
                 </span>
-                <span className="h-7 w-14 rounded-lg bg-slate-200" />
+                <span className="h-9 w-20 rounded-lg bg-slate-200" />
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-2.5">
                 <div className="flex items-center justify-between">

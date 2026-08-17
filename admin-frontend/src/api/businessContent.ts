@@ -1,0 +1,30 @@
+import { request } from "@alphatrade/shared/api";
+
+export type BusinessContentValues = {
+  delivery_enabled: boolean;
+  free_delivery_enabled: boolean;
+  pickup_enabled: boolean;
+  delivery_headline: string;
+  delivery_free_threshold: number;
+  delivery_coverage: string;
+  delivery_metro_dispatch: string;
+  delivery_outstation_dispatch: string;
+  delivery_self_pickup: string;
+  warehouse_quality_message: string;
+  supplier_assurance_description: string;
+  damaged_replacement_description: string;
+  batch_traceability_description: string;
+  payment_disclaimer: string;
+  finance_contact_message: string;
+};
+
+export function getBusinessContent() {
+  return request<{ values: BusinessContentValues; defaults: BusinessContentValues }>("/admin/business-content");
+}
+
+export function saveBusinessContent(values: Partial<BusinessContentValues>, reason: string) {
+  return request<{ values: BusinessContentValues }>("/admin/business-content", {
+    method: "PATCH",
+    body: JSON.stringify({ values, reason }),
+  });
+}

@@ -1,5 +1,6 @@
 import React from "react";
 import { IconButton, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
+import type { BusinessContent } from "@alphatrade/shared";
 import { ChevronRight, Heart, PanelLeftClose, PanelLeftOpen, Store, Truck, X } from "lucide-react";
 
 export interface CatalogSidebarProps {
@@ -20,6 +21,7 @@ export interface CatalogSidebarProps {
   onCloseMobile: () => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
+  businessContent: BusinessContent;
 }
 
 export function CatalogSidebar({
@@ -40,6 +42,7 @@ export function CatalogSidebar({
   onCloseMobile,
   collapsed,
   onToggleCollapsed,
+  businessContent,
 }: CatalogSidebarProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
 
@@ -223,7 +226,7 @@ export function CatalogSidebar({
                 <span>{t("freeDelivery")}</span>
               </div>
               <p className="text-[11px] text-slate-600 leading-snug">
-                {t("overAmount", { amount: formatCurrency(50000) })}
+                {t("overAmount", { amount: formatCurrency(businessContent.delivery_free_threshold) })}
               </p>
               <button
                 type="button"

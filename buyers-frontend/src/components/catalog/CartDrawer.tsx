@@ -10,11 +10,13 @@ type Props = {
   products: Product[];
   onClose: () => void;
   showToast: (msg: string) => void;
+  paymentDisclaimer?: string;
 };
 
-export default function CartDrawer({ products, onClose, showToast }: Props) {
+export default function CartDrawer({ products, onClose, showToast, paymentDisclaimer }: Props) {
   const { items: cart, cartCount, cartTotal, add, decrease, remove, clear } = useCart();
   const { t, formatCurrency, formatNumber } = useLanguage();
+  const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   const [reviewOpen, setReviewOpen] = useState(false);
 
@@ -84,7 +86,7 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
               <span className="font-display font-bold text-sm text-slate-600">{t("subtotal")}</span>
               <b className="font-display font-extrabold text-xl text-ink tabular-nums">{formatCurrency(cartTotal)}</b>
             </div>
-            <p className="text-[11px] text-slate-400">{t("paymentSeparately")}</p>
+            <p className="text-[11px] text-slate-400">{effectivePaymentDisclaimer}</p>
             <AsyncButton className="w-full min-h-[48px] px-6 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors" type="button" pending={submitAction.isPending} pendingLabel={t("submitting")} onClick={openReview}>
               {t("submitOrder")} <ChevronRight size={18} aria-hidden="true" />
             </AsyncButton>
@@ -98,7 +100,7 @@ export default function CartDrawer({ products, onClose, showToast }: Props) {
                 <div><dt className="text-slate-400 font-bold uppercase text-[10px]">{t("products")}</dt><dd className="font-extrabold text-ink mt-0.5 tabular-nums">{formatNumber(productCount)}</dd></div>
                 <div><dt className="text-slate-400 font-bold uppercase text-[10px]">{t("cases")}</dt><dd className="font-extrabold text-ink mt-0.5 tabular-nums">{formatNumber(cartCount)}</dd></div>
               </dl>
-              <p className="text-[11px] text-slate-400">{t("paymentSeparately")}</p>
+              <p className="text-[11px] text-slate-400">{effectivePaymentDisclaimer}</p>
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
                 <button type="button" className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={() => setReviewOpen(false)} disabled={submitAction.isPending}>{t("cancel")}</button>
                 <AsyncButton type="button" className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" pending={submitAction.isPending} pendingLabel={t("submitting")} onClick={() => void handleSubmitOrder()}>{t("confirmSubmitOrder")}</AsyncButton>
