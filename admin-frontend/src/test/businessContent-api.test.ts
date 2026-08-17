@@ -1,0 +1,25 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { request } from "@alphatrade/shared/api";
+import { getBusinessContent, saveBusinessContent } from "@/api/businessContent";
+
+vi.mock("@alphatrade/shared/api", () => ({ request: vi.fn() }));
+
+describe("admin business content API client", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("loads the allowlisted content editor values", async () => {
+    vi.mocked(request).mockResolvedValue({ values: { delivery_free_threshold: 50000 }, defaults: {} });
+    await getBusinessContent();
+    expect(request).toHaveBeenCalledWith("/admin/business-content");
+  });
+
+  it("sends the full values and an audited reason when saving", async () => {
+    const values = { delivery_free_threshold: 75000 } as never;
+    vi.mocked(request).mockResolvedValue({ values });
+    await saveBusinessContent(values, "Updated the wholesale delivery threshold");
+    expect(request).toHaveBeenCalledWith("/admin/business-content", {
+      method: "PATCH",
+      body: JSON.stringify({ values, reason: "Updated the wholesale delivery threshold" }),
+    });
+  });
+});

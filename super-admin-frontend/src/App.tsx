@@ -1,35 +1,135 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Activity, Archive, Ban, CircleCheck, ClipboardList, Database, Download, ImagePlus, KeyRound, LockKeyhole, LogOut, Mail, RefreshCw, RotateCcw, Save, ScrollText, Search, Settings, ShieldAlert, ShieldCheck, ShieldMinus, ShieldOff, ShieldPlus, ShoppingCart, SlidersHorizontal, Users } from "lucide-react";
-import { AsyncButton, BrandLogo, Dialog, IconButton, Pagination, PasswordField, ResponsiveTable, Toast, useLanguage, useToast } from "@alphatrade/shared";
+import {
+  Activity,
+  Archive,
+  Ban,
+  CircleCheck,
+  ClipboardList,
+  Database,
+  Download,
+  ImagePlus,
+  KeyRound,
+  LockKeyhole,
+  LogOut,
+  Mail,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  ScrollText,
+  Search,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldMinus,
+  ShieldOff,
+  ShieldPlus,
+  ShoppingCart,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
+import {
+  AsyncButton,
+  BrandLogo,
+  Dialog,
+  IconButton,
+  Pagination,
+  PasswordField,
+  ResponsiveTable,
+  Toast,
+  useLanguage,
+  useToast,
+} from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
-import { authClient, getAccessTokenClaims, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, useAuth } from "@alphatrade/shared/auth";
+import {
+  authClient,
+  getAccessTokenClaims,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  useAuth,
+} from "@alphatrade/shared/auth";
 import * as api from "@/api/superAdmin";
-import SuperAdminNavigation, { SuperAdminNavTrigger } from "@/components/SuperAdminNavigation";
+import SuperAdminNavigation, {
+  SuperAdminNavTrigger,
+} from "@/components/SuperAdminNavigation";
 import DatabasePanel from "@/components/DatabasePanel";
 import LogsPanel from "@/components/LogsPanel";
 import ImageEnhancementUsagePanel from "@/components/ImageEnhancementUsagePanel";
 
-type Section = "overview" | "users" | "orders" | "database" | "logs" | "audit" | "settings" | "health" | "enhancement";
-type PrivilegedAction = { title: string; confirmation: string; run: (input: api.Confirmation) => Promise<unknown> };
-const sections: Section[] = ["overview", "users", "orders", "database", "logs", "audit", "settings", "health", "enhancement"];
-const isSection = (value: string | null): value is Section => sections.includes(value as Section);
-const editableSettingKeys = new Set(["buyer_maintenance_mode", "enable_inventory", "outbox_flush_enabled", "outbox_flush_interval_seconds", "outbox_flush_batch_size", "idempotency_ttl_hours", "image_enhancement_enabled", "image_enhancement_model", "image_enhancement_output_size", "image_enhancement_quality", "image_enhancement_max_attempts", "image_enhancement_worker_enabled", "image_enhancement_prompt"]);
+type Section =
+  | "overview"
+  | "users"
+  | "orders"
+  | "database"
+  | "logs"
+  | "audit"
+  | "settings"
+  | "health"
+  | "enhancement";
+type PrivilegedAction = {
+  title: string;
+  confirmation: string;
+  run: (input: api.Confirmation) => Promise<unknown>;
+};
+const sections: Section[] = [
+  "overview",
+  "users",
+  "orders",
+  "database",
+  "logs",
+  "audit",
+  "settings",
+  "health",
+  "enhancement",
+];
+const isSection = (value: string | null): value is Section =>
+  sections.includes(value as Section);
+const editableSettingKeys = new Set([
+  "buyer_maintenance_mode",
+  "enable_inventory",
+  "outbox_flush_enabled",
+  "outbox_flush_interval_seconds",
+  "outbox_flush_batch_size",
+  "idempotency_ttl_hours",
+  "image_enhancement_enabled",
+  "image_enhancement_model",
+  "image_enhancement_output_size",
+  "image_enhancement_quality",
+  "image_enhancement_max_attempts",
+  "image_enhancement_worker_enabled",
+  "image_enhancement_prompt",
+]);
 
 function editableSettings(values: Record<string, unknown>) {
-  return Object.fromEntries(Object.entries(values).filter(([key]) => editableSettingKeys.has(key)));
+  return Object.fromEntries(
+    Object.entries(values).filter(([key]) => editableSettingKeys.has(key)),
+  );
 }
 
 export default function App() {
   const auth = useAuth();
   const { t } = useLanguage();
   const [stepUpRequired, setStepUpRequired] = useState(false);
-  if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
-  if (auth.loading) return <main className="min-h-dvh grid place-items-center text-[#17335f] font-bold">{t("loadingPortal")}</main>;
+  if (window.location.pathname === "/reset-password")
+    return <ResetPasswordScreen />;
+  if (auth.loading)
+    return (
+      <main className="min-h-dvh grid place-items-center text-ink font-bold">
+        {t("loadingPortal")}
+      </main>
+    );
   if (!auth.user) return <LoginScreen />;
   if (auth.user.role !== "super_admin" || !auth.user.email) return <Denied />;
   const claims = getAccessTokenClaims();
-  const readElevationExpired = claims.super_admin_elevated !== true || Number(claims.super_admin_elevated_until || 0) <= Date.now() / 1000;
-  if (readElevationExpired || stepUpRequired) return <EmailOtpGate email={auth.user.email} onVerified={() => setStepUpRequired(false)} />;
+  const readElevationExpired =
+    claims.super_admin_elevated !== true ||
+    Number(claims.super_admin_elevated_until || 0) <= Date.now() / 1000;
+  if (readElevationExpired || stepUpRequired)
+    return (
+      <EmailOtpGate
+        email={auth.user.email}
+        onVerified={() => setStepUpRequired(false)}
+      />
+    );
   return <Portal onStepUpRequired={() => setStepUpRequired(true)} />;
 }
 
@@ -62,26 +162,45 @@ function LoginScreen() {
 
   return (
     <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
-      <section className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-[#dfe3e8] bg-white shadow-[0_28px_70px_rgba(19,24,34,.12)]" aria-labelledby="super-admin-login-title">
-        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-[#101216] text-white">
+      <section
+        className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
+        aria-labelledby="super-admin-login-title"
+      >
+        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-brand-black text-white">
           <div className="flex items-center gap-3">
             <span className="size-10 p-1.5 rounded-lg bg-white grid place-items-center shadow-xs">
               <BrandLogo />
             </span>
             <span className="grid gap-0.5 min-w-0">
-              <b className="text-white font-display font-extrabold text-xs tracking-wider">ALPHA TRADE CENTRE</b>
-              <small className="text-[#c4c8cf] text-[9px] font-extrabold tracking-widest uppercase">{t("superAdminPortal")}</small>
+              <b className="text-white font-display font-extrabold text-xs tracking-wider">
+                ALPHA TRADE CENTRE
+              </b>
+              <small className="text-slate-300 text-[9px] font-extrabold tracking-widest uppercase">
+                {t("superAdminPortal")}
+              </small>
             </span>
           </div>
         </header>
 
         <div className="p-6 sm:p-8">
-          <div className="size-12 rounded-2xl bg-brand-soft text-brand-dark flex items-center justify-center mb-5" aria-hidden="true">
+          <div
+            className="size-12 rounded-2xl bg-brand-soft text-brand-dark flex items-center justify-center mb-5"
+            aria-hidden="true"
+          >
             <ShieldAlert size={24} />
           </div>
-          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("superAdminPortal")}</span>
-          <h1 id="super-admin-login-title" className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight">{t("superAdminAccess")}</h1>
-          <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">{t("issuedCredentials")}</p>
+          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
+            {t("superAdminPortal")}
+          </span>
+          <h1
+            id="super-admin-login-title"
+            className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight"
+          >
+            {t("superAdminAccess")}
+          </h1>
+          <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">
+            {t("issuedCredentials")}
+          </p>
 
           <form
             className="space-y-4"
@@ -92,13 +211,17 @@ function LoginScreen() {
               try {
                 await login(email, password);
               } catch (cause) {
-                setError(cause instanceof Error ? cause.message : t("invalidCredentials"));
+                setError(
+                  cause instanceof Error
+                    ? cause.message
+                    : t("invalidCredentials"),
+                );
               } finally {
                 setWorking(false);
               }
             }}
           >
-            <label className="block text-sm font-bold text-[#344054]">
+            <label className="block text-sm font-bold text-ink">
               {t("businessEmail")}
               <input
                 name="email"
@@ -107,7 +230,7 @@ function LoginScreen() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
-                className="mt-1.5 w-full min-h-12 px-3.5 rounded-[10px] border border-[#cfd6df] bg-white text-ink text-sm leading-snug focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark transition-all"
+                className="mt-1.5 w-full min-h-12 px-3.5 rounded-xl border border-border bg-white text-ink text-sm leading-snug focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark transition-all"
               />
             </label>
 
@@ -121,13 +244,19 @@ function LoginScreen() {
             />
 
             {error && (
-              <div className="p-3 rounded-lg border border-[#f0c4c4] bg-[#fff3f3] text-[#a72e2e] text-xs leading-relaxed" role="alert">
+              <div
+                className="p-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs leading-relaxed"
+                role="alert"
+              >
                 {error}
               </div>
             )}
 
             {resetSent && (
-              <div className="bg-[#eef7ff] text-[#24558c] border border-[#cfe3fa] rounded-md px-3 py-2.5 text-xs leading-relaxed break-words" role="status">
+              <div
+                className="bg-blue-50 text-blue-800 border border-blue-200 rounded-md px-3 py-2.5 text-xs leading-relaxed break-words"
+                role="status"
+              >
                 {t("passwordResetSentNotice")}
               </div>
             )}
@@ -156,8 +285,11 @@ function LoginScreen() {
           </form>
         </div>
 
-        <footer className="px-6 py-3.5 border-t border-[#e8eaee] bg-[#fafafa] flex items-center justify-between gap-4 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5"><LockKeyhole size={14} aria-hidden="true" /> {t("secureSessionNotice")}</span>
+        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex items-center justify-between gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5">
+            <LockKeyhole size={14} aria-hidden="true" />{" "}
+            {t("secureSessionNotice")}
+          </span>
         </footer>
       </section>
     </main>
@@ -175,26 +307,45 @@ function ResetPasswordScreen() {
 
   return (
     <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
-      <section className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-[#dfe3e8] bg-white shadow-[0_28px_70px_rgba(19,24,34,.12)]" aria-labelledby="super-admin-reset-title">
-        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-[#101216] text-white">
+      <section
+        className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
+        aria-labelledby="super-admin-reset-title"
+      >
+        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-brand-black text-white">
           <div className="flex items-center gap-3">
             <span className="size-10 p-1.5 rounded-lg bg-white grid place-items-center shadow-xs">
               <BrandLogo />
             </span>
             <span className="grid gap-0.5 min-w-0">
-              <b className="text-white font-display font-extrabold text-xs tracking-wider">ALPHA TRADE CENTRE</b>
-              <small className="text-[#c4c8cf] text-[9px] font-extrabold tracking-widest uppercase">{t("superAdminPortal")}</small>
+              <b className="text-white font-display font-extrabold text-xs tracking-wider">
+                ALPHA TRADE CENTRE
+              </b>
+              <small className="text-slate-300 text-[9px] font-extrabold tracking-widest uppercase">
+                {t("superAdminPortal")}
+              </small>
             </span>
           </div>
         </header>
 
         <div className="p-6 sm:p-8">
-          <div className="size-12 rounded-2xl bg-brand-soft text-brand-dark flex items-center justify-center mb-5" aria-hidden="true">
+          <div
+            className="size-12 rounded-2xl bg-brand-soft text-brand-dark flex items-center justify-center mb-5"
+            aria-hidden="true"
+          >
             <KeyRound size={24} />
           </div>
-          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("passwordRecovery")}</span>
-          <h1 id="super-admin-reset-title" className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight">{t("chooseNewPassword")}</h1>
-          <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">{t("chooseNewPasswordDesc")}</p>
+          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
+            {t("passwordRecovery")}
+          </span>
+          <h1
+            id="super-admin-reset-title"
+            className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight"
+          >
+            {t("chooseNewPassword")}
+          </h1>
+          <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">
+            {t("chooseNewPasswordDesc")}
+          </p>
 
           <form
             className="space-y-4"
@@ -202,10 +353,14 @@ function ResetPasswordScreen() {
               event.preventDefault();
               setError("");
               if (!token) return setError(t("resetLinkMissingToken"));
-              if (password !== confirmation) return setError(t("passwordsDoNotMatch"));
+              if (password !== confirmation)
+                return setError(t("passwordsDoNotMatch"));
               setSaving(true);
               try {
-                const result = await authClient.resetPassword({ newPassword: password, token });
+                const result = await authClient.resetPassword({
+                  newPassword: password,
+                  token,
+                });
                 if (result.error) throw new Error(result.error.message);
                 setMessage(t("passwordChangedSuccess"));
               } catch {
@@ -237,13 +392,19 @@ function ResetPasswordScreen() {
             />
 
             {error && (
-              <div className="p-3 rounded-lg border border-[#f0c4c4] bg-[#fff3f3] text-[#a72e2e] text-xs leading-relaxed" role="alert">
+              <div
+                className="p-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs leading-relaxed"
+                role="alert"
+              >
                 {error}
               </div>
             )}
 
             {message && (
-              <div className="bg-[#eef7ff] text-[#24558c] border border-[#cfe3fa] rounded-md px-3 py-2.5 text-xs leading-relaxed break-words" role="status">
+              <div
+                className="bg-blue-50 text-blue-800 border border-blue-200 rounded-md px-3 py-2.5 text-xs leading-relaxed break-words"
+                role="status"
+              >
                 {message}
               </div>
             )}
@@ -261,7 +422,9 @@ function ResetPasswordScreen() {
               <div className="flex justify-center">
                 <button
                   type="button"
-                  onClick={() => { window.location.href = "/"; }}
+                  onClick={() => {
+                    window.location.href = "/";
+                  }}
                   className="min-h-11 px-2 border-0 bg-transparent text-brand text-xs font-bold hover:underline cursor-pointer"
                 >
                   {t("backToSignIn")}
@@ -271,15 +434,24 @@ function ResetPasswordScreen() {
           </form>
         </div>
 
-        <footer className="px-6 py-3.5 border-t border-[#e8eaee] bg-[#fafafa] flex items-center justify-between gap-4 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5"><LockKeyhole size={14} aria-hidden="true" /> {t("secureSessionNotice")}</span>
+        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex items-center justify-between gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5">
+            <LockKeyhole size={14} aria-hidden="true" />{" "}
+            {t("secureSessionNotice")}
+          </span>
         </footer>
       </section>
     </main>
   );
 }
 
-function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => void }) {
+function EmailOtpGate({
+  email,
+  onVerified,
+}: {
+  email: string;
+  onVerified: () => void;
+}) {
   const { t } = useLanguage();
   const { requestSuperAdminOtp, verifySuperAdminOtp, logout } = useAuth();
   const codeInputId = useId();
@@ -291,7 +463,10 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
 
   useEffect(() => {
     if (cooldown <= 0) return;
-    const timer = window.setInterval(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
+    const timer = window.setInterval(
+      () => setCooldown((value) => Math.max(0, value - 1)),
+      1000,
+    );
     return () => window.clearInterval(timer);
   }, [cooldown > 0]);
 
@@ -314,40 +489,70 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
   const maskedEmail = email.replace(/^(.{2}).*(@.*)$/, "$1••••$2");
   const errorId = error ? `${codeInputId}-error` : undefined;
   const descriptionId = sent ? `${codeInputId}-description` : undefined;
-  const inputDescription = [descriptionId, errorId].filter(Boolean).join(" ") || undefined;
+  const inputDescription =
+    [descriptionId, errorId].filter(Boolean).join(" ") || undefined;
 
   return (
     <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
-      <section className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-[#dfe3e8] bg-white shadow-[0_28px_70px_rgba(19,24,34,.12)]" aria-labelledby="super-admin-otp-title">
-        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-[#101216] text-white">
+      <section
+        className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
+        aria-labelledby="super-admin-otp-title"
+      >
+        <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-brand-black text-white">
           <div className="flex items-center gap-3">
             <span className="size-10 p-1.5 rounded-lg bg-white grid place-items-center shadow-xs">
               <BrandLogo />
             </span>
             <span className="grid gap-0.5 min-w-0">
-              <b className="text-white font-display font-extrabold text-xs tracking-wider">ALPHA TRADE CENTRE</b>
-              <small className="text-[#c4c8cf] text-[9px] font-extrabold tracking-widest uppercase">{t("superAdminPortal")}</small>
+              <b className="text-white font-display font-extrabold text-xs tracking-wider">
+                ALPHA TRADE CENTRE
+              </b>
+              <small className="text-slate-300 text-[9px] font-extrabold tracking-widest uppercase">
+                {t("superAdminPortal")}
+              </small>
             </span>
           </div>
         </header>
         <div className="p-6 sm:p-8">
-          <span className="size-12 mb-5 grid place-items-center rounded-2xl bg-brand-soft text-brand-dark" aria-hidden="true">
+          <span
+            className="size-12 mb-5 grid place-items-center rounded-2xl bg-brand-soft text-brand-dark"
+            aria-hidden="true"
+          >
             <ShieldCheck size={24} />
           </span>
-          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("secureVerification")}</span>
-          <h1 id="super-admin-otp-title" className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight">
+          <span className="block mb-2 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
+            {t("secureVerification")}
+          </span>
+          <h1
+            id="super-admin-otp-title"
+            className="m-0 mb-2 font-display font-extrabold text-2xl text-ink tracking-tight"
+          >
             {sent ? t("checkYourEmail") : t("verifyYourIdentity")}
           </h1>
           <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">
             {sent ? t("otpSentDesc") : t("superAdminVerificationDesc")}
           </p>
           <div className="min-w-0 px-4 py-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-3 text-slate-600">
-            <Mail size={18} aria-hidden="true" className="text-slate-400 shrink-0" />
+            <Mail
+              size={18}
+              aria-hidden="true"
+              className="text-slate-400 shrink-0"
+            />
             <div className="min-w-0 grid gap-0.5">
-              <small className="text-slate-500 text-[11px] font-bold">{t("codeDeliveryAddress")}</small>
-              <b className="break-words text-slate-800 text-sm font-semibold">{maskedEmail}</b>
+              <small className="text-slate-500 text-[11px] font-bold">
+                {t("codeDeliveryAddress")}
+              </small>
+              <b className="break-words text-slate-800 text-sm font-semibold">
+                {maskedEmail}
+              </b>
             </div>
-            {sent && <CircleCheck size={18} aria-label={t("codeSent")} className="ml-auto text-emerald-600 shrink-0" />}
+            {sent && (
+              <CircleCheck
+                size={18}
+                aria-label={t("codeSent")}
+                className="ml-auto text-emerald-600 shrink-0"
+              />
+            )}
           </div>
           {sent ? (
             <form
@@ -360,13 +565,18 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
                   await verifySuperAdminOtp(code);
                   onVerified();
                 } catch (cause) {
-                  setError(cause instanceof Error ? cause.message : t("otpInvalid"));
+                  setError(
+                    cause instanceof Error ? cause.message : t("otpInvalid"),
+                  );
                 } finally {
                   setWorking(false);
                 }
               }}
             >
-              <label htmlFor={codeInputId} className="block text-sm font-bold text-slate-700">
+              <label
+                htmlFor={codeInputId}
+                className="block text-sm font-bold text-slate-700"
+              >
                 {t("verificationCode")}
               </label>
               <input
@@ -377,7 +587,9 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
                 maxLength={6}
                 placeholder="••••••"
                 value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+                onChange={(event) =>
+                  setCode(event.target.value.replace(/\D/g, ""))
+                }
                 aria-invalid={Boolean(error)}
                 aria-describedby={inputDescription}
                 disabled={working}
@@ -386,7 +598,11 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
                 className="w-full h-14 px-4 rounded-xl border border-slate-300 bg-white text-center font-display font-extrabold text-2xl tracking-[0.3em] tabular-nums caret-brand focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark aria-invalid:border-red-500 disabled:bg-slate-100 transition-all"
               />
               {error && (
-                <div id={errorId} className="p-3 rounded-lg border border-[#efc6c9] bg-[#fff2f3] text-[#8f151c] text-xs leading-relaxed" role="alert">
+                <div
+                  id={errorId}
+                  className="p-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs leading-relaxed"
+                  role="alert"
+                >
                   {error}
                 </div>
               )}
@@ -407,11 +623,20 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
                   onClick={() => void send()}
                   className="min-h-11 px-1.5 border-0 bg-transparent text-brand text-xs font-bold hover:underline cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {cooldown ? t("resendIn", { seconds: cooldown }) : t("resendCode")}
+                  {cooldown
+                    ? t("resendIn", { seconds: cooldown })
+                    : t("resendCode")}
                 </button>
               </div>
-              <div id={descriptionId} className="pt-4 border-t border-slate-100 flex items-start gap-2 text-slate-500 text-xs leading-relaxed">
-                <LockKeyhole size={14} aria-hidden="true" className="shrink-0 mt-0.5 text-slate-400" />
+              <div
+                id={descriptionId}
+                className="pt-4 border-t border-slate-100 flex items-start gap-2 text-slate-500 text-xs leading-relaxed"
+              >
+                <LockKeyhole
+                  size={14}
+                  aria-hidden="true"
+                  className="shrink-0 mt-0.5 text-slate-400"
+                />
                 <span>{t("otpExpiryNotice")}</span>
               </div>
             </form>
@@ -427,14 +652,17 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
                 {t("sendVerificationCode")}
               </AsyncButton>
               {error && (
-                <div className="p-3 rounded-lg border border-[#efc6c9] bg-[#fff2f3] text-[#8f151c] text-xs leading-relaxed" role="alert">
+                <div
+                  className="p-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs leading-relaxed"
+                  role="alert"
+                >
                   {error}
                 </div>
               )}
             </div>
           )}
         </div>
-        <footer className="px-6 py-3.5 border-t border-[#e8eaee] bg-[#fafafa] flex items-center justify-between gap-4 text-xs text-slate-500">
+        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex items-center justify-between gap-4 text-xs text-slate-500">
           <span className="flex items-center gap-1.5">
             <LockKeyhole size={14} aria-hidden="true" />
             {t("secureSessionNotice")}
@@ -452,52 +680,1100 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
   );
 }
 
-function Denied() { const { t } = useLanguage(); const { logout } = useAuth(); return <main className="min-h-dvh grid grid-cols-1 bg-white"><section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)]"><div className="w-[min(480px,100%)]"><h1 className="font-display font-extrabold text-[clamp(28px,4vw,38px)] leading-[1.12] text-balance">{t("superAdminAccess")}</h1><p className="text-ink-muted text-sm leading-relaxed my-4">{t("accessUnavailableDesc")}</p><button onClick={() => void logout()} className="min-h-11 px-4 rounded-lg border border-[#d9e0e8] bg-white text-[#627084] text-xs font-bold">{t("logout")}</button></div></section></main>; }
-
-function Portal({ onStepUpRequired }: { onStepUpRequired: () => void }) {
-  const { t, formatDate } = useLanguage(); const { logout } = useAuth(); const { toast, showToast } = useToast();
-  const querySection = new URLSearchParams(window.location.search).get("section");
-  const [section, setSection] = useState<Section>(isSection(querySection) ? querySection : "overview");
-  const [users, setUsers] = useState<api.ManagedUser[]>([]); const [orders, setOrders] = useState<api.EligibleOrder[]>([]); const [audits, setAudits] = useState<api.Audit[]>([]);
-  const [userTotal, setUserTotal] = useState(0); const [orderTotal, setOrderTotal] = useState(0); const [auditTotal, setAuditTotal] = useState(0);
-  const [userPage, setUserPage] = useState(1); const [orderPage, setOrderPage] = useState(1); const [auditPage, setAuditPage] = useState(1);
-  const [userFilters, setUserFilters] = useState({ search: "", role: "", status: "" }); const [orderFilters, setOrderFilters] = useState({ search: "", decision: "" }); const [auditFilters, setAuditFilters] = useState({ source: "", event_type: "", actor: "", target: "", date_from: "", date_to: "" });
-  const [selected, setSelected] = useState<number[]>([]); const [settings, setSettings] = useState<Record<string, unknown>>({}); const [system, setSystem] = useState<Awaited<ReturnType<typeof api.health>> | null>(null);
-  const [action, setAction] = useState<PrivilegedAction | null>(null); const [pending, setPending] = useState(false); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [mobileNavOpen, setMobileNavOpen] = useState(false); const navTriggerRef = useRef<HTMLButtonElement>(null); const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.localStorage.getItem("atc.superadmin.sidebarCollapsed") === "1");
-
-  const load = useCallback(async () => { setLoading(true); setError(""); try {
-    if (section === "overview") { const [result, health] = await Promise.all([api.users({ page: 1 }), api.health()]); setUsers(result.items); setUserTotal(result.totalCount); setSystem(health); }
-    if (section === "users") { const result = await api.users({ page: userPage, ...userFilters }); setUsers(result.items); setUserTotal(result.totalCount); setSelected([]); }
-    if (section === "orders") { const result = await api.orders({ page: orderPage, ...orderFilters }); setOrders(result.items); setOrderTotal(result.totalCount); }
-    if (section === "audit") { const result = await api.audit({ page: auditPage, ...auditFilters }); setAudits(result.items); setAuditTotal(result.totalCount); }
-    if (section === "settings") setSettings((await api.settings()).values);
-    if (section === "health" || section === "enhancement") { const result = await api.health(); setSystem(result); setSettings(result.settings); }
-  } catch (cause) { setError(cause instanceof Error ? cause.message : t("unableLoad")); } finally { setLoading(false); } }, [section, userPage, orderPage, auditPage, userFilters, orderFilters, auditFilters, t]);
-  useEffect(() => { void load(); }, [load]);
-
-  const runAction = async (input: api.Confirmation) => { if (!action || pending) return; setPending(true); setError(""); try { await action.run(input); setAction(null); showToast(t("profileSaved")); await load(); } catch (cause) { if (cause instanceof RequestError && ["SUPER_ADMIN_STEP_UP_REQUIRED", "SUPER_ADMIN_ELEVATION_EXPIRED", "SUPER_ADMIN_ELEVATION_REQUIRED"].includes(cause.code || "")) { onStepUpRequired(); } else setError(cause instanceof Error ? cause.message : t("unableLoad")); } finally { setPending(false); } };
-  const userConfirmation = (row: api.ManagedUser) => row.email || `USER ${row.id}`;
-  const healthCheckLabel = (value: string) => value === "database" ? t("healthDatabase") : value === "auth_service" ? t("healthAuthService") : value === "object_storage" ? t("healthObjectStorage") : value === "logs" ? t("healthLogs") : value === "gemini" ? t("healthGemini") : value;
-  const healthValueLabel = (value: string) => value === "ok" ? t("healthy") : value === "configured" ? t("configured") : value === "disabled" ? t("disabled") : value === "timeout" ? t("timedOut") : value === "unavailable" ? t("unavailable") : value === "not_configured" ? t("notConfigured") : value;
-  const navigate = (next: Section) => { setSection(next); window.history.replaceState(null, "", `?section=${next}`); setMobileNavOpen(false); };
-  const navigation: Array<[Section, typeof Activity, string]> = [["overview", Activity, t("overview")], ["users", Users, t("allUsers")], ["orders", ShoppingCart, t("orders")], ["database", Database, t("databaseOperations")], ["logs", ScrollText, t("liveLogs")], ["audit", ShieldAlert, t("auditLogs")], ["enhancement", ImagePlus, t("imageEnhancement")], ["settings", Settings, t("systemSettings")], ["health", ClipboardList, t("systemHealth")]];
-
-  return <div className="min-h-dvh bg-[#f3f5f8] text-[#15171b]"><header className="h-[76px] px-[clamp(20px,3vw,44px)] flex items-center justify-between gap-3 border-b border-[#e2e5ea] bg-white sticky top-0 z-25"><SuperAdminNavTrigger mobileNavOpen={mobileNavOpen} triggerRef={navTriggerRef} onToggle={() => setMobileNavOpen(value => !value)} /><BrandLogo /><div className="flex items-center gap-[18px] ml-auto"><span className="hidden md:flex items-center gap-[7px] px-2.5 py-[7px] rounded-full bg-[#edf8f3] text-[#147552] text-[11px] font-extrabold"><ShieldCheck size={15} aria-hidden="true" />{t("elevatedSession")}</span><button onClick={() => void logout()} className="border-0 bg-transparent text-slate-500 flex items-center gap-1.5 text-xs font-bold"><LogOut size={16} aria-hidden="true" />{t("logout")}</button></div></header><div className={`min-h-[calc(100vh-76px)] grid transition-[grid-template-columns] duration-220 ease-out grid-cols-1 ${sidebarCollapsed ? "md:grid-cols-[76px_minmax(0,1fr)]" : "md:grid-cols-[252px_minmax(0,1fr)]"}`}><SuperAdminNavigation section={section} navigation={navigation} baseDomain={window.location.hostname.replace(/^superadmin\./, "")} mobileNavOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} onNavigate={value => isSection(value) && navigate(value)} collapsed={sidebarCollapsed} onToggleCollapsed={() => setSidebarCollapsed(value => { const next = !value; window.localStorage.setItem("atc.superadmin.sidebarCollapsed", next ? "1" : "0"); return next; })} /><main className="min-w-0 px-[clamp(16px,4vw,64px)] py-[42px] pb-[72px]"><div className="flex items-end justify-between gap-4 mb-[26px]"><div><span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("superAdminPortal")}</span><h1 className="mt-[7px] mb-[5px] font-display font-extrabold text-[clamp(28px,3vw,38px)] leading-[1.1] tracking-[-0.03em]">{navigation.find(item => item[0] === section)?.[2]}</h1><p className="m-0 text-[#68707c] text-[13px]">{t("secureOpsDesc")}</p></div><IconButton pending={loading} pendingLabel={t("refreshing")} label={t("refreshData")} icon={<RefreshCw size={18} />} onClick={() => void load()} /></div>{error && <div className="m-0 mb-5 px-4 py-3.5 rounded-[10px] border border-[#f0c2c5] bg-[#fff3f4] text-[#8f151c] flex items-center justify-between gap-4" role="alert">{error}</div>}
-    {section === "overview" && <div className="grid grid-cols-1 md:grid-cols-3 gap-[18px]"><article className="min-h-[155px] p-[23px] rounded-[14px] border border-[#e0e4ea] bg-white shadow-[0_2px_5px_rgba(20,27,38,.025)]"><span className="text-[#68707c] text-xs font-bold">{t("allUsers")}</span><strong className="block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize">{loading ? "—" : userTotal}</strong></article><article className="min-h-[155px] p-[23px] rounded-[14px] border border-[#e0e4ea] bg-white shadow-[0_2px_5px_rgba(20,27,38,.025)]"><span className="text-[#68707c] text-xs font-bold">{t("systemHealth")}</span><strong className={`block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize ${system?.status === "ok" ? "text-[#147552]" : ""}`}>{system ? (system.status === "ok" ? t("healthy") : t("healthDegraded")) : "—"}</strong></article><article className="min-h-[155px] p-[23px] rounded-[14px] border border-[#e0e4ea] bg-white shadow-[0_2px_5px_rgba(20,27,38,.025)]"><span className="text-[#68707c] text-xs font-bold">{t("retryFailedMail")}</span><strong className="block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize">{system?.outboxPending ?? "—"}</strong></article></div>}
-    {section === "users" && <><section className="overflow-hidden rounded-[13px] border border-[#e0e4ea] bg-white shadow-[0_2px_5px_rgba(20,27,38,.025)]"><form className="flex flex-wrap items-center gap-2.5 p-4 border-b border-[#e6e9ed]" onSubmit={event => { event.preventDefault(); setUserPage(1); void load(); }}><label className="flex items-center gap-2.5 h-[42px] min-w-[280px] max-w-[470px] flex-1 px-3 rounded-lg border border-[#d6dbe3] text-[#78818e] focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]"><Search size={16} aria-hidden="true" /><input aria-label={t("searchUsers")} value={userFilters.search} onChange={event => setUserFilters(current => ({ ...current, search: event.target.value }))} placeholder={t("searchUsers")} className="w-full border-0 outline-none bg-transparent text-[#171a1f] text-[13px]" /></label><select aria-label={t("role")} value={userFilters.role} onChange={event => setUserFilters(current => ({ ...current, role: event.target.value }))} className="min-h-[42px] border border-[#d6dce5] rounded-lg px-3 bg-white text-[#17202c]"><option value="">{t("role")}</option><option value="buyer">{t("buyer")}</option><option value="admin">{t("administrator")}</option><option value="super_admin">{t("superAdminPortal")}</option></select><select aria-label={t("status")} value={userFilters.status} onChange={event => setUserFilters(current => ({ ...current, status: event.target.value }))} className="min-h-[42px] border border-[#d6dce5] rounded-lg px-3 bg-white text-[#17202c]"><option value="">{t("allStatuses")}</option><option value="active">{t("active")}</option><option value="suspended">{t("suspended")}</option><option value="disabled">{t("disabled")}</option></select><button className="border border-[#dce2e9] bg-white rounded-lg px-3 flex items-center gap-1.5 text-[#687589] text-xs font-bold min-h-11"><Search size={15} aria-hidden="true" />{t("searchUsers")}</button></form>{selected.length > 0 && <div className="flex flex-wrap items-center gap-2.5 p-4 border-b border-[#e6e9ed]"><b className="text-xs">{selected.length} {t("selectedUsers")}</b>{["active", "suspended", "disabled"].map(status => <button key={status} onClick={() => setAction({ title: t("bulkUpdate"), confirmation: `UPDATE ${selected.length} USERS`, run: input => api.bulkStatusChange(selected, status, input) })} className="min-h-11 px-2.5 rounded-lg border border-[#dce0e6] bg-white text-[#4e5663] text-xs font-extrabold hover:border-[#aab2be] hover:bg-[#f8f9fa] flex items-center gap-1.5">{status === "active" ? <CircleCheck size={15} aria-hidden="true" /> : status === "suspended" ? <Ban size={15} aria-hidden="true" /> : <Archive size={15} aria-hidden="true" />}{status}</button>)}</div>}<ResponsiveTable rows={users} getRowKey={row => row.auth_user_id} loading={loading} loadingLabel={t("loadingUsers")} empty={<span>{t("noUsersMatch")}</span>} columns={[{ key: "select", label: "", render: row => row.id ? <input aria-label={`Select ${row.email || row.name}`} type="checkbox" checked={selected.includes(row.id)} onChange={event => setSelected(current => event.target.checked ? [...current, row.id!] : current.filter(id => id !== row.id))} /> : null }, { key: "identity", label: t("contact"), render: row => <div><b>{row.name || row.email}</b><small>{row.email}</small><small>{row.email_verified ? t("emailVerified") : t("emailUnverified")} · {row.session_count} {t("sessionsLabel")}</small></div> }, { key: "role", label: t("role"), render: row => row.role }, { key: "status", label: t("status"), render: row => row.status }, { key: "mfa", label: t("mfa"), render: row => row.mfa_enabled ? t("enabled") : t("notEnrolled") }, { key: "actions", label: t("actions"), render: row => row.id ? <div className="flex flex-wrap items-center gap-1.5">{["active", "suspended", "disabled"].filter(status => status !== row.status).map(status => <button key={status} onClick={() => setAction({ title: `${t("status")}: ${status}`, confirmation: userConfirmation(row), run: input => api.statusChange(row.id!, status, input) })} className="min-h-8 px-2.5 rounded-md border border-[#dce0e6] bg-white text-[#4e5663] text-[11px] font-extrabold hover:border-[#aab2be] hover:bg-[#f8f9fa] flex items-center gap-1">{status === "active" ? <CircleCheck size={15} aria-hidden="true" /> : status === "suspended" ? <Ban size={15} aria-hidden="true" /> : <Archive size={15} aria-hidden="true" />}{status}</button>)}{row.role === "admin" && <button onClick={() => setAction({ title: t("promoteSuperAdmin"), confirmation: userConfirmation(row), run: input => api.roleChange(row.id!, "super_admin", input) })} className="min-h-8 px-2.5 rounded-md border border-[#dce0e6] bg-white text-[#4e5663] text-[11px] font-extrabold hover:border-[#aab2be] hover:bg-[#f8f9fa] flex items-center gap-1"><ShieldPlus size={15} aria-hidden="true" />{t("promoteSuperAdmin")}</button>}{row.role === "super_admin" && <button onClick={() => setAction({ title: t("demoteAdmin"), confirmation: userConfirmation(row), run: input => api.roleChange(row.id!, "admin", input) })} className="min-h-8 px-2.5 rounded-md border border-[#dce0e6] bg-white text-[#4e5663] text-[11px] font-extrabold hover:border-[#aab2be] hover:bg-[#f8f9fa] flex items-center gap-1"><ShieldMinus size={15} aria-hidden="true" />{t("demoteAdmin")}</button>}<button onClick={() => setAction({ title: t("resetMfa"), confirmation: userConfirmation(row), run: input => api.mfaReset(row.id!, input) })} className="min-h-8 px-2.5 rounded-md border border-[#dce0e6] bg-white text-[#4e5663] text-[11px] font-extrabold hover:border-[#aab2be] hover:bg-[#f8f9fa] flex items-center gap-1"><ShieldOff size={15} aria-hidden="true" />{t("resetMfa")}</button><button onClick={() => setAction({ title: t("resetPassword"), confirmation: userConfirmation(row), run: input => api.passwordReset(row.id!, input) })} className="min-h-8 px-2.5 rounded-md border border-[#dce0e6] bg-white text-[#4e5663] text-[11px] font-extrabold hover:border-[#aab2be] hover:bg-[#f8f9fa] flex items-center gap-1"><KeyRound size={15} aria-hidden="true" />{t("resetPassword")}</button><button onClick={() => setAction({ title: t("revokeSessions"), confirmation: userConfirmation(row), run: input => api.sessionsRevoke(row.id!, input) })} className="min-h-8 px-2.5 rounded-md border border-[#dce0e6] bg-white text-[#4e5663] text-[11px] font-extrabold hover:border-[#aab2be] hover:bg-[#f8f9fa] flex items-center gap-1"><LogOut size={15} aria-hidden="true" />{t("revokeSessions")}</button></div> : null }]} /></section><Pagination page={userPage} pageSize={10} totalCount={userTotal} onPageChange={setUserPage} disabled={loading} /></>}
-    {section === "orders" && <><section className="overflow-hidden rounded-[13px] border border-[#e0e4ea] bg-white shadow-[0_2px_5px_rgba(20,27,38,.025)]"><form className="flex flex-wrap items-center gap-2.5 p-4 border-b border-[#e6e9ed]" onSubmit={event => { event.preventDefault(); setOrderPage(1); void load(); }}><input aria-label={t("searchOrders")} value={orderFilters.search} onChange={event => setOrderFilters(current => ({ ...current, search: event.target.value }))} placeholder={t("searchOrders")} className="min-h-[42px] flex-1 min-w-[280px] max-w-[470px] px-3 rounded-lg border border-[#d6dbe3] text-[#171a1f] text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none" /><select aria-label={t("status")} value={orderFilters.decision} onChange={event => setOrderFilters(current => ({ ...current, decision: event.target.value }))} className="min-h-[42px] border border-[#d6dce5] rounded-lg px-3 bg-white text-[#17202c]"><option value="">{t("allStatuses")}</option><option value="approved">{t("approve")}</option><option value="rejected">{t("rejected")}</option></select><button className="border border-[#dce2e9] bg-white rounded-lg px-3 flex items-center gap-1.5 text-[#687589] text-xs font-bold min-h-11"><Search size={15} aria-hidden="true" />{t("searchOrders")}</button></form><ResponsiveTable rows={orders} getRowKey={row => row.id} loading={loading} loadingLabel={t("loadingOrders")} empty={<span>{t("noOrders")}</span>} columns={[{ key: "order", label: t("order"), render: row => <div><b>{row.order_number}</b><small>{row.business}</small></div> }, { key: "status", label: t("status"), render: row => row.status }, { key: "impact", label: t("orderOverride"), render: row => <small>{t("inventoryImpact", { impact: row.impact.inventory })} · {t("buyerNotification")} · {t("emailOutbox")}</small> }, { key: "action", label: t("actions"), render: row => <button onClick={() => setAction({ title: t("orderOverride"), confirmation: row.order_number, run: input => api.overrideOrder(row.id, row.status === "approved" ? "rejected" : "approved", input) })} className="min-h-8 px-2.5 rounded-md border border-[#dce0e6] bg-white text-[#4e5663] text-[11px] font-extrabold hover:border-[#aab2be] hover:bg-[#f8f9fa] flex items-center gap-1"><RotateCcw size={15} aria-hidden="true" />{t("orderOverride")}</button> }]} /></section><Pagination page={orderPage} pageSize={10} totalCount={orderTotal} onPageChange={setOrderPage} disabled={loading} /></>}
-    {section === "database" && <DatabasePanel baseDomain={window.location.hostname.replace(/^superadmin\./, "")} onNavigate={value => navigate(value)} />}
-    {section === "logs" && <LogsPanel />}
-    {section === "audit" && <><section className="overflow-hidden rounded-[13px] border border-[#e0e4ea] bg-white shadow-[0_2px_5px_rgba(20,27,38,.025)]"><form className="flex flex-wrap items-center gap-2.5 p-4 border-b border-[#e6e9ed]" onSubmit={event => { event.preventDefault(); setAuditPage(1); void load(); }}><select aria-label={t("source")} value={auditFilters.source} onChange={event => setAuditFilters(current => ({ ...current, source: event.target.value }))} className="min-h-[42px] border border-[#d6dce5] rounded-lg px-3 bg-white text-[#17202c]"><option value="">{t("allSources")}</option><option value="business">{t("businessAudit")}</option><option value="auth">{t("authAudit")}</option></select><input aria-label={t("eventType")} value={auditFilters.event_type} onChange={event => setAuditFilters(current => ({ ...current, event_type: event.target.value }))} placeholder={t("eventType")} className="min-h-[42px] px-3 rounded-lg border border-[#d6dbe3] text-[#171a1f] text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none" /><input aria-label={t("actorId")} value={auditFilters.actor} onChange={event => setAuditFilters(current => ({ ...current, actor: event.target.value }))} placeholder={t("actorId")} className="min-h-[42px] px-3 rounded-lg border border-[#d6dbe3] text-[#171a1f] text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none" /><input aria-label={t("target")} value={auditFilters.target} onChange={event => setAuditFilters(current => ({ ...current, target: event.target.value }))} placeholder={t("target")} className="min-h-[42px] px-3 rounded-lg border border-[#d6dbe3] text-[#171a1f] text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none" /><input aria-label={t("fromDate")} type="datetime-local" value={auditFilters.date_from} onChange={event => setAuditFilters(current => ({ ...current, date_from: event.target.value }))} className="min-h-[42px] px-3 rounded-lg border border-[#d6dbe3] text-[#171a1f] text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none" /><input aria-label={t("toDate")} type="datetime-local" value={auditFilters.date_to} onChange={event => setAuditFilters(current => ({ ...current, date_to: event.target.value }))} className="min-h-[42px] px-3 rounded-lg border border-[#d6dbe3] text-[#171a1f] text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none" /><button className="border border-[#dce2e9] bg-white rounded-lg px-3 flex items-center gap-1.5 text-[#687589] text-xs font-bold min-h-11"><SlidersHorizontal size={15} aria-hidden="true" />{t("filters")}</button><button type="button" onClick={() => void api.exportAudit(auditFilters)} className="border border-[#dce2e9] bg-white rounded-lg px-3 flex items-center gap-1.5 text-[#687589] text-xs font-bold min-h-11"><Download size={15} aria-hidden="true" />{t("exportCsv")}</button></form><ResponsiveTable rows={audits} getRowKey={(row, index) => `${row.event_type}-${row.created_at}-${index}`} loading={loading} loadingLabel={t("loadingPortal")} empty={<span>{t("noOrderUpdates")}</span>} columns={[{ key: "date", label: t("date"), render: row => row.created_at ? formatDate(row.created_at) : "" }, { key: "event", label: t("eventType"), render: row => row.event_type }, { key: "source", label: t("source"), render: row => row.source }, { key: "outcome", label: t("outcome"), render: row => row.outcome || "—" }, { key: "reason", label: t("superAdminReason"), render: row => row.reason || "—" }]} /></section><Pagination page={auditPage} pageSize={10} totalCount={auditTotal} onPageChange={setAuditPage} disabled={loading} /></>}
-    {section === "settings" && <form className="grid gap-0 max-w-[700px] p-0 rounded-[13px] border border-[#e0e4ea] bg-white overflow-hidden" onSubmit={event => { event.preventDefault(); setAction({ title: t("saveSettings"), confirmation: "APPLY SETTINGS", run: input => api.saveSettings(editableSettings(settings), input) }); }}>{["buyer_maintenance_mode", "enable_inventory", "outbox_flush_enabled"].map(key => <label key={key} className="flex items-start gap-3.5 px-[22px] py-[17px] border-b border-[#eceef1]"><input type="checkbox" checked={Boolean(settings[key])} onChange={event => setSettings(current => ({ ...current, [key]: event.target.checked }))} className="size-[18px] mt-[1px] accent-brand" /><span className="grid gap-[3px]"><b className="text-[13px]">{t(key === "buyer_maintenance_mode" ? "runtimeBuyerMaintenance" : key === "enable_inventory" ? "inventoryEnforcement" : "outboxDelivery")}</b></span></label>)}<button className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark w-max m-[18px_22px]"><Save size={16} aria-hidden="true" />{t("saveSettings")}</button></form>}
-    {section === "enhancement" && <section className="overflow-hidden rounded-[13px] border border-[#e0e4ea] bg-white shadow-[0_2px_5px_rgba(20,27,38,.025)] p-[22px]"><h2 className="m-0 mb-[5px] font-display font-extrabold text-lg">{t("imageEnhancementControl")}</h2><p className="m-0 text-[#727b87] text-xs">{t("imageEnhancementControlDesc")}</p><div className="grid grid-cols-1 md:grid-cols-3 gap-3 my-5"><article className="p-4 rounded-[10px] border border-[#e4e7eb] bg-[#fbfcfd]"><span className="block text-[#747d89] text-[11px] font-bold">{t("enhancementQueued")}</span><strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">{system?.imageEnhancement.queued ?? "—"}</strong></article><article className="p-4 rounded-[10px] border border-[#e4e7eb] bg-[#fbfcfd]"><span className="block text-[#747d89] text-[11px] font-bold">{t("enhancementProcessing")}</span><strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">{system?.imageEnhancement.processing ?? "—"}</strong></article><article className="p-4 rounded-[10px] border border-[#e4e7eb] bg-[#fbfcfd]"><span className="block text-[#747d89] text-[11px] font-bold">{t("enhancementFailed")}</span><strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">{system?.imageEnhancement.failed ?? "—"}</strong></article></div><button onClick={() => { const raw = window.prompt(t("productIds")) || ""; const ids = [...new Set(raw.split(",").map(Number).filter(Number.isInteger))]; if (ids.length) setAction({ title: t("reprocessImageEnhancements"), confirmation: `REPROCESS ${ids.length} PRODUCTS`, run: input => api.reprocessImageEnhancements(ids, input) }); }} className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark"><RefreshCw size={15} aria-hidden="true" />{t("reprocessImageEnhancements")}</button></section>}
-    {section === "enhancement" && <ImageEnhancementUsagePanel />}
-    {section === "health" && <section className="overflow-hidden rounded-[13px] border border-[#e0e4ea] bg-white shadow-[0_2px_5px_rgba(20,27,38,.025)] p-[22px]"><div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">{Object.entries(system?.checks ?? {}).map(([key, value]) => <article key={key} className="p-4 rounded-[10px] border border-[#e4e7eb] flex items-center gap-[11px]"><span className={`size-2.5 rounded-full ${value === "ok" || value === "configured" || value === "disabled" ? "bg-[#249568] shadow-[0_0_0_4px_#e4f5ee]" : "bg-[#c43b42] shadow-[0_0_0_4px_#fae9ea]"}`} /><div className="grid gap-[3px]"><b className="text-xs capitalize">{healthCheckLabel(key)}</b><small className="text-[#747d89] capitalize">{healthValueLabel(value)}</small></div></article>)}</div><button onClick={() => setAction({ title: t("retryFailedMail"), confirmation: "RETRY OUTBOX", run: api.outboxRetry })} className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark"><RefreshCw size={15} aria-hidden="true" />{t("retryFailedMail")}</button></section>}
-  </main></div>{action && <ConfirmationDialog action={action} pending={pending} onClose={() => !pending && setAction(null)} onConfirm={runAction} />}{toast && <Toast message={toast} />}</div>;
+function Denied() {
+  const { t } = useLanguage();
+  const { logout } = useAuth();
+  return (
+    <main className="min-h-dvh grid grid-cols-1 bg-white">
+      <section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)]">
+        <div className="w-[min(480px,100%)]">
+          <h1 className="font-display font-extrabold text-[clamp(28px,4vw,38px)] leading-[1.12] text-balance">
+            {t("superAdminAccess")}
+          </h1>
+          <p className="text-ink-muted text-sm leading-relaxed my-4">
+            {t("accessUnavailableDesc")}
+          </p>
+          <button
+            onClick={() => void logout()}
+            className="min-h-11 px-4 rounded-lg border border-border bg-white text-ink-muted text-xs font-bold"
+          >
+            {t("logout")}
+          </button>
+        </div>
+      </section>
+    </main>
+  );
 }
 
-function ConfirmationDialog({ action, pending, onClose, onConfirm }: { action: PrivilegedAction; pending: boolean; onClose: () => void; onConfirm: (input: api.Confirmation) => Promise<void> }) {
-  const { t } = useLanguage(); const [reason, setReason] = useState(""); const [confirmation, setConfirmation] = useState("");
-  const valid = reason.trim().length >= 10 && reason.trim().length <= 500 && confirmation.trim().toLocaleLowerCase() === action.confirmation.toLocaleLowerCase();
-  return <Dialog kicker={t("superAdminPortal")} title={action.title} closeLabel={t("close")} onClose={onClose}><form onSubmit={event => { event.preventDefault(); if (valid) void onConfirm({ reason: reason.trim(), confirmation: confirmation.trim() }); }}><p>{t("confirmAction")}</p><label>{t("superAdminReason")}<textarea minLength={10} maxLength={500} required disabled={pending} value={reason} onChange={event => setReason(event.target.value)} className="w-full resize-y rounded-lg border border-[#dce2e9] p-2.5 text-ink bg-white focus:border-brand focus:shadow-[0_0_0_3px_#ffe5e7] focus:outline-none" /></label><label>{t("typeConfirmation", { phrase: action.confirmation })}<input required disabled={pending} value={confirmation} onChange={event => setConfirmation(event.target.value)} className="w-full h-10 rounded-lg border border-[#dce2e9] p-2.5 text-ink bg-white focus:border-brand focus:shadow-[0_0_0_3px_#ffe5e7] focus:outline-none" /></label><div className="flex justify-end gap-2 border-t border-[#e8ebef] pt-[15px]"><button type="button" disabled={pending} onClick={onClose} className="border border-[#d9e0e8] bg-white text-[#627084] rounded-md px-3.5 py-2.5 text-xs disabled:opacity-60">{t("cancel")}</button><AsyncButton className="bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-md hover:bg-[#fee2e2]" type="submit" disabled={!valid} pending={pending}>{t("confirm")}</AsyncButton></div></form></Dialog>;
+function Portal({ onStepUpRequired }: { onStepUpRequired: () => void }) {
+  const { t, formatDate } = useLanguage();
+  const { logout } = useAuth();
+  const { toast, showToast } = useToast();
+  const querySection = new URLSearchParams(window.location.search).get(
+    "section",
+  );
+  const [section, setSection] = useState<Section>(
+    isSection(querySection) ? querySection : "overview",
+  );
+  const [users, setUsers] = useState<api.ManagedUser[]>([]);
+  const [orders, setOrders] = useState<api.EligibleOrder[]>([]);
+  const [audits, setAudits] = useState<api.Audit[]>([]);
+  const [userTotal, setUserTotal] = useState(0);
+  const [orderTotal, setOrderTotal] = useState(0);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [userPage, setUserPage] = useState(1);
+  const [orderPage, setOrderPage] = useState(1);
+  const [auditPage, setAuditPage] = useState(1);
+  const [userFilters, setUserFilters] = useState({
+    search: "",
+    role: "",
+    status: "",
+  });
+  const [orderFilters, setOrderFilters] = useState({
+    search: "",
+    decision: "",
+  });
+  const [auditFilters, setAuditFilters] = useState({
+    source: "",
+    event_type: "",
+    actor: "",
+    target: "",
+    date_from: "",
+    date_to: "",
+  });
+  const [selected, setSelected] = useState<number[]>([]);
+  const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [system, setSystem] = useState<Awaited<
+    ReturnType<typeof api.health>
+  > | null>(null);
+  const [action, setAction] = useState<PrivilegedAction | null>(null);
+  const [pending, setPending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const navTriggerRef = useRef<HTMLButtonElement>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () =>
+      window.localStorage.getItem("atc.superadmin.sidebarCollapsed") === "1",
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      if (section === "overview") {
+        const [result, health] = await Promise.all([
+          api.users({ page: 1 }),
+          api.health(),
+        ]);
+        setUsers(result.items);
+        setUserTotal(result.totalCount);
+        setSystem(health);
+      }
+      if (section === "users") {
+        const result = await api.users({ page: userPage, ...userFilters });
+        setUsers(result.items);
+        setUserTotal(result.totalCount);
+        setSelected([]);
+      }
+      if (section === "orders") {
+        const result = await api.orders({ page: orderPage, ...orderFilters });
+        setOrders(result.items);
+        setOrderTotal(result.totalCount);
+      }
+      if (section === "audit") {
+        const result = await api.audit({ page: auditPage, ...auditFilters });
+        setAudits(result.items);
+        setAuditTotal(result.totalCount);
+      }
+      if (section === "settings") setSettings((await api.settings()).values);
+      if (section === "health" || section === "enhancement") {
+        const result = await api.health();
+        setSystem(result);
+        setSettings(result.settings);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("unableLoad"));
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    section,
+    userPage,
+    orderPage,
+    auditPage,
+    userFilters,
+    orderFilters,
+    auditFilters,
+    t,
+  ]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const runAction = async (input: api.Confirmation) => {
+    if (!action || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      await action.run(input);
+      setAction(null);
+      showToast(t("profileSaved"));
+      await load();
+    } catch (cause) {
+      if (
+        cause instanceof RequestError &&
+        [
+          "SUPER_ADMIN_STEP_UP_REQUIRED",
+          "SUPER_ADMIN_ELEVATION_EXPIRED",
+          "SUPER_ADMIN_ELEVATION_REQUIRED",
+        ].includes(cause.code || "")
+      ) {
+        onStepUpRequired();
+      } else setError(cause instanceof Error ? cause.message : t("unableLoad"));
+    } finally {
+      setPending(false);
+    }
+  };
+  const userConfirmation = (row: api.ManagedUser) =>
+    row.email || `USER ${row.id}`;
+  const healthCheckLabel = (value: string) =>
+    value === "database"
+      ? t("healthDatabase")
+      : value === "auth_service"
+        ? t("healthAuthService")
+        : value === "object_storage"
+          ? t("healthObjectStorage")
+          : value === "logs"
+            ? t("healthLogs")
+            : value === "gemini"
+              ? t("healthGemini")
+              : value;
+  const healthValueLabel = (value: string) =>
+    value === "ok"
+      ? t("healthy")
+      : value === "configured"
+        ? t("configured")
+        : value === "disabled"
+          ? t("disabled")
+          : value === "timeout"
+            ? t("timedOut")
+            : value === "unavailable"
+              ? t("unavailable")
+              : value === "not_configured"
+                ? t("notConfigured")
+                : value;
+  const navigate = (next: Section) => {
+    setSection(next);
+    window.history.replaceState(null, "", `?section=${next}`);
+    setMobileNavOpen(false);
+  };
+  const navigation: Array<[Section, typeof Activity, string]> = [
+    ["overview", Activity, t("overview")],
+    ["users", Users, t("allUsers")],
+    ["orders", ShoppingCart, t("orders")],
+    ["database", Database, t("databaseOperations")],
+    ["logs", ScrollText, t("liveLogs")],
+    ["audit", ShieldAlert, t("auditLogs")],
+    ["enhancement", ImagePlus, t("imageEnhancement")],
+    ["settings", Settings, t("systemSettings")],
+    ["health", ClipboardList, t("systemHealth")],
+  ];
+
+  return (
+    <div className="min-h-dvh bg-surface-subtle text-ink">
+      <header className="h-[76px] px-[clamp(20px,3vw,44px)] flex items-center justify-between gap-3 border-b border-border bg-white sticky top-0 z-25">
+        <SuperAdminNavTrigger
+          mobileNavOpen={mobileNavOpen}
+          triggerRef={navTriggerRef}
+          onToggle={() => setMobileNavOpen((value) => !value)}
+        />
+        <BrandLogo />
+        <div className="flex items-center gap-[18px] ml-auto">
+          <span className="hidden md:flex items-center gap-[7px] px-2.5 py-[7px] rounded-full bg-success-soft text-success-text text-[11px] font-extrabold">
+            <ShieldCheck size={15} aria-hidden="true" />
+            {t("elevatedSession")}
+          </span>
+          <button
+            onClick={() => void logout()}
+            className="border-0 bg-transparent text-slate-500 flex items-center gap-1.5 text-xs font-bold"
+          >
+            <LogOut size={16} aria-hidden="true" />
+            {t("logout")}
+          </button>
+        </div>
+      </header>
+      <div
+        className={`min-h-[calc(100vh-76px)] grid transition-[grid-template-columns] duration-220 ease-out grid-cols-1 ${sidebarCollapsed ? "md:grid-cols-[76px_minmax(0,1fr)]" : "md:grid-cols-[252px_minmax(0,1fr)]"}`}
+      >
+        <SuperAdminNavigation
+          section={section}
+          navigation={navigation}
+          baseDomain={window.location.hostname.replace(/^superadmin\./, "")}
+          mobileNavOpen={mobileNavOpen}
+          onClose={() => setMobileNavOpen(false)}
+          onNavigate={(value) => isSection(value) && navigate(value)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={() =>
+            setSidebarCollapsed((value) => {
+              const next = !value;
+              window.localStorage.setItem(
+                "atc.superadmin.sidebarCollapsed",
+                next ? "1" : "0",
+              );
+              return next;
+            })
+          }
+        />
+        <main className="min-w-0 px-[clamp(16px,4vw,64px)] py-[42px] pb-[72px]">
+          <div className="flex items-end justify-between gap-4 mb-[26px]">
+            <div>
+              <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
+                {t("superAdminPortal")}
+              </span>
+              <h1 className="mt-[7px] mb-[5px] font-display font-extrabold text-[clamp(28px,3vw,38px)] leading-[1.1] tracking-[-0.03em]">
+                {navigation.find((item) => item[0] === section)?.[2]}
+              </h1>
+              <p className="m-0 text-ink-muted text-[13px]">
+                {t("secureOpsDesc")}
+              </p>
+            </div>
+            <IconButton
+              pending={loading}
+              pendingLabel={t("refreshing")}
+              label={t("refreshData")}
+              icon={<RefreshCw size={18} />}
+              onClick={() => void load()}
+            />
+          </div>
+          {error && (
+            <div
+              className="m-0 mb-5 px-4 py-3.5 rounded-xl border border-error/20 bg-error-soft text-error-text flex items-center justify-between gap-4"
+              role="alert"
+            >
+              {error}
+            </div>
+          )}
+          {section === "overview" && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-[18px]">
+              <article className="min-h-[155px] p-[23px] rounded-xl border border-border bg-white shadow-sm">
+                <span className="text-ink-muted text-xs font-bold">
+                  {t("allUsers")}
+                </span>
+                <strong className="block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize">
+                  {loading ? "—" : userTotal}
+                </strong>
+              </article>
+              <article className="min-h-[155px] p-[23px] rounded-xl border border-border bg-white shadow-sm">
+                <span className="text-ink-muted text-xs font-bold">
+                  {t("systemHealth")}
+                </span>
+                <strong
+                  className={`block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize ${system?.status === "ok" ? "text-success-text" : ""}`}
+                >
+                  {system
+                    ? system.status === "ok"
+                      ? t("healthy")
+                      : t("healthDegraded")
+                    : "—"}
+                </strong>
+              </article>
+              <article className="min-h-[155px] p-[23px] rounded-xl border border-border bg-white shadow-sm">
+                <span className="text-ink-muted text-xs font-bold">
+                  {t("retryFailedMail")}
+                </span>
+                <strong className="block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize">
+                  {system?.outboxPending ?? "—"}
+                </strong>
+              </article>
+            </div>
+          )}
+          {section === "users" && (
+            <>
+              <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                <form
+                  className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setUserPage(1);
+                    void load();
+                  }}
+                >
+                  <label className="flex items-center gap-2.5 h-[42px] min-w-[280px] max-w-[470px] flex-1 px-3 rounded-lg border border-border text-ink-muted focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
+                    <Search size={16} aria-hidden="true" />
+                    <input
+                      aria-label={t("searchUsers")}
+                      value={userFilters.search}
+                      onChange={(event) =>
+                        setUserFilters((current) => ({
+                          ...current,
+                          search: event.target.value,
+                        }))
+                      }
+                      placeholder={t("searchUsers")}
+                      className="w-full border-0 outline-none bg-transparent text-ink text-[13px]"
+                    />
+                  </label>
+                  <select
+                    aria-label={t("role")}
+                    value={userFilters.role}
+                    onChange={(event) =>
+                      setUserFilters((current) => ({
+                        ...current,
+                        role: event.target.value,
+                      }))
+                    }
+                    className="min-h-[42px] border border-border rounded-lg px-3 bg-white text-ink"
+                  >
+                    <option value="">{t("role")}</option>
+                    <option value="buyer">{t("buyer")}</option>
+                    <option value="admin">{t("administrator")}</option>
+                    <option value="super_admin">{t("superAdminPortal")}</option>
+                  </select>
+                  <select
+                    aria-label={t("status")}
+                    value={userFilters.status}
+                    onChange={(event) =>
+                      setUserFilters((current) => ({
+                        ...current,
+                        status: event.target.value,
+                      }))
+                    }
+                    className="min-h-[42px] border border-border rounded-lg px-3 bg-white text-ink"
+                  >
+                    <option value="">{t("allStatuses")}</option>
+                    <option value="active">{t("active")}</option>
+                    <option value="suspended">{t("suspended")}</option>
+                    <option value="disabled">{t("disabled")}</option>
+                  </select>
+                  <button className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11">
+                    <Search size={15} aria-hidden="true" />
+                    {t("searchUsers")}
+                  </button>
+                </form>
+                {selected.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border">
+                    <b className="text-xs">
+                      {selected.length} {t("selectedUsers")}
+                    </b>
+                    {["active", "suspended", "disabled"].map((status) => (
+                      <button
+                        key={status}
+                        onClick={() =>
+                          setAction({
+                            title: t("bulkUpdate"),
+                            confirmation: `UPDATE ${selected.length} USERS`,
+                            run: (input) =>
+                              api.bulkStatusChange(selected, status, input),
+                          })
+                        }
+                        className="min-h-11 px-2.5 rounded-lg border border-border bg-white text-ink-muted text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1.5"
+                      >
+                        {status === "active" ? (
+                          <CircleCheck size={15} aria-hidden="true" />
+                        ) : status === "suspended" ? (
+                          <Ban size={15} aria-hidden="true" />
+                        ) : (
+                          <Archive size={15} aria-hidden="true" />
+                        )}
+                        {status}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <ResponsiveTable
+                  rows={users}
+                  getRowKey={(row) => row.auth_user_id}
+                  loading={loading}
+                  loadingLabel={t("loadingUsers")}
+                  empty={<span>{t("noUsersMatch")}</span>}
+                  columns={[
+                    {
+                      key: "select",
+                      label: "",
+                      render: (row) =>
+                        row.id ? (
+                          <input
+                            aria-label={`Select ${row.email || row.name}`}
+                            type="checkbox"
+                            checked={selected.includes(row.id)}
+                            onChange={(event) =>
+                              setSelected((current) =>
+                                event.target.checked
+                                  ? [...current, row.id!]
+                                  : current.filter((id) => id !== row.id),
+                              )
+                            }
+                          />
+                        ) : null,
+                    },
+                    {
+                      key: "identity",
+                      label: t("contact"),
+                      render: (row) => (
+                        <div>
+                          <b>{row.name || row.email}</b>
+                          <small>{row.email}</small>
+                          <small>
+                            {row.email_verified
+                              ? t("emailVerified")
+                              : t("emailUnverified")}{" "}
+                            · {row.session_count} {t("sessionsLabel")}
+                          </small>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: "role",
+                      label: t("role"),
+                      render: (row) => row.role,
+                    },
+                    {
+                      key: "status",
+                      label: t("status"),
+                      render: (row) => row.status,
+                    },
+                    {
+                      key: "mfa",
+                      label: t("mfa"),
+                      render: (row) =>
+                        row.mfa_enabled ? t("enabled") : t("notEnrolled"),
+                    },
+                    {
+                      key: "actions",
+                      label: t("actions"),
+                      render: (row) =>
+                        row.id ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {["active", "suspended", "disabled"]
+                              .filter((status) => status !== row.status)
+                              .map((status) => (
+                                <button
+                                  key={status}
+                                  onClick={() =>
+                                    setAction({
+                                      title: `${t("status")}: ${status}`,
+                                      confirmation: userConfirmation(row),
+                                      run: (input) =>
+                                        api.statusChange(
+                                          row.id!,
+                                          status,
+                                          input,
+                                        ),
+                                    })
+                                  }
+                                  className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                                >
+                                  {status === "active" ? (
+                                    <CircleCheck size={15} aria-hidden="true" />
+                                  ) : status === "suspended" ? (
+                                    <Ban size={15} aria-hidden="true" />
+                                  ) : (
+                                    <Archive size={15} aria-hidden="true" />
+                                  )}
+                                  {status}
+                                </button>
+                              ))}
+                            {row.role === "admin" && (
+                              <button
+                                onClick={() =>
+                                  setAction({
+                                    title: t("promoteSuperAdmin"),
+                                    confirmation: userConfirmation(row),
+                                    run: (input) =>
+                                      api.roleChange(
+                                        row.id!,
+                                        "super_admin",
+                                        input,
+                                      ),
+                                  })
+                                }
+                                className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                              >
+                                <ShieldPlus size={15} aria-hidden="true" />
+                                {t("promoteSuperAdmin")}
+                              </button>
+                            )}
+                            {row.role === "super_admin" && (
+                              <button
+                                onClick={() =>
+                                  setAction({
+                                    title: t("demoteAdmin"),
+                                    confirmation: userConfirmation(row),
+                                    run: (input) =>
+                                      api.roleChange(row.id!, "admin", input),
+                                  })
+                                }
+                                className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                              >
+                                <ShieldMinus size={15} aria-hidden="true" />
+                                {t("demoteAdmin")}
+                              </button>
+                            )}
+                            <button
+                              onClick={() =>
+                                setAction({
+                                  title: t("resetMfa"),
+                                  confirmation: userConfirmation(row),
+                                  run: (input) => api.mfaReset(row.id!, input),
+                                })
+                              }
+                              className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                            >
+                              <ShieldOff size={15} aria-hidden="true" />
+                              {t("resetMfa")}
+                            </button>
+                            <button
+                              onClick={() =>
+                                setAction({
+                                  title: t("resetPassword"),
+                                  confirmation: userConfirmation(row),
+                                  run: (input) =>
+                                    api.passwordReset(row.id!, input),
+                                })
+                              }
+                              className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                            >
+                              <KeyRound size={15} aria-hidden="true" />
+                              {t("resetPassword")}
+                            </button>
+                            <button
+                              onClick={() =>
+                                setAction({
+                                  title: t("revokeSessions"),
+                                  confirmation: userConfirmation(row),
+                                  run: (input) =>
+                                    api.sessionsRevoke(row.id!, input),
+                                })
+                              }
+                              className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                            >
+                              <LogOut size={15} aria-hidden="true" />
+                              {t("revokeSessions")}
+                            </button>
+                          </div>
+                        ) : null,
+                    },
+                  ]}
+                />
+              </section>
+              <Pagination
+                page={userPage}
+                pageSize={10}
+                totalCount={userTotal}
+                onPageChange={setUserPage}
+                disabled={loading}
+              />
+            </>
+          )}
+          {section === "orders" && (
+            <>
+              <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                <form
+                  className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setOrderPage(1);
+                    void load();
+                  }}
+                >
+                  <input
+                    aria-label={t("searchOrders")}
+                    value={orderFilters.search}
+                    onChange={(event) =>
+                      setOrderFilters((current) => ({
+                        ...current,
+                        search: event.target.value,
+                      }))
+                    }
+                    placeholder={t("searchOrders")}
+                    className="min-h-[42px] flex-1 min-w-[280px] max-w-[470px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                  />
+                  <select
+                    aria-label={t("status")}
+                    value={orderFilters.decision}
+                    onChange={(event) =>
+                      setOrderFilters((current) => ({
+                        ...current,
+                        decision: event.target.value,
+                      }))
+                    }
+                    className="min-h-[42px] border border-border rounded-lg px-3 bg-white text-ink"
+                  >
+                    <option value="">{t("allStatuses")}</option>
+                    <option value="approved">{t("approve")}</option>
+                    <option value="rejected">{t("rejected")}</option>
+                  </select>
+                  <button className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11">
+                    <Search size={15} aria-hidden="true" />
+                    {t("searchOrders")}
+                  </button>
+                </form>
+                <ResponsiveTable
+                  rows={orders}
+                  getRowKey={(row) => row.id}
+                  loading={loading}
+                  loadingLabel={t("loadingOrders")}
+                  empty={<span>{t("noOrders")}</span>}
+                  columns={[
+                    {
+                      key: "order",
+                      label: t("order"),
+                      render: (row) => (
+                        <div>
+                          <b>{row.order_number}</b>
+                          <small>{row.business}</small>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: "status",
+                      label: t("status"),
+                      render: (row) => row.status,
+                    },
+                    {
+                      key: "impact",
+                      label: t("orderOverride"),
+                      render: (row) => (
+                        <small>
+                          {t("inventoryImpact", {
+                            impact: row.impact.inventory,
+                          })}{" "}
+                          · {t("buyerNotification")} · {t("emailOutbox")}
+                        </small>
+                      ),
+                    },
+                    {
+                      key: "action",
+                      label: t("actions"),
+                      render: (row) => (
+                        <button
+                          onClick={() =>
+                            setAction({
+                              title: t("orderOverride"),
+                              confirmation: row.order_number,
+                              run: (input) =>
+                                api.overrideOrder(
+                                  row.id,
+                                  row.status === "approved"
+                                    ? "rejected"
+                                    : "approved",
+                                  input,
+                                ),
+                            })
+                          }
+                          className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                        >
+                          <RotateCcw size={15} aria-hidden="true" />
+                          {t("orderOverride")}
+                        </button>
+                      ),
+                    },
+                  ]}
+                />
+              </section>
+              <Pagination
+                page={orderPage}
+                pageSize={10}
+                totalCount={orderTotal}
+                onPageChange={setOrderPage}
+                disabled={loading}
+              />
+            </>
+          )}
+          {section === "database" && (
+            <DatabasePanel
+              baseDomain={window.location.hostname.replace(/^superadmin\./, "")}
+              onNavigate={(value) => navigate(value)}
+            />
+          )}
+          {section === "logs" && <LogsPanel />}
+          {section === "audit" && (
+            <>
+              <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                <form
+                  className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setAuditPage(1);
+                    void load();
+                  }}
+                >
+                  <select
+                    aria-label={t("source")}
+                    value={auditFilters.source}
+                    onChange={(event) =>
+                      setAuditFilters((current) => ({
+                        ...current,
+                        source: event.target.value,
+                      }))
+                    }
+                    className="min-h-[42px] border border-border rounded-lg px-3 bg-white text-ink"
+                  >
+                    <option value="">{t("allSources")}</option>
+                    <option value="business">{t("businessAudit")}</option>
+                    <option value="auth">{t("authAudit")}</option>
+                  </select>
+                  <input
+                    aria-label={t("eventType")}
+                    value={auditFilters.event_type}
+                    onChange={(event) =>
+                      setAuditFilters((current) => ({
+                        ...current,
+                        event_type: event.target.value,
+                      }))
+                    }
+                    placeholder={t("eventType")}
+                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                  />
+                  <input
+                    aria-label={t("actorId")}
+                    value={auditFilters.actor}
+                    onChange={(event) =>
+                      setAuditFilters((current) => ({
+                        ...current,
+                        actor: event.target.value,
+                      }))
+                    }
+                    placeholder={t("actorId")}
+                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                  />
+                  <input
+                    aria-label={t("target")}
+                    value={auditFilters.target}
+                    onChange={(event) =>
+                      setAuditFilters((current) => ({
+                        ...current,
+                        target: event.target.value,
+                      }))
+                    }
+                    placeholder={t("target")}
+                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                  />
+                  <input
+                    aria-label={t("fromDate")}
+                    type="datetime-local"
+                    value={auditFilters.date_from}
+                    onChange={(event) =>
+                      setAuditFilters((current) => ({
+                        ...current,
+                        date_from: event.target.value,
+                      }))
+                    }
+                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                  />
+                  <input
+                    aria-label={t("toDate")}
+                    type="datetime-local"
+                    value={auditFilters.date_to}
+                    onChange={(event) =>
+                      setAuditFilters((current) => ({
+                        ...current,
+                        date_to: event.target.value,
+                      }))
+                    }
+                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                  />
+                  <button className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11">
+                    <SlidersHorizontal size={15} aria-hidden="true" />
+                    {t("filters")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void api.exportAudit(auditFilters)}
+                    className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11"
+                  >
+                    <Download size={15} aria-hidden="true" />
+                    {t("exportCsv")}
+                  </button>
+                </form>
+                <ResponsiveTable
+                  rows={audits}
+                  getRowKey={(row, index) =>
+                    `${row.event_type}-${row.created_at}-${index}`
+                  }
+                  loading={loading}
+                  loadingLabel={t("loadingPortal")}
+                  empty={<span>{t("noOrderUpdates")}</span>}
+                  columns={[
+                    {
+                      key: "date",
+                      label: t("date"),
+                      render: (row) =>
+                        row.created_at ? formatDate(row.created_at) : "",
+                    },
+                    {
+                      key: "event",
+                      label: t("eventType"),
+                      render: (row) => row.event_type,
+                    },
+                    {
+                      key: "source",
+                      label: t("source"),
+                      render: (row) => row.source,
+                    },
+                    {
+                      key: "outcome",
+                      label: t("outcome"),
+                      render: (row) => row.outcome || "—",
+                    },
+                    {
+                      key: "reason",
+                      label: t("superAdminReason"),
+                      render: (row) => row.reason || "—",
+                    },
+                  ]}
+                />
+              </section>
+              <Pagination
+                page={auditPage}
+                pageSize={10}
+                totalCount={auditTotal}
+                onPageChange={setAuditPage}
+                disabled={loading}
+              />
+            </>
+          )}
+          {section === "settings" && (
+            <form
+              className="grid gap-0 max-w-[700px] p-0 rounded-xl border border-border bg-white overflow-hidden"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setAction({
+                  title: t("saveSettings"),
+                  confirmation: "APPLY SETTINGS",
+                  run: (input) =>
+                    api.saveSettings(editableSettings(settings), input),
+                });
+              }}
+            >
+              {[
+                "buyer_maintenance_mode",
+                "enable_inventory",
+                "outbox_flush_enabled",
+              ].map((key) => (
+                <label
+                  key={key}
+                  className="flex items-start gap-3.5 px-[22px] py-[17px] border-b border-border-subtle"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings[key])}
+                    onChange={(event) =>
+                      setSettings((current) => ({
+                        ...current,
+                        [key]: event.target.checked,
+                      }))
+                    }
+                    className="size-[18px] mt-[1px] accent-brand"
+                  />
+                  <span className="grid gap-[3px]">
+                    <b className="text-[13px]">
+                      {t(
+                        key === "buyer_maintenance_mode"
+                          ? "runtimeBuyerMaintenance"
+                          : key === "enable_inventory"
+                            ? "inventoryEnforcement"
+                            : "outboxDelivery",
+                      )}
+                    </b>
+                  </span>
+                </label>
+              ))}
+              <button className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark w-max m-[18px_22px]">
+                <Save size={16} aria-hidden="true" />
+                {t("saveSettings")}
+              </button>
+            </form>
+          )}
+          {section === "enhancement" && (
+            <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
+              <h2 className="m-0 mb-[5px] font-display font-extrabold text-lg">
+                {t("imageEnhancementControl")}
+              </h2>
+              <p className="m-0 text-ink-muted text-xs">
+                {t("imageEnhancementControlDesc")}
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 my-5">
+                <article className="p-4 rounded-xl border border-border bg-surface-subtle">
+                  <span className="block text-ink-muted text-[11px] font-bold">
+                    {t("enhancementQueued")}
+                  </span>
+                  <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
+                    {system?.imageEnhancement.queued ?? "—"}
+                  </strong>
+                </article>
+                <article className="p-4 rounded-xl border border-border bg-surface-subtle">
+                  <span className="block text-ink-muted text-[11px] font-bold">
+                    {t("enhancementProcessing")}
+                  </span>
+                  <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
+                    {system?.imageEnhancement.processing ?? "—"}
+                  </strong>
+                </article>
+                <article className="p-4 rounded-xl border border-border bg-surface-subtle">
+                  <span className="block text-ink-muted text-[11px] font-bold">
+                    {t("enhancementFailed")}
+                  </span>
+                  <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
+                    {system?.imageEnhancement.failed ?? "—"}
+                  </strong>
+                </article>
+              </div>
+              <button
+                onClick={() => {
+                  const raw = window.prompt(t("productIds")) || "";
+                  const ids = [
+                    ...new Set(
+                      raw.split(",").map(Number).filter(Number.isInteger),
+                    ),
+                  ];
+                  if (ids.length)
+                    setAction({
+                      title: t("reprocessImageEnhancements"),
+                      confirmation: `REPROCESS ${ids.length} PRODUCTS`,
+                      run: (input) =>
+                        api.reprocessImageEnhancements(ids, input),
+                    });
+                }}
+                className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark"
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+                {t("reprocessImageEnhancements")}
+              </button>
+            </section>
+          )}
+          {section === "enhancement" && <ImageEnhancementUsagePanel />}
+          {section === "health" && (
+            <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
+                {Object.entries(system?.checks ?? {}).map(([key, value]) => (
+                  <article
+                    key={key}
+                    className="p-4 rounded-xl border border-border flex items-center gap-[11px]"
+                  >
+                    <span
+                      className={`size-2.5 rounded-full ${value === "ok" || value === "configured" || value === "disabled" ? "bg-success shadow-[0_0_0_4px_var(--color-success-soft)]" : "bg-error shadow-[0_0_0_4px_var(--color-error-soft)]"}`}
+                    />
+                    <div className="grid gap-[3px]">
+                      <b className="text-xs capitalize">
+                        {healthCheckLabel(key)}
+                      </b>
+                      <small className="text-ink-muted capitalize">
+                        {healthValueLabel(value)}
+                      </small>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <button
+                onClick={() =>
+                  setAction({
+                    title: t("retryFailedMail"),
+                    confirmation: "RETRY OUTBOX",
+                    run: api.outboxRetry,
+                  })
+                }
+                className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark"
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+                {t("retryFailedMail")}
+              </button>
+            </section>
+          )}
+        </main>
+      </div>
+      {action && (
+        <ConfirmationDialog
+          action={action}
+          pending={pending}
+          onClose={() => !pending && setAction(null)}
+          onConfirm={runAction}
+        />
+      )}
+      {toast && <Toast message={toast} />}
+    </div>
+  );
+}
+
+function ConfirmationDialog({
+  action,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  action: PrivilegedAction;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: (input: api.Confirmation) => Promise<void>;
+}) {
+  const { t } = useLanguage();
+  const [reason, setReason] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const valid =
+    reason.trim().length >= 10 &&
+    reason.trim().length <= 500 &&
+    confirmation.trim().toLocaleLowerCase() ===
+      action.confirmation.toLocaleLowerCase();
+  return (
+    <Dialog
+      kicker={t("superAdminPortal")}
+      title={action.title}
+      closeLabel={t("close")}
+      onClose={onClose}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (valid)
+            void onConfirm({
+              reason: reason.trim(),
+              confirmation: confirmation.trim(),
+            });
+        }}
+      >
+        <p>{t("confirmAction")}</p>
+        <label>
+          {t("superAdminReason")}
+          <textarea
+            minLength={10}
+            maxLength={500}
+            required
+            disabled={pending}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="w-full resize-y rounded-lg border border-border p-2.5 text-ink bg-white focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-soft)] focus:outline-none"
+          />
+        </label>
+        <label>
+          {t("typeConfirmation", { phrase: action.confirmation })}
+          <input
+            required
+            disabled={pending}
+            value={confirmation}
+            onChange={(event) => setConfirmation(event.target.value)}
+            className="w-full h-10 rounded-lg border border-border p-2.5 text-ink bg-white focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-soft)] focus:outline-none"
+          />
+        </label>
+        <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onClose}
+            className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs disabled:opacity-60"
+          >
+            {t("cancel")}
+          </button>
+          <AsyncButton
+            className="bg-error-soft text-error-text border border-error/20 rounded-md hover:bg-error-soft/80"
+            type="submit"
+            disabled={!valid}
+            pending={pending}
+          >
+            {t("confirm")}
+          </AsyncButton>
+        </div>
+      </form>
+    </Dialog>
+  );
 }

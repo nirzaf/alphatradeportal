@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CatalogListResponse, Product } from "@alphatrade/shared";
+import type { BusinessContent, CatalogListResponse, Product } from "@alphatrade/shared";
 import { FilterChip, EmptyState, Button, useLanguage, localizeCategory } from "@alphatrade/shared";
-import { getCatalogPage } from "@alphatrade/shared/api";
+import { DEFAULT_BUSINESS_CONTENT, getCatalogPage } from "@alphatrade/shared/api";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Heart, Search } from "lucide-react";
 import { ProductCard } from "./ProductCard";
@@ -17,6 +17,7 @@ type Props = {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   onCatalogProductsLoaded?: (items: Product[]) => void;
+  businessContent?: BusinessContent;
 };
 
 type CatalogFilters = {
@@ -79,6 +80,7 @@ export default function CatalogView({
   searchQuery,
   setSearchQuery,
   onCatalogProductsLoaded,
+  businessContent = DEFAULT_BUSINESS_CONTENT,
 }: Props) {
   const { add, getProductQty } = useCart();
   const { t, language, formatNumber } = useLanguage();
@@ -419,6 +421,7 @@ export default function CatalogView({
               return next;
             });
           }}
+          businessContent={businessContent}
         />
 
         {/* Results Column */}

@@ -4,6 +4,8 @@ export * from "./auth";
 export * from "./portal";
 export * from "./catalog";
 export * from "./notifications";
+export * from "./businessContent";
 export { usePortalData } from "../hooks/usePortalData";
+export { DEFAULT_BUSINESS_CONTENT, useBusinessContent } from "../hooks/useBusinessContent";
 export { default as NotificationMenu } from "../components/common/NotificationMenu";
 export { default as ProfileModal } from "../components/common/ProfileModal";

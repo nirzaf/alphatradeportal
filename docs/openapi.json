@@ -6,6 +6,82 @@
     "description": "Backend API for the ALPHA TRADE CENTRE wholesale buyers portal. Authentication uses EdDSA JWTs issued by the auth-service (Better Auth), verified against its JWKS endpoint. Protected routes require a valid bearer token; admin routes additionally require the admin role and MFA (`mfa: true` claim)."
   },
   "paths": {
+    "/api/admin/business-content": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Get Admin Business Content",
+        "operationId": "get_admin_business_content_api_admin_business_content_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Admin Business Content Api Admin Business Content Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      },
+      "patch": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Patch Admin Business Content",
+        "description": "Update only allowlisted business facts and append an audit event.**Requires admin role and MFA.**",
+        "operationId": "patch_admin_business_content_api_admin_business_content_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessContentPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Patch Admin Business Content Api Admin Business Content Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/admin/buyers": {
       "get": {
         "tags": [
@@ -2143,6 +2219,35 @@
           }
         ],
         "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/business-content": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Get Public Business Content",
+        "description": "Return approved customer-facing business facts without requiring admin access.",
+        "operationId": "get_public_business_content_api_business_content_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Public Business Content Api Business Content Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/catalog": {
@@ -5105,6 +5210,26 @@
           "user_ids"
         ],
         "title": "BulkStatusRequest"
+      },
+      "BusinessContentPatch": {
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "BusinessContentPatch"
       },
       "BuyerListResponse": {
         "properties": {
