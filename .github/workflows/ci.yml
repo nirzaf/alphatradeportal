@@ -111,6 +111,8 @@ jobs:
         run: npm install --global pnpm@10.32.1
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install chromium
       - name: Run isolated E2E stack
         run: npm run test:e2e:agent
         env:
