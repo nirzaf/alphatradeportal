@@ -56,6 +56,27 @@ class ImageEnhancementReprocessRequest(ReasonRequest):
     force: bool = False
 
 
+class ImageEnhancementUsageDay(BaseModel):
+    date: str
+    requested: int
+    provider_attempts: int = Field(alias="providerAttempts")
+    completed: int
+    failed: int
+
+
+class ImageEnhancementUsageOut(BaseModel):
+    date_from: str = Field(alias="dateFrom")
+    date_to: str = Field(alias="dateTo")
+    requested: int
+    provider_attempts: int = Field(alias="providerAttempts")
+    completed: int
+    failed: int
+    queued: int
+    processing: int
+    status_breakdown: dict[str, int] = Field(alias="statusBreakdown")
+    daily: list[ImageEnhancementUsageDay]
+
+
 class AuditLogOut(BaseModel):
     source: str
     event_type: str
