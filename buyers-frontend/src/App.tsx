@@ -24,46 +24,72 @@ import MobileTabBar from "@/components/layout/MobileTabBar";
 export default function App() {
   const { t } = useLanguage();
   const { user, loading: authLoading, logout, refreshUser } = useAuth();
-  const { products, portalData, isFetching, error, refetch } = usePortalData(!!user);
-  const [catalogProductCache, setCatalogProductCache] = useState<Product[]>(products);
+  const { products, portalData, isFetching, error, refetch } =
+    usePortalData(!!user);
+  const [catalogProductCache, setCatalogProductCache] =
+    useState<Product[]>(products);
   const { toast, showToast } = useToast();
-  const [view, setViewState] = useState<"catalog" | "buyer">(() => new URLSearchParams(window.location.search).get("view") === "buyer" ? "buyer" : "catalog");
+  const [view, setViewState] = useState<"catalog" | "buyer">(() =>
+    new URLSearchParams(window.location.search).get("view") === "buyer"
+      ? "buyer"
+      : "catalog",
+  );
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
-  const [searchQuery, setSearchQueryState] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
+  const [searchQuery, setSearchQueryState] = useState(
+    () => new URLSearchParams(window.location.search).get("q") ?? "",
+  );
 
-  const updateQuery = useCallback((updates: Record<string, string | undefined>) => {
-    const params = new URLSearchParams(window.location.search);
-    Object.entries(updates).forEach(([key, value]) => {
-      if (!value) params.delete(key);
-      else params.set(key, value);
-    });
-    const query = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-  }, []);
+  const updateQuery = useCallback(
+    (updates: Record<string, string | undefined>) => {
+      const params = new URLSearchParams(window.location.search);
+      Object.entries(updates).forEach(([key, value]) => {
+        if (!value) params.delete(key);
+        else params.set(key, value);
+      });
+      const query = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}`,
+      );
+    },
+    [],
+  );
 
-  const setView = useCallback((next: "catalog" | "buyer") => {
-    setViewState(next);
-    updateQuery({ view: next === "buyer" ? next : undefined });
-  }, [updateQuery]);
-  const setSearchQuery = useCallback((next: string) => {
-    setSearchQueryState(next);
-    updateQuery({ q: next });
-  }, [updateQuery]);
+  const setView = useCallback(
+    (next: "catalog" | "buyer") => {
+      setViewState(next);
+      updateQuery({ view: next === "buyer" ? next : undefined });
+    },
+    [updateQuery],
+  );
+  const setSearchQuery = useCallback(
+    (next: string) => {
+      setSearchQueryState(next);
+      updateQuery({ q: next });
+    },
+    [updateQuery],
+  );
 
   useEffect(() => {
-    if (!user || new URLSearchParams(window.location.search).get("email_verified") !== "1") return;
+    if (
+      !user ||
+      new URLSearchParams(window.location.search).get("email_verified") !== "1"
+    )
+      return;
     let cancelled = false;
     void (async () => {
       try {
         await refreshUser();
         const session = await authClient.getSession();
         const email = session.data?.user?.email;
-        if (typeof email !== "string" || email.endsWith("@phone.invalid")) return;
+        if (typeof email !== "string" || email.endsWith("@phone.invalid"))
+          return;
         await updatePortalEmail(email);
         await refreshUser();
         if (!cancelled) updateQuery({ email_verified: undefined });
@@ -72,12 +98,16 @@ export default function App() {
         // retry syncing the portal profile without blocking the buyer portal.
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [refreshUser, updateQuery, user]);
 
   useEffect(() => {
     setCatalogProductCache((current) => {
-      const productMap = new Map<number, Product>(current.map(item => [item.id, item]));
+      const productMap = new Map<number, Product>(
+        current.map((item) => [item.id, item]),
+      );
       for (const product of products) {
         if (!productMap.has(product.id)) {
           productMap.set(product.id, product);
@@ -89,7 +119,9 @@ export default function App() {
 
   const appendCatalogProducts = useCallback((nextProducts: Product[]) => {
     setCatalogProductCache((current) => {
-      const productMap = new Map<number, Product>(current.map(item => [item.id, item]));
+      const productMap = new Map<number, Product>(
+        current.map((item) => [item.id, item]),
+      );
       for (const product of nextProducts) {
         productMap.set(product.id, product);
       }
@@ -107,18 +139,36 @@ export default function App() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
-  if (authLoading) return <main className="min-h-dvh grid place-items-center text-[#17335f] font-bold" aria-live="polite">{t("loadingPortal")}</main>;
+  if (window.location.pathname === "/reset-password")
+    return <ResetPasswordScreen />;
+  if (authLoading)
+    return (
+      <main
+        className="min-h-dvh grid place-items-center text-ink font-bold"
+        aria-live="polite"
+      >
+        {t("loadingPortal")}
+      </main>
+    );
   if (!user) return <LoginScreen />;
-  if (user.status === "phone_verification_required") return <PhoneEnrollmentScreen />;
-  if (user.status === "profile_required") return <ProfileSetupScreen onSwitchToSignIn={logout} />;
-  if (user.status !== "active") return <AccountStatusScreen status={user.status} />;
-  if (user.role === "admin" || user.role === "super_admin") return <AdminRedirectScreen />;
+  if (user.status === "phone_verification_required")
+    return <PhoneEnrollmentScreen />;
+  if (user.status === "profile_required")
+    return <ProfileSetupScreen onSwitchToSignIn={logout} />;
+  if (user.status !== "active")
+    return <AccountStatusScreen status={user.status} />;
+  if (user.role === "admin" || user.role === "super_admin")
+    return <AdminRedirectScreen />;
 
   return (
     <CartProvider products={catalogProductCache}>
-      <div className="min-h-screen bg-slate-50 text-ink">
-        <a className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-ink focus:shadow-lg focus:rounded-lg focus:border focus:border-slate-300" href="#main-content">{t("skipToContent")}</a>
+      <div className="min-h-screen bg-surface-subtle text-ink">
+        <a
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-ink focus:shadow-lg focus:rounded-lg focus:border focus:border-slate-300"
+          href="#main-content"
+        >
+          {t("skipToContent")}
+        </a>
         <Header
           user={user}
           portalData={portalData}
@@ -132,45 +182,79 @@ export default function App() {
         />
 
         <main id="main-content">
-        {view === "catalog" && (
-          <CatalogView
-            categories={portalData?.categories ?? []}
-            searchQuery={searchQuery}
-            setSearchQuery={setSearchQuery}
-            onCatalogProductsLoaded={appendCatalogProducts}
-            onProductClick={setSelectedProduct}
-            onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
-            onSupplierAssurance={() => setShowSupplierAssurance(true)}
-          />
-        )}
+          {view === "catalog" && (
+            <CatalogView
+              categories={portalData?.categories ?? []}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              onCatalogProductsLoaded={appendCatalogProducts}
+              onProductClick={setSelectedProduct}
+              onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
+              onSupplierAssurance={() => setShowSupplierAssurance(true)}
+            />
+          )}
 
-        {view === "buyer" && (
-          <BuyerDashboard
+          {view === "buyer" && (
+            <BuyerDashboard
+              user={user}
+              portalData={portalData}
+              isFetching={isFetching}
+              products={products}
+              setView={setView}
+              setTrackingOrder={setTrackingOrder}
+              showToast={showToast}
+            />
+          )}
+
+          <MobileTabBar
             user={user}
-            portalData={portalData}
-            isFetching={isFetching}
-            products={products}
+            view={view}
             setView={setView}
-            setTrackingOrder={setTrackingOrder}
-            showToast={showToast}
+            setCartOpen={setCartOpen}
           />
-        )}
 
-        <MobileTabBar
-          user={user}
-          view={view}
-          setView={setView}
-          setCartOpen={setCartOpen}
-        />
-
-        {cartOpen && <CartDrawer products={catalogProductCache} onClose={() => setCartOpen(false)} showToast={showToast} />}
-        {selectedProduct && <ProductDetailDrawer product={selectedProduct} onClose={() => setSelectedProduct(null)} />}
-        {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
-        {showDeliveryPolicy && <DeliveryPolicyModal onClose={() => setShowDeliveryPolicy(false)} />}
-        {showSupplierAssurance && <SupplierAssuranceModal onClose={() => setShowSupplierAssurance(false)} />}
-        {trackingOrder && <TrackingDrawer order={trackingOrder} onClose={() => setTrackingOrder(null)} />}
-        {toast && <Toast message={toast} />}
-        {error && <div className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold" role="alert">{t(error)}</div>}
+          {cartOpen && (
+            <CartDrawer
+              products={catalogProductCache}
+              onClose={() => setCartOpen(false)}
+              showToast={showToast}
+            />
+          )}
+          {selectedProduct && (
+            <ProductDetailDrawer
+              product={selectedProduct}
+              onClose={() => setSelectedProduct(null)}
+            />
+          )}
+          {showProfileModal && (
+            <ProfileModal
+              user={user}
+              onClose={() => setShowProfileModal(false)}
+            />
+          )}
+          {showDeliveryPolicy && (
+            <DeliveryPolicyModal onClose={() => setShowDeliveryPolicy(false)} />
+          )}
+          {showSupplierAssurance && (
+            <SupplierAssuranceModal
+              onClose={() => setShowSupplierAssurance(false)}
+            />
+          )}
+          {trackingOrder && (
+            <TrackingDrawer
+              order={trackingOrder}
+              onClose={() => setTrackingOrder(null)}
+            />
+          )}
+          {toast && <Toast message={toast} />}
+          {error && (
+            <div
+              className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
+              role="alert"
+            >
+              {t(error)}
+            </div>
+          )}
         </main>
       </div>
     </CartProvider>
