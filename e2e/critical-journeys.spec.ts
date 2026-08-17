@@ -126,7 +126,11 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   const confirmOrderButton = page.getByRole("button", { name: "Confirm and submit order" });
   await confirmOrderButton.focus();
   await expect(confirmOrderButton).toBeFocused();
+  const orderSubmission = page.waitForResponse(
+    response => response.url().includes("/api/orders") && response.request().method() === "POST",
+  );
   await page.keyboard.press("Enter");
+  await expect((await orderSubmission).status()).toBe(200);
   const submissionNotice = page.getByText(/submitted successfully/i).first();
   const submissionCompleted = await submissionNotice.isVisible().catch(() => false);
   if (!submissionCompleted) {
@@ -138,6 +142,7 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   }
 
   await page.getByRole("button", { name: "Dashboard" }).click();
+  await expect(page.getByRole("heading", { name: /Dashboard|Overview/i }).first()).toBeVisible();
   await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
 });
 
