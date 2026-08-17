@@ -72,7 +72,7 @@ const translations = {
       "This product changed after you opened it. Reopen the editor and apply your changes again.",
     needHelp: "Need help?",
     announcementMessage:
-      "Islandwide delivery on wholesale orders over Rs. 50,000",
+      "Islandwide delivery on wholesale orders over {amount}",
     portalNavigation: "Portal navigation",
     searchOrders: "Search orders…",
     english: "English",
@@ -1099,7 +1099,7 @@ const translations = {
       "நீங்கள் திறந்த பிறகு இந்தத் தயாரிப்பு மாற்றப்பட்டுள்ளது. எடிட்டரை மீண்டும் திறந்து மாற்றங்களைச் செய்யவும்.",
     needHelp: "உதவி தேவையா?",
     announcementMessage:
-      "ரூ. 50,000க்கு மேற்பட்ட மொத்த வர்த்தக ஆர்டர்களுக்கு நாடளாவிய இலவச விநியோகம்",
+      "{amount}க்கு மேற்பட்ட மொத்த வர்த்தக ஆர்டர்களுக்கு நாடளாவிய இலவச விநியோகம்",
     portalNavigation: "தள வழிசெலுத்தல்",
     searchOrders: "ஆர்டர்களைத் தேடுங்கள்…",
     english: "English",
@@ -2141,7 +2141,7 @@ const translations = {
       "ඔබ මෙය විවෘත කළ පසු නිෂ්පාදන විස්තර වෙනස් වී ඇත. සංස්කාරකය නැවත විවෘත කර වෙනස්කම් සිදු කරන්න.",
     needHelp: "උදව් අවශ්යද?",
     announcementMessage:
-      "රු. 50,000ට වැඩි තොග ඇණවුම් සඳහා දිවයින පුරා නොමිලේ බෙදාහැරීම",
+      "{amount}ට වැඩි තොග ඇණවුම් සඳහා දිවයින පුරා නොමිලේ බෙදාහැරීම",
     portalNavigation: "පෝර්ටල් සංචාලනය",
     searchOrders: "ඇණවුම් සොයන්න…",
     english: "English",

@@ -34,7 +34,7 @@ export default function Header({
   businessContent,
 }: Props) {
   const { cartCount } = useCart();
-  const { t } = useLanguage();
+  const { t, formatCurrency } = useLanguage();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -82,7 +82,11 @@ export default function Header({
       <div className="bg-slate-900 text-slate-200 text-xs px-4 py-2 flex items-center justify-between border-b border-slate-800">
         <span className="flex items-center gap-2 font-medium" aria-live="polite">
           <Sparkles size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
-          <span>{t("announcementMessage")}</span>
+          <span>
+            {t("announcementMessage", {
+              amount: formatCurrency(businessContent.delivery_free_threshold),
+            })}
+          </span>
         </span>
         <span className="hidden sm:flex items-center gap-1.5 text-slate-400 text-[11px] font-medium">
           <Headphones size={13} className="shrink-0" aria-hidden="true" />

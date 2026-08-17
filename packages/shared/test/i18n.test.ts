@@ -35,6 +35,18 @@ describe("translation contract", () => {
     }
   });
 
+  it("renders the announcement threshold supplied by business content", () => {
+    expect(translate("en", "announcementMessage", { amount: "Rs. 75,000" })).toContain(
+      "Rs. 75,000",
+    );
+    expect(translate("ta", "announcementMessage", { amount: "ரூ. 75,000" })).toContain(
+      "ரூ. 75,000",
+    );
+    expect(translate("si", "announcementMessage", { amount: "රු. 75,000" })).toContain(
+      "රු. 75,000",
+    );
+  });
+
   it("does not silently leak English when a localized key is missing", () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const missingKey = "__missing_translation_test__" as TranslationKey;
