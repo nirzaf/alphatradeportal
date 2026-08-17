@@ -264,6 +264,11 @@ async def _apply_admin_transition(
         entity_type="order",
         entity_id=order.order_number,
     )
+    # Commit before returning the transition response. The request-scoped
+    # dependency commits during teardown, which is after the response has
+    # reached the caller; an immediate detail refetch could otherwise observe
+    # the old status.
+    await db.commit()
     return {"ok": True, "order_number": order.order_number, "status": order.status}
 
 

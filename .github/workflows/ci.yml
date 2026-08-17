@@ -127,6 +127,7 @@ jobs:
           TEST_APP_URL: http://ci-dind:8000
           TEST_RUSTFS_URL: http://ci-dind:59000
           TEST_RUSTFS_PUBLIC_URL: http://ci-dind:59000
+          TEST_MAILPIT_URL: http://ci-dind:58025
       - name: Collect E2E diagnostics
         if: failure()
         run: |

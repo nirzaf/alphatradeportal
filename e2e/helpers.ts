@@ -8,7 +8,8 @@ export const BUYER_URL = process.env.BUYER_URL ?? process.env.E2E_BUYER_URL ?? "
 export const ADMIN_URL = process.env.ADMIN_URL ?? process.env.E2E_ADMIN_URL ?? "http://127.0.0.1:5174";
 export const AUTH_URL = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
 export const API_URL = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
-export const MAILPIT_URL = `http://127.0.0.1:${process.env.TEST_MAILPIT_PORT ?? "58025"}`;
+export const MAILPIT_URL = process.env.TEST_MAILPIT_URL
+  ?? `http://127.0.0.1:${process.env.TEST_MAILPIT_PORT ?? "58025"}`;
 const OTP_RETRIEVAL = (
   process.env.E2E_OTP_SOURCE
   ?? (process.env.E2E_AUTONOMOUS_OTP?.trim().toLowerCase() === "true" ? "logs" : undefined)
