@@ -1,8 +1,18 @@
-import { useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useLanguage } from "../../i18n";
 
-type PasswordFieldProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> & {
+type PasswordFieldProps = Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "type"
+> & {
   label: ReactNode;
 };
 
@@ -12,7 +22,12 @@ type SelectionSnapshot = {
   direction: "forward" | "backward" | "none" | null;
 };
 
-export default function PasswordField({ label, id, disabled, ...inputProps }: PasswordFieldProps) {
+export default function PasswordField({
+  label,
+  id,
+  disabled,
+  ...inputProps
+}: PasswordFieldProps) {
   const { t } = useLanguage();
   const [visible, setVisible] = useState(false);
   const generatedId = useId();
@@ -26,10 +41,17 @@ export default function PasswordField({ label, id, disabled, ...inputProps }: Pa
     const input = inputRef.current;
     if (!selection || !input) return;
 
-    function restoreInputSelection(target: HTMLInputElement, snapshot: SelectionSnapshot) {
+    function restoreInputSelection(
+      target: HTMLInputElement,
+      snapshot: SelectionSnapshot,
+    ) {
       target.focus({ preventScroll: true });
       if (snapshot.start !== null && snapshot.end !== null) {
-        target.setSelectionRange(snapshot.start, snapshot.end, snapshot.direction ?? undefined);
+        target.setSelectionRange(
+          snapshot.start,
+          snapshot.end,
+          snapshot.direction ?? undefined,
+        );
       }
     }
 
@@ -41,7 +63,9 @@ export default function PasswordField({ label, id, disabled, ...inputProps }: Pa
     return () => cancelAnimationFrame(animationFrame);
   }, [visible]);
 
-  function preserveFocusedInputSelection(event: PointerEvent<HTMLButtonElement>) {
+  function preserveFocusedInputSelection(
+    event: PointerEvent<HTMLButtonElement>,
+  ) {
     const input = inputRef.current;
     if (!input || document.activeElement !== input) return;
 
@@ -53,23 +77,41 @@ export default function PasswordField({ label, id, disabled, ...inputProps }: Pa
     event.preventDefault();
   }
 
-  return <div className="grid gap-2 text-[#344054] text-sm font-bold">
-    <label className="block text-[#4e5b70] text-[13px] leading-snug" htmlFor={inputId}>{label}</label>
-    <div className="relative h-12 pr-[52px] flex items-center rounded-[10px] border border-[#cfd6df] bg-white pl-3.5 gap-2.5 text-[#8490a1] focus-within:border-brand-dark focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.15)]">
-      <input ref={inputRef} {...inputProps} id={inputId} disabled={disabled} type={visible ? "text" : "password"} className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px] focus-visible:outline-none" />
-      <button
-        className="absolute right-0 top-1/2 -translate-y-1/2 size-11 grid place-items-center rounded-lg border-0 bg-transparent text-[#667085] touch-manipulation hover:not-disabled:bg-[#f2f4f7] hover:not-disabled:text-ink aria-pressed:bg-[#f2f4f7] aria-pressed:text-ink focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
-        type="button"
-        aria-controls={inputId}
-        aria-label={toggleLabel}
-        aria-pressed={visible}
-        title={toggleLabel}
-        disabled={disabled}
-        onPointerDown={preserveFocusedInputSelection}
-        onClick={() => setVisible(current => !current)}
+  return (
+    <div className="grid gap-2 text-ink text-sm font-bold">
+      <label
+        className="block text-ink-muted text-[13px] leading-snug"
+        htmlFor={inputId}
       >
-        {visible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
-      </button>
+        {label}
+      </label>
+      <div className="relative h-12 pr-[52px] flex items-center rounded-xl border border-border bg-white pl-3.5 gap-2.5 text-ink-subtle focus-within:border-brand-dark focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.15)]">
+        <input
+          ref={inputRef}
+          {...inputProps}
+          id={inputId}
+          disabled={disabled}
+          type={visible ? "text" : "password"}
+          className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px] focus-visible:outline-none"
+        />
+        <button
+          className="absolute right-0 top-1/2 -translate-y-1/2 size-11 grid place-items-center rounded-lg border-0 bg-transparent text-ink-muted touch-manipulation hover:not-disabled:bg-surface-muted hover:not-disabled:text-ink aria-pressed:bg-surface-muted aria-pressed:text-ink focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+          type="button"
+          aria-controls={inputId}
+          aria-label={toggleLabel}
+          aria-pressed={visible}
+          title={toggleLabel}
+          disabled={disabled}
+          onPointerDown={preserveFocusedInputSelection}
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? (
+            <EyeOff size={20} aria-hidden="true" />
+          ) : (
+            <Eye size={20} aria-hidden="true" />
+          )}
+        </button>
+      </div>
     </div>
-  </div>;
+  );
 }

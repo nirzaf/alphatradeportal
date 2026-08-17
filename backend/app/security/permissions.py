@@ -40,6 +40,9 @@ def require_role(role: str) -> Callable[..., object]:
     return _check
 
 
+Admin = Annotated[User, Depends(require_role("admin"))]
+
+
 async def require_super_admin(current_user: ActiveUser, identity: CurrentIdentity) -> User:
     elevated_until = identity.get("super_admin_elevated_until")
     if current_user.role != "super_admin":

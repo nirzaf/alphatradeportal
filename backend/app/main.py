@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import engine, get_db
-from app.routers import admin_orders, buyers, catalog, media, notifications, onboarding, orders, portal, products, super_admin, uploads, users
+from app.routers import admin_orders, business_content, buyers, catalog, media, notifications, onboarding, orders, portal, products, super_admin, uploads, users
 from app.routers.system_logs import router as system_logs_router
 
 try:
@@ -130,6 +130,7 @@ app.add_middleware(
 )
 
 app.include_router(system_logs_router)
+app.include_router(business_content.router)
 app.include_router(users.router)
 app.include_router(onboarding.router)
 app.include_router(portal.router)

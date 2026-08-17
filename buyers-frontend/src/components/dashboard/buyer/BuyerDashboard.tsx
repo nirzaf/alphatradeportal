@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { PortalData, Product } from "@alphatrade/shared";
+import type { BusinessContent, PortalData, Product } from "@alphatrade/shared";
 import { localizeStatus, ResponsiveTable, useLanguage } from "@alphatrade/shared";
 import {
   Check, CircleDollarSign, Clock3,
@@ -46,9 +46,10 @@ type Props = {
   setView: (v: "catalog" | "buyer") => void;
   setTrackingOrder: (o: any) => void;
   showToast: (msg: string) => void;
+  businessContent: BusinessContent;
 };
 
-export default function BuyerDashboard({ user, portalData, isFetching, products, setView, setTrackingOrder, showToast }: Props) {
+export default function BuyerDashboard({ user, portalData, isFetching, products, setView, setTrackingOrder, showToast, businessContent }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   type BuyerSection = "overview" | "orders" | "saved" | "reorders";
   const queryState = useMemo(() => {
@@ -148,7 +149,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                 <Metric icon={<CircleDollarSign size={20} />} label={t("recordedSpend")} value={formatCurrency(totalSpend)} foot={t("submittedOrders")} />
                 <Metric icon={<ShoppingBag size={20} />} label={t("ordersOnRecord")} value={formatNumber(liveOrders.length)} foot={t("submittedOrders")} />
                 <Metric icon={<Truck size={20} />} label={t("inTransit")} value={formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)} foot={t("estimatedArrival")} />
-                <Metric icon={<Clock3 size={20} />} label={t("accountStatus")} value={t("active")} foot={t("contactFinance")} />
+                <Metric icon={<Clock3 size={20} />} label={t("accountStatus")} value={t("active")} foot={businessContent.finance_contact_message} />
               </div>
             )}
 

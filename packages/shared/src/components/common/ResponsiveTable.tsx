@@ -32,7 +32,10 @@ export default function ResponsiveTable<Row>({
   getRowLabel,
 }: ResponsiveTableProps<Row>) {
   function isInteractiveTarget(target: EventTarget | null) {
-    return target instanceof HTMLElement && Boolean(target.closest("button,a,input,select,textarea"));
+    return (
+      target instanceof HTMLElement &&
+      Boolean(target.closest("button,a,input,select,textarea"))
+    );
   }
 
   return (
@@ -41,11 +44,11 @@ export default function ResponsiveTable<Row>({
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead className="max-tablet:sr-only">
           <tr>
-            {columns.map(column => (
+            {columns.map((column) => (
               <th
                 className={cn(
-                  "px-4 py-[13px] bg-[#f7f8fa] border-b border-[#e1e5eb] text-[#596373] text-[10px] font-extrabold tracking-[0.06em] text-left uppercase whitespace-nowrap",
-                  column.className
+                  "px-4 py-3 bg-surface-subtle border-b border-border text-ink-muted text-[10px] font-extrabold tracking-wider text-left uppercase whitespace-nowrap",
+                  column.className,
                 )}
                 key={column.key}
                 scope="col"
@@ -67,11 +70,11 @@ export default function ResponsiveTable<Row>({
               </tr>
               {Array.from({ length: 4 }, (_, rowIndex) => (
                 <tr
-                  className="[&>td]:px-4 [&>td]:py-[15px] [&>td]:border-b [&>td]:border-[#edf0f3] [&>td>span]:block [&>td>span]:w-[72%] [&>td>span]:h-3 [&>td>span]:rounded-[5px] [&>td>span]:bg-[linear-gradient(90deg,#edf0f4_25%,#f8f9fa_50%,#edf0f4_75%)] [&>td>span]:bg-[length:200%_100%] [&>td>span]:animate-skeleton-sweep odd:[&>td>span]:w-[54%]"
+                  className="[&>td]:px-4 [&>td]:py-[15px] [&>td]:border-b [&>td]:border-border-subtle [&>td>span]:block [&>td>span]:w-[72%] [&>td>span]:h-3 [&>td>span]:rounded-md [&>td>span]:bg-gradient-to-r [&>td>span]:from-slate-100 [&>td>span]:via-slate-200 [&>td>span]:to-slate-100 [&>td>span]:bg-[length:200%_100%] [&>td>span]:animate-skeleton-sweep odd:[&>td>span]:w-[54%]"
                   key={`loading-${rowIndex}`}
                   aria-hidden="true"
                 >
-                  {columns.map(column => (
+                  {columns.map((column) => (
                     <td key={column.key}>
                       <span />
                     </td>
@@ -84,28 +87,33 @@ export default function ResponsiveTable<Row>({
               <tr
                 key={getRowKey(row, index)}
                 className={cn(
-                  "hover:bg-[#fffafa] max-tablet:block max-tablet:w-full max-tablet:border max-tablet:border-[#e0e5ec] max-tablet:rounded-[10px] max-tablet:bg-white max-tablet:shadow-[0_2px_8px_rgba(15,23,42,0.04)] max-tablet:p-[8px_14px]",
+                  "hover:bg-brand-soft/50 max-tablet:block max-tablet:w-full max-tablet:border max-tablet:border-border max-tablet:rounded-xl max-tablet:bg-white max-tablet:shadow-sm max-tablet:p-[8px_14px]",
                   onRowActivate &&
-                    "cursor-pointer focus-visible:outline focus-visible:outline-3 focus-visible:outline-[rgba(237,28,36,0.24)] focus-visible:-outline-offset-3 focus-visible:bg-[#fff8f8]"
+                    "cursor-pointer focus-visible:outline focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:-outline-offset-3 focus-visible:bg-brand-soft/40",
                 )}
                 role={onRowActivate ? "link" : undefined}
                 tabIndex={onRowActivate ? 0 : undefined}
                 aria-label={onRowActivate ? getRowLabel?.(row) : undefined}
-                onClick={event => {
-                  if (onRowActivate && !isInteractiveTarget(event.target)) onRowActivate(row);
+                onClick={(event) => {
+                  if (onRowActivate && !isInteractiveTarget(event.target))
+                    onRowActivate(row);
                 }}
-                onKeyDown={event => {
-                  if (onRowActivate && (event.key === "Enter" || event.key === " ") && !isInteractiveTarget(event.target)) {
+                onKeyDown={(event) => {
+                  if (
+                    onRowActivate &&
+                    (event.key === "Enter" || event.key === " ") &&
+                    !isInteractiveTarget(event.target)
+                  ) {
                     event.preventDefault();
                     onRowActivate(row);
                   }
                 }}
               >
-                {columns.map(column => (
+                {columns.map((column) => (
                   <td
                     className={cn(
-                      "p-4 border-b border-[#edf0f3] text-[#313b48] text-[13px] align-middle last:border-b-0 max-tablet:grid max-tablet:grid-cols-[minmax(92px,38%)_minmax(0,1fr)] max-tablet:gap-3 max-tablet:py-[9px] max-tablet:px-0 max-tablet:border-b-0 max-tablet:text-[13px] max-tablet:overflow-wrap-anywhere max-tablet:before:content-[attr(data-label)] max-tablet:before:text-[#697586] max-tablet:before:text-[10px] max-tablet:before:font-extrabold max-tablet:before:tracking-[0.05em] max-tablet:before:uppercase",
-                      column.className
+                      "p-4 border-b border-border-subtle text-ink text-[13px] align-middle last:border-b-0 max-tablet:grid max-tablet:grid-cols-[minmax(92px,38%)_minmax(0,1fr)] max-tablet:gap-3 max-tablet:py-[9px] max-tablet:px-0 max-tablet:border-b-0 max-tablet:text-[13px] max-tablet:overflow-wrap-anywhere max-tablet:before:content-[attr(data-label)] max-tablet:before:text-ink-muted max-tablet:before:text-[10px] max-tablet:before:font-extrabold max-tablet:before:tracking-wider max-tablet:before:uppercase",
+                      column.className,
                     )}
                     data-label={column.label}
                     key={column.key}
@@ -117,8 +125,13 @@ export default function ResponsiveTable<Row>({
             ))
           ) : (
             <tr>
-              <td colSpan={columns.length} className="p-0 border-b-0 max-tablet:block max-tablet:before:hidden">
-                <div className="min-h-[120px] flex items-center justify-center">{empty}</div>
+              <td
+                colSpan={columns.length}
+                className="p-0 border-b-0 max-tablet:block max-tablet:before:hidden"
+              >
+                <div className="min-h-[120px] flex items-center justify-center">
+                  {empty}
+                </div>
               </td>
             </tr>
           )}
