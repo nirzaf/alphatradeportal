@@ -165,7 +165,11 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
     await rejectButton.click();
     const statusDialog = page.getByRole("dialog", { name: /Reject: E2E Pending Buyer/i });
     await statusDialog.getByLabel(/Reason/i).fill("Account details require correction");
+    const buyerStatusResponse = page.waitForResponse(
+      response => response.url().includes("/api/admin/buyers/") && response.url().endsWith("/status") && response.request().method() === "PATCH",
+    );
     await statusDialog.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect((await buyerStatusResponse).status()).toBe(200);
     await page.reload();
     await page.getByLabel("ADMIN CONSOLE").getByRole("button", { name: "Buyer management" }).click();
   } else {
@@ -177,7 +181,7 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
 
   await adminNavigation.getByRole("button", { name: "Order management" }).click();
   const activeBuyerOrderRow = page.getByRole("row").filter({ hasText: "E2E Active Buyer" });
-  const orderLink = activeBuyerOrderRow.getByRole("button", { name: /order detail AT-[A-F0-9]{10}/i });
+  const orderLink = activeBuyerOrderRow.getByRole("button", { name: /order detail AT-[A-F0-9]{10}/i }).last();
   await orderLink.click();
   const orderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
   const approveButton = orderDialog.getByRole("button", { name: "Approve", exact: true });
