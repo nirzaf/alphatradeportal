@@ -3488,6 +3488,78 @@
         ]
       }
     },
+    "/api/super-admin/image-enhancements/usage": {
+      "get": {
+        "tags": [
+          "super-admin"
+        ],
+        "summary": "Image Enhancement Usage",
+        "operationId": "image_enhancement_usage_api_super_admin_image_enhancements_usage_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageEnhancementUsageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/super-admin/logs": {
       "get": {
         "tags": [
@@ -4897,7 +4969,7 @@
           "files": {
             "items": {
               "type": "string",
-              "contentMediaType": "application/octet-stream"
+              "format": "binary"
             },
             "type": "array",
             "maxItems": 20,
@@ -4915,7 +4987,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -4930,7 +5002,7 @@
           "files": {
             "items": {
               "type": "string",
-              "contentMediaType": "application/octet-stream"
+              "format": "binary"
             },
             "type": "array",
             "maxItems": 12,
@@ -5715,6 +5787,103 @@
           "decision"
         ],
         "title": "ImageEnhancementReviewRequest"
+      },
+      "ImageEnhancementUsageDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "requested": {
+            "type": "integer",
+            "title": "Requested"
+          },
+          "providerAttempts": {
+            "type": "integer",
+            "title": "Providerattempts"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "requested",
+          "providerAttempts",
+          "completed",
+          "failed"
+        ],
+        "title": "ImageEnhancementUsageDay"
+      },
+      "ImageEnhancementUsageOut": {
+        "properties": {
+          "dateFrom": {
+            "type": "string",
+            "title": "Datefrom"
+          },
+          "dateTo": {
+            "type": "string",
+            "title": "Dateto"
+          },
+          "requested": {
+            "type": "integer",
+            "title": "Requested"
+          },
+          "providerAttempts": {
+            "type": "integer",
+            "title": "Providerattempts"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "queued": {
+            "type": "integer",
+            "title": "Queued"
+          },
+          "processing": {
+            "type": "integer",
+            "title": "Processing"
+          },
+          "statusBreakdown": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Statusbreakdown"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/ImageEnhancementUsageDay"
+            },
+            "type": "array",
+            "title": "Daily"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dateFrom",
+          "dateTo",
+          "requested",
+          "providerAttempts",
+          "completed",
+          "failed",
+          "queued",
+          "processing",
+          "statusBreakdown",
+          "daily"
+        ],
+        "title": "ImageEnhancementUsageOut"
       },
       "LogEntryOut": {
         "properties": {

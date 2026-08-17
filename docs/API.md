@@ -249,6 +249,7 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-mi
 | GET | `/api/super-admin/audit-logs` | Combined audit logs filtered by source, event, actor, target, and date |
 | GET | `/api/super-admin/audit-logs/export` | Stream the same filtered logs as formula-safe CSV (50,000-row cap) |
 | GET | `/api/super-admin/system/health` | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics |
+| GET | `/api/super-admin/image-enhancements/usage` | View bounded AI enhancement job/provider-attempt totals and daily activity for the current month or a supplied UTC date range (maximum 367 days) |
 | POST | `/api/super-admin/maintenance/outbox/retry` | Retry failed outbox email entries |
 | POST | `/api/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |
 
@@ -268,6 +269,13 @@ pagination beyond page 1 is rejected. Results and exports are redacted and
 bounded, initial operator queries are audited, and
 `GET /api/v1/system/logs/{correlation_id}` reconstructs one request trace with
 ordered bounds and a non-negative duration.
+
+The image-enhancement usage endpoint combines product-image and Media Gallery
+queue jobs. It reports requested jobs, persisted provider attempts, completed
+and failed jobs, queued/processing counts, a status breakdown, and daily
+activity. `date_from` and `date_to` are inclusive ISO dates; omitted values
+default to the current UTC month. The endpoint is read-only and records access
+in the Super Admin audit trail.
 
 ## Notes
 
