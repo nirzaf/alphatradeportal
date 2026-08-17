@@ -1682,6 +1682,23 @@ export default function AdminDashboard({
           </button>
 
           <button
+            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              navCollapsed
+                ? "size-10 mx-auto justify-center"
+                : "w-full gap-3 px-3 py-2.5"
+            } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            aria-current={section === "business-content" ? "page" : undefined}
+            onClick={() => {
+              setSection("business-content");
+              onCloseNav();
+            }}
+            title={navCollapsed ? t("businessContent") : undefined}
+          >
+            <Truck size={17} aria-hidden="true" className="shrink-0" />
+            {!navCollapsed && <span>{t("businessContent")}</span>}
+          </button>
+
+          <button
             data-testid="admin-manual-nav"
             className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
               navCollapsed
@@ -1697,23 +1714,6 @@ export default function AdminDashboard({
           >
             <BookOpen size={17} aria-hidden="true" className="shrink-0" />
             {!navCollapsed && <span>{t("adminUserManual")}</span>}
-          </button>
-
-          <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              navCollapsed
-                ? "size-10 mx-auto justify-center"
-                : "w-full gap-3 px-3 py-2.5"
-            } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            aria-current={section === "business-content" ? "page" : undefined}
-            onClick={() => {
-              setSection("business-content");
-              onCloseNav();
-            }}
-            title={navCollapsed ? t("businessContent") : undefined}
-          >
-            <Truck size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t("businessContent")}</span>}
           </button>
         </div>
 
