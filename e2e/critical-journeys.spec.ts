@@ -182,9 +182,17 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   const orderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
   const approveButton = orderDialog.getByRole("button", { name: "Approve", exact: true });
   if (await approveButton.isVisible().catch(() => false)) {
+    const approvalResponse = page.waitForResponse(
+      response => response.url().includes("/api/admin/orders/") && response.url().endsWith("/approve") && response.request().method() === "POST",
+    );
     await approveButton.click();
+    await expect((await approvalResponse).status()).toBe(200);
+    const statusResponse = page.waitForResponse(
+      response => response.url().includes("/api/admin/orders/") && response.url().endsWith("/status") && response.request().method() === "PATCH",
+    );
     await orderDialog.getByLabel("Update status").selectOption("processing");
     await orderDialog.getByRole("button", { name: "Update status" }).click();
+    await expect((await statusResponse).status()).toBe(200);
   }
   await expect(orderDialog).toContainText("Processing");
 });
