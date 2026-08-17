@@ -1,0 +1,58 @@
+name: alphatrade-runners
+
+services:
+  ci-dind:
+    image: docker:27-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    command: ["--host=tcp://0.0.0.0:2375"]
+    volumes:
+      - ci-docker-data:/var/lib/docker
+    networks: [ci-isolated]
+    restart: unless-stopped
+
+  ci-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile.runner
+      args:
+        RUNNER_VERSION: ${RUNNER_VERSION:?Set the current GitHub-provided runner version}
+    environment:
+      RUNNER_URL: ${RUNNER_URL:?Set the repository URL}
+      RUNNER_TOKEN: ${CI_RUNNER_TOKEN:?Inject a short-lived CI registration token}
+      RUNNER_LABELS: self-hosted,linux,alphatrade-ci
+      DOCKER_HOST: tcp://ci-dind:2375
+      COMPOSE_PROJECT_NAME: alphatrade-ci
+    depends_on: [ci-dind]
+    networks: [ci-isolated]
+    restart: unless-stopped
+
+  prod-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile.runner
+      args:
+        RUNNER_VERSION: ${RUNNER_VERSION:?Set the current GitHub-provided runner version}
+    environment:
+      RUNNER_URL: ${RUNNER_URL:?Set the repository URL}
+      RUNNER_TOKEN: ${PROD_RUNNER_TOKEN:?Inject a short-lived production registration token}
+      RUNNER_LABELS: self-hosted,linux,alphatrade-prod
+      RUNNER_NAME: alphatrade-prod-runner
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - ${PROD_DEPLOY_KEY:?Set an absolute read-only deploy-key path}:/run/secrets/deploy_key:ro
+      - ${PROD_KNOWN_HOSTS:?Set an absolute reviewed known-hosts path}:/run/secrets/known_hosts:ro
+    networks: [prod-isolated]
+    restart: unless-stopped
+
+volumes:
+  ci-docker-data:
+    name: alphatrade_ci_docker_data
+
+networks:
+  ci-isolated:
+    name: alphatrade_ci_isolated
+  prod-isolated:
+    name: alphatrade_prod_isolated
