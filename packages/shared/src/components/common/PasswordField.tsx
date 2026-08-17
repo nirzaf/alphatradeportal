@@ -78,7 +78,7 @@ export default function PasswordField({
   }
 
   return (
-    <div className="grid gap-2 text-ink text-sm font-bold">
+    <div className="passwordField grid gap-2 text-ink text-sm font-bold">
       <label
         className="block text-ink-muted text-[13px] leading-snug"
         htmlFor={inputId}
@@ -95,7 +95,7 @@ export default function PasswordField({
           className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px] focus-visible:outline-none"
         />
         <button
-          className="absolute right-0 top-1/2 -translate-y-1/2 size-11 grid place-items-center rounded-lg border-0 bg-transparent text-ink-muted touch-manipulation hover:not-disabled:bg-surface-muted hover:not-disabled:text-ink aria-pressed:bg-surface-muted aria-pressed:text-ink focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+          className="passwordToggle absolute right-0 top-1/2 -translate-y-1/2 size-11 grid place-items-center rounded-lg border-0 bg-transparent text-ink-muted touch-manipulation hover:not-disabled:bg-surface-muted hover:not-disabled:text-ink aria-pressed:bg-surface-muted aria-pressed:text-ink focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
           type="button"
           aria-controls={inputId}
           aria-label={toggleLabel}
