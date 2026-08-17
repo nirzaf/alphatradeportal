@@ -27,8 +27,8 @@ jobs:
           fi
       - name: Fetch exact source commit
         run: |
-          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git remote set-url origin "https://github.com/${{ github.repository }}.git"
+          git fetch --no-tags --depth=1 "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
       - name: Verify runner toolchains
         run: |
