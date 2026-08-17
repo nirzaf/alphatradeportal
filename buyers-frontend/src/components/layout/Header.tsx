@@ -88,9 +88,13 @@ export default function Header({
             })}
           </span>
         </span>
-        <span className="hidden sm:flex items-center gap-1.5 text-slate-400 text-[11px] font-medium">
-          <Headphones size={13} className="shrink-0" aria-hidden="true" />
-          {businessContent.support_mobile_enabled && <span>{t("needHelp")} {businessContent.support_mobile_number}</span>}
+        <span className="hidden sm:flex items-center gap-1.5 text-slate-200 text-xs font-medium">
+          <Headphones size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
+          {businessContent.support_mobile_enabled && (
+            <span>
+              {t("needHelp")} <strong className="font-bold text-white tracking-wide">{businessContent.support_mobile_number}</strong>
+            </span>
+          )}
         </span>
       </div>
 

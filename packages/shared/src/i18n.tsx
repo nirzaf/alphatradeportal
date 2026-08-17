@@ -876,7 +876,7 @@ const translations = {
     geminiApiKeyPlaceholder: "Enter a Gemini API key",
     geminiApiKeyHint:
       "Write-only secret. It is encrypted on the server and never displayed or logged.",
-    mediaGallery: "Media Gallery",
+    mediaGallery: "Media gallery",
     adminUserManual: "User manual",
     adminManualKicker: "ADMIN OPERATIONS GUIDE",
     adminManualDescription:
