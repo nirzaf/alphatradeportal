@@ -121,9 +121,9 @@ jobs:
       - name: Collect E2E diagnostics
         if: failure()
         run: |
-          mkdir -p .test-artifacts
-          docker compose -p "alphatrade-ci-${{ github.run_id }}" -f docker-compose.test.yml ps > .test-artifacts/compose-ps.txt 2>&1 || true
-          docker compose -p "alphatrade-ci-${{ github.run_id }}" -f docker-compose.test.yml logs --no-color > .test-artifacts/compose.log 2>&1 || true
+          mkdir -p test-artifacts
+          docker compose -p "alphatrade-ci-${{ github.run_id }}" -f docker-compose.test.yml ps > test-artifacts/compose-ps.txt 2>&1 || true
+          docker compose -p "alphatrade-ci-${{ github.run_id }}" -f docker-compose.test.yml logs --no-color > test-artifacts/compose.log 2>&1 || true
       - name: Upload E2E diagnostics
         if: always()
         uses: actions/upload-artifact@v5
@@ -132,7 +132,7 @@ jobs:
           path: |
             playwright-report/
             test-results/
-            .test-artifacts/
+            test-artifacts/
           if-no-files-found: ignore
           retention-days: 14
       - name: Guaranteed CI cleanup
