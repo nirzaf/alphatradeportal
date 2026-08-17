@@ -21,8 +21,10 @@ jobs:
     steps:
       - name: Clean workspace
         run: |
-          git reset --hard HEAD
-          git clean -ffdx -e .runner-cache/
+          if [ -d .git ]; then
+            git reset --hard HEAD
+            git clean -ffdx -e .runner-cache/
+          fi
       - uses: actions/checkout@v6
         with:
           clean: true
@@ -71,7 +73,7 @@ jobs:
         if: always()
         run: |
           rm -f .env .env.ci .env.test || true
-          git clean -ffdx -e .runner-cache/
+          if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi
 
   e2e:
     name: Isolated Playwright E2E
@@ -81,8 +83,10 @@ jobs:
     steps:
       - name: Clean workspace
         run: |
-          git reset --hard HEAD
-          git clean -ffdx -e .runner-cache/
+          if [ -d .git ]; then
+            git reset --hard HEAD
+            git clean -ffdx -e .runner-cache/
+          fi
       - uses: actions/checkout@v6
         with:
           clean: true
@@ -122,4 +126,4 @@ jobs:
         run: |
           docker compose -p "alphatrade-ci-${{ github.run_id }}" -f docker-compose.test.yml down --volumes --remove-orphans || true
           docker volume ls --format '{{.Name}}' | grep '^alphatrade-ci-' | xargs -r docker volume rm || true
-          git clean -ffdx -e .runner-cache/
+          if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi
