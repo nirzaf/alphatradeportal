@@ -43,9 +43,9 @@ await database.query(
    ON CONFLICT (name) DO UPDATE SET active=true,sort_order=EXCLUDED.sort_order`,
 );
 await database.query(
-  `INSERT INTO products (sku,name,category,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
-   VALUES ('E2E-TEA','E2E Ceylon Tea','Beverages','12 boxes',1250.00,10,0,1,1,1,true)
-   ON CONFLICT (sku) DO UPDATE SET name=EXCLUDED.name,price=EXCLUDED.price,stock=10,reserved_stock=0,active=true`,
+  `INSERT INTO products (sku,name,category,description,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
+   VALUES ('E2E-TEA','E2E Ceylon Tea','Beverages','Deterministic E2E test product','12 boxes',1250.00,10,0,1,1,1,true)
+   ON CONFLICT (sku) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description,price=EXCLUDED.price,stock=10,reserved_stock=0,active=true`,
 );
 await database.query(
   `INSERT INTO system_settings (key,value,updated_at) VALUES ('enable_inventory','true'::jsonb,NOW())
