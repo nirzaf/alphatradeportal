@@ -12,6 +12,8 @@ def test_business_content_registry_is_explicit_and_policy_focused():
         "free_delivery_enabled",
         "pickup_enabled",
         "delivery_headline",
+        "support_mobile_enabled",
+        "support_mobile_number",
         "delivery_free_threshold",
         "delivery_coverage",
         "delivery_metro_dispatch",

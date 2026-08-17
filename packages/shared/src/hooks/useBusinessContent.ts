@@ -18,6 +18,8 @@ export const DEFAULT_BUSINESS_CONTENT: BusinessContent = {
   batch_traceability_description: "Batch details are retained to support consistent quality follow-up after delivery.",
   payment_disclaimer: "Payment will be arranged separately after order submission.",
   finance_contact_message: "Contact finance for payment terms",
+  support_mobile_enabled: true,
+  support_mobile_number: "+94 77 123 4567",
 };
 
 export function useBusinessContent(_authenticated?: boolean) {
