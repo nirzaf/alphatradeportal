@@ -21,8 +21,8 @@ COPY packages/shared/ packages/shared/
 COPY buyers-frontend/ buyers-frontend/
 COPY admin-frontend/ admin-frontend/
 COPY super-admin-frontend/ super-admin-frontend/
-RUN resolved_api_url="${VITE_API_URL:-https://api.${VITE_BASE_DOMAIN}/api}" \
-    && case "$resolved_api_url" in https://*/api|http://localhost*/api) ;; *) echo "Invalid frontend API URL: $resolved_api_url" >&2; exit 1 ;; esac \
+RUN resolved_api_url="${VITE_API_URL:-/api}" \
+    && case "$resolved_api_url" in /api|https://*/api|http://localhost*/api) ;; *) echo "Invalid frontend API URL: $resolved_api_url" >&2; exit 1 ;; esac \
     && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-portal run build \
     && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-admin run build \
     && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-super-admin run build \

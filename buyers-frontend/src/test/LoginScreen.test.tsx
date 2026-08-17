@@ -12,8 +12,15 @@ const authMocks = vi.hoisted(() => {
     }
   }
 
+  class SessionEstablishmentError extends Error {
+    constructor() {
+      super("SESSION_ESTABLISHMENT_FAILED");
+    }
+  }
+
   return {
     PhoneVerificationRequiredError,
+    SessionEstablishmentError,
     login: vi.fn(),
     refreshUser: vi.fn(),
     registerBuyer: vi.fn(),
@@ -46,6 +53,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
   isEmailIdentifier: (value: string) => value.includes("@"),
   normalizeSriLankanMobile: () => "+94771234567",
   PhoneVerificationRequiredError: authMocks.PhoneVerificationRequiredError,
+  SessionEstablishmentError: authMocks.SessionEstablishmentError,
   registerBuyer: authMocks.registerBuyer,
   requestPhonePasswordReset: vi.fn(),
   resetPasswordByPhone: vi.fn(),
@@ -180,5 +188,16 @@ describe("buyer duplicate registration", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("accountAlreadyExistsSignIn");
     expect(authMocks.login).toHaveBeenCalledWith("0771234567", "WrongPassword12!");
+  });
+
+  it("shows the session-establishment error after a successful login loses its session", async () => {
+    authMocks.login.mockRejectedValue(new authMocks.SessionEstablishmentError());
+    render(<LoginScreen />);
+
+    fireEvent.change(screen.getByLabelText("emailOrMobile"), { target: { value: "0771234567" } });
+    fireEvent.change(screen.getByLabelText("password"), { target: { value: "StrongPassword12!" } });
+    fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("sessionEstablishmentFailed");
   });
 });

@@ -119,7 +119,7 @@ and inside `nginx/` the mount directories `ssl/`, `acme/`, `cache/`.
 | `AUTH_JWKS_URL` | Backend fetches JWKS | `https://api.${BASE_DOMAIN}/api/auth/jwks` |
 | `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | Buyer, `www`, Admin, and Super Admin origins derived from `BASE_DOMAIN` |
 | `CORS_ORIGINS` | FastAPI CORS allow-list | Same four UI origins |
-| `VITE_API_URL` | Optional frontend build override | When empty, Nginx derives `https://api.${BASE_DOMAIN}/api` during the production build |
+| `VITE_API_URL` | Optional frontend build override | Production defaults to same-origin `/api` through Nginx; set an absolute URL only for a deliberate non-standard build |
 | `MAIL_PROVIDER` | Centralized outbound provider | Production currently uses `resend`; supported values are `resend` and `smtp` |
 | `RESEND_API_KEY` | Resend HTTPS API credential | Runtime-required when `MAIL_PROVIDER=resend`; never commit or expose it to a frontend |
 | `RESEND_API_BASE_URL` | Resend API endpoint | Defaults to `https://api.resend.com` |
@@ -524,16 +524,17 @@ curl -s -A "$UA" "$API_URL/api/auth/sign-in/email" \
 ### 5.6 Frontend bundle wiring
 
 ```bash
-# buyer bundle must reference the API subdomain, not same-origin "/api"
+# buyer bundle must use same-origin "/api" for browser auth/session calls
 curl -s -A "$UA" "$BUYER_URL/" | grep -o '/assets/index-[^"]*\.js'
-curl -s -A "$UA" "$BUYER_URL/<that-file>" | grep -F "$API_URL/api"
+curl -s -A "$UA" "$BUYER_URL/<that-file>" | grep -F '"/api"' | head
 
 # admin bundle — same check
 curl -s -A "$UA" "$ADMIN_URL/" | grep -o '/assets/index-[^"]*\.js'
 ```
 
-- [ ] Bundle contains `${API_URL}/api`
-      (if missing: `VITE_API_URL` absent from `.env` or nginx image not rebuilt)
+- [ ] Bundle contains the `/api` base path and does not require the API host for
+      browser auth/session requests (if missing: `VITE_API_URL` was not `/api`
+      in `.env` or the nginx image was not rebuilt)
 
 ### 5.7 l4l non-interference proof
 
@@ -548,7 +549,7 @@ docker ps --format '{{.Names}} {{.Status}}' | grep l4l
 - [ ] Load `${BUYER_URL}`, sign in with a real buyer account
 - [ ] Load `${ADMIN_URL}`, sign in with the admin account
 - [ ] Catalog renders, one authenticated API call succeeds (network tab shows
-      requests to `api.${BASE_DOMAIN}` with credentials)
+      same-origin `/api` requests with credentials)
 - [ ] Admin dashboard loads orders/buyers/catalog sections without console errors
 
 ---

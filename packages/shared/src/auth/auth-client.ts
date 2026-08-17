@@ -3,6 +3,18 @@ import { jwtClient, phoneNumberClient, twoFactorClient } from "better-auth/clien
 import { API_BASE_URL } from "../api/base-url";
 import { normalizeSriLankanMobile } from "./phone";
 
+type AuthResponseMetadata = {
+  path: string;
+  status: number;
+  correlationId: string | null;
+};
+
+let lastAuthResponseMetadata: AuthResponseMetadata | null = null;
+
+export function getLastAuthResponseMetadata(): AuthResponseMetadata | null {
+  return lastAuthResponseMetadata ? { ...lastAuthResponseMetadata } : null;
+}
+
 // Better Auth's generated client plugin types currently expose incompatible
 // generic signatures between the React and browser plugin entrypoints.
 // better-auth requires an absolute baseURL when one is provided explicitly
@@ -23,6 +35,17 @@ function resolveAuthBaseURL(base: string): string {
 
 export const authClient: any = createAuthClient({
   baseURL: resolveAuthBaseURL(API_BASE_URL),
+  fetchOptions: {
+    credentials: "include",
+    onResponse: ({ response, request }: { response: Response; request: { url: string | URL } }) => {
+      const requestUrl = new URL(String(request.url), window.location.origin);
+      lastAuthResponseMetadata = {
+        path: requestUrl.pathname,
+        status: response.status,
+        correlationId: response.headers.get("x-correlation-id") || response.headers.get("x-request-id"),
+      };
+    },
+  },
   plugins: [jwtClient() as any, twoFactorClient() as any, phoneNumberClient() as any],
 });
 

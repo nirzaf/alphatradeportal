@@ -4,10 +4,11 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_production_frontends_derive_and_verify_the_api_hostname():
+def test_production_frontends_default_to_the_same_origin_api_proxy():
     dockerfile = (REPOSITORY_ROOT / "nginx" / "Dockerfile").read_text(encoding="utf-8")
 
-    assert 'resolved_api_url="${VITE_API_URL:-https://api.${VITE_BASE_DOMAIN}/api}"' in dockerfile
+    assert 'resolved_api_url="${VITE_API_URL:-/api}"' in dockerfile
+    assert 'case "$resolved_api_url" in /api|https://*/api|http://localhost*/api)' in dockerfile
     assert dockerfile.count('grep -RqsF "$resolved_api_url"') == 3
 
 
@@ -17,6 +18,15 @@ def test_every_public_portal_has_a_same_origin_api_fallback():
     # Buyer, Admin, Super Admin, and the dedicated API host each expose the
     # proxy in HTTP and HTTPS.
     assert nginx.count("include /etc/nginx/snippets/api.conf;") == 8
+
+
+def test_auth_proxy_precedes_general_api_proxy_and_forwards_https_scheme():
+    nginx = (REPOSITORY_ROOT / "nginx" / "snippets" / "api.conf").read_text(encoding="utf-8")
+
+    auth_location = nginx.index("location ^~ /api/auth/")
+    general_api_location = nginx.index("location /api/")
+    assert auth_location < general_api_location
+    assert "proxy_set_header X-Forwarded-Proto $fwd_proto;" in nginx
 
 
 def test_frontends_do_not_bypass_the_shared_api_base():

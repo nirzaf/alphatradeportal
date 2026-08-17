@@ -18,4 +18,8 @@ describe("resolveApiBaseURL", () => {
     expect(resolveApiBaseURL("", "localhost")).toBe("/api");
     expect(resolveApiBaseURL("", "")).toBe("/api");
   });
+
+  it("accepts the production same-origin proxy as an explicit build value", () => {
+    expect(resolveApiBaseURL("/api///", "example.com")).toBe("/api");
+  });
 });

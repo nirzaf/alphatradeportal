@@ -7,6 +7,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   PhoneVerificationRequiredError,
+  SessionEstablishmentError,
   registerBuyer,
   requestPhonePasswordReset,
   resetPasswordByPhone,
@@ -141,6 +142,8 @@ export default function LoginScreen() {
             ? "passwordsDoNotMatch"
             : registrationError.code === "OTP_DELIVERY_UNAVAILABLE" || detail === "OTP_DELIVERY_UNAVAILABLE"
               ? "otpDeliveryUnavailable"
+              : authenticationFailure instanceof SessionEstablishmentError || detail === "SESSION_ESTABLISHMENT_FAILED"
+                ? "sessionEstablishmentFailed"
               : mode === "verify-phone"
                 ? "invalidOtp"
               : "authenticationFailed";
