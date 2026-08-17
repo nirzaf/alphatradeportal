@@ -5,7 +5,7 @@ import { ADMIN_URL, AUTH_URL, BUYER_URL, browserSignIn, latestOtp, latestPasswor
 const SUPER_ADMIN_URL = process.env.SUPER_ADMIN_URL ?? process.env.E2E_SUPER_ADMIN_URL ?? "http://127.0.0.1:5175";
 const TEST_RUSTFS_URL = process.env.TEST_RUSTFS_URL ?? "http://127.0.0.1:59000";
 const STAGED_IMAGE_PATTERN = new RegExp(
-  `${TEST_RUSTFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/products/staged/`,
+  `${TEST_RUSTFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:products/staged|media)/`,
 );
 
 test.describe.configure({ mode: "serial" });
@@ -163,7 +163,8 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   await expect(pendingRow).toContainText("Rejected");
 
   await adminNavigation.getByRole("button", { name: "Order management" }).click();
-  const orderLink = page.getByRole("button", { name: /order detail AT-[A-F0-9]{10}/i }).first();
+  const activeBuyerOrderRow = page.getByRole("row").filter({ hasText: "E2E Active Buyer" });
+  const orderLink = activeBuyerOrderRow.getByRole("button", { name: /order detail AT-[A-F0-9]{10}/i });
   await orderLink.click();
   const orderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
   const approveButton = orderDialog.getByRole("button", { name: "Approve", exact: true });
