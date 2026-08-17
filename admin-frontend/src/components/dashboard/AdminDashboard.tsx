@@ -51,6 +51,7 @@ import type {
 import MediaSection from "./MediaSection";
 import MediaPickerModal from "./MediaPickerModal";
 import AdminUserManual from "../manual/AdminUserManual";
+import BusinessContentSection from "./BusinessContentSection";
 import { useLanguage } from "@alphatrade/shared";
 import {
   BarChart3,
@@ -64,6 +65,7 @@ import {
   ShieldCheck,
   Sparkles,
   Store,
+  Truck,
   Users,
 } from "lucide-react";
 
@@ -78,7 +80,13 @@ type Props = {
 };
 
 type AdminSection =
-  "overview" | "orders" | "buyers" | "catalog" | "media" | "manual";
+  | "overview"
+  | "orders"
+  | "buyers"
+  | "catalog"
+  | "media"
+  | "manual"
+  | "business-content";
 type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & {
   price: string;
   stock: string;
@@ -94,6 +102,7 @@ function readAdminQuery() {
     "catalog",
     "media",
     "manual",
+    "business-content",
   ];
   return {
     section: validSections.includes(requestedSection as AdminSection)
@@ -1689,6 +1698,23 @@ export default function AdminDashboard({
             <BookOpen size={17} aria-hidden="true" className="shrink-0" />
             {!navCollapsed && <span>{t("adminUserManual")}</span>}
           </button>
+
+          <button
+            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              navCollapsed
+                ? "size-10 mx-auto justify-center"
+                : "w-full gap-3 px-3 py-2.5"
+            } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            aria-current={section === "business-content" ? "page" : undefined}
+            onClick={() => {
+              setSection("business-content");
+              onCloseNav();
+            }}
+            title={navCollapsed ? t("businessContent") : undefined}
+          >
+            <Truck size={17} aria-hidden="true" className="shrink-0" />
+            {!navCollapsed && <span>{t("businessContent")}</span>}
+          </button>
         </div>
 
         <div
@@ -1773,6 +1799,8 @@ export default function AdminDashboard({
         {section === "media" && <MediaSection />}
 
         {section === "manual" && <AdminUserManual onNavigate={setSection} />}
+
+        {section === "business-content" && <BusinessContentSection onSaved={onPortalRefresh} />}
 
         {section === "catalog" && (
           <>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
-import { usePortalData } from "@alphatrade/shared/api";
+import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
 import { Toast, useLanguage, useToast, type Product } from "@alphatrade/shared";
 import { ProfileModal } from "@alphatrade/shared/api";
 import { updatePortalEmail } from "@alphatrade/shared/api";
@@ -26,6 +26,7 @@ export default function App() {
   const { user, loading: authLoading, logout, refreshUser } = useAuth();
   const { products, portalData, isFetching, error, refetch } =
     usePortalData(!!user);
+  const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] =
     useState<Product[]>(products);
   const { toast, showToast } = useToast();
@@ -191,6 +192,7 @@ export default function App() {
               onProductClick={setSelectedProduct}
               onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
               onSupplierAssurance={() => setShowSupplierAssurance(true)}
+              businessContent={businessContent}
             />
           )}
 
@@ -203,6 +205,7 @@ export default function App() {
               setView={setView}
               setTrackingOrder={setTrackingOrder}
               showToast={showToast}
+              businessContent={businessContent}
             />
           )}
 
@@ -218,6 +221,7 @@ export default function App() {
               products={catalogProductCache}
               onClose={() => setCartOpen(false)}
               showToast={showToast}
+              paymentDisclaimer={businessContent.payment_disclaimer}
             />
           )}
           {selectedProduct && (
@@ -233,10 +237,11 @@ export default function App() {
             />
           )}
           {showDeliveryPolicy && (
-            <DeliveryPolicyModal onClose={() => setShowDeliveryPolicy(false)} />
+            <DeliveryPolicyModal content={businessContent} onClose={() => setShowDeliveryPolicy(false)} />
           )}
           {showSupplierAssurance && (
             <SupplierAssuranceModal
+              content={businessContent}
               onClose={() => setShowSupplierAssurance(false)}
             />
           )}
