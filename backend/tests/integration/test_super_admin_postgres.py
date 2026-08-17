@@ -38,6 +38,48 @@ async def test_database_inspector_lists_allowlisted_records_and_audits_access(ap
 
 
 @pytest.mark.asyncio
+async def test_image_enhancement_usage_reports_both_queues_for_an_inclusive_date_range(api_client):
+    async with engine.begin() as connection:
+        enhancement_id = await connection.scalar(text("SELECT id FROM product_image_enhancements LIMIT 1"))
+        await connection.execute(text("""
+            INSERT INTO product_image_jobs (enhancement_id,idempotency_key,status,attempts,created_at)
+            VALUES (:enhancement,'usage-product-complete','completed',2,'2026-08-01T10:00:00Z'),
+                   (:enhancement,'usage-product-failed','failed',1,'2026-08-17T10:00:00Z')
+        """), {"enhancement": enhancement_id})
+        media_id = await connection.scalar(text("""
+            INSERT INTO media_assets (filename,object_key,public_url,mime_type,size_bytes,created_at,updated_at)
+            VALUES ('usage.png','usage-object.png','https://cdn.example.test/usage.png','image/png',100,'2026-08-10T10:00:00Z','2026-08-10T10:00:00Z')
+            RETURNING id
+        """))
+        await connection.execute(text("""
+            INSERT INTO media_asset_jobs (media_asset_id,status,attempts,created_at,updated_at)
+            VALUES (:media_id,'completed',3,'2026-08-10T10:00:00Z','2026-08-10T10:00:00Z')
+        """), {"media_id": media_id})
+
+    response = await api_client.get(
+        "/api/super-admin/image-enhancements/usage?date_from=2026-08-01&date_to=2026-08-17",
+        headers=AUTH,
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["dateFrom"] == "2026-08-01"
+    assert payload["dateTo"] == "2026-08-17"
+    assert payload["requested"] == 3
+    assert payload["providerAttempts"] == 6
+    assert payload["completed"] == 2
+    assert payload["failed"] == 1
+    assert payload["statusBreakdown"] == {"completed": 2, "failed": 1}
+    assert next(item for item in payload["daily"] if item["date"] == "2026-08-10")["requested"] == 1
+
+    invalid = await api_client.get(
+        "/api/super-admin/image-enhancements/usage?date_from=2026-08-18&date_to=2026-08-17",
+        headers=AUTH,
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"] == "INVALID_ENHANCEMENT_DATE_RANGE"
+
+
+@pytest.mark.asyncio
 async def test_database_inspector_rejects_unknown_fields_entities_and_all_mutations(api_client):
     unknown = await api_client.get("/api/super-admin/database/entities/auth_accounts/records", headers=AUTH)
     assert unknown.status_code == 404

@@ -1,5 +1,5 @@
 """Super Admin controls. All mutations require a live elevated Super Admin session."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from typing import Annotated, Any, AsyncIterator, Literal
 import json
@@ -19,13 +19,13 @@ from app.models.audit_event import AuditEvent
 from app.models.auth_audit_log import AuthAuditLog
 from app.models.email_outbox import EmailOutbox
 from app.models.order import Order
-from app.models.product import Product, ProductImageEnhancement, ProductImageJob
+from app.models.product import MediaAssetJob, Product, ProductImageEnhancement, ProductImageJob
 from app.models.system_setting import SystemSetting
 from app.models.user import User
 from app.schemas.super_admin import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
-    ImageEnhancementReprocessRequest, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
+    ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
     StatusRequest, SuperAdminUserList, SuperAdminUserOut,
 )
 from app.security.permissions import RecentSuperAdmin, SuperAdmin
@@ -959,6 +959,91 @@ async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_adm
         "outboxFailed": outbox_failed,
         "settings": values,
         "imageEnhancement": {"queued": queued, "processing": processing, "failed": failed, "lastError": failure},
+    }
+
+
+async def _image_enhancement_usage_rows(
+    db: AsyncSession,
+    model: type[ProductImageJob] | type[MediaAssetJob],
+    start: datetime,
+    end: datetime,
+) -> list[tuple[datetime, str, int, int]]:
+    day = func.date_trunc("day", model.created_at).label("day")
+    result = await db.execute(
+        select(
+            day,
+            model.status,
+            func.count().label("requested"),
+            func.coalesce(func.sum(model.attempts), 0).label("provider_attempts"),
+        )
+        .where(model.created_at >= start, model.created_at < end)
+        .group_by(day, model.status)
+        .order_by(day)
+    )
+    return [(row.day, row.status, int(row.requested), int(row.provider_attempts)) for row in result]
+
+
+@router.get("/image-enhancements/usage", response_model=ImageEnhancementUsageOut)
+async def image_enhancement_usage(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _super_admin: SuperAdmin,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+) -> dict[str, Any]:
+    today = datetime.now(timezone.utc).date()
+    first_of_month = today.replace(day=1)
+    start_date = date_from or first_of_month
+    end_date = date_to or today
+    if end_date < start_date:
+        raise HTTPException(status_code=422, detail="INVALID_ENHANCEMENT_DATE_RANGE")
+    if (end_date - start_date).days > 366:
+        raise HTTPException(status_code=422, detail="ENHANCEMENT_DATE_RANGE_TOO_LARGE")
+
+    start = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+    end = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    rows = [
+        *await _image_enhancement_usage_rows(db, ProductImageJob, start, end),
+        *await _image_enhancement_usage_rows(db, MediaAssetJob, start, end),
+    ]
+    status_breakdown: dict[str, int] = {}
+    daily = {
+        (start_date + timedelta(days=offset)).isoformat(): {"requested": 0, "providerAttempts": 0, "completed": 0, "failed": 0}
+        for offset in range((end_date - start_date).days + 1)
+    }
+    provider_attempts = 0
+    for created_at, status, requested, attempts in rows:
+        status_breakdown[status] = status_breakdown.get(status, 0) + requested
+        provider_attempts += attempts
+        bucket = daily.get(created_at.date().isoformat())
+        if bucket is None:
+            continue
+        bucket["requested"] += requested
+        bucket["providerAttempts"] += attempts
+        if status == "completed":
+            bucket["completed"] += requested
+        if status == "failed":
+            bucket["failed"] += requested
+
+    _audit_log_access(
+        db,
+        actor_id=_super_admin.id,
+        event="super_admin_image_enhancement_usage_viewed",
+        outcome="success",
+        request=request,
+        metadata={"date_from": start_date.isoformat(), "date_to": end_date.isoformat()},
+    )
+    return {
+        "dateFrom": start_date.isoformat(),
+        "dateTo": end_date.isoformat(),
+        "requested": sum(status_breakdown.values()),
+        "providerAttempts": provider_attempts,
+        "completed": status_breakdown.get("completed", 0),
+        "failed": status_breakdown.get("failed", 0),
+        "queued": status_breakdown.get("queued", 0),
+        "processing": status_breakdown.get("processing", 0),
+        "statusBreakdown": status_breakdown,
+        "daily": [{"date": key, **value} for key, value in daily.items()],
     }
 
 
