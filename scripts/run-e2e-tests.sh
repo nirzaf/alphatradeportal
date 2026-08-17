@@ -13,6 +13,10 @@ cleanup() {
   exit_code=$?
   if [ "$exit_code" -ne 0 ]; then
     mkdir -p "$artifacts_dir"
+    # Capture the container state before teardown. This is intentionally scoped
+    # to the per-run Compose project so a failed E2E run cannot hide the cause
+    # behind the guaranteed cleanup step.
+    "${compose[@]}" ps > "$artifacts_dir/compose-ps.txt" 2>&1 || true
     "${compose[@]}" logs --no-color > "$artifacts_dir/e2e-services.log" 2>&1 || true
   fi
   "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
