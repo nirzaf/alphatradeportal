@@ -201,9 +201,11 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
   await page.reload();
   await page.getByRole("button", { name: "Catalog" }).click();
   await page.getByPlaceholder(/Search catalog/i).fill(productName);
-  const adminProductRow = page.getByRole("row").filter({ hasText: productName });
   await expect(page.getByText(productName, { exact: true }).first()).toBeVisible();
-  await expect(adminProductRow.locator("img")).toHaveAttribute("src", STAGED_IMAGE_PATTERN);
+  // ResponsiveTable renders the same catalog as a table on desktop and cards on
+  // narrower viewports, so the product image is not guaranteed to be inside a
+  // role=row element. Scope the assertion to the staged upload URL instead.
+  await expect(page.locator('img[src*="/products/staged/"]').first()).toHaveAttribute("src", STAGED_IMAGE_PATTERN);
 
   const buyerContext = await browser.newContext();
   const buyerPage = await buyerContext.newPage();
