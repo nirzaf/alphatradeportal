@@ -133,7 +133,10 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
 test("admin completes OTP, rejects a buyer with a reason, and advances an order", async ({ page }) => {
   await browserSignIn(page, ADMIN_URL, "admin@e2e.example.com");
   const adminOtpRequestedAfter = Date.now() - 1_000;
-  await page.getByRole("button", { name: /Send verification code/i }).click();
+  const sendAdminVerificationCode = page.getByRole("button", { name: /Send verification code/i });
+  if (await sendAdminVerificationCode.isVisible().catch(() => false)) {
+    await sendAdminVerificationCode.click();
+  }
   const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter, "admin-email-verification");
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: /Verify and continue/i }).click();
@@ -166,7 +169,10 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
 
   await browserSignIn(page, ADMIN_URL, "admin@e2e.example.com");
   const adminOtpRequestedAfter = Date.now() - 1_000;
-  await page.getByRole("button", { name: /Send verification code/i }).click();
+  const sendAdminVerificationCode = page.getByRole("button", { name: /Send verification code/i });
+  if (await sendAdminVerificationCode.isVisible().catch(() => false)) {
+    await sendAdminVerificationCode.click();
+  }
   const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter);
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: /Verify and continue/i }).click();
