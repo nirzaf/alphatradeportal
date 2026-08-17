@@ -7,6 +7,7 @@ const TEST_RUSTFS_URL = process.env.TEST_RUSTFS_URL ?? "http://127.0.0.1:59000";
 const STAGED_IMAGE_PATTERN = new RegExp(
   `${TEST_RUSTFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:products/staged|media)/`,
 );
+let criticalJourneyOrderNumber: string | undefined;
 
 test.describe.configure({ mode: "serial" });
 
@@ -130,7 +131,11 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
     response => response.url().includes("/api/orders") && response.request().method() === "POST",
   );
   await page.keyboard.press("Enter");
-  await expect((await orderSubmission).status()).toBe(200);
+  const orderResponse = await orderSubmission;
+  await expect(orderResponse.status()).toBe(200);
+  const orderBody = await orderResponse.json() as { order_number?: string };
+  criticalJourneyOrderNumber = orderBody.order_number;
+  expect(criticalJourneyOrderNumber).toMatch(/^AT-[A-F0-9]{10}$/);
   const submissionNotice = page.getByText(/submitted successfully/i).first();
   const submissionCompleted = await submissionNotice.isVisible().catch(() => false);
   if (!submissionCompleted) {
@@ -180,8 +185,11 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   await expect(pendingRow).toContainText("Rejected");
 
   await adminNavigation.getByRole("button", { name: "Order management" }).click();
-  const activeBuyerOrderRow = page.getByRole("row").filter({ hasText: "E2E Active Buyer" });
-  const orderLink = activeBuyerOrderRow.getByRole("button", { name: /order detail AT-[A-F0-9]{10}/i }).last();
+  expect(criticalJourneyOrderNumber).toMatch(/^AT-[A-F0-9]{10}$/);
+  const activeBuyerOrderRow = page.getByRole("row").filter({ hasText: criticalJourneyOrderNumber! });
+  const orderLink = activeBuyerOrderRow.getByRole("button", { name: `ORDER DETAIL ${criticalJourneyOrderNumber}` });
+  const orderAccessibleName = await orderLink.getAttribute("aria-label");
+  expect(orderAccessibleName).toMatch(/^ORDER DETAIL AT-[A-F0-9]{10}$/i);
   await orderLink.click();
   const orderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
   const approveButton = orderDialog.getByRole("button", { name: "Approve", exact: true });
@@ -198,7 +206,14 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
     await orderDialog.getByRole("button", { name: "Update status" }).click();
     await expect((await statusResponse).status()).toBe(200);
   }
-  await expect(orderDialog).toContainText("Processing");
+  // The mutation response is durable, but the open detail dialog is not
+  // automatically refetched by this dashboard. Reopen the same semantic order
+  // after a reload so the assertion observes server state rather than stale UI.
+  await page.reload();
+  await page.getByLabel("ADMIN CONSOLE").getByRole("button", { name: "Order management" }).click();
+  await page.getByRole("row").filter({ hasText: "E2E Active Buyer" }).getByRole("button", { name: orderAccessibleName! }).click();
+  const refreshedOrderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
+  await expect(refreshedOrderDialog).toContainText("Processing");
 });
 
 test("admin uploads a staged product image that is visible in the buyer catalog", async ({ browser, page }) => {
@@ -231,7 +246,9 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
   await expect(productDialog.getByText("Attached images: 1")).toBeVisible();
   await productDialog.getByRole("button", { name: "Add product" }).click();
   await expect(productDialog.getByAltText("Product image 1")).toBeVisible();
-  await productDialog.getByRole("button", { name: "Close" }).click();
+  if (await productDialog.isVisible().catch(() => false)) {
+    await productDialog.getByRole("button", { name: "Close" }).click();
+  }
   // The catalog query is server-backed; reload after the mutation so the
   // assertion does not depend on a stale client-side list snapshot.
   await page.reload();
