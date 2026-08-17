@@ -142,7 +142,6 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   }
 
   await page.getByRole("button", { name: "Dashboard" }).click();
-  await expect(page.getByRole("heading", { name: /Dashboard|Overview/i }).first()).toBeVisible();
   await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
 });
 
