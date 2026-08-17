@@ -159,8 +159,9 @@ async function createHarness(options: HarnessOptions = {}) {
       body: JSON.stringify(body),
     });
     const payload = await response.clone().json().catch(() => null) as any;
-    const responseCookie = response.headers.getSetCookie().map((value) => value.split(";", 1)[0]).join("; ");
-    return { response, payload, cookie: responseCookie };
+    const setCookies = response.headers.getSetCookie();
+    const responseCookie = setCookies.map((value) => value.split(";", 1)[0]).join("; ");
+    return { response, payload, cookie: responseCookie, setCookies };
   }
 
   async function get(path: string, cookie?: string) {
@@ -256,6 +257,31 @@ test("production cookie policy is HttpOnly Secure SameSite Lax and domain-scoped
   assert.equal(attributes.secure, true);
   assert.equal(attributes.sameSite, "lax");
   assert.equal(attributes.domain, ".example.test");
+});
+
+test("production session cookie survives the get-session round trip", async (t) => {
+  const harness = await createHarness({ secureCookies: true, cookieDomain: "example.test" });
+  t.after(() => harness.database.close());
+
+  const email = "session-roundtrip@example.com";
+  const password = "StrongPassword12!";
+  const registration = await harness.post("/api/auth/sign-up/email", {
+    name: "Session Buyer",
+    email,
+    password,
+  });
+  assert.equal(registration.response.status, 200);
+  harness.database.prepare("UPDATE auth_users SET email_verified = 1 WHERE email = ?").run(email);
+
+  const signIn = await harness.post("/api/auth/sign-in/email", { email, password });
+  assert.equal(signIn.response.status, 200);
+  assert.ok(signIn.cookie);
+  assert.ok(signIn.setCookies.some((value: string) => /__Secure-better-auth\.session_token=/.test(value)));
+  assert.ok(signIn.setCookies.some((value: string) => /; HttpOnly/i.test(value) && /; Secure/i.test(value) && /; SameSite=Lax/i.test(value) && /; Path=\//i.test(value) && /; Domain=\.example\.test/i.test(value)));
+
+  const session = await harness.get("/api/auth/get-session", signIn.cookie);
+  assert.equal(session.response.status, 200);
+  assert.equal(session.payload?.user?.email, email);
 });
 
 test("registration and OTP logs and audit payloads never contain credentials", async (t) => {

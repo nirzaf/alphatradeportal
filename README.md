@@ -578,7 +578,7 @@ The production Nginx configuration provides:
 
 ## Authentication
 
-Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that all three buyer, admin, and super-admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, session verification/elevation, and ownership. Nginx sends `/api/auth/*` to the auth service and the broader `/api/*` namespace to FastAPI; the shared base-URL resolver uses `VITE_API_URL` when supplied or derives `https://api.<VITE_BASE_DOMAIN>/api` in production.
+Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that all three buyer, admin, and super-admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, session verification/elevation, and ownership. Nginx sends `/api/auth/*` to the auth service and the broader `/api/*` namespace to FastAPI; production Compose builds set `VITE_API_URL=/api` so browser session/auth requests remain same-origin, while the direct `api.<VITE_BASE_DOMAIN>` host remains available for health, JWKS, and documented API operations.
 
 Buyer registration requires a successful Text.lk SMS delivery before the account is retained. The optional email receives the same code as a supplemental copy but cannot replace SMS. After the one-time mobile verification, normal buyer sign-in uses mobile number and password; an unverified sign-in returns to the OTP screen and requests a fresh code.
 
@@ -656,7 +656,7 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `SEED_SUPER_ADMIN_PASSWORD` | Initial super admin password | – |
 | `SEED_SUPER_ADMIN_NAME` | Initial super admin display name | `Super Administrator` |
 | `SEED_SUPER_ADMIN_BUSINESS` | Initial super admin business name | `ALPHA TRADE CENTRE` |
-| `VITE_API_URL` | Optional frontend API override; production derives `https://api.${BASE_DOMAIN}/api`, while local Vite uses `/api` | `''` |
+| `VITE_API_URL` | Frontend API override; production defaults to same-origin `/api`, while the direct API host remains available for operations | `/api` |
 | `VITE_BASE_DOMAIN` | Frontend base domain for cross-portal links | `${BASE_DOMAIN}` |
 | `RUSTFS_ACCESS_KEY` | RustFS S3 access key | `alphatrade` |
 | `RUSTFS_SECRET_KEY` | RustFS S3 secret key | – |

@@ -130,7 +130,7 @@ Key `.env` values for the domain split:
 - `BASE_DOMAIN=<production-domain>` is authoritative.
 - `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` = `https://api.${BASE_DOMAIN}`.
 - `AUTH_TRUSTED_ORIGINS` / `CORS_ORIGINS` include buyer, `www`, Admin, and Super Admin origins derived from `BASE_DOMAIN`.
-- `VITE_API_URL` is optional; when empty the Nginx build derives `https://api.${BASE_DOMAIN}/api`.
+- `VITE_API_URL` defaults to same-origin `/api` for browser auth/session calls through Nginx; the public API host remains available for direct health/JWKS checks.
 - `RUSTFS_PUBLIC_URL=https://cdn.${BASE_DOMAIN}`.
 
 Mail delivery is centralized in `alphatrade-auth`. Production currently uses
@@ -205,7 +205,7 @@ the authenticated Super Admin APIs. Production Compose requires
 firewall or Cloudflare Tunnel.
 - CORS preflight from the UI origin → 204 with `access-control-allow-origin`, `allow-credentials: true`
 - Admin login succeeds via `POST https://api.${BASE_DOMAIN}/api/auth/sign-in/email`.
-- Frontend bundles reference `https://api.${BASE_DOMAIN}/api`.
+- Frontend bundles use same-origin `/api` for browser auth/session and FastAPI calls; direct API checks continue to use `https://api.${BASE_DOMAIN}`.
 - `/api/*` → FastAPI (auth-gated, 401 without token), `/api/auth/*` → Better Auth
 - Catalog seeded (8 products); admin portal user linked
 

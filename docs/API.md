@@ -38,9 +38,10 @@ dependencies).
   (`AUTH_JWKS_URL`), requiring `sub`, `exp`, `iat`, `iss`, `aud` claims and a
   matching issuer/audience.
 - Nginx routes `/api/auth/*` to the auth service before the broader `/api/*`
-  location, which routes to FastAPI. Browser clients use the shared API
-  base-URL resolver, so production calls use the configured `api.<base-domain>`
-  host rather than a hard-coded hostname.
+  location, which routes to FastAPI. Production browser builds use the shared
+  same-origin `/api` proxy so Better Auth cookies and session reads remain on
+  the portal origin. The direct `api.<base-domain>` host remains available for
+  health, JWKS, and documented API operations.
 - Every FastAPI `/api/**` route except the health probes requires
   `Authorization: Bearer <token>`; the token's `sub` must map to an existing
   portal profile.

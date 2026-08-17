@@ -12,7 +12,7 @@ export const auth = createAuthService({
   portalDatabase: database,
   secret: config.secret,
   baseUrl: config.baseUrl,
-  cookieDomain: config.environment.toLowerCase() === "production" ? config.baseDomain : undefined,
+  cookieDomain: config.secureCookies ? config.baseDomain : undefined,
   secureCookies: config.secureCookies,
   trustedOrigins: config.trustedOrigins,
   trustedProxies: config.trustedProxies,

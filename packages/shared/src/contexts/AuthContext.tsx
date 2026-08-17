@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User } from "../types";
 import { getMe } from "../api/auth";
-import { authClient, requestAdminOtp, requestSuperAdminOtp, verifyAdminOtp, verifySuperAdminOtp } from "../auth/auth-client";
+import { API_BASE_URL } from "../api/base-url";
+import { authClient, getLastAuthResponseMetadata, requestAdminOtp, requestSuperAdminOtp, verifyAdminOtp, verifySuperAdminOtp } from "../auth/auth-client";
 import { isEmailIdentifier, normalizeSriLankanMobile } from "../auth/phone";
 import { clearAccessToken, getAccessToken, getAccessTokenClaims, setAccessToken } from "../auth/token-manager";
 
@@ -13,7 +14,7 @@ type AuthContextType = {
   login: (email: string, password: string) => Promise<void>;
   verifyTwoFactor: (code: string) => Promise<void>;
   logout: () => Promise<void>;
-  refreshUser: () => Promise<void>;
+  refreshUser: (options?: { requireSession?: boolean }) => Promise<void>;
   requestSuperAdminOtp: () => Promise<void>;
   verifySuperAdminOtp: (code: string) => Promise<void>;
   requestAdminOtp: () => Promise<void>;
@@ -27,6 +28,18 @@ export class PhoneVerificationRequiredError extends Error {
     super("PHONE_NUMBER_NOT_VERIFIED");
     this.name = "PhoneVerificationRequiredError";
     this.phoneNumber = phoneNumber;
+  }
+}
+
+export type SessionEstablishmentReason = "missing-session" | "missing-token" | "session-read-failed";
+
+export class SessionEstablishmentError extends Error {
+  readonly reason: SessionEstablishmentReason;
+
+  constructor(reason: SessionEstablishmentReason) {
+    super("SESSION_ESTABLISHMENT_FAILED");
+    this.name = "SessionEstablishmentError";
+    this.reason = reason;
   }
 }
 
@@ -51,27 +64,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async ({ requireSession = false }: { requireSession?: boolean } = {}) => {
+    const failSessionEstablishment = (reason: SessionEstablishmentReason): void => {
+      clearAccessToken();
+      setUser(null);
+      setMfaEnabled(false);
+      if (requireSession) {
+        const metadata = getLastAuthResponseMetadata();
+        console.warn(JSON.stringify({
+          action: "auth.session.establishment_failed",
+          reason,
+          api_host: (() => {
+            try { return new URL(API_BASE_URL, window.location.origin).host; } catch { return "unknown"; }
+          })(),
+          path: metadata?.path ?? "/api/auth/get-session",
+          status: metadata?.status ?? null,
+          correlation_id: metadata?.correlationId ?? null,
+        }));
+        throw new SessionEstablishmentError(reason);
+      }
+      return;
+    };
+
     // Avoid probing the JWT endpoint before Better Auth has established a
     // session. During first-factor and MFA challenge screens, /token is
     // expected to return 401 and should not create a misleading console error.
     const session = await authClient.getSession();
     if (!session.data?.user) {
-      clearAccessToken();
-      setUser(null);
-      setMfaEnabled(false);
+      failSessionEstablishment("missing-session");
       return;
     }
     const token = await getAccessToken(true);
     if (!token) {
-      setUser(null);
-      setMfaEnabled(false);
+      failSessionEstablishment("missing-token");
       return;
     }
     try {
       const currentUser = await getMe();
       setUser(currentUser);
     } catch {
+      if (requireSession) failSessionEstablishment("session-read-failed");
       const sessionUser = session.data.user;
       if (!sessionUser) throw new Error("No portal session");
       setUser({
@@ -122,7 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setTwoFactorRequired(true);
       return;
     }
-    await refreshUser();
+    await refreshUser({ requireSession: true });
   }, [refreshUser]);
 
   const verifyTwoFactor = useCallback(async (code: string) => {
