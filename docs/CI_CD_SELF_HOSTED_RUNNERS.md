@@ -94,10 +94,8 @@ available.
 
 `CI` runs on pull requests and pushes to `main`. The quality job runs all
 existing backend, auth, shared, frontend, build, and Compose checks. The E2E
-job runs only after quality succeeds, uses a unique Compose project name, and
-executes the existing test-only database/Mailpit/RustFS stack. Its cleanup is
-run with `if: always()` and its diagnostics are uploaded only on the test
-artifact paths; production endpoints and credentials are not configured.
+suite remains available through the repository's explicit E2E scripts, but is
+not run by the push/PR workflow or used as the production release gate.
 
 The CI Docker daemon is isolated in `ci-dind`. Because a self-hosted runner
 workspace persists, each job cleans Git state before checkout and removes
@@ -149,7 +147,7 @@ JWT secret, Cloudflare credential, or API token is required by these workflows.
       read-only inside the container.
 - [ ] `docker compose -f docker-compose.runners.yml config` succeeds using the
       root-only environment file.
-- [ ] A pull request reaches `alphatrade-ci` and completes isolated E2E cleanup.
+- [ ] An explicit E2E run reaches `alphatrade-ci` and completes isolated cleanup.
 - [ ] A successful `main` CI run deploys its exact SHA through the `production`
       Environment and records health evidence.
 - [ ] A deliberately failed health check exercises the documented rollback
