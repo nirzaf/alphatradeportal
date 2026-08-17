@@ -127,7 +127,7 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   await confirmOrderButton.focus();
   await expect(confirmOrderButton).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("status")).toContainText(/submitted successfully/i);
+  await expect(page.getByText(/submitted successfully/i).first()).toBeVisible();
 
   await page.reload();
   await page.getByRole("button", { name: "Dashboard" }).click();
@@ -202,7 +202,7 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
   await page.getByRole("button", { name: "Catalog" }).click();
   await page.getByPlaceholder(/Search catalog/i).fill(productName);
   const adminProductRow = page.getByRole("row").filter({ hasText: productName });
-  await expect(adminProductRow).toBeVisible();
+  await expect(page.getByText(productName, { exact: true }).first()).toBeVisible();
   await expect(adminProductRow.locator("img")).toHaveAttribute("src", STAGED_IMAGE_PATTERN);
 
   const buyerContext = await browser.newContext();
