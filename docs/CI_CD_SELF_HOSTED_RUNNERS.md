@@ -17,10 +17,10 @@ separate physical CI host or a VM with a separate kernel; a compromised VPS
 kernel or Docker daemon remains a residual risk. A separate CI VM is preferred
 when available.
 
-The workflow uses `actions/checkout@v6`, `actions/setup-node@v6`,
-`actions/setup-python@v6`, and `actions/upload-artifact@v5`. Review and pin
-these actions to approved commit SHAs if the repository security policy
-requires immutable action references.
+The self-hosted workflows use shell-based exact-SHA fetching and the runner's
+pre-provisioned toolchains, so they do not depend on GitHub action archive
+downloads for checkout or runtime setup. If artifact upload is added later,
+review and pin the action to an approved immutable commit SHA.
 
 ## One-time VPS setup
 
