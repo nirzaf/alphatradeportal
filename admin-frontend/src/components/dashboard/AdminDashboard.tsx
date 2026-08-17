@@ -18,9 +18,10 @@ import ProductFormFields from "./ProductFormFields";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import MediaSection from "./MediaSection";
 import MediaPickerModal from "./MediaPickerModal";
+import AdminUserManual from "../manual/AdminUserManual";
 import { useLanguage } from "@alphatrade/shared";
 import {
-  BarChart3, Check, ClipboardList, Images, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Sparkles,
+  BarChart3, BookOpen, Check, ClipboardList, Images, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Sparkles,
   Store, Users,
 } from "lucide-react";
 
@@ -34,13 +35,13 @@ type Props = {
   onToggleNavCollapsed: () => void;
 };
 
-type AdminSection = "overview" | "orders" | "buyers" | "catalog" | "media";
+type AdminSection = "overview" | "orders" | "buyers" | "catalog" | "media" | "manual";
 type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & { price: string; stock: string };
 
 function readAdminQuery() {
   const params = new URLSearchParams(window.location.search);
   const requestedSection = params.get("section");
-  const validSections: AdminSection[] = ["overview", "orders", "buyers", "catalog", "media"];
+  const validSections: AdminSection[] = ["overview", "orders", "buyers", "catalog", "media", "manual"];
   return {
     section: validSections.includes(requestedSection as AdminSection) ? requestedSection as AdminSection : "overview",
     buyerSearch: params.get("buyerSearch") ?? "",
@@ -1080,6 +1081,21 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
             <Images size={17} aria-hidden="true" className="shrink-0" />
             {!navCollapsed && <span>{t("mediaGallery")}</span>}
           </button>
+
+          <button
+            data-testid="admin-manual-nav"
+            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              navCollapsed
+                ? "size-10 mx-auto justify-center"
+                : "w-full gap-3 px-3 py-2.5"
+            } ${section === "manual" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            aria-current={section === "manual" ? "page" : undefined}
+            onClick={() => { setSection("manual"); onCloseNav(); }}
+            title={navCollapsed ? t("adminUserManual") : undefined}
+          >
+            <BookOpen size={17} aria-hidden="true" className="shrink-0" />
+            {!navCollapsed && <span>{t("adminUserManual")}</span>}
+          </button>
         </div>
 
         <div className={`border-t border-slate-100 flex items-center bg-slate-50/50 ${navCollapsed ? "p-2 justify-center" : "p-3 gap-2.5"}`}>
@@ -1149,6 +1165,10 @@ export default function AdminDashboard({ portalData, isFetching, onPortalRefresh
 
         {section === "media" && (
           <MediaSection />
+        )}
+
+        {section === "manual" && (
+          <AdminUserManual onNavigate={setSection} />
         )}
 
         {section === "catalog" && (

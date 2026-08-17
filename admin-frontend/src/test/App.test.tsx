@@ -110,6 +110,18 @@ describe("admin application workflows", () => {
     await screen.findByRole("table", { name: "Catalog management" });
   });
 
+  it("opens the user manual from a deep link and returns to a live section", async () => {
+    window.history.replaceState(null, "", "/?section=manual");
+    render(<LanguageProvider><App /></LanguageProvider>);
+
+    expect(screen.getByRole("heading", { name: "User manual" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Maintain the catalog/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Open section/ }));
+
+    expect(window.location.search).toContain("section=catalog");
+    await screen.findByRole("table", { name: "Catalog management" });
+  });
+
   it("sends buyer and catalog filters to paginated APIs", async () => {
     window.history.replaceState(null, "", "/?section=buyers&buyerSearch=shop&buyerStatus=disabled&buyerPage=2");
     render(<LanguageProvider><App /></LanguageProvider>);
