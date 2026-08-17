@@ -40,6 +40,10 @@ jobs:
           python --version
           node --version
           npm --version
+      - name: Create isolated Python environment
+        run: |
+          python -m venv .runner-cache/ci-venv
+          echo "$PWD/.runner-cache/ci-venv/bin" >> "$GITHUB_PATH"
       - name: Install pnpm
         run: npm install --global pnpm@10.32.1
       - name: Install Python test dependencies
