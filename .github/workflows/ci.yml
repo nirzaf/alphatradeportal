@@ -54,7 +54,7 @@ jobs:
           pnpm --filter alpha-trade-admin run test
           pnpm --filter alpha-trade-super-admin run test
           pnpm --filter alpha-trade-auth-service run typecheck
-          pnpm --filter alpha-trade-auth-service run test -- --test-concurrency=1
+          pnpm --filter alpha-trade-auth-service run test
       - name: Build all artifacts
         run: |
           python -m compileall -q backend/app scripts/seed-db.py
