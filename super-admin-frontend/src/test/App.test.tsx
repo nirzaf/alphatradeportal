@@ -30,6 +30,7 @@ vi.mock("@/api/superAdmin", () => ({
   orders: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
   settings: vi.fn().mockResolvedValue({ values: { buyer_maintenance_mode: false, enable_inventory: true, outbox_flush_enabled: false, image_enhancement_api_key_configured: true, image_enhancement_allowed_models: ["model"] } }),
   health: vi.fn().mockResolvedValue({ status: "healthy", checks: { database: "ok", auth_service: "ok", gemini: "not_configured" }, settings: {}, outboxPending: 0, imageEnhancement: { queued: 0, processing: 0, failed: 0, lastError: null } }),
+  imageEnhancementUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1, queued: 0, processing: 0, statusBreakdown: { completed: 3, failed: 1 }, daily: [{ date: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1 }] }),
   databaseEntities: vi.fn().mockResolvedValue({ entities: [{ key: "system_settings", fields: ["key", "value_json"], searchFields: ["key"], filterFields: [], sortFields: ["key"], defaultSort: "key", actions: ["manage_settings"] }] }),
   databaseRecords: vi.fn().mockResolvedValue({ entity: "system_settings", items: [{ id: "image_enhancement_api_key", values: { key: "image_enhancement_api_key", value_json: "[redacted]" }, redactedFields: ["value_json"], truncatedFields: [] }], page: 1, limit: 25, totalCount: 1, nextPage: null }),
   logSources: vi.fn().mockResolvedValue({ sources: ["app", "auth-service"] }),
@@ -43,7 +44,8 @@ describe("super-admin portal", () => {
   afterEach(() => cleanup());
 
   it("loads each operational workspace", async () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
     await screen.findByRole("heading", { name: "Overview" });
 
     for (const section of ["All users", "Orders", "Database operations", "Live logs", "Audit logs", "System settings", "System health", "AI image enhancement"]) {
@@ -65,6 +67,18 @@ describe("super-admin portal", () => {
     expect(screen.getAllByText("Redacted").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Manage records/ }));
     await screen.findByRole("heading", { name: "System settings" });
+  });
+
+  it("filters AI enhancement usage by date range and renders the report", async () => {
+    render(<LanguageProvider><App /></LanguageProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "AI image enhancement" }));
+    expect(await screen.findByRole("heading", { name: "Enhancement usage" })).toBeTruthy();
+    expect((await screen.findAllByText("Provider attempts")).length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-08-01" } });
+    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-08-17" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run report" }));
+    await waitFor(() => expect(api.imageEnhancementUsage).toHaveBeenLastCalledWith({ date_from: "2026-08-01", date_to: "2026-08-17" }));
   });
 
   it("monitors, pauses, exports, and traces live logs", async () => {
