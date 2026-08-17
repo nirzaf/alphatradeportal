@@ -1,5 +1,8 @@
 # Self-hosted CI/CD runners
 
+For the operator-facing GitHub trigger, release, verification, and recovery
+procedure, see [`GITHUB_CI_CD_OPERATIONS.md`](./GITHUB_CI_CD_OPERATIONS.md).
+
 This repository uses two separate GitHub Actions runner trust boundaries:
 
 | Runner label | Workloads | Production access |
