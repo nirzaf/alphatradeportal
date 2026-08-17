@@ -1,0 +1,3 @@
+# Populate this file on the prod-runner host with:
+# ssh-keyscan -H <production-hostname-or-ip>
+# Review the fingerprint out-of-band before saving it.

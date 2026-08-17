@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+release_sha="${1:?release SHA is required}"
+test "$(git rev-parse HEAD)" = "$release_sha"
+test -f /run/secrets/deploy_key
+test -f /run/secrets/known_hosts
+: "${DEPLOY_BASE_DOMAIN:?DEPLOY_BASE_DOMAIN is required}"
+
+remote_host="${DEPLOY_HOST:-host.docker.internal}"
+remote_user="${DEPLOY_USER:-root}"
+archive="/tmp/alphatrade-release-$release_sha.tar.gz"
+remote_archive="/tmp/alphatrade-release-$release_sha.tar.gz"
+remote_opts=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/run/secrets/known_hosts -i /run/secrets/deploy_key)
+
+cleanup() {
+  rm -f "$archive"
+}
+trap cleanup EXIT
+
+git archive --format=tar.gz --output="$archive" "$release_sha"
+archive_hash="$(sha256sum "$archive" | cut -d' ' -f1)"
+scp "${remote_opts[@]}" "$archive" "$remote_user@$remote_host:$remote_archive"
+ssh "${remote_opts[@]}" "$remote_user@$remote_host" "set -eu
+  cd /opt/ckc
+  test -f .env
+  test \"\$(stat -c '%a' .env)\" = 600
+  test \"\$(sha256sum '$remote_archive' | cut -d' ' -f1)\" = '$archive_hash'
+  mkdir -p deploy-backups
+  tar -czf deploy-backups/pre-$release_sha.tar.gz --exclude='./deploy-backups' --exclude='./.env' --exclude='./nginx/ssl' --exclude='./nginx/acme' --exclude='./nginx/cache' --exclude='./db-data' --exclude='./rustfs-data' .
+  tar -xzf '$remote_archive' -C /opt/ckc
+  rm -f '$remote_archive'
+  echo '$release_sha' > .deployed-commit
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml build
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d --no-build
+  sleep 10
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d nginx
+  curl --fail --silent --show-error -A 'Mozilla/5.0' https://api.$DEPLOY_BASE_DOMAIN/api/health/ready
+  test \"\$(docker inspect -f '{{.State.Health.Status}}' alphatrade-app)\" = healthy
+  test \"\$(docker inspect -f '{{.State.Health.Status}}' alphatrade-auth)\" = healthy
+  test \"\$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' https://$DEPLOY_BASE_DOMAIN/)\" = 200
+"

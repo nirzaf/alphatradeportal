@@ -1,0 +1,48 @@
+name: Production CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: alphatrade-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy exact CI commit
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.event == 'push' }}
+    runs-on: [self-hosted, linux, alphatrade-prod]
+    environment:
+      name: production
+    timeout-minutes: 45
+    steps:
+      - name: Clean workspace
+        run: |
+          git reset --hard HEAD || true
+          git clean -ffdx
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          clean: true
+          fetch-depth: 1
+      - name: Verify trusted release identity
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.workflow_run.head_sha }}"
+          test "${{ github.event.workflow_run.head_branch }}" = main
+      - name: Deploy through host maintenance wrapper
+        env:
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
+        run: bash infra/github-runners/deploy-commit "$RELEASE_SHA"
+      - name: Remove workspace state
+        if: always()
+        run: git clean -ffdx
