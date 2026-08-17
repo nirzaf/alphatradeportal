@@ -92,7 +92,10 @@ available.
 
 ## CI flow
 
-`CI` runs on pull requests and pushes to `main`. The quality job runs all
+`CI` runs on pull requests and pushes to `main`. Each isolated job fetches the
+exact workflow SHA using the ephemeral GitHub token and a shallow Git fetch;
+this avoids depending on the GitHub Actions checkout archive endpoint. The
+quality job runs all
 existing backend, auth, shared, frontend, build, and Compose checks. The E2E
 suite remains available through the repository's explicit E2E scripts, but is
 not run by the push/PR workflow or used as the production release gate.
