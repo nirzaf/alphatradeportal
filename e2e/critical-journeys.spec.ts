@@ -196,6 +196,10 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
   await productDialog.getByRole("button", { name: "Add product" }).click();
   await expect(productDialog.getByAltText("Product image 1")).toBeVisible();
   await productDialog.getByRole("button", { name: "Close" }).click();
+  // The catalog query is server-backed; reload after the mutation so the
+  // assertion does not depend on a stale client-side list snapshot.
+  await page.reload();
+  await page.getByRole("button", { name: "Catalog" }).click();
   await page.getByPlaceholder(/Search catalog/i).fill(productName);
   const adminProductRow = page.getByRole("row").filter({ hasText: productName });
   await expect(adminProductRow).toBeVisible();
