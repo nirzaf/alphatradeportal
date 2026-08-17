@@ -31,11 +31,14 @@ jobs:
             git reset --hard HEAD
             git clean -ffdx
           fi
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          clean: true
-          fetch-depth: 1
+      - name: Fetch exact release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" fetch --no-tags --depth=1 origin "${RELEASE_SHA}"
+          git checkout --detach FETCH_HEAD
       - name: Verify trusted release identity
         run: |
           test "$(git rev-parse HEAD)" = "${{ github.event.workflow_run.head_sha }}"
