@@ -178,7 +178,7 @@ services:
       RUSTFS_ACCESS_KEY: local-test-rustfs
       RUSTFS_SECRET_KEY: local-test-rustfs-secret
       RUSTFS_BUCKET: products
-      RUSTFS_PUBLIC_URL: http://127.0.0.1:${TEST_RUSTFS_PORT:-59000}
+      RUSTFS_PUBLIC_URL: ${TEST_RUSTFS_PUBLIC_URL:-http://127.0.0.1:${TEST_RUSTFS_PORT:-59000}}
     depends_on:
       test-auth:
         condition: service_healthy

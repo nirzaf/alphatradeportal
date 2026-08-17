@@ -3,6 +3,10 @@ import { expect, test } from "@playwright/test";
 import { ADMIN_URL, AUTH_URL, BUYER_URL, browserSignIn, latestOtp, latestPasswordResetLink } from "./helpers";
 
 const SUPER_ADMIN_URL = process.env.SUPER_ADMIN_URL ?? process.env.E2E_SUPER_ADMIN_URL ?? "http://127.0.0.1:5175";
+const TEST_RUSTFS_URL = process.env.TEST_RUSTFS_URL ?? "http://127.0.0.1:59000";
+const STAGED_IMAGE_PATTERN = new RegExp(
+  `${TEST_RUSTFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/products/staged/`,
+);
 
 test.describe.configure({ mode: "serial" });
 
@@ -195,7 +199,7 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
   await page.getByPlaceholder(/Search catalog/i).fill(productName);
   const adminProductRow = page.getByRole("row").filter({ hasText: productName });
   await expect(adminProductRow).toBeVisible();
-  await expect(adminProductRow.locator("img")).toHaveAttribute("src", /127\.0\.0\.1:59000\/products\/staged\//);
+  await expect(adminProductRow.locator("img")).toHaveAttribute("src", STAGED_IMAGE_PATTERN);
 
   const buyerContext = await browser.newContext();
   const buyerPage = await buyerContext.newPage();
@@ -204,7 +208,7 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
     await buyerPage.getByPlaceholder(/Search products/i).fill(productName);
     const productCard = buyerPage.locator("article.productCard").filter({ hasText: productName });
     await expect(productCard).toBeVisible();
-    await expect(productCard.locator("img").first()).toHaveAttribute("src", /127\.0\.0\.1:59000\/products\/staged\//);
+    await expect(productCard.locator("img").first()).toHaveAttribute("src", STAGED_IMAGE_PATTERN);
   } finally {
     await buyerContext.close();
   }
