@@ -5,7 +5,7 @@ repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/test-environment.sh
 source "$repo_dir/scripts/test-environment.sh"
 compose_file="$repo_dir/docker-compose.test.yml"
-artifacts_dir="$repo_dir/.test-artifacts"
+artifacts_dir="$repo_dir/test-artifacts"
 project_name="${COMPOSE_PROJECT_NAME:-alphatrade-test}"
 compose=(docker compose -p "$project_name" -f "$compose_file")
 
