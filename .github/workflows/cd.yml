@@ -51,6 +51,7 @@ jobs:
         env:
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
           DEPLOY_BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
+          DEPLOY_HOST: DEPLOYMENT_HOST_REDACTED
         run: bash infra/github-runners/deploy-commit "$RELEASE_SHA"
       - name: Remove workspace state
         if: always()

@@ -137,6 +137,10 @@ Only these external values are required for runner infrastructure:
 - `BASE_DOMAIN`: GitHub production Environment variable used for post-deploy
   public health verification.
 
+The deployment workflow pins `DEPLOY_HOST` to the reviewed VPS address whose
+host key is mounted in `PROD_KNOWN_HOSTS`; it does not rely on Docker's host
+alias for SSH identity verification.
+
 Production runtime secrets remain in `/opt/ckc/.env` and are never exposed to
 PR CI or written by the workflow. No super-admin password, database password,
 JWT secret, Cloudflare credential, or API token is required by these workflows.
