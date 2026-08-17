@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { updateProfile } from "./api/auth";
 import { useOptionalAuth } from "./contexts/AuthContext";
 
@@ -50,14 +58,21 @@ const translations = {
     archive: "Archive",
     restore: "Restore",
     archiveReason: "Archive reason",
-    archiveProductNotice: "This removes the product from the buyer catalog while preserving its order history.",
-    restoreProductNotice: "This returns the product to the buyer catalog using its saved details.",
-    invalidImageContent: "This file is not a valid JPEG, PNG, WebP, or AVIF image.",
-    expiredProductUpload: "This staged image has expired or is no longer available. Upload it again.",
-    objectStorageUploadFailed: "The image could not be stored. Try uploading it again.",
-    productEditConflict: "This product changed after you opened it. Reopen the editor and apply your changes again.",
+    archiveProductNotice:
+      "This removes the product from the buyer catalog while preserving its order history.",
+    restoreProductNotice:
+      "This returns the product to the buyer catalog using its saved details.",
+    invalidImageContent:
+      "This file is not a valid JPEG, PNG, WebP, or AVIF image.",
+    expiredProductUpload:
+      "This staged image has expired or is no longer available. Upload it again.",
+    objectStorageUploadFailed:
+      "The image could not be stored. Try uploading it again.",
+    productEditConflict:
+      "This product changed after you opened it. Reopen the editor and apply your changes again.",
     needHelp: "Need help?",
-    announcementMessage: "Islandwide delivery on wholesale orders over Rs. 50,000",
+    announcementMessage:
+      "Islandwide delivery on wholesale orders over Rs. 50,000",
     portalNavigation: "Portal navigation",
     searchOrders: "Search orders…",
     english: "English",
@@ -67,14 +82,17 @@ const translations = {
     wholesaleSimplified: "Wholesale, simplified",
     onePlatform: "One platform.",
     twoPowerfulViews: "Two powerful views.",
-    loginStory: "Manage purchasing as a verified trade buyer or oversee the marketplace as an administrator.",
+    loginStory:
+      "Manage purchasing as a verified trade buyer or oversee the marketplace as an administrator.",
     buyerWorkspace: "Buyer workspace",
     buyerWorkspaceDesc: "Orders, deliveries, and purchasing history",
     adminCommandCenter: "Admin command centre",
-    adminCommandCenterDesc: "Retention, approvals, catalog, and operational insight",
+    adminCommandCenterDesc:
+      "Retention, approvals, catalog, and operational insight",
     buyerAccountStatus: "Account status",
     adminPortalTitle: "Administrator access",
-    adminPortalMessage: "This portal is reserved for verified trade buyers. Your administrator workspace has moved to the dedicated Admin Console — continue there to manage orders, buyers and the catalog.",
+    adminPortalMessage:
+      "This portal is reserved for verified trade buyers. Your administrator workspace has moved to the dedicated Admin Console — continue there to manage orders, buyers and the catalog.",
     signIn: "Sign in",
     secureTradePortal: "ALPHA TRADE CENTRE - Secure Trade Portal",
     securePortal: "SECURE PORTAL",
@@ -96,32 +114,48 @@ const translations = {
     creatingAccount: "Creating account…",
     sendingLink: "Sending link…",
     sendResetLink: "Send reset link",
-    signInDesc: "Sign in with your business email and password to access your trade account.",
+    signInDesc:
+      "Sign in with your business email and password to access your trade account.",
     verifyEmailDesc: "Verify your email before submitting your buyer profile.",
-    resetEmailDesc: "We will send a secure, single-use link if the account exists.",
+    resetEmailDesc:
+      "We will send a secure, single-use link if the account exists.",
     backToSignIn: "Back to sign in",
-    checkEmailVerifyNotice: "Check your email to verify your account, then return here to sign in.",
-    passwordResetSentNotice: "If that email is registered, a password reset link will arrive shortly.",
+    checkEmailVerifyNotice:
+      "Check your email to verify your account, then return here to sign in.",
+    passwordResetSentNotice:
+      "If that email is registered, a password reset link will arrive shortly.",
     mobileNumber: "Mobile number",
     optionalEmail: "Email (optional)",
     emailOrMobile: "Email or mobile number",
     mobileVerification: "MOBILE VERIFICATION",
     verifyMobileNumber: "Verify your mobile number",
-    mobileRegistrationDesc: "Register with a Sri Lankan mobile number. If you add an email, the same verification code will be sent there when available.",
-    enterSmsOtp: "Enter the six-digit code sent to your mobile number or supplied email.",
+    mobileRegistrationDesc:
+      "Register with a Sri Lankan mobile number. If you add an email, the same verification code will be sent there when available.",
+    enterSmsOtp:
+      "Enter the six-digit code sent to your mobile number or supplied email.",
     smsResetDesc: "Enter the SMS code and choose a new password.",
-    resetIdentifierDesc: "Enter your email or Sri Lankan mobile number to recover your account.",
-    mobileSignInDesc: "Sign in with your mobile number or verified email and password.",
+    resetIdentifierDesc:
+      "Enter your email or Sri Lankan mobile number to recover your account.",
+    mobileSignInDesc:
+      "Sign in with your mobile number or verified email and password.",
     otpSentTo: "A verification code was sent to {destination}.",
-    otpSent: "A verification code was sent to your available verification channels.",
-    registrationOtpSent: "A verification code was sent to your mobile number and supplied email when available.",
-    invalidMobileNumber: "Enter a valid Sri Lankan mobile number such as 0771234567.",
-    authenticationFailed: "Authentication failed. Check your details and try again.",
-    sessionEstablishmentFailed: "Sign-in succeeded, but we couldn’t establish your browser session. Please try again.",
-    accountAlreadyExistsSignIn: "This account is already registered. Sign in explicitly or recover your password.",
-    otpDeliveryUnavailable: "We could not deliver a verification code. No new account was kept; please try again.",
+    otpSent:
+      "A verification code was sent to your available verification channels.",
+    registrationOtpSent:
+      "A verification code was sent to your mobile number and supplied email when available.",
+    invalidMobileNumber:
+      "Enter a valid Sri Lankan mobile number such as 0771234567.",
+    authenticationFailed:
+      "Authentication failed. Check your details and try again.",
+    sessionEstablishmentFailed:
+      "Sign-in succeeded, but we couldn’t establish your browser session. Please try again.",
+    accountAlreadyExistsSignIn:
+      "This account is already registered. Sign in explicitly or recover your password.",
+    otpDeliveryUnavailable:
+      "We could not deliver a verification code. No new account was kept; please try again.",
     continue: "Continue",
-    verifiedMobile: "Your verified mobile number will be used for this buyer account.",
+    verifiedMobile:
+      "Your verified mobile number will be used for this buyer account.",
     newMobileNumber: "New mobile number",
     mobileUpdated: "Your mobile number was verified and updated.",
     invalidOtp: "The verification code is invalid or expired.",
@@ -129,8 +163,10 @@ const translations = {
     verified: "Verified",
     buyerRegistration: "BUYER REGISTRATION",
     completeTradeProfile: "Complete your trade profile",
-    profileSetupDesc: "Your mobile number is verified. Submit your business details for administrator approval.",
-    buyerProfileSetupDesc: "Your mobile number is verified. Submit your business details for administrator approval.",
+    profileSetupDesc:
+      "Your mobile number is verified. Submit your business details for administrator approval.",
+    buyerProfileSetupDesc:
+      "Your mobile number is verified. Submit your business details for administrator approval.",
     alreadyRegistered: "Already registered?",
     switchingToSignIn: "Returning to sign in…",
     switchToSignInFailed: "Unable to return to sign in. Please try again.",
@@ -138,33 +174,42 @@ const translations = {
     submitForApproval: "Submit for approval",
     approvalPendingTitle: "Approval is pending",
     accessUnavailableTitle: "Portal access is unavailable",
-    approvalPendingDesc: "Your buyer registration and business profile are complete. An ALPHA TRADE CENTRE administrator is reviewing your application; you will be notified when access is approved.",
-    buyerApprovalPendingDesc: "Your buyer registration and business profile are complete. An ALPHA TRADE CENTRE administrator is reviewing your application; you will be notified when access is approved.",
-    accessUnavailableDesc: "Your portal account is currently unavailable. Contact an administrator if you believe this is incorrect.",
+    approvalPendingDesc:
+      "Your buyer registration and business profile are complete. An ALPHA TRADE CENTRE administrator is reviewing your application; you will be notified when access is approved.",
+    buyerApprovalPendingDesc:
+      "Your buyer registration and business profile are complete. An ALPHA TRADE CENTRE administrator is reviewing your application; you will be notified when access is approved.",
+    accessUnavailableDesc:
+      "Your portal account is currently unavailable. Contact an administrator if you believe this is incorrect.",
     passwordRecovery: "PASSWORD RECOVERY",
     chooseNewPassword: "Choose a new password",
-    chooseNewPasswordDesc: "Use 8 to 20 characters and do not reuse an old password.",
+    chooseNewPasswordDesc:
+      "Use 8 to 20 characters and do not reuse an old password.",
     newPassword: "New password",
     confirmPassword: "Confirm password",
     updatePassword: "Update password",
     resetLinkMissingToken: "This reset link is missing its token.",
     passwordsDoNotMatch: "Passwords do not match.",
     resetLinkInvalid: "This reset link is invalid or expired.",
-    passwordChangedSuccess: "Your password was changed. You can now return to sign in.",
+    passwordChangedSuccess:
+      "Your password was changed. You can now return to sign in.",
     buyerAuthProgress: "Buyer account progress",
     buyerAuthStepSignIn: "Account",
     buyerAuthStepVerify: "Verify",
     buyerAuthStepComplete: "Ready",
     buyerAuthTrustTitle: "Built for confident wholesale purchasing.",
-    buyerAuthTrustCopy: "A secure trade workspace for clear pricing, verified suppliers, and reliable fulfilment.",
+    buyerAuthTrustCopy:
+      "A secure trade workspace for clear pricing, verified suppliers, and reliable fulfilment.",
     buyerAuthTrustPointOne: "Verified supplier catalogue",
     buyerAuthTrustPointTwo: "Islandwide delivery support",
-    invalidCredentials: "Email or password is incorrect. Check your credentials and try again.",
-    issuedCredentials: "Use the credentials issued by your ALPHA TRADE CENTRE administrator.",
+    invalidCredentials:
+      "Email or password is incorrect. Check your credentials and try again.",
+    issuedCredentials:
+      "Use the credentials issued by your ALPHA TRADE CENTRE administrator.",
     wholesaleMarketplace: "WHOLESALE MARKETPLACE",
     stockBusiness: "Stock your business.",
     growConfidence: "Grow with confidence.",
-    marketplaceDesc: "Trusted products, transparent trade pricing, and reliable islandwide delivery — all in one place.",
+    marketplaceDesc:
+      "Trusted products, transparent trade pricing, and reliable islandwide delivery — all in one place.",
     products: "Products",
     dispatch: "Dispatch",
     tradeBuyers: "Trade buyers",
@@ -205,7 +250,8 @@ const translations = {
     favourites: "Favourites",
     favouriteItems: "Favourite items",
     noFavoritesYet: "No favourite items yet",
-    noFavoritesDesc: "Click the heart icon on any product in the trade catalog to save it to your favourites.",
+    noFavoritesDesc:
+      "Click the heart icon on any product in the trade catalog to save it to your favourites.",
     editProductAction: "Edit product: {name}",
     archiveProductAction: "Archive product: {name}",
     restoreProductAction: "Restore product: {name}",
@@ -242,18 +288,21 @@ const translations = {
     removeFromCart: "Remove from cart",
     cartItemsSummary: "{products} products · {cases} cases total",
     reviewOrder: "Review your order",
-    reviewOrderDescription: "You are about to submit a wholesale order worth {amount}. Confirm the details before continuing.",
+    reviewOrderDescription:
+      "You are about to submit a wholesale order worth {amount}. Confirm the details before continuing.",
     confirmSubmitOrder: "Confirm and submit order",
     cartEmpty: "Your cart is empty",
     cartEmptyDesc: "Add wholesale products to start an order.",
     subtotal: "Subtotal",
-    paymentSeparately: "Payment will be arranged separately after order submission.",
+    paymentSeparately:
+      "Payment will be arranged separately after order submission.",
     submitOrder: "Submit order",
     orderSubmitted: "Order #{id} submitted successfully!",
     orderFailed: "Failed to submit order. Please try again.",
     productDetails: "PRODUCT DETAILS",
     productDescription: "Product description",
-    productDescriptionText: "This wholesale product is sourced from verified suppliers and prepared for reliable business purchasing.",
+    productDescriptionText:
+      "This wholesale product is sourced from verified suppliers and prepared for reliable business purchasing.",
     orderConfirmed: "Order confirmed",
     preparingOrder: "Preparing order",
     packingItems: "Warehouse is packing your items",
@@ -265,7 +314,8 @@ const translations = {
     orderStatus: "ORDER STATUS",
     tracking: "Tracking #{id}",
     currentStatus: "CURRENT STATUS",
-    trackingUnavailable: "Live carrier tracking details are not available for this order yet.",
+    trackingUnavailable:
+      "Live carrier tracking details are not available for this order yet.",
     packageBreakdown: "Order package breakdown",
     totalOrder: "Total wholesale order: {count} cases.",
     account: "TRADE ACCOUNT",
@@ -287,21 +337,29 @@ const translations = {
     logisticsTerms: "LOGISTICS TERMS",
     deliveryPolicy: "Delivery & shipping policy",
     islandwideLogistics: "Islandwide wholesale logistics",
-    deliveryPolicyDesc: "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
-    freeDeliveryRule: "Free delivery: On wholesale orders exceeding Rs. 50,000.",
-    metroDispatch: "Metro dispatch: 24 to 48 hours for Western & Central provinces.",
-    outstationDispatch: "Outstation dispatch: 48 to 72 hours for Northern, Eastern & Southern provinces.",
+    deliveryPolicyDesc:
+      "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
+    freeDeliveryRule:
+      "Free delivery: On wholesale orders exceeding Rs. 50,000.",
+    metroDispatch:
+      "Metro dispatch: 24 to 48 hours for Western & Central provinces.",
+    outstationDispatch:
+      "Outstation dispatch: 48 to 72 hours for Northern, Eastern & Southern provinces.",
     selfPickup: "Self-pickup: Central Warehouse pickup available on weekdays.",
     gotIt: "Got it",
     qualityGuarantee: "QUALITY GUARANTEE",
     supplierAssurance: "Verified supplier assurance",
-    supplierAssuranceDesc: "Every brand listed on ALPHA TRADE CENTRE is verified through direct manufacturer contracts or authorized importers.",
+    supplierAssuranceDesc:
+      "Every brand listed on ALPHA TRADE CENTRE is verified through direct manufacturer contracts or authorized importers.",
     warehouseInspection: "Warehouse quality inspection",
-    warehouseInspectionDesc: "Every batch undergoes a shelf-life check before dispatch.",
+    warehouseInspectionDesc:
+      "Every batch undergoes a shelf-life check before dispatch.",
     damagedReplacement: "Damaged item replacement",
-    damagedReplacementDesc: "Seven-day replacement or credit note for damaged goods.",
+    damagedReplacementDesc:
+      "Seven-day replacement or credit note for damaged goods.",
     batchTraceability: "Batch traceability",
-    batchTraceabilityDesc: "Certified quality and compliance records are maintained.",
+    batchTraceabilityDesc:
+      "Certified quality and compliance records are maintained.",
     notifications: "Notifications",
     adminAlerts: "ADMIN ALERTS",
     newApprovalRequests: "New approval requests",
@@ -310,8 +368,10 @@ const translations = {
     reviewApprovals: "Review approvals",
     noOrderUpdates: "No order updates.",
     allCaughtUp: "All caught up",
-    noPendingApprovalsDesc: "New buyer registration requests will appear here for verification and approval.",
-    noOrderUpdatesDesc: "You will receive updates when your orders change status or are dispatched.",
+    noPendingApprovalsDesc:
+      "New buyer registration requests will appear here for verification and approval.",
+    noOrderUpdatesDesc:
+      "You will receive updates when your orders change status or are dispatched.",
     markAllAsRead: "Mark all as read",
     pendingReview: "Pending review",
     requestedAccess: "Requested access",
@@ -322,7 +382,8 @@ const translations = {
     recentActivity: "Activity",
     reviewNow: "Review",
     noUnreadNotifications: "No unread notifications",
-    allCaughtUpDesc: "You have read all recent notifications and order updates.",
+    allCaughtUpDesc:
+      "You have read all recent notifications and order updates.",
     adminConsole: "ADMIN CONSOLE",
     brandName: "ALPHA TRADE CENTRE",
     allSystemsOperational: "All systems operational",
@@ -330,21 +391,29 @@ const translations = {
     adminSignInEyebrow: "SECURE ADMIN SIGN-IN",
     adminMfaEyebrow: "ADMINISTRATOR SECURITY",
     adminMfaTitle: "Verify your administrator access",
-    adminMfaDesc: "Enter the six-digit code from your authenticator app to continue securely.",
-    adminEmailOtpDesc: "A one-time security code will be sent to your verified administrator email address.",
+    adminMfaDesc:
+      "Enter the six-digit code from your authenticator app to continue securely.",
+    adminEmailOtpDesc:
+      "A one-time security code will be sent to your verified administrator email address.",
     adminSecurityNotice: "Protected administrator workspace",
     adminAccessOnly: "Admin access required",
-    adminAccessOnlyDesc: "This workspace is restricted to ALPHA TRADE CENTRE administrators.",
-    adminAccessOnlyHint: "Sign in with an administrator account to manage orders, buyers, and catalog operations.",
+    adminAccessOnlyDesc:
+      "This workspace is restricted to ALPHA TRADE CENTRE administrators.",
+    adminAccessOnlyHint:
+      "Sign in with an administrator account to manage orders, buyers, and catalog operations.",
     authenticatorCode: "Authenticator code",
     mfaSetupEyebrow: "ADMINISTRATOR SECURITY",
     mfaSetupTitle: "Set up authenticator MFA",
-    mfaSetupDesc: "Administrator access requires a TOTP authenticator and one-time backup codes.",
-    mfaSetupFailed: "Unable to start MFA setup. Check your password and try again.",
-    invalidAuthenticatorCode: "Invalid authenticator code. Check the code and try again.",
+    mfaSetupDesc:
+      "Administrator access requires a TOTP authenticator and one-time backup codes.",
+    mfaSetupFailed:
+      "Unable to start MFA setup. Check your password and try again.",
+    invalidAuthenticatorCode:
+      "Invalid authenticator code. Check the code and try again.",
     generateSetupCode: "Generate setup code",
     generatingSetupCode: "Generating setup code…",
-    mfaScanDesc: "Open your authenticator app, scan the QR code, then enter the six-digit code it shows.",
+    mfaScanDesc:
+      "Open your authenticator app, scan the QR code, then enter the six-digit code it shows.",
     mfaQrLabel: "Authenticator setup QR code",
     hideSetupKey: "Hide setup key",
     manualSetupKey: "Can’t scan? Enter the key manually",
@@ -387,7 +456,8 @@ const translations = {
     contactFinance: "Contact finance for payment terms",
     purchasing: "PURCHASING",
     monthlySpend: "Monthly spend",
-    monthlySpendChartSummary: "Monthly purchasing spend for the last six months. Total spend is {total}.",
+    monthlySpendChartSummary:
+      "Monthly purchasing spend for the last six months. Total spend is {total}.",
     monthlySpendTable: "Monthly purchasing spend data",
     totalSpend: "Total spend",
     lastSixMonths: "Last six months",
@@ -403,13 +473,15 @@ const translations = {
     amount: "Amount",
     noOrders: "No orders submitted yet.",
     noSavedProducts: "No saved products",
-    saveProductsDesc: "Save products from the catalog when this feature is enabled for your account.",
+    saveProductsDesc:
+      "Save products from the catalog when this feature is enabled for your account.",
     noReorderLists: "No reorder lists",
     reorderListsDesc: "Reorder lists will appear after they are saved.",
     browseCatalog: "Browse catalog",
     adminDashboard: "ADMIN DASHBOARD",
     platformOverview: "Platform overview",
-    platformOverviewDesc: "Monitor buyer activity, catalog health, and order flow.",
+    platformOverviewDesc:
+      "Monitor buyer activity, catalog health, and order flow.",
     lastUpdated: "Last updated",
     refreshing: "Refreshing…",
     sixMonths: "6 months",
@@ -424,7 +496,8 @@ const translations = {
     inStockCount: "{count} in stock",
     retention: "RETENTION",
     buyerRetention: "Buyer retention",
-    retentionDescription: "Percentage of buyers who placed at least one order in the given period.",
+    retentionDescription:
+      "Percentage of buyers who placed at least one order in the given period.",
     healthy: "Healthy",
     approvals: "APPROVALS",
     pendingApprovalCount: "{count} pending approvals",
@@ -432,7 +505,8 @@ const translations = {
     userRetention: "USER RETENTION",
     buyerActivityMatrix: "Buyer activity matrix",
     buyerManagement: "Buyer management",
-    buyerManagementDesc: "Review buyer applications, account health, and access status.",
+    buyerManagementDesc:
+      "Review buyer applications, account health, and access status.",
     totalBuyers: "Total buyers",
     active: "Active",
     suspended: "Suspended",
@@ -447,12 +521,16 @@ const translations = {
     confirm: "Confirm",
     confirmAction: "Confirm action",
     confirmStatusChange: "Confirm status change",
-    statusChangeWarning: "This changes the buyer’s portal access. Add a reason so the action can be audited.",
+    statusChangeWarning:
+      "This changes the buyer’s portal access. Add a reason so the action can be audited.",
     reasonPlaceholder: "Explain this status change…",
-    orderActionWarning: "This changes the order lifecycle and may affect fulfillment. Continue only if you have reviewed the order.",
+    orderActionWarning:
+      "This changes the order lifecycle and may affect fulfillment. Continue only if you have reviewed the order.",
     catalogManagement: "Catalog management",
-    catalogManagementDesc: "Keep products, pricing, and stock information accurate for buyers.",
-    productDescriptionHint: "Add clear product information for administrators and buyers.",
+    catalogManagementDesc:
+      "Keep products, pricing, and stock information accurate for buyers.",
+    productDescriptionHint:
+      "Add clear product information for administrators and buyers.",
     badge: "Badge",
     productDetail: "Product details",
     productDetailReadOnly: "View-only product details",
@@ -460,7 +538,8 @@ const translations = {
     backToCatalog: "Back to catalog",
     editProductActionLabel: "Edit product",
     loadingProductDetail: "Loading product details…",
-    productDetailLoadFailed: "Unable to load this product. Return to the catalog and try again.",
+    productDetailLoadFailed:
+      "Unable to load this product. Return to the catalog and try again.",
     productNotFound: "Product not found",
     noDescription: "No description has been added.",
     offerPrice: "Offer price",
@@ -501,13 +580,16 @@ const translations = {
     saving: "Saving…",
     saveProduct: "Add product",
     noCatalogProducts: "No catalog products available.",
-    unableLoad: "Unable to load portal data. Check your connection and try again.",
+    unableLoad:
+      "Unable to load portal data. Check your connection and try again.",
     unableLoadBuyers: "Unable to load buyers. Try again.",
     unableUpdateBuyer: "Unable to update buyer. Try again.",
-    unableSaveProduct: "Unable to save product. Check the fields and try again.",
+    unableSaveProduct:
+      "Unable to save product. Check the fields and try again.",
     quantity: "Quantity",
     orderManagement: "Order management",
-    orderManagementDesc: "Review order activity and move each order through fulfillment.",
+    orderManagementDesc:
+      "Review order activity and move each order through fulfillment.",
     loadingOrders: "Loading orders…",
     allStatuses: "All statuses",
     loadMoreOrders: "Load more orders",
@@ -540,23 +622,27 @@ const translations = {
     loadingProductImages: "Loading attached images…",
     attachedImageCount: "Attached images: {count}",
     removeProductImage: "Remove product image {number}",
-    unableLoadProductImages: "Unable to load all product images. The available images are shown.",
+    unableLoadProductImages:
+      "Unable to load all product images. The available images are shown.",
     uploadImage: "Upload image",
     uploading: "Uploading…",
     imageTooLarge: "Image too large (max 5MB)",
-    imageDimensionsRejected: "Image dimensions must be between 200 and 6000 pixels.",
+    imageDimensionsRejected:
+      "Image dimensions must be between 200 and 6000 pixels.",
     invalidImageType: "Only JPEG, PNG, WebP, or AVIF allowed",
     remove: "Remove",
     superAdminPortal: "SUPER ADMIN PORTAL",
     superAdminAccess: "Super Admin access",
     superAdminVerification: "Super Admin verification",
-    superAdminVerificationDesc: "Enter the six-digit code sent to your verified email address.",
+    superAdminVerificationDesc:
+      "Enter the six-digit code sent to your verified email address.",
     sendVerificationCode: "Send verification code",
     verifyAndContinue: "Verify and continue",
     secureVerification: "SECURE VERIFICATION",
     verifyYourIdentity: "Verify your identity",
     checkYourEmail: "Check your email",
-    otpSentDesc: "Enter the 6-digit security code sent to your verified email address.",
+    otpSentDesc:
+      "Enter the 6-digit security code sent to your verified email address.",
     codeDeliveryAddress: "Security code delivery",
     codeSent: "Code sent",
     sendingCode: "Sending code…",
@@ -567,8 +653,10 @@ const translations = {
     resendIn: "Resend in {seconds}s",
     otpExpiryNotice: "The code expires in 5 minutes and can only be used once.",
     secureSessionNotice: "Encrypted, session-bound verification",
-    otpSendFailed: "We couldn't send the code. Check your connection and try again.",
-    otpInvalid: "That code is invalid or expired. Request a new code and try again.",
+    otpSendFailed:
+      "We couldn't send the code. Check your connection and try again.",
+    otpInvalid:
+      "That code is invalid or expired. Request a new code and try again.",
     allUsers: "All users",
     auditLogs: "Audit logs",
     systemSettings: "System settings",
@@ -591,11 +679,14 @@ const translations = {
     emailUnverified: "Email unverified",
     emailAddress: "Email address",
     addEmailAddress: "Add email address",
-    emailVerificationPending: "Verification link sent. Check your inbox, then open the link to finish adding your email.",
+    emailVerificationPending:
+      "Verification link sent. Check your inbox, then open the link to finish adding your email.",
     resendEmailVerification: "Resend verification link",
     emailVerificationSent: "Verification link sent to your email address.",
-    emailVerificationFailed: "We couldn't send the verification link. Try again.",
-    emailAlreadyInUse: "That email address is already linked to another account.",
+    emailVerificationFailed:
+      "We couldn't send the verification link. Try again.",
+    emailAlreadyInUse:
+      "That email address is already linked to another account.",
     selectedUsers: "selected users",
     allSources: "All sources",
     businessAudit: "Business",
@@ -632,7 +723,8 @@ const translations = {
     liveLogs: "Live logs",
     databaseEntities: "Entities",
     databaseRecords: "Database records",
-    databaseReadOnlyNotice: "Records are read-only here. Management actions use validated, audited workflows.",
+    databaseReadOnlyNotice:
+      "Records are read-only here. Management actions use validated, audited workflows.",
     manageInAdminConsole: "Manage in Admin Console",
     manageRecords: "Manage records",
     searchDatabaseRecords: "Search records…",
@@ -687,7 +779,8 @@ const translations = {
     manageCategories: "Manage categories",
     selectCategory: "Select a category",
     productImages: "Product images",
-    productImagesHint: "Upload up to 12 JPEG, PNG, WebP, or AVIF images. The first image is used as the catalog cover.",
+    productImagesHint:
+      "Upload up to 12 JPEG, PNG, WebP, or AVIF images. The first image is used as the catalog cover.",
     uploadImages: "Upload images",
     productImageNumber: "Product image {number}",
     primaryImage: "Primary",
@@ -703,13 +796,15 @@ const translations = {
     edit: "Edit",
     saveChanges: "Save changes",
     imageEnhancement: "AI image enhancement",
-    imageEnhancementDesc: "Create a clean square product image while preserving the original.",
+    imageEnhancementDesc:
+      "Create a clean square product image while preserving the original.",
     enhanceImages: "Enhance images",
     retryEnhancements: "Retry failed images",
     queueingEnhancement: "Queueing…",
     loadingImageEnhancements: "Loading image status…",
     unableLoadImageEnhancements: "Unable to load image status. Try again.",
-    unableQueueImageEnhancements: "Unable to queue image enhancement. Try again.",
+    unableQueueImageEnhancements:
+      "Unable to queue image enhancement. Try again.",
     enhancementNotStarted: "Not started",
     enhancementQueued: "Queued",
     enhancementProcessing: "Processing",
@@ -724,7 +819,8 @@ const translations = {
     enhancementStep: "Step {step} of 3",
     enhancementLiveProgress: "Image enhancement progress",
     imageEnhancementControl: "Image enhancement control",
-    manualImageEnhancementDesc: "Enhancement runs only when you select images and start it. Originals stay live until approval.",
+    manualImageEnhancementDesc:
+      "Enhancement runs only when you select images and start it. Originals stay live until approval.",
     enhanceSelectedImages: "Enhance selected images",
     enhanceTriggerTooltip: "Run AI enhancement on the selected images",
     enhancementPendingApproval: "Awaiting approval",
@@ -736,21 +832,27 @@ const translations = {
     rejectEnhancedImage: "Reject image",
     approveAllEnhancedImages: "Approve all",
     rejectAllEnhancedImages: "Reject all",
-    unableReviewImageEnhancements: "Unable to review enhanced images. Refresh and try again.",
+    unableReviewImageEnhancements:
+      "Unable to review enhanced images. Refresh and try again.",
     reviewImageEnhancements: "Review enhanced images",
-    imageEnhancementControlDesc: "Process new or existing catalog images asynchronously. Originals are always retained.",
+    imageEnhancementControlDesc:
+      "Process new or existing catalog images asynchronously. Originals are always retained.",
     enhancementUsageKicker: "AI USAGE REPORT",
     enhancementUsageTitle: "Enhancement usage",
-    enhancementUsageDescription: "Track enhancement jobs and recorded provider attempts for any month or date range. The report combines product-image and Media Gallery jobs.",
+    enhancementUsageDescription:
+      "Track enhancement jobs and recorded provider attempts for any month or date range. The report combines product-image and Media Gallery jobs.",
     enhancementUsageRunReport: "Run report",
     enhancementUsageRequested: "Jobs requested",
     enhancementUsageProviderAttempts: "Provider attempts",
     enhancementUsageCompleted: "Completed jobs",
     enhancementUsageFailed: "Failed jobs",
     enhancementUsageDailyTitle: "Daily activity",
-    enhancementUsageDailyDescription: "Bars show jobs created on each day in the selected range.",
-    enhancementUsageChartSummary: "AI enhancement usage chart: {requested} jobs requested from {from} to {to}.",
-    enhancementUsageNote: "Provider attempts are the persisted worker attempt counts. A retry increases attempts while remaining part of the same enhancement job.",
+    enhancementUsageDailyDescription:
+      "Bars show jobs created on each day in the selected range.",
+    enhancementUsageChartSummary:
+      "AI enhancement usage chart: {requested} jobs requested from {from} to {to}.",
+    enhancementUsageNote:
+      "Provider attempts are the persisted worker attempt counts. A retry increases attempts while remaining part of the same enhancement job.",
     reprocessImageEnhancements: "Reprocess selected products",
     productIds: "Product IDs",
     productIdsPlaceholder: "Example: 101, 102, 103",
@@ -760,7 +862,8 @@ const translations = {
     retryFailedMail: "Retry failed mail",
     saveImageEnhancementSettings: "Save enhancement settings",
     imageEnhancementEnabled: "Enable image enhancement",
-    imageEnhancementEnabledDesc: "Allow explicitly selected images to be queued and processed.",
+    imageEnhancementEnabledDesc:
+      "Allow explicitly selected images to be queued and processed.",
     imageEnhancementWorker: "Enable background worker",
     imageEnhancementWorkerDesc: "Allow the server to process queued images.",
     geminiModel: "Approved Gemini model",
@@ -769,59 +872,92 @@ const translations = {
     maxRetries: "Maximum retries",
     enhancementPrompt: "Enhancement prompt",
     geminiApiKey: "Gemini API key",
-    geminiApiKeyConfigured: "A key is already configured. Enter a new key only to rotate it.",
+    geminiApiKeyConfigured:
+      "A key is already configured. Enter a new key only to rotate it.",
     geminiApiKeyPlaceholder: "Enter a Gemini API key",
-    geminiApiKeyHint: "Write-only secret. It is encrypted on the server and never displayed or logged.",
+    geminiApiKeyHint:
+      "Write-only secret. It is encrypted on the server and never displayed or logged.",
     mediaGallery: "Media Gallery",
     adminUserManual: "User manual",
     adminManualKicker: "ADMIN OPERATIONS GUIDE",
-    adminManualDescription: "A practical guide to reviewing buyers, processing orders, maintaining the catalog, and keeping every operational action accountable.",
+    adminManualDescription:
+      "A practical guide to reviewing buyers, processing orders, maintaining the catalog, and keeping every operational action accountable.",
     adminManualQuickStart: "Quick start",
     adminManualSearchAndFilter: "Search and filter",
     adminManualReasonAndAudit: "Reasoned and auditable",
     adminManualBeforeYouStart: "Before you start",
-    adminManualBeforeYouStartDesc: "Use the manual as a task guide, then open the relevant section to complete the work in the live console.",
-    adminManualBeforeYouStartItem1: "Confirm the buyer, order, or product record before changing it.",
-    adminManualBeforeYouStartItem2: "Use filters and status chips to narrow the working set.",
-    adminManualBeforeYouStartItem3: "Add a clear reason whenever a workflow asks for one.",
+    adminManualBeforeYouStartDesc:
+      "Use the manual as a task guide, then open the relevant section to complete the work in the live console.",
+    adminManualBeforeYouStartItem1:
+      "Confirm the buyer, order, or product record before changing it.",
+    adminManualBeforeYouStartItem2:
+      "Use filters and status chips to narrow the working set.",
+    adminManualBeforeYouStartItem3:
+      "Add a clear reason whenever a workflow asks for one.",
     adminManualQuickStartTitle: "Your first three actions",
-    adminManualQuickStartDesc: "The quickest route from sign-in to a safe operational decision.",
-    adminManualQuickStartStep1: "Sign in and complete the administrator email security code.",
-    adminManualQuickStartStep2: "Review the overview for pending work and system health.",
-    adminManualQuickStartStep3: "Open a section, verify the record, then complete the audited action.",
+    adminManualQuickStartDesc:
+      "The quickest route from sign-in to a safe operational decision.",
+    adminManualQuickStartStep1:
+      "Sign in and complete the administrator email security code.",
+    adminManualQuickStartStep2:
+      "Review the overview for pending work and system health.",
+    adminManualQuickStartStep3:
+      "Open a section, verify the record, then complete the audited action.",
     adminManualVisualGuide: "Visual guide",
     adminManualTopicsTitle: "How to use the Admin Console",
     adminManualScreenshotLabel: "Screen reference",
-    adminManualScreenshotCaption: "Illustrative screen reference showing the location and hierarchy of the live Admin Console controls.",
+    adminManualScreenshotCaption:
+      "Illustrative screen reference showing the location and hierarchy of the live Admin Console controls.",
     adminManualOverviewTitle: "Overview and daily triage",
-    adminManualOverviewDesc: "Start here to understand marketplace activity and what needs attention.",
-    adminManualOverviewStep1: "Read Active buyers, Pending approvals, and Total orders to identify the day’s priority.",
-    adminManualOverviewStep2: "Use the recent orders and approval panels to jump into work that needs a decision.",
-    adminManualOverviewStep3: "Use Refresh when you return to the console or after completing an action.",
+    adminManualOverviewDesc:
+      "Start here to understand marketplace activity and what needs attention.",
+    adminManualOverviewStep1:
+      "Read Active buyers, Pending approvals, and Total orders to identify the day’s priority.",
+    adminManualOverviewStep2:
+      "Use the recent orders and approval panels to jump into work that needs a decision.",
+    adminManualOverviewStep3:
+      "Use Refresh when you return to the console or after completing an action.",
     adminManualBuyersTitle: "Review and manage buyers",
-    adminManualBuyersDesc: "Approve legitimate applications and protect account access with clear status changes.",
-    adminManualBuyersStep1: "Search by business or contact name, then narrow results with the status filter.",
-    adminManualBuyersStep2: "Open the buyer row and compare the business details before approving, suspending, or rejecting.",
-    adminManualBuyersStep3: "Provide a concise reason when requested; the status change is recorded for audit and the buyer is notified when applicable.",
+    adminManualBuyersDesc:
+      "Approve legitimate applications and protect account access with clear status changes.",
+    adminManualBuyersStep1:
+      "Search by business or contact name, then narrow results with the status filter.",
+    adminManualBuyersStep2:
+      "Open the buyer row and compare the business details before approving, suspending, or rejecting.",
+    adminManualBuyersStep3:
+      "Provide a concise reason when requested; the status change is recorded for audit and the buyer is notified when applicable.",
     adminManualOrdersTitle: "Process orders",
-    adminManualOrdersDesc: "Move orders through review and fulfillment while preserving the order history.",
-    adminManualOrdersStep1: "Search by order number or buyer and filter by the current order status.",
-    adminManualOrdersStep2: "Open the order details to verify items, totals, delivery information, and the buyer.",
-    adminManualOrdersStep3: "Use the available transition or fulfillment action only after reviewing the warning and current state.",
+    adminManualOrdersDesc:
+      "Move orders through review and fulfillment while preserving the order history.",
+    adminManualOrdersStep1:
+      "Search by order number or buyer and filter by the current order status.",
+    adminManualOrdersStep2:
+      "Open the order details to verify items, totals, delivery information, and the buyer.",
+    adminManualOrdersStep3:
+      "Use the available transition or fulfillment action only after reviewing the warning and current state.",
     adminManualCatalogTitle: "Maintain the catalog",
-    adminManualCatalogDesc: "Keep products, pricing, stock, categories, and images accurate for buyers.",
-    adminManualCatalogStep1: "Search products and use category, stock, or activity filters to find the right record.",
-    adminManualCatalogStep2: "Open details to review images, price, stock, SKU, and product description before editing.",
-    adminManualCatalogStep3: "Save validated changes, or archive a product with a clear reason when it should leave the buyer catalog.",
+    adminManualCatalogDesc:
+      "Keep products, pricing, stock, categories, and images accurate for buyers.",
+    adminManualCatalogStep1:
+      "Search products and use category, stock, or activity filters to find the right record.",
+    adminManualCatalogStep2:
+      "Open details to review images, price, stock, SKU, and product description before editing.",
+    adminManualCatalogStep3:
+      "Save validated changes, or archive a product with a clear reason when it should leave the buyer catalog.",
     adminManualSecurityTitle: "Security and safe operations",
-    adminManualSecurityDesc: "Use the console with least privilege, visible accountability, and secure sign-out habits.",
-    adminManualSecurityStep1: "Sign in with your administrator account and complete the one-time email security code.",
-    adminManualSecurityStep2: "Never share passwords or verification codes; sign out when using a shared or unattended device.",
-    adminManualSecurityStep3: "There is no permanent delete workflow: use the validated status, archive, retry, or transition action provided by the console.",
+    adminManualSecurityDesc:
+      "Use the console with least privilege, visible accountability, and secure sign-out habits.",
+    adminManualSecurityStep1:
+      "Sign in with your administrator account and complete the one-time email security code.",
+    adminManualSecurityStep2:
+      "Never share passwords or verification codes; sign out when using a shared or unattended device.",
+    adminManualSecurityStep3:
+      "There is no permanent delete workflow: use the validated status, archive, retry, or transition action provided by the console.",
     adminManualOpenSection: "Open section",
     adminManualProtectedWorkspace: "Protected workspace",
     adminManualNeedHelpTitle: "Need a guided handoff?",
-    adminManualNeedHelpDesc: "If a record is unclear or an action would change business access or fulfillment, pause and follow your internal approval process before continuing.",
+    adminManualNeedHelpDesc:
+      "If a record is unclear or an action would change business access or fulfillment, pause and follow your internal approval process before continuing.",
     adminManualBackToOverview: "Back to overview",
     mediaLibrary: "Media Library",
     uploadMedia: "Upload Media",
@@ -832,7 +968,8 @@ const translations = {
     switchCamera: "Switch Camera",
     retakePhoto: "Retake",
     usePhoto: "Use Photo",
-    cameraPermissionDenied: "Camera access was denied or is unavailable. Please check browser permissions.",
+    cameraPermissionDenied:
+      "Camera access was denied or is unavailable. Please check browser permissions.",
     dropFilesToUpload: "Drag & drop images here or click to browse",
     mediaDetails: "Media Details",
     dimensions: "Dimensions",
@@ -842,7 +979,8 @@ const translations = {
     altText: "Alt Text",
     saveDetails: "Save details",
     deleteMedia: "Delete permanently",
-    deleteMediaConfirm: "Are you sure you want to permanently delete this media asset?",
+    deleteMediaConfirm:
+      "Are you sure you want to permanently delete this media asset?",
     mediaSearchPlaceholder: "Search media by name or title…",
     allFormats: "All formats",
     sortByName: "Name (A–Z)",
@@ -886,7 +1024,8 @@ const translations = {
     uploadTab: "Upload / Camera",
     gridSize: "Grid size",
     closeCamera: "Close Camera",
-    cameraCaptureNotice: "Position the product in frame and click the shutter button.",
+    cameraCaptureNotice:
+      "Position the product in frame and click the shutter button.",
     loading: "Loading…",
     loadingMedia: "Loading media assets…",
     generalError: "An unexpected error occurred. Please try again.",
@@ -912,7 +1051,8 @@ const translations = {
     categoryRequired: "செயலில் உள்ள வகையைத் தேர்ந்தெடுக்கவும்.",
     packSizeRequired: "பொதி அளவு அவசியம்.",
     positivePriceRequired: "பூஜ்ஜியத்தை விட அதிகமான விலையை உள்ளிடவும்.",
-    validStockRequired: "பூஜ்ஜியம் அல்லது அதற்கு மேற்பட்ட கையிருப்பு எண்ணிக்கையை உள்ளிடவும்.",
+    validStockRequired:
+      "பூஜ்ஜியம் அல்லது அதற்கு மேற்பட்ட கையிருப்பு எண்ணிக்கையை உள்ளிடவும்.",
     skuAlreadyExists: "இந்த SKU ஏற்கனவே வேறு தயாரிப்பில் உள்ளது.",
     skuAvailable: "SKU கிடைக்கிறது.",
     uploadInProgress: "படப் பதிவேற்றம் இன்னும் நடைபெறுகிறது",
@@ -924,14 +1064,21 @@ const translations = {
     archive: "காப்பகப்படுத்து",
     restore: "மீட்டமை",
     archiveReason: "காப்பகப்படுத்துவதற்கான காரணம்",
-    archiveProductNotice: "ஆர்டர் வரலாற்றைப் பாதுகாத்து, வாங்குபவர் பட்டியலிலிருந்து இத்தயாரிப்பு நீக்கப்படும்.",
-    restoreProductNotice: "சேமித்த விவரங்களுடன் இத்தயாரிப்பு மீண்டும் வாங்குபவர் பட்டியலில் சேர்க்கப்படும்.",
-    invalidImageContent: "இந்தக் கோப்பு சரியான JPEG, PNG, WebP அல்லது AVIF படம் அல்ல.",
-    expiredProductUpload: "இந்த தற்காலிகப் படம் காலாவதியானது அல்லது கிடைக்கவில்லை. மீண்டும் பதிவேற்றவும்.",
-    objectStorageUploadFailed: "படத்தைச் சேமிக்க முடியவில்லை. மீண்டும் பதிவேற்ற முயற்சிக்கவும்.",
-    productEditConflict: "நீங்கள் திறந்த பிறகு இந்தத் தயாரிப்பு மாற்றப்பட்டுள்ளது. எடிட்டரை மீண்டும் திறந்து மாற்றங்களைச் செய்யவும்.",
+    archiveProductNotice:
+      "ஆர்டர் வரலாற்றைப் பாதுகாத்து, வாங்குபவர் பட்டியலிலிருந்து இத்தயாரிப்பு நீக்கப்படும்.",
+    restoreProductNotice:
+      "சேமித்த விவரங்களுடன் இத்தயாரிப்பு மீண்டும் வாங்குபவர் பட்டியலில் சேர்க்கப்படும்.",
+    invalidImageContent:
+      "இந்தக் கோப்பு சரியான JPEG, PNG, WebP அல்லது AVIF படம் அல்ல.",
+    expiredProductUpload:
+      "இந்த தற்காலிகப் படம் காலாவதியானது அல்லது கிடைக்கவில்லை. மீண்டும் பதிவேற்றவும்.",
+    objectStorageUploadFailed:
+      "படத்தைச் சேமிக்க முடியவில்லை. மீண்டும் பதிவேற்ற முயற்சிக்கவும்.",
+    productEditConflict:
+      "நீங்கள் திறந்த பிறகு இந்தத் தயாரிப்பு மாற்றப்பட்டுள்ளது. எடிட்டரை மீண்டும் திறந்து மாற்றங்களைச் செய்யவும்.",
     needHelp: "உதவி தேவையா?",
-    announcementMessage: "ரூ. 50,000க்கு மேற்பட்ட மொத்த வர்த்தக ஆர்டர்களுக்கு நாடளாவிய இலவச விநியோகம்",
+    announcementMessage:
+      "ரூ. 50,000க்கு மேற்பட்ட மொத்த வர்த்தக ஆர்டர்களுக்கு நாடளாவிய இலவச விநியோகம்",
     portalNavigation: "தள வழிசெலுத்தல்",
     searchOrders: "ஆர்டர்களைத் தேடுங்கள்…",
     english: "English",
@@ -941,14 +1088,17 @@ const translations = {
     wholesaleSimplified: "மொத்த வர்த்தகம், இனி மிக எளிது",
     onePlatform: "ஒரே தளம்.",
     twoPowerfulViews: "இரண்டு சக்திவாய்ந்த பார்வைகள்.",
-    loginStory: "சரிபார்க்கப்பட்ட வர்த்தக வாங்குபவராகக் கொள்முதலை நிர்வகியுங்கள், அல்லது நிர்வாகியாக சந்தையை மேற்பார்வையிடுங்கள்.",
+    loginStory:
+      "சரிபார்க்கப்பட்ட வர்த்தக வாங்குபவராகக் கொள்முதலை நிர்வகியுங்கள், அல்லது நிர்வாகியாக சந்தையை மேற்பார்வையிடுங்கள்.",
     buyerWorkspace: "வாங்குபவர் வர்த்தக தளம்",
     buyerWorkspaceDesc: "ஆர்டர்கள், விநியோகங்கள் மற்றும் கொள்முதல் வரலாறு",
     adminCommandCenter: "நிர்வாகக் கட்டுப்பாட்டு மையம்",
-    adminCommandCenterDesc: "வாடிக்கையாளர் தக்கவைப்பு, ஒப்புதல்கள், தயாரிப்பு பட்டியல் மற்றும் செயல்பாட்டுத் தகவல்கள்",
+    adminCommandCenterDesc:
+      "வாடிக்கையாளர் தக்கவைப்பு, ஒப்புதல்கள், தயாரிப்பு பட்டியல் மற்றும் செயல்பாட்டுத் தகவல்கள்",
     buyerAccountStatus: "கணக்கு நிலை",
     adminPortalTitle: "நிர்வாகி அணுகல்",
-    adminPortalMessage: "இத்தளம் சரிபார்க்கப்பட்ட வர்த்தக வாங்குபவர்களுக்கு மட்டுமே உரியது. உங்கள் நிர்வாகப் பணிகள் Admin Console-க்கு மாற்றப்பட்டுள்ளன — ஆர்டர்கள், வாங்குபவர்கள் மற்றும் பட்டியலை நிர்வகிக்க அங்கு செல்லவும்.",
+    adminPortalMessage:
+      "இத்தளம் சரிபார்க்கப்பட்ட வர்த்தக வாங்குபவர்களுக்கு மட்டுமே உரியது. உங்கள் நிர்வாகப் பணிகள் Admin Console-க்கு மாற்றப்பட்டுள்ளன — ஆர்டர்கள், வாங்குபவர்கள் மற்றும் பட்டியலை நிர்வகிக்க அங்கு செல்லவும்.",
     signIn: "உள்நுழைக",
     secureTradePortal: "ALPHA TRADE CENTRE - பாதுகாப்பான வர்த்தக தளம்",
     securePortal: "பாதுகாப்பான போர்டல்",
@@ -970,32 +1120,48 @@ const translations = {
     creatingAccount: "கணக்கு உருவாக்கப்படுகிறது…",
     sendingLink: "இணைப்பு அனுப்பப்படுகிறது…",
     sendResetLink: "மீட்டமைப்பு இணைப்பை அனுப்பவும்",
-    signInDesc: "உங்கள் வர்த்தக கணக்கை அணுக உங்கள் வணிக மின்னஞ்சல் மற்றும் கடவுச்சொல்லுடன் உள்நுழையவும்.",
-    verifyEmailDesc: "சுயவிவரத்தைச் சமர்ப்பிக்கும் முன் மின்னஞ்சலைச் சரிபார்க்கவும்.",
-    resetEmailDesc: "கணக்கு பதிவுசெய்யப்பட்டிருந்தால், பாதுகாப்பான ஒருமுறை இணைப்பு அனுப்பப்படும்.",
+    signInDesc:
+      "உங்கள் வர்த்தக கணக்கை அணுக உங்கள் வணிக மின்னஞ்சல் மற்றும் கடவுச்சொல்லுடன் உள்நுழையவும்.",
+    verifyEmailDesc:
+      "சுயவிவரத்தைச் சமர்ப்பிக்கும் முன் மின்னஞ்சலைச் சரிபார்க்கவும்.",
+    resetEmailDesc:
+      "கணக்கு பதிவுசெய்யப்பட்டிருந்தால், பாதுகாப்பான ஒருமுறை இணைப்பு அனுப்பப்படும்.",
     backToSignIn: "உள்நுழைவுக்குத் திரும்பு",
-    checkEmailVerifyNotice: "கணக்கைச் சரிபார்க்க மின்னஞ்சலைச் சரிபார்த்து, உள்நுழைய இங்கு வரவும்.",
-    passwordResetSentNotice: "மின்னஞ்சல் பதிவுசெய்யப்பட்டிருந்தால், கடவுச்சொல் மீட்டமைப்பு இணைப்பு விரைவில் வரும்.",
+    checkEmailVerifyNotice:
+      "கணக்கைச் சரிபார்க்க மின்னஞ்சலைச் சரிபார்த்து, உள்நுழைய இங்கு வரவும்.",
+    passwordResetSentNotice:
+      "மின்னஞ்சல் பதிவுசெய்யப்பட்டிருந்தால், கடவுச்சொல் மீட்டமைப்பு இணைப்பு விரைவில் வரும்.",
     mobileNumber: "கைபேசி எண்",
     optionalEmail: "மின்னஞ்சல் (விருப்பத்தேர்வு)",
     emailOrMobile: "மின்னஞ்சல் அல்லது கைபேசி எண்",
     mobileVerification: "கைபேசி சரிபார்ப்பு",
     verifyMobileNumber: "கைபேசி எண்ணைச் சரிபார்க்கவும்",
-    mobileRegistrationDesc: "இலங்கை கைபேசி எண்ணைப் பயன்படுத்திப் பதிவு செய்யவும். மின்னஞ்சல் உள்ளிட்டால், சரிபார்ப்புக் குறியீடு அதற்கும் அனுப்பப்படும்.",
-    enterSmsOtp: "கைபேசி எண் அல்லது மின்னஞ்சலுக்கு அனுப்பப்பட்ட 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
+    mobileRegistrationDesc:
+      "இலங்கை கைபேசி எண்ணைப் பயன்படுத்திப் பதிவு செய்யவும். மின்னஞ்சல் உள்ளிட்டால், சரிபார்ப்புக் குறியீடு அதற்கும் அனுப்பப்படும்.",
+    enterSmsOtp:
+      "கைபேசி எண் அல்லது மின்னஞ்சலுக்கு அனுப்பப்பட்ட 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
     smsResetDesc: "SMS குறியீட்டை உள்ளிட்டுப் புதிய கடவுச்சொல்லை அமைக்கவும்.",
-    resetIdentifierDesc: "கணக்கை மீட்க மின்னஞ்சல் அல்லது இலங்கை கைபேசி எண்ணை உள்ளிடவும்.",
-    mobileSignInDesc: "கைபேசி எண் அல்லது சரிபார்க்கப்பட்ட மின்னஞ்சல் மற்றும் கடவுச்சொல்லுடன் உள்நுழையவும்.",
+    resetIdentifierDesc:
+      "கணக்கை மீட்க மின்னஞ்சல் அல்லது இலங்கை கைபேசி எண்ணை உள்ளிடவும்.",
+    mobileSignInDesc:
+      "கைபேசி எண் அல்லது சரிபார்க்கப்பட்ட மின்னஞ்சல் மற்றும் கடவுச்சொல்லுடன் உள்நுழையவும்.",
     otpSentTo: "சரிபார்ப்புக் குறியீடு {destination}க்கு அனுப்பப்பட்டது.",
     otpSent: "சரிபார்ப்புக் குறியீடு கிடைக்கக்கூடிய வழிகளில் அனுப்பப்பட்டது.",
-    registrationOtpSent: "சரிபார்ப்புக் குறியீடு உங்கள் கைபேசி எண் மற்றும் மின்னஞ்சலுக்கு அனுப்பப்பட்டது.",
-    invalidMobileNumber: "0771234567 போன்ற சரியான இலங்கை கைபேசி எண்ணை உள்ளிடவும்.",
-    authenticationFailed: "அங்கீகரிப்பு தோல்வியடைந்தது. விவரங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
-    sessionEstablishmentFailed: "உள்நுழைவு வெற்றியடைந்தது, ஆனால் உங்கள் உலாவி அமர்வை உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
-    accountAlreadyExistsSignIn: "இந்த கணக்கு ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையவும் அல்லது உங்கள் கடவுச்சொல்லை மீட்டெடுக்கவும்.",
-    otpDeliveryUnavailable: "சரிபார்ப்புக் குறியீட்டை அனுப்ப முடியவில்லை. புதிய கணக்கு உருவாக்கப்படவில்லை; மீண்டும் முயற்சிக்கவும்.",
+    registrationOtpSent:
+      "சரிபார்ப்புக் குறியீடு உங்கள் கைபேசி எண் மற்றும் மின்னஞ்சலுக்கு அனுப்பப்பட்டது.",
+    invalidMobileNumber:
+      "0771234567 போன்ற சரியான இலங்கை கைபேசி எண்ணை உள்ளிடவும்.",
+    authenticationFailed:
+      "அங்கீகரிப்பு தோல்வியடைந்தது. விவரங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    sessionEstablishmentFailed:
+      "உள்நுழைவு வெற்றியடைந்தது, ஆனால் உங்கள் உலாவி அமர்வை உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    accountAlreadyExistsSignIn:
+      "இந்த கணக்கு ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையவும் அல்லது உங்கள் கடவுச்சொல்லை மீட்டெடுக்கவும்.",
+    otpDeliveryUnavailable:
+      "சரிபார்ப்புக் குறியீட்டை அனுப்ப முடியவில்லை. புதிய கணக்கு உருவாக்கப்படவில்லை; மீண்டும் முயற்சிக்கவும்.",
     continue: "தொடரவும்",
-    verifiedMobile: "சரிபார்க்கப்பட்ட கைபேசி எண் இக்கணக்கிற்குப் பயன்படுத்தப்படும்.",
+    verifiedMobile:
+      "சரிபார்க்கப்பட்ட கைபேசி எண் இக்கணக்கிற்குப் பயன்படுத்தப்படும்.",
     newMobileNumber: "புதிய கைபேசி எண்",
     mobileUpdated: "உங்கள் கைபேசி எண் சரிபார்க்கப்பட்டு புதுப்பிக்கப்பட்டது.",
     invalidOtp: "சரிபார்ப்புக் குறியீடு தவறானது அல்லது காலாவதியானது.",
@@ -1003,42 +1169,55 @@ const translations = {
     verified: "சரிபார்க்கப்பட்டது",
     buyerRegistration: "வாங்குபவர் பதிவு",
     completeTradeProfile: "வர்த்தக சுயவிவரத்தைப் பூர்த்தி செய்யவும்",
-    profileSetupDesc: "கைபேசி எண் சரிபார்க்கப்பட்டது. நிர்வாகி ஒப்புதலுக்காக வணிக விவரங்களைச் சமர்ப்பிக்கவும்.",
-    buyerProfileSetupDesc: "கைபேசி எண் சரிபார்க்கப்பட்டது. நிர்வாகி ஒப்புதலுக்காக வணிக விவரங்களைச் சமர்ப்பிக்கவும்.",
+    profileSetupDesc:
+      "கைபேசி எண் சரிபார்க்கப்பட்டது. நிர்வாகி ஒப்புதலுக்காக வணிக விவரங்களைச் சமர்ப்பிக்கவும்.",
+    buyerProfileSetupDesc:
+      "கைபேசி எண் சரிபார்க்கப்பட்டது. நிர்வாகி ஒப்புதலுக்காக வணிக விவரங்களைச் சமர்ப்பிக்கவும்.",
     alreadyRegistered: "ஏற்கனவே கணக்கு உள்ளதா?",
     switchingToSignIn: "உள்நுழைவுக்குத் திரும்புகிறது…",
-    switchToSignInFailed: "உள்நுழைவுக்குத் திரும்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    switchToSignInFailed:
+      "உள்நுழைவுக்குத் திரும்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     submitting: "சமர்ப்பிக்கப்படுகிறது…",
     submitForApproval: "ஒப்புதலுக்குச் சமர்ப்பிக்கவும்",
     approvalPendingTitle: "ஒப்புதல் நிலுவையில் உள்ளது",
     accessUnavailableTitle: "தள அணுகல் கிடைக்கவில்லை",
-    approvalPendingDesc: "உங்கள் வாங்குபவர் பதிவும் வணிகச் சுயவிவரமும் முடிந்துவிட்டன. ALPHA TRADE CENTRE நிர்வாகி உங்கள் விண்ணப்பத்தை மதிப்பாய்வு செய்கிறார்; அணுகல் அங்கீகரிக்கப்பட்டதும் உங்களுக்கு அறிவிக்கப்படும்.",
-    buyerApprovalPendingDesc: "உங்கள் வாங்குபவர் பதிவும் வணிகச் சுயவிவரமும் முடிந்துவிட்டன. ALPHA TRADE CENTRE நிர்வாகி உங்கள் விண்ணப்பத்தை மதிப்பாய்வு செய்கிறார்; அணுகல் அங்கீகரிக்கப்பட்டதும் உங்களுக்கு அறிவிக்கப்படும்.",
-    accessUnavailableDesc: "உங்கள் கணக்கு தற்போது முடக்கப்பட்டுள்ளது. இது தவறெனக் கருதினால் நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
+    approvalPendingDesc:
+      "உங்கள் வாங்குபவர் பதிவும் வணிகச் சுயவிவரமும் முடிந்துவிட்டன. ALPHA TRADE CENTRE நிர்வாகி உங்கள் விண்ணப்பத்தை மதிப்பாய்வு செய்கிறார்; அணுகல் அங்கீகரிக்கப்பட்டதும் உங்களுக்கு அறிவிக்கப்படும்.",
+    buyerApprovalPendingDesc:
+      "உங்கள் வாங்குபவர் பதிவும் வணிகச் சுயவிவரமும் முடிந்துவிட்டன. ALPHA TRADE CENTRE நிர்வாகி உங்கள் விண்ணப்பத்தை மதிப்பாய்வு செய்கிறார்; அணுகல் அங்கீகரிக்கப்பட்டதும் உங்களுக்கு அறிவிக்கப்படும்.",
+    accessUnavailableDesc:
+      "உங்கள் கணக்கு தற்போது முடக்கப்பட்டுள்ளது. இது தவறெனக் கருதினால் நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
     passwordRecovery: "கடவுச்சொல் மீட்பு",
     chooseNewPassword: "புதிய கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்",
-    chooseNewPasswordDesc: "8 முதல் 20 எழுத்துகளைப் பயன்படுத்தவும். பழைய கடவுச்சொல்லை மீண்டும் பயன்படுத்த வேண்டாம்.",
+    chooseNewPasswordDesc:
+      "8 முதல் 20 எழுத்துகளைப் பயன்படுத்தவும். பழைய கடவுச்சொல்லை மீண்டும் பயன்படுத்த வேண்டாம்.",
     newPassword: "புதிய கடவுச்சொல்",
     confirmPassword: "கடவுச்சொல்லை உறுதிப்படுத்தவும்",
     updatePassword: "கடவுச்சொல்லைப் புதுப்பிக்கவும்",
     resetLinkMissingToken: "இந்த மீட்டமைப்பு இணைப்பில் டோக்கன் இல்லை.",
     passwordsDoNotMatch: "கடவுச்சொற்கள் பொருந்தவில்லை.",
-    resetLinkInvalid: "இந்த மீட்டமைப்பு இணைப்பு செல்லுபடியாகாது அல்லது காலாவதியானது.",
-    passwordChangedSuccess: "கடவுச்சொல் மாற்றப்பட்டது. இப்போது நீங்கள் உள்நுழையலாம்.",
+    resetLinkInvalid:
+      "இந்த மீட்டமைப்பு இணைப்பு செல்லுபடியாகாது அல்லது காலாவதியானது.",
+    passwordChangedSuccess:
+      "கடவுச்சொல் மாற்றப்பட்டது. இப்போது நீங்கள் உள்நுழையலாம்.",
     buyerAuthProgress: "வாங்குபவர் கணக்கு நிலை",
     buyerAuthStepSignIn: "கணக்கு",
     buyerAuthStepVerify: "சரிபார்",
     buyerAuthStepComplete: "தயார்",
     buyerAuthTrustTitle: "நம்பகமான மொத்தக் கொள்முதலுக்காக உருவாக்கப்பட்டது.",
-    buyerAuthTrustCopy: "வெளிப்படையான விலைகள், சரிபார்க்கப்பட்ட விநியோகஸ்தர்கள் மற்றும் நம்பகமான டெலிவரிக்கான பாதுகாப்பான வர்த்தக தளம்.",
+    buyerAuthTrustCopy:
+      "வெளிப்படையான விலைகள், சரிபார்க்கப்பட்ட விநியோகஸ்தர்கள் மற்றும் நம்பகமான டெலிவரிக்கான பாதுகாப்பான வர்த்தக தளம்.",
     buyerAuthTrustPointOne: "சரிபார்க்கப்பட்ட விநியோகஸ்தர் பட்டியல்",
     buyerAuthTrustPointTwo: "நாடளாவிய விநியோக சேவை",
-    invalidCredentials: "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறானது. சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
-    issuedCredentials: "ALPHA TRADE CENTRE நிர்வாகி வழங்கிய சான்றுகளைப் பயன்படுத்தவும்.",
+    invalidCredentials:
+      "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறானது. சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    issuedCredentials:
+      "ALPHA TRADE CENTRE நிர்வாகி வழங்கிய சான்றுகளைப் பயன்படுத்தவும்.",
     wholesaleMarketplace: "மொத்த வர்த்தக தளம்",
     stockBusiness: "உங்கள் வணிகத் தேவைகளை நிரப்புங்கள்.",
     growConfidence: "நம்பிக்கையுடன் வளருங்கள்.",
-    marketplaceDesc: "நம்பகமான தயாரிப்புகள், வெளிப்படையான வர்த்தக விலைகள் மற்றும் நம்பகமான நாடளாவிய டெலிவரி — அனைத்தும் ஒரே இடத்தில்.",
+    marketplaceDesc:
+      "நம்பகமான தயாரிப்புகள், வெளிப்படையான வர்த்தக விலைகள் மற்றும் நம்பகமான நாடளாவிய டெலிவரி — அனைத்தும் ஒரே இடத்தில்.",
     products: "தயாரிப்புகள்",
     dispatch: "அனுப்புதல்",
     tradeBuyers: "வர்த்தக வாங்குபவர்கள்",
@@ -1079,7 +1258,8 @@ const translations = {
     favourites: "விருப்பங்கள்",
     favouriteItems: "விருப்பமான பொருட்கள்",
     noFavoritesYet: "விருப்பமான பொருட்கள் எதுவும் இல்லை",
-    noFavoritesDesc: "உங்கள் விருப்பமான பட்டியலில் சேர்க்க வணிகப் பட்டியலில் உள்ள எந்தவொரு தயாரிப்பிலும் உள்ள இதயக் குறியீட்டைக் கிளிக் செய்யவும்.",
+    noFavoritesDesc:
+      "உங்கள் விருப்பமான பட்டியலில் சேர்க்க வணிகப் பட்டியலில் உள்ள எந்தவொரு தயாரிப்பிலும் உள்ள இதயக் குறியீட்டைக் கிளிக் செய்யவும்.",
     editProductAction: "தயாரிப்பைத் திருத்து: {name}",
     archiveProductAction: "தயாரிப்பைக் காப்பகப்படுத்து: {name}",
     restoreProductAction: "தயாரிப்பை மீட்டமை: {name}",
@@ -1116,18 +1296,22 @@ const translations = {
     removeFromCart: "கூடையிலிருந்து நீக்கு",
     cartItemsSummary: "{products} தயாரிப்புகள் · மொத்தம் {cases} பெட்டிகள்",
     reviewOrder: "உங்கள் ஆர்டரை மதிப்பாய்வு செய்யவும்",
-    reviewOrderDescription: "நீங்கள் {amount} மதிப்புள்ள மொத்த ஆர்டரை சமர்ப்பிக்க உள்ளீர்கள். தொடரும் முன் விவரங்களை உறுதிப்படுத்தவும்.",
+    reviewOrderDescription:
+      "நீங்கள் {amount} மதிப்புள்ள மொத்த ஆர்டரை சமர்ப்பிக்க உள்ளீர்கள். தொடரும் முன் விவரங்களை உறுதிப்படுத்தவும்.",
     confirmSubmitOrder: "உறுதிசெய்து ஆர்டரை சமர்ப்பிக்கவும்",
     cartEmpty: "உங்கள் கூடை காலியாக உள்ளது",
-    cartEmptyDesc: "ஆர்டரைத் தொடங்க மொத்தத் தயாரிப்புகளைக் கூடையில் சேர்க்கவும்.",
+    cartEmptyDesc:
+      "ஆர்டரைத் தொடங்க மொத்தத் தயாரிப்புகளைக் கூடையில் சேர்க்கவும்.",
     subtotal: "கூட்டுத்தொகை",
-    paymentSeparately: "ஆர்டர் சமர்ப்பிக்கப்பட்ட பின் கட்டணம் தனியாக ஏற்பாடு செய்யப்படும்.",
+    paymentSeparately:
+      "ஆர்டர் சமர்ப்பிக்கப்பட்ட பின் கட்டணம் தனியாக ஏற்பாடு செய்யப்படும்.",
     submitOrder: "ஆர்டரை சமர்ப்பிக்கவும்",
     orderSubmitted: "ஆர்டர் #{id} வெற்றிகரமாக சமர்ப்பிக்கப்பட்டது!",
     orderFailed: "ஆர்டரை சமர்ப்பிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     productDetails: "தயாரிப்பு விவரங்கள்",
     productDescription: "தயாரிப்பு விளக்கம்",
-    productDescriptionText: "இம்மொத்தத் தயாரிப்பு சரிபார்க்கப்பட்ட விநியோகஸ்தர்களிடமிருந்து பெறப்பட்டு பாதுகாப்பாக விநியோகிக்கப்படுகிறது.",
+    productDescriptionText:
+      "இம்மொத்தத் தயாரிப்பு சரிபார்க்கப்பட்ட விநியோகஸ்தர்களிடமிருந்து பெறப்பட்டு பாதுகாப்பாக விநியோகிக்கப்படுகிறது.",
     orderConfirmed: "ஆர்டர் உறுதி செய்யப்பட்டது",
     preparingOrder: "ஆர்டர் தயாராகிறது",
     packingItems: "கிடங்கில் பொருட்கள் பொதி செய்யப்படுகின்றன",
@@ -1139,7 +1323,8 @@ const translations = {
     orderStatus: "ஆர்டர் நிலை",
     tracking: "கண்காணிப்பு #{id}",
     currentStatus: "தற்போதைய நிலை",
-    trackingUnavailable: "இந்த ஆர்டருக்கான நேரடி கண்காணிப்பு விவரங்கள் இன்னும் கிடைக்கவில்லை.",
+    trackingUnavailable:
+      "இந்த ஆர்டருக்கான நேரடி கண்காணிப்பு விவரங்கள் இன்னும் கிடைக்கவில்லை.",
     packageBreakdown: "ஆர்டர் தொகுப்பு விவரம்",
     totalOrder: "மொத்தக் கொள்முதல் ஆர்டர்: {count} பெட்டிகள்.",
     account: "வர்த்தகக் கணக்கு",
@@ -1161,21 +1346,30 @@ const translations = {
     logisticsTerms: "விநியோக விதிமுறைகள்",
     deliveryPolicy: "டெலிவரி & விநியோகக் கொள்கை",
     islandwideLogistics: "நாடளாவிய மொத்த விநியோகக் கட்டமைப்பு",
-    deliveryPolicyDesc: "இலங்கையின் அனைத்து 25 மாவட்டங்களுக்கும் நம்பகமான விநியோக சேவை.",
-    freeDeliveryRule: "இலவச டெலிவரி: ரூ. 50,000க்கு மேற்பட்ட மொத்த ஆர்டர்களுக்கு.",
-    metroDispatch: "நகரப் பகுதி விநியோகம்: மேல் மற்றும் மத்திய மாகாணங்களுக்கு 24 முதல் 48 மணித்தியாலங்கள்.",
-    outstationDispatch: "வெளிமாவட்ட விநியோகம்: வடக்கு, கிழக்கு மற்றும் தென் மாகாணங்களுக்கு 48 முதல் 72 மணித்தியாலங்கள்.",
-    selfPickup: "நேரடிப் பெறுதல்: வார நாட்களில் மத்திய கிடங்கிலிருந்து நேரடியாகப் பெறலாம்.",
+    deliveryPolicyDesc:
+      "இலங்கையின் அனைத்து 25 மாவட்டங்களுக்கும் நம்பகமான விநியோக சேவை.",
+    freeDeliveryRule:
+      "இலவச டெலிவரி: ரூ. 50,000க்கு மேற்பட்ட மொத்த ஆர்டர்களுக்கு.",
+    metroDispatch:
+      "நகரப் பகுதி விநியோகம்: மேல் மற்றும் மத்திய மாகாணங்களுக்கு 24 முதல் 48 மணித்தியாலங்கள்.",
+    outstationDispatch:
+      "வெளிமாவட்ட விநியோகம்: வடக்கு, கிழக்கு மற்றும் தென் மாகாணங்களுக்கு 48 முதல் 72 மணித்தியாலங்கள்.",
+    selfPickup:
+      "நேரடிப் பெறுதல்: வார நாட்களில் மத்திய கிடங்கிலிருந்து நேரடியாகப் பெறலாம்.",
     gotIt: "புரிந்தது",
     qualityGuarantee: "தர உத்தரவாதம்",
     supplierAssurance: "சரிபார்க்கப்பட்ட விநியோகஸ்தர் உத்தரவாதம்",
-    supplierAssuranceDesc: "ALPHA TRADE CENTRE தளத்திலுள்ள அனைத்து வர்த்தக நாமங்களும் நேரடி உற்பத்தி ஒப்பந்தங்கள் அல்லது அங்கீகரிக்கப்பட்ட இறக்குமதியாளர்கள் மூலம் சரிபார்க்கப்பட்டவை.",
+    supplierAssuranceDesc:
+      "ALPHA TRADE CENTRE தளத்திலுள்ள அனைத்து வர்த்தக நாமங்களும் நேரடி உற்பத்தி ஒப்பந்தங்கள் அல்லது அங்கீகரிக்கப்பட்ட இறக்குமதியாளர்கள் மூலம் சரிபார்க்கப்பட்டவை.",
     warehouseInspection: "கிடங்கு தரப் பரிசோதனை",
-    warehouseInspectionDesc: "ஒவ்வொரு தொகுதியும் விநியோகத்திற்கு முன் பரிசோதிக்கப்படுகிறது.",
+    warehouseInspectionDesc:
+      "ஒவ்வொரு தொகுதியும் விநியோகத்திற்கு முன் பரிசோதிக்கப்படுகிறது.",
     damagedReplacement: "சேதமடைந்த பொருட்களுக்கான மாற்றீடு",
-    damagedReplacementDesc: "சேதமடைந்த பொருட்களுக்கு 7 நாட்களுக்குள் மாற்றுப் பொருள் அல்லது கிரெடிட் நோட் வழங்கப்படும்.",
+    damagedReplacementDesc:
+      "சேதமடைந்த பொருட்களுக்கு 7 நாட்களுக்குள் மாற்றுப் பொருள் அல்லது கிரெடிட் நோட் வழங்கப்படும்.",
     batchTraceability: "தொகுதி மூலமறிதல் (Batch Traceability)",
-    batchTraceabilityDesc: "சான்றளிக்கப்பட்ட தரம் மற்றும் இணக்கப் பதிவுகள் பராமரிக்கப்படுகின்றன.",
+    batchTraceabilityDesc:
+      "சான்றளிக்கப்பட்ட தரம் மற்றும் இணக்கப் பதிவுகள் பராமரிக்கப்படுகின்றன.",
     notifications: "அறிவிப்புகள்",
     adminAlerts: "நிர்வாக எச்சரிக்கைகள்",
     newApprovalRequests: "புதிய ஒப்புதல் கோரிக்கைகள்",
@@ -1184,8 +1378,10 @@ const translations = {
     reviewApprovals: "ஒப்புதல்களைப் பார்வையிடு",
     noOrderUpdates: "ஆர்டர் புதுப்பிப்புகள் இல்லை.",
     allCaughtUp: "அனைத்தும் புதுப்பிக்கப்பட்டது",
-    noPendingApprovalsDesc: "புதிய வாங்குபவர் பதிவு கோரிக்கைகள் சரிபார்ப்பு மற்றும் ஒப்புதலுக்காக இங்கே தோன்றும்.",
-    noOrderUpdatesDesc: "உங்கள் ஆர்டர்கள் நிலை மாறும் போது அல்லது அனுப்பப்படும் போது அறிவிப்புகள் இங்கே தோன்றும்.",
+    noPendingApprovalsDesc:
+      "புதிய வாங்குபவர் பதிவு கோரிக்கைகள் சரிபார்ப்பு மற்றும் ஒப்புதலுக்காக இங்கே தோன்றும்.",
+    noOrderUpdatesDesc:
+      "உங்கள் ஆர்டர்கள் நிலை மாறும் போது அல்லது அனுப்பப்படும் போது அறிவிப்புகள் இங்கே தோன்றும்.",
     markAllAsRead: "அனைத்தையும் படித்ததாகக் குறிக்கவும்",
     pendingReview: "மதிப்பாய்வு நிலுவையில் உள்ளது",
     requestedAccess: "அணுகல் கோரப்பட்டது",
@@ -1204,21 +1400,29 @@ const translations = {
     adminSignInEyebrow: "பாதுகாப்பான நிர்வாகி உள்நுழைவு",
     adminMfaEyebrow: "நிர்வாகி பாதுகாப்பு",
     adminMfaTitle: "நிர்வாகி அணுகலைச் சரிபார்க்கவும்",
-    adminMfaDesc: "பாதுகாப்பாகத் தொடர அங்கீகரிப்பு செயலியிலுள்ள 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
-    adminEmailOtpDesc: "ஒருமுறை பயன்படுத்தும் பாதுகாப்புக் குறியீடு உங்கள் நிர்வாக மின்னஞ்சலுக்கு அனுப்பப்படும்.",
+    adminMfaDesc:
+      "பாதுகாப்பாகத் தொடர அங்கீகரிப்பு செயலியிலுள்ள 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
+    adminEmailOtpDesc:
+      "ஒருமுறை பயன்படுத்தும் பாதுகாப்புக் குறியீடு உங்கள் நிர்வாக மின்னஞ்சலுக்கு அனுப்பப்படும்.",
     adminSecurityNotice: "பாதுகாக்கப்பட்ட நிர்வாக தளம்",
     adminAccessOnly: "நிர்வாகி அனுமதி தேவை",
-    adminAccessOnlyDesc: "இத்தளம் ALPHA TRADE CENTRE நிர்வாகிகளுக்கு மட்டுமே உரியது.",
-    adminAccessOnlyHint: "ஆர்டர்கள், வாங்குபவர்கள் மற்றும் தயாரிப்புப் பட்டியலை நிர்வகிக்க நிர்வாகக் கணக்கில் உள்நுழையவும்.",
+    adminAccessOnlyDesc:
+      "இத்தளம் ALPHA TRADE CENTRE நிர்வாகிகளுக்கு மட்டுமே உரியது.",
+    adminAccessOnlyHint:
+      "ஆர்டர்கள், வாங்குபவர்கள் மற்றும் தயாரிப்புப் பட்டியலை நிர்வகிக்க நிர்வாகக் கணக்கில் உள்நுழையவும்.",
     authenticatorCode: "அங்கீகரிப்புக் குறியீடு",
     mfaSetupEyebrow: "நிர்வாகி பாதுகாப்பு",
     mfaSetupTitle: "MFA பாதுகாப்பை அமைக்கவும்",
-    mfaSetupDesc: "நிர்வாகி அணுகலுக்கு TOTP அங்கீகரிப்பு செயலியும் காப்புக் குறியீடுகளும் அவசியமாகும்.",
-    mfaSetupFailed: "MFA அமைப்பைத் தொடங்க முடியவில்லை. கடவுச்சொல்லைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
-    invalidAuthenticatorCode: "அங்கீகரிப்புக் குறியீடு தவறானது. மீண்டும் முயற்சிக்கவும்.",
+    mfaSetupDesc:
+      "நிர்வாகி அணுகலுக்கு TOTP அங்கீகரிப்பு செயலியும் காப்புக் குறியீடுகளும் அவசியமாகும்.",
+    mfaSetupFailed:
+      "MFA அமைப்பைத் தொடங்க முடியவில்லை. கடவுச்சொல்லைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    invalidAuthenticatorCode:
+      "அங்கீகரிப்புக் குறியீடு தவறானது. மீண்டும் முயற்சிக்கவும்.",
     generateSetupCode: "அமைப்புக் குறியீட்டை உருவாக்கு",
     generatingSetupCode: "அமைப்புக் குறியீடு உருவாக்கப்படுகிறது…",
-    mfaScanDesc: "அங்கீகரிப்பு செயலியில் QR குறியீட்டை ஸ்கேன் செய்து, அதில் தோன்றும் 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
+    mfaScanDesc:
+      "அங்கீகரிப்பு செயலியில் QR குறியீட்டை ஸ்கேன் செய்து, அதில் தோன்றும் 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
     mfaQrLabel: "MFA அமைப்பிற்கான QR குறியீடு",
     hideSetupKey: "அமைப்பு விசையை மறை",
     manualSetupKey: "ஸ்கேன் செய்ய முடியவில்லையா? விசையை கைமுறையாக உள்ளிடவும்",
@@ -1231,7 +1435,8 @@ const translations = {
     controlCentre: "கட்டுப்பாட்டு மையம்",
     superAdminMenu: "முதன்மை நிர்வாகி வழிசெலுத்தல்",
     elevatedSession: "உயர் அனுமதி அமர்வு",
-    secureOpsDesc: "பாதுகாப்பான கணினி நிர்வாகம் மற்றும் செயல்பாட்டுக் கட்டுப்பாடு.",
+    secureOpsDesc:
+      "பாதுகாப்பான கணினி நிர்வாகம் மற்றும் செயல்பாட்டுக் கட்டுப்பாடு.",
     searchUsers: "பயனர்களைத் தேடுங்கள்",
     loadingUsers: "பயனர்கள் ஏற்றப்படுகின்றனர்…",
     noUsersMatch: "பயனர்கள் எவரும் காணப்படவில்லை.",
@@ -1261,7 +1466,8 @@ const translations = {
     contactFinance: "கட்டண விதிமுறைகளுக்கு நிதிப் பிரிவைத் தொடர்பு கொள்ளவும்",
     purchasing: "கொள்முதல்",
     monthlySpend: "மாதச் செலவு",
-    monthlySpendChartSummary: "கடந்த ஆறு மாதங்களுக்கான மாதாந்திர கொள்முதல் செலவு. மொத்த செலவு {total}.",
+    monthlySpendChartSummary:
+      "கடந்த ஆறு மாதங்களுக்கான மாதாந்திர கொள்முதல் செலவு. மொத்த செலவு {total}.",
     monthlySpendTable: "மாதாந்திர கொள்முதல் செலவுத் தரவு",
     totalSpend: "மொத்த செலவு",
     lastSixMonths: "கடந்த 6 மாதங்கள்",
@@ -1277,13 +1483,15 @@ const translations = {
     amount: "தொகை",
     noOrders: "ஆர்டர்கள் எதுவும் இதுவரை சமர்ப்பிக்கப்படவில்லை.",
     noSavedProducts: "சேமித்த தயாரிப்புகள் இல்லை",
-    saveProductsDesc: "பட்டியலிலிருந்து உங்களுக்குத் தேவையான தயாரிப்புகளை இங்கு சேமித்து வைக்கலாம்.",
+    saveProductsDesc:
+      "பட்டியலிலிருந்து உங்களுக்குத் தேவையான தயாரிப்புகளை இங்கு சேமித்து வைக்கலாம்.",
     noReorderLists: "மறுஆர்டர் பட்டியல்கள் இல்லை",
     reorderListsDesc: "சேமித்த பின் மறுஆர்டர் பட்டியல்கள் தோன்றும்.",
     browseCatalog: "பட்டியலை உலாவவும்",
     adminDashboard: "நிர்வாக முகப்புப் பலகை",
     platformOverview: "தளக் கண்ணோட்டம்",
-    platformOverviewDesc: "வாங்குபவர் செயல்பாடு, தயாரிப்புப் பட்டியல் மற்றும் ஆர்டர் ஓட்டத்தைக் கண்காணிக்கவும்.",
+    platformOverviewDesc:
+      "வாங்குபவர் செயல்பாடு, தயாரிப்புப் பட்டியல் மற்றும் ஆர்டர் ஓட்டத்தைக் கண்காணிக்கவும்.",
     lastUpdated: "கடைசியாக புதுப்பிக்கப்பட்டது",
     refreshing: "புதுப்பிக்கப்படுகிறது…",
     sixMonths: "6 மாதங்கள்",
@@ -1298,7 +1506,8 @@ const translations = {
     inStockCount: "கையிருப்பில் {count}",
     retention: "தக்கவைப்பு",
     buyerRetention: "வாங்குபவர் தக்கவைப்பு",
-    retentionDescription: "குறிப்பிட்ட காலத்தில் குறைந்தபட்சம் ஒரு ஆர்டரை சமர்ப்பித்த வாங்குபவர்களின் சதவீதம்.",
+    retentionDescription:
+      "குறிப்பிட்ட காலத்தில் குறைந்தபட்சம் ஒரு ஆர்டரை சமர்ப்பித்த வாங்குபவர்களின் சதவீதம்.",
     healthy: "சீராக உள்ளது",
     approvals: "ஒப்புதல்கள்",
     pendingApprovalCount: "{count} ஒப்புதல்கள் நிலுவையில் உள்ளன",
@@ -1306,7 +1515,8 @@ const translations = {
     userRetention: "பயனர் தக்கவைப்பு",
     buyerActivityMatrix: "வாங்குபவர் செயல்பாட்டு அட்டவணை",
     buyerManagement: "வாங்குபவர் மேலாண்மை",
-    buyerManagementDesc: "வாங்குபவர் விண்ணப்பங்கள், கணக்கு நிலை மற்றும் அணுகல் அனுமதிகளை நிர்வகிக்கவும்.",
+    buyerManagementDesc:
+      "வாங்குபவர் விண்ணப்பங்கள், கணக்கு நிலை மற்றும் அணுகல் அனுமதிகளை நிர்வகிக்கவும்.",
     totalBuyers: "மொத்த வாங்குபவர்கள்",
     active: "செயலில்",
     suspended: "இடைநிறுத்தப்பட்டது",
@@ -1321,12 +1531,16 @@ const translations = {
     confirm: "உறுதிப்படுத்து",
     confirmAction: "செயலை உறுதிப்படுத்து",
     confirmStatusChange: "நிலை மாற்றத்தை உறுதிப்படுத்து",
-    statusChangeWarning: "இது வாங்குபவரின் தள அணுகலை மாற்றும். தணிக்கைக்காகக் காரணத்தைக் குறிப்பிடவும்.",
+    statusChangeWarning:
+      "இது வாங்குபவரின் தள அணுகலை மாற்றும். தணிக்கைக்காகக் காரணத்தைக் குறிப்பிடவும்.",
     reasonPlaceholder: "இந்நிலை மாற்றத்திற்கான காரணத்தை விளக்கவும்…",
-    orderActionWarning: "இது ஆர்டர் செயல்முறையை மாற்றுவதுடன், விநியோகத்தையும் பாதிக்கலாம். முழுமையாக மதிப்பாய்வு செய்த பின்னரே தொடரவும்.",
+    orderActionWarning:
+      "இது ஆர்டர் செயல்முறையை மாற்றுவதுடன், விநியோகத்தையும் பாதிக்கலாம். முழுமையாக மதிப்பாய்வு செய்த பின்னரே தொடரவும்.",
     catalogManagement: "தயாரிப்புப் பட்டியல் மேலாண்மை",
-    catalogManagementDesc: "வாங்குபவர்களுக்கான தயாரிப்புகள், விலை மற்றும் கையிருப்புத் தகவல்களைத் துல்லியமாக வைத்திருங்கள்.",
-    productDescriptionHint: "நிர்வாகிகளுக்கும் வாங்குபவர்களுக்கும் தெளிவான தயாரிப்பு தகவலைச் சேர்க்கவும்.",
+    catalogManagementDesc:
+      "வாங்குபவர்களுக்கான தயாரிப்புகள், விலை மற்றும் கையிருப்புத் தகவல்களைத் துல்லியமாக வைத்திருங்கள்.",
+    productDescriptionHint:
+      "நிர்வாகிகளுக்கும் வாங்குபவர்களுக்கும் தெளிவான தயாரிப்பு தகவலைச் சேர்க்கவும்.",
     badge: "பேட்ஜ்",
     productDetail: "தயாரிப்பு விவரங்கள்",
     productDetailReadOnly: "பார்வைக்கு மட்டும் தயாரிப்பு விவரங்கள்",
@@ -1334,7 +1548,8 @@ const translations = {
     backToCatalog: "பட்டியலுக்குத் திரும்பு",
     editProductActionLabel: "தயாரிப்பைத் திருத்து",
     loadingProductDetail: "தயாரிப்பு விவரங்கள் ஏற்றப்படுகின்றன…",
-    productDetailLoadFailed: "இத்தயாரிப்பை ஏற்ற முடியவில்லை. பட்டியலுக்குத் திரும்பி மீண்டும் முயற்சிக்கவும்.",
+    productDetailLoadFailed:
+      "இத்தயாரிப்பை ஏற்ற முடியவில்லை. பட்டியலுக்குத் திரும்பி மீண்டும் முயற்சிக்கவும்.",
     productNotFound: "தயாரிப்பு காணப்படவில்லை",
     noDescription: "விளக்கம் எதுவும் சேர்க்கப்படவில்லை.",
     offerPrice: "சலுகை விலை",
@@ -1375,13 +1590,18 @@ const translations = {
     saving: "சேமிக்கப்படுகிறது…",
     saveProduct: "தயாரிப்பைச் சேர்",
     noCatalogProducts: "தயாரிப்புகள் எதுவும் பட்டியலில் இல்லை.",
-    unableLoad: "தளத் தரவை ஏற்ற முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
-    unableLoadBuyers: "வாங்குபவர்களை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
-    unableUpdateBuyer: "வாங்குபவரைப் புதுப்பிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
-    unableSaveProduct: "தயாரிப்பைச் சேமிக்க முடியவில்லை. புலங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    unableLoad:
+      "தளத் தரவை ஏற்ற முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    unableLoadBuyers:
+      "வாங்குபவர்களை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    unableUpdateBuyer:
+      "வாங்குபவரைப் புதுப்பிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    unableSaveProduct:
+      "தயாரிப்பைச் சேமிக்க முடியவில்லை. புலங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
     quantity: "அளவு",
     orderManagement: "ஆர்டர் மேலாண்மை",
-    orderManagementDesc: "ஆர்டர் செயல்பாடுகளை மதிப்பாய்வு செய்து விநியோக நிலையை முன்னெடுக்கவும்.",
+    orderManagementDesc:
+      "ஆர்டர் செயல்பாடுகளை மதிப்பாய்வு செய்து விநியோக நிலையை முன்னெடுக்கவும்.",
     loadingOrders: "ஆர்டர்கள் ஏற்றப்படுகின்றன…",
     allStatuses: "அனைத்து நிலைகளும்",
     loadMoreOrders: "மேலும் ஆர்டர்களை ஏற்றவும்",
@@ -1409,28 +1629,34 @@ const translations = {
     profileSaved: "சுயவிவரம் சேமிக்கப்பட்டது.",
     signOutOtherSessions: "மற்ற அமர்வுகளிலிருந்து வெளியேறு",
     sessionsRevoked: "பிற அமர்வுகள் ரத்து செய்யப்பட்டன.",
-    sessionsRevokeFailed: "பிற அமர்வுகளை ரத்து செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    sessionsRevokeFailed:
+      "பிற அமர்வுகளை ரத்து செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     productImage: "தயாரிப்பு படம்",
     loadingProductImages: "படங்கள் ஏற்றப்படுகின்றன…",
     attachedImageCount: "இணைக்கப்பட்ட படங்கள்: {count}",
     removeProductImage: "தயாரிப்பு படம் {number}ஐ நீக்கவும்",
-    unableLoadProductImages: "அனைத்துப் படங்களையும் ஏற்ற முடியவில்லை. கிடைக்கக்கூடிய படங்கள் காட்டப்படுகின்றன.",
+    unableLoadProductImages:
+      "அனைத்துப் படங்களையும் ஏற்ற முடியவில்லை. கிடைக்கக்கூடிய படங்கள் காட்டப்படுகின்றன.",
     uploadImage: "படத்தைப் பதிவேற்று",
     uploading: "பதிவேற்றப்படுகிறது…",
     imageTooLarge: "படத்தின் அளவு அதிகம் (அதிகபட்சம் 5MB)",
-    imageDimensionsRejected: "படத்தின் நீளம் மற்றும் அகலம் 200 முதல் 6000 பிக்சல்கள் வரை இருக்க வேண்டும்.",
-    invalidImageType: "JPEG, PNG, WebP அல்லது AVIF படங்கள் மட்டுமே அனுமதிக்கப்படும்",
+    imageDimensionsRejected:
+      "படத்தின் நீளம் மற்றும் அகலம் 200 முதல் 6000 பிக்சல்கள் வரை இருக்க வேண்டும்.",
+    invalidImageType:
+      "JPEG, PNG, WebP அல்லது AVIF படங்கள் மட்டுமே அனுமதிக்கப்படும்",
     remove: "நீக்கு",
     superAdminPortal: "முதன்மை நிர்வாகி தளம்",
     superAdminAccess: "முதன்மை நிர்வாகி அணுகல்",
     superAdminVerification: "முதன்மை நிர்வாகி சரிபார்ப்பு",
-    superAdminVerificationDesc: "உங்கள் சரிபார்க்கப்பட்ட மின்னஞ்சலுக்கு அனுப்பப்பட்ட 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
+    superAdminVerificationDesc:
+      "உங்கள் சரிபார்க்கப்பட்ட மின்னஞ்சலுக்கு அனுப்பப்பட்ட 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
     sendVerificationCode: "சரிபார்ப்புக் குறியீட்டை அனுப்பு",
     verifyAndContinue: "சரிபார்த்துத் தொடரவும்",
     secureVerification: "பாதுகாப்பான சரிபார்ப்பு",
     verifyYourIdentity: "உங்கள் அடையாளத்தைச் சரிபார்க்கவும்",
     checkYourEmail: "உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்",
-    otpSentDesc: "மின்னஞ்சலுக்கு அனுப்பப்பட்ட 6 இலக்கப் பாதுகாப்புக் குறியீட்டை உள்ளிடவும்.",
+    otpSentDesc:
+      "மின்னஞ்சலுக்கு அனுப்பப்பட்ட 6 இலக்கப் பாதுகாப்புக் குறியீட்டை உள்ளிடவும்.",
     codeDeliveryAddress: "பாதுகாப்புக் குறியீடு அனுப்பப்படும் முகவரி",
     codeSent: "குறியீடு அனுப்பப்பட்டது",
     sendingCode: "குறியீடு அனுப்பப்படுகிறது…",
@@ -1439,10 +1665,13 @@ const translations = {
     didNotReceiveCode: "மின்னஞ்சல் கிடைக்கவில்லையா?",
     resendCode: "குறியீட்டை மீண்டும் அனுப்பு",
     resendIn: "{seconds} வினாடிகளில் மீண்டும் அனுப்பலாம்",
-    otpExpiryNotice: "இக்குறியீடு 5 நிமிடங்களில் காலாவதியாகும்; ஒருமுறை மட்டுமே பயன்படுத்த முடியும்.",
+    otpExpiryNotice:
+      "இக்குறியீடு 5 நிமிடங்களில் காலாவதியாகும்; ஒருமுறை மட்டுமே பயன்படுத்த முடியும்.",
     secureSessionNotice: "மறைகுறியாக்கப்பட்ட அமர்வு சார்ந்த சரிபார்ப்பு",
-    otpSendFailed: "குறியீட்டை அனுப்ப முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
-    otpInvalid: "குறியீடு தவறானது அல்லது காலாவதியானது. புதிய குறியீட்டைக் கோரவும்.",
+    otpSendFailed:
+      "குறியீட்டை அனுப்ப முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    otpInvalid:
+      "குறியீடு தவறானது அல்லது காலாவதியானது. புதிய குறியீட்டைக் கோரவும்.",
     allUsers: "அனைத்துப் பயனர்கள்",
     auditLogs: "தணிக்கைப் பதிவுகள்",
     systemSettings: "கணினி அமைப்புகள்",
@@ -1465,11 +1694,15 @@ const translations = {
     emailUnverified: "மின்னஞ்சல் சரிபார்க்கப்படவில்லை",
     emailAddress: "மின்னஞ்சல் முகவரி",
     addEmailAddress: "மின்னஞ்சல் முகவரியைச் சேர்க்கவும்",
-    emailVerificationPending: "சரிபார்ப்பு இணைப்பு அனுப்பப்பட்டது. மின்னஞ்சலைத் திறந்து இணைப்பைத் தேர்ந்தெடுத்து மின்னஞ்சலைச் சேர்ப்பதை முடிக்கவும்.",
+    emailVerificationPending:
+      "சரிபார்ப்பு இணைப்பு அனுப்பப்பட்டது. மின்னஞ்சலைத் திறந்து இணைப்பைத் தேர்ந்தெடுத்து மின்னஞ்சலைச் சேர்ப்பதை முடிக்கவும்.",
     resendEmailVerification: "சரிபார்ப்பு இணைப்பை மீண்டும் அனுப்பவும்",
-    emailVerificationSent: "சரிபார்ப்பு இணைப்பு உங்கள் மின்னஞ்சல் முகவரிக்கு அனுப்பப்பட்டது.",
-    emailVerificationFailed: "சரிபார்ப்பு இணைப்பை அனுப்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
-    emailAlreadyInUse: "இந்த மின்னஞ்சல் முகவரி ஏற்கனவே மற்றொரு கணக்குடன் இணைக்கப்பட்டுள்ளது.",
+    emailVerificationSent:
+      "சரிபார்ப்பு இணைப்பு உங்கள் மின்னஞ்சல் முகவரிக்கு அனுப்பப்பட்டது.",
+    emailVerificationFailed:
+      "சரிபார்ப்பு இணைப்பை அனுப்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    emailAlreadyInUse:
+      "இந்த மின்னஞ்சல் முகவரி ஏற்கனவே மற்றொரு கணக்குடன் இணைக்கப்பட்டுள்ளது.",
     selectedUsers: "தேர்ந்தெடுக்கப்பட்ட பயனர்கள்",
     allSources: "அனைத்து மூலங்கள்",
     businessAudit: "வணிகம்",
@@ -1506,7 +1739,8 @@ const translations = {
     liveLogs: "நேரடிப் பதிவுகள்",
     databaseEntities: "தரவுப் பிரிவுகள்",
     databaseRecords: "தரவுத்தள பதிவுகள்",
-    databaseReadOnlyNotice: "இங்குள்ள பதிவுகள் பார்வைக்கு மட்டுமே. மாற்றங்கள் தணிக்கை பணிப்பாய்வு மூலம் மட்டுமே சாத்தியம்.",
+    databaseReadOnlyNotice:
+      "இங்குள்ள பதிவுகள் பார்வைக்கு மட்டுமே. மாற்றங்கள் தணிக்கை பணிப்பாய்வு மூலம் மட்டுமே சாத்தியம்.",
     manageInAdminConsole: "Admin Console-இல் நிர்வகிக்கவும்",
     manageRecords: "பதிவுகளை நிர்வகிக்கவும்",
     searchDatabaseRecords: "பதிவுகளைத் தேடுங்கள்…",
@@ -1556,12 +1790,14 @@ const translations = {
     correlationTrace: "தொடர்புத் தடம்",
     correlationId: "Correlation ID",
     inspectTrace: "தடத்தை ஆய்வு செய்",
-    tooManyProductImages: "ஒரு தயாரிப்புக்கு அதிகபட்சம் 12 படங்களை மட்டுமே பதிவேற்ற முடியும்.",
+    tooManyProductImages:
+      "ஒரு தயாரிப்புக்கு அதிகபட்சம் 12 படங்களை மட்டுமே பதிவேற்ற முடியும்.",
     unableSaveCategory: "வகையைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     manageCategories: "வகைகளை நிர்வகிக்கவும்",
     selectCategory: "வகையைத் தேர்ந்தெடுக்கவும்",
     productImages: "தயாரிப்பு படங்கள்",
-    productImagesHint: "12 JPEG, PNG, WebP அல்லது AVIF படங்கள் வரை பதிவேற்றலாம். முதல் படம் முகப்புப் படமாகப் பயன்படுத்தப்படும்.",
+    productImagesHint:
+      "12 JPEG, PNG, WebP அல்லது AVIF படங்கள் வரை பதிவேற்றலாம். முதல் படம் முகப்புப் படமாகப் பயன்படுத்தப்படும்.",
     uploadImages: "படங்களைப் பதிவேற்றவும்",
     productImageNumber: "தயாரிப்பு படம் {number}",
     primaryImage: "முதன்மைப் படம்",
@@ -1577,13 +1813,16 @@ const translations = {
     edit: "திருத்து",
     saveChanges: "மாற்றங்களைச் சேமி",
     imageEnhancement: "AI பட மேம்பாடு",
-    imageEnhancementDesc: "அசல் படத்தைப் பாதுகாத்து நேர்த்தியான சதுர தயாரிப்புப் படத்தை உருவாக்கவும்.",
+    imageEnhancementDesc:
+      "அசல் படத்தைப் பாதுகாத்து நேர்த்தியான சதுர தயாரிப்புப் படத்தை உருவாக்கவும்.",
     enhanceImages: "படங்களை மேம்படுத்து",
     retryEnhancements: "தோல்வியடைந்த படங்களை மீண்டும் முயற்சி செய்",
     queueingEnhancement: "வரிசைப்படுத்தப்படுகிறது…",
     loadingImageEnhancements: "பட நிலை ஏற்றப்படுகிறது…",
-    unableLoadImageEnhancements: "பட நிலையை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
-    unableQueueImageEnhancements: "படத்தை வரிசைப்படுத்த முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    unableLoadImageEnhancements:
+      "பட நிலையை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    unableQueueImageEnhancements:
+      "படத்தை வரிசைப்படுத்த முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     enhancementNotStarted: "தொடங்கப்படவில்லை",
     enhancementQueued: "வரிசையில் உள்ளது",
     enhancementProcessing: "செயலாக்கப்படுகிறது",
@@ -1598,7 +1837,8 @@ const translations = {
     enhancementStep: "படி {step} / 3",
     enhancementLiveProgress: "பட மேம்பாட்டு முன்னேற்றம்",
     imageEnhancementControl: "பட மேம்பாட்டுக் கட்டுப்பாடு",
-    manualImageEnhancementDesc: "படங்களைத் தேர்ந்தெடுத்துத் தொடங்கும்போது மட்டுமே மேம்பாடு நடைபெறும். ஒப்புதல் கிடைக்கும் வரை அசல் படங்கள் பயன்பாட்டில் இருக்கும்.",
+    manualImageEnhancementDesc:
+      "படங்களைத் தேர்ந்தெடுத்துத் தொடங்கும்போது மட்டுமே மேம்பாடு நடைபெறும். ஒப்புதல் கிடைக்கும் வரை அசல் படங்கள் பயன்பாட்டில் இருக்கும்.",
     enhanceSelectedImages: "தேர்ந்தெடுத்த படங்களை மேம்படுத்து",
     enhanceTriggerTooltip: "தேர்ந்தெடுத்த படங்களில் AI மேம்பாடு இயக்கு",
     enhancementPendingApproval: "ஒப்புதலுக்காகக் காத்திருக்கிறது",
@@ -1610,92 +1850,134 @@ const translations = {
     rejectEnhancedImage: "படத்தை நிராகரி",
     approveAllEnhancedImages: "அனைத்தையும் அங்கீகரி",
     rejectAllEnhancedImages: "அனைத்தையும் நிராகரி",
-    unableReviewImageEnhancements: "மேம்படுத்தப்பட்ட படங்களை மதிப்பாய்வு செய்ய முடியவில்லை. புதுப்பித்து மீண்டும் முயற்சிக்கவும்.",
+    unableReviewImageEnhancements:
+      "மேம்படுத்தப்பட்ட படங்களை மதிப்பாய்வு செய்ய முடியவில்லை. புதுப்பித்து மீண்டும் முயற்சிக்கவும்.",
     reviewImageEnhancements: "மேம்படுத்தப்பட்ட படங்களை மதிப்பாய்வு செய்",
-    imageEnhancementControlDesc: "பட்டியல் படங்களை அசல் படங்களைப் பாதுகாத்து பின்னணியில் செயலாக்கவும்.",
+    imageEnhancementControlDesc:
+      "பட்டியல் படங்களை அசல் படங்களைப் பாதுகாத்து பின்னணியில் செயலாக்கவும்.",
     enhancementUsageKicker: "AI பயன்பாட்டு அறிக்கை",
     enhancementUsageTitle: "மேம்பாட்டு பயன்பாடு",
-    enhancementUsageDescription: "எந்த மாதம் அல்லது தேதிக் காலத்திற்கும் மேம்பாட்டு பணிகளையும் பதிவு செய்யப்பட்ட சேவை முயற்சிகளையும் கண்காணிக்கவும். தயாரிப்பு படங்கள் மற்றும் ஊடகக் காட்சியகப் பணிகள் ஒன்றாகக் காட்டப்படும்.",
+    enhancementUsageDescription:
+      "எந்த மாதம் அல்லது தேதிக் காலத்திற்கும் மேம்பாட்டு பணிகளையும் பதிவு செய்யப்பட்ட சேவை முயற்சிகளையும் கண்காணிக்கவும். தயாரிப்பு படங்கள் மற்றும் ஊடகக் காட்சியகப் பணிகள் ஒன்றாகக் காட்டப்படும்.",
     enhancementUsageRunReport: "அறிக்கையை இயக்கவும்",
     enhancementUsageRequested: "கோரப்பட்ட பணிகள்",
     enhancementUsageProviderAttempts: "சேவை முயற்சிகள்",
     enhancementUsageCompleted: "முடிந்த பணிகள்",
     enhancementUsageFailed: "தோல்வியடைந்த பணிகள்",
     enhancementUsageDailyTitle: "தினசரி செயல்பாடு",
-    enhancementUsageDailyDescription: "தேர்ந்தெடுத்த காலத்தில் ஒவ்வொரு நாளும் உருவாக்கப்பட்ட பணிகளைப் பட்டைகள் காட்டுகின்றன.",
-    enhancementUsageChartSummary: "AI பட மேம்பாட்டு பயன்பாட்டு விளக்கப்படம்: {from} முதல் {to} வரை {requested} பணிகள் கோரப்பட்டன.",
-    enhancementUsageNote: "சேவை முயற்சிகள் என்பது சேமிக்கப்பட்ட பணியாளர் முயற்சி எண்ணிக்கையாகும். மீண்டும் முயற்சிக்கும்போது அதே மேம்பாட்டு பணிக்குள் முயற்சிகள் அதிகரிக்கும்.",
+    enhancementUsageDailyDescription:
+      "தேர்ந்தெடுத்த காலத்தில் ஒவ்வொரு நாளும் உருவாக்கப்பட்ட பணிகளைப் பட்டைகள் காட்டுகின்றன.",
+    enhancementUsageChartSummary:
+      "AI பட மேம்பாட்டு பயன்பாட்டு விளக்கப்படம்: {from} முதல் {to} வரை {requested} பணிகள் கோரப்பட்டன.",
+    enhancementUsageNote:
+      "சேவை முயற்சிகள் என்பது சேமிக்கப்பட்ட பணியாளர் முயற்சி எண்ணிக்கையாகும். மீண்டும் முயற்சிக்கும்போது அதே மேம்பாட்டு பணிக்குள் முயற்சிகள் அதிகரிக்கும்.",
     reprocessImageEnhancements: "தேர்ந்தெடுத்த தயாரிப்புகளை மீண்டும் செயலாக்கு",
     productIds: "தயாரிப்பு அடையாள எண்கள் (IDs)",
     productIdsPlaceholder: "உதாரணம்: 101, 102, 103",
-    productIdsHint: "காற்புள்ளியால் பிரிக்கப்பட்ட அதிகபட்சம் 100 தயாரிப்பு அடையாளங்களை உள்ளிடவும்.",
+    productIdsHint:
+      "காற்புள்ளியால் பிரிக்கப்பட்ட அதிகபட்சம் 100 தயாரிப்பு அடையாளங்களை உள்ளிடவும்.",
     enterProductIds: "குறைந்தது ஒரு சரியான தயாரிப்பு அடையாளத்தை உள்ளிடவும்.",
     lastEnhancementFailure: "கடைசி செயலாக்கத் தோல்வி",
     retryFailedMail: "தோல்வியடைந்த மின்னஞ்சலை மீண்டும் அனுப்பு",
     saveImageEnhancementSettings: "பட மேம்பாட்டு அமைப்புகளைச் சேமிக்கவும்",
     imageEnhancementEnabled: "பட மேம்பாட்டை இயக்கு",
-    imageEnhancementEnabledDesc: "தேர்ந்தெடுத்த படங்களை வரிசைப்படுத்திச் செயலாக்க அனுமதிக்கவும்.",
+    imageEnhancementEnabledDesc:
+      "தேர்ந்தெடுத்த படங்களை வரிசைப்படுத்திச் செயலாக்க அனுமதிக்கவும்.",
     imageEnhancementWorker: "பின்னணி சேவையை இயக்கு",
-    imageEnhancementWorkerDesc: "வரிசைப்படுத்தப்பட்ட படங்களைச் சேவையகம் செயலாக்க அனுமதிக்கவும்.",
+    imageEnhancementWorkerDesc:
+      "வரிசைப்படுத்தப்பட்ட படங்களைச் சேவையகம் செயலாக்க அனுமதிக்கவும்.",
     geminiModel: "அங்கீகரிக்கப்பட்ட Gemini மாடல்",
     outputSize: "வெளியீட்டு அளவு",
     webpQuality: "WebP தரம்",
     maxRetries: "அதிகபட்ச மறுமுயற்சிகள்",
     enhancementPrompt: "மேம்பாட்டு அறிவுறுத்தல் (Prompt)",
     geminiApiKey: "Gemini API விசை",
-    geminiApiKeyConfigured: "விசை ஏற்கனவே அமைக்கப்பட்டுள்ளது. மாற்ற விரும்பினால் புதிய விசையை உள்ளிடவும்.",
+    geminiApiKeyConfigured:
+      "விசை ஏற்கனவே அமைக்கப்பட்டுள்ளது. மாற்ற விரும்பினால் புதிய விசையை உள்ளிடவும்.",
     geminiApiKeyPlaceholder: "Gemini API விசையை உள்ளிடவும்",
-    geminiApiKeyHint: "எழுத மட்டுமே இயலும் ரகசிய விசை. இது சேவையகத்தில் மறைகுறியாக்கப்பட்டு வைக்கப்படும்; ஒருபோதும் திரையில் காட்டப்படவோ பதிவுகளில் பதிவு செய்யப்படவோ மாட்டாது.",
+    geminiApiKeyHint:
+      "எழுத மட்டுமே இயலும் ரகசிய விசை. இது சேவையகத்தில் மறைகுறியாக்கப்பட்டு வைக்கப்படும்; ஒருபோதும் திரையில் காட்டப்படவோ பதிவுகளில் பதிவு செய்யப்படவோ மாட்டாது.",
     mediaGallery: "ஊடகக் காட்சியகம்",
     adminUserManual: "பயனர் கையேடு",
     adminManualKicker: "நிர்வாக செயல்பாடுகள் வழிகாட்டி",
-    adminManualDescription: "வாங்குபவர்களை மதிப்பாய்வு செய்வது, ஆர்டர்களை செயல்படுத்துவது, பட்டியலை பராமரிப்பது மற்றும் ஒவ்வொரு செயலையும் பொறுப்புடன் பதிவு செய்வதற்கான நடைமுறை வழிகாட்டி.",
+    adminManualDescription:
+      "வாங்குபவர்களை மதிப்பாய்வு செய்வது, ஆர்டர்களை செயல்படுத்துவது, பட்டியலை பராமரிப்பது மற்றும் ஒவ்வொரு செயலையும் பொறுப்புடன் பதிவு செய்வதற்கான நடைமுறை வழிகாட்டி.",
     adminManualQuickStart: "விரைவு தொடக்கம்",
     adminManualSearchAndFilter: "தேடி வடிகட்டவும்",
     adminManualReasonAndAudit: "காரணத்துடன் பதிவு செய்யவும்",
     adminManualBeforeYouStart: "தொடங்கும் முன்",
-    adminManualBeforeYouStartDesc: "கையேட்டை பணிப் படிகளுக்கான வழிகாட்டியாகப் பயன்படுத்தி, நேரடி கன்சோலில் வேலை முடிக்க தொடர்புடைய பகுதியைத் திறக்கவும்.",
-    adminManualBeforeYouStartItem1: "மாற்றுவதற்கு முன் வாங்குபவர், ஆர்டர் அல்லது தயாரிப்பு பதிவை உறுதிப்படுத்தவும்.",
-    adminManualBeforeYouStartItem2: "வேலைப் பட்டியலைச் சுருக்க வடிகட்டிகளையும் நிலை குறிச்சொற்களையும் பயன்படுத்தவும்.",
-    adminManualBeforeYouStartItem3: "காரணம் கேட்கப்படும் போதெல்லாம் தெளிவான காரணத்தைச் சேர்க்கவும்.",
+    adminManualBeforeYouStartDesc:
+      "கையேட்டை பணிப் படிகளுக்கான வழிகாட்டியாகப் பயன்படுத்தி, நேரடி கன்சோலில் வேலை முடிக்க தொடர்புடைய பகுதியைத் திறக்கவும்.",
+    adminManualBeforeYouStartItem1:
+      "மாற்றுவதற்கு முன் வாங்குபவர், ஆர்டர் அல்லது தயாரிப்பு பதிவை உறுதிப்படுத்தவும்.",
+    adminManualBeforeYouStartItem2:
+      "வேலைப் பட்டியலைச் சுருக்க வடிகட்டிகளையும் நிலை குறிச்சொற்களையும் பயன்படுத்தவும்.",
+    adminManualBeforeYouStartItem3:
+      "காரணம் கேட்கப்படும் போதெல்லாம் தெளிவான காரணத்தைச் சேர்க்கவும்.",
     adminManualQuickStartTitle: "உங்கள் முதல் மூன்று செயல்கள்",
-    adminManualQuickStartDesc: "உள்நுழைவிலிருந்து பாதுகாப்பான செயல்பாட்டு முடிவுக்கு விரைவான பாதை.",
-    adminManualQuickStartStep1: "உள்நுழைந்து நிர்வாகி மின்னஞ்சல் பாதுகாப்புக் குறியீட்டை முடிக்கவும்.",
-    adminManualQuickStartStep2: "நிலுவையிலுள்ள பணிகளையும் அமைப்பு நிலையும் அறிய கண்ணோட்டத்தைப் பாருங்கள்.",
-    adminManualQuickStartStep3: "ஒரு பகுதியைத் திறந்து, பதிவை உறுதிசெய்து, பதிவுசெய்யப்படும் செயலை முடிக்கவும்.",
+    adminManualQuickStartDesc:
+      "உள்நுழைவிலிருந்து பாதுகாப்பான செயல்பாட்டு முடிவுக்கு விரைவான பாதை.",
+    adminManualQuickStartStep1:
+      "உள்நுழைந்து நிர்வாகி மின்னஞ்சல் பாதுகாப்புக் குறியீட்டை முடிக்கவும்.",
+    adminManualQuickStartStep2:
+      "நிலுவையிலுள்ள பணிகளையும் அமைப்பு நிலையும் அறிய கண்ணோட்டத்தைப் பாருங்கள்.",
+    adminManualQuickStartStep3:
+      "ஒரு பகுதியைத் திறந்து, பதிவை உறுதிசெய்து, பதிவுசெய்யப்படும் செயலை முடிக்கவும்.",
     adminManualVisualGuide: "காட்சிப்படுத்தப்பட்ட வழிகாட்டி",
     adminManualTopicsTitle: "நிர்வாக கன்சோலை எவ்வாறு பயன்படுத்துவது",
     adminManualScreenshotLabel: "திரை குறிப்பு",
-    adminManualScreenshotCaption: "நேரடி நிர்வாக கன்சோல் கட்டுப்பாடுகளின் இடத்தையும் வரிசையையும் காட்டும் விளக்கமான திரைக் குறிப்பு.",
+    adminManualScreenshotCaption:
+      "நேரடி நிர்வாக கன்சோல் கட்டுப்பாடுகளின் இடத்தையும் வரிசையையும் காட்டும் விளக்கமான திரைக் குறிப்பு.",
     adminManualOverviewTitle: "கண்ணோட்டமும் தினசரி முன்னுரிமையும்",
-    adminManualOverviewDesc: "சந்தை செயல்பாட்டையும் கவனம் தேவைப்படும் பணிகளையும் புரிந்துகொள்ள இங்கே தொடங்கவும்.",
-    adminManualOverviewStep1: "நாளின் முன்னுரிமையை அறிய செயலில் உள்ள வாங்குபவர்கள், நிலுவையிலுள்ள ஒப்புதல்கள் மற்றும் மொத்த ஆர்டர்களைப் பாருங்கள்.",
-    adminManualOverviewStep2: "முடிவு தேவைப்படும் பணிக்குச் செல்ல சமீபத்திய ஆர்டர்கள் மற்றும் ஒப்புதல் பகுதிகளைப் பயன்படுத்தவும்.",
-    adminManualOverviewStep3: "கன்சோலுக்குத் திரும்பியதும் அல்லது செயலை முடித்ததும் புதுப்பி என்பதைப் பயன்படுத்தவும்.",
+    adminManualOverviewDesc:
+      "சந்தை செயல்பாட்டையும் கவனம் தேவைப்படும் பணிகளையும் புரிந்துகொள்ள இங்கே தொடங்கவும்.",
+    adminManualOverviewStep1:
+      "நாளின் முன்னுரிமையை அறிய செயலில் உள்ள வாங்குபவர்கள், நிலுவையிலுள்ள ஒப்புதல்கள் மற்றும் மொத்த ஆர்டர்களைப் பாருங்கள்.",
+    adminManualOverviewStep2:
+      "முடிவு தேவைப்படும் பணிக்குச் செல்ல சமீபத்திய ஆர்டர்கள் மற்றும் ஒப்புதல் பகுதிகளைப் பயன்படுத்தவும்.",
+    adminManualOverviewStep3:
+      "கன்சோலுக்குத் திரும்பியதும் அல்லது செயலை முடித்ததும் புதுப்பி என்பதைப் பயன்படுத்தவும்.",
     adminManualBuyersTitle: "வாங்குபவர்களை மதிப்பாய்வு செய்து நிர்வகிக்கவும்",
-    adminManualBuyersDesc: "தகுதியான விண்ணப்பங்களை அங்கீகரித்து, தெளிவான நிலை மாற்றங்களுடன் கணக்கு அணுகலைப் பாதுகாக்கவும்.",
-    adminManualBuyersStep1: "வணிகம் அல்லது தொடர்பு பெயரால் தேடி, நிலை வடிகட்டியால் முடிவுகளைச் சுருக்கவும்.",
-    adminManualBuyersStep2: "அங்கீகரிப்பதற்கு, இடைநிறுத்துவதற்கு அல்லது நிராகரிப்பதற்கு முன் வாங்குபவர் விவரங்களை ஒப்பிடவும்.",
-    adminManualBuyersStep3: "கேட்கப்படும் போது சுருக்கமான காரணத்தை வழங்கவும்; நிலை மாற்றம் தணிக்கைக்காகப் பதிவாகி, தேவையானபோது வாங்குபவருக்கு அறிவிக்கப்படும்.",
+    adminManualBuyersDesc:
+      "தகுதியான விண்ணப்பங்களை அங்கீகரித்து, தெளிவான நிலை மாற்றங்களுடன் கணக்கு அணுகலைப் பாதுகாக்கவும்.",
+    adminManualBuyersStep1:
+      "வணிகம் அல்லது தொடர்பு பெயரால் தேடி, நிலை வடிகட்டியால் முடிவுகளைச் சுருக்கவும்.",
+    adminManualBuyersStep2:
+      "அங்கீகரிப்பதற்கு, இடைநிறுத்துவதற்கு அல்லது நிராகரிப்பதற்கு முன் வாங்குபவர் விவரங்களை ஒப்பிடவும்.",
+    adminManualBuyersStep3:
+      "கேட்கப்படும் போது சுருக்கமான காரணத்தை வழங்கவும்; நிலை மாற்றம் தணிக்கைக்காகப் பதிவாகி, தேவையானபோது வாங்குபவருக்கு அறிவிக்கப்படும்.",
     adminManualOrdersTitle: "ஆர்டர்களை செயல்படுத்தவும்",
-    adminManualOrdersDesc: "ஆர்டர் வரலாற்றைப் பாதுகாத்தபடி ஆர்டர்களை மதிப்பாய்வு மற்றும் நிறைவேற்றல் நிலைகளில் நகர்த்தவும்.",
-    adminManualOrdersStep1: "ஆர்டர் எண் அல்லது வாங்குபவரால் தேடி, தற்போதைய ஆர்டர் நிலையை வடிகட்டவும்.",
-    adminManualOrdersStep2: "செயல்கள், மொத்தம், விநியோகத் தகவல் மற்றும் வாங்குபவரை உறுதிப்படுத்த ஆர்டர் விவரங்களைத் திறக்கவும்.",
-    adminManualOrdersStep3: "எச்சரிக்கையையும் தற்போதைய நிலையையும் பார்த்த பிறகே கிடைக்கும் மாற்றம் அல்லது நிறைவேற்றல் செயலைப் பயன்படுத்தவும்.",
+    adminManualOrdersDesc:
+      "ஆர்டர் வரலாற்றைப் பாதுகாத்தபடி ஆர்டர்களை மதிப்பாய்வு மற்றும் நிறைவேற்றல் நிலைகளில் நகர்த்தவும்.",
+    adminManualOrdersStep1:
+      "ஆர்டர் எண் அல்லது வாங்குபவரால் தேடி, தற்போதைய ஆர்டர் நிலையை வடிகட்டவும்.",
+    adminManualOrdersStep2:
+      "செயல்கள், மொத்தம், விநியோகத் தகவல் மற்றும் வாங்குபவரை உறுதிப்படுத்த ஆர்டர் விவரங்களைத் திறக்கவும்.",
+    adminManualOrdersStep3:
+      "எச்சரிக்கையையும் தற்போதைய நிலையையும் பார்த்த பிறகே கிடைக்கும் மாற்றம் அல்லது நிறைவேற்றல் செயலைப் பயன்படுத்தவும்.",
     adminManualCatalogTitle: "பட்டியலை பராமரிக்கவும்",
-    adminManualCatalogDesc: "வாங்குபவர்களுக்கான தயாரிப்புகள், விலைகள், கையிருப்பு, வகைகள் மற்றும் படங்களைத் துல்லியமாக வைத்திருக்கவும்.",
-    adminManualCatalogStep1: "சரியான பதிவைக் கண்டறிய தயாரிப்புகளைத் தேடி வகை, கையிருப்பு அல்லது செயல்பாட்டு வடிகட்டிகளைப் பயன்படுத்தவும்.",
-    adminManualCatalogStep2: "திருத்துவதற்கு முன் படங்கள், விலை, கையிருப்பு, SKU மற்றும் தயாரிப்பு விளக்கத்தை மதிப்பாய்வு செய்ய விவரங்களைத் திறக்கவும்.",
-    adminManualCatalogStep3: "சரிபார்க்கப்பட்ட மாற்றங்களைச் சேமிக்கவும்; தயாரிப்பு பட்டியலிலிருந்து நீக்கப்பட வேண்டுமெனில் தெளிவான காரணத்துடன் காப்பகப்படுத்தவும்.",
+    adminManualCatalogDesc:
+      "வாங்குபவர்களுக்கான தயாரிப்புகள், விலைகள், கையிருப்பு, வகைகள் மற்றும் படங்களைத் துல்லியமாக வைத்திருக்கவும்.",
+    adminManualCatalogStep1:
+      "சரியான பதிவைக் கண்டறிய தயாரிப்புகளைத் தேடி வகை, கையிருப்பு அல்லது செயல்பாட்டு வடிகட்டிகளைப் பயன்படுத்தவும்.",
+    adminManualCatalogStep2:
+      "திருத்துவதற்கு முன் படங்கள், விலை, கையிருப்பு, SKU மற்றும் தயாரிப்பு விளக்கத்தை மதிப்பாய்வு செய்ய விவரங்களைத் திறக்கவும்.",
+    adminManualCatalogStep3:
+      "சரிபார்க்கப்பட்ட மாற்றங்களைச் சேமிக்கவும்; தயாரிப்பு பட்டியலிலிருந்து நீக்கப்பட வேண்டுமெனில் தெளிவான காரணத்துடன் காப்பகப்படுத்தவும்.",
     adminManualSecurityTitle: "பாதுகாப்பும் பாதுகாப்பான செயல்பாடுகளும்",
-    adminManualSecurityDesc: "குறைந்தபட்ச அனுமதி, வெளிப்படையான பொறுப்பு மற்றும் பாதுகாப்பான வெளியேறும் பழக்கங்களுடன் கன்சோலைப் பயன்படுத்தவும்.",
-    adminManualSecurityStep1: "நிர்வாகி கணக்கில் உள்நுழைந்து ஒருமுறை பயன்படுத்தும் மின்னஞ்சல் பாதுகாப்புக் குறியீட்டை முடிக்கவும்.",
-    adminManualSecurityStep2: "கடவுச்சொற்கள் அல்லது சரிபார்ப்புக் குறியீடுகளைப் பகிர வேண்டாம்; பகிரப்பட்ட அல்லது கவனிக்கப்படாத சாதனத்தில் வெளியேறவும்.",
-    adminManualSecurityStep3: "நிரந்தர நீக்கச் செயல்முறை இல்லை: கன்சோல் வழங்கும் நிலை, காப்பகம், மீண்டும் முயற்சி அல்லது மாற்றுச் செயலைப் பயன்படுத்தவும்.",
+    adminManualSecurityDesc:
+      "குறைந்தபட்ச அனுமதி, வெளிப்படையான பொறுப்பு மற்றும் பாதுகாப்பான வெளியேறும் பழக்கங்களுடன் கன்சோலைப் பயன்படுத்தவும்.",
+    adminManualSecurityStep1:
+      "நிர்வாகி கணக்கில் உள்நுழைந்து ஒருமுறை பயன்படுத்தும் மின்னஞ்சல் பாதுகாப்புக் குறியீட்டை முடிக்கவும்.",
+    adminManualSecurityStep2:
+      "கடவுச்சொற்கள் அல்லது சரிபார்ப்புக் குறியீடுகளைப் பகிர வேண்டாம்; பகிரப்பட்ட அல்லது கவனிக்கப்படாத சாதனத்தில் வெளியேறவும்.",
+    adminManualSecurityStep3:
+      "நிரந்தர நீக்கச் செயல்முறை இல்லை: கன்சோல் வழங்கும் நிலை, காப்பகம், மீண்டும் முயற்சி அல்லது மாற்றுச் செயலைப் பயன்படுத்தவும்.",
     adminManualOpenSection: "பகுதியைத் திறக்கவும்",
     adminManualProtectedWorkspace: "பாதுகாக்கப்பட்ட பணியிடம்",
     adminManualNeedHelpTitle: "வழிகாட்டப்பட்ட ஒப்படைப்பு வேண்டுமா?",
-    adminManualNeedHelpDesc: "ஒரு பதிவு தெளிவாக இல்லையெனில் அல்லது செயல் அணுகல் அல்லது நிறைவேற்றலை மாற்றுமெனில், தொடர்வதற்கு முன் உள் ஒப்புதல் செயல்முறையைப் பின்பற்றவும்.",
+    adminManualNeedHelpDesc:
+      "ஒரு பதிவு தெளிவாக இல்லையெனில் அல்லது செயல் அணுகல் அல்லது நிறைவேற்றலை மாற்றுமெனில், தொடர்வதற்கு முன் உள் ஒப்புதல் செயல்முறையைப் பின்பற்றவும்.",
     adminManualBackToOverview: "கண்ணோட்டத்திற்குத் திரும்பவும்",
     mediaLibrary: "ஊடக நூலகம்",
     uploadMedia: "ஊடகங்களைப் பதிவேற்று",
@@ -1706,8 +1988,10 @@ const translations = {
     switchCamera: "கேமராவை மாற்று",
     retakePhoto: "மீண்டும் எடு",
     usePhoto: "புகைப்படத்தைப் பயன்படுத்து",
-    cameraPermissionDenied: "கேமரா அணுகல் மறுக்கப்பட்டது அல்லது கிடைக்கவில்லை. உலாவி அனுமதிகளைச் சரிபார்க்கவும்.",
-    dropFilesToUpload: "படங்களை இங்கே இழுத்துப் போடவும் அல்லது உலாவ கிளிக் செய்யவும்",
+    cameraPermissionDenied:
+      "கேமரா அணுகல் மறுக்கப்பட்டது அல்லது கிடைக்கவில்லை. உலாவி அனுமதிகளைச் சரிபார்க்கவும்.",
+    dropFilesToUpload:
+      "படங்களை இங்கே இழுத்துப் போடவும் அல்லது உலாவ கிளிக் செய்யவும்",
     mediaDetails: "ஊடக விவரங்கள்",
     dimensions: "பரிமாணங்கள்",
     fileSize: "கோப்பு அளவு",
@@ -1738,7 +2022,8 @@ const translations = {
     pickFromMedia: "நூலகத்திலிருந்து தேர்வு செய்",
     insertSelectedMedia: "தயாரிப்பில் சேர் ({count})",
     noMediaFound: "ஊடகக் கோப்புகள் எதுவும் கிடைக்கவில்லை",
-    uploadFirstMedia: "உங்கள் முதல் படத்தைப் பதிவேற்றவும் அல்லது கேமராவிலிருந்து எடுக்கவும்",
+    uploadFirstMedia:
+      "உங்கள் முதல் படத்தைப் பதிவேற்றவும் அல்லது கேமராவிலிருந்து எடுக்கவும்",
     mediaUploadSuccess: "ஊடகம் வெற்றிகரமாகப் பதிவேற்றப்பட்டது",
     mediaDeleteSuccess: "ஊடகம் வெற்றிகரமாக நீக்கப்பட்டது",
     enhanceWithAI: "AI மூலம் மேம்படுத்து",
@@ -1760,7 +2045,8 @@ const translations = {
     uploadTab: "பதிவேற்று / கேமரா",
     gridSize: "கட்டத்தின் அளவு",
     closeCamera: "கேமராவை மூடு",
-    cameraCaptureNotice: "தயாரிப்பைக் கேமராவின் மையத்தில் வைத்து பொத்தானை அழுத்தவும்.",
+    cameraCaptureNotice:
+      "தயாரிப்பைக் கேமராவின் மையத்தில் வைத்து பொத்தானை அழுத்தவும்.",
     loading: "ஏற்றப்படுகிறது…",
     loadingMedia: "ஊடகங்கள் ஏற்றப்படுகின்றன…",
     generalError: "எதிர்பாராத பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்.",
@@ -1798,14 +2084,21 @@ const translations = {
     archive: "සංරක්ෂණය කරන්න",
     restore: "යථා තත්ත්වයට පත් කරන්න",
     archiveReason: "සංරක්ෂණය කිරීමට හේතුව",
-    archiveProductNotice: "ඇණවුම් ඉතිහාසය සුරකිමින්, නිෂ්පාදනය ගැනුම්කරු නාමාවලියෙන් ඉවත් කරනු ලැබේ.",
-    restoreProductNotice: "සුරැකි තොරතුරු සමඟ නිෂ්පාදනය නැවත ගැනුම්කරු නාමාවලියට එක් කෙරේ.",
-    invalidImageContent: "මෙම ගොනුව වලංගු JPEG, PNG, WebP හෝ AVIF පින්තූරයක් නොවේ.",
-    expiredProductUpload: "මෙම තාවකාලික පින්තූරය කල් ඉකුත් වී ඇත. කරුණාකර නැවත උඩුගත කරන්න.",
-    objectStorageUploadFailed: "පින්තූරය ගබඩා කිරීමට නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
-    productEditConflict: "ඔබ මෙය විවෘත කළ පසු නිෂ්පාදන විස්තර වෙනස් වී ඇත. සංස්කාරකය නැවත විවෘත කර වෙනස්කම් සිදු කරන්න.",
+    archiveProductNotice:
+      "ඇණවුම් ඉතිහාසය සුරකිමින්, නිෂ්පාදනය ගැනුම්කරු නාමාවලියෙන් ඉවත් කරනු ලැබේ.",
+    restoreProductNotice:
+      "සුරැකි තොරතුරු සමඟ නිෂ්පාදනය නැවත ගැනුම්කරු නාමාවලියට එක් කෙරේ.",
+    invalidImageContent:
+      "මෙම ගොනුව වලංගු JPEG, PNG, WebP හෝ AVIF පින්තූරයක් නොවේ.",
+    expiredProductUpload:
+      "මෙම තාවකාලික පින්තූරය කල් ඉකුත් වී ඇත. කරුණාකර නැවත උඩුගත කරන්න.",
+    objectStorageUploadFailed:
+      "පින්තූරය ගබඩා කිරීමට නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
+    productEditConflict:
+      "ඔබ මෙය විවෘත කළ පසු නිෂ්පාදන විස්තර වෙනස් වී ඇත. සංස්කාරකය නැවත විවෘත කර වෙනස්කම් සිදු කරන්න.",
     needHelp: "උදව් අවශ්යද?",
-    announcementMessage: "රු. 50,000ට වැඩි තොග ඇණවුම් සඳහා දිවයින පුරා නොමිලේ බෙදාහැරීම",
+    announcementMessage:
+      "රු. 50,000ට වැඩි තොග ඇණවුම් සඳහා දිවයින පුරා නොමිලේ බෙදාහැරීම",
     portalNavigation: "පෝර්ටල් සංචාලනය",
     searchOrders: "ඇණවුම් සොයන්න…",
     english: "English",
@@ -1815,14 +2108,17 @@ const translations = {
     wholesaleSimplified: "තොග වෙළෙඳාම, වඩාත් පහසුවෙන්",
     onePlatform: "එක් වේදිකාවක්.",
     twoPowerfulViews: "ප්රබල අතුරුමුහුණත් දෙකක්.",
-    loginStory: "තහවුරු කළ වෙළෙඳ ගැනුම්කරුවෙකු ලෙස මිලදී ගැනීම් සිදු කරන්න, නැතහොත් පරිපාලකයෙකු ලෙස වෙළෙඳපොළ මෙහෙයුම් අධීක්ෂණය කරන්න.",
+    loginStory:
+      "තහවුරු කළ වෙළෙඳ ගැනුම්කරුවෙකු ලෙස මිලදී ගැනීම් සිදු කරන්න, නැතහොත් පරිපාලකයෙකු ලෙස වෙළෙඳපොළ මෙහෙයුම් අධීක්ෂණය කරන්න.",
     buyerWorkspace: "ගැනුම්කරු වෙළෙඳ වේදිකාව",
     buyerWorkspaceDesc: "ඇණවුම්, බෙදාහැරීම් සහ මිලදී ගැනීමේ ඉතිහාසය",
     adminCommandCenter: "පරිපාලන මෙහෙයුම් මධ්යස්ථානය",
-    adminCommandCenterDesc: "පාරිභෝගික රඳවාගැනීම්, අනුමැති, නාමාවලිය සහ මෙහෙයුම් තොරතුරු",
+    adminCommandCenterDesc:
+      "පාරිභෝගික රඳවාගැනීම්, අනුමැති, නාමාවලිය සහ මෙහෙයුම් තොරතුරු",
     buyerAccountStatus: "ගිණුම් තත්ත්වය",
     adminPortalTitle: "පරිපාලක ප්රවේශය",
-    adminPortalMessage: "මෙම පෝර්ටලය වෙන් කර ඇත්තේ තහවුරු කළ වෙළෙඳ ගැනුම්කරුවන් සඳහා පමණි. ඔබගේ පරිපාලන කටයුතු විශේෂිත Admin Console වෙත යොමු කර ඇත — ඇණවුම්, ගැනුම්කරුවන් සහ නාමාවලිය කළමනාකරණය කිරීමට එතැනින් ඉදිරියට යන්න.",
+    adminPortalMessage:
+      "මෙම පෝර්ටලය වෙන් කර ඇත්තේ තහවුරු කළ වෙළෙඳ ගැනුම්කරුවන් සඳහා පමණි. ඔබගේ පරිපාලන කටයුතු විශේෂිත Admin Console වෙත යොමු කර ඇත — ඇණවුම්, ගැනුම්කරුවන් සහ නාමාවලිය කළමනාකරණය කිරීමට එතැනින් ඉදිරියට යන්න.",
     signIn: "පිවිසෙන්න",
     secureTradePortal: "ALPHA TRADE CENTRE - ආරක්ෂිත වෙළෙඳ පෝර්ටලය",
     securePortal: "ආරක්ෂිත පෝර්ටලය",
@@ -1844,30 +2140,45 @@ const translations = {
     creatingAccount: "ගිණුම සෑදෙමින්…",
     sendingLink: "සබැඳිය යවමින්…",
     sendResetLink: "නැවත සැකසුම් සබැඳිය යවන්න",
-    signInDesc: "ඔබේ වෙළෙඳ ගිණුමට පිවිසීමට ව්යාපාරික විද්යුත් තැපෑල සහ මුරපදය භාවිත කරන්න.",
-    verifyEmailDesc: "ගැනුම්කරු පැතිකඩ ඉදිරිපත් කිරීමට පෙර විද්යුත් තැපෑල තහවුරු කරන්න.",
-    resetEmailDesc: "ගිණුම ලියාපදිංචි කර ඇත්නම්, ආරක්ෂිත එක් වරක් භාවිත සබැඳියක් ලැබෙනු ඇත.",
+    signInDesc:
+      "ඔබේ වෙළෙඳ ගිණුමට පිවිසීමට ව්යාපාරික විද්යුත් තැපෑල සහ මුරපදය භාවිත කරන්න.",
+    verifyEmailDesc:
+      "ගැනුම්කරු පැතිකඩ ඉදිරිපත් කිරීමට පෙර විද්යුත් තැපෑල තහවුරු කරන්න.",
+    resetEmailDesc:
+      "ගිණුම ලියාපදිංචි කර ඇත්නම්, ආරක්ෂිත එක් වරක් භාවිත සබැඳියක් ලැබෙනු ඇත.",
     backToSignIn: "නැවත පිවිසුමට යන්න",
-    checkEmailVerifyNotice: "ගිණුම තහවුරු කිරීමට විද්යුත් තැපෑල පරීක්ෂා කර, පිවිසීමට නැවත මෙහි පැමිණෙන්න.",
-    passwordResetSentNotice: "එම විද්යුත් තැපෑල ලියාපදිංචි කර ඇත්නම්, මුරපද නැවත සැකසුම් සබැඳියක් ලැබෙනු ඇත.",
+    checkEmailVerifyNotice:
+      "ගිණුම තහවුරු කිරීමට විද්යුත් තැපෑල පරීක්ෂා කර, පිවිසීමට නැවත මෙහි පැමිණෙන්න.",
+    passwordResetSentNotice:
+      "එම විද්යුත් තැපෑල ලියාපදිංචි කර ඇත්නම්, මුරපද නැවත සැකසුම් සබැඳියක් ලැබෙනු ඇත.",
     mobileNumber: "ජංගම දුරකථන අංකය",
     optionalEmail: "විද්යුත් තැපෑල (විකල්ප)",
     emailOrMobile: "විද්යුත් තැපෑල හෝ ජංගම අංකය",
     mobileVerification: "ජංගම අංක සත්යාපනය",
     verifyMobileNumber: "ජංගම අංකය තහවුරු කරන්න",
-    mobileRegistrationDesc: "ශ්රී ලාංකික ජංගම දුරකථන අංකයක් මඟින් ලියාපදිංචි වන්න. විද්යුත් තැපෑලක් ලබාදුනහොත් සත්යාපන කේතය ඒ වෙතද ලැබෙනු ඇත.",
-    enterSmsOtp: "ජංගම දුරකථනයට හෝ විද්යුත් තැපෑලට ලැබුණු ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",
+    mobileRegistrationDesc:
+      "ශ්රී ලාංකික ජංගම දුරකථන අංකයක් මඟින් ලියාපදිංචි වන්න. විද්යුත් තැපෑලක් ලබාදුනහොත් සත්යාපන කේතය ඒ වෙතද ලැබෙනු ඇත.",
+    enterSmsOtp:
+      "ජංගම දුරකථනයට හෝ විද්යුත් තැපෑලට ලැබුණු ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",
     smsResetDesc: "SMS කේතය ඇතුළත් කර නව මුරපදයක් සකසන්න.",
-    resetIdentifierDesc: "ගිණුම නැවත ලබාගැනීමට විද්යුත් තැපෑල හෝ ශ්රී ලංකා ජංගම අංකය ඇතුළත් කරන්න.",
-    mobileSignInDesc: "ජංගම අංකය හෝ තහවුරු කළ විද්යුත් තැපෑල සහ මුරපදය භාවිතයෙන් පිවිසෙන්න.",
+    resetIdentifierDesc:
+      "ගිණුම නැවත ලබාගැනීමට විද්යුත් තැපෑල හෝ ශ්රී ලංකා ජංගම අංකය ඇතුළත් කරන්න.",
+    mobileSignInDesc:
+      "ජංගම අංකය හෝ තහවුරු කළ විද්යුත් තැපෑල සහ මුරපදය භාවිතයෙන් පිවිසෙන්න.",
     otpSentTo: "සත්යාපන කේතයක් {destination} වෙත යවන ලදී.",
     otpSent: "සත්යාපන කේතයක් පවතින සත්යාපන මාර්ග වෙත යවන ලදී.",
-    registrationOtpSent: "සත්යාපන කේතයක් ඔබගේ ජංගම අංකයට සහ විද්යුත් තැපෑලට යවන ලදී.",
-    invalidMobileNumber: "0771234567 වැනි වලංගු ශ්රී ලංකා ජංගම අංකයක් ඇතුළත් කරන්න.",
-    authenticationFailed: "සත්යාපනය අසාර්ථකයි. විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
-    sessionEstablishmentFailed: "පිවිසුම සාර්ථක වූ නමුත් ඔබගේ බ්‍රවුසර සැසිය පිහිටුවීමට නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
-    accountAlreadyExistsSignIn: "මෙම ගිණුම දැනටමත් ලියාපදිංචි කර ඇත. පැහැදිලිව පුරනය වන්න හෝ ඔබගේ මුරපදය නැවත සකසන්න.",
-    otpDeliveryUnavailable: "සත්යාපන කේතය යැවීමට නොහැකි විය. නව ගිණුමක් සෑදී නැත; නැවත උත්සාහ කරන්න.",
+    registrationOtpSent:
+      "සත්යාපන කේතයක් ඔබගේ ජංගම අංකයට සහ විද්යුත් තැපෑලට යවන ලදී.",
+    invalidMobileNumber:
+      "0771234567 වැනි වලංගු ශ්රී ලංකා ජංගම අංකයක් ඇතුළත් කරන්න.",
+    authenticationFailed:
+      "සත්යාපනය අසාර්ථකයි. විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    sessionEstablishmentFailed:
+      "පිවිසුම සාර්ථක වූ නමුත් ඔබගේ බ්‍රවුසර සැසිය පිහිටුවීමට නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
+    accountAlreadyExistsSignIn:
+      "මෙම ගිණුම දැනටමත් ලියාපදිංචි කර ඇත. පැහැදිලිව පුරනය වන්න හෝ ඔබගේ මුරපදය නැවත සකසන්න.",
+    otpDeliveryUnavailable:
+      "සත්යාපන කේතය යැවීමට නොහැකි විය. නව ගිණුමක් සෑදී නැත; නැවත උත්සාහ කරන්න.",
     continue: "ඉදිරියට",
     verifiedMobile: "තහවුරු කළ ජංගම අංකය මෙම ගිණුම සඳහා භාවිත වේ.",
     newMobileNumber: "නව ජංගම අංකය",
@@ -1877,8 +2188,10 @@ const translations = {
     verified: "තහවුරු කළ",
     buyerRegistration: "ගැනුම්කරු ලියාපදිංචිය",
     completeTradeProfile: "වෙළෙඳ පැතිකඩ සම්පූර්ණ කරන්න",
-    profileSetupDesc: "ජංගම අංකය තහවුරු කර ඇත. පරිපාලක අනුමැතිය සඳහා ව්යාපාරික තොරතුරු ඉදිරිපත් කරන්න.",
-    buyerProfileSetupDesc: "ජංගම අංකය තහවුරු කර ඇත. පරිපාලක අනුමැතිය සඳහා ව්යාපාරික තොරතුරු ඉදිරිපත් කරන්න.",
+    profileSetupDesc:
+      "ජංගම අංකය තහවුරු කර ඇත. පරිපාලක අනුමැතිය සඳහා ව්යාපාරික තොරතුරු ඉදිරිපත් කරන්න.",
+    buyerProfileSetupDesc:
+      "ජංගම අංකය තහවුරු කර ඇත. පරිපාලක අනුමැතිය සඳහා ව්යාපාරික තොරතුරු ඉදිරිපත් කරන්න.",
     alreadyRegistered: "දැනටමත් ගිණුමක් තිබේද?",
     switchingToSignIn: "පිවිසුමට ආපසු යමින්…",
     switchToSignInFailed: "පිවිසුමට ආපසු යා නොහැක. නැවත උත්සාහ කරන්න.",
@@ -1886,33 +2199,41 @@ const translations = {
     submitForApproval: "අනුමැතිය සඳහා ඉදිරිපත් කරන්න",
     approvalPendingTitle: "අනුමැතිය පොරොත්තුවේ පවතී",
     accessUnavailableTitle: "පෝර්ටල් ප්රවේශය ලබාගත නොහැක",
-    approvalPendingDesc: "ඔබගේ ගැනුම්කරු ලියාපදිංචිය සහ ව්‍යාපාරික පැතිකඩ සම්පූර්ණයි. ALPHA TRADE CENTRE පරිපාලකයෙකු ඔබගේ අයදුම්පත සමාලෝචනය කරමින් සිටී; ප්‍රවේශය අනුමත වූ විට ඔබට දැනුම් දෙනු ලැබේ.",
-    buyerApprovalPendingDesc: "ඔබගේ ගැනුම්කරු ලියාපදිංචිය සහ ව්‍යාපාරික පැතිකඩ සම්පූර්ණයි. ALPHA TRADE CENTRE පරිපාලකයෙකු ඔබගේ අයදුම්පත සමාලෝචනය කරමින් සිටී; ප්‍රවේශය අනුමත වූ විට ඔබට දැනුම් දෙනු ලැබේ.",
-    accessUnavailableDesc: "ඔබගේ පෝර්ටල් ගිණුම දැනට අක්රිය කර ඇත. මෙය වැරදි යැයි හැඟේ නම් පරිපාලකයෙකු අමතන්න.",
+    approvalPendingDesc:
+      "ඔබගේ ගැනුම්කරු ලියාපදිංචිය සහ ව්‍යාපාරික පැතිකඩ සම්පූර්ණයි. ALPHA TRADE CENTRE පරිපාලකයෙකු ඔබගේ අයදුම්පත සමාලෝචනය කරමින් සිටී; ප්‍රවේශය අනුමත වූ විට ඔබට දැනුම් දෙනු ලැබේ.",
+    buyerApprovalPendingDesc:
+      "ඔබගේ ගැනුම්කරු ලියාපදිංචිය සහ ව්‍යාපාරික පැතිකඩ සම්පූර්ණයි. ALPHA TRADE CENTRE පරිපාලකයෙකු ඔබගේ අයදුම්පත සමාලෝචනය කරමින් සිටී; ප්‍රවේශය අනුමත වූ විට ඔබට දැනුම් දෙනු ලැබේ.",
+    accessUnavailableDesc:
+      "ඔබගේ පෝර්ටල් ගිණුම දැනට අක්රිය කර ඇත. මෙය වැරදි යැයි හැඟේ නම් පරිපාලකයෙකු අමතන්න.",
     passwordRecovery: "මුරපදය නැවත ලබාගැනීම",
     chooseNewPassword: "නව මුරපදයක් තෝරන්න",
-    chooseNewPasswordDesc: "අක්ෂර 8ත් 20ත් අතර භාවිත කරන්න, පැරණි මුරපද නැවත භාවිත නොකරන්න.",
+    chooseNewPasswordDesc:
+      "අක්ෂර 8ත් 20ත් අතර භාවිත කරන්න, පැරණි මුරපද නැවත භාවිත නොකරන්න.",
     newPassword: "නව මුරපදය",
     confirmPassword: "මුරපදය තහවුරු කරන්න",
     updatePassword: "මුරපදය යාවත්කාලීන කරන්න",
     resetLinkMissingToken: "මෙම සබැඳියේ ටෝකනය අඩංගු නොවේ.",
     passwordsDoNotMatch: "මුරපද එකිනෙකට නොගැළපේ.",
     resetLinkInvalid: "මෙම සබැඳිය අවලංගුයි හෝ කල් ඉකුත් වී ඇත.",
-    passwordChangedSuccess: "ඔබගේ මුරපදය වෙනස් කරන ලදී. දැන් ඔබට නැවත පිවිසිය හැක.",
+    passwordChangedSuccess:
+      "ඔබගේ මුරපදය වෙනස් කරන ලදී. දැන් ඔබට නැවත පිවිසිය හැක.",
     buyerAuthProgress: "ගිණුමේ ප්රගතිය",
     buyerAuthStepSignIn: "ගිණුම",
     buyerAuthStepVerify: "තහවුරු කරන්න",
     buyerAuthStepComplete: "සූදානම්",
     buyerAuthTrustTitle: "විශ්වාසදායී තොග මිලදී ගැනීම් සඳහාමයි.",
-    buyerAuthTrustCopy: "පැහැදිලි මිල ගණන්, තහවුරු කළ සැපයුම්කරුවන් සහ විශ්වාසදායී ඇණවුම් ඉටුකිරීමක් සහිත ආරක්ෂිත වෙළෙඳ වේදිකාව.",
+    buyerAuthTrustCopy:
+      "පැහැදිලි මිල ගණන්, තහවුරු කළ සැපයුම්කරුවන් සහ විශ්වාසදායී ඇණවුම් ඉටුකිරීමක් සහිත ආරක්ෂිත වෙළෙඳ වේදිකාව.",
     buyerAuthTrustPointOne: "තහවුරු කළ සැපයුම්කරු නාමාවලිය",
     buyerAuthTrustPointTwo: "දිවයින පුරා බෙදාහැරීමේ සේවාව",
     invalidCredentials: "විද්යුත් තැපෑල හෝ මුරපදය වැරදියි. නැවත උත්සාහ කරන්න.",
-    issuedCredentials: "ALPHA TRADE CENTRE පරිපාලකයා ලබාදුන් තොරතුරු භාවිත කරන්න.",
+    issuedCredentials:
+      "ALPHA TRADE CENTRE පරිපාලකයා ලබාදුන් තොරතුරු භාවිත කරන්න.",
     wholesaleMarketplace: "තොග වෙළෙඳපොළ",
     stockBusiness: "ඔබේ ව්යාපාරයට අවශ්ය තොග සපයාගන්න.",
     growConfidence: "විශ්වාසයෙන් යුතුව ව්යාපාරය දියුණු කරන්න.",
-    marketplaceDesc: "විශ්වාසදායී නිෂ්පාදන, විනිවිදභාවයෙන් යුත් තොග මිල ගණන් සහ දිවයින පුරා බෙදාහැරීම — සියල්ල එකම තැනකින්.",
+    marketplaceDesc:
+      "විශ්වාසදායී නිෂ්පාදන, විනිවිදභාවයෙන් යුත් තොග මිල ගණන් සහ දිවයින පුරා බෙදාහැරීම — සියල්ල එකම තැනකින්.",
     products: "නිෂ්පාදන",
     dispatch: "යැවීම",
     tradeBuyers: "වෙළෙඳ ගැනුම්කරුවන්",
@@ -1953,7 +2274,8 @@ const translations = {
     favourites: "ප්‍රියතමයන්",
     favouriteItems: "ප්‍රියතම අයිතම",
     noFavoritesYet: "තවම ප්‍රියතම අයිතම නැත",
-    noFavoritesDesc: "ඔබගේ ප්‍රියතම ලැයිස්තුවට එක් කිරීමට නාමාවලියෙහි ඇති ඕනෑම භාණ්ඩයක හෘද නිරූපකය මත ක්ලික් කරන්න.",
+    noFavoritesDesc:
+      "ඔබගේ ප්‍රියතම ලැයිස්තුවට එක් කිරීමට නාමාවලියෙහි ඇති ඕනෑම භාණ්ඩයක හෘද නිරූපකය මත ක්ලික් කරන්න.",
     editProductAction: "නිෂ්පාදනය සංස්කරණය කරන්න: {name}",
     archiveProductAction: "නිෂ්පාදනය සංරක්ෂණය කරන්න: {name}",
     restoreProductAction: "නිෂ්පාදනය යථා තත්ත්වයට පත් කරන්න: {name}",
@@ -1990,7 +2312,8 @@ const translations = {
     removeFromCart: "කරත්තයෙන් ඉවත් කරන්න",
     cartItemsSummary: "නිෂ්පාදන {products}ක් · මුළු පෙට්ටි {cases}ක්",
     reviewOrder: "ඔබගේ ඇණවුම සමාලෝචනය කරන්න",
-    reviewOrderDescription: "ඔබ {amount} වටිනා තොග ඇණවුමක් යැවීමට සූදානම්ය. ඉදිරියට යාමට පෙර විස්තර තහවුරු කරන්න.",
+    reviewOrderDescription:
+      "ඔබ {amount} වටිනා තොග ඇණවුමක් යැවීමට සූදානම්ය. ඉදිරියට යාමට පෙර විස්තර තහවුරු කරන්න.",
     confirmSubmitOrder: "තහවුරු කර ඇණවුම යවන්න",
     cartEmpty: "ඔබේ කරත්තය හිස්ය",
     cartEmptyDesc: "ඇණවුමක් ආරම්භ කිරීමට නාමාවලියෙන් නිෂ්පාදන එක් කරන්න.",
@@ -2001,7 +2324,8 @@ const translations = {
     orderFailed: "ඇණවුම යැවීමට නොහැකි විය. නැවත උත්සාහ කරන්න.",
     productDetails: "නිෂ්පාදන විස්තර",
     productDescription: "නිෂ්පාදන විස්තරය",
-    productDescriptionText: "මෙම තොග නිෂ්පාදනය තහවුරු කළ සැපයුම්කරුවන්ගෙන් ලබාගෙන විශ්වාසදායී ලෙස බෙදාහරිනු ලැබේ.",
+    productDescriptionText:
+      "මෙම තොග නිෂ්පාදනය තහවුරු කළ සැපයුම්කරුවන්ගෙන් ලබාගෙන විශ්වාසදායී ලෙස බෙදාහරිනු ලැබේ.",
     orderConfirmed: "ඇණවුම තහවුරු විය",
     preparingOrder: "ඇණවුම සූදානම් වෙමින් පවතී",
     packingItems: "ගබඩාවේ භාණ්ඩ ඇසුරුම් කෙරෙමින් පවතී",
@@ -2013,7 +2337,8 @@ const translations = {
     orderStatus: "ඇණවුම් තත්ත්වය",
     tracking: "ලුහුබැඳීම #{id}",
     currentStatus: "වත්මන් තත්ත්වය",
-    trackingUnavailable: "මෙම ඇණවුම සඳහා සජීවී ලුහුබැඳීමේ විස්තර තවම ලබාගත නොහැක.",
+    trackingUnavailable:
+      "මෙම ඇණවුම සඳහා සජීවී ලුහුබැඳීමේ විස්තර තවම ලබාගත නොහැක.",
     packageBreakdown: "ඇණවුම් පැකේජ විස්තර",
     totalOrder: "සමස්ත තොග ඇණවුම: පෙට්ටි {count}ක්.",
     account: "වෙළෙඳ ගිණුම",
@@ -2035,21 +2360,28 @@ const translations = {
     logisticsTerms: "ප්රවාහන කොන්දේසි",
     deliveryPolicy: "බෙදාහැරීම් ප්රතිපත්තිය",
     islandwideLogistics: "දිවයින පුරා තොග බෙදාහැරීමේ ප්රවාහන සේවාව",
-    deliveryPolicyDesc: "ශ්රී ලංකාවේ දිස්ත්රික්ක 25 පුරාම විශ්වාසදායී තොග බෙදාහැරීම.",
+    deliveryPolicyDesc:
+      "ශ්රී ලංකාවේ දිස්ත්රික්ක 25 පුරාම විශ්වාසදායී තොග බෙදාහැරීම.",
     freeDeliveryRule: "නොමිලේ බෙදාහැරීම: රු. 50,000 ඉක්මවන තොග ඇණවුම් සඳහා.",
-    metroDispatch: "ප්රධාන නගර බෙදාහැරීම: බස්නාහිර සහ මධ්යම පළාත් සඳහා පැය 24 සිට 48 දක්වා.",
-    outstationDispatch: "පිට පළාත් බෙදාහැරීම: උතුරු, නැගෙනහිර සහ දකුණු පළාත් සඳහා පැය 48 සිට 72 දක්වා.",
+    metroDispatch:
+      "ප්රධාන නගර බෙදාහැරීම: බස්නාහිර සහ මධ්යම පළාත් සඳහා පැය 24 සිට 48 දක්වා.",
+    outstationDispatch:
+      "පිට පළාත් බෙදාහැරීම: උතුරු, නැගෙනහිර සහ දකුණු පළාත් සඳහා පැය 48 සිට 72 දක්වා.",
     selfPickup: "ස්වයං ලබාගැනීම: සතියේ දිනවල මධ්යම ගබඩාවෙන් සෘජුව ලබාගත හැක.",
     gotIt: "තේරුම් ගත්තා",
     qualityGuarantee: "ගුණාත්මක සහතිකය",
     supplierAssurance: "තහවුරු කළ සැපයුම්කරු සහතිකය",
-    supplierAssuranceDesc: "ALPHA TRADE CENTRE හි ලැයිස්තුගත සෑම වෙළෙඳ නාමයක්ම සෘජු නිෂ්පාදක ගිවිසුම් හෝ බලයලත් ආනයනකරුවන් හරහා තහවුරු කර ඇත.",
+    supplierAssuranceDesc:
+      "ALPHA TRADE CENTRE හි ලැයිස්තුගත සෑම වෙළෙඳ නාමයක්ම සෘජු නිෂ්පාදක ගිවිසුම් හෝ බලයලත් ආනයනකරුවන් හරහා තහවුරු කර ඇත.",
     warehouseInspection: "ගබඩා තත්ත්ව පරීක්ෂාව",
-    warehouseInspectionDesc: "සෑම තොගයක්ම යැවීමට පෙර කල් ඉකුත්වීමේ සහ තත්ත්ව පරීක්ෂාවකට ලක් කෙරේ.",
+    warehouseInspectionDesc:
+      "සෑම තොගයක්ම යැවීමට පෙර කල් ඉකුත්වීමේ සහ තත්ත්ව පරීක්ෂාවකට ලක් කෙරේ.",
     damagedReplacement: "හානි වූ භාණ්ඩ ප්රතිස්ථාපනය",
-    damagedReplacementDesc: "හානි වූ භාණ්ඩ සඳහා දින 7ක් ඇතුළත ප්රතිස්ථාපනයක් හෝ ණය සටහනක් (Credit Note) ලබා දේ.",
+    damagedReplacementDesc:
+      "හානි වූ භාණ්ඩ සඳහා දින 7ක් ඇතුළත ප්රතිස්ථාපනයක් හෝ ණය සටහනක් (Credit Note) ලබා දේ.",
     batchTraceability: "කාණ්ඩ සොයාගැනීමේ හැකියාව (Batch Traceability)",
-    batchTraceabilityDesc: "සහතික කළ ගුණාත්මකභාවය සහ නියාමන වාර්තා පවත්වාගෙන යනු ලැබේ.",
+    batchTraceabilityDesc:
+      "සහතික කළ ගුණාත්මකභාවය සහ නියාමන වාර්තා පවත්වාගෙන යනු ලැබේ.",
     notifications: "දැනුම්දීම්",
     adminAlerts: "පරිපාලන ඇඟවීම්",
     newApprovalRequests: "නව අනුමැති ඉල්ලීම්",
@@ -2058,8 +2390,10 @@ const translations = {
     reviewApprovals: "අනුමැති සමාලෝචනය කරන්න",
     noOrderUpdates: "ඇණවුම් යාවත්කාලීන නැත.",
     allCaughtUp: "සියල්ල යාවත්කාලීනයි",
-    noPendingApprovalsDesc: "නව ගැනුම්කරු ලියාපදිංචි කිරීමේ ඉල්ලීම් තහවුරු කිරීම සහ අනුමැතිය සඳහා මෙහි දිස්වනු ඇත.",
-    noOrderUpdatesDesc: "ඔබගේ ඇණවුම්වල තත්ත්වය වෙනස් වන විට හෝ පිටත් කරන විට ඔබට මෙහි දැනුම්දීම් ලැබෙනු ඇත.",
+    noPendingApprovalsDesc:
+      "නව ගැනුම්කරු ලියාපදිංචි කිරීමේ ඉල්ලීම් තහවුරු කිරීම සහ අනුමැතිය සඳහා මෙහි දිස්වනු ඇත.",
+    noOrderUpdatesDesc:
+      "ඔබගේ ඇණවුම්වල තත්ත්වය වෙනස් වන විට හෝ පිටත් කරන විට ඔබට මෙහි දැනුම්දීම් ලැබෙනු ඇත.",
     markAllAsRead: "සියල්ල කියවූ ලෙස සලකුණු කරන්න",
     pendingReview: "සමාලෝචනය වෙමින් පවතී",
     requestedAccess: "ප්‍රවේශය ඉල්ලා ඇත",
@@ -2078,21 +2412,29 @@ const translations = {
     adminSignInEyebrow: "ආරක්ෂිත පරිපාලක පිවිසුම",
     adminMfaEyebrow: "පරිපාලක ආරක්ෂාව",
     adminMfaTitle: "පරිපාලක ප්රවේශය තහවුරු කරන්න",
-    adminMfaDesc: "ආරක්ෂිතව ඉදිරියට යාමට ඔබගේ සත්යාපන යෙදුමේ ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",
-    adminEmailOtpDesc: "එක් වරක් භාවිත කරන ආරක්ෂක කේතයක් ඔබගේ තහවුරු කළ විද්යුත් තැපෑලට යවනු ලැබේ.",
+    adminMfaDesc:
+      "ආරක්ෂිතව ඉදිරියට යාමට ඔබගේ සත්යාපන යෙදුමේ ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",
+    adminEmailOtpDesc:
+      "එක් වරක් භාවිත කරන ආරක්ෂක කේතයක් ඔබගේ තහවුරු කළ විද්යුත් තැපෑලට යවනු ලැබේ.",
     adminSecurityNotice: "ආරක්ෂිත පරිපාලන අවකාශය",
     adminAccessOnly: "පරිපාලක ප්රවේශය අවශ්යයි",
-    adminAccessOnlyDesc: "මෙම අවකාශය ALPHA TRADE CENTRE පරිපාලකයන්ට පමණක් සීමා වේ.",
-    adminAccessOnlyHint: "ඇණවුම්, ගැනුම්කරුවන් සහ නාමාවලිය කළමනාකරණය කිරීමට පරිපාලක ගිණුමකින් පිවිසෙන්න.",
+    adminAccessOnlyDesc:
+      "මෙම අවකාශය ALPHA TRADE CENTRE පරිපාලකයන්ට පමණක් සීමා වේ.",
+    adminAccessOnlyHint:
+      "ඇණවුම්, ගැනුම්කරුවන් සහ නාමාවලිය කළමනාකරණය කිරීමට පරිපාලක ගිණුමකින් පිවිසෙන්න.",
     authenticatorCode: "සත්යාපන කේතය",
     mfaSetupEyebrow: "පරිපාලක ආරක්ෂාව",
     mfaSetupTitle: "සත්යාපන MFA සකසන්න",
-    mfaSetupDesc: "පරිපාලක ප්රවේශයට TOTP සත්යාපකයක් සහ එක් වරක් භාවිත උපස්ථ කේත අවශ්ය වේ.",
-    mfaSetupFailed: "MFA සැකසුම ආරම්භ කළ නොහැක. මුරපදය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
-    invalidAuthenticatorCode: "සත්යාපන කේතය වැරදියි. කේතය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    mfaSetupDesc:
+      "පරිපාලක ප්රවේශයට TOTP සත්යාපකයක් සහ එක් වරක් භාවිත උපස්ථ කේත අවශ්ය වේ.",
+    mfaSetupFailed:
+      "MFA සැකසුම ආරම්භ කළ නොහැක. මුරපදය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    invalidAuthenticatorCode:
+      "සත්යාපන කේතය වැරදියි. කේතය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
     generateSetupCode: "සැකසුම් කේතය සාදන්න",
     generatingSetupCode: "සැකසුම් කේතය සාදමින්…",
-    mfaScanDesc: "සත්යාපන යෙදුමෙන් QR කේතය ස්කෑන් කර පෙන්වන ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",
+    mfaScanDesc:
+      "සත්යාපන යෙදුමෙන් QR කේතය ස්කෑන් කර පෙන්වන ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",
     mfaQrLabel: "MFA සැකසුම් QR කේතය",
     hideSetupKey: "සැකසුම් යතුර සඟවන්න",
     manualSetupKey: "ස්කෑන් කළ නොහැකිද? යතුර අතින් ඇතුළත් කරන්න",
@@ -2135,7 +2477,8 @@ const translations = {
     contactFinance: "ගෙවීම් කොන්දේසි සඳහා මූල්ය අංශය අමතන්න",
     purchasing: "මිලදී ගැනීම්",
     monthlySpend: "මාසික වියදම",
-    monthlySpendChartSummary: "පසුගිය මාස 6 තුළ මිලදී ගැනීමේ වියදම. මුළු වියදම {total} වේ.",
+    monthlySpendChartSummary:
+      "පසුගිය මාස 6 තුළ මිලදී ගැනීමේ වියදම. මුළු වියදම {total} වේ.",
     monthlySpendTable: "මාසික මිලදී ගැනීමේ වියදම් දත්ත",
     totalSpend: "මුළු වියදම",
     lastSixMonths: "පසුගිය මාස 6",
@@ -2157,7 +2500,8 @@ const translations = {
     browseCatalog: "නාමාවලිය පිරික්සන්න",
     adminDashboard: "පරිපාලන ඩෑෂ්බෝඩ්",
     platformOverview: "වේදිකා දළ විශ්ලේෂණය",
-    platformOverviewDesc: "ගැනුම්කරු ක්රියාකාරකම්, නාමාවලිය සහ ඇණවුම් ප්රවාහය නිරීක්ෂණය කරන්න.",
+    platformOverviewDesc:
+      "ගැනුම්කරු ක්රියාකාරකම්, නාමාවලිය සහ ඇණවුම් ප්රවාහය නිරීක්ෂණය කරන්න.",
     lastUpdated: "අවසන් යාවත්කාලීනය",
     refreshing: "යාවත්කාලීන වෙමින්…",
     sixMonths: "මාස 6",
@@ -2172,7 +2516,8 @@ const translations = {
     inStockCount: "තොගයේ ඇති ප්රමාණය: {count}",
     retention: "රඳවාගැනීම",
     buyerRetention: "ගැනුම්කරු රඳවාගැනීම",
-    retentionDescription: "දී ඇති කාලය තුළ අවම වශයෙන් එක් ඇණවුමක් කළ ගැනුම්කරුවන්ගේ ප්රතිශතය.",
+    retentionDescription:
+      "දී ඇති කාලය තුළ අවම වශයෙන් එක් ඇණවුමක් කළ ගැනුම්කරුවන්ගේ ප්රතිශතය.",
     healthy: "යහපත් තත්ත්වයේ",
     approvals: "අනුමැති",
     pendingApprovalCount: "අනුමැති {count}ක් පොරොත්තුවේ ඇත",
@@ -2180,7 +2525,8 @@ const translations = {
     userRetention: "පරිශීලක රඳවාගැනීම",
     buyerActivityMatrix: "ගැනුම්කරු ක්රියාකාරකම් සටහන",
     buyerManagement: "ගැනුම්කරු කළමනාකරණය",
-    buyerManagementDesc: "ගැනුම්කරු අයදුම්පත්, ගිණුම් තත්ත්වය සහ ප්රවේශ අවසර සමාලෝචනය කරන්න.",
+    buyerManagementDesc:
+      "ගැනුම්කරු අයදුම්පත්, ගිණුම් තත්ත්වය සහ ප්රවේශ අවසර සමාලෝචනය කරන්න.",
     totalBuyers: "මුළු ගැනුම්කරුවන්",
     active: "සක්රීය",
     suspended: "අත්හිටුවා ඇත",
@@ -2195,12 +2541,16 @@ const translations = {
     confirm: "තහවුරු කරන්න",
     confirmAction: "ක්රියාව තහවුරු කරන්න",
     confirmStatusChange: "තත්ත්ව වෙනස තහවුරු කරන්න",
-    statusChangeWarning: "මෙය ගැනුම්කරුගේ පෝර්ටල් ප්රවේශය වෙනස් කරයි. විගණනය සඳහා හේතුවක් එක් කරන්න.",
+    statusChangeWarning:
+      "මෙය ගැනුම්කරුගේ පෝර්ටල් ප්රවේශය වෙනස් කරයි. විගණනය සඳහා හේතුවක් එක් කරන්න.",
     reasonPlaceholder: "මෙම තත්ත්ව වෙනසට හේතුව පැහැදිලි කරන්න…",
-    orderActionWarning: "මෙය ඇණවුම් ක්රියාවලිය වෙනස් කරන අතර භාණ්ඩ බෙදාහැරීමට බලපෑ හැක. සමාලෝචනය කිරීමෙන් පසු පමණක් ඉදිරියට යන්න.",
+    orderActionWarning:
+      "මෙය ඇණවුම් ක්රියාවලිය වෙනස් කරන අතර භාණ්ඩ බෙදාහැරීමට බලපෑ හැක. සමාලෝචනය කිරීමෙන් පසු පමණක් ඉදිරියට යන්න.",
     catalogManagement: "නාමාවලි කළමනාකරණය",
-    catalogManagementDesc: "ගැනුම්කරුවන් සඳහා නිෂ්පාදන, මිල ගණන් සහ තොග තොරතුරු නිවැරදිව පවත්වා ගන්න.",
-    productDescriptionHint: "පරිපාලකයන් සහ ගැනුම්කරුවන් සඳහා පැහැදිලි නිෂ්පාදන තොරතුරු එක් කරන්න.",
+    catalogManagementDesc:
+      "ගැනුම්කරුවන් සඳහා නිෂ්පාදන, මිල ගණන් සහ තොග තොරතුරු නිවැරදිව පවත්වා ගන්න.",
+    productDescriptionHint:
+      "පරිපාලකයන් සහ ගැනුම්කරුවන් සඳහා පැහැදිලි නිෂ්පාදන තොරතුරු එක් කරන්න.",
     badge: "බැජ්",
     productDetail: "නිෂ්පාදන විස්තර",
     productDetailReadOnly: "බැලීමට පමණක් ඇති නිෂ්පාදන විස්තර",
@@ -2208,7 +2558,8 @@ const translations = {
     backToCatalog: "නාමාවලියට ආපසු",
     editProductActionLabel: "නිෂ්පාදනය සංස්කරණය කරන්න",
     loadingProductDetail: "නිෂ්පාදන විස්තර පූරණය වෙමින්…",
-    productDetailLoadFailed: "නිෂ්පාදනය පූරණය කළ නොහැක. නාමාවලියට ආපසු ගොස් නැවත උත්සාහ කරන්න.",
+    productDetailLoadFailed:
+      "නිෂ්පාදනය පූරණය කළ නොහැක. නාමාවලියට ආපසු ගොස් නැවත උත්සාහ කරන්න.",
     productNotFound: "නිෂ්පාදනය හමු නොවීය",
     noDescription: "විස්තරයක් එක් කර නැත.",
     offerPrice: "විශේෂ මිල",
@@ -2252,10 +2603,12 @@ const translations = {
     unableLoad: "දත්ත පූරණය කළ නොහැක. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කරන්න.",
     unableLoadBuyers: "ගැනුම්කරුවන් පූරණය කළ නොහැක. නැවත උත්සාහ කරන්න.",
     unableUpdateBuyer: "ගැනුම්කරු යාවත්කාලීන කළ නොහැක. නැවත උත්සාහ කරන්න.",
-    unableSaveProduct: "නිෂ්පාදනය සුරැකිය නොහැක. ක්ෂේත්ර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    unableSaveProduct:
+      "නිෂ්පාදනය සුරැකිය නොහැක. ක්ෂේත්ර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
     quantity: "ප්රමාණය",
     orderManagement: "ඇණවුම් කළමනාකරණය",
-    orderManagementDesc: "ඇණවුම් ක්රියාකාරකම් සමාලෝචනය කර බෙදාහැරීමේ ක්රියාවලිය ඉදිරියට ගෙන යන්න.",
+    orderManagementDesc:
+      "ඇණවුම් ක්රියාකාරකම් සමාලෝචනය කර බෙදාහැරීමේ ක්රියාවලිය ඉදිරියට ගෙන යන්න.",
     loadingOrders: "ඇණවුම් පූරණය වෙමින්…",
     allStatuses: "සියලු තත්ත්ව",
     loadMoreOrders: "තවත් ඇණවුම් පූරණය කරන්න",
@@ -2283,22 +2636,26 @@ const translations = {
     profileSaved: "පැතිකඩ සුරකින ලදී.",
     signOutOtherSessions: "අනෙකුත් සැසිවලින් ඉවත් වන්න",
     sessionsRevoked: "අනෙකුත් සැසි අවලංගු කරන ලදී.",
-    sessionsRevokeFailed: "අනෙකුත් සැසි අවලංගු කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
+    sessionsRevokeFailed:
+      "අනෙකුත් සැසි අවලංගු කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
     productImage: "නිෂ්පාදන පින්තූරය",
     loadingProductImages: "පින්තූර පූරණය වෙමින්…",
     attachedImageCount: "අමුණා ඇති පින්තූර: {count}",
     removeProductImage: "පින්තූරය {number} ඉවත් කරන්න",
-    unableLoadProductImages: "සියලු පින්තූර පූරණය කළ නොහැකි විය. ලබාගත හැකි පින්තූර පෙන්වයි.",
+    unableLoadProductImages:
+      "සියලු පින්තූර පූරණය කළ නොහැකි විය. ලබාගත හැකි පින්තූර පෙන්වයි.",
     uploadImage: "පින්තූරය උඩුගත කරන්න",
     uploading: "උඩුගත වෙමින්…",
     imageTooLarge: "පින්තූරය ඉතා විශාලයි (උපරිම 5MB)",
-    imageDimensionsRejected: "පින්තූරයේ දිග සහ පළල පික්සල් 200ත් 6000ත් අතර විය යුතුය.",
+    imageDimensionsRejected:
+      "පින්තූරයේ දිග සහ පළල පික්සල් 200ත් 6000ත් අතර විය යුතුය.",
     invalidImageType: "JPEG, PNG, WebP හෝ AVIF පින්තූර පමණක් අනුමතයි",
     remove: "ඉවත් කරන්න",
     superAdminPortal: "සුපිරි පරිපාලක පෝර්ටලය",
     superAdminAccess: "සුපිරි පරිපාලක ප්රවේශය",
     superAdminVerification: "සුපිරි පරිපාලක සත්යාපනය",
-    superAdminVerificationDesc: "ඔබගේ තහවුරු කළ විද්යුත් තැපෑලට යවන ලද ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",
+    superAdminVerificationDesc:
+      "ඔබගේ තහවුරු කළ විද්යුත් තැපෑලට යවන ලද ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",
     sendVerificationCode: "සත්යාපන කේතය යවන්න",
     verifyAndContinue: "සත්යාපනය කර ඉදිරියට යන්න",
     secureVerification: "ආරක්ෂිත සත්යාපනය",
@@ -2313,9 +2670,11 @@ const translations = {
     didNotReceiveCode: "විද්යුත් තැපෑල නොලැබුණාද?",
     resendCode: "කේතය නැවත යවන්න",
     resendIn: "තත්පර {seconds}කින් නැවත ඉල්ලන්න",
-    otpExpiryNotice: "කේතය මිනිත්තු 5කින් කල් ඉකුත් වන අතර එක් වරක් පමණක් භාවිත කළ හැක.",
+    otpExpiryNotice:
+      "කේතය මිනිත්තු 5කින් කල් ඉකුත් වන අතර එක් වරක් පමණක් භාවිත කළ හැක.",
     secureSessionNotice: "සංකේතනය කළ ආරක්ෂිත සත්යාපනය",
-    otpSendFailed: "කේතය යැවීමට නොහැකි විය. සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    otpSendFailed:
+      "කේතය යැවීමට නොහැකි විය. සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
     otpInvalid: "කේතය වැරදියි හෝ කල් ඉකුත් වී ඇත. නව කේතයක් ලබාගන්න.",
     allUsers: "සියලු පරිශීලකයන්",
     auditLogs: "විගණන සටහන්",
@@ -2339,11 +2698,15 @@ const translations = {
     emailUnverified: "විද්යුත් තැපෑල තහවුරු කර නැත",
     emailAddress: "විද්යුත් තැපැල් ලිපිනය",
     addEmailAddress: "විද්යුත් තැපැල් ලිපිනය එක් කරන්න",
-    emailVerificationPending: "තහවුරු කිරීමේ සබැඳිය යවා ඇත. ඔබගේ විද්යුත් තැපෑල විවෘත කර සබැඳිය තෝරා එක් කිරීම සම්පූර්ණ කරන්න.",
+    emailVerificationPending:
+      "තහවුරු කිරීමේ සබැඳිය යවා ඇත. ඔබගේ විද්යුත් තැපෑල විවෘත කර සබැඳිය තෝරා එක් කිරීම සම්පූර්ණ කරන්න.",
     resendEmailVerification: "තහවුරු කිරීමේ සබැඳිය නැවත යවන්න",
-    emailVerificationSent: "තහවුරු කිරීමේ සබැඳිය ඔබගේ විද්යුත් තැපැල් ලිපිනයට යවන ලදී.",
-    emailVerificationFailed: "තහවුරු කිරීමේ සබැඳිය යැවීමට නොහැකි විය. නැවත උත්සාහ කරන්න.",
-    emailAlreadyInUse: "එම විද්යුත් තැපැල් ලිපිනය දැනටමත් වෙනත් ගිණුමකට සම්බන්ධ කර ඇත.",
+    emailVerificationSent:
+      "තහවුරු කිරීමේ සබැඳිය ඔබගේ විද්යුත් තැපැල් ලිපිනයට යවන ලදී.",
+    emailVerificationFailed:
+      "තහවුරු කිරීමේ සබැඳිය යැවීමට නොහැකි විය. නැවත උත්සාහ කරන්න.",
+    emailAlreadyInUse:
+      "එම විද්යුත් තැපැල් ලිපිනය දැනටමත් වෙනත් ගිණුමකට සම්බන්ධ කර ඇත.",
     selectedUsers: "තෝරාගත් පරිශීලකයන්",
     allSources: "සියලු මූලාශ්ර",
     businessAudit: "ව්යාපාරික",
@@ -2380,7 +2743,8 @@ const translations = {
     liveLogs: "සජීවී ලොග්",
     databaseEntities: "දත්ත ඒකක",
     databaseRecords: "දත්ත සමුදා වාර්තා",
-    databaseReadOnlyNotice: "මෙහි වාර්තා කියවීමට පමණි. කළමනාකරණ ක්රියා විගණනය කළ කාර්ය ප්රවාහ භාවිත කරයි.",
+    databaseReadOnlyNotice:
+      "මෙහි වාර්තා කියවීමට පමණි. කළමනාකරණ ක්රියා විගණනය කළ කාර්ය ප්රවාහ භාවිත කරයි.",
     manageInAdminConsole: "Admin Console හි කළමනාකරණය කරන්න",
     manageRecords: "වාර්තා කළමනාකරණය",
     searchDatabaseRecords: "වාර්තා සොයන්න…",
@@ -2430,12 +2794,14 @@ const translations = {
     correlationTrace: "සම්බන්ධතා මාර්ගය",
     correlationId: "Correlation ID",
     inspectTrace: "මාර්ගය පරීක්ෂා කරන්න",
-    tooManyProductImages: "එක් නිෂ්පාදනයකට පින්තූර 12ක් දක්වා පමණක් උඩුගත කළ හැක.",
+    tooManyProductImages:
+      "එක් නිෂ්පාදනයකට පින්තූර 12ක් දක්වා පමණක් උඩුගත කළ හැක.",
     unableSaveCategory: "ප්රවර්ගය සුරැකිය නොහැකි විය. නැවත උත්සාහ කරන්න.",
     manageCategories: "ප්රවර්ග කළමනාකරණය",
     selectCategory: "ප්රවර්ගයක් තෝරන්න",
     productImages: "නිෂ්පාදන පින්තූර",
-    productImagesHint: "JPEG, PNG, WebP හෝ AVIF පින්තූර 12ක් දක්වා උඩුගත කරන්න. පළමු පින්තූරය නාමාවලි කවරය ලෙස භාවිත වේ.",
+    productImagesHint:
+      "JPEG, PNG, WebP හෝ AVIF පින්තූර 12ක් දක්වා උඩුගත කරන්න. පළමු පින්තූරය නාමාවලි කවරය ලෙස භාවිත වේ.",
     uploadImages: "පින්තූර උඩුගත කරන්න",
     productImageNumber: "නිෂ්පාදන පින්තූරය {number}",
     primaryImage: "ප්රධාන පින්තූරය",
@@ -2451,13 +2817,16 @@ const translations = {
     edit: "සංස්කරණය",
     saveChanges: "වෙනස්කම් සුරකින්න",
     imageEnhancement: "AI පින්තූර වැඩිදියුණු කිරීම",
-    imageEnhancementDesc: "මුල් පින්තූරය ආරක්ෂා කරමින් පැහැදිලි චතුරස්රාකාර නිෂ්පාදන පින්තූරයක් සාදන්න.",
+    imageEnhancementDesc:
+      "මුල් පින්තූරය ආරක්ෂා කරමින් පැහැදිලි චතුරස්රාකාර නිෂ්පාදන පින්තූරයක් සාදන්න.",
     enhanceImages: "පින්තූර වැඩිදියුණු කරන්න",
     retryEnhancements: "අසාර්ථක පින්තූර නැවත උත්සාහ කරන්න",
     queueingEnhancement: "පෝලිම්ගත කරමින්…",
     loadingImageEnhancements: "පින්තූර තත්ත්වය පූරණය වෙමින්…",
-    unableLoadImageEnhancements: "පින්තූර තත්ත්වය පූරණය කළ නොහැක. නැවත උත්සාහ කරන්න.",
-    unableQueueImageEnhancements: "පින්තූරය පෝලිම්ගත කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
+    unableLoadImageEnhancements:
+      "පින්තූර තත්ත්වය පූරණය කළ නොහැක. නැවත උත්සාහ කරන්න.",
+    unableQueueImageEnhancements:
+      "පින්තූරය පෝලිම්ගත කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
     enhancementNotStarted: "ආරම්භ කර නැත",
     enhancementQueued: "පෝලිමේ ඇත",
     enhancementProcessing: "සැකසෙමින් පවතී",
@@ -2472,9 +2841,11 @@ const translations = {
     enhancementStep: "පියවර {step} / 3",
     enhancementLiveProgress: "පින්තූර වැඩිදියුණු කිරීමේ ප්රගතිය",
     imageEnhancementControl: "පින්තූර වැඩිදියුණු කිරීමේ පාලනය",
-    manualImageEnhancementDesc: "ඔබ පින්තූර තෝරා ආරම්භ කළ විට පමණක් ක්රියාත්මක වේ. අනුමැතිය ලැබෙන තෙක් මුල් පින්තූර පෙන්වයි.",
+    manualImageEnhancementDesc:
+      "ඔබ පින්තූර තෝරා ආරම්භ කළ විට පමණක් ක්රියාත්මක වේ. අනුමැතිය ලැබෙන තෙක් මුල් පින්තූර පෙන්වයි.",
     enhanceSelectedImages: "තෝරාගත් පින්තූර වැඩිදියුණු කරන්න",
-    enhanceTriggerTooltip: "තෝරාගත් පින්තූර මත AI වැඩිදියුණු කිරීම ක්‍රියාත්මක කරන්න",
+    enhanceTriggerTooltip:
+      "තෝරාගත් පින්තූර මත AI වැඩිදියුණු කිරීම ක්‍රියාත්මක කරන්න",
     enhancementPendingApproval: "අනුමැතිය අපේක්ෂාවෙන්",
     enhancementApproved: "අනුමතයි",
     enhancementRejected: "ප්රතික්ෂේපිතයි",
@@ -2484,21 +2855,27 @@ const translations = {
     rejectEnhancedImage: "පින්තූරය ප්රතික්ෂේප කරන්න",
     approveAllEnhancedImages: "සියල්ල අනුමත කරන්න",
     rejectAllEnhancedImages: "සියල්ල ප්රතික්ෂේප කරන්න",
-    unableReviewImageEnhancements: "පින්තූර සමාලෝචනය කළ නොහැක. නැවුම් කර නැවත උත්සාහ කරන්න.",
+    unableReviewImageEnhancements:
+      "පින්තූර සමාලෝචනය කළ නොහැක. නැවුම් කර නැවත උත්සාහ කරන්න.",
     reviewImageEnhancements: "වැඩිදියුණු කළ පින්තූර සමාලෝචනය කරන්න",
-    imageEnhancementControlDesc: "මුල් පින්තූර සුරකිමින් නාමාවලි පින්තූර පසුබිමෙන් සකසන්න.",
+    imageEnhancementControlDesc:
+      "මුල් පින්තූර සුරකිමින් නාමාවලි පින්තූර පසුබිමෙන් සකසන්න.",
     enhancementUsageKicker: "AI භාවිත වාර්තාව",
     enhancementUsageTitle: "වැඩිදියුණු කිරීමේ භාවිතය",
-    enhancementUsageDescription: "ඕනෑම මාසයක් හෝ දින පරාසයක් සඳහා වැඩිදියුණු කිරීමේ කාර්ය සහ සටහන් කළ සේවා උත්සාහ නිරීක්ෂණය කරන්න. නිෂ්පාදන පින්තූර සහ මාධ්‍ය ගැලරි කාර්ය එකට පෙන්වයි.",
+    enhancementUsageDescription:
+      "ඕනෑම මාසයක් හෝ දින පරාසයක් සඳහා වැඩිදියුණු කිරීමේ කාර්ය සහ සටහන් කළ සේවා උත්සාහ නිරීක්ෂණය කරන්න. නිෂ්පාදන පින්තූර සහ මාධ්‍ය ගැලරි කාර්ය එකට පෙන්වයි.",
     enhancementUsageRunReport: "වාර්තාව ක්‍රියාත්මක කරන්න",
     enhancementUsageRequested: "ඉල්ලා ඇති කාර්ය",
     enhancementUsageProviderAttempts: "සේවා උත්සාහ",
     enhancementUsageCompleted: "සම්පූර්ණ කළ කාර්ය",
     enhancementUsageFailed: "අසාර්ථක කාර්ය",
     enhancementUsageDailyTitle: "දෛනික ක්‍රියාකාරකම්",
-    enhancementUsageDailyDescription: "තෝරාගත් පරාසයේ සෑම දිනකම නිර්මාණය කළ කාර්ය තීරු පෙන්වයි.",
-    enhancementUsageChartSummary: "AI පින්තූර වැඩිදියුණු කිරීමේ භාවිත ප්‍රස්ථාරය: {from} සිට {to} දක්වා කාර්ය {requested}ක් ඉල්ලා ඇත.",
-    enhancementUsageNote: "සේවා උත්සාහ යනු සුරකින ලද worker උත්සාහ ගණනයි. නැවත උත්සාහයක් එම වැඩිදියුණු කිරීමේ කාර්යයේම උත්සාහ ගණන වැඩි කරයි.",
+    enhancementUsageDailyDescription:
+      "තෝරාගත් පරාසයේ සෑම දිනකම නිර්මාණය කළ කාර්ය තීරු පෙන්වයි.",
+    enhancementUsageChartSummary:
+      "AI පින්තූර වැඩිදියුණු කිරීමේ භාවිත ප්‍රස්ථාරය: {from} සිට {to} දක්වා කාර්ය {requested}ක් ඉල්ලා ඇත.",
+    enhancementUsageNote:
+      "සේවා උත්සාහ යනු සුරකින ලද worker උත්සාහ ගණනයි. නැවත උත්සාහයක් එම වැඩිදියුණු කිරීමේ කාර්යයේම උත්සාහ ගණන වැඩි කරයි.",
     reprocessImageEnhancements: "තෝරාගත් නිෂ්පාදන නැවත සකසන්න",
     productIds: "නිෂ්පාදන හැඳුනුම් අංක (IDs)",
     productIdsPlaceholder: "උදාහරණය: 101, 102, 103",
@@ -2508,7 +2885,8 @@ const translations = {
     retryFailedMail: "අසාර්ථක තැපෑල නැවත යවන්න",
     saveImageEnhancementSettings: "සැකසුම් සුරකින්න",
     imageEnhancementEnabled: "පින්තූර වැඩිදියුණු කිරීම සක්රීය කරන්න",
-    imageEnhancementEnabledDesc: "තෝරාගත් පින්තූර පෝලිම්ගත කර සැකසීමට ඉඩ දෙන්න.",
+    imageEnhancementEnabledDesc:
+      "තෝරාගත් පින්තූර පෝලිම්ගත කර සැකසීමට ඉඩ දෙන්න.",
     imageEnhancementWorker: "පසුබිම් සේවාව සක්රීය කරන්න",
     imageEnhancementWorkerDesc: "පෝලිම්ගත පින්තූර සේවාදායකයට සැකසීමට ඉඩ දෙන්න.",
     geminiModel: "අනුමත Gemini ආකෘතිය",
@@ -2517,59 +2895,92 @@ const translations = {
     maxRetries: "උපරිම නැවත උත්සාහ කිරීම්",
     enhancementPrompt: "වැඩිදියුණු කිරීමේ උපදෙස් (Prompt)",
     geminiApiKey: "Gemini API යතුර",
-    geminiApiKeyConfigured: "යතුරක් දැනටමත් සකසා ඇත. එය මාරු කිරීමට පමණක් නව යතුරක් ඇතුළත් කරන්න.",
+    geminiApiKeyConfigured:
+      "යතුරක් දැනටමත් සකසා ඇත. එය මාරු කිරීමට පමණක් නව යතුරක් ඇතුළත් කරන්න.",
     geminiApiKeyPlaceholder: "Gemini API යතුර ඇතුළත් කරන්න",
-    geminiApiKeyHint: "ලිවීමට පමණක් ඇති රහස්ය යතුරකි. සේවාදායකයේ සංකේතනය වන අතර කිසිවිටෙකත් ප්රදර්ශනය කිරීම හෝ ලොග් කිරීම සිදු නොවේ.",
+    geminiApiKeyHint:
+      "ලිවීමට පමණක් ඇති රහස්ය යතුරකි. සේවාදායකයේ සංකේතනය වන අතර කිසිවිටෙකත් ප්රදර්ශනය කිරීම හෝ ලොග් කිරීම සිදු නොවේ.",
     mediaGallery: "මාධ්‍ය ගැලරිය",
     adminUserManual: "පරිශීලක අත්පොත",
     adminManualKicker: "පරිපාලන මෙහෙයුම් මාර්ගෝපදේශය",
-    adminManualDescription: "ගැනුම්කරුවන් සමාලෝචනය කිරීම, ඇණවුම් සැකසීම, නාමාවලිය නඩත්තු කිරීම සහ සෑම මෙහෙයුම් ක්‍රියාවක්ම වගකීමෙන් සටහන් කිරීම සඳහා ප්‍රායෝගික මාර්ගෝපදේශයකි.",
+    adminManualDescription:
+      "ගැනුම්කරුවන් සමාලෝචනය කිරීම, ඇණවුම් සැකසීම, නාමාවලිය නඩත්තු කිරීම සහ සෑම මෙහෙයුම් ක්‍රියාවක්ම වගකීමෙන් සටහන් කිරීම සඳහා ප්‍රායෝගික මාර්ගෝපදේශයකි.",
     adminManualQuickStart: "ඉක්මන් ආරම්භය",
     adminManualSearchAndFilter: "සොයන්න සහ පෙරහන් කරන්න",
     adminManualReasonAndAudit: "හේතුවක් සමඟ සටහන් කරන්න",
     adminManualBeforeYouStart: "ආරම්භ කිරීමට පෙර",
-    adminManualBeforeYouStartDesc: "අත්පොත කාර්ය මාර්ගෝපදේශයක් ලෙස භාවිත කර, සජීවී කොන්සෝලයේ වැඩ අවසන් කිරීමට අදාළ කොටස විවෘත කරන්න.",
-    adminManualBeforeYouStartItem1: "වෙනස් කිරීමට පෙර ගැනුම්කරු, ඇණවුම හෝ නිෂ්පාදන වාර්තාව තහවුරු කරන්න.",
-    adminManualBeforeYouStartItem2: "වැඩ ලැයිස්තුව සීමා කිරීමට පෙරහන් සහ තත්ත්ව ලේබල් භාවිත කරන්න.",
-    adminManualBeforeYouStartItem3: "හේතුවක් ඉල්ලා සිටින විට පැහැදිලි හේතුවක් එක් කරන්න.",
+    adminManualBeforeYouStartDesc:
+      "අත්පොත කාර්ය මාර්ගෝපදේශයක් ලෙස භාවිත කර, සජීවී කොන්සෝලයේ වැඩ අවසන් කිරීමට අදාළ කොටස විවෘත කරන්න.",
+    adminManualBeforeYouStartItem1:
+      "වෙනස් කිරීමට පෙර ගැනුම්කරු, ඇණවුම හෝ නිෂ්පාදන වාර්තාව තහවුරු කරන්න.",
+    adminManualBeforeYouStartItem2:
+      "වැඩ ලැයිස්තුව සීමා කිරීමට පෙරහන් සහ තත්ත්ව ලේබල් භාවිත කරන්න.",
+    adminManualBeforeYouStartItem3:
+      "හේතුවක් ඉල්ලා සිටින විට පැහැදිලි හේතුවක් එක් කරන්න.",
     adminManualQuickStartTitle: "ඔබගේ පළමු ක්‍රියා තුන",
-    adminManualQuickStartDesc: "පිවිසීමෙන් ආරක්ෂිත මෙහෙයුම් තීරණයකට වේගවත්ම මාර්ගය.",
-    adminManualQuickStartStep1: "පිවිසී පරිපාලක විද්‍යුත් තැපැල් ආරක්ෂක කේතය සම්පූර්ණ කරන්න.",
-    adminManualQuickStartStep2: "බලා සිටින වැඩ සහ පද්ධති තත්ත්වය දැන ගැනීමට දළ විශ්ලේෂණය බලන්න.",
-    adminManualQuickStartStep3: "කොටසක් විවෘත කර, වාර්තාව තහවුරු කර, සටහන් වන ක්‍රියාව සම්පූර්ණ කරන්න.",
+    adminManualQuickStartDesc:
+      "පිවිසීමෙන් ආරක්ෂිත මෙහෙයුම් තීරණයකට වේගවත්ම මාර්ගය.",
+    adminManualQuickStartStep1:
+      "පිවිසී පරිපාලක විද්‍යුත් තැපැල් ආරක්ෂක කේතය සම්පූර්ණ කරන්න.",
+    adminManualQuickStartStep2:
+      "බලා සිටින වැඩ සහ පද්ධති තත්ත්වය දැන ගැනීමට දළ විශ්ලේෂණය බලන්න.",
+    adminManualQuickStartStep3:
+      "කොටසක් විවෘත කර, වාර්තාව තහවුරු කර, සටහන් වන ක්‍රියාව සම්පූර්ණ කරන්න.",
     adminManualVisualGuide: "දෘශ්‍ය මාර්ගෝපදේශය",
     adminManualTopicsTitle: "පරිපාලක කොන්සෝලය භාවිත කරන ආකාරය",
     adminManualScreenshotLabel: "තිර යොමුව",
-    adminManualScreenshotCaption: "සජීවී පරිපාලක කොන්සෝල පාලනවල ස්ථානය සහ අනුපිළිවෙළ පෙන්වන නිදර්ශන තිර යොමුවකි.",
+    adminManualScreenshotCaption:
+      "සජීවී පරිපාලක කොන්සෝල පාලනවල ස්ථානය සහ අනුපිළිවෙළ පෙන්වන නිදර්ශන තිර යොමුවකි.",
     adminManualOverviewTitle: "දළ විශ්ලේෂණය සහ දෛනික ප්‍රමුඛතා",
-    adminManualOverviewDesc: "වෙළඳපොළ ක්‍රියාකාරකම් සහ අවධානය අවශ්‍ය දේ තේරුම් ගැනීමට මෙතැනින් ආරම්භ කරන්න.",
-    adminManualOverviewStep1: "දවසේ ප්‍රමුඛතාව හඳුනා ගැනීමට සක්‍රිය ගැනුම්කරුවන්, බලා සිටින අනුමැති සහ මුළු ඇණවුම් බලන්න.",
-    adminManualOverviewStep2: "තීරණයක් අවශ්‍ය වැඩකට යාමට මෑත ඇණවුම් සහ අනුමැති පැනල් භාවිත කරන්න.",
-    adminManualOverviewStep3: "කොන්සෝලයට නැවත පැමිණි විට හෝ ක්‍රියාවක් අවසන් කළ පසු Refresh භාවිත කරන්න.",
+    adminManualOverviewDesc:
+      "වෙළඳපොළ ක්‍රියාකාරකම් සහ අවධානය අවශ්‍ය දේ තේරුම් ගැනීමට මෙතැනින් ආරම්භ කරන්න.",
+    adminManualOverviewStep1:
+      "දවසේ ප්‍රමුඛතාව හඳුනා ගැනීමට සක්‍රිය ගැනුම්කරුවන්, බලා සිටින අනුමැති සහ මුළු ඇණවුම් බලන්න.",
+    adminManualOverviewStep2:
+      "තීරණයක් අවශ්‍ය වැඩකට යාමට මෑත ඇණවුම් සහ අනුමැති පැනල් භාවිත කරන්න.",
+    adminManualOverviewStep3:
+      "කොන්සෝලයට නැවත පැමිණි විට හෝ ක්‍රියාවක් අවසන් කළ පසු Refresh භාවිත කරන්න.",
     adminManualBuyersTitle: "ගැනුම්කරුවන් සමාලෝචනය කර කළමනාකරණය කරන්න",
-    adminManualBuyersDesc: "සුදුසු අයදුම්පත් අනුමත කර පැහැදිලි තත්ත්ව වෙනස්කම් මඟින් ගිණුම් ප්‍රවේශය ආරක්ෂා කරන්න.",
-    adminManualBuyersStep1: "ව්‍යාපාරය හෝ සම්බන්ධතා නාමය අනුව සොයමින් තත්ත්ව පෙරහනෙන් ප්‍රතිඵල සීමා කරන්න.",
-    adminManualBuyersStep2: "අනුමත කිරීමට, අත්හිටුවීමට හෝ ප්‍රතික්ෂේප කිරීමට පෙර ගැනුම්කරු විස්තර සසඳන්න.",
-    adminManualBuyersStep3: "ඉල්ලා සිටින විට කෙටි හේතුවක් දෙන්න; තත්ත්ව වෙනස විගණනයට සටහන් වන අතර අවශ්‍ය විට ගැනුම්කරුට දැනුම් දේ.",
+    adminManualBuyersDesc:
+      "සුදුසු අයදුම්පත් අනුමත කර පැහැදිලි තත්ත්ව වෙනස්කම් මඟින් ගිණුම් ප්‍රවේශය ආරක්ෂා කරන්න.",
+    adminManualBuyersStep1:
+      "ව්‍යාපාරය හෝ සම්බන්ධතා නාමය අනුව සොයමින් තත්ත්ව පෙරහනෙන් ප්‍රතිඵල සීමා කරන්න.",
+    adminManualBuyersStep2:
+      "අනුමත කිරීමට, අත්හිටුවීමට හෝ ප්‍රතික්ෂේප කිරීමට පෙර ගැනුම්කරු විස්තර සසඳන්න.",
+    adminManualBuyersStep3:
+      "ඉල්ලා සිටින විට කෙටි හේතුවක් දෙන්න; තත්ත්ව වෙනස විගණනයට සටහන් වන අතර අවශ්‍ය විට ගැනුම්කරුට දැනුම් දේ.",
     adminManualOrdersTitle: "ඇණවුම් සැකසීම",
-    adminManualOrdersDesc: "ඇණවුම් ඉතිහාසය ආරක්ෂා කරමින් ඇණවුම් සමාලෝචනය සහ ඉටුකිරීමේ අදියර හරහා ගෙන යන්න.",
-    adminManualOrdersStep1: "ඇණවුම් අංකය හෝ ගැනුම්කරු අනුව සොයා වත්මන් ඇණවුම් තත්ත්වයෙන් පෙරහන් කරන්න.",
-    adminManualOrdersStep2: "අයිතම, එකතුව, බෙදාහැරීමේ තොරතුරු සහ ගැනුම්කරු තහවුරු කිරීමට ඇණවුම් විස්තර විවෘත කරන්න.",
-    adminManualOrdersStep3: "අනතුරු ඇඟවීම සහ වත්මන් තත්ත්වය සමාලෝචනය කිරීමෙන් පසුව පමණක් පවතින වෙනස් කිරීම හෝ ඉටුකිරීමේ ක්‍රියාව භාවිත කරන්න.",
+    adminManualOrdersDesc:
+      "ඇණවුම් ඉතිහාසය ආරක්ෂා කරමින් ඇණවුම් සමාලෝචනය සහ ඉටුකිරීමේ අදියර හරහා ගෙන යන්න.",
+    adminManualOrdersStep1:
+      "ඇණවුම් අංකය හෝ ගැනුම්කරු අනුව සොයා වත්මන් ඇණවුම් තත්ත්වයෙන් පෙරහන් කරන්න.",
+    adminManualOrdersStep2:
+      "අයිතම, එකතුව, බෙදාහැරීමේ තොරතුරු සහ ගැනුම්කරු තහවුරු කිරීමට ඇණවුම් විස්තර විවෘත කරන්න.",
+    adminManualOrdersStep3:
+      "අනතුරු ඇඟවීම සහ වත්මන් තත්ත්වය සමාලෝචනය කිරීමෙන් පසුව පමණක් පවතින වෙනස් කිරීම හෝ ඉටුකිරීමේ ක්‍රියාව භාවිත කරන්න.",
     adminManualCatalogTitle: "නාමාවලිය නඩත්තු කරන්න",
-    adminManualCatalogDesc: "ගැනුම්කරුවන් සඳහා නිෂ්පාදන, මිල, තොග, කාණ්ඩ සහ රූප නිවැරදිව තබන්න.",
-    adminManualCatalogStep1: "නිවැරදි වාර්තාව සොයා ගැනීමට නිෂ්පාදන සොයා කාණ්ඩ, තොග හෝ ක්‍රියාකාරකම් පෙරහන් භාවිත කරන්න.",
-    adminManualCatalogStep2: "සංස්කරණයට පෙර රූප, මිල, තොග, SKU සහ නිෂ්පාදන විස්තර සමාලෝචනය කිරීමට විස්තර විවෘත කරන්න.",
-    adminManualCatalogStep3: "වලංගු කළ වෙනස්කම් සුරකින්න; නිෂ්පාදනය ගැනුම්කරු නාමාවලියෙන් ඉවත් කළ යුතු නම් පැහැදිලි හේතුවක් සමඟ සංරක්ෂණය කරන්න.",
+    adminManualCatalogDesc:
+      "ගැනුම්කරුවන් සඳහා නිෂ්පාදන, මිල, තොග, කාණ්ඩ සහ රූප නිවැරදිව තබන්න.",
+    adminManualCatalogStep1:
+      "නිවැරදි වාර්තාව සොයා ගැනීමට නිෂ්පාදන සොයා කාණ්ඩ, තොග හෝ ක්‍රියාකාරකම් පෙරහන් භාවිත කරන්න.",
+    adminManualCatalogStep2:
+      "සංස්කරණයට පෙර රූප, මිල, තොග, SKU සහ නිෂ්පාදන විස්තර සමාලෝචනය කිරීමට විස්තර විවෘත කරන්න.",
+    adminManualCatalogStep3:
+      "වලංගු කළ වෙනස්කම් සුරකින්න; නිෂ්පාදනය ගැනුම්කරු නාමාවලියෙන් ඉවත් කළ යුතු නම් පැහැදිලි හේතුවක් සමඟ සංරක්ෂණය කරන්න.",
     adminManualSecurityTitle: "ආරක්ෂාව සහ සුරක්ෂිත මෙහෙයුම්",
-    adminManualSecurityDesc: "අවම අවසර, පැහැදිලි වගකීම සහ ආරක්ෂිත ඉවත් වීමේ පුරුදු සමඟ කොන්සෝලය භාවිත කරන්න.",
-    adminManualSecurityStep1: "පරිපාලක ගිණුමෙන් පිවිස එක්වර භාවිත කරන විද්‍යුත් තැපැල් ආරක්ෂක කේතය සම්පූර්ණ කරන්න.",
-    adminManualSecurityStep2: "මුරපද හෝ සත්‍යාපන කේත බෙදා නොගන්න; හවුල් හෝ අවධානය නොදක්වන උපාංගයකින් ඉවත් වන්න.",
-    adminManualSecurityStep3: "ස්ථිර මකා දැමීමේ ක්‍රියාවලියක් නොමැත: කොන්සෝලය සපයන තත්ත්ව, සංරක්ෂණ, නැවත උත්සාහ හෝ මාරු ක්‍රියාව භාවිත කරන්න.",
+    adminManualSecurityDesc:
+      "අවම අවසර, පැහැදිලි වගකීම සහ ආරක්ෂිත ඉවත් වීමේ පුරුදු සමඟ කොන්සෝලය භාවිත කරන්න.",
+    adminManualSecurityStep1:
+      "පරිපාලක ගිණුමෙන් පිවිස එක්වර භාවිත කරන විද්‍යුත් තැපැල් ආරක්ෂක කේතය සම්පූර්ණ කරන්න.",
+    adminManualSecurityStep2:
+      "මුරපද හෝ සත්‍යාපන කේත බෙදා නොගන්න; හවුල් හෝ අවධානය නොදක්වන උපාංගයකින් ඉවත් වන්න.",
+    adminManualSecurityStep3:
+      "ස්ථිර මකා දැමීමේ ක්‍රියාවලියක් නොමැත: කොන්සෝලය සපයන තත්ත්ව, සංරක්ෂණ, නැවත උත්සාහ හෝ මාරු ක්‍රියාව භාවිත කරන්න.",
     adminManualOpenSection: "කොටස විවෘත කරන්න",
     adminManualProtectedWorkspace: "ආරක්ෂිත වැඩ අවකාශය",
     adminManualNeedHelpTitle: "මාර්ගෝපදේශ සහිත භාරදීමක් අවශ්‍යද?",
-    adminManualNeedHelpDesc: "වාර්තාවක් පැහැදිලි නොවේ නම් හෝ ක්‍රියාවක් ව්‍යාපාර ප්‍රවේශය හෝ ඉටුකිරීම වෙනස් කරන්නේ නම්, ඉදිරියට යාමට පෙර ඔබගේ අභ්‍යන්තර අනුමැති ක්‍රියාවලිය අනුගමනය කරන්න.",
+    adminManualNeedHelpDesc:
+      "වාර්තාවක් පැහැදිලි නොවේ නම් හෝ ක්‍රියාවක් ව්‍යාපාර ප්‍රවේශය හෝ ඉටුකිරීම වෙනස් කරන්නේ නම්, ඉදිරියට යාමට පෙර ඔබගේ අභ්‍යන්තර අනුමැති ක්‍රියාවලිය අනුගමනය කරන්න.",
     adminManualBackToOverview: "දළ විශ්ලේෂණයට ආපසු",
     mediaLibrary: "මාධ්‍ය පුස්තකාලය",
     uploadMedia: "මාධ්‍ය උඩුගත කරන්න",
@@ -2580,7 +2991,8 @@ const translations = {
     switchCamera: "කැමරාව මාරු කරන්න",
     retakePhoto: "නැවත ගන්න",
     usePhoto: "ඡායාරූපය භාවිත කරන්න",
-    cameraPermissionDenied: "කැමරා ප්‍රවේශය ප්‍රතික්ෂේප කර ඇත හෝ නොමැත. බ්‍රවුසර අවසර පරීක්ෂා කරන්න.",
+    cameraPermissionDenied:
+      "කැමරා ප්‍රවේශය ප්‍රතික්ෂේප කර ඇත හෝ නොමැත. බ්‍රවුසර අවසර පරීක්ෂා කරන්න.",
     dropFilesToUpload: "පින්තූර මෙතැනට drag කරන්න හෝ browse කිරීමට click කරන්න",
     mediaDetails: "මාධ්‍ය විස්තර",
     dimensions: "මාන",
@@ -2634,7 +3046,8 @@ const translations = {
     uploadTab: "උඩුගත කරන්න / කැමරාව",
     gridSize: "Grid ප්‍රමාණය",
     closeCamera: "කැමරාව වසන්න",
-    cameraCaptureNotice: "භාණ්ඩය කැමරා රාමුව තුළ තබා ඡායාරූපය ගන්නා බොත්තම ඔබන්න.",
+    cameraCaptureNotice:
+      "භාණ්ඩය කැමරා රාමුව තුළ තබා ඡායාරූපය ගන්නා බොත්තම ඔබන්න.",
     loading: "පූරණය වෙමින්…",
     loadingMedia: "මාධ්‍ය ගොනු පූරණය වෙමින්…",
     generalError: "දෝෂයක් සිදු විය. කරුණාකර නැවත උත්සාහ කරන්න.",
@@ -2658,7 +3071,9 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 type TranslationDictionary = Readonly<Record<TranslationKey, string>>;
 
-export const translationDictionaries: Readonly<Record<Language, TranslationDictionary>> = {
+export const translationDictionaries: Readonly<
+  Record<Language, TranslationDictionary>
+> = {
   en: Object.freeze(translations.en) as TranslationDictionary,
   ta: Object.freeze(translations.ta) as TranslationDictionary,
   si: Object.freeze(translations.si) as TranslationDictionary,
@@ -2666,11 +3081,17 @@ export const translationDictionaries: Readonly<Record<Language, TranslationDicti
 
 const missingTranslationWarnings = new Set<string>();
 
-export function translate(language: Language, key: TranslationKey, values?: TranslationValues): string {
+export function translate(
+  language: Language,
+  key: TranslationKey,
+  values?: TranslationValues,
+): string {
   const source = translationDictionaries[language][key];
   if (!source) {
     const warningKey = `${language}:${key}`;
-    const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } })?.env?.DEV);
+    const isDev = Boolean(
+      (import.meta as unknown as { env?: { DEV?: boolean } })?.env?.DEV,
+    );
     if (isDev && !missingTranslationWarnings.has(warningKey)) {
       missingTranslationWarnings.add(warningKey);
       console.warn(`[i18n] Missing ${language} translation for "${key}".`);
@@ -2678,12 +3099,17 @@ export function translate(language: Language, key: TranslationKey, values?: Tran
     return `[missing:${key}]`;
   }
   const rendered = values
-    ? source.replace(/\{(\w+)\}/g, (_match: string, name: string) => String(values[name] ?? ""))
+    ? source.replace(/\{(\w+)\}/g, (_match: string, name: string) =>
+        String(values[name] ?? ""),
+      )
     : source;
   return normalizeBrandName(rendered);
 }
 
-export function formatCurrencyForLanguage(language: Language, value: number): string {
+export function formatCurrencyForLanguage(
+  language: Language,
+  value: number,
+): string {
   return new Intl.NumberFormat(languageLocales[language], {
     style: "currency",
     currency: "LKR",
@@ -2694,11 +3120,17 @@ export function formatCurrencyForLanguage(language: Language, value: number): st
     .replace("LKR", "Rs.");
 }
 
-export function formatNumberForLanguage(language: Language, value: number): string {
+export function formatNumberForLanguage(
+  language: Language,
+  value: number,
+): string {
   return new Intl.NumberFormat(languageLocales[language]).format(value);
 }
 
-export function formatDateForLanguage(language: Language, value: string | Date): string {
+export function formatDateForLanguage(
+  language: Language,
+  value: string | Date,
+): string {
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime())
     ? String(value)
@@ -2712,9 +3144,13 @@ export function formatDateForLanguage(language: Language, value: string | Date):
 function detectLanguage(): Language {
   const saved = localStorage.getItem("alpha-language") as Language | null;
   if (saved && saved in languageLabels) return saved;
-  const candidates = navigator.languages?.length ? navigator.languages : [navigator.language];
-  if (candidates.some(locale => locale.toLowerCase().startsWith("ta"))) return "ta";
-  if (candidates.some(locale => locale.toLowerCase().startsWith("si"))) return "si";
+  const candidates = navigator.languages?.length
+    ? navigator.languages
+    : [navigator.language];
+  if (candidates.some((locale) => locale.toLowerCase().startsWith("ta")))
+    return "ta";
+  if (candidates.some((locale) => locale.toLowerCase().startsWith("si")))
+    return "si";
   return "en";
 }
 
@@ -2723,13 +3159,24 @@ function isLanguage(value: string | null | undefined): value is Language {
 }
 
 function normalizeBrandName(text: string) {
-  return text.replace(/ALPHA TRADE CENTER|Alpha Trade Center/g, "ALPHA TRADE CENTRE");
+  return text.replace(
+    /ALPHA TRADE CENTER|Alpha Trade Center/g,
+    "ALPHA TRADE CENTRE",
+  );
 }
 
-export function LanguageProvider({ children, fixedLanguage }: { children: React.ReactNode; fixedLanguage?: Language }) {
+export function LanguageProvider({
+  children,
+  fixedLanguage,
+}: {
+  children: React.ReactNode;
+  fixedLanguage?: Language;
+}) {
   const auth = useOptionalAuth();
   const user = auth?.user;
-  const [language, setLanguageState] = useState<Language>(() => fixedLanguage ?? detectLanguage());
+  const [language, setLanguageState] = useState<Language>(
+    () => fixedLanguage ?? detectLanguage(),
+  );
 
   useEffect(() => {
     if (fixedLanguage) {
@@ -2743,7 +3190,16 @@ export function LanguageProvider({ children, fixedLanguage }: { children: React.
   }, [fixedLanguage, user?.id, user?.language_preference]);
 
   useEffect(() => {
-    document.documentElement.lang = language === "en" ? "en-LK" : `${language}-LK`;
+    const root = document.documentElement;
+    root.lang = language === "en" ? "en-LK" : `${language}-LK`;
+    root.classList.remove("font-sans", "font-tamil", "font-sinhala");
+    root.classList.add(
+      language === "ta"
+        ? "font-tamil"
+        : language === "si"
+          ? "font-sinhala"
+          : "font-sans",
+    );
   }, [language]);
 
   const setLanguage = useCallback(
@@ -2751,12 +3207,17 @@ export function LanguageProvider({ children, fixedLanguage }: { children: React.
       if (fixedLanguage) return;
       setLanguageState(next);
       localStorage.setItem("alpha-language", next);
-      document.documentElement.lang = next === "en" ? "en-LK" : `${next}-LK`;
-      if (user?.id && user.status === "active" && user.language_preference !== next) {
-        void updateProfile({ language_preference: next }).catch(() => undefined);
+      if (
+        user?.id &&
+        user.status === "active" &&
+        user.language_preference !== next
+      ) {
+        void updateProfile({ language_preference: next }).catch(
+          () => undefined,
+        );
       }
     },
-    [fixedLanguage, user?.id, user?.status, user?.language_preference]
+    [fixedLanguage, user?.id, user?.status, user?.language_preference],
   );
 
   const value = useMemo<LanguageContextValue>(
@@ -2764,24 +3225,31 @@ export function LanguageProvider({ children, fixedLanguage }: { children: React.
       language,
       setLanguage,
       t: (key, values) => translate(language, key, values),
-      formatCurrency: value => formatCurrencyForLanguage(language, value),
-      formatNumber: value => formatNumberForLanguage(language, value),
-      formatDate: value => formatDateForLanguage(language, value),
+      formatCurrency: (value) => formatCurrencyForLanguage(language, value),
+      formatNumber: (value) => formatNumberForLanguage(language, value),
+      formatDate: (value) => formatDateForLanguage(language, value),
       languageLabels,
     }),
-    [language, setLanguage]
+    [language, setLanguage],
   );
 
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+  return (
+    <LanguageContext.Provider value={value}>
+      {children}
+    </LanguageContext.Provider>
+  );
 }
 
 export function useLanguage() {
   const context = useContext(LanguageContext);
-  if (!context) throw new Error("useLanguage must be used within LanguageProvider");
+  if (!context)
+    throw new Error("useLanguage must be used within LanguageProvider");
   return context;
 }
 
-export const categoryNames: Readonly<Record<Language, Readonly<Record<string, string>>>> = {
+export const categoryNames: Readonly<
+  Record<Language, Readonly<Record<string, string>>>
+> = {
   en: {
     "All products": "All products",
     Favourites: "Favourites",
@@ -2821,7 +3289,9 @@ export function localizeCategory(category: string, language: Language) {
   return categoryNames[language][category] ?? category;
 }
 
-export const statusNames: Readonly<Record<Language, Readonly<Record<string, string>>>> = {
+export const statusNames: Readonly<
+  Record<Language, Readonly<Record<string, string>>>
+> = {
   en: {
     active: "Active",
     pending: "Pending",
@@ -2872,9 +3342,12 @@ export function LanguageSwitcher() {
   const [switching, setSwitching] = useState(false);
   const transitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => () => {
-    if (transitionTimer.current) clearTimeout(transitionTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (transitionTimer.current) clearTimeout(transitionTimer.current);
+    },
+    [],
+  );
 
   function handleLanguageChange(next: Language) {
     if (next === language) return;
@@ -2889,16 +3362,20 @@ export function LanguageSwitcher() {
   }
 
   return (
-    <label className={`flex items-center min-h-11 relative${switching ? " [&>select]:border-brand [&>select]:bg-[#fffafa] [&>select]:shadow-[0_0_0_3px_rgba(237,28,36,.10)]" : ""}`}>
+    <label
+      className={`flex items-center min-h-11 relative${switching ? " [&>select]:border-brand [&>select]:bg-brand-soft [&>select]:shadow-[0_0_0_3px_rgba(237,28,36,.10)]" : ""}`}
+    >
       <span className="sr-only">{t("language")}</span>
       <select
         value={language}
-        onChange={event => handleLanguageChange(event.target.value as Language)}
+        onChange={(event) =>
+          handleLanguageChange(event.target.value as Language)
+        }
         aria-label={t("language")}
         aria-busy={switching}
-        className="min-h-11 min-w-[100px] border border-[#dce2ea] rounded-md bg-white px-[11px] pr-[30px] text-ink text-xs font-semibold leading-snug transition-[border-color,box-shadow] duration-150 ease-out"
+        className="min-h-11 min-w-[100px] border border-border rounded-md bg-white px-3 pr-7.5 text-ink text-xs font-semibold leading-snug transition-[border-color,box-shadow] duration-150 ease-out"
       >
-        {(Object.keys(labels) as Language[]).map(option => (
+        {(Object.keys(labels) as Language[]).map((option) => (
           <option key={option} value={option}>
             {labels[option]}
           </option>

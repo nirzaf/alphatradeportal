@@ -36,32 +36,101 @@ export default function PhoneEnrollmentScreen() {
       <section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)]">
         <div className="w-[min(480px,100%)]">
           <div className="flex items-center justify-between gap-5 mb-[25px]">
-            <a className="flex items-center gap-2.5 no-underline text-ink min-w-0" href="#" aria-label="ALPHA TRADE CENTRE"><BrandLogo /></a>
+            <a
+              className="flex items-center gap-2.5 no-underline text-ink min-w-0"
+              href="#"
+              aria-label="ALPHA TRADE CENTRE"
+            >
+              <BrandLogo />
+            </a>
             <LanguageSwitcher />
           </div>
-          <ol className="flex items-start gap-0 m-0 mb-[30px] p-0 list-none" aria-label={t("buyerAuthProgress")}>
-            {[t("buyerAuthStepSignIn"), t("buyerAuthStepVerify"), t("buyerAuthStepComplete")].map((step, index) => (
-              <li key={step} className={`relative flex-1 grid gap-1.5 text-[11px] font-extrabold text-center ${index <= (sent ? 1 : 0) ? "text-brand-dark" : "text-[#7b8798]"} not-last:after:content-[''] not-last:after:absolute not-last:after:top-[14px] not-last:after:left-[calc(50%+18px)] not-last:after:w-[calc(100%-36px)] not-last:after:h-0.5 not-last:after:bg-[#e2e7ed] ${index <= (sent ? 1 : 0) && index < 2 ? "not-last:after:bg-[linear-gradient(90deg,var(--color-brand),#e2e7ed)]" : ""}`} aria-current={index === (sent ? 1 : 0) ? "step" : undefined}>
-                <i className={`relative z-10 size-[30px] mx-auto border rounded-full bg-white grid place-items-center not-italic ${index <= (sent ? 1 : 0) ? "border-brand bg-brand text-white shadow-[0_0_0_4px_var(--color-brand-soft)]" : "border-[#cfd7e1] text-[#647083]"}`}>{index + 1}</i>
+          <ol
+            className="flex items-start gap-0 m-0 mb-[30px] p-0 list-none"
+            aria-label={t("buyerAuthProgress")}
+          >
+            {[
+              t("buyerAuthStepSignIn"),
+              t("buyerAuthStepVerify"),
+              t("buyerAuthStepComplete"),
+            ].map((step, index) => (
+              <li
+                key={step}
+                className={`relative flex-1 grid gap-1.5 text-[11px] font-extrabold text-center ${index <= (sent ? 1 : 0) ? "text-brand-dark" : "text-ink-muted"} not-last:after:content-[''] not-last:after:absolute not-last:after:top-[14px] not-last:after:left-[calc(50%+18px)] not-last:after:w-[calc(100%-36px)] not-last:after:h-0.5 not-last:after:bg-border ${index <= (sent ? 1 : 0) && index < 2 ? "not-last:after:bg-[linear-gradient(90deg,var(--color-brand),var(--color-border))]" : ""}`}
+                aria-current={index === (sent ? 1 : 0) ? "step" : undefined}
+              >
+                <i
+                  className={`relative z-10 size-[30px] mx-auto border rounded-full bg-white grid place-items-center not-italic ${index <= (sent ? 1 : 0) ? "border-brand bg-brand text-white shadow-[0_0_0_4px_var(--color-brand-soft)]" : "border-border text-ink-muted"}`}
+                >
+                  {index + 1}
+                </i>
                 <span className="text-[10px]">{step}</span>
               </li>
             ))}
           </ol>
-          <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">{t("mobileVerification")}</span>
-          <h2 className="font-display font-extrabold text-[clamp(30px,4vw,42px)] tracking-[-0.035em] my-[7px] mb-[3px] text-balance">{t("verifyMobileNumber")}</h2>
-          <p className="text-[15px] leading-relaxed text-[#64748b] mb-[25px]">{sent ? t("enterSmsOtp") : t("mobileRegistrationDesc")}</p>
+          <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
+            {t("mobileVerification")}
+          </span>
+          <h2 className="font-display font-extrabold text-[clamp(30px,4vw,42px)] tracking-[-0.035em] my-[7px] mb-[3px] text-balance">
+            {t("verifyMobileNumber")}
+          </h2>
+          <p className="text-[15px] leading-relaxed text-ink-muted mb-[25px]">
+            {sent ? t("enterSmsOtp") : t("mobileRegistrationDesc")}
+          </p>
           <form onSubmit={submit} aria-busy={working}>
-            <label className="block text-[13px] leading-snug font-bold text-[#4e5b70] my-3.5 mb-1.5">{t("mobileNumber")}
-              <div className="h-[50px] border border-[#cfd6df] bg-white rounded-[10px] flex items-center px-3 gap-2.5 text-[#8490a1] mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
-                <input required type="tel" value={phoneNumber} onChange={event => setPhoneNumber(event.target.value)} disabled={working || sent} placeholder="07XXXXXXXX" autoComplete="tel" className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]" />
+            <label className="block text-[13px] leading-snug font-bold text-ink-muted my-3.5 mb-1.5">
+              {t("mobileNumber")}
+              <div className="h-[50px] border border-border bg-white rounded-xl flex items-center px-3 gap-2.5 text-ink-subtle mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
+                <input
+                  required
+                  type="tel"
+                  value={phoneNumber}
+                  onChange={(event) => setPhoneNumber(event.target.value)}
+                  disabled={working || sent}
+                  placeholder="07XXXXXXXX"
+                  autoComplete="tel"
+                  className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]"
+                />
               </div>
             </label>
-            {sent && <SegmentedOtpInput label={t("verificationCode")} value={otp} onChange={setOtp} autoComplete="one-time-code" disabled={working} invalid={!!error} />}
-            {error && <div className="bg-[#fff0f2] text-[#b83d4e] border border-[#f4ced4] rounded-md px-2.5 py-2 text-[13px] leading-snug mt-2" role="alert">{error}</div>}
-            <button className="w-full min-h-[50px] mt-3 border-0 bg-brand text-white rounded-[10px] flex items-center justify-center gap-2 px-3.5 py-3 text-sm font-bold hover:bg-brand-dark hover:shadow-[0_8px_20px_rgba(181,18,26,.2)] disabled:opacity-72 disabled:cursor-not-allowed cursor-pointer" disabled={working}>{working ? t("submitting") : sent ? t("verifyAndContinue") : t("sendVerificationCode")}</button>
+            {sent && (
+              <SegmentedOtpInput
+                label={t("verificationCode")}
+                value={otp}
+                onChange={setOtp}
+                autoComplete="one-time-code"
+                disabled={working}
+                invalid={!!error}
+              />
+            )}
+            {error && (
+              <div
+                className="bg-error-soft text-error-text border border-error/20 rounded-md px-2.5 py-2 text-[13px] leading-snug mt-2"
+                role="alert"
+              >
+                {error}
+              </div>
+            )}
+            <button
+              className="w-full min-h-[50px] mt-3 border-0 bg-brand text-white rounded-xl flex items-center justify-center gap-2 px-3.5 py-3 text-sm font-bold hover:bg-brand-dark hover:shadow-[0_8px_20px_rgba(181,18,26,.2)] disabled:opacity-72 disabled:cursor-not-allowed cursor-pointer"
+              disabled={working}
+            >
+              {working
+                ? t("submitting")
+                : sent
+                  ? t("verifyAndContinue")
+                  : t("sendVerificationCode")}
+            </button>
           </form>
           <div className="flex justify-between gap-3 mt-[22px]">
-            <button type="button" onClick={() => void logout()} disabled={working} className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-[#a3adc0] disabled:cursor-not-allowed cursor-pointer">{t("backToSignIn")}</button>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              disabled={working}
+              className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+            >
+              {t("backToSignIn")}
+            </button>
           </div>
         </div>
       </section>
