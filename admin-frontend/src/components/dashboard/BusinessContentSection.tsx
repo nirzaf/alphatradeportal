@@ -81,6 +81,14 @@ export default function BusinessContentSection({ onSaved }: Props) {
           <span>{t("deliveryHeadline")}</span>
           <input value={values.delivery_headline} onChange={(event) => update("delivery_headline", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
         </label>
+        <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink md:col-span-2">
+          <span>{t("supportMobileEnabled")}</span>
+          <input type="checkbox" checked={values.support_mobile_enabled} onChange={(event) => update("support_mobile_enabled", event.target.checked)} className="size-5 accent-brand" />
+        </label>
+        <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
+          <span>{t("supportMobileNumber")}</span>
+          <input type="tel" inputMode="tel" value={values.support_mobile_number} onChange={(event) => update("support_mobile_number", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
+        </label>
         <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("deliveryFreeThreshold")}</span>
           <input type="number" min="0" step="1000" value={values.delivery_free_threshold} onChange={(event) => update("delivery_free_threshold", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />

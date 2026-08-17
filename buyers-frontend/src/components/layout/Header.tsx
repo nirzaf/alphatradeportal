@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage, cn } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
-import type { PortalData, User } from "@alphatrade/shared";
+import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
   Bell, ChevronDown, Headphones, LayoutDashboard, Sparkles,
@@ -18,6 +18,7 @@ type Props = {
   onProfile: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  businessContent: BusinessContent;
 };
 
 export default function Header({
@@ -30,6 +31,7 @@ export default function Header({
   onProfile,
   searchQuery,
   onSearchChange,
+  businessContent,
 }: Props) {
   const { cartCount } = useCart();
   const { t } = useLanguage();
@@ -84,7 +86,7 @@ export default function Header({
         </span>
         <span className="hidden sm:flex items-center gap-1.5 text-slate-400 text-[11px] font-medium">
           <Headphones size={13} className="shrink-0" aria-hidden="true" />
-          <span>{t("needHelp")} +94 77 123 4567</span>
+          {businessContent.support_mobile_enabled && <span>{t("needHelp")} {businessContent.support_mobile_number}</span>}
         </span>
       </div>
 

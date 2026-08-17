@@ -178,6 +178,7 @@ export default function App() {
           setView={setView}
           onLogout={logout}
           onProfile={() => setShowProfileModal(true)}
+          businessContent={businessContent}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
         />

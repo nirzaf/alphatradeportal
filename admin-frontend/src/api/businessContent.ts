@@ -16,6 +16,8 @@ export type BusinessContentValues = {
   batch_traceability_description: string;
   payment_disclaimer: string;
   finance_contact_message: string;
+  support_mobile_enabled: boolean;
+  support_mobile_number: string;
 };
 
 export function getBusinessContent() {

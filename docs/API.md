@@ -244,6 +244,7 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-mi
 | GET | `/api/admin/business-content` | Read the approved customer-facing delivery, payment, warehouse, and finance content |
 | PATCH | `/api/admin/business-content` | Update customer-facing business content; requires an audited reason (10–500 characters) |
 | GET | `/api/business-content` | Read the explicitly allowlisted customer-facing business content projection (no private/runtime secrets) |
+| GET/PATCH | `/api/admin/business-content` | Read/update the audited customer-facing settings, including support mobile visibility and number |
 | GET | `/api/super-admin/database/entities` | List the fixed registry of inspectable operational entities, fields, filters, sorting, and domain actions |
 | GET | `/api/super-admin/database/entities/{entity}/records` | Read a bounded, filtered, sorted, redacted page of operational records; no mutation methods are exposed |
 | GET | `/api/super-admin/logs/sources` | List Loki service labels available to the live-log console |
