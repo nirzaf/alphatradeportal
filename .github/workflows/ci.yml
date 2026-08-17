@@ -118,6 +118,13 @@ jobs:
         env:
           COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}
           E2E_BROWSERS: chromium
+          # The test Compose daemon runs in the isolated ci-dind service. Its
+          # published ports are reachable through that service, not through
+          # 127.0.0.1 in the sibling runner container.
+          AUTH_PROXY_TARGET: http://ci-dind:3000
+          API_PROXY_TARGET: http://ci-dind:8000
+          TEST_AUTH_URL: http://ci-dind:3000
+          TEST_APP_URL: http://ci-dind:8000
       - name: Collect E2E diagnostics
         if: failure()
         run: |
