@@ -1,6 +1,7 @@
 FROM ubuntu:24.04
 
 ARG RUNNER_VERSION
+ARG NODE_VERSION=24.13.0
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN test -n "$RUNNER_VERSION" \
@@ -9,6 +10,10 @@ RUN test -n "$RUNNER_VERSION" \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash runner \
     && mkdir -p /opt/actions-runner \
+    && curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz" \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
+    && rm /tmp/node.tar.xz \
+    && ln -s /usr/bin/python3 /usr/local/bin/python \
     && curl -fsSL -o /tmp/actions-runner.tar.gz "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz" \
     && tar -xzf /tmp/actions-runner.tar.gz -C /opt/actions-runner \
     && rm /tmp/actions-runner.tar.gz \
