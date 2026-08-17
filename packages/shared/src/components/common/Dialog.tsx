@@ -41,7 +41,14 @@ export default function Dialog({
 
   useEffect(() => {
     previousFocus.current = document.activeElement as HTMLElement | null;
-    const frame = window.requestAnimationFrame(() => dialogRef.current?.focus());
+    const frame = window.requestAnimationFrame(() => {
+      // Do not steal focus if the user or an automation client has already
+      // moved focus into the newly opened dialog before the initial-focus
+      // frame runs.
+      if (!dialogRef.current?.contains(document.activeElement)) {
+        dialogRef.current?.focus();
+      }
+    });
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
