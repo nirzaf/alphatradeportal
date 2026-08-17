@@ -125,6 +125,8 @@ jobs:
           API_PROXY_TARGET: http://ci-dind:8000
           TEST_AUTH_URL: http://ci-dind:3000
           TEST_APP_URL: http://ci-dind:8000
+          TEST_RUSTFS_URL: http://ci-dind:59000
+          TEST_RUSTFS_PUBLIC_URL: http://ci-dind:59000
       - name: Collect E2E diagnostics
         if: failure()
         run: |
