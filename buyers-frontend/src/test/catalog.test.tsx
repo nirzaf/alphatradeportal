@@ -175,6 +175,29 @@ describe("buyer catalog and cart", () => {
     expect(screen.queryByText("Basmati Rice")).toBeNull();
   });
 
+  it("emits search requests immediately on 2 or more characters", async () => {
+    mockedGetCatalogPage.mockResolvedValue(catalogResponse([products[0]]));
+    const view = renderCatalog({ searchQuery: "" });
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalledTimes(1));
+
+    view.rerender(
+      <CatalogView
+        categories={["Beverages", "Rice"]}
+        searchQuery="te"
+        setSearchQuery={vi.fn()}
+        onProductClick={vi.fn()}
+        onDeliveryPolicy={vi.fn()}
+        onSupplierAssurance={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2));
+    expect(mockedGetCatalogPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "te" }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it("prevents duplicate load-more requests and duplicate products", async () => {
     let resolveMore!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
     mockedGetCatalogPage
