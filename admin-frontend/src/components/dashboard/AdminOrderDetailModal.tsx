@@ -150,7 +150,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
 
           {fulfillmentEditable && fulfillmentDirty && (
             <div className="flex justify-end pt-2">
-              <button className="min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors" disabled={busy} onClick={() => void run(() => updateFulfillment(orderId, Object.entries(fulfillment).map(([id, qty]) => ({ item_id: Number(id), fulfilled_quantity: qty }))))}>
+              <button className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors" disabled={busy} onClick={() => void run(() => updateFulfillment(orderId, Object.entries(fulfillment).map(([id, qty]) => ({ item_id: Number(id), fulfilled_quantity: qty }))))}>
                 <Check size={14} /> {t("saveFulfillment")}
               </button>
             </div>
@@ -160,7 +160,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-bold text-ink">{t("awaitingReview")}</span>
-                <button className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors" disabled={busy} onClick={() => void run(() => approveOrder(orderId))}>
+                <button className="min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors" disabled={busy} onClick={() => void run(() => approveOrder(orderId))}>
                   <Check size={14} /> {t("approve")}
                 </button>
               </div>
@@ -170,7 +170,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   <textarea name="reject-reason" rows={2} maxLength={500} value={rejectReason} onChange={e => setRejectReason(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-ink mt-1 focus:border-brand focus:outline-none" />
                 </label>
                 <div className="flex justify-end">
-                  <button className="min-h-[36px] px-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors" disabled={busy || !rejectReason.trim()} onClick={() => requestConfirmation(t("reject"), () => rejectOrder(orderId, rejectReason.trim()))}>
+                  <button className="min-h-11 px-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors" disabled={busy || !rejectReason.trim()} onClick={() => requestConfirmation(t("reject"), () => rejectOrder(orderId, rejectReason.trim()))}>
                     <X size={14} /> {t("reject")}
                   </button>
                 </div>
@@ -182,17 +182,17 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
               <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark">{t("updateStatus")}</span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <select name="next-status" value={nextStatus} onChange={e => setNextStatus(e.target.value)} aria-label={t("updateStatus")} className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand focus:outline-none">
+                <select name="next-status" value={nextStatus} onChange={e => setNextStatus(e.target.value)} aria-label={t("updateStatus")} className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand focus:outline-none">
                   <option value="">{t("status")}…</option>
                   {options.map(option => <option key={option} value={option}>{localizeStatus(option, language)}</option>)}
                 </select>
                 {nextStatus === "cancelled" && (
-                  <input name="cancel-reason" placeholder={t("rejectReason")} maxLength={500} value={cancelReason} onChange={e => setCancelReason(e.target.value)} className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none" />
+                  <input name="cancel-reason" placeholder={t("rejectReason")} maxLength={500} value={cancelReason} onChange={e => setCancelReason(e.target.value)} className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none" />
                 )}
               </div>
               <div className="flex justify-end">
                 <button
-                  className="min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors"
+                  className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors"
                   disabled={busy || !nextStatus || (nextStatus === "cancelled" && !cancelReason.trim())}
                   onClick={() => {
                     const action = () => updateOrderStatus(orderId, nextStatus as "processing" | "dispatched" | "delivered" | "cancelled", nextStatus === "cancelled" ? cancelReason.trim() : undefined);
@@ -215,15 +215,15 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block text-xs font-bold text-slate-700 space-y-1">
                   <span>{t("carrier")}</span>
-                  <input name="carrier" maxLength={80} value={shipment.carrier} onChange={e => setShipment(s => ({ ...s, carrier: e.target.value }))} className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none" />
+                  <input name="carrier" maxLength={80} value={shipment.carrier} onChange={e => setShipment(s => ({ ...s, carrier: e.target.value }))} className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none" />
                 </label>
                 <label className="block text-xs font-bold text-slate-700 space-y-1">
                   <span>{t("trackingRef")}</span>
-                  <input name="tracking-reference" maxLength={120} value={shipment.tracking_reference} onChange={e => setShipment(s => ({ ...s, tracking_reference: e.target.value }))} className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none" />
+                  <input name="tracking-reference" maxLength={120} value={shipment.tracking_reference} onChange={e => setShipment(s => ({ ...s, tracking_reference: e.target.value }))} className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none" />
                 </label>
               </div>
               <div className="flex justify-end">
-                <button type="submit" disabled={busy} className="min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors">{t("recordShipment")}</button>
+                <button type="submit" disabled={busy} className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors">{t("recordShipment")}</button>
               </div>
             </form>
           )}
@@ -246,7 +246,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
           )}
 
           <div className="flex justify-end pt-2 border-t border-slate-100">
-            <button type="button" onClick={onClose} className="min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors">{t("close")}</button>
+            <button type="button" onClick={onClose} className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors">{t("close")}</button>
           </div>
         </div>
       </Dialog>
@@ -254,8 +254,8 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
         <Dialog kicker={t("confirmAction")} title={pendingAction.label} closeLabel={t("close")} onClose={() => setPendingAction(null)}>
           <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-xs text-amber-800 font-semibold mb-4">{t("orderActionWarning")}</div>
           <div className="flex justify-end gap-2.5">
-            <button type="button" onClick={() => setPendingAction(null)} className="min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer">{t("cancel")}</button>
-            <button type="button" className="min-h-[38px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer" onClick={() => void confirmPendingAction()}>{t("confirm")}</button>
+            <button type="button" onClick={() => setPendingAction(null)} className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer">{t("cancel")}</button>
+            <button type="button" className="min-h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer" onClick={() => void confirmPendingAction()}>{t("confirm")}</button>
           </div>
         </Dialog>
       )}
