@@ -187,7 +187,14 @@ def test_model_registry_contains_all_mapped_tables():
 
 
 def test_expected_module_routers_are_registered():
-    paths = {route.path for route in app.routes}
+    paths = set()
+    for route in app.routes:
+        if hasattr(route, "path"):
+            paths.add(route.path)
+        elif hasattr(route, "routes"):
+            for sub_route in getattr(route, "routes", []):
+                if hasattr(sub_route, "path"):
+                    paths.add(sub_route.path)
     assert {"/api/v1/notifications", "/api/v1/orders", "/api/v1/catalog"} <= paths
 
 
