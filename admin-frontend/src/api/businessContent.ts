@@ -20,6 +20,9 @@ export type BusinessContentValues = {
   support_mobile_number: string;
   promo_banner_url?: string;
   promoBannerUrl?: string;
+  promo_banner_link_url?: string;
+  campaign_type?: "new_products" | "promotional_offers";
+  promo_banner_active?: boolean;
 };
 
 export function getBusinessContent() {
@@ -31,4 +34,11 @@ export function saveBusinessContent(values: Partial<BusinessContentValues>, reas
     method: "PATCH",
     body: JSON.stringify({ values, reason }),
   });
+}
+
+export function broadcastPromo() {
+  return request<{ ok: boolean; campaign_type: string; sms_queued: number; emails_queued: number }>(
+    "/admin/business-content/broadcast",
+    { method: "POST" },
+  );
 }

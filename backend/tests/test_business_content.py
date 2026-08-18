@@ -26,11 +26,17 @@ def test_business_content_registry_is_explicit_and_policy_focused():
         "payment_disclaimer",
         "finance_contact_message",
         "promo_banner_url",
+        "promo_banner_link_url",
+        "campaign_type",
+        "promo_banner_active",
     }
     assert "internal_mail_token" not in PUBLIC_CONTENT_KEYS
     assert "image_enhancement_api_key" not in PUBLIC_CONTENT_KEYS
     assert "delivery_headline" in PUBLIC_CONTENT_KEYS
     assert "promo_banner_url" in PUBLIC_CONTENT_KEYS
+    assert "campaign_type" in PUBLIC_CONTENT_KEYS
+    assert "promo_banner_active" in PUBLIC_CONTENT_KEYS
+
 
 
 def test_business_content_patch_requires_audited_reason():

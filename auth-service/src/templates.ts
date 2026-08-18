@@ -18,6 +18,8 @@ export const MAIL_TEMPLATE_NAMES = [
   "super-admin-otp",
   "admin-otp",
   "mfa-reset",
+  "promo-new-products",
+  "promo-promotional-offers",
 ] as const;
 
 export type MailTemplate = typeof MAIL_TEMPLATE_NAMES[number];
@@ -179,6 +181,22 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     message: "Your authenticator and backup codes were reset by a Super Administrator. Sign in and set up MFA again before accessing administrator features.",
     securityNote: "If you did not expect this reset, contact Alpha Trade Centre immediately.",
   },
+  "promo-new-products": {
+    subject: "New products have arrived at ALPHA TRADE CENTRE",
+    title: "New products just landed",
+    preheader: "Fresh wholesale inventory is now available on the Alpha Trade Centre portal.",
+    message: "We are excited to announce that new products have arrived and are now available for wholesale ordering on the Alpha Trade Centre portal. Browse the latest additions and stock up today.",
+    actionLabel: "Shop New Arrivals",
+    defaultAction: "buyer-portal",
+  },
+  "promo-promotional-offers": {
+    subject: "Exclusive promotional offers are live at ALPHA TRADE CENTRE",
+    title: "Exclusive offers just for you",
+    preheader: "Special promotional deals are now live on the Alpha Trade Centre portal.",
+    message: "Don't miss out on our latest exclusive promotional offers available now on the Alpha Trade Centre portal. Log in to discover special deals curated for wholesale buyers like you.",
+    actionLabel: "View Offers",
+    defaultAction: "buyer-portal",
+  },
 };
 
 const escapeHtml = (value: string): string => value
@@ -265,6 +283,11 @@ function templateDetails(template: MailTemplate, data: TemplateData): Array<[str
     const currency = stringValue(data.currency) || "LKR";
     if (totalAmount) details.push(["Order total", `${currency} ${totalAmount}`]);
     if (reason) details.push(["Cancellation reason", reason]);
+  }
+  if (template === "promo-new-products" || template === "promo-promotional-offers") {
+    const campaignLabel = template === "promo-new-products" ? "New Products Arrived" : "Promotional Offers";
+    details.push(["Campaign", campaignLabel]);
+    if (businessName) details.push(["For account", businessName]);
   }
   return details;
 }
@@ -377,6 +400,12 @@ export function renderTemplate(
     "This is an automated transactional email sent about your account or order.",
   ].join("\n").replaceAll(/\n{3,}/g, "\n\n");
 
+  const isPromo = template === "promo-new-products" || template === "promo-promotional-offers";
+  const bannerUrl = isPromo ? safeWebUrl(stringValue(data.bannerUrl)) : "";
+  const promoBannerHtml = bannerUrl
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;"><tr><td style="border-radius:8px;overflow:hidden;"><a href="${escapeHtml(safeWebUrl(stringValue(data.linkUrl)) || buyerPortalUrl)}" target="_blank" style="display:block;line-height:0;"><img src="${escapeHtml(bannerUrl)}" width="100%" alt="Promotional banner" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:8px;"></a></td></tr></table>`
+    : "";
+
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -406,6 +435,7 @@ export function renderTemplate(
               <h1 class="email-title" style="margin:0 0 22px;color:${BRAND_BLACK};font-size:29px;font-weight:700;line-height:36px;">${escapeHtml(definition.title)}</h1>
               <p style="margin:0 0 16px;color:#171717;font-size:15px;line-height:24px;">Hello ${escapeHtml(name)},</p>
               <p style="margin:0;color:#3d4654;font-size:15px;line-height:24px;">${escapeHtml(definition.message)}</p>
+              ${promoBannerHtml}
               ${detailsHtml(details)}
               ${codeHtml(code)}
               ${actionHtml(definition.actionLabel, actionUrl)}
