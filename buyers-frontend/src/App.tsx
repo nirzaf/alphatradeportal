@@ -102,9 +102,11 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    setViewState(searchParams.get("view") === "buyer" ? "buyer" : "catalog");
-    setSearchQueryState(searchParams.get("q") ?? "");
-  }, [searchParams]);
+    const urlView = searchParams.get("view") === "buyer" ? "buyer" : "catalog";
+    if (urlView !== view) setViewState(urlView);
+    const urlQ = searchParams.get("q") ?? "";
+    setSearchQueryState((current) => (current === urlQ ? current : urlQ));
+  }, [searchParams, view]);
 
   if (location.pathname === "/reset-password")
     return <ResetPasswordScreen />;
