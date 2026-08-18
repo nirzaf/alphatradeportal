@@ -304,6 +304,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/orders/{order_id}/alter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Alter Order
+         * @description Modify submitted or approved order items (partial quantity reduction / complete removal).**Requires admin role and MFA.**
+         */
+        post: operations["alter_order_api_v1_admin_orders__order_id__alter_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{order_id}/approve": {
         parameters: {
             query?: never;
@@ -1864,6 +1884,20 @@ export interface components {
             /** Profile Required */
             profile_required: boolean;
         };
+        /** OrderAlterationRequest */
+        OrderAlterationRequest: {
+            /** Items */
+            items: components["schemas"]["OrderItemAlteration"][];
+            /**
+             * Reason Code
+             * @default other
+             */
+            reason_code: string;
+            /** Custom Reason */
+            custom_reason?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
         /** OrderCreate */
         OrderCreate: {
             /** Items */
@@ -1955,6 +1989,13 @@ export interface components {
              */
             history: components["schemas"]["StatusHistoryOut"][];
         };
+        /** OrderItemAlteration */
+        OrderItemAlteration: {
+            /** Item Id */
+            item_id: number;
+            /** Quantity */
+            quantity: number;
+        };
         /** OrderItemCreate */
         OrderItemCreate: {
             /** Product Id */
@@ -2027,7 +2068,11 @@ export interface components {
         /** OrderRejectRequest */
         OrderRejectRequest: {
             /** Reason */
-            reason: string;
+            reason?: string | null;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Custom Reason */
+            custom_reason?: string | null;
         };
         /** OrderRow */
         OrderRow: {
@@ -3096,6 +3141,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alter_order_api_v1_admin_orders__order_id__alter_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderAlterationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
