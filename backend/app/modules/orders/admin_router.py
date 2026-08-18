@@ -19,12 +19,17 @@ from app.platform.database.database import get_db
 from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.modules.buyers.public import User, require_role
-from app.modules.inventory.public import re_reserve_stock_on_fulfillment_reduction
+from app.modules.inventory.public import (
+    re_reserve_stock_on_fulfillment_reduction,
+    release_reservations_for_items,
+)
 from app.modules.administration.public import record_event as record_audit_event
 from app.modules.orders.schemas import (
     AdminOrderStatusUpdate,
     FulfillmentUpdate,
+    OrderAlterationRequest,
     OrderDetailOut,
+    OrderItemAlteration,
     OrderItemOut,
     OrderRejectRequest,
     ShipmentInfo,
@@ -37,6 +42,43 @@ from app.platform.observability.observability import log_event
 router = APIRouter(prefix="/api/v1/admin/orders", tags=["admin-orders"])
 
 SORTABLE_FIELDS = {"created_at", "total_amount", "status"}
+
+REASON_LABELS: dict[str, str] = {
+    "out_of_stock": "Out of Stock",
+    "customer_request": "Customer Request",
+    "quality_issue": "Quality Issue",
+    "pricing_discrepancy": "Pricing Discrepancy",
+    "discontinued": "Discontinued Product",
+    "logistics_limit": "Logistics Limit",
+    "other": "Other / Custom Reason",
+}
+
+
+def _format_modification_reason(
+    reason_code: str | None,
+    custom_reason: str | None,
+    raw_reason: str | None,
+) -> str:
+    code = (reason_code or "").strip()
+    custom = (custom_reason or "").strip()
+    raw = (raw_reason or "").strip()
+
+    if not code and not custom and not raw:
+        return ""
+
+    label = REASON_LABELS.get(code, code)
+
+    if label and custom:
+        return f"[{label}] {custom}"
+    if custom:
+        return custom
+    if label and raw and raw != label:
+        return f"[{label}] {raw}"
+    if raw:
+        return raw
+    if label:
+        return f"[{label}] Order modified by administration"
+    return ""
 
 
 async def _build_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
@@ -313,7 +355,10 @@ async def reject_order(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Reject a submitted order; the reason is mandatory and visible to the buyer."""
-    if not body.reason or not body.reason.strip():
+    formatted_reason = _format_modification_reason(
+        body.reason_code, body.custom_reason, body.reason
+    )
+    if not formatted_reason or len(formatted_reason.strip()) < 3:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A rejection reason is required",
@@ -330,10 +375,205 @@ async def reject_order(
         message="Order rejected by admin",
         order_id=order.order_number,
         actor_id=admin.id,
-        reason=body.reason.strip(),
+        reason=formatted_reason,
         request_id=request.headers.get("x-request-id"),
     )
-    return await _apply_status_update(db, order, "rejected", admin, request, reason=body.reason.strip())
+    return await _apply_status_update(db, order, "rejected", admin, request, reason=formatted_reason)
+
+
+@router.post("/{order_id}/alter")
+async def alter_order(
+    order_id: int,
+    body: OrderAlterationRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, Any]:
+    """Modify submitted or approved order items (partial quantity reduction / complete removal)."""
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    if order.status not in {"submitted", "approved", "processing"}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Order in '{order.status}' status cannot be modified",
+        )
+
+    formatted_reason = _format_modification_reason(
+        body.reason_code, body.custom_reason, body.reason
+    )
+    if not formatted_reason or len(formatted_reason.strip()) < 3:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A modification reason is required",
+        )
+
+    items_result = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
+    current_items = items_result.scalars().all()
+    items_by_id = {item.id: item for item in current_items}
+
+    if not items_by_id:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Order has no items to modify")
+
+    previous_snapshot = [
+        {
+            "id": item.id,
+            "product_id": item.product_id,
+            "name": item.product_name,
+            "quantity": item.quantity,
+            "unit_price": str(item.unit_price),
+            "line_total": str(item.line_total),
+        }
+        for item in current_items
+    ]
+    previous_total = order.total_amount
+    changes_made: list[str] = []
+    released_items: list[dict[str, Any]] = []
+
+    for alt in body.items:
+        item = items_by_id.get(alt.item_id)
+        if item is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Unknown item {alt.item_id}")
+
+        if alt.quantity > item.quantity:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Quantity cannot be increased for item {item.product_name or item.id} (max {item.quantity})",
+            )
+
+        if alt.quantity == item.quantity:
+            continue
+
+        prev_qty = item.quantity
+        diff = prev_qty - alt.quantity
+
+        if diff > 0:
+            released_items.append({"product_id": item.product_id, "quantity": diff, "fulfilled_quantity": 0})
+
+        if alt.quantity == 0:
+            changes_made.append(f"Removed '{item.product_name or item.sku}' (was {prev_qty})")
+            await db.delete(item)
+            del items_by_id[item.id]
+        else:
+            item.quantity = alt.quantity
+            from decimal import Decimal
+            item.line_total = (item.unit_price * alt.quantity).quantize(Decimal("0.01"))
+            if (item.fulfilled_quantity or 0) > alt.quantity:
+                item.fulfilled_quantity = alt.quantity
+            changes_made.append(f"Reduced '{item.product_name or item.sku}' from {prev_qty} to {alt.quantity}")
+
+    if not changes_made:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="No item quantities were changed or removed",
+        )
+
+    if settings.enable_inventory and released_items:
+        await release_reservations_for_items(db, released_items)
+
+    # Recalculate remaining items
+    remaining_items = list(items_by_id.values())
+    if not remaining_items:
+        # All items were removed -> transition order to rejected
+        from decimal import Decimal
+        order.total_amount = Decimal("0.00")
+        order.item_count = 0
+        order.rejection_reason = formatted_reason
+        return await _apply_status_update(db, order, "rejected", admin, request, reason=formatted_reason)
+
+    from decimal import Decimal
+    order.item_count = sum(item.quantity for item in remaining_items)
+    order.total_amount = sum((item.unit_price * item.quantity).quantize(Decimal("0.01")) for item in remaining_items)
+
+    modifications_summary = "; ".join(changes_made)
+    history_reason = f"{formatted_reason} — {modifications_summary}"
+
+    db.add(
+        OrderStatusHistory(
+            order_id=order.id,
+            from_status=order.status,
+            to_status=order.status,
+            actor_id=admin.id,
+            actor_role="admin",
+            reason=history_reason,
+            request_id=request.headers.get("x-request-id"),
+        )
+    )
+
+    new_snapshot = [
+        {
+            "id": item.id,
+            "product_id": item.product_id,
+            "name": item.product_name,
+            "quantity": item.quantity,
+            "unit_price": str(item.unit_price),
+            "line_total": str(item.line_total),
+        }
+        for item in remaining_items
+    ]
+
+    await record_audit_event(
+        db,
+        event_type="order_items_altered",
+        actor_id=admin.id,
+        target_type="order",
+        target_id=order.order_number,
+        previous={"total": str(previous_total), "items": previous_snapshot},
+        new={"total": str(order.total_amount), "items": new_snapshot},
+        reason=history_reason,
+        request_id=request.headers.get("x-request-id"),
+        ip_address=request.client.host if request.client else None,
+    )
+
+    log_event(
+        action="order.items.altered_by_admin",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order items altered by admin",
+        order_id=order.order_number,
+        actor_id=admin.id,
+        reason=history_reason,
+        request_id=request.headers.get("x-request-id"),
+    )
+
+    # Queue in-app notification & email for buyer
+    db.add(
+        Notification(
+            user_id=order.buyer_id,
+            type="order_status",
+            title=f"Order {order.order_number} modified by administration",
+            body=history_reason,
+            entity_type="order",
+            entity_id=order.order_number,
+        )
+    )
+
+    await queue_email(
+        db,
+        "order-status-update",
+        await _buyer_email(db, order),
+        {
+            "name": order.contact_name or "",
+            "businessName": order.business_name or "",
+            "orderNumber": order.order_number,
+            "status": f"{order.status} (modified)",
+            "reason": history_reason,
+        },
+        entity_type="order",
+        entity_id=order.order_number,
+    )
+
+    return {
+        "ok": True,
+        "order_number": order.order_number,
+        "status": order.status,
+        "total": str(order.total_amount),
+        "items": order.item_count,
+        "reason": history_reason,
+    }
 
 
 @router.patch("/{order_id}/status")

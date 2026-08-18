@@ -102,14 +102,30 @@ class OrderDetailOut(BaseModel):
     history: list[StatusHistoryOut] = []
 
 
+class OrderItemAlteration(BaseModel):
+    item_id: int
+    quantity: int = Field(ge=0, le=100000)
+
+
+class OrderAlterationRequest(BaseModel):
+    items: list[OrderItemAlteration] = Field(min_length=1, max_length=100)
+    reason_code: str = Field(default="other", min_length=2, max_length=60)
+    custom_reason: str | None = Field(default=None, max_length=500)
+    reason: str | None = Field(default=None, max_length=1000)
+
+
 class OrderRejectRequest(BaseModel):
-    reason: str = Field(min_length=3, max_length=500)
+    reason: str | None = Field(default=None, max_length=500)
+    reason_code: str | None = Field(default=None, max_length=60)
+    custom_reason: str | None = Field(default=None, max_length=500)
 
     @field_validator("reason")
     @classmethod
-    def normalize_reason(cls, value: str) -> str:
+    def normalize_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         normalized = value.strip()
-        if len(normalized) < 3:
+        if 0 < len(normalized) < 3:
             raise ValueError("reason must contain at least 3 non-whitespace characters")
         return normalized
 

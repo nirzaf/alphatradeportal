@@ -252,3 +252,15 @@ export type OrderDetail = {
   items: OrderDetailItem[];
   history: OrderStatusHistoryEntry[];
 };
+
+export type OrderItemAlteration = {
+  item_id: number;
+  quantity: number;
+};
+
+export type OrderAlterationRequest = {
+  items: OrderItemAlteration[];
+  reason_code: string;
+  custom_reason?: string;
+  reason?: string;
+};

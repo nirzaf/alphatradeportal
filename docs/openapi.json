@@ -1108,6 +1108,66 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/v1/admin/orders/{order_id}/alter": {
+      "post": {
+        "tags": [
+          "admin-orders"
+        ],
+        "summary": "Alter Order",
+        "description": "Modify submitted or approved order items (partial quantity reduction / complete removal).**Requires admin role and MFA.**",
+        "operationId": "alter_order_api_v1_admin_orders__order_id__alter_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderAlterationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Alter Order Api V1 Admin Orders  Order Id  Alter Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/orders/{order_id}/approve": {
       "post": {
         "tags": [
@@ -6565,6 +6625,55 @@
         ],
         "title": "OnboardingStatus"
       },
+      "OrderAlterationRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItemAlteration"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "reason_code": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Reason Code",
+            "default": "other"
+          },
+          "custom_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Reason"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "OrderAlterationRequest"
+      },
       "OrderCreate": {
         "properties": {
           "items": {
@@ -6916,6 +7025,26 @@
         ],
         "title": "OrderDetailOut"
       },
+      "OrderItemAlteration": {
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "quantity"
+        ],
+        "title": "OrderItemAlteration"
+      },
       "OrderItemCreate": {
         "properties": {
           "product_id": {
@@ -7138,16 +7267,43 @@
       "OrderRejectRequest": {
         "properties": {
           "reason": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 3,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Reason"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "custom_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Reason"
           }
         },
         "type": "object",
-        "required": [
-          "reason"
-        ],
         "title": "OrderRejectRequest"
       },
       "OrderRow": {
