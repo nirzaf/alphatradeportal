@@ -82,8 +82,8 @@ export default function ResponsiveTable<Row>({
                 </tr>
               ))}
             </>
-          ) : rows.length ? (
-            rows.map((row, index) => (
+          ) : (rows || []).length ? (
+            (rows || []).map((row, index) => (
               <tr
                 key={getRowKey(row, index)}
                 className={cn(

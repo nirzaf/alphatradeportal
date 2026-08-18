@@ -206,31 +206,35 @@ async def list_orders_admin(
     result = await db.execute(query.offset(offset).limit(limit))
     orders = result.scalars().all()
 
+    serialized_orders = [
+        {
+            "id": o.id,
+            "order_number": o.order_number,
+            "buyer_id": o.buyer_id,
+            "date": o.created_at.strftime("%d %b %Y") if o.created_at else "",
+            "created_at": o.created_at.isoformat() if o.created_at else "",
+            "amount": float(o.total_amount),
+            "total": str(o.total_amount),
+            "status": o.status,
+            "items": o.item_count,
+            "item_count": o.item_count,
+            "buyer": o.contact_name,
+            "business": o.business_name,
+            "contact_name": o.contact_name,
+            "business_name": o.business_name,
+            "phone": o.phone,
+            "po_reference": o.po_reference,
+            "payment_terms": o.payment_terms,
+            "requested_delivery_date": (
+                o.requested_delivery_date.isoformat() if o.requested_delivery_date else None
+            ),
+        }
+        for o in orders
+    ]
+
     return {
-        "orders": [
-            {
-                "id": o.order_number,
-                "order_number": o.order_number,
-                "date": o.created_at.strftime("%d %b %Y") if o.created_at else "",
-                "created_at": o.created_at.isoformat() if o.created_at else "",
-                "amount": float(o.total_amount),
-                "total": float(o.total_amount),
-                "status": o.status,
-                "items": o.item_count,
-                "item_count": o.item_count,
-                "buyer": o.contact_name,
-                "business": o.business_name,
-                "contact_name": o.contact_name,
-                "business_name": o.business_name,
-                "phone": o.phone,
-                "po_reference": o.po_reference,
-                "payment_terms": o.payment_terms,
-                "requested_delivery_date": (
-                    o.requested_delivery_date.isoformat() if o.requested_delivery_date else None
-                ),
-            }
-            for o in orders
-        ],
+        "items": serialized_orders,
+        "orders": serialized_orders,
         "page": page,
         "limit": limit,
         "totalCount": total_count,

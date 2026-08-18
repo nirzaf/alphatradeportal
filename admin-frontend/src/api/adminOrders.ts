@@ -1,5 +1,5 @@
 import { request } from "@alphatrade/shared/api";
-import type { AdminOrderListResponse, OrderDetail } from "@alphatrade/shared";
+import type { AdminOrderListResponse, AdminOrderRow, OrderDetail } from "@alphatrade/shared";
 
 export type AdminOrderFilters = {
   page?: number;
@@ -11,7 +11,7 @@ export type AdminOrderFilters = {
   sort?: string;
 };
 
-export function listAdminOrders(filters: AdminOrderFilters = {}) {
+export function listAdminOrders(filters: AdminOrderFilters = {}): Promise<AdminOrderListResponse> {
   const params = new URLSearchParams();
   if (filters.page) params.set("page", String(filters.page));
   if (filters.limit) params.set("limit", String(filters.limit));
@@ -21,7 +21,22 @@ export function listAdminOrders(filters: AdminOrderFilters = {}) {
   if (filters.dateTo) params.set("date_to", filters.dateTo);
   if (filters.sort) params.set("sort", filters.sort);
   const query = params.toString();
-  return request<AdminOrderListResponse>(`/admin/orders${query ? `?${query}` : ""}`);
+  return request<any>(`/admin/orders${query ? `?${query}` : ""}`).then((response) => ({
+    items: (response.items || response.orders || []).map((o: any): AdminOrderRow => ({
+      id: Number(o.id) || o.id,
+      order_number: o.order_number || String(o.id),
+      buyer_id: Number(o.buyer_id) || 0,
+      business: o.business || o.business_name || o.buyer || null,
+      status: o.status,
+      total: String(o.total || o.amount || "0"),
+      items: Number(o.items ?? o.item_count ?? 0),
+      created_at: o.created_at || o.date || "",
+    })),
+    page: Number(response.page) || 1,
+    limit: Number(response.limit) || 10,
+    totalCount: Number(response.totalCount ?? response.total_count ?? 0),
+    nextPage: response.nextPage ?? null,
+  }));
 }
 
 export function getAdminOrder(orderId: number) {
