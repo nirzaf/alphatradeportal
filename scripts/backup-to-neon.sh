@@ -1,13 +1,12 @@
 #!/bin/sh
-# ALPHA TRADE CENTRE: nightly snapshot of the alphatrade DB into an external
-# Postgres (Neon) backup target. Idempotent full restore: drops and recreates
-# every dumped object on each run.
+# ALPHA TRADE CENTRE: automated backup every 2 hours to Neon Postgres.
+# Idempotent full restore: drops and recreates every dumped object on each run.
 #
 # The target URL is read from /etc/ckc-backup.env (root-only, never committed):
-#   NEON_URL='postgresql://user:pass@host/db?sslmode=require'
+#   NEON_URL='postgresql://neondb_owner:npg_XXX@ep-XXX-pooler.c-5.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require'
 #
 # Schedule on the VPS (root crontab):
-#   30 2 * * * /opt/ckc/scripts/backup-to-neon.sh
+#   0 */2 * * * /opt/ckc/scripts/backup-to-neon.sh
 set -eu
 
 LOG=/var/log/ckc-backup.log
