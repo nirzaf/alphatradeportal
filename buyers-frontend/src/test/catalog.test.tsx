@@ -21,7 +21,7 @@ const mockedGetCatalogPage = vi.mocked(getCatalogPage);
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   window.history.replaceState(null, "", "/");
 });
 

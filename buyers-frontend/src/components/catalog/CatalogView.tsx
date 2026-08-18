@@ -134,11 +134,21 @@ function CatalogViewContent({
 
   useEffect(() => {
     const state = parseCatalogState(searchParams);
-    setFilters({
-      category: state.category,
-      sort: state.sort,
-      inStockOnly: state.inStockOnly,
-      specialOffersOnly: state.specialOffersOnly,
+    setFilters((prev) => {
+      if (
+        prev.category === state.category &&
+        prev.sort === state.sort &&
+        prev.inStockOnly === state.inStockOnly &&
+        prev.specialOffersOnly === state.specialOffersOnly
+      ) {
+        return prev;
+      }
+      return {
+        category: state.category,
+        sort: state.sort,
+        inStockOnly: state.inStockOnly,
+        specialOffersOnly: state.specialOffersOnly,
+      };
     });
     setSearchQuery(state.search);
   }, [searchParams, setSearchQuery]);
