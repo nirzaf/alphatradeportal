@@ -7,16 +7,20 @@
 - Fulfillment quantity edits before dispatch
 - Shipment information recording
 """
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Annotated, Any
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
-from app.modules.notifications.public import Notification, queue_email
+from app.modules.notifications.public import Notification, queue_email, queue_sms
+from app.modules.orders.invoice_generator import generate_order_invoice_pdf
+from app.modules.orders.invoice_tokens import generate_invoice_token
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.modules.buyers.public import User, require_role
 from app.modules.inventory.public import (
@@ -24,6 +28,7 @@ from app.modules.inventory.public import (
     release_reservations_for_items,
 )
 from app.modules.administration.public import record_event as record_audit_event
+from app.platform.storage.object_storage import get_s3_client
 from app.modules.orders.schemas import (
     AdminOrderStatusUpdate,
     FulfillmentUpdate,
@@ -38,6 +43,8 @@ from app.modules.orders.schemas import (
 from app.modules.orders.state_machine import transition_order, validate_transition
 from app.platform.database.pagination import page_params
 from app.platform.observability.observability import log_event
+
+_get_s3_client = get_s3_client
 
 router = APIRouter(prefix="/api/v1/admin/orders", tags=["admin-orders"])
 
@@ -109,6 +116,10 @@ async def _build_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
         cancel_reason=order.cancel_reason,
         rejection_reason=order.rejection_reason,
         notes=order.notes,
+        invoice_url=order.invoice_url,
+        invoice_generated_at=(
+            order.invoice_generated_at.isoformat() if order.invoice_generated_at else None
+        ),
         items=[
             OrderItemOut(
                 id=item.id,
@@ -137,9 +148,14 @@ async def _build_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
     )
 
 
-async def _buyer_email(db: AsyncSession, order: Order) -> str | None:
+async def _buyer_user(db: AsyncSession, order: Order) -> User | None:
     result = await db.execute(select(User).where(User.id == order.buyer_id))
-    buyer = result.scalar_one_or_none()
+    return result.scalar_one_or_none()
+
+
+async def _buyer_email(db: AsyncSession, order: Order, buyer: User | None = None) -> str | None:
+    if buyer is None:
+        buyer = await _buyer_user(db, order)
     if buyer is None:
         return None
     return buyer if isinstance(buyer, str) else getattr(buyer, "email", None)
@@ -304,10 +320,11 @@ async def _apply_status_update(
         next_status=to_status,
         request_id=request.headers.get("x-request-id"),
     )
+    buyer_user = await _buyer_user(db, order)
     await queue_email(
         db,
         "order-status-update",
-        await _buyer_email(db, order),
+        await _buyer_email(db, order, buyer=buyer_user),
         {
             "name": order.contact_name or "",
             "businessName": order.business_name or "",
@@ -318,7 +335,121 @@ async def _apply_status_update(
         entity_type="order",
         entity_id=order.order_number,
     )
+    if to_status == "approved":
+        await _process_order_approval_invoice_and_sms(db, order, admin, request, buyer=buyer_user)
     return {"ok": True, "order_number": order.order_number, "status": to_status}
+
+
+async def _process_order_approval_invoice_and_sms(
+    db: AsyncSession,
+    order: Order,
+    admin: User,
+    request: Request,
+    buyer: User | None = None,
+) -> None:
+    # 1. Fetch line items
+    items_stmt = select(OrderItem).where(OrderItem.order_id == order.id)
+    items = list((await db.execute(items_stmt)).scalars().all())
+
+    # 2. Generate PDF
+    pdf_bytes = generate_order_invoice_pdf(order, items)
+
+    # 3. Store PDF in object storage / media library
+    asset_uuid = str(uuid.uuid4())
+    object_key = f"invoices/{order.order_number}_{asset_uuid[:8]}.pdf"
+
+    try:
+        await run_in_threadpool(
+            _get_s3_client().put_object,
+            Bucket=settings.rustfs_bucket,
+            Key=object_key,
+            Body=pdf_bytes,
+            ContentType="application/pdf",
+        )
+        public_url = f"{settings.rustfs_public_url.rstrip('/')}/{object_key}"
+    except Exception:
+        public_url = f"/api/v1/orders/{order.order_number}/invoice"
+
+    media_asset_stmt = text(
+        """
+        INSERT INTO media_assets (actor_user_id, filename, object_key, public_url, mime_type, size_bytes, title, status, enhancement_status, created_at, updated_at)
+        VALUES (:actor_id, :filename, :object_key, :public_url, :mime_type, :size_bytes, :title, 'active', 'not_started', NOW(), NOW())
+        RETURNING id
+        """
+    )
+    asset_res = await db.execute(
+        media_asset_stmt,
+        {
+            "actor_id": admin.id,
+            "filename": f"Invoice_{order.order_number}.pdf",
+            "object_key": object_key,
+            "public_url": public_url,
+            "mime_type": "application/pdf",
+            "size_bytes": len(pdf_bytes),
+            "title": f"Invoice for Order #{order.order_number}",
+        },
+    )
+    asset_id = asset_res.scalar_one_or_none()
+
+    # 4. Update order with invoice linkage
+    order.invoice_asset_id = asset_id
+    order.invoice_url = public_url
+    order.invoice_generated_at = datetime.now(timezone.utc)
+    db.add(order)
+    await db.flush()
+
+    # 5. Generate secure 7-day token
+    token = generate_invoice_token(order.order_number, order.id, expires_in_days=7)
+
+    # 6. Derive base URL and direct invoice download link
+    if settings.base_domain in ("localhost", "127.0.0.1") or settings.environment != "production":
+        base_url = "http://localhost:5173"
+    else:
+        base_url = f"https://{settings.base_domain}"
+
+    download_link = f"{base_url}/invoices/{token}"
+
+    # 7. Queue Text.lk SMS to buyer
+    buyer_phone = order.phone
+    if not buyer_phone and buyer:
+        buyer_phone = buyer.phone if isinstance(buyer, User) else getattr(buyer, "phone", None)
+    if not buyer_phone and buyer is None:
+        user_res = await db.execute(select(User).where(User.id == order.buyer_id))
+        user_row = user_res.scalar_one_or_none()
+        buyer_phone = user_row.phone if user_row else None
+
+    if buyer_phone:
+        sms_msg = (
+            f"Alpha Trade: Your order #{order.order_number} has been approved! "
+            f"Download invoice (valid 7 days): {download_link} "
+            f"View order: {base_url}"
+        )
+        await queue_sms(
+            db,
+            recipient=buyer_phone,
+            message=sms_msg,
+            purpose="order-approval",
+            entity_type="order",
+            entity_id=order.order_number,
+        )
+
+    # 8. Record audit event for invoice generation
+    await record_audit_event(
+        db,
+        event_type="order_invoice_generated",
+        actor_id=admin.id,
+        target_type="order",
+        target_id=order.order_number,
+        previous=None,
+        new={
+            "invoice_url": public_url,
+            "invoice_asset_id": asset_id,
+            "recipient_phone": buyer_phone,
+            "download_link": download_link,
+        },
+        request_id=request.headers.get("x-request-id"),
+        ip_address=request.client.host if request.client else None,
+    )
 
 
 @router.post("/{order_id}/approve")

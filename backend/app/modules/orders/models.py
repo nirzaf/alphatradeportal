@@ -36,6 +36,13 @@ class Order(Base):
     carrier: Mapped[str | None] = mapped_column(String(80), nullable=True)
     tracking_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
+    # Generated invoice metadata
+    invoice_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    invoice_asset_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True
+    )
+    invoice_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     # Idempotency linkage (spec §8.2)
     idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
 

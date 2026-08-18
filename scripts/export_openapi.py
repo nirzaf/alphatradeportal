@@ -40,7 +40,7 @@ def _required_role(route: APIRoute) -> str | None:
     """Return the role required by a require_role closure on this route, if any."""
     for dep in route.dependant.dependencies:
         call = getattr(dep, "call", None)
-        if call is not None and call.__name__ == "_check":
+        if call is not None and getattr(call, "__name__", None) == "_check":
             for cell in getattr(call, "__closure__", None) or ():
                 if cell.cell_contents in {"admin", "buyer"}:
                     return cell.cell_contents

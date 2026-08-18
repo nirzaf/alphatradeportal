@@ -98,6 +98,8 @@ class OrderDetailOut(BaseModel):
     cancel_reason: str | None = None
     rejection_reason: str | None = None
     notes: str | None = None
+    invoice_url: str | None = None
+    invoice_generated_at: str | None = None
     items: list[OrderItemOut]
     history: list[StatusHistoryOut] = []
 

@@ -789,6 +789,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invoices/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Invoice By Token
+         * @description Direct time-limited 7-day invoice download entrypoint via signed token.
+         */
+        get: operations["download_invoice_by_token_api_v1_invoices__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -884,6 +904,26 @@ export interface paths {
         };
         /** Order Detail */
         get: operations["order_detail_api_v1_orders__order_number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_number}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Order Invoice
+         * @description Download a PDF invoice using either a valid 7-day secure token or authenticated session.
+         */
+        get: operations["download_order_invoice_api_v1_orders__order_number__invoice_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1981,6 +2021,10 @@ export interface components {
             rejection_reason?: string | null;
             /** Notes */
             notes?: string | null;
+            /** Invoice Url */
+            invoice_url?: string | null;
+            /** Invoice Generated At */
+            invoice_generated_at?: string | null;
             /** Items */
             items: components["schemas"]["OrderItemOut"][];
             /**
@@ -4084,6 +4128,37 @@ export interface operations {
             };
         };
     };
+    download_invoice_by_token_api_v1_invoices__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_notifications_api_v1_notifications_get: {
         parameters: {
             query?: {
@@ -4287,6 +4362,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_order_invoice_api_v1_orders__order_number__invoice_get: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                order_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

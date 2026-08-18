@@ -104,3 +104,31 @@ test("Text.lk gateway constructor rejects sender IDs with spaces or invalid form
   );
 });
 
+test("Text.lk gateway sendMessage sends transactional message payload", async () => {
+  let requestInit: RequestInit | undefined;
+  const gateway = new TextLkSmsGateway(
+    "secret-token",
+    "AlphaTrade",
+    "https://app.text.lk/api/v3/",
+    5_000,
+    async (_input, init) => {
+      requestInit = init;
+      return new Response(JSON.stringify({ status: true, message: "SMS queued successfully" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    { info() {}, warn() {} },
+  );
+
+  const customMessage = "Alpha Trade: Your order #AT-1234 is approved! Download invoice: https://alphatrade.lk/invoices/xyz";
+  await gateway.sendMessage("+94771234567", customMessage, "order-approval");
+
+  assert.deepEqual(JSON.parse(String(requestInit?.body)), {
+    recipient: "94771234567",
+    sender_id: "AlphaTrade",
+    type: "plain",
+    message: customMessage,
+  });
+});
+

@@ -2,7 +2,7 @@ import { config } from "./config.js";
 import { maskPhoneNumber } from "./phone.js";
 import { APIError } from "better-auth";
 
-export type SmsPurpose = "phone-verification" | "password-reset";
+export type SmsPurpose = "phone-verification" | "password-reset" | "order-approval" | "order-notification" | "transactional";
 
 export class SmsUnavailableError extends APIError {
   constructor() {
@@ -14,6 +14,7 @@ export class SmsUnavailableError extends APIError {
 export interface SmsGateway {
   readonly available: boolean;
   sendOtp(phoneNumber: string, code: string, purpose: SmsPurpose): Promise<void>;
+  sendMessage(phoneNumber: string, message: string, purpose?: string): Promise<void>;
 }
 
 type SmsFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -57,6 +58,10 @@ class DisabledSmsGateway implements SmsGateway {
   async sendOtp(): Promise<void> {
     throw new SmsUnavailableError();
   }
+
+  async sendMessage(): Promise<void> {
+    throw new SmsUnavailableError();
+  }
 }
 
 class ConsoleSmsGateway implements SmsGateway {
@@ -71,6 +76,18 @@ class ConsoleSmsGateway implements SmsGateway {
       http_status: 200,
       action: "sms.delivery.accepted",
       message: "Simulated SMS delivery accepted",
+    });
+  }
+
+  async sendMessage(phoneNumber: string, message: string, purpose: string = "order-notification"): Promise<void> {
+    emitSmsLog("info", "sms.delivery.accepted", {
+      provider: "console",
+      purpose,
+      recipient: maskPhoneNumber(phoneNumber),
+      status_code: 200,
+      http_status: 200,
+      action: "sms.delivery.accepted",
+      message: `Simulated SMS delivery: ${message}`,
     });
   }
 }
@@ -101,6 +118,10 @@ export class TextLkSmsGateway implements SmsGateway {
   }
 
   async sendOtp(phoneNumber: string, code: string, purpose: SmsPurpose): Promise<void> {
+    return this.sendMessage(phoneNumber, otpMessage(code, purpose), purpose);
+  }
+
+  async sendMessage(phoneNumber: string, message: string, purpose: string = "order-notification"): Promise<void> {
     const recipient = phoneNumber.replace(/^\+/, "");
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
@@ -117,7 +138,7 @@ export class TextLkSmsGateway implements SmsGateway {
           recipient,
           sender_id: this.senderId,
           type: "plain",
-          message: otpMessage(code, purpose),
+          message,
         }),
         signal: controller.signal,
       });

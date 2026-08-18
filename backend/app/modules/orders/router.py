@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,10 +23,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.database.database import get_db
 from app.platform.database.pagination import page_params
 from app.platform.observability.observability import log_event
+from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
 from app.modules.administration.public import buyer_writes_blocked, get_values, record_event as record_audit_event
 from app.modules.buyers.public import User, require_role
 from app.modules.inventory.public import lock_and_validate_products_for_order, reserve_stock_for_items
 from app.modules.notifications.public import Notification, queue_email
+from app.modules.orders.invoice_generator import generate_order_invoice_pdf
+from app.modules.orders.invoice_tokens import verify_invoice_token
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
 from app.modules.orders.schemas import (
     OrderCreate,
@@ -349,6 +352,10 @@ async def order_detail(
         cancel_reason=order.cancel_reason,
         rejection_reason=order.rejection_reason,
         notes=order.notes,
+        invoice_url=order.invoice_url,
+        invoice_generated_at=(
+            order.invoice_generated_at.isoformat() if order.invoice_generated_at else None
+        ),
         items=[
             OrderItemOut(
                 id=item.id,
@@ -374,4 +381,79 @@ async def order_detail(
             )
             for entry in history_result.scalars().all()
         ],
+    )
+
+
+@router.get("/orders/{order_number}/invoice")
+async def download_order_invoice(
+    order_number: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    token: str | None = Query(default=None),
+    auth_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
+) -> Response:
+    """Download a PDF invoice using either a valid 7-day secure token or authenticated session."""
+    order_res = await db.execute(select(Order).where(Order.order_number == order_number))
+    order = order_res.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    authorized = False
+    if token:
+        try:
+            verify_invoice_token(token, expected_order_number=order_number)
+            authorized = True
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    if not authorized:
+        if not auth_token:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required or valid token needed")
+        identity = await verify_access_token(auth_token)
+        user_res = await db.execute(select(User).where(User.auth_user_id == identity.get("sub")))
+        user = user_res.scalar_one_or_none()
+        if user is None or (user.role == "buyer" and user.id != order.buyer_id):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    items_res = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
+    items = list(items_res.scalars().all())
+
+    pdf_bytes = generate_order_invoice_pdf(order, items)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="Invoice-{order.order_number}.pdf"',
+            "Cache-Control": "private, max-age=3600",
+        },
+    )
+
+
+@router.get("/invoices/{token}")
+async def download_invoice_by_token(
+    token: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Direct time-limited 7-day invoice download entrypoint via signed token."""
+    try:
+        claims = verify_invoice_token(token)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    order_number = claims.get("order_number")
+    order_res = await db.execute(select(Order).where(Order.order_number == order_number))
+    order = order_res.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    items_res = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
+    items = list(items_res.scalars().all())
+
+    pdf_bytes = generate_order_invoice_pdf(order, items)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="Invoice-{order.order_number}.pdf"',
+            "Cache-Control": "private, max-age=3600",
+        },
     )

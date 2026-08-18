@@ -1080,6 +1080,11 @@ const translations = {
     loading: "Loading…",
     loadingMedia: "Loading media assets…",
     generalError: "An unexpected error occurred. Please try again.",
+    downloadInvoice: "Download Invoice (PDF)",
+    downloadInvoiceDesc: "Download the official tax invoice for this approved order",
+    invoiceAvailable: "Official invoice ready for download",
+    invoiceGenerating: "Invoice generated on approval",
+    invoice: "Invoice",
   },
   ta: {
     language: "மொழி",
@@ -2153,6 +2158,11 @@ const translations = {
     loading: "ஏற்றப்படுகிறது…",
     loadingMedia: "ஊடகங்கள் ஏற்றப்படுகின்றன…",
     generalError: "எதிர்பாராத பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்.",
+    downloadInvoice: "விலைப்பட்டியலைப் பதிவிறக்குங்கள் (PDF)",
+    downloadInvoiceDesc: "இந்த அங்கீகரிக்கப்பட்ட ஆர்டருக்கான அதிகாரப்பூர்வ வரி விலைப்பட்டியலைப் பதிவிறக்கவும்",
+    invoiceAvailable: "அதிகாரப்பூர்வ விலைப்பட்டியல் பதிவிறக்கத்திற்கு தயார்",
+    invoiceGenerating: "அங்கீகாரத்தின் போது உருவாக்கப்பட்ட விலைப்பட்டியல்",
+    invoice: "விலைப்பட்டியல்",
   },
   si: {
     language: "භාෂාව",
@@ -3206,6 +3216,11 @@ const translations = {
     loading: "පූරණය වෙමින්…",
     loadingMedia: "මාධ්‍ය ගොනු පූරණය වෙමින්…",
     generalError: "දෝෂයක් සිදු විය. කරුණාකර නැවත උත්සාහ කරන්න.",
+    downloadInvoice: "ඉන්වොයිසිය බාගන්න (PDF)",
+    downloadInvoiceDesc: "මෙම අනුමත ඇණවුම සඳහා නිල බදු ඉන්වොයිසිය බාගන්න",
+    invoiceAvailable: "නිල ඉන්වොයිසිය බාගත කිරීම සඳහා සූදානම්",
+    invoiceGenerating: "අනුමැතියේදී ජනනය කරන ලද ඉන්වොයිසිය",
+    invoice: "ඉන්වොයිසිය",
   },
 } as const;
 
