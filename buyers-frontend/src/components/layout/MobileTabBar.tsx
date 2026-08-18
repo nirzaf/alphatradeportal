@@ -16,16 +16,16 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 flex items-center justify-around md:hidden shadow-lg"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom,0px))] flex items-center justify-around md:hidden shadow-lg"
       aria-label={t("portalNavigation")}
     >
       <button
         type="button"
         className={cn(
-          "flex flex-col items-center justify-center gap-1 py-1 px-3 rounded-xl transition-all cursor-pointer select-none text-[11px] font-bold font-sans",
+          "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-all cursor-pointer select-none text-[11px] font-bold font-sans",
           view === "catalog"
             ? "text-brand"
-            : "text-slate-500 hover:text-slate-800"
+            : "text-slate-500 hover:text-slate-800",
         )}
         onClick={() => setView("catalog")}
       >
@@ -36,10 +36,10 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
       <button
         type="button"
         className={cn(
-          "flex flex-col items-center justify-center gap-1 py-1 px-3 rounded-xl transition-all cursor-pointer select-none text-[11px] font-bold font-sans",
+          "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-all cursor-pointer select-none text-[11px] font-bold font-sans",
           view === "buyer"
             ? "text-brand"
-            : "text-slate-500 hover:text-slate-800"
+            : "text-slate-500 hover:text-slate-800",
         )}
         onClick={() => setView("buyer")}
       >
@@ -50,7 +50,7 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
       <button
         type="button"
         onClick={() => setCartOpen(true)}
-        className="flex flex-col items-center justify-center gap-1 py-1 px-3 rounded-xl transition-all cursor-pointer select-none text-[11px] font-bold font-sans text-slate-500 hover:text-slate-800 relative"
+        className="relative flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-[11px] font-bold font-sans text-slate-500 transition-all cursor-pointer select-none hover:text-slate-800"
       >
         <span className="relative flex items-center justify-center">
           <ShoppingCart size={20} aria-hidden="true" />

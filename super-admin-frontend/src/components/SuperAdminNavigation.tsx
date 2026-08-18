@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowUpRight,
@@ -59,11 +59,24 @@ export default function SuperAdminNavigation({
 }: Props) {
   const { t } = useLanguage();
 
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    document.body.classList.add("is-scroll-locked");
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.classList.remove("is-scroll-locked");
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileNavOpen, onClose]);
+
   return (
     <>
       {mobileNavOpen && (
         <button
-          className="md:hidden fixed inset-x-0 top-[66px] bottom-0 border-0 bg-black/40 z-[59]"
+          className="md:hidden fixed inset-0 border-0 bg-black/40 z-[59]"
           type="button"
           aria-label={t("closeMenu")}
           onClick={onClose}

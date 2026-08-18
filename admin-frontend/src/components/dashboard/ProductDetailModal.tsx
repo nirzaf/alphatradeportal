@@ -149,7 +149,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
           product ? (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
               onClick={() => onEdit(product)}
             >
               <Edit3 size={14} aria-hidden="true" />
@@ -177,7 +177,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
             <p className="text-sm text-red-600 font-bold">{error}</p>
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
               onClick={onClose}
             >
               <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
@@ -193,7 +193,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
             <p className="text-sm text-slate-600 font-bold">{t("productNotFound")}</p>
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
               onClick={onClose}
             >
               <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
@@ -538,14 +538,14 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
             <div className="sticky bottom-0 bg-white/95 backdrop-blur-xs -mx-6 -mb-6 p-4 px-6 border-t border-slate-100 flex items-center justify-between gap-3 shadow-xs">
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
                 onClick={onClose}
               >
                 <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
               </button>
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-4.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 min-h-11 px-4.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
                 onClick={() => onEdit(product)}
               >
                 <Edit3 size={15} aria-hidden="true" /> {t("editProductActionLabel")}
@@ -569,7 +569,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
             onClick={e => e.stopPropagation()}
           >
             <IconButton
-              className="absolute -top-12 right-0 size-10 rounded-full bg-white/20 hover:bg-white/30 text-white grid place-items-center cursor-pointer transition-colors"
+              className="absolute -top-12 right-0 size-11 rounded-full bg-white/20 hover:bg-white/30 text-white grid place-items-center cursor-pointer transition-colors"
               label={t("close")}
               icon={<X size={20} />}
               onClick={() => setLightboxOpen(false)}
@@ -584,7 +584,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
             {images.length > 1 && (
               <div className="flex items-center justify-between w-full mt-4 text-white">
                 <IconButton
-                  className="size-10 rounded-full bg-white/20 hover:bg-white/30 text-white grid place-items-center cursor-pointer transition-colors"
+                  className="size-11 rounded-full bg-white/20 hover:bg-white/30 text-white grid place-items-center cursor-pointer transition-colors"
                   label={t("previousImage")}
                   icon={<ChevronLeft size={20} />}
                   onClick={() => showImage(-1)}
@@ -593,7 +593,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
                   {safeImageIndex + 1} / {images.length}
                 </span>
                 <IconButton
-                  className="size-10 rounded-full bg-white/20 hover:bg-white/30 text-white grid place-items-center cursor-pointer transition-colors"
+                  className="size-11 rounded-full bg-white/20 hover:bg-white/30 text-white grid place-items-center cursor-pointer transition-colors"
                   label={t("nextImage")}
                   icon={<ChevronRight size={20} />}
                   onClick={() => showImage(1)}

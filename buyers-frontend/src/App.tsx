@@ -163,7 +163,7 @@ export default function App() {
 
   return (
     <CartProvider products={catalogProductCache}>
-      <div className="min-h-screen bg-surface-subtle text-ink">
+      <div className="min-h-dvh bg-surface-subtle text-ink">
         <a
           className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-ink focus:shadow-lg focus:rounded-lg focus:border focus:border-slate-300"
           href="#main-content"
@@ -183,7 +183,7 @@ export default function App() {
           onSearchChange={setSearchQuery}
         />
 
-        <main id="main-content">
+        <main id="main-content" className="pb-[calc(84px+env(safe-area-inset-bottom,0px))] md:pb-0">
           {view === "catalog" && (
             <CatalogView
               categories={portalData?.categories ?? []}

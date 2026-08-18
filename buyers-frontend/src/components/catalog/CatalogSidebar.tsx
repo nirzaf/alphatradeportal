@@ -1,7 +1,20 @@
 import React from "react";
-import { IconButton, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
+import {
+  IconButton,
+  useLanguage,
+  localizeCategory,
+  cn,
+} from "@alphatrade/shared";
 import type { BusinessContent } from "@alphatrade/shared";
-import { ChevronRight, Heart, PanelLeftClose, PanelLeftOpen, Store, Truck, X } from "lucide-react";
+import {
+  ChevronRight,
+  Heart,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Store,
+  Truck,
+  X,
+} from "lucide-react";
 
 export interface CatalogSidebarProps {
   categories: string[];
@@ -47,7 +60,12 @@ export function CatalogSidebar({
   const { t, language, formatCurrency, formatNumber } = useLanguage();
 
   const uniqueCategories = Array.from(
-    new Set(["All products", "Favourites", ...categories, ...Object.keys(categoryCounts).filter((c) => c !== "Favourites")])
+    new Set([
+      "All products",
+      "Favourites",
+      ...categories,
+      ...Object.keys(categoryCounts).filter((c) => c !== "Favourites"),
+    ]),
   );
 
   return (
@@ -69,7 +87,7 @@ export function CatalogSidebar({
           "fixed top-0 bottom-0 left-0 z-50 w-[min(340px,88vw)] p-5 overflow-y-auto shadow-2xl lg:shadow-none",
           "lg:static lg:w-auto lg:p-4 lg:z-auto",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
-          collapsed ? "lg:w-16 lg:p-2" : "lg:w-[230px]"
+          collapsed ? "lg:w-16 lg:p-2" : "lg:w-[230px]",
         )}
       >
         {/* Header / Collapse Bar */}
@@ -84,7 +102,13 @@ export function CatalogSidebar({
           <div className="hidden lg:flex items-center mx-auto">
             <IconButton
               label={collapsed ? t("expandFilters") : t("collapseFilters")}
-              icon={collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+              icon={
+                collapsed ? (
+                  <PanelLeftOpen size={18} />
+                ) : (
+                  <PanelLeftClose size={18} />
+                )
+              }
               aria-expanded={!collapsed}
               className="size-8 text-slate-500 hover:text-slate-900 bg-transparent hover:bg-slate-100 rounded-lg"
               onClick={onToggleCollapsed}
@@ -96,7 +120,7 @@ export function CatalogSidebar({
             <IconButton
               label={t("closeFilters")}
               icon={<X size={18} />}
-              className="size-8 text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-full"
+              className="size-11 text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-full"
               onClick={onCloseMobile}
             />
           </div>
@@ -112,18 +136,27 @@ export function CatalogSidebar({
                 "size-10 rounded-xl transition-all",
                 selectedCategory === "All products"
                   ? "bg-brand text-white shadow-xs"
-                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
               )}
               onClick={() => onSelectCategory("All products")}
             />
             <IconButton
               label={`${t("favourites")} (${favoritesCount})`}
-              icon={<Heart size={18} className={selectedCategory === "Favourites" ? "fill-white text-white" : "fill-brand text-brand"} />}
+              icon={
+                <Heart
+                  size={18}
+                  className={
+                    selectedCategory === "Favourites"
+                      ? "fill-white text-white"
+                      : "fill-brand text-brand"
+                  }
+                />
+              }
               className={cn(
                 "size-10 rounded-xl transition-all relative",
                 selectedCategory === "Favourites"
                   ? "bg-brand text-white shadow-xs"
-                  : "text-brand hover:bg-brand-soft"
+                  : "text-brand hover:bg-brand-soft",
               )}
               onClick={() => onSelectCategory("Favourites")}
             />
@@ -138,7 +171,11 @@ export function CatalogSidebar({
               {uniqueCategories.map((category) => {
                 const isAll = category === "All products";
                 const isFavourites = category === "Favourites";
-                const count = isAll ? totalCount : isFavourites ? favoritesCount : categoryCounts[category] || 0;
+                const count = isAll
+                  ? totalCount
+                  : isFavourites
+                    ? favoritesCount
+                    : categoryCounts[category] || 0;
                 const isSelected = selectedCategory === category;
 
                 return (
@@ -150,10 +187,10 @@ export function CatalogSidebar({
                       onCloseMobile();
                     }}
                     className={cn(
-                      "flex items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-all text-left cursor-pointer group",
+                      "flex min-h-11 items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-all text-left cursor-pointer group",
                       isSelected
                         ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                     )}
                   >
                     <span className="truncate pr-2 flex items-center gap-2">
@@ -162,7 +199,9 @@ export function CatalogSidebar({
                           size={13}
                           className={cn(
                             "shrink-0 transition-colors",
-                            isSelected ? "fill-brand text-brand" : "text-slate-400 group-hover:text-brand"
+                            isSelected
+                              ? "fill-brand text-brand"
+                              : "text-slate-400 group-hover:text-brand",
                           )}
                           aria-hidden="true"
                         />
@@ -172,7 +211,7 @@ export function CatalogSidebar({
                     <span
                       className={cn(
                         "text-[11px] tabular-nums font-semibold shrink-0",
-                        isSelected ? "text-brand font-bold" : "text-slate-400"
+                        isSelected ? "text-brand font-bold" : "text-slate-400",
                       )}
                     >
                       {formatNumber(count)}
@@ -208,7 +247,9 @@ export function CatalogSidebar({
                   <input
                     type="checkbox"
                     checked={specialOffersOnly}
-                    onChange={(e) => onToggleSpecialOffersOnly(e.target.checked)}
+                    onChange={(e) =>
+                      onToggleSpecialOffersOnly(e.target.checked)
+                    }
                     className="size-4 rounded-md accent-brand cursor-pointer"
                   />
                   <span>{t("specialOffers")}</span>
@@ -226,12 +267,16 @@ export function CatalogSidebar({
                 <span>{t("freeDelivery")}</span>
               </div>
               <p className="text-[11px] text-slate-600 leading-snug">
-                {t("overAmount", { amount: formatCurrency(businessContent.delivery_free_threshold) })}
+                {t("overAmount", {
+                  amount: formatCurrency(
+                    businessContent.delivery_free_threshold,
+                  ),
+                })}
               </p>
               <button
                 type="button"
                 onClick={onDeliveryPolicy}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-brand hover:text-brand-dark transition-colors cursor-pointer mt-1"
+                className="inline-flex min-h-11 items-center gap-1 text-[11px] font-bold text-brand hover:text-brand-dark transition-colors cursor-pointer mt-1"
               >
                 <span>{t("viewDeliveryPolicy")}</span>
                 <ChevronRight size={13} aria-hidden="true" />

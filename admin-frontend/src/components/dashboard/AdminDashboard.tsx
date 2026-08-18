@@ -242,6 +242,19 @@ export default function AdminDashboard({
   const [productStatusSaving, setProductStatusSaving] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
 
+  useEffect(() => {
+    if (!navOpen) return;
+    document.body.classList.add("is-scroll-locked");
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onCloseNav();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.classList.remove("is-scroll-locked");
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [navOpen, onCloseNav]);
+
   function handleMediaPickerSelect(urls: string[]) {
     if (!pickerTarget || !urls.length) return;
     if (pickerTarget === "new") {
@@ -1553,7 +1566,7 @@ export default function AdminDashboard({
   const catalogCategories = categories.map((category) => category.name);
 
   return (
-    <div className="flex min-h-screen bg-slate-50/50">
+    <div className="flex min-h-dvh bg-slate-50/50">
       {navOpen && (
         <button
           type="button"
@@ -1566,7 +1579,7 @@ export default function AdminDashboard({
       {/* Sidebar Navigation */}
       <aside
         id="admin-dashboard-navigation"
-        className={`fixed lg:sticky top-0 left-0 h-screen lg:h-[calc(100vh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        className={`fixed lg:sticky top-0 left-0 h-dvh lg:h-[calc(100dvh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         aria-label={t("adminConsole")}
       >
         <div

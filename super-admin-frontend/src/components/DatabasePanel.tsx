@@ -153,7 +153,7 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
       className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-4 items-start"
       aria-label={t("databaseOperations")}
     >
-      <aside className="lg:sticky lg:top-24 p-3 grid gap-1 max-h-none lg:max-h-[calc(100vh-120px)] overflow-auto rounded-xl border border-border bg-white shadow-sm flex lg:block gap-2">
+      <aside className="lg:sticky lg:top-24 p-3 grid gap-1 max-h-none lg:max-h-[calc(100dvh-120px)] overflow-auto rounded-xl border border-border bg-white shadow-sm flex lg:block gap-2">
         <h2 className="hidden lg:flex items-center gap-2 mx-2 my-1 mb-2.5 font-display font-extrabold text-[13px]">
           <Database size={18} />
           {t("databaseEntities")}

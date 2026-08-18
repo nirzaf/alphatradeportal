@@ -23,10 +23,10 @@ export default function CatalogSection({ products, categories, loading, error, p
           <p className="text-sm text-slate-600 mt-1">{t("catalogManagementDesc")}</p>
         </div>
         <div className="flex items-center gap-2.5">
-          <button className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center transition-colors cursor-pointer" type="button" onClick={onManageCategories}>
+          <button className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center transition-colors cursor-pointer" type="button" onClick={onManageCategories}>
             {t("manageCategories")}
           </button>
-          <button className="min-h-[40px] px-4 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer" type="button" onClick={onAddProduct}>
+          <button className="min-h-11 px-4 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer" type="button" onClick={onAddProduct}>
             <Plus size={15} aria-hidden="true" /> {t("saveProduct")}
           </button>
         </div>
@@ -47,7 +47,7 @@ export default function CatalogSection({ products, categories, loading, error, p
             <Search size={16} className="text-slate-400 shrink-0" aria-hidden="true" />
             <span className="sr-only">{t("searchCatalog")}</span>
             <input name="catalog-search" value={search} onChange={event => onSearch(event.target.value)} placeholder={t("searchCatalog")} autoComplete="off" spellCheck={false} className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2" />
-            {search && <IconButton className="size-7 rounded-lg" label={t("clearSearch")} icon={<X size={14} />} onClick={() => onSearch("")} />}
+            {search && <IconButton className="size-11 rounded-lg" label={t("clearSearch")} icon={<X size={16} />} onClick={() => onSearch("")} />}
           </div>
           <select name="catalog-category" value={category} onChange={event => onCategory(event.target.value)} aria-label={t("filterByCategory")} className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none">
             <option value="">{t("allCategories")}</option>
@@ -86,8 +86,8 @@ export default function CatalogSection({ products, categories, loading, error, p
               <h3 className="font-display font-bold text-base text-ink mb-1">{t("noCatalogProducts")}</h3>
               <p className="text-xs text-slate-500 mb-4">{t("tryAnother")}</p>
               <div className="flex items-center justify-center gap-2.5">
-                {hasFilters && <button type="button" className="min-h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer" onClick={onClearFilters}>{t("clearFilters")}</button>}
-                <button type="button" className="min-h-[38px] px-3.5 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center gap-1.5 cursor-pointer" onClick={onAddProduct}><Plus size={15} aria-hidden="true" /> {t("saveProduct")}</button>
+                {hasFilters && <button type="button" className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer" onClick={onClearFilters}>{t("clearFilters")}</button>}
+                <button type="button" className="min-h-11 px-3.5 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center gap-1.5 cursor-pointer" onClick={onAddProduct}><Plus size={15} aria-hidden="true" /> {t("saveProduct")}</button>
               </div>
             </div>
           }

@@ -308,7 +308,7 @@ export default function MediaSection() {
           {selectedIds.length > 0 && (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer"
               onClick={handleBulkDelete}
             >
               <Trash2 size={14} aria-hidden="true" /> {t("bulkDelete")} ({selectedIds.length})
@@ -317,7 +317,7 @@ export default function MediaSection() {
 
           <button
             type="button"
-            className="size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
+            className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
             onClick={handleSyncCatalog}
             disabled={isSyncing}
             title={t("syncFromCatalog")}
@@ -329,7 +329,7 @@ export default function MediaSection() {
 
           <button
             type="button"
-            className="size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
+            className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
             onClick={() => setShowCamera(true)}
             title={t("takePhoto")}
             aria-label={t("takePhoto")}
@@ -340,7 +340,7 @@ export default function MediaSection() {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors disabled:opacity-50"
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
           >
