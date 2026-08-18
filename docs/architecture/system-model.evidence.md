@@ -21,7 +21,7 @@ exist, but current staff authorization uses session-bound email OTP.
 | Rate limiting on `/api/` + `/api/auth/` | high | `nginx/snippets/api.conf` (`limit_req zone=api_limit`) |
 | nginx listens on host 127.0.0.1:8081/8443 in production | high | `docker-compose.prod.yml` nginx ports override, DEPLOYMENT.md §1 |
 | Auth-service: Better Auth 1.6 + Hono on :3000 | high | `auth-service/package.json`, `auth-service/src/server.ts`, `auth-service/src/auth-factory.ts` |
-| App: FastAPI + Uvicorn :8000, SQLAlchemy async | high | `backend/Dockerfile`, `backend/app/main.py`, `backend/app/database.py` |
+| App: FastAPI + Uvicorn :8000, SQLAlchemy async | high | `backend/Dockerfile`, `backend/app/main.py`, `backend/app/platform/database/database.py` |
 | PostgreSQL 18.4 `alphatrade` single store on the dedicated `pgdata18` volume | high | `docker-compose.yml` db image/volume; `docker-compose.prod.yml` production override |
 | Migrations run as one-shots before app/auth | high | `docker-compose.yml` migrate + auth-migrate services; DEPLOYMENT.md §5.1 |
 | Frontends built **inside** nginx image | high | `nginx/Dockerfile` (apps-build stage) — buyer, admin, and super-admin builds |
@@ -36,36 +36,36 @@ exist, but current staff authorization uses session-bound email OTP.
 | JWT EdDSA + JWKS, issuer/audience, 10-min expiry | high | `auth-service/src/auth-factory.ts` jwt plugin config |
 | Better Auth TOTP plugin/schema remains available but is not the current staff gate | high | `auth-service/src/auth-factory.ts` plugin list; active OTP routes in `auth-service/src/app.ts` |
 | Backend verifies JWTs, maps `sub` → `portal_users.auth_user_id` | high | AGENTS.md; migration `002_production_auth.py` (unique `auth_user_id`); `backend/app/dependencies.py` auth deps |
-| Admin email OTP is bound to the current session and stamps `mfaVerifiedAt`; admin routes require the resulting JWT `mfa` claim | high | `auth-service/src/app.ts` admin OTP routes; `auth-factory.ts`; `backend/app/security/permissions.py` |
-| Super Admin email OTP stamps `superAdminVerifiedAt` and grants 15-minute elevation; selected mutations require a five-minute-fresh elevation | high | `auth-service/src/app.ts`; `auth-factory.ts`; `backend/app/security/permissions.py` |
-| Outbox email queue: app writes `email_outbox`, worker drains → internal mail endpoint | high | `backend/app/services/outbox_service.py`; `backend/app/worker.py`; `backend/app/routers/orders.py` (`queue_email`) |
+| Admin email OTP is bound to the current session and stamps `mfaVerifiedAt`; admin routes require the resulting JWT `mfa` claim | high | `auth-service/src/app.ts` admin OTP routes; `auth-factory.ts`; `backend/app/modules/administration/permissions.py` |
+| Super Admin email OTP stamps `superAdminVerifiedAt` and grants 15-minute elevation; selected mutations require a five-minute-fresh elevation | high | `auth-service/src/app.ts`; `auth-factory.ts`; `backend/app/modules/administration/permissions.py` |
+| Outbox email queue: app writes `email_outbox`, worker drains → internal mail endpoint | high | `backend/app/modules/notifications/outbox.py`; `backend/app/worker.py`; `backend/app/modules/orders/router.py` (`queue_email`) |
 | Auth-service sends verification/reset/staff OTP mail directly through `sendTemplateMail` (not the app outbox) | high | `auth-service/src/auth.ts`, `app.ts`, `mailer.ts` |
 | Mail provider is selectable: Resend HTTPS API or STARTTLS SMTP fallback | high | `auth-service/src/config.ts` `MAIL_PROVIDER`; `mailer.ts` provider branches; Compose environment |
-| App mail path: `email_outbox` → flusher → authenticated `/internal/mail/send` → selected Resend/SMTP provider | high | `backend/app/services/mail_service.py`; `auth-service/src/app.ts`; `auth-service/src/mailer.ts` |
-| Buyer approve/reject mail: `send_business_mail` called **directly** from buyers router (not outbox-queued) | high | `backend/app/routers/buyers.py` (`send_business_mail` + status templates) |
+| App mail path: `email_outbox` → flusher → authenticated `/internal/mail/send` → selected Resend/SMTP provider | high | `backend/app/platform/email/service.py`; `auth-service/src/app.ts`; `auth-service/src/mailer.ts` |
+| Buyer approve/reject mail: `send_business_mail` called **directly** from buyers router (not outbox-queued) | high | `backend/app/modules/buyers/admin_router.py` (`send_business_mail` + status templates) |
 
 ## C. Business domain
 
 | Claim | Confidence | Evidence |
 |---|---|---|
-| Buyer lifecycle statuses: `email_unverified`, `pending_approval`, `pending`, `active`, `suspended`, `disabled` | high | `backend/app/models/user.py` UserStatus |
-| Roles: `buyer`, `admin`, `super_admin` | high | `backend/app/models/user.py` UserRole |
-| Order transitions: submitted → approved/rejected; approved → processing/cancelled; processing → dispatched/cancelled; dispatched → delivered/cancelled | high | `backend/app/services/order_state.py` ORDER_TRANSITIONS |
+| Buyer lifecycle statuses: `email_unverified`, `pending_approval`, `pending`, `active`, `suspended`, `disabled` | high | `backend/app/modules/buyers/models.py` UserStatus |
+| Roles: `buyer`, `admin`, `super_admin` | high | `backend/app/modules/buyers/models.py` UserRole |
+| Order transitions: submitted → approved/rejected; approved → processing/cancelled; processing → dispatched/cancelled; dispatched → delivered/cancelled | high | `backend/app/modules/orders/state_machine.py` ORDER_TRANSITIONS |
 | Reason required for reject/cancel | high | `order_state.py` REASON_REQUIRED + validate_transition |
-| Order submission requires Idempotency-Key, 24h replay | high | AGENTS.md; `backend/app/models/order.py` IdempotencyKey; `backend/app/routers/orders.py` |
+| Order submission requires Idempotency-Key, 24h replay | high | AGENTS.md; `backend/app/modules/orders/models.py` IdempotencyKey; `backend/app/modules/orders/router.py` |
 | Order history rows per transition | high | `OrderStatusHistory` model + `transition_order` |
 | Stock reservation/deduction gated by `enable_inventory` | high | `order_state.py` `_apply_stock_effects` |
-| Stock effects are optional in production; default is `enable_inventory=False` | medium | `backend/app/config.py` (default False); live VPS `.env` value not inspected |
-| Notifications fan-out via outbox (order events) | high | `backend/app/models/notification.py`; `outbox_service.py` |
+| Stock effects are optional in production; default is `enable_inventory=False` | medium | `backend/app/platform/settings/config.py` (default False); live VPS `.env` value not inspected |
+| Notifications fan-out via outbox (order events) | high | `backend/app/modules/notifications/models.py`; `outbox_service.py` |
 | Audit: `audit_events` + `auth_audit_logs` | high | models + `audit_service.py` |
-| Admin approve/reject buyer via `PATCH /api/buyers/{id}/status` with reason | high | `backend/app/routers/buyers.py` (VALID_BUYER_STATUSES, REASON_REQUIRED_STATUSES) |
+| Admin approve/reject buyer via `PATCH /api/buyers/{id}/status` with reason | high | `backend/app/modules/buyers/admin_router.py` (VALID_BUYER_STATUSES, REASON_REQUIRED_STATUSES) |
 | Buyer approval/rejection mail sent directly (not queued) | high | `buyers.py` `send_business_mail` + status templates |
 | Retention snapshots are **read** by portal KPIs but no writer/scheduler was found in inspected code | medium | `portal.py` reads `RetentionSnapshot`; no producer in services/main inspected |
-| Catalog V2 uses cursor pagination and returns SKU plus ordered preferred image URLs | high | `backend/app/routers/products.py`; `backend/app/services/product_catalog.py` |
-| Preferred catalog images choose approved enhancements and preserve original/legacy fallbacks | high | `backend/app/models/product.py` `preferred_image_urls`; `product_catalog.py` |
+| Catalog V2 uses cursor pagination and returns SKU plus ordered preferred image URLs | high | `backend/app/modules/catalog/products_router.py`; `backend/app/modules/catalog/service.py` |
+| Preferred catalog images choose approved enhancements and preserve original/legacy fallbacks | high | `backend/app/modules/catalog/models.py` `preferred_image_urls`; `product_catalog.py` |
 | Catalog search/sort indexes are defined by migration 011 and match the current query expression | high | `backend/app/migrations/versions/011_catalog_performance_indexes.py`; `product_catalog.py` |
 | Migration 015 adds outbox correlation fields after product optimistic locking; migration 014 owns optimistic edits, migration 013 owns staged uploads, migration 012 enables `pg_stat_statements`, migration 011 remains the catalog-index migration, and migrations 016–020 (editable description, outbox processing state, outbox retry schedule, identity normalization, media library) extend the chain to the current head `020_media_library` | high | `backend/app/migrations/versions/015_add_outbox_correlation_fields.py`; `014_product_optimistic_lock.py`; `013_staged_product_uploads.py`; `012_postgres_performance_observability.py`; `011_catalog_performance_indexes.py`; `016_product_description.py`; `017_add_outbox_processing_state.py`; `018_outbox_retry_schedule.py`; `019_identity_normalization.py`; `020_media_library.py` |
-| Super Admin database inspection exposes only registered entities/fields and allowed search/filter/sort operations | high | `backend/app/services/database_inspector.py` `ENTITY_REGISTRY`; `backend/app/routers/super_admin.py` database endpoints |
+| Super Admin database inspection exposes only registered entities/fields and allowed search/filter/sort operations | high | `backend/app/modules/administration/database_inspector.py` `ENTITY_REGISTRY`; `backend/app/modules/administration/router.py` database endpoints |
 | Database inspection is read-only, statement-timeout bounded, paginated, redacted/truncated, and audited | high | `database_inspector.py` transaction/value handling; `super_admin.py` validation and `super_admin_database_*` audit events |
 | Super Admin database actions route to existing authorized workflows rather than editing records directly | high | `EntityDefinition.actions`; `super-admin-frontend/src/components/DatabasePanel.tsx` |
 
@@ -84,8 +84,8 @@ exist, but current staff authorization uses session-bound email OTP.
 | Loki and Grafana bind to `127.0.0.1:3100` and `127.0.0.1:3001`; production requires `GRAFANA_ADMIN_PASSWORD` | high | `docker-compose.yml`; `docker-compose.prod.yml` |
 | Loki startup initializes persistent volume ownership, enables WAL and configurable 14-day retention; Vector stores checkpoints in `vector-state` | high | `docker-compose.yml` `loki-init`/volumes; `observability/loki/loki-config.yaml`; `observability/vector/vector.toml` |
 | Vector ingests only app/auth/nginx/database container logs and enriches JSON with service, level, stream, and correlation metadata | high | `observability/vector/vector.toml` |
-| Super Admin logs discover sources and provide bounded/redacted service/level/text/time queries, cursor polling, correlation traces, and CSV/JSON export without accepting raw LogQL | high | `backend/app/routers/super_admin.py`; `super-admin-frontend/src/components/LogsPanel.tsx` |
-| Operator-initiated database/log queries and exports write audit records; five-second cursor polls do not recursively audit every refresh | high | `backend/app/routers/super_admin.py` `_audit_endpoint_query`, database/log endpoints |
+| Super Admin logs discover sources and provide bounded/redacted service/level/text/time queries, cursor polling, correlation traces, and CSV/JSON export without accepting raw LogQL | high | `backend/app/modules/administration/router.py`; `super-admin-frontend/src/components/LogsPanel.tsx` |
+| Operator-initiated database/log queries and exports write audit records; five-second cursor polls do not recursively audit every refresh | high | `backend/app/modules/administration/router.py` `_audit_endpoint_query`, database/log endpoints |
 | Daily maintenance is specified as a non-interactive, fail-safe runbook; no repository-hosted deployment scheduler is introduced | high | `docs/MAINTAINER_LOG_OPERATIONS.md`; current deployment policy |
 | Production unpublishes PostgreSQL and RustFS, but FastAPI currently inherits host port `8000:8000` from the base Compose file | high | `docker-compose.yml`; `docker-compose.prod.yml` (`db`/`rustfs` use `ports: !override []`, while `app` has no ports override) |
 | Production deployment is manual; Woodpecker was removed and GitHub Actions is not the deployment mechanism | high | Current repository deployment configuration and operator policy |

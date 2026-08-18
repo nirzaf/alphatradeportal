@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { BrowserRouter, useInRouterContext, useLocation, useSearchParams } from "react-router-dom";
 import {
   Activity,
   Archive,
@@ -105,11 +106,12 @@ function editableSettings(values: Record<string, unknown>) {
   );
 }
 
-export default function App() {
+function AppContent() {
+  const location = useLocation();
   const auth = useAuth();
   const { t } = useLanguage();
   const [stepUpRequired, setStepUpRequired] = useState(false);
-  if (window.location.pathname === "/reset-password")
+  if (location.pathname === "/reset-password")
     return <ResetPasswordScreen />;
   if (auth.loading)
     return (
@@ -705,13 +707,12 @@ function Denied() {
   );
 }
 
-function Portal({ onStepUpRequired }: { onStepUpRequired: () => void }) {
+function PortalContent({ onStepUpRequired }: { onStepUpRequired: () => void }) {
   const { t, formatDate } = useLanguage();
   const { logout } = useAuth();
   const { toast, showToast } = useToast();
-  const querySection = new URLSearchParams(window.location.search).get(
-    "section",
-  );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const querySection = searchParams.get("section");
   const [section, setSection] = useState<Section>(
     isSection(querySection) ? querySection : "overview",
   );
@@ -865,7 +866,7 @@ function Portal({ onStepUpRequired }: { onStepUpRequired: () => void }) {
                 : value;
   const navigate = (next: Section) => {
     setSection(next);
-    window.history.replaceState(null, "", `?section=${next}`);
+    setSearchParams({ section: next }, { replace: true });
     setMobileNavOpen(false);
   };
   const navigation: Array<[Section, typeof Activity, string]> = [
@@ -1696,6 +1697,12 @@ function Portal({ onStepUpRequired }: { onStepUpRequired: () => void }) {
   );
 }
 
+function Portal(props: { onStepUpRequired: () => void }) {
+  const inRouter = useInRouterContext();
+  if (inRouter) return <PortalContent {...props} />;
+  return <BrowserRouter><PortalContent {...props} /></BrowserRouter>;
+}
+
 function ConfirmationDialog({
   action,
   pending,
@@ -1776,4 +1783,8 @@ function ConfirmationDialog({
       </form>
     </Dialog>
   );
+}
+
+export default function App() {
+  return <BrowserRouter><AppContent /></BrowserRouter>;
 }

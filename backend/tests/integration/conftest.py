@@ -31,7 +31,7 @@ async def reset_database(monkeypatch):
             "super_admin_elevated_until": now + 900 if token in {"super-token", "stale-super-token"} else None,
         }
 
-    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", verify_test_token)
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", verify_test_token)
     async with engine.begin() as connection:
         table_names = (
             await connection.execute(

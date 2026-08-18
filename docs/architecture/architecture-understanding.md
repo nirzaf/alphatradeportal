@@ -113,7 +113,7 @@ timestamp. *(high — permissions.py, auth-factory.ts, app.ts)*
 | Buyers/KPI views | buyers router + retention snapshots (admin dashboards) |
 | Super Admin operations | Allowlisted read-only database records; sanitized Loki search/live view/export/trace; every operator query is audited |
 
-**Order lifecycle state machine** (from `backend/app/services/order_state.py`):
+**Order lifecycle state machine** (from `backend/app/modules/orders/state_machine.py`):
 
 ```
 submitted ──► approved ──► processing ──► dispatched ──► delivered
@@ -166,7 +166,7 @@ cancel) run **only** when the optional inventory module is enabled.
   `superAdminVerifiedAt`, yielding a 15-minute JWT elevation. Sensitive Super
   Admin mutations additionally require a verification no older than five
   minutes. *(high: auth-service/src/app.ts, auth-factory.ts,
-  backend/app/security/permissions.py)*
+  backend/app/modules/administration/permissions.py)*
 - **Catalog V2**: `/api/catalog/v2` uses cursor pagination and returns SKU plus
   ordered preferred image URLs, selecting approved enhanced images and falling
   back to originals/legacy `image_url`. *(high: products.py,

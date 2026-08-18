@@ -3,10 +3,10 @@ import inspect
 import pytest
 
 from .conftest import FakeResult, FakeSession, make_user
-from app.models.product import Product, ProductCategory, ProductImage, ProductImageEnhancement
-from app.routers import catalog, products
-from app.schemas.product import ProductCreate as LegacyProductCreate, ProductBulkImport
-from app.services.product_catalog import require_active_category, sync_product_images
+from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement
+from app.modules.catalog import router as catalog, products_router as products
+from app.modules.catalog.schemas import ProductCreate as LegacyProductCreate, ProductBulkImport
+from app.modules.catalog.service import require_active_category, sync_product_images
 
 
 def test_product_mutations_never_enqueue_image_enhancement_automatically():

@@ -12,12 +12,12 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
-from app.models.email_outbox import EmailOutbox
-from app.models.notification import Notification
-from app.models.order import IdempotencyKey, Order, OrderItem, OrderStatusHistory
-from app.models.product import Product
-from app.routers.orders import _payload_hash
-from app.schemas.order import OrderCreate
+from app.modules.notifications.email_outbox import EmailOutbox
+from app.modules.notifications.models import Notification
+from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
+from app.modules.catalog.models import Product
+from app.modules.orders.router import _payload_hash
+from app.modules.orders.schemas import OrderCreate
 
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -27,7 +27,7 @@ def buyer_identity(monkeypatch):
     async def fake_verify(_token):
         return {"sub": "auth-1", "email": "buyer@example.com", "mfa": False}
 
-    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", fake_verify)
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def admin_identity(monkeypatch):
     async def fake_verify(_token):
         return {"sub": "auth-9", "email": "admin@example.com", "mfa": True}
 
-    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", fake_verify)
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
 
 
 AUTH = {"Authorization": "Bearer valid-token"}

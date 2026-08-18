@@ -16,7 +16,7 @@ export function resolveApiBaseURL(
 
   const baseDomain = normalizeBaseDomain(configuredBaseDomain);
   const isProductionDomain = baseDomain && baseDomain !== "localhost" && !baseDomain.endsWith(".localhost");
-  return isProductionDomain ? `https://api.${baseDomain}/api` : "/api";
+  return isProductionDomain ? `https://api.${baseDomain}/api/v1` : "/api/v1";
 }
 
 export const API_BASE_URL = resolveApiBaseURL();

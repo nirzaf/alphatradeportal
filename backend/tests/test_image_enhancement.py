@@ -7,9 +7,9 @@ from PIL import Image
 
 from .conftest import FakeResult, FakeSession
 from app.config import settings
-from app.models.product import ProductImage, ProductImageEnhancement, ProductImageJob
-from app.services import image_enhancement
-from app.services.image_enhancement import (
+from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
+from app.modules.media import image_enhancement
+from app.modules.media.image_enhancement import (
     ImageEnhancementError,
     JOB_DONE,
     JOB_FAILED,

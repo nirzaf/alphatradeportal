@@ -1,4 +1,5 @@
 export * from "./types";
+export type { paths, components, operations } from "./api/generated";
 
 export {
   LanguageProvider,

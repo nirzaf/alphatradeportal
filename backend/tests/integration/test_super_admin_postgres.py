@@ -7,8 +7,8 @@ from sqlalchemy import text
 import httpx
 
 from app.database import async_session, engine
-from app.schemas.super_admin import LogEntryOut
-from app.services import outbox_service
+from app.modules.administration.schemas import LogEntryOut
+from app.modules.notifications import outbox as outbox_service
 
 
 pytestmark = pytest.mark.integration
@@ -118,7 +118,7 @@ async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(api
             LogEntryOut(ts="1710000001000000000", service="app", level="info", message="new", labels={"correlation_id": "trace-1"}),
         ]
 
-    monkeypatch.setattr("app.routers.super_admin._query_loki", fake_query_loki)
+    monkeypatch.setattr("app.modules.administration.router._query_loki", fake_query_loki)
     initial = await api_client.get("/api/super-admin/logs?service=app", headers=AUTH)
     assert initial.status_code == 200
     response = await api_client.get(
@@ -144,7 +144,7 @@ async def test_mutations_require_fresh_step_up_confirmation_and_reason(api_clien
     async def fake_invoke(*_args):
         return None
 
-    monkeypatch.setattr("app.routers.super_admin.auth_invoke", fake_invoke)
+    monkeypatch.setattr("app.modules.administration.router.auth_invoke", fake_invoke)
     async with engine.begin() as connection:
         target_id = await connection.scalar(text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
@@ -192,7 +192,7 @@ async def test_bulk_status_is_all_or_nothing_and_uses_one_revocation(api_client,
     async def fake_batch(auth_user_ids):
         calls.append(auth_user_ids)
 
-    monkeypatch.setattr("app.routers.super_admin.revoke_sessions_batch", fake_batch)
+    monkeypatch.setattr("app.modules.administration.router.revoke_sessions_batch", fake_batch)
     async with engine.begin() as connection:
         ids = (await connection.execute(text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
@@ -216,7 +216,7 @@ async def test_concurrent_demotion_preserves_one_active_super_admin(api_client, 
     async def fake_invoke(*_args):
         return None
 
-    monkeypatch.setattr("app.routers.super_admin.auth_invoke", fake_invoke)
+    monkeypatch.setattr("app.modules.administration.router.auth_invoke", fake_invoke)
     async with engine.begin() as connection:
         targets = (await connection.execute(text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
@@ -420,7 +420,7 @@ async def test_health_probes_auth_and_storage_independently(api_client, monkeypa
                 raise httpx.ReadTimeout("storage timeout")
             return FakeResponse()
 
-    monkeypatch.setattr("app.routers.super_admin.httpx.AsyncClient", FakeClient)
+    monkeypatch.setattr("app.modules.administration.router.httpx.AsyncClient", FakeClient)
     response = await api_client.get("/api/super-admin/system/health", headers=AUTH)
     assert response.status_code == 200
     assert response.json()["checks"]["auth_service"] == "ok"

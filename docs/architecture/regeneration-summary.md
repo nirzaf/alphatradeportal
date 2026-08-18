@@ -31,7 +31,7 @@ when any of these change:
 2. **Auth chain** — `auth-service/src/auth-factory.ts`, `auth.ts`, `app.ts`,
    `server.ts`, `mailer.ts`, `config.ts`; backend `security/`. Distinguish the
    retained Better Auth two-factor plugin/schema from active staff email OTP.
-3. **Business rules** — `backend/app/services/order_state.py`, routers (`orders`, `buyers`, `onboarding`, `products`, `admin_orders`, `notifications`), models, migrations.
+3. **Business rules** — `backend/app/modules/orders/state_machine.py`, routers (`orders`, `buyers`, `onboarding`, `products`, `admin_orders`, `notifications`), models, migrations.
 4. **Mail topology** — `outbox_service.py`, `mail_service.py`, `main.py`
    lifespan, auth mailer/config, and both provider branches.
 5. **Deployment** — six tunnel hostnames, proxied DNS, Cloudflare Origin CA

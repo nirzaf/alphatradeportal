@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { BusinessContent, PortalData, Product } from "@alphatrade/shared";
 import { localizeStatus, ResponsiveTable, useLanguage } from "@alphatrade/shared";
 import {
@@ -51,9 +52,10 @@ type Props = {
 
 export default function BuyerDashboard({ user, portalData, isFetching, products, setView, setTrackingOrder, showToast, businessContent }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
   type BuyerSection = "overview" | "orders" | "saved" | "reorders";
   const queryState = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = searchParams;
     const requestedSection = params.get("buyerSection") as BuyerSection | null;
     const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders"];
     return { section: validSections.includes(requestedSection as BuyerSection) ? requestedSection as BuyerSection : "overview", orderSearch: params.get("buyerOrderSearch") ?? "" };
@@ -62,24 +64,20 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
   const [orderSearch, setOrderSearchState] = useState(queryState.orderSearch);
 
   function updateQuery(updates: Record<string, string | undefined>) {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(searchParams);
     Object.entries(updates).forEach(([key, value]) => value ? params.set(key, value) : params.delete(key));
     const query = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    setSearchParams(query, { replace: true });
   }
   function setSection(next: BuyerSection) { setSectionState(next); updateQuery({ buyerSection: next === "overview" ? undefined : next }); }
   function setOrderSearch(next: string) { setOrderSearchState(next); updateQuery({ buyerOrderSearch: next }); }
   useEffect(() => {
-    const handlePopState = () => {
-      const params = new URLSearchParams(window.location.search);
+    const params = searchParams;
       const requestedSection = params.get("buyerSection") as BuyerSection | null;
       const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders"];
       setSectionState(validSections.includes(requestedSection as BuyerSection) ? requestedSection as BuyerSection : "overview");
       setOrderSearchState(params.get("buyerOrderSearch") ?? "");
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+  }, [searchParams]);
 
   const liveOrders = portalData.orders.map(o => ({
     id: o.id, date: formatDate(o.date), items: Number(o.items),

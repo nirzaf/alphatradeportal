@@ -1,9 +1,10 @@
 import pytest
 from fastapi import HTTPException
 
-from app.models.email_outbox import EmailOutbox
-from app.routers.super_admin import _require_confirmation
-from app.services import auth_admin_service, outbox_service
+from app.modules.notifications.email_outbox import EmailOutbox
+from app.modules.administration.router import _require_confirmation
+from app.modules.administration import auth_service as auth_admin_service
+from app.modules.notifications import outbox as outbox_service
 
 
 class FakeResponse:

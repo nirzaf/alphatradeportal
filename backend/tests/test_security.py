@@ -6,8 +6,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.config import settings
-from app.security.jwks_cache import JwksCache
-from app.security.jwt_verifier import verify_access_token
+from app.platform.auth.jwks_cache import JwksCache
+from app.platform.auth.jwt_verifier import verify_access_token
 
 
 def jwk_for(public_key: Ed25519PrivateKey, kid: str) -> dict[str, str]:
@@ -19,7 +19,7 @@ def jwk_for(public_key: Ed25519PrivateKey, kid: str) -> dict[str, str]:
 async def test_verify_access_token_validates_ed25519_claims(monkeypatch):
     private_key = Ed25519PrivateKey.generate()
     kid = "test-key"
-    monkeypatch.setattr("app.security.jwt_verifier.jwks_cache.get", lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid))
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.jwks_cache.get", lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid))
     now = datetime.now(timezone.utc)
     token = jwt.encode(
         {"sub": "auth-user-1", "email": "buyer@example.com", "mfa": False, "iat": now, "exp": now + timedelta(minutes=5), "iss": settings.auth_jwt_issuer, "aud": settings.auth_jwt_audience},
@@ -38,7 +38,7 @@ async def test_verify_access_token_validates_ed25519_claims(monkeypatch):
 async def test_verify_access_token_rejects_wrong_issuer(monkeypatch):
     private_key = Ed25519PrivateKey.generate()
     kid = "test-key"
-    monkeypatch.setattr("app.security.jwt_verifier.jwks_cache.get", lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid))
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.jwks_cache.get", lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid))
     now = datetime.now(timezone.utc)
     token = jwt.encode(
         {"sub": "auth-user-1", "iat": now, "exp": now + timedelta(minutes=5), "iss": "https://wrong.example", "aud": settings.auth_jwt_audience},
@@ -63,7 +63,7 @@ async def test_verify_access_token_rejects_wrong_issuer(monkeypatch):
 async def test_verify_access_token_rejects_invalid_time_or_audience(monkeypatch, claim_overrides, description):
     private_key = Ed25519PrivateKey.generate()
     kid = f"test-{description}"
-    monkeypatch.setattr("app.security.jwt_verifier.jwks_cache.get", lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid))
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.jwks_cache.get", lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid))
     now = datetime.now(timezone.utc)
     claims = {
         "sub": "auth-user-1",
@@ -117,7 +117,7 @@ async def test_rotated_unknown_kid_refreshes_jwks_and_then_verifies(monkeypatch)
         }
 
     monkeypatch.setattr(cache, "_fetch", fetch_keys)
-    monkeypatch.setattr("app.security.jwt_verifier.jwks_cache", cache)
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.jwks_cache", cache)
     assert await cache.get("old-key") == old_jwk
 
     now = datetime.now(timezone.utc)

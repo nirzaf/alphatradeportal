@@ -18,7 +18,7 @@ All four core principles hold; one mechanism description needed correction.
 |---|-----------|----------|---------|
 | G1 | Zero overwrite of existing accounts on duplicate registration | Register endpoint returns `409 ACCOUNT_ALREADY_EXISTS` before any write; no UPDATE path exists on that route (`auth-service/src/app.ts`, `POST /api/auth/buyer/register`). | ✅ Confirmed |
 | G2 | Uniqueness gating | A pre-check SELECT (`phone_number=$1 OR lower(email)=lower($2)`) plus DB-level unique constraints: `auth_users.email` (Better Auth core schema) and `auth_users.phone_number` (`unique: true` in the phone-number plugin schema, `better-auth/dist/plugins/phone-number/schema.mjs`). **Correction to the original doc:** the SELECT is *not* atomic; the real atomicity comes from the unique indexes, which turn a race into a rejected INSERT (see E3). | ✅ Confirmed (with correction) |
-| G3 | Backend never trusts client-supplied identity | Onboarding reads `sub` / `contact_email` / `phone_number` / `phone_number_verified` exclusively from the EdDSA JWT (`backend/app/routers/onboarding.py`; token verified with kid+JWKS+issuer+audience in `backend/app/security/jwt_verifier.py`). Profile update cannot change email/phone (allowlist in `backend/app/routers/users.py`). | ✅ Confirmed |
+| G3 | Backend never trusts client-supplied identity | Onboarding reads `sub` / `contact_email` / `phone_number` / `phone_number_verified` exclusively from the EdDSA JWT (`backend/app/modules/buyers/onboarding_router.py`; token verified with kid+JWKS+issuer+audience in `backend/app/platform/auth/jwt_verifier.py`). Profile update cannot change email/phone (allowlist in `backend/app/modules/buyers/users_router.py`). | ✅ Confirmed |
 | G4 | Explicit sign-in for the original owner | `LoginScreen.tsx` catches 409 → switches to sign-in without submitting credentials; the user explicitly enters an identifier/password or chooses recovery. An unverified account reaches OTP only after explicit sign-in. Covered by `buyers-frontend/src/test/LoginScreen.test.tsx`. | ✅ Confirmed |
 
 Also verified: phone-only accounts use a deterministic synthetic email
@@ -60,7 +60,7 @@ and rolls the registration back (`auth-service/src/otp-delivery.ts`,
 ## 3. Resolved hardening items
 
 ### ✅ G3 — Onboarding double-submit is idempotent
-`backend/app/routers/onboarding.py` `POST /profile` does SELECT-then-INSERT
+`backend/app/modules/buyers/onboarding_router.py` `POST /profile` does SELECT-then-INSERT
 with a rollback and re-select when the database reports a concurrent unique
 collision on `portal_users.auth_user_id`.
 
@@ -117,10 +117,10 @@ space-separated, and hyphenated format.
 | Frontend register/409/explicit-sign-in/recovery state machine | `buyers-frontend/src/components/auth/LoginScreen.tsx` |
 | Shared auth client + error (status/code) mapping | `packages/shared/src/auth/auth-client.ts` |
 | Login normalization, phone-verification error type | `packages/shared/src/contexts/AuthContext.tsx` |
-| Onboarding identity binding from JWT claims | `backend/app/routers/onboarding.py` |
-| Profile update allowlist (no email/phone mutation) | `backend/app/routers/users.py` |
-| JWT verification (EdDSA, kid, issuer, audience) | `backend/app/security/jwt_verifier.py`, `app/security/permissions.py` |
-| Portal user model: case-insensitive email and nullable unique phone indexes | `backend/app/models/user.py`, `backend/app/migrations/versions/019_identity_normalization.py` |
+| Onboarding identity binding from JWT claims | `backend/app/modules/buyers/onboarding_router.py` |
+| Profile update allowlist (no email/phone mutation) | `backend/app/modules/buyers/users_router.py` |
+| JWT verification (EdDSA, kid, issuer, audience) | `backend/app/platform/auth/jwt_verifier.py`, `app/security/permissions.py` |
+| Portal user model: case-insensitive email and nullable unique phone indexes | `backend/app/modules/buyers/models.py`, `backend/app/migrations/versions/019_identity_normalization.py` |
 | Localized strings (en/ta/si) | `packages/shared/src/i18n.tsx` (`accountAlreadyExistsSignIn` at 119/810/1501) |
 | Automated coverage of registration, phone-helper parity, and add-email contracts | `buyers-frontend/src/test/LoginScreen.test.tsx`, `auth-service/test/buyer-auth.integration.test.ts`, `auth-service/test/phone.test.ts` |
 

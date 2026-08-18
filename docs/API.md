@@ -4,6 +4,12 @@ The backend (`backend/app`) is a FastAPI service. The canonical OpenAPI 3.1
 spec is checked in at [docs/openapi.json](./openapi.json) and is generated
 straight from the application code, so it cannot drift silently.
 
+FastAPI business endpoints are canonical under `/api/v1`. Existing `/api/*`
+application callers remain temporarily supported by a compatibility rewrite;
+Better Auth remains separately owned under `/api/auth/*`. The catalog cursor
+variant is intentionally retained as the deprecated resource path
+`/api/v1/catalog/v2`, not as a global `/api/v2` boundary.
+
 ## Viewing the docs
 
 When the backend is running locally (`docker compose up -d` starts it, or
@@ -39,7 +45,7 @@ dependencies).
   matching issuer/audience.
 - Nginx routes `/api/auth/*` to the auth service before the broader `/api/*`
   location, which routes to FastAPI. Production browser builds use the shared
-  same-origin `/api` proxy so Better Auth cookies and session reads remain on
+  same-origin `/api/v1` proxy for business calls so Better Auth cookies and session reads remain on
   the portal origin. The direct `api.<base-domain>` host remains available for
   health, JWKS, and documented API operations.
 - Every FastAPI `/api/**` route except the health probes requires
@@ -105,7 +111,6 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | GET | `/api/users/me` | Current user profile, including `language_preference` (`en`, `ta`, or `si`; defaults to `en`) |
 | GET | `/api/users/active` | Whether the current account is active |
 | PATCH | `/api/users/me/profile` | Update own non-identity profile fields; mobile changes require auth-service OTP verification |
-| POST | `/api/users/me/email` | Copy an auth-service-confirmed email to the active buyer portal profile |
 | GET | `/api/onboarding/status` | Onboarding state for the current identity |
 | POST | `/api/onboarding/profile` | Submit business onboarding profile after mobile verification; phone is copied from trusted JWT claims |
 

@@ -70,7 +70,7 @@ async def test_trace_query_returns_events_for_correlation_id(api_client, monkeyp
             called["has_correlation"] = "correlation_id" in str(params)
             return FakeResponse()
 
-    monkeypatch.setattr("app.routers.system_logs.httpx.AsyncClient", FakeClient)
+    monkeypatch.setattr("app.modules.administration.system_logs_router.httpx.AsyncClient", FakeClient)
     response = await api_client.get(f"/api/v1/system/logs/{sample_correlation}", headers={"Authorization": "Bearer super-token"})
     assert response.status_code == 200
     payload = response.json()
@@ -109,7 +109,7 @@ async def test_system_logs_direction_and_service_filters(api_client, monkeypatch
             called["params"] = params
             return FakeResponse()
 
-    monkeypatch.setattr("app.routers.system_logs.httpx.AsyncClient", FakeClient)
+    monkeypatch.setattr("app.modules.administration.system_logs_router.httpx.AsyncClient", FakeClient)
     response = await api_client.get(
         "/api/v1/system/logs/a1b2c3d4e5f6a7b8?service=alphatrade-app&direction=FORWARD",
         headers={"Authorization": "Bearer super-token"},

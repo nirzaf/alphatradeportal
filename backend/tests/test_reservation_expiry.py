@@ -4,9 +4,9 @@ from decimal import Decimal
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.models.order import Order, OrderItem, OrderStatusHistory
-from app.models.product import Product
-from app.services import reservation_expiry
+from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
+from app.modules.catalog.models import Product
+from app.modules.orders import reservation_expiry
 
 from .conftest import FakeResult, FakeSession
 

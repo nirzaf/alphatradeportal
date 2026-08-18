@@ -114,7 +114,7 @@ Role changes are admin-only and audited (§16). Super Admin can promote active a
 2. Better Auth creates an **HttpOnly session cookie** (7-day expiry, refreshed if idle >1 day — `expiresIn: 7d`, `updateAge: 1d`).
 3. The frontend obtains a **short-lived EdDSA API JWT (10 min)** from Better Auth's JWT plugin for API calls.
 4. React sends the JWT to FastAPI via `Authorization: Bearer <token>`.
-5. FastAPI validates: **EdDSA signature**, `kid` (via JWKS), `iss`, `aud`, `exp`, `iat`, and presence of `sub` (`backend/app/security/jwt_verifier.py`).
+5. FastAPI validates: **EdDSA signature**, `kid` (via JWKS), `iss`, `aud`, `exp`, `iat`, and presence of `sub` (`backend/app/platform/auth/jwt_verifier.py`).
 6. FastAPI then loads the user's **current role and status from PostgreSQL** (`portal_users`) — the token alone never grants access.
 7. Suspended, disabled, or deleted users are rejected even while their JWT is unexpired.
 
@@ -249,7 +249,7 @@ Every transition records: previous status, new status, reason, acting admin ID, 
 
 ### 7.2 Inventory model — reservation-based stock control *(applies only when the inventory module is enabled)*
 
-The reservation model is **Implemented** and gated by the `ENABLE_INVENTORY` feature flag (`backend/app/config.py`). When the module is enabled, `POST /api/orders` reserves stock inside a single `SELECT ... FOR UPDATE` transaction and releases reserved stock when an order is rejected or cancelled, deducting on-hand stock only when the order is dispatched (see `backend/app/services/order_state.py`). This prevents inventory corruption on rejection/cancellation.
+The reservation model is **Implemented** and gated by the `ENABLE_INVENTORY` feature flag (`backend/app/platform/settings/config.py`). When the module is enabled, `POST /api/orders` reserves stock inside a single `SELECT ... FOR UPDATE` transaction and releases reserved stock when an order is rejected or cancelled, deducting on-hand stock only when the order is dispatched (see `backend/app/modules/orders/state_machine.py`). This prevents inventory corruption on rejection/cancellation.
 
 Model:
 
@@ -273,7 +273,7 @@ Additional requirements:
 
 | Requirement | Status |
 |-------------|--------|
-| Reservation expiry policy (auto-release after N days unconfirmed; default 7 days) | Implemented (`backend/app/services/reservation_expiry.py`, `reservation_expiry_days` default 7 in `config.py`) |
+| Reservation expiry policy (auto-release after N days unconfirmed; default 7 days) | Implemented (`backend/app/modules/orders/reservation_expiry.py`, `reservation_expiry_days` default 7 in `config.py`) |
 | Stock adjustment history table (who, when, delta, reason code) | Implemented (`stock_adjustments` table; manual adjustment operation gated to admins) |
 | Reason codes: `damaged`, `returned`, `count_correction`, `received`, `expired` | Implemented |
 | Only admins may perform manual adjustments; adjustments > threshold trigger MFA step-up | Implemented |
@@ -452,19 +452,18 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | Method | Path | Role | Purpose | Status |
 |--------|------|------|---------|--------|
 | ANY | `/api/auth/*` | Public/session | Better Auth and custom auth-service routes: email/mobile sign-in, buyer registration/recovery, email verification, Admin/Super Admin email OTP, sessions, token issuance | Implemented |
-| GET | `/api/users/me` | Session | Current profile and statuses | Implemented |
-| PATCH | `/api/users/me/profile` | Session | Update own profile fields, including persisted language preference | Implemented |
-| POST | `/api/users/me/email` | Active buyer | Synchronize the auth-service-confirmed email | Implemented |
-| GET | `/api/onboarding/status` | Session | Onboarding state | Implemented |
-| POST | `/api/onboarding/profile` | Verified | Submit buyer application | Implemented |
-| GET | `/api/portal` | Session | Lightweight bootstrap payload (§13.3) | Partial — see migration note |
-| GET | `/api/catalog` | Session | Paginated product catalog | Implemented (`routers/products.py`) |
-| GET | `/api/catalog/v2` | Session | Cursor catalog with `sku`, facets, stable preferred images, approved enhancement selection, and legacy fallback | Implemented (`routers/products.py`, `services/product_catalog.py`) |
-| GET | `/api/catalog/{product_id}` | Session | Product details | Implemented |
-| POST | `/api/orders` | Buyer | Submit order (`Idempotency-Key` header); starts `submitted` | Implemented |
-| GET | `/api/orders` | Buyer | Own order history (paginated) | Implemented |
-| GET | `/api/orders/{order_id}` | Buyer | Own order detail | Implemented |
-| GET | `/api/admin/buyers` | Admin | Buyer list with spend metrics | Implemented |
+| GET | `/api/v1/users/me` | Session | Current profile and statuses | Implemented |
+| PATCH | `/api/v1/users/me/profile` | Session | Update own profile fields, including persisted language preference | Implemented |
+| GET | `/api/v1/onboarding/status` | Session | Onboarding state | Implemented |
+| POST | `/api/v1/onboarding/profile` | Verified | Submit buyer application | Implemented |
+| GET | `/api/v1/portal` | Session | Lightweight bootstrap payload (§13.3) | Partial — see migration note |
+| GET | `/api/v1/catalog` | Session | Paginated product catalog | Implemented (`routers/products.py`) |
+| GET | `/api/v1/catalog/v2` | Session | Cursor catalog with `sku`, facets, stable preferred images, approved enhancement selection, and legacy fallback | Implemented and deprecated as a resource variant |
+| GET | `/api/v1/catalog/{product_id}` | Session | Product details | Implemented |
+| POST | `/api/v1/orders` | Buyer | Submit order (`Idempotency-Key` header); starts `submitted` | Implemented |
+| GET | `/api/v1/orders` | Buyer | Own order history (paginated) | Implemented |
+| GET | `/api/v1/orders/{order_id}` | Buyer | Own order detail | Implemented |
+| GET | `/api/v1/admin/buyers` | Admin | Buyer list with spend metrics | Implemented |
 | PATCH | `/api/admin/buyers/{id}/status` | Admin + email OTP | Approve/reject/suspend/restore buyer | Implemented |
 | POST | `/api/admin/products` | Admin + email OTP | Create product | Implemented |
 | PATCH | `/api/admin/products/{id}` | Admin + email OTP | Partial product update | Implemented |
@@ -480,8 +479,8 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | PATCH | `/api/admin/orders/{order_id}/status` | Admin | Fulfilment status per §9 (processing/dispatched/delivered/cancelled) | Implemented |
 | GET | `/api/notifications` | Session | Paginated notifications | Implemented |
 | PATCH | `/api/notifications/{id}/read` | Session | Mark read | Implemented |
-| GET | `/api/health/live` | Public | Process liveness only | Implemented |
-| GET | `/api/health/ready` | Public | PostgreSQL and auth-service dependency check; `503` when unavailable | Implemented |
+| GET | `/api/v1/health/live` | Public | Process liveness only | Implemented |
+| GET | `/api/v1/health/ready` | Public | PostgreSQL and auth-service dependency check; `503` when unavailable | Implemented |
 | POST | `/api/auth/admin/request-otp` | Session (Admin) | Request Admin email OTP | Implemented |
 | POST | `/api/auth/admin/verify-otp` | Session (Admin) | Verify Admin email OTP and stamp the session | Implemented |
 | POST | `/api/auth/super-admin/request-otp` | Session (Super Admin) | Request OTP email for elevation | Implemented |
@@ -716,15 +715,15 @@ intentionally bounded previews.
 | Email/password sign-in + session cookie | Implemented | Better Auth config (`auth-service/src/auth-factory.ts`) keeps secure parent-domain cookies; production SPAs use same-origin `/api` through Nginx, explicitly include credentials, and raise a localized session-establishment error instead of looping when the immediate session read is empty; shared/auth integration and frontend regression tests cover the round trip and failure path |
 | Email verification enforced | Implemented | `requireEmailVerification: true` |
 | Buyer mobile registration, OTP verification, sign-in, and recovery | Implemented | Text.lk SMS acceptance is mandatory and optional email is supplemental; failed SMS registration rolls back the new identity; Sri Lankan E.164 normalization; masked provider diagnostics; recoverable unverified-login OTP UI; SQLite route integration, auth/SMS, buyer component, and Playwright registration-to-login coverage |
-| Phone-only buyer email enrollment | Implemented | Active phone-verified Profile flow sends a single-use `verify-email` link; auth-service updates `auth_users.email`/`email_verified`, then the buyer app syncs `POST /api/users/me/email`; localized status/resend UI |
+| Phone-only buyer email enrollment | Implemented | Active phone-verified Profile flow sends a single-use `verify-email` link; auth-service updates `auth_users.email`/`email_verified` and server-side identity synchronization updates the linked buyer profile; localized status/resend UI |
 | Password reset + session revocation | Implemented | Buyers use SMS OTP recovery; verified-email administrators can request a self-service reset link from the Admin Console, complete it at `/reset-password`, and revoke existing sessions via `revokeSessionsOnPasswordReset: true`; covered by auth integration and admin component tests |
 | Admin email OTP enforcement | Implemented | Successful Admin sign-in automatically calls `/api/auth/admin/request-otp` and opens the OTP input; `/verify-otp` stamps `mfaVerifiedAt`; JWT compatibility claim `mfa` is checked by `require_role` |
 | Authenticator TOTP / backup-code recovery workflow | Retained but inactive as a portal gate | Better Auth plugin/schema and reset endpoint remain for compatibility; Admin and Super Admin portals use email OTP |
-| JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/security/jwt_verifier.py`; unit claim/refresh tests and `e2e/cross-service-auth.spec.ts` exercise the live auth-service JWKS chain |
-| Live DB status enforcement on every request | Implemented | `backend/app/security/permissions.py` |
+| JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/platform/auth/jwt_verifier.py`; unit claim/refresh tests and `e2e/cross-service-auth.spec.ts` exercise the live auth-service JWKS chain |
+| Live DB status enforcement on every request | Implemented | `backend/app/modules/administration/permissions.py` |
 | Buyer onboarding & profile submission | Implemented | `routers/onboarding.py` |
 | Buyer approval/suspend/disable | Implemented | `routers/buyers.py` incl. reject + reason capture; initial approval calls the protected auth-service action that marks the linked email verified |
-| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView`; offset `GET /api/catalog`; cursor `GET /api/catalog/v2` includes SKU, facets, all ordered preferred images, approved enhancements, and legacy fallback |
+| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView`; canonical offset `GET /api/v1/catalog`; cursor `GET /api/v1/catalog/v2` is retained as a deprecated resource variant and includes SKU, facets, all ordered preferred images, approved enhancements, and legacy fallback |
 | Cart & order submission with locking | Implemented | `routers/orders.py`; row locking ordered by product id (§7.2) |
 | **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
 | **Abandoned reservation expiry** *(optional inventory module)* | Implemented | PostgreSQL worker locks stale submitted orders with `SKIP LOCKED`, releases outstanding reservations exactly once, cancels the order, and appends history; configured by `RESERVATION_EXPIRY_*` |
@@ -747,7 +746,10 @@ intentionally bounded previews.
 | Professional branded transactional templates | Implemented | 15 English templates in `auth-service/src/templates.ts`; official CID logo for SMTP/Resend, responsive HTML/plain-text parity, secure CTA fallbacks, and account/order context; covered by auth template/mailer and backend context tests |
 | Email outbox for reliability | Implemented | `services/outbox_service.py`; retry tracking, max 5 attempts (§11.2) |
 | Business audit trail | Implemented | `services/audit_service.py` + append-only `audit_events` (§16), alongside `auth_audit_logs` |
-| Health endpoint | Implemented | `/api/health` and `/api/health/live` provide process liveness; `/api/health/ready` probes PostgreSQL and auth service and is used by Docker/Nginx/acceptance checks |
+| Health endpoint | Implemented | Canonical `/api/v1/health` and `/api/v1/health/live` provide process liveness; `/api/v1/health/ready` probes PostgreSQL and auth service and is used by Docker/Nginx/acceptance checks; legacy `/api/*` callers are rewritten for compatibility |
+| Canonical API boundary | Implemented | FastAPI business routes and generated OpenAPI use `/api/v1`; Better Auth remains under `/api/auth`; `backend/app/main.py` preserves legacy `/api/*` callers through a compatibility rewrite |
+| Generated TypeScript API contracts | Partial | `docs/openapi.json` generates `packages/shared/src/api/generated.ts`; CI runs `npm run check:api-contract`; broader handwritten DTO replacement remains in progress |
+| Server-side identity synchronization | Implemented | `auth-service/src/identity-sync.ts` reconciles verified Better Auth email/phone into buyer portal profiles idempotently; browser-side email reconciliation was removed |
 | Curated Super Admin database operations | Implemented | Fixed SQLAlchemy entity registry exposes bounded read-only operational records with allowlisted search/filter/sort fields, nested secret redaction, two-second PostgreSQL read-only transactions, query auditing, and links to existing validated management workflows; raw auth/session/OTP/JWK/idempotency tables and all hard deletes are excluded |
 | Super Admin live-log console | Implemented | Service/level/text/time filtering, five-second incremental cursor polling, pause/resume, bounded deduplication, correlation tracing, structured metadata, and CSV/JSON export over the redacting Loki proxy APIs |
 | Observability stack | Implemented | Production startup enables persistent Loki, Vector, and Grafana; ports remain loopback-only, Grafana requires an explicit password, and provisioned Loki/PostgreSQL dashboards cover order/auth/mail/pipeline/query health |
@@ -910,7 +912,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Start here | What you'll find |
 |------------|------------------|
 | `backend/app/main.py` | FastAPI app, router registration order, `/api/health`, `/api/health/live`, `/api/health/ready` |
-| `backend/app/routers/__init__.py` | All business routers |
+| `backend/app/modules/` | Feature-owned business routers and application logic |
 | `buyers-frontend/src/App.tsx` | Buyer SPA root: auth gating, onboarding routing, catalog + buyer dashboard |
 | `admin-frontend/src/App.tsx` | Admin SPA root: shared branded auth shell → role check → session-bound Admin email OTP → Admin Console shell |
 | `super-admin-frontend/src/App.tsx` | Super Admin SPA root: login/reset-link recovery → role check → email OTP step-up → Overview/Users/Orders/Database/Logs/Audit/Image enhancement/Settings/Health |
@@ -929,13 +931,13 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 |---------|------|---------|------------------|
 | Sign-in, sessions, email/mobile verification, password reset, and staff email OTP | §5 | — (owned by auth authority) | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts`, `auth-service/src/sms.ts`, `auth-service/src/templates.ts`; `admin-frontend/src/components/auth/AdminEmailOtpScreen.tsx`; shared auth helpers and tests; `packages/shared/src/contexts/AuthContext.tsx` handles strict post-login session establishment; production SPA builds use same-origin `/api`; Better Auth TOTP plugin/schema remains compatibility-only for portal access |
 | Admin and Super Admin OTP flows | §5.4 | `auth-service/src/app.ts` (Admin/Super Admin request and verify routes), `auth-service/src/templates.ts` | Admin UI: `AdminEmailOtpScreen.tsx` automatically requests the code and opens the input; Super Admin responsive verification card: `super-admin-frontend/src/App.tsx` with presentation/accessibility rules in `packages/shared/src/styles/`; shared methods in `packages/shared/src/auth/auth-client.ts` |
-| Super Admin backend endpoints (users, database inspection, logs, overrides, settings, audit, health) | §10.3 | `backend/app/routers/super_admin.py`, `backend/app/services/database_inspector.py`, `backend/app/services/auth_admin_service.py` | `super-admin-frontend/src/api/superAdmin.ts`, `components/DatabasePanel.tsx`, `components/LogsPanel.tsx`; PostgreSQL coverage in `backend/tests/integration/test_super_admin_postgres.py` |
+| Super Admin backend endpoints (users, database inspection, logs, overrides, settings, audit, health) | §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/modules/administration/auth_service.py` | `super-admin-frontend/src/api/superAdmin.ts`, `components/DatabasePanel.tsx`, `components/LogsPanel.tsx`; PostgreSQL coverage in `backend/tests/integration/test_super_admin_postgres.py` |
 | Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login/recovery → OTP step-up → complete control plane), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin frontend language policy | — | Super Admin is intentionally English-only; the portal mounts the shared language provider with a fixed `en` locale and does not render a language switcher | `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/App.tsx` |
-| Super Admin AI enhancement usage reporting | §10.3, §11.3 | `backend/app/routers/super_admin.py` and `schemas/super_admin.py` expose read-only, audited usage totals and daily aggregation across both enhancement queues | `super-admin-frontend/src/components/ImageEnhancementUsagePanel.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
-| Gemini product-image enhancement | §7, §10.3 | `backend/app/services/image_enhancement.py`, `backend/app/models/product.py`, migrations `006_image_enhancement.py` and `009_image_enhancement_approval.py`, `routers/products.py`, `routers/super_admin.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `admin-frontend/src/api/catalog.ts`, `super-admin-frontend/src/api/superAdmin.ts` |
+| Super Admin AI enhancement usage reporting | §10.3, §11.3 | `backend/app/modules/administration/router.py` and `schemas/super_admin.py` expose read-only, audited usage totals and daily aggregation across both enhancement queues | `super-admin-frontend/src/components/ImageEnhancementUsagePanel.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
+| Gemini product-image enhancement | §7, §10.3 | `backend/app/modules/media/image_enhancement.py`, `backend/app/modules/catalog/models.py`, migrations `006_image_enhancement.py` and `009_image_enhancement_approval.py`, `routers/products.py`, `routers/super_admin.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `admin-frontend/src/api/catalog.ts`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin nginx + deployment | — | — | `nginx/nginx.conf` (superadmin server blocks), `nginx/snippets/super-admin-static.conf`, `docker-compose.prod.yml` (super-admin-frontend service), `.env.example` (SEED_SUPER_ADMIN_* vars) |
-| JWT/JWKS validation & permission gates | §5 | `backend/app/security/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |
+| JWT/JWKS validation & permission gates | §5 | `backend/app/platform/auth/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |
 | Onboarding & profile submission | §6 | `routers/onboarding.py`, `routers/users.py` require the verified JWT phone and block direct phone mutation | `ProfileSetupScreen.tsx`, `PhoneEnrollmentScreen.tsx`, shared OTP-protected `ProfileModal` |
 | Buyer portal UI/UX refresh | §6–§9, §12.2 | — | Buyer-only shell in `buyers-frontend/src/App.tsx`; auth layout and `SegmentedOtpInput.tsx`; catalog skeleton/virtualization in `CatalogView.tsx`; accessible spend chart and empty actions in `BuyerDashboard.tsx`; cart removal/review confirmation in `CartDrawer.tsx` and `CartContext.tsx`; modular design tokens in `packages/shared/src/styles/theme.css` |
 | Admin portal UI/UX refresh & modular sections | §10, §12.2 | — | `AdminAuthShell.tsx` shared by staff authentication states; `AdminHeader.tsx` responsive brand/status/account controls; `AdminDashboard.tsx` decomposed into `OverviewSection.tsx`, `OrdersSection.tsx`, `BuyersSection.tsx`, `CatalogSection.tsx`, `ProductFormFields.tsx`, and `CategoryManagerDialog.tsx`; shared presentation rules in `packages/shared/src/styles/` |
@@ -958,7 +960,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Pagination contract | §13.4 | `services/pagination.py` plus Catalog V2 cursor helpers in `services/product_catalog.py` | fixed 10-row buyer order/Admin list requests, endpoint-specific Super Admin/database/log limits, and cursor state in buyer `CatalogView.tsx`; shared `Pagination.tsx` provides accessible numbered controls |
 | Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx` (single trilingual dictionary for all three SPAs); tests: `packages/shared/test/i18n.test.ts` (parity and formatting snapshots) |
 | Password visibility across auth flows | §5, §12.2 | — | `packages/shared/src/components/common/PasswordField.tsx` and shared `packages/shared/src/styles/`; consumed by Buyer, Admin, and Super Admin sign-in, registration, recovery, and MFA password inputs; component coverage in `packages/shared/test/PasswordField.test.tsx` and cross-portal coverage in `e2e/critical-journeys.spec.ts` |
-| Responsive portal navigation and accessible list patterns | §12.2 | — | `AdminDashboard.tsx`, `CatalogView.tsx`, `BuyerDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `packages/shared/src/components/common/Dialog.tsx`, `ResponsiveTable.tsx`, and shared `packages/shared/src/styles/`; mobile navigation uses drawers, tables become labeled cards, search remains in document flow, action targets are at least 44px, and sections/filters are synchronized through `URLSearchParams` |
+| Responsive portal navigation and accessible list patterns | Implemented | — | `AdminDashboard.tsx`, `CatalogView.tsx`, `BuyerDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `packages/shared/src/components/common/Dialog.tsx`, `ResponsiveTable.tsx`, and shared `packages/shared/src/styles/`; mobile navigation uses drawers, tables become labeled cards, action targets are at least 44px, search remains in document flow, and migrated sections/filters use React Router URL APIs |
 | Icon-led responsive controls and tooltips | Implemented | — | Shared `IconButton` and `Tooltip` primitives use Lucide icons, 44px touch targets, keyboard-focus tooltips, accessible names, loading/disabled states, contextual action copy, and reduced-motion behavior across buyer, Admin, and Super Admin controls; primary and destructive actions retain visible labels |
 | Collapsible portal side panels | Implemented | — | Buyer `CatalogView.tsx` filter rail, Admin `AdminDashboard.tsx` navigation rail, and Super Admin `SuperAdminNavigation.tsx` expose localized collapse/expand controls; `localStorage` restores desktop preferences, while mobile layouts use drawer/scrim behavior and preserve keyboard access |
 | Shared brand logo & assets | — | — | `packages/shared/src/components/common/BrandLogo.tsx` (SVG, `variant` prop), `packages/shared/src/assets/atc-logo-transparent.png`, `atc-logo-white.png`, `packages/shared/src/assets.d.ts` |
@@ -970,7 +972,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | `GET /api/admin/buyers` | `BuyersSection.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `routers/super_admin.py`, `services/database_inspector.py`, `services/auth_admin_service.py`, `services/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | `backend/app/models/` (one file per entity), head `020_media_library`; `backend/app/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
+| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `020_media_library`; `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; local runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; no hosted CI workflows (tests run locally/manually) |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Daily production maintenance loop | §19 | — | `docs/MAINTAINER_LOG_OPERATIONS.md`: non-interactive credential policy, loopback Loki/Grafana observation, authenticated redacted API fallback, correlation tracing, validation/deployment gates, and post-deployment checks |
@@ -980,6 +982,6 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 
 - **Routers** are thin: validation via `schemas/`, business rules in `services/`, persistence via `models/`. Search router files for endpoint paths (`@router.get/post/patch/put`).
 - **Cross-cutting effects** of order transitions (history, stock, audit, notification, email) are centralized: state in `services/order_state.py`, side effects in the calling router (`orders.py`, `admin_orders.py`).
-- **Feature flags** live in `backend/app/config.py`; optional inventory behavior is gated everywhere by `settings.enable_inventory`.
+- **Feature flags** live in `backend/app/platform/settings/config.py`; optional inventory behavior is gated everywhere by `settings.enable_inventory`.
 - **Tests mirror endpoints**: fast unit tests use `conftest.py`'s queued `FakeSession`; `backend/tests/integration/` uses migrated PostgreSQL for concurrency and transaction behavior; `e2e/` owns cross-service and browser journeys without public test routes.
 - **Status vocabulary**: order statuses appear only in `services/order_state.py` (`ORDER_STATUSES`); UI rendering of delivery progress is in `BuyerDashboard.tsx`.

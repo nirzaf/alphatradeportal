@@ -1,9 +1,9 @@
 import pytest
 from pydantic import ValidationError
 
-from app.routers.business_content import PUBLIC_CONTENT_KEYS
-from app.schemas.admin_content import BusinessContentPatch
-from app.services.runtime_settings import SETTING_VALIDATORS
+from app.modules.administration.business_content_router import PUBLIC_CONTENT_KEYS
+from app.modules.administration.content_schemas import BusinessContentPatch
+from app.modules.administration.runtime_settings import SETTING_VALIDATORS
 
 
 def test_business_content_registry_is_explicit_and_policy_focused():

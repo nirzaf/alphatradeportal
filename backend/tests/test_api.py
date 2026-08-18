@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from .conftest import FakeResult, FakeRow, FakeSession, make_user, queue_session
-from app.models.product import Product, ProductImage
+from app.modules.catalog.models import Product, ProductImage
 
 
 @pytest.fixture
@@ -20,7 +20,7 @@ def valid_identity(monkeypatch):
             "mfa": True,
         }
 
-    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", fake_verify)
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
 
 
 def test_users_me_returns_linked_portal_user(client, valid_identity):
@@ -109,7 +109,7 @@ def test_readiness_returns_503_when_database_is_unavailable(client, monkeypatch)
         async def get(self, _url, **_kwargs):
             return HealthyAuthResponse()
 
-    monkeypatch.setattr("app.main.httpx.AsyncClient", HealthyAuthClient)
+    monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", HealthyAuthClient)
     client.sessions.append(FakeSession([]))
 
     response = client.get("/api/health/ready")
@@ -135,7 +135,7 @@ def test_readiness_returns_503_when_auth_service_is_unavailable(client, monkeypa
         async def get(self, _url):
             raise TimeoutError("auth service unavailable")
 
-    monkeypatch.setattr("app.main.httpx.AsyncClient", UnavailableAuthClient)
+    monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", UnavailableAuthClient)
     queue_session(client, FakeResult(value=1))
 
     response = client.get("/api/health/ready")
@@ -255,7 +255,7 @@ def test_onboarding_requires_verified_phone(client, monkeypatch):
             "phone_number_verified": False,
         }
 
-    monkeypatch.setattr("app.security.jwt_verifier.verify_access_token", fake_verify)
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
     client.sessions.append(FakeSession([]))
     response = client.post(
         "/api/onboarding/profile",
