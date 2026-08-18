@@ -6,13 +6,13 @@
     "description": "Backend API for the ALPHA TRADE CENTRE wholesale buyers portal. Authentication uses EdDSA JWTs issued by the auth-service (Better Auth), verified against its JWKS endpoint. Protected routes require a valid bearer token; admin routes additionally require the admin role and MFA (`mfa: true` claim)."
   },
   "paths": {
-    "/api/admin/business-content": {
+    "/api/v1/admin/business-content": {
       "get": {
         "tags": [
           "business-content"
         ],
         "summary": "Get Admin Business Content",
-        "operationId": "get_admin_business_content_api_admin_business_content_get",
+        "operationId": "get_admin_business_content_api_v1_admin_business_content_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -21,7 +21,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Get Admin Business Content Api Admin Business Content Get"
+                  "title": "Response Get Admin Business Content Api V1 Admin Business Content Get"
                 }
               }
             }
@@ -40,7 +40,7 @@
         ],
         "summary": "Patch Admin Business Content",
         "description": "Update only allowlisted business facts and append an audit event.**Requires admin role and MFA.**",
-        "operationId": "patch_admin_business_content_api_admin_business_content_patch",
+        "operationId": "patch_admin_business_content_api_v1_admin_business_content_patch",
         "requestBody": {
           "content": {
             "application/json": {
@@ -59,7 +59,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Patch Admin Business Content Api Admin Business Content Patch"
+                  "title": "Response Patch Admin Business Content Api V1 Admin Business Content Patch"
                 }
               }
             }
@@ -82,13 +82,13 @@
         ]
       }
     },
-    "/api/admin/buyers": {
+    "/api/v1/admin/buyers": {
       "get": {
         "tags": [
           "admin"
         ],
         "summary": "List Buyers",
-        "operationId": "list_buyers_api_admin_buyers_get",
+        "operationId": "list_buyers_api_v1_admin_buyers_get",
         "security": [
           {
             "bearerAuth": []
@@ -176,13 +176,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/buyers/{buyer_id}/status": {
+    "/api/v1/admin/buyers/{buyer_id}/status": {
       "patch": {
         "tags": [
           "admin"
         ],
         "summary": "Update Buyer Status",
-        "operationId": "update_buyer_status_api_admin_buyers__buyer_id__status_patch",
+        "operationId": "update_buyer_status_api_v1_admin_buyers__buyer_id__status_patch",
         "security": [
           {
             "bearerAuth": []
@@ -219,7 +219,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "title": "Response Update Buyer Status Api Admin Buyers  Buyer Id  Status Patch"
+                  "title": "Response Update Buyer Status Api V1 Admin Buyers  Buyer Id  Status Patch"
                 }
               }
             }
@@ -238,13 +238,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/catalog": {
+    "/api/v1/admin/catalog": {
       "put": {
         "tags": [
           "admin"
         ],
         "summary": "Bulk Upsert Products",
-        "operationId": "bulk_upsert_products_api_admin_catalog_put",
+        "operationId": "bulk_upsert_products_api_v1_admin_catalog_put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -289,12 +289,12 @@
           "admin"
         ],
         "summary": "Upsert Product",
-        "operationId": "upsert_product_api_admin_catalog_post",
+        "operationId": "upsert_product_api_v1_admin_catalog_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__schemas__product__ProductCreate"
+                "$ref": "#/components/schemas/app__modules__catalog__schemas__ProductCreate"
               }
             }
           },
@@ -330,13 +330,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/categories": {
+    "/api/v1/admin/categories": {
       "get": {
         "tags": [
           "admin-categories"
         ],
         "summary": "List Admin Categories",
-        "operationId": "list_admin_categories_api_admin_categories_get",
+        "operationId": "list_admin_categories_api_v1_admin_categories_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -348,7 +348,7 @@
                     "type": "object"
                   },
                   "type": "array",
-                  "title": "Response List Admin Categories Api Admin Categories Get"
+                  "title": "Response List Admin Categories Api V1 Admin Categories Get"
                 }
               }
             }
@@ -366,7 +366,7 @@
           "admin-categories"
         ],
         "summary": "Create Category",
-        "operationId": "create_category_api_admin_categories_post",
+        "operationId": "create_category_api_v1_admin_categories_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -385,7 +385,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Create Category Api Admin Categories Post"
+                  "title": "Response Create Category Api V1 Admin Categories Post"
                 }
               }
             }
@@ -409,13 +409,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/categories/{category_id}": {
+    "/api/v1/admin/categories/{category_id}": {
       "patch": {
         "tags": [
           "admin-categories"
         ],
         "summary": "Patch Category",
-        "operationId": "patch_category_api_admin_categories__category_id__patch",
+        "operationId": "patch_category_api_v1_admin_categories__category_id__patch",
         "security": [
           {
             "bearerAuth": []
@@ -450,7 +450,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Patch Category Api Admin Categories  Category Id  Patch"
+                  "title": "Response Patch Category Api V1 Admin Categories  Category Id  Patch"
                 }
               }
             }
@@ -469,13 +469,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/media": {
+    "/api/v1/admin/media": {
       "get": {
         "tags": [
           "media"
         ],
         "summary": "List Media Assets",
-        "operationId": "list_media_assets_api_admin_media_get",
+        "operationId": "list_media_assets_api_v1_admin_media_get",
         "security": [
           {
             "bearerAuth": []
@@ -573,14 +573,14 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/media/sync": {
+    "/api/v1/admin/media/sync": {
       "post": {
         "tags": [
           "media"
         ],
         "summary": "Sync Catalog Media",
         "description": "Sync catalog product images into the media library.**Requires admin role and MFA.**",
-        "operationId": "sync_catalog_media_api_admin_media_sync_post",
+        "operationId": "sync_catalog_media_api_v1_admin_media_sync_post",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -600,18 +600,18 @@
         ]
       }
     },
-    "/api/admin/media/upload": {
+    "/api/v1/admin/media/upload": {
       "post": {
         "tags": [
           "media"
         ],
         "summary": "Upload Media Assets",
-        "operationId": "upload_media_assets_api_admin_media_upload_post",
+        "operationId": "upload_media_assets_api_v1_admin_media_upload_post",
         "requestBody": {
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_upload_media_assets_api_admin_media_upload_post"
+                "$ref": "#/components/schemas/Body_upload_media_assets_api_v1_admin_media_upload_post"
               }
             }
           },
@@ -647,13 +647,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/media/{asset_id}": {
+    "/api/v1/admin/media/{asset_id}": {
       "get": {
         "tags": [
           "media"
         ],
         "summary": "Get Media Asset",
-        "operationId": "get_media_asset_api_admin_media__asset_id__get",
+        "operationId": "get_media_asset_api_v1_admin_media__asset_id__get",
         "security": [
           {
             "bearerAuth": []
@@ -699,7 +699,7 @@
           "media"
         ],
         "summary": "Update Media Asset",
-        "operationId": "update_media_asset_api_admin_media__asset_id__patch",
+        "operationId": "update_media_asset_api_v1_admin_media__asset_id__patch",
         "security": [
           {
             "bearerAuth": []
@@ -755,7 +755,7 @@
           "media"
         ],
         "summary": "Delete Media Asset",
-        "operationId": "delete_media_asset_api_admin_media__asset_id__delete",
+        "operationId": "delete_media_asset_api_v1_admin_media__asset_id__delete",
         "security": [
           {
             "bearerAuth": []
@@ -780,7 +780,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Delete Media Asset Api Admin Media  Asset Id  Delete"
+                  "title": "Response Delete Media Asset Api V1 Admin Media  Asset Id  Delete"
                 }
               }
             }
@@ -799,13 +799,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/media/{asset_id}/enhance": {
+    "/api/v1/admin/media/{asset_id}/enhance": {
       "post": {
         "tags": [
           "media"
         ],
         "summary": "Enhance Media Asset",
-        "operationId": "enhance_media_asset_api_admin_media__asset_id__enhance_post",
+        "operationId": "enhance_media_asset_api_v1_admin_media__asset_id__enhance_post",
         "security": [
           {
             "bearerAuth": []
@@ -847,13 +847,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/media/{asset_id}/enhance/apply": {
+    "/api/v1/admin/media/{asset_id}/enhance/apply": {
       "post": {
         "tags": [
           "media"
         ],
         "summary": "Review Media Enhancement",
-        "operationId": "review_media_enhancement_api_admin_media__asset_id__enhance_apply_post",
+        "operationId": "review_media_enhancement_api_v1_admin_media__asset_id__enhance_apply_post",
         "security": [
           {
             "bearerAuth": []
@@ -905,13 +905,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/orders": {
+    "/api/v1/admin/orders": {
       "get": {
         "tags": [
           "admin-orders"
         ],
         "summary": "List Orders Admin",
-        "operationId": "list_orders_admin_api_admin_orders_get",
+        "operationId": "list_orders_admin_api_v1_admin_orders_get",
         "security": [
           {
             "bearerAuth": []
@@ -1041,7 +1041,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response List Orders Admin Api Admin Orders Get"
+                  "title": "Response List Orders Admin Api V1 Admin Orders Get"
                 }
               }
             }
@@ -1060,13 +1060,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/orders/{order_id}": {
+    "/api/v1/admin/orders/{order_id}": {
       "get": {
         "tags": [
           "admin-orders"
         ],
         "summary": "Order Detail Admin",
-        "operationId": "order_detail_admin_api_admin_orders__order_id__get",
+        "operationId": "order_detail_admin_api_v1_admin_orders__order_id__get",
         "security": [
           {
             "bearerAuth": []
@@ -1108,14 +1108,14 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/orders/{order_id}/approve": {
+    "/api/v1/admin/orders/{order_id}/approve": {
       "post": {
         "tags": [
           "admin-orders"
         ],
         "summary": "Approve Order",
         "description": "Approve a submitted order (`submitted` \u2192 `approved`).**Requires admin role and MFA.**",
-        "operationId": "approve_order_api_admin_orders__order_id__approve_post",
+        "operationId": "approve_order_api_v1_admin_orders__order_id__approve_post",
         "security": [
           {
             "bearerAuth": []
@@ -1140,7 +1140,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Approve Order Api Admin Orders  Order Id  Approve Post"
+                  "title": "Response Approve Order Api V1 Admin Orders  Order Id  Approve Post"
                 }
               }
             }
@@ -1158,14 +1158,14 @@
         }
       }
     },
-    "/api/admin/orders/{order_id}/items": {
+    "/api/v1/admin/orders/{order_id}/items": {
       "put": {
         "tags": [
           "admin-orders"
         ],
         "summary": "Update Fulfillment",
         "description": "Edit fulfillment quantities before dispatch (spec \u00a710.2).**Requires admin role and MFA.**",
-        "operationId": "update_fulfillment_api_admin_orders__order_id__items_put",
+        "operationId": "update_fulfillment_api_v1_admin_orders__order_id__items_put",
         "security": [
           {
             "bearerAuth": []
@@ -1200,7 +1200,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Update Fulfillment Api Admin Orders  Order Id  Items Put"
+                  "title": "Response Update Fulfillment Api V1 Admin Orders  Order Id  Items Put"
                 }
               }
             }
@@ -1218,14 +1218,14 @@
         }
       }
     },
-    "/api/admin/orders/{order_id}/reject": {
+    "/api/v1/admin/orders/{order_id}/reject": {
       "post": {
         "tags": [
           "admin-orders"
         ],
         "summary": "Reject Order",
         "description": "Reject a submitted order; the reason is mandatory and visible to the buyer.**Requires admin role and MFA.**",
-        "operationId": "reject_order_api_admin_orders__order_id__reject_post",
+        "operationId": "reject_order_api_v1_admin_orders__order_id__reject_post",
         "security": [
           {
             "bearerAuth": []
@@ -1260,7 +1260,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Reject Order Api Admin Orders  Order Id  Reject Post"
+                  "title": "Response Reject Order Api V1 Admin Orders  Order Id  Reject Post"
                 }
               }
             }
@@ -1278,13 +1278,13 @@
         }
       }
     },
-    "/api/admin/orders/{order_id}/shipment": {
+    "/api/v1/admin/orders/{order_id}/shipment": {
       "post": {
         "tags": [
           "admin-orders"
         ],
         "summary": "Record Shipment",
-        "operationId": "record_shipment_api_admin_orders__order_id__shipment_post",
+        "operationId": "record_shipment_api_v1_admin_orders__order_id__shipment_post",
         "security": [
           {
             "bearerAuth": []
@@ -1319,7 +1319,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Record Shipment Api Admin Orders  Order Id  Shipment Post"
+                  "title": "Response Record Shipment Api V1 Admin Orders  Order Id  Shipment Post"
                 }
               }
             }
@@ -1338,14 +1338,14 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/orders/{order_id}/status": {
+    "/api/v1/admin/orders/{order_id}/status": {
       "patch": {
         "tags": [
           "admin-orders"
         ],
         "summary": "Update Order Status",
         "description": "Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled).**Requires admin role and MFA.**",
-        "operationId": "update_order_status_api_admin_orders__order_id__status_patch",
+        "operationId": "update_order_status_api_v1_admin_orders__order_id__status_patch",
         "security": [
           {
             "bearerAuth": []
@@ -1380,7 +1380,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Update Order Status Api Admin Orders  Order Id  Status Patch"
+                  "title": "Response Update Order Status Api V1 Admin Orders  Order Id  Status Patch"
                 }
               }
             }
@@ -1398,13 +1398,13 @@
         }
       }
     },
-    "/api/admin/products": {
+    "/api/v1/admin/products": {
       "get": {
         "tags": [
           "admin-products"
         ],
         "summary": "List Admin Products",
-        "operationId": "list_admin_products_api_admin_products_get",
+        "operationId": "list_admin_products_api_v1_admin_products_get",
         "security": [
           {
             "bearerAuth": []
@@ -1506,7 +1506,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response List Admin Products Api Admin Products Get"
+                  "title": "Response List Admin Products Api V1 Admin Products Get"
                 }
               }
             }
@@ -1529,7 +1529,7 @@
           "admin-products"
         ],
         "summary": "Create Product",
-        "operationId": "create_product_api_admin_products_post",
+        "operationId": "create_product_api_v1_admin_products_post",
         "security": [
           {
             "bearerAuth": []
@@ -1540,7 +1540,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__routers__products__ProductCreate"
+                "$ref": "#/components/schemas/app__modules__catalog__products_router__ProductCreate"
               }
             }
           }
@@ -1553,7 +1553,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Create Product Api Admin Products Post"
+                  "title": "Response Create Product Api V1 Admin Products Post"
                 }
               }
             }
@@ -1572,14 +1572,14 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/products/bulk-upsert": {
+    "/api/v1/admin/products/bulk-upsert": {
       "post": {
         "tags": [
           "admin-products"
         ],
         "summary": "Bulk Upsert",
         "description": "Validate-before-execute bulk import (\u00a713.5): any invalid row aborts with\nper-row errors and no writes are performed.**Requires admin role and MFA.**",
-        "operationId": "bulk_upsert_api_admin_products_bulk_upsert_post",
+        "operationId": "bulk_upsert_api_v1_admin_products_bulk_upsert_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1598,7 +1598,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Bulk Upsert Api Admin Products Bulk Upsert Post"
+                  "title": "Response Bulk Upsert Api V1 Admin Products Bulk Upsert Post"
                 }
               }
             }
@@ -1621,13 +1621,13 @@
         ]
       }
     },
-    "/api/admin/products/sku-availability": {
+    "/api/v1/admin/products/sku-availability": {
       "get": {
         "tags": [
           "admin-products"
         ],
         "summary": "Sku Availability",
-        "operationId": "sku_availability_api_admin_products_sku_availability_get",
+        "operationId": "sku_availability_api_v1_admin_products_sku_availability_get",
         "security": [
           {
             "bearerAuth": []
@@ -1656,7 +1656,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "title": "Response Sku Availability Api Admin Products Sku Availability Get"
+                  "title": "Response Sku Availability Api V1 Admin Products Sku Availability Get"
                 }
               }
             }
@@ -1675,13 +1675,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/products/{product_id}": {
+    "/api/v1/admin/products/{product_id}": {
       "get": {
         "tags": [
           "admin-products"
         ],
         "summary": "Get Admin Product",
-        "operationId": "get_admin_product_api_admin_products__product_id__get",
+        "operationId": "get_admin_product_api_v1_admin_products__product_id__get",
         "security": [
           {
             "bearerAuth": []
@@ -1706,7 +1706,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Get Admin Product Api Admin Products  Product Id  Get"
+                  "title": "Response Get Admin Product Api V1 Admin Products  Product Id  Get"
                 }
               }
             }
@@ -1729,7 +1729,7 @@
           "admin-products"
         ],
         "summary": "Patch Product",
-        "operationId": "patch_product_api_admin_products__product_id__patch",
+        "operationId": "patch_product_api_v1_admin_products__product_id__patch",
         "security": [
           {
             "bearerAuth": []
@@ -1764,7 +1764,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Patch Product Api Admin Products  Product Id  Patch"
+                  "title": "Response Patch Product Api V1 Admin Products  Product Id  Patch"
                 }
               }
             }
@@ -1787,7 +1787,7 @@
           "admin-products"
         ],
         "summary": "Replace Product",
-        "operationId": "replace_product_api_admin_products__product_id__put",
+        "operationId": "replace_product_api_v1_admin_products__product_id__put",
         "security": [
           {
             "bearerAuth": []
@@ -1809,7 +1809,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__routers__products__ProductCreate"
+                "$ref": "#/components/schemas/app__modules__catalog__products_router__ProductCreate"
               }
             }
           }
@@ -1822,7 +1822,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Replace Product Api Admin Products  Product Id  Put"
+                  "title": "Response Replace Product Api V1 Admin Products  Product Id  Put"
                 }
               }
             }
@@ -1841,13 +1841,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/products/{product_id}/image-enhancements": {
+    "/api/v1/admin/products/{product_id}/image-enhancements": {
       "post": {
         "tags": [
           "admin-products"
         ],
         "summary": "Queue Image Enhancements",
-        "operationId": "queue_image_enhancements_api_admin_products__product_id__image_enhancements_post",
+        "operationId": "queue_image_enhancements_api_v1_admin_products__product_id__image_enhancements_post",
         "security": [
           {
             "bearerAuth": []
@@ -1882,7 +1882,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Queue Image Enhancements Api Admin Products  Product Id  Image Enhancements Post"
+                  "title": "Response Queue Image Enhancements Api V1 Admin Products  Product Id  Image Enhancements Post"
                 }
               }
             }
@@ -1905,7 +1905,7 @@
           "admin-products"
         ],
         "summary": "Get Image Enhancements",
-        "operationId": "get_image_enhancements_api_admin_products__product_id__image_enhancements_get",
+        "operationId": "get_image_enhancements_api_v1_admin_products__product_id__image_enhancements_get",
         "security": [
           {
             "bearerAuth": []
@@ -1930,7 +1930,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Get Image Enhancements Api Admin Products  Product Id  Image Enhancements Get"
+                  "title": "Response Get Image Enhancements Api V1 Admin Products  Product Id  Image Enhancements Get"
                 }
               }
             }
@@ -1949,13 +1949,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/products/{product_id}/image-enhancements/review": {
+    "/api/v1/admin/products/{product_id}/image-enhancements/review": {
       "post": {
         "tags": [
           "admin-products"
         ],
         "summary": "Review Image Enhancements",
-        "operationId": "review_image_enhancements_api_admin_products__product_id__image_enhancements_review_post",
+        "operationId": "review_image_enhancements_api_v1_admin_products__product_id__image_enhancements_review_post",
         "security": [
           {
             "bearerAuth": []
@@ -1990,7 +1990,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Review Image Enhancements Api Admin Products  Product Id  Image Enhancements Review Post"
+                  "title": "Response Review Image Enhancements Api V1 Admin Products  Product Id  Image Enhancements Review Post"
                 }
               }
             }
@@ -2009,13 +2009,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/products/{product_id}/status": {
+    "/api/v1/admin/products/{product_id}/status": {
       "patch": {
         "tags": [
           "admin-products"
         ],
         "summary": "Update Product Status",
-        "operationId": "update_product_status_api_admin_products__product_id__status_patch",
+        "operationId": "update_product_status_api_v1_admin_products__product_id__status_patch",
         "security": [
           {
             "bearerAuth": []
@@ -2050,7 +2050,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Update Product Status Api Admin Products  Product Id  Status Patch"
+                  "title": "Response Update Product Status Api V1 Admin Products  Product Id  Status Patch"
                 }
               }
             }
@@ -2069,18 +2069,18 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/upload/product-image": {
+    "/api/v1/admin/upload/product-image": {
       "post": {
         "tags": [
           "uploads"
         ],
         "summary": "Upload Product Image",
-        "operationId": "upload_product_image_api_admin_upload_product_image_post",
+        "operationId": "upload_product_image_api_v1_admin_upload_product_image_post",
         "requestBody": {
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_upload_product_image_api_admin_upload_product_image_post"
+                "$ref": "#/components/schemas/Body_upload_product_image_api_v1_admin_upload_product_image_post"
               }
             }
           },
@@ -2116,18 +2116,18 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/upload/product-images": {
+    "/api/v1/admin/upload/product-images": {
       "post": {
         "tags": [
           "uploads"
         ],
         "summary": "Upload Product Images",
-        "operationId": "upload_product_images_api_admin_upload_product_images_post",
+        "operationId": "upload_product_images_api_v1_admin_upload_product_images_post",
         "requestBody": {
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_upload_product_images_api_admin_upload_product_images_post"
+                "$ref": "#/components/schemas/Body_upload_product_images_api_v1_admin_upload_product_images_post"
               }
             }
           },
@@ -2163,13 +2163,13 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/admin/upload/product-images/release": {
+    "/api/v1/admin/upload/product-images/release": {
       "post": {
         "tags": [
           "uploads"
         ],
         "summary": "Release Product Images",
-        "operationId": "release_product_images_api_admin_upload_product_images_release_post",
+        "operationId": "release_product_images_api_v1_admin_upload_product_images_release_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2197,7 +2197,7 @@
                     ]
                   },
                   "type": "object",
-                  "title": "Response Release Product Images Api Admin Upload Product Images Release Post"
+                  "title": "Response Release Product Images Api V1 Admin Upload Product Images Release Post"
                 }
               }
             }
@@ -2221,14 +2221,14 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
-    "/api/business-content": {
+    "/api/v1/business-content": {
       "get": {
         "tags": [
           "business-content"
         ],
         "summary": "Get Public Business Content",
         "description": "Return approved customer-facing business facts without requiring admin access.",
-        "operationId": "get_public_business_content_api_business_content_get",
+        "operationId": "get_public_business_content_api_v1_business_content_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2237,7 +2237,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Get Public Business Content Api Business Content Get"
+                  "title": "Response Get Public Business Content Api V1 Business Content Get"
                 }
               }
             }
@@ -2250,13 +2250,13 @@
         ]
       }
     },
-    "/api/catalog": {
+    "/api/v1/catalog": {
       "get": {
         "tags": [
           "catalog"
         ],
         "summary": "List Catalog",
-        "operationId": "list_catalog_api_catalog_get",
+        "operationId": "list_catalog_api_v1_catalog_get",
         "security": [
           {
             "bearerAuth": []
@@ -2368,7 +2368,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response List Catalog Api Catalog Get"
+                  "title": "Response List Catalog Api V1 Catalog Get"
                 }
               }
             }
@@ -2386,13 +2386,13 @@
         }
       }
     },
-    "/api/catalog/categories": {
+    "/api/v1/catalog/categories": {
       "get": {
         "tags": [
           "catalog"
         ],
         "summary": "List Catalog Categories",
-        "operationId": "list_catalog_categories_api_catalog_categories_get",
+        "operationId": "list_catalog_categories_api_v1_catalog_categories_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2404,7 +2404,7 @@
                     "type": "object"
                   },
                   "type": "array",
-                  "title": "Response List Catalog Categories Api Catalog Categories Get"
+                  "title": "Response List Catalog Categories Api V1 Catalog Categories Get"
                 }
               }
             }
@@ -2417,13 +2417,14 @@
         ]
       }
     },
-    "/api/catalog/v2": {
+    "/api/v1/catalog/v2": {
       "get": {
         "tags": [
           "catalog"
         ],
-        "summary": "List Catalog V2",
-        "operationId": "list_catalog_v2_api_catalog_v2_get",
+        "summary": "Cursor catalog listing (legacy resource variant)",
+        "operationId": "list_catalog_v2_api_v1_catalog_v2_get",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -2557,13 +2558,13 @@
         }
       }
     },
-    "/api/catalog/{product_id}": {
+    "/api/v1/catalog/{product_id}": {
       "get": {
         "tags": [
           "catalog"
         ],
         "summary": "Catalog Detail",
-        "operationId": "catalog_detail_api_catalog__product_id__get",
+        "operationId": "catalog_detail_api_v1_catalog__product_id__get",
         "security": [
           {
             "bearerAuth": []
@@ -2588,7 +2589,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Catalog Detail Api Catalog  Product Id  Get"
+                  "title": "Response Catalog Detail Api V1 Catalog  Product Id  Get"
                 }
               }
             }
@@ -2606,13 +2607,13 @@
         }
       }
     },
-    "/api/health": {
+    "/api/v1/health": {
       "get": {
         "tags": [
           "system"
         ],
         "summary": "Health",
-        "operationId": "health_api_health_get",
+        "operationId": "health_api_v1_health_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2623,7 +2624,7 @@
                     "type": "string"
                   },
                   "type": "object",
-                  "title": "Response Health Api Health Get"
+                  "title": "Response Health Api V1 Health Get"
                 }
               }
             }
@@ -2632,14 +2633,14 @@
         "security": []
       }
     },
-    "/api/health/live": {
+    "/api/v1/health/live": {
       "get": {
         "tags": [
           "system"
         ],
         "summary": "Health Live",
         "description": "Liveness: the application process is running (no dependency checks).",
-        "operationId": "health_live_api_health_live_get",
+        "operationId": "health_live_api_v1_health_live_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2650,7 +2651,7 @@
                     "type": "string"
                   },
                   "type": "object",
-                  "title": "Response Health Live Api Health Live Get"
+                  "title": "Response Health Live Api V1 Health Live Get"
                 }
               }
             }
@@ -2659,14 +2660,14 @@
         "security": []
       }
     },
-    "/api/health/ready": {
+    "/api/v1/health/ready": {
       "get": {
         "tags": [
           "system"
         ],
         "summary": "Health Ready",
         "description": "Readiness: PostgreSQL and the auth service are usable (spec \u00a718).",
-        "operationId": "health_ready_api_health_ready_get",
+        "operationId": "health_ready_api_v1_health_ready_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2675,7 +2676,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Health Ready Api Health Ready Get"
+                  "title": "Response Health Ready Api V1 Health Ready Get"
                 }
               }
             }
@@ -2684,13 +2685,13 @@
         "security": []
       }
     },
-    "/api/notifications": {
+    "/api/v1/notifications": {
       "get": {
         "tags": [
           "notifications"
         ],
         "summary": "List Notifications",
-        "operationId": "list_notifications_api_notifications_get",
+        "operationId": "list_notifications_api_v1_notifications_get",
         "security": [
           {
             "bearerAuth": []
@@ -2744,13 +2745,13 @@
         }
       }
     },
-    "/api/notifications/{notification_id}/read": {
+    "/api/v1/notifications/{notification_id}/read": {
       "patch": {
         "tags": [
           "notifications"
         ],
         "summary": "Mark Read",
-        "operationId": "mark_read_api_notifications__notification_id__read_patch",
+        "operationId": "mark_read_api_v1_notifications__notification_id__read_patch",
         "security": [
           {
             "bearerAuth": []
@@ -2777,7 +2778,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "title": "Response Mark Read Api Notifications  Notification Id  Read Patch"
+                  "title": "Response Mark Read Api V1 Notifications  Notification Id  Read Patch"
                 }
               }
             }
@@ -2795,13 +2796,13 @@
         }
       }
     },
-    "/api/onboarding/profile": {
+    "/api/v1/onboarding/profile": {
       "post": {
         "tags": [
           "onboarding"
         ],
         "summary": "Create Profile",
-        "operationId": "create_profile_api_onboarding_profile_post",
+        "operationId": "create_profile_api_v1_onboarding_profile_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2841,13 +2842,13 @@
         ]
       }
     },
-    "/api/onboarding/status": {
+    "/api/v1/onboarding/status": {
       "get": {
         "tags": [
           "onboarding"
         ],
         "summary": "Onboarding Status",
-        "operationId": "onboarding_status_api_onboarding_status_get",
+        "operationId": "onboarding_status_api_v1_onboarding_status_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2867,13 +2868,13 @@
         ]
       }
     },
-    "/api/orders": {
+    "/api/v1/orders": {
       "post": {
         "tags": [
           "orders"
         ],
         "summary": "Create Order",
-        "operationId": "create_order_api_orders_post",
+        "operationId": "create_order_api_v1_orders_post",
         "security": [
           {
             "bearerAuth": []
@@ -2936,7 +2937,7 @@
           "orders"
         ],
         "summary": "List Orders",
-        "operationId": "list_orders_api_orders_get",
+        "operationId": "list_orders_api_v1_orders_get",
         "security": [
           {
             "bearerAuth": []
@@ -2991,13 +2992,13 @@
         }
       }
     },
-    "/api/orders/{order_number}": {
+    "/api/v1/orders/{order_number}": {
       "get": {
         "tags": [
           "orders"
         ],
         "summary": "Order Detail",
-        "operationId": "order_detail_api_orders__order_number__get",
+        "operationId": "order_detail_api_v1_orders__order_number__get",
         "security": [
           {
             "bearerAuth": []
@@ -3038,13 +3039,13 @@
         }
       }
     },
-    "/api/portal": {
+    "/api/v1/portal": {
       "get": {
         "tags": [
           "portal"
         ],
         "summary": "Get Portal Data",
-        "operationId": "get_portal_data_api_portal_get",
+        "operationId": "get_portal_data_api_v1_portal_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3064,13 +3065,13 @@
         ]
       }
     },
-    "/api/super-admin/audit-logs": {
+    "/api/v1/super-admin/audit-logs": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Audit Logs",
-        "operationId": "audit_logs_api_super_admin_audit_logs_get",
+        "operationId": "audit_logs_api_v1_super_admin_audit_logs_get",
         "security": [
           {
             "bearerAuth": []
@@ -3211,7 +3212,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Audit Logs Api Super Admin Audit Logs Get"
+                  "title": "Response Audit Logs Api V1 Super Admin Audit Logs Get"
                 }
               }
             }
@@ -3229,13 +3230,13 @@
         }
       }
     },
-    "/api/super-admin/audit-logs/export": {
+    "/api/v1/super-admin/audit-logs/export": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Export Audit Logs",
-        "operationId": "export_audit_logs_api_super_admin_audit_logs_export_get",
+        "operationId": "export_audit_logs_api_v1_super_admin_audit_logs_export_get",
         "security": [
           {
             "bearerAuth": []
@@ -3367,13 +3368,13 @@
         }
       }
     },
-    "/api/super-admin/database/entities": {
+    "/api/v1/super-admin/database/entities": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Database Entities",
-        "operationId": "database_entities_api_super_admin_database_entities_get",
+        "operationId": "database_entities_api_v1_super_admin_database_entities_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3393,13 +3394,13 @@
         ]
       }
     },
-    "/api/super-admin/database/entities/{entity_key}/records": {
+    "/api/v1/super-admin/database/entities/{entity_key}/records": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Database Records",
-        "operationId": "database_records_api_super_admin_database_entities__entity_key__records_get",
+        "operationId": "database_records_api_v1_super_admin_database_entities__entity_key__records_get",
         "security": [
           {
             "bearerAuth": []
@@ -3545,13 +3546,13 @@
         }
       }
     },
-    "/api/super-admin/image-enhancements/reprocess": {
+    "/api/v1/super-admin/image-enhancements/reprocess": {
       "post": {
         "tags": [
           "super-admin"
         ],
         "summary": "Reprocess Image Enhancements",
-        "operationId": "reprocess_image_enhancements_api_super_admin_image_enhancements_reprocess_post",
+        "operationId": "reprocess_image_enhancements_api_v1_super_admin_image_enhancements_reprocess_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3570,7 +3571,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Reprocess Image Enhancements Api Super Admin Image Enhancements Reprocess Post"
+                  "title": "Response Reprocess Image Enhancements Api V1 Super Admin Image Enhancements Reprocess Post"
                 }
               }
             }
@@ -3593,13 +3594,13 @@
         ]
       }
     },
-    "/api/super-admin/image-enhancements/usage": {
+    "/api/v1/super-admin/image-enhancements/usage": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Image Enhancement Usage",
-        "operationId": "image_enhancement_usage_api_super_admin_image_enhancements_usage_get",
+        "operationId": "image_enhancement_usage_api_v1_super_admin_image_enhancements_usage_get",
         "security": [
           {
             "bearerAuth": []
@@ -3665,13 +3666,13 @@
         }
       }
     },
-    "/api/super-admin/logs": {
+    "/api/v1/super-admin/logs": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Logs",
-        "operationId": "logs_api_super_admin_logs_get",
+        "operationId": "logs_api_v1_super_admin_logs_get",
         "security": [
           {
             "bearerAuth": []
@@ -3828,13 +3829,13 @@
         }
       }
     },
-    "/api/super-admin/logs/export": {
+    "/api/v1/super-admin/logs/export": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Export Logs",
-        "operationId": "export_logs_api_super_admin_logs_export_get",
+        "operationId": "export_logs_api_v1_super_admin_logs_export_get",
         "security": [
           {
             "bearerAuth": []
@@ -3970,13 +3971,13 @@
         }
       }
     },
-    "/api/super-admin/logs/sources": {
+    "/api/v1/super-admin/logs/sources": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Log Sources",
-        "operationId": "log_sources_api_super_admin_logs_sources_get",
+        "operationId": "log_sources_api_v1_super_admin_logs_sources_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3996,13 +3997,13 @@
         ]
       }
     },
-    "/api/super-admin/maintenance/outbox/retry": {
+    "/api/v1/super-admin/maintenance/outbox/retry": {
       "post": {
         "tags": [
           "super-admin"
         ],
         "summary": "Retry Outbox",
-        "operationId": "retry_outbox_api_super_admin_maintenance_outbox_retry_post",
+        "operationId": "retry_outbox_api_v1_super_admin_maintenance_outbox_retry_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4023,7 +4024,7 @@
                     "type": "integer"
                   },
                   "type": "object",
-                  "title": "Response Retry Outbox Api Super Admin Maintenance Outbox Retry Post"
+                  "title": "Response Retry Outbox Api V1 Super Admin Maintenance Outbox Retry Post"
                 }
               }
             }
@@ -4046,13 +4047,13 @@
         ]
       }
     },
-    "/api/super-admin/orders": {
+    "/api/v1/super-admin/orders": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "List Eligible Orders",
-        "operationId": "list_eligible_orders_api_super_admin_orders_get",
+        "operationId": "list_eligible_orders_api_v1_super_admin_orders_get",
         "security": [
           {
             "bearerAuth": []
@@ -4128,7 +4129,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response List Eligible Orders Api Super Admin Orders Get"
+                  "title": "Response List Eligible Orders Api V1 Super Admin Orders Get"
                 }
               }
             }
@@ -4146,13 +4147,13 @@
         }
       }
     },
-    "/api/super-admin/orders/{order_id}/override-decision": {
+    "/api/v1/super-admin/orders/{order_id}/override-decision": {
       "post": {
         "tags": [
           "super-admin"
         ],
         "summary": "Override Order Decision",
-        "operationId": "override_order_decision_api_super_admin_orders__order_id__override_decision_post",
+        "operationId": "override_order_decision_api_v1_super_admin_orders__order_id__override_decision_post",
         "security": [
           {
             "bearerAuth": []
@@ -4187,7 +4188,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Override Order Decision Api Super Admin Orders  Order Id  Override Decision Post"
+                  "title": "Response Override Order Decision Api V1 Super Admin Orders  Order Id  Override Decision Post"
                 }
               }
             }
@@ -4205,13 +4206,13 @@
         }
       }
     },
-    "/api/super-admin/settings": {
+    "/api/v1/super-admin/settings": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "Get Settings",
-        "operationId": "get_settings_api_super_admin_settings_get",
+        "operationId": "get_settings_api_v1_super_admin_settings_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4220,7 +4221,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Get Settings Api Super Admin Settings Get"
+                  "title": "Response Get Settings Api V1 Super Admin Settings Get"
                 }
               }
             }
@@ -4237,7 +4238,7 @@
           "super-admin"
         ],
         "summary": "Patch Settings",
-        "operationId": "patch_settings_api_super_admin_settings_patch",
+        "operationId": "patch_settings_api_v1_super_admin_settings_patch",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4256,7 +4257,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Patch Settings Api Super Admin Settings Patch"
+                  "title": "Response Patch Settings Api V1 Super Admin Settings Patch"
                 }
               }
             }
@@ -4279,13 +4280,13 @@
         ]
       }
     },
-    "/api/super-admin/system/health": {
+    "/api/v1/super-admin/system/health": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "System Health",
-        "operationId": "system_health_api_super_admin_system_health_get",
+        "operationId": "system_health_api_v1_super_admin_system_health_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4294,7 +4295,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response System Health Api Super Admin System Health Get"
+                  "title": "Response System Health Api V1 Super Admin System Health Get"
                 }
               }
             }
@@ -4307,13 +4308,13 @@
         ]
       }
     },
-    "/api/super-admin/users": {
+    "/api/v1/super-admin/users": {
       "get": {
         "tags": [
           "super-admin"
         ],
         "summary": "List Users",
-        "operationId": "list_users_api_super_admin_users_get",
+        "operationId": "list_users_api_v1_super_admin_users_get",
         "security": [
           {
             "bearerAuth": []
@@ -4417,13 +4418,13 @@
         }
       }
     },
-    "/api/super-admin/users/bulk-status": {
+    "/api/v1/super-admin/users/bulk-status": {
       "post": {
         "tags": [
           "super-admin"
         ],
         "summary": "Bulk Update Status",
-        "operationId": "bulk_update_status_api_super_admin_users_bulk_status_post",
+        "operationId": "bulk_update_status_api_v1_super_admin_users_bulk_status_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4444,7 +4445,7 @@
                     "type": "integer"
                   },
                   "type": "object",
-                  "title": "Response Bulk Update Status Api Super Admin Users Bulk Status Post"
+                  "title": "Response Bulk Update Status Api V1 Super Admin Users Bulk Status Post"
                 }
               }
             }
@@ -4467,13 +4468,13 @@
         ]
       }
     },
-    "/api/super-admin/users/{user_id}/mfa-reset": {
+    "/api/v1/super-admin/users/{user_id}/mfa-reset": {
       "post": {
         "tags": [
           "super-admin"
         ],
         "summary": "Reset User Mfa",
-        "operationId": "reset_user_mfa_api_super_admin_users__user_id__mfa_reset_post",
+        "operationId": "reset_user_mfa_api_v1_super_admin_users__user_id__mfa_reset_post",
         "security": [
           {
             "bearerAuth": []
@@ -4510,7 +4511,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "title": "Response Reset User Mfa Api Super Admin Users  User Id  Mfa Reset Post"
+                  "title": "Response Reset User Mfa Api V1 Super Admin Users  User Id  Mfa Reset Post"
                 }
               }
             }
@@ -4528,13 +4529,13 @@
         }
       }
     },
-    "/api/super-admin/users/{user_id}/password-reset": {
+    "/api/v1/super-admin/users/{user_id}/password-reset": {
       "post": {
         "tags": [
           "super-admin"
         ],
         "summary": "Emergency Password Reset",
-        "operationId": "emergency_password_reset_api_super_admin_users__user_id__password_reset_post",
+        "operationId": "emergency_password_reset_api_v1_super_admin_users__user_id__password_reset_post",
         "security": [
           {
             "bearerAuth": []
@@ -4571,7 +4572,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "title": "Response Emergency Password Reset Api Super Admin Users  User Id  Password Reset Post"
+                  "title": "Response Emergency Password Reset Api V1 Super Admin Users  User Id  Password Reset Post"
                 }
               }
             }
@@ -4589,13 +4590,13 @@
         }
       }
     },
-    "/api/super-admin/users/{user_id}/role": {
+    "/api/v1/super-admin/users/{user_id}/role": {
       "patch": {
         "tags": [
           "super-admin"
         ],
         "summary": "Update User Role",
-        "operationId": "update_user_role_api_super_admin_users__user_id__role_patch",
+        "operationId": "update_user_role_api_v1_super_admin_users__user_id__role_patch",
         "security": [
           {
             "bearerAuth": []
@@ -4632,7 +4633,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "title": "Response Update User Role Api Super Admin Users  User Id  Role Patch"
+                  "title": "Response Update User Role Api V1 Super Admin Users  User Id  Role Patch"
                 }
               }
             }
@@ -4650,13 +4651,13 @@
         }
       }
     },
-    "/api/super-admin/users/{user_id}/sessions/revoke": {
+    "/api/v1/super-admin/users/{user_id}/sessions/revoke": {
       "post": {
         "tags": [
           "super-admin"
         ],
         "summary": "Revoke User Sessions",
-        "operationId": "revoke_user_sessions_api_super_admin_users__user_id__sessions_revoke_post",
+        "operationId": "revoke_user_sessions_api_v1_super_admin_users__user_id__sessions_revoke_post",
         "security": [
           {
             "bearerAuth": []
@@ -4693,7 +4694,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "title": "Response Revoke User Sessions Api Super Admin Users  User Id  Sessions Revoke Post"
+                  "title": "Response Revoke User Sessions Api V1 Super Admin Users  User Id  Sessions Revoke Post"
                 }
               }
             }
@@ -4711,13 +4712,13 @@
         }
       }
     },
-    "/api/super-admin/users/{user_id}/status": {
+    "/api/v1/super-admin/users/{user_id}/status": {
       "patch": {
         "tags": [
           "super-admin"
         ],
         "summary": "Update User Status",
-        "operationId": "update_user_status_api_super_admin_users__user_id__status_patch",
+        "operationId": "update_user_status_api_v1_super_admin_users__user_id__status_patch",
         "security": [
           {
             "bearerAuth": []
@@ -4754,7 +4755,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "title": "Response Update User Status Api Super Admin Users  User Id  Status Patch"
+                  "title": "Response Update User Status Api V1 Super Admin Users  User Id  Status Patch"
                 }
               }
             }
@@ -4770,152 +4771,6 @@
             }
           }
         }
-      }
-    },
-    "/api/users/active": {
-      "get": {
-        "tags": [
-          "users"
-        ],
-        "summary": "Active Me",
-        "operationId": "active_me_api_users_active_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserOut"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/users/me": {
-      "get": {
-        "tags": [
-          "users"
-        ],
-        "summary": "Me",
-        "operationId": "me_api_users_me_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserOut"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/users/me/email": {
-      "post": {
-        "tags": [
-          "users"
-        ],
-        "summary": "Update Email",
-        "description": "Copy an auth-service-confirmed email to the buyer portal profile.",
-        "operationId": "update_email_api_users_me_email_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EmailUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/users/me/profile": {
-      "patch": {
-        "tags": [
-          "users"
-        ],
-        "summary": "Update Profile",
-        "description": "Buyer self-service profile update (spec \u00a713.1).",
-        "operationId": "update_profile_api_users_me_profile_patch",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ]
       }
     },
     "/api/v1/system/logs/{correlation_id}": {
@@ -5034,6 +4889,105 @@
           }
         }
       }
+    },
+    "/api/v1/users/active": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Active Me",
+        "operationId": "active_me_api_v1_users_active_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Me",
+        "operationId": "me_api_v1_users_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/profile": {
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Update Profile",
+        "description": "Buyer self-service profile update (spec \u00a713.1).",
+        "operationId": "update_profile_api_v1_users_me_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -5069,7 +5023,7 @@
         ],
         "title": "AdminOrderStatusUpdate"
       },
-      "Body_upload_media_assets_api_admin_media_upload_post": {
+      "Body_upload_media_assets_api_v1_admin_media_upload_post": {
         "properties": {
           "files": {
             "items": {
@@ -5086,9 +5040,9 @@
         "required": [
           "files"
         ],
-        "title": "Body_upload_media_assets_api_admin_media_upload_post"
+        "title": "Body_upload_media_assets_api_v1_admin_media_upload_post"
       },
-      "Body_upload_product_image_api_admin_upload_product_image_post": {
+      "Body_upload_product_image_api_v1_admin_upload_product_image_post": {
         "properties": {
           "file": {
             "type": "string",
@@ -5100,9 +5054,9 @@
         "required": [
           "file"
         ],
-        "title": "Body_upload_product_image_api_admin_upload_product_image_post"
+        "title": "Body_upload_product_image_api_v1_admin_upload_product_image_post"
       },
-      "Body_upload_product_images_api_admin_upload_product_images_post": {
+      "Body_upload_product_images_api_v1_admin_upload_product_images_post": {
         "properties": {
           "files": {
             "items": {
@@ -5119,7 +5073,7 @@
         "required": [
           "files"
         ],
-        "title": "Body_upload_product_images_api_admin_upload_product_images_post"
+        "title": "Body_upload_product_images_api_v1_admin_upload_product_images_post"
       },
       "BulkMutationResponse": {
         "properties": {
@@ -5155,7 +5109,7 @@
         "properties": {
           "products": {
             "items": {
-              "$ref": "#/components/schemas/app__routers__products__ProductCreate"
+              "$ref": "#/components/schemas/app__modules__catalog__products_router__ProductCreate"
             },
             "type": "array",
             "maxItems": 5000,
@@ -5756,20 +5710,6 @@
           "values"
         ],
         "title": "DatabaseRecordOut"
-      },
-      "EmailUpdate": {
-        "properties": {
-          "email": {
-            "type": "string",
-            "format": "email",
-            "title": "Email"
-          }
-        },
-        "type": "object",
-        "required": [
-          "email"
-        ],
-        "title": "EmailUpdate"
       },
       "FulfillmentItem": {
         "properties": {
@@ -7391,7 +7331,7 @@
         "properties": {
           "products": {
             "items": {
-              "$ref": "#/components/schemas/app__schemas__product__ProductCreate"
+              "$ref": "#/components/schemas/app__modules__catalog__schemas__ProductCreate"
             },
             "type": "array",
             "maxItems": 1000,
@@ -7797,7 +7737,7 @@
         },
         "type": "object",
         "title": "ProfileUpdate",
-        "description": "Buyer self-service profile fields (spec \u00a713.1 PATCH /api/users/me/profile)."
+        "description": "Buyer self-service profile fields."
       },
       "ReasonRequest": {
         "properties": {
@@ -8454,7 +8394,7 @@
         ],
         "title": "ValidationError"
       },
-      "app__routers__products__ProductCreate": {
+      "app__modules__catalog__products_router__ProductCreate": {
         "properties": {
           "sku": {
             "type": "string",
@@ -8605,7 +8545,7 @@
         ],
         "title": "ProductCreate"
       },
-      "app__schemas__product__ProductCreate": {
+      "app__modules__catalog__schemas__ProductCreate": {
         "properties": {
           "sku": {
             "type": "string",

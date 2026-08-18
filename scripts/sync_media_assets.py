@@ -12,8 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 # Ensure backend app is in python path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-from app.config import settings
-from app.models.product import MediaAsset, Product, ProductImage, ProductImageEnhancement
+from app.platform.settings.config import settings
+from app.modules.catalog.models import (
+    MediaAsset,
+    Product,
+    ProductImage,
+    ProductImageEnhancement,
+)
 
 
 async def sync_catalog_to_media():
