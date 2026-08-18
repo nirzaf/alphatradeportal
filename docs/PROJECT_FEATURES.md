@@ -423,6 +423,15 @@ contextual details where available. Provider secrets remain deployment-only.
 - Retry policy: max 5 attempts, then flagged for manual review.
 - Structured pending/failed backlog snapshots degrade Super Admin health at
   configured thresholds and feed the loopback Grafana dashboard.
+- Text.lk SMS is queued in `sms_outbox` (status, next-attempt, correlation
+  tracking) and flushed by the same worker — used for invoice download links
+  (approval) and promotional broadcasts; provider acceptance is mandatory for
+  buyer OTPs (§5).
+- Instant admin email alerts `admin-order-submitted` and
+  `admin-order-cancelled` notify staff on every new submission and buyer
+  cancellation; promotional campaigns send `promo-new-products` /
+  `promo-promotional-offers` to verified-email buyers as the supplemental
+  broadcast channel.
 
 ### 11.3 In-app notifications (Implemented)
 
@@ -709,7 +718,7 @@ The fast suite covers backend units, frontend components/typechecks, and auth-se
 The release is production-ready when:
 
 1. All **Planned (high priority)** items — idempotency, order state machine with history, admin order processing — are Implemented and covered by tests 9 and 12; where the deployment enables the inventory module, stock reservation (test 8) and cancellation stock release (test 10) additionally pass.
-2. Tests 1–18 pass in CI; tests 8 and 9 demonstrated under simulated multi-user load.
+2. Tests 1–22 pass in CI (test 23 awaits its automated coverage); tests 8 and 9 demonstrated under simulated multi-user load.
 3. §17 NFR targets signed off by stakeholders and measured in staging.
 4. One successful backup-restore drill documented.
 5. Security checklist §15 has no open items; VPS hardening (fail2ban, firewall, key-only SSH) closed per the infrastructure report.
@@ -782,7 +791,7 @@ intentionally bounded previews.
 | Automated backups + restore drills | Partial | Weekly/manual CI restore drill is implemented in `scripts/test-backup-restore.sh`; production backup scheduling and retention remain planned (§19) |
 | PostgreSQL 18.4 runtime and major-upgrade safety | Implemented | Runtime/CI images are pinned to `postgres:18.4-alpine`; PostgreSQL 18's `/var/lib/postgresql` mount is used; §18 and `docs/PRODUCTION_DEPLOYMENT.md` require a verified logical restore into a fresh volume while retaining the PostgreSQL 16 rollback volume |
 | PostgreSQL 18 production performance profile | Implemented | Four-worker AIO (the VPS blocks `io_uring`), 512 MB shared buffers within a 2 GB limit, SSD planner/I/O concurrency, compressed WAL, smoother checkpoints, lower autovacuum thresholds, data/WAL I/O timing, `pg_stat_statements`, and bounded per-worker FastAPI pools; fsync, full-page writes, synchronous commit, and checksums remain enabled |
-| Production testing gate | Implemented | Reproducible Python/pnpm dependencies; isolated `docker-compose.test.yml`; PostgreSQL integration, cross-service auth, Playwright, failure-path and component suites; per-service global floors and 80% changed-line coverage; PR, nightly browser, and weekly restore workflows |
+| Production testing gate | Implemented | Reproducible Python/pnpm dependencies; isolated `docker-compose.test.yml`; PostgreSQL integration, cross-service auth, Playwright, failure-path and component suites; per-service global floors and 80% changed-line coverage; PR and weekly restore workflows; E2E runs locally (`npm run test:e2e`) and is deliberately excluded from the CI release gate |
 | Shared `BrandLogo` component | Implemented | `packages/shared/src/components/common/BrandLogo.tsx`; SVG logo with `variant` prop ("white" or default); used across all auth screens and headers |
 | Shared `Dialog` component | Implemented | `packages/shared/src/components/common/Dialog.tsx`; accessible modal with kicker/title/close label; replaces ad-hoc product modal and buyer status `window.prompt` |
 | Shared `ResponsiveTable` component | Implemented | `packages/shared/src/components/common/ResponsiveTable.tsx`; type-safe columns, mobile card layout via `data-label`, empty/loading states |
@@ -961,7 +970,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Super Admin backend endpoints (users, database inspection, logs, overrides, settings, audit, health) | §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/modules/administration/auth_service.py` | `super-admin-frontend/src/api/superAdmin.ts`, `components/DatabasePanel.tsx`, `components/LogsPanel.tsx`; PostgreSQL coverage in `backend/tests/integration/test_super_admin_postgres.py` |
 | Super Admin frontend (dedicated SPA) | — | — | `super-admin-frontend/src/App.tsx` (login/recovery → OTP step-up → complete control plane), `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin frontend language policy | — | Super Admin is intentionally English-only; the portal mounts the shared language provider with a fixed `en` locale and does not render a language switcher | `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/App.tsx` |
-| Super Admin AI enhancement usage reporting | §10.3, §11.3 | `backend/app/modules/administration/router.py` and `schemas/super_admin.py` expose read-only, audited usage totals and daily aggregation across both enhancement queues | `super-admin-frontend/src/components/ImageEnhancementUsagePanel.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
+| Super Admin AI enhancement usage reporting | §10.3, §11.3 | `backend/app/modules/administration/router.py` and `backend/app/modules/administration/schemas.py` expose read-only, audited usage totals and daily aggregation across both enhancement queues | `super-admin-frontend/src/components/ImageEnhancementUsagePanel.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Gemini product-image enhancement | §7, §10.3 | `backend/app/modules/media/image_enhancement.py`, `backend/app/modules/catalog/models.py`, migrations `006_image_enhancement.py` and `009_image_enhancement_approval.py`, `backend/app/modules/catalog/products_router.py`, `backend/app/modules/administration/router.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `admin-frontend/src/api/catalog.ts`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin nginx + deployment | — | — | `nginx/nginx.conf` (superadmin server blocks), `nginx/snippets/super-admin-static.conf`, `docker-compose.prod.yml` (super-admin-frontend service), `.env.example` (SEED_SUPER_ADMIN_* vars) |
 | JWT/JWKS validation & permission gates | §5 | `backend/app/platform/auth/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |

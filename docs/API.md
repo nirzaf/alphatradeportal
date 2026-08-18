@@ -151,7 +151,7 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | PATCH | `/api/admin/orders/{order_id}/status` | Advance fulfilment state |
 | PUT | `/api/admin/orders/{order_id}/items` | Replace order line items |
 | POST | `/api/admin/orders/{order_id}/shipment` | Record shipment |
-| POST | `/api/admin/products` | Create product; pack size is optional and defaults to an empty value |
+| POST | `/api/admin/products` | Create product; pack size and stock are optional (stock defaults to 0) |
 | GET | `/api/admin/products` | Paginated products with search, category, stock, and active/archive filters (fixed maximum 10 rows) |
 | GET | `/api/admin/products/sku-availability` | Debounced SKU uniqueness check; the database constraint remains authoritative |
 | GET | `/api/admin/products/{product_id}` | Authoritative Admin product detail including inactive products, description, operational metadata, ordered images, enhancement state, and update version |

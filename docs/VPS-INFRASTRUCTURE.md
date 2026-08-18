@@ -83,7 +83,7 @@ Browser ─► Cloudflare edge (TLS terminated)
 | Container | Image | Status | Notes |
 |---|---|---|---|
 | `alphatrade-db` | `postgres:18.4-alpine` | Up (healthy) | 2 GB container limit; 512 MB shared buffers; PostgreSQL 18 worker AIO; SSD planner/I/O costs; compressed WAL; tuned checkpoints/autovacuum; I/O timing and `pg_stat_statements`; volume `ckc_pgdata18` mounted at `/var/lib/postgresql`; no production host port. The retired `ckc_pgdata` PostgreSQL 16 volume is retained temporarily for rollback. |
-| `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head`; source head `020_media_library` (verify live value after deployment) |
+| `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head`; source head `021_invoices_and_sms_outbox` (verify live value after deployment) |
 | `ckc-auth-migrate-1` | `ckc-auth-migrate` | Exited (0) | Better Auth schema migration |
 | `alphatrade-auth` | `ckc-auth-service` | Up (healthy) | Better Auth + Hono, internal port 3000 |
 | `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 workers; readiness includes PostgreSQL and auth-service checks |
