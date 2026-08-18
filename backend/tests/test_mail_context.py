@@ -72,7 +72,7 @@ def test_initial_buyer_approval_marks_auth_email_verified(client, monkeypatch):
     async def ignore_mail(*_args):
         return None
 
-    monkeypatch.setattr("app.modules.buyers.admin_router.auth_admin_service.invoke", capture_auth_action)
+    monkeypatch.setattr("app.modules.buyers.admin_router.auth_invoke", capture_auth_action)
     monkeypatch.setattr("app.modules.buyers.admin_router.send_business_mail", ignore_mail)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)

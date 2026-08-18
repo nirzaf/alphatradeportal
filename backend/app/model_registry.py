@@ -11,15 +11,17 @@ from app.modules.administration.retention import RetentionSnapshot
 from app.modules.administration.system_setting import SystemSetting
 from app.modules.buyers.models import User
 from app.modules.catalog.models import (
-    MediaAsset,
-    MediaAssetJob,
     Product,
     ProductCategory,
     ProductImage,
     ProductImageEnhancement,
     ProductImageJob,
     StagedProductUpload,
-    StockAdjustment,
+)
+from app.modules.inventory.models import StockAdjustment
+from app.modules.media.models import (
+    MediaAsset,
+    MediaAssetJob,
 )
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification

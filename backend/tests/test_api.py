@@ -109,7 +109,7 @@ def test_readiness_returns_503_when_database_is_unavailable(client, monkeypatch)
         async def get(self, _url, **_kwargs):
             return HealthyAuthResponse()
 
-    monkeypatch.setattr("app.main.httpx.AsyncClient", HealthyAuthClient)
+    monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", HealthyAuthClient)
     client.sessions.append(FakeSession([]))
 
     response = client.get("/api/health/ready")
@@ -135,7 +135,7 @@ def test_readiness_returns_503_when_auth_service_is_unavailable(client, monkeypa
         async def get(self, _url):
             raise TimeoutError("auth service unavailable")
 
-    monkeypatch.setattr("app.main.httpx.AsyncClient", UnavailableAuthClient)
+    monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", UnavailableAuthClient)
     queue_session(client, FakeResult(value=1))
 
     response = client.get("/api/health/ready")
