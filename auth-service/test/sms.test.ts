@@ -88,3 +88,19 @@ test("Text.lk gateway converts transport failures into a safe availability error
     (error: unknown) => error instanceof SmsUnavailableError && error.message === "SMS_UNAVAILABLE",
   );
 });
+
+test("Text.lk gateway constructor rejects sender IDs with spaces or invalid formats", () => {
+  assert.throws(
+    () => new TextLkSmsGateway("secret-token", "Alpha Trade", "https://app.text.lk/api/v3/"),
+    /TEXTLK_SENDER_ID must be an approved sender ID/,
+  );
+  assert.throws(
+    () => new TextLkSmsGateway("secret-token", "AB", "https://app.text.lk/api/v3/"),
+    /TEXTLK_SENDER_ID must be an approved sender ID/,
+  );
+  assert.throws(
+    () => new TextLkSmsGateway("secret-token", "TOOLONGSENDERID123", "https://app.text.lk/api/v3/"),
+    /TEXTLK_SENDER_ID must be an approved sender ID/,
+  );
+});
+

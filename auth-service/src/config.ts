@@ -102,5 +102,8 @@ export function assertProductionSecrets(): void {
   if (config.sms.provider === "textlk") {
     if (!config.sms.textLkApiToken) throw new Error("TEXTLK_API_TOKEN is required when SMS_PROVIDER=textlk");
     if (!config.sms.textLkSenderId) throw new Error("TEXTLK_SENDER_ID is required when SMS_PROVIDER=textlk");
+    if (!/^[A-Za-z0-9_-]{3,11}$/.test(config.sms.textLkSenderId)) {
+      throw new Error("TEXTLK_SENDER_ID must be 3 to 11 letters, numbers, hyphens, or underscores without spaces");
+    }
   }
 }

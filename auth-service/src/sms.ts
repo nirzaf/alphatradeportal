@@ -92,8 +92,8 @@ export class TextLkSmsGateway implements SmsGateway {
     private readonly logger: SmsLogger = console,
   ) {
     if (!apiToken || !senderId) throw new Error("Text.lk SMS credentials are not configured");
-    if (!/^[A-Za-z0-9 _-]{3,11}$/.test(senderId)) {
-      throw new Error("TEXTLK_SENDER_ID must be an approved sender ID of 3 to 11 letters, numbers, spaces, hyphens, or underscores");
+    if (!/^[A-Za-z0-9_-]{3,11}$/.test(senderId)) {
+      throw new Error("TEXTLK_SENDER_ID must be an approved sender ID of 3 to 11 letters, numbers, hyphens, or underscores without spaces");
     }
     if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs < 1_000 || requestTimeoutMs > 30_000) {
       throw new Error("SMS_REQUEST_TIMEOUT_MS must be between 1000 and 30000");
