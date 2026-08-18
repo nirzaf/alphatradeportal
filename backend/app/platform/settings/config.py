@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     log_level: str = "INFO"
     base_domain: str = "localhost"
+    buyer_base_url: str = ""
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
     auth_jwks_url: str = "http://auth-service:3000/api/auth/jwks"
     auth_jwt_issuer: str = "http://localhost:8080"
@@ -76,6 +77,16 @@ class Settings(BaseSettings):
     @property
     def gemini_allowed_model_list(self) -> list[str]:
         return [model.strip() for model in self.gemini_allowed_models.split(",") if model.strip()]
+
+    @property
+    def buyer_portal_url(self) -> str:
+        if self.buyer_base_url:
+            return self.buyer_base_url.rstrip("/")
+        if self.base_domain and self.base_domain not in ("localhost", "127.0.0.1"):
+            return f"https://{self.base_domain}"
+        if self.environment.lower() == "production":
+            return "https://alphatradecentre.com"
+        return "http://localhost:5173"
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":

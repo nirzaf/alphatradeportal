@@ -299,7 +299,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `021_invoices_and_sms_outbox`. Migration 013 adds
+- The backend schema head is `022_buyer_billing_address`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -309,7 +309,9 @@ in the Super Admin audit trail.
   email and nullable unique phone indexes); migration 020 adds the centralized
   media library and durable media-enhancement queue; migration 021 adds order
   invoice metadata (`invoice_url`, `invoice_asset_id`, `invoice_generated_at`)
-  and the Text.lk `sms_outbox` delivery queue.
+  and the Text.lk `sms_outbox` delivery queue; migration 022 adds buyer billing
+  address fields (`province`, `city`, `street_address`) captured during
+  onboarding.
 - Admin products use strict `POST /api/admin/products`, paginated
   `GET /api/admin/products`, detail and SKU-availability reads, and audited
   archive/restore through `PATCH /api/admin/products/{id}/status`. Uploads are

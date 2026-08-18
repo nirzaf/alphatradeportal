@@ -119,9 +119,9 @@ space-separated, and hyphenated format.
 | Login normalization, phone-verification error type | `packages/shared/src/contexts/AuthContext.tsx` |
 | Onboarding identity binding from JWT claims | `backend/app/modules/buyers/onboarding_router.py` |
 | Profile update allowlist (no email/phone mutation) | `backend/app/modules/buyers/users_router.py` |
-| JWT verification (EdDSA, kid, issuer, audience) | `backend/app/platform/auth/jwt_verifier.py`, `app/security/permissions.py` |
+| JWT verification (EdDSA, kid, issuer, audience) | `backend/app/platform/auth/jwt_verifier.py`; authorization policy in `backend/app/modules/administration/permissions.py` |
 | Portal user model: case-insensitive email and nullable unique phone indexes | `backend/app/modules/buyers/models.py`, `backend/app/migrations/versions/019_identity_normalization.py` |
-| Localized strings (en/ta/si) | `packages/shared/src/i18n.tsx` (`accountAlreadyExistsSignIn` at 119/810/1501) |
+| Localized strings (en/ta/si) | `packages/shared/src/i18n.tsx` (`accountAlreadyExistsSignIn` at 152/1245/2353) |
 | Automated coverage of registration, phone-helper parity, and add-email contracts | `buyers-frontend/src/test/LoginScreen.test.tsx`, `auth-service/test/buyer-auth.integration.test.ts`, `auth-service/test/phone.test.ts` |
 
 ---

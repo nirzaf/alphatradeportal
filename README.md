@@ -128,7 +128,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
 │   │   │   ├── observability/      # observability.py, redaction.py
 │   │   │   └── settings/           # config.py (feature flags), secrets.py
-│   │   └── migrations/versions/    # Alembic through revision 021_invoices_and_sms_outbox
+│   │   └── migrations/versions/    # Alembic through revision 022_buyer_billing_address
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -294,7 +294,7 @@ out the primary application flows.
 
 ### Portal tables (migrated via Alembic):
 
-- **portal_users** – Buyer and admin business profiles linked to Better Auth identities
+- **portal_users** – Buyer and admin business profiles linked to Better Auth identities, incl. business name and province/district/city/street billing address (migration 022)
 - **products** – Catalog items with SKU, category, price, stock, images
 - **orders** – Purchase orders with status tracking (submitted → approved/rejected → processing → dispatched → delivered, plus buyer cancel before approval)
 - **order_items** – Line items linking orders to products with immutable snapshots
@@ -455,7 +455,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `021_invoices_and_sms_outbox`, before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `022_buyer_billing_address`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 

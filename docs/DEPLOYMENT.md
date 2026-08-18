@@ -381,7 +381,7 @@ tail -f up.log
 
 - Migrations run automatically as one-shot services (`ckc-migrate-1`,
   `ckc-auth-migrate-1`) **before** `app`/`auth-service` start; both must exit 0.
-- The current Alembic head is `021_invoices_and_sms_outbox`. Confirm it
+- The current Alembic head is `022_buyer_billing_address`. Confirm it
   after deployment with `docker compose $FILES exec -T db psql -U alphatrade
   -d alphatrade -Atc 'select version_num from alembic_version'`.
 - Rebuild only what changed to cut downtime, e.g. `docker compose $FILES build
@@ -572,7 +572,7 @@ docker logs alphatrade-rustfs --tail 30
 - [ ] Production observability health check:
 
   ```bash
-  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/api/health
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/api/health
   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3100/ready
   ```
 

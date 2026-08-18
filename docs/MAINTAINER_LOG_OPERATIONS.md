@@ -65,7 +65,7 @@ Check readiness without publishing observability ports:
 
 ```bash
 curl -fsS http://127.0.0.1:3100/ready
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/api/health
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/api/health
 curl -skS -H "Host: api.${BASE_DOMAIN}" https://127.0.0.1:8443/api/health/ready
 ```
 
@@ -93,7 +93,7 @@ curl -G -fsS http://127.0.0.1:3100/loki/api/v1/query_range \
   --data-urlencode 'limit=200'
 ```
 
-For a remote operator or coding agent, use an SSH tunnel when direct Loki access is needed:
+For a remote operator or coding agent, use an SSH tunnel when direct observability access is needed (Loki on 3100; Grafana UI on 3001 — both loopback-only):
 
 ```bash
 ssh -i "$DEPLOY_KEY" -o BatchMode=yes -o IdentitiesOnly=yes \

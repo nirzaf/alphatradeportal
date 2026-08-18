@@ -127,7 +127,7 @@ function CatalogViewContent({
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
-    const delay = trimmed.length >= 2 || trimmed.length === 0 ? 0 : 420;
+    const delay = trimmed ? 300 : 0;
     const timeout = window.setTimeout(() => setSearchDebounced(searchQuery), delay);
     return () => window.clearTimeout(timeout);
   }, [searchQuery]);

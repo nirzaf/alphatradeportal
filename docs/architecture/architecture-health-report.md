@@ -14,10 +14,10 @@
 > migration 015 are now part of the trusted baseline.
 
 > **2026-08-18 refresh:** PostgreSQL 18.4 remains the runtime baseline;
-> Alembic head `021_invoices_and_sms_outbox` now follows the media library,
-> identity normalization, outbox retry scheduling, outbox processing state,
-> staged product uploads, and product optimistic locking
-> and the `012_pg18_performance` observability extension migration.
+> Alembic head `022_buyer_billing_address` now follows the invoices/SMS outbox,
+> media library, identity normalization, outbox retry scheduling, outbox
+> processing state, staged product uploads, and product optimistic locking
+> and the `012_postgres_performance_observability` observability extension migration.
 > Migration 012 enables `pg_stat_statements`; production Compose applies the
 > reviewed 4-vCPU tuning profile and bounded FastAPI pools. Super Admin now has
 > audited, allowlisted, read-only database inspection and sanitized Loki
@@ -72,7 +72,7 @@ routing, outbox, audit, retention, and deployment topology. See
   startup, Loki WAL and retention are enabled, and Vector stores checkpoints in
   a named volume while consuming only the ALPHA TRADE CENTRE containers.
 - **Deployment topology** — tunnel, variable-derived hostnames, selectable
-   Resend/SMTP mail, Neon backup, migration head 021_invoices_and_sms_outbox, and l4l isolation.
+   Resend/SMTP mail, Neon backup, migration head 022_buyer_billing_address, and l4l isolation.
 
 ## 4. Corrections applied in the 2026-08-09 snapshot
 
