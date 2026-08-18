@@ -3180,7 +3180,7 @@
           "orders"
         ],
         "summary": "Cancel Order",
-        "description": "Allow a buyer to cancel their own submitted order before administrative approval.",
+        "description": "Allow a buyer to cancel their own order prior to dispatch.",
         "operationId": "cancel_order_api_v1_orders__order_number__cancel_post",
         "security": [
           {

@@ -131,6 +131,9 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | POST | `/api/orders` | Place an order (idempotency-key aware) |
 | GET | `/api/orders` | Own order history |
 | GET | `/api/orders/{order_number}` | Single order detail |
+| POST | `/api/orders/{order_number}/cancel` | Cancel own `submitted` order before admin approval; requires a reason, releases reserved stock, and notifies admins |
+| GET | `/api/orders/{order_number}/invoice` | Download the post-approval PDF invoice with an authenticated session or a 7-day secure `?token=` |
+| GET | `/api/invoices/{token}` | Direct time-limited (7-day, HS256-signed) invoice download from SMS/email links |
 
 ### Admin
 
@@ -142,9 +145,9 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | PUT | `/api/admin/catalog` | Replace catalog in the legacy bulk-sync contract |
 | GET | `/api/admin/orders` | All orders |
 | GET | `/api/admin/orders/{order_id}` | Order detail |
-| POST | `/api/admin/orders/{order_id}/approve` | Approve a pending order |
-| POST | `/api/admin/orders/{order_id}/reject` | Reject a pending order with mandatory justification |
-| POST | `/api/admin/orders/{order_id}/alter` | Modify order items (quantity reduction / removal) with mandatory reason justification |
+| POST | `/api/admin/orders/{order_id}/approve` | Approve a pending order; generates the PDF invoice, links it to the media library, and queues a Text.lk SMS with a 7-day download link |
+| POST | `/api/admin/orders/{order_id}/reject` | Reject a pending order with a structured `reason_code` (`out_of_stock`, `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`, `other`) plus optional `custom_reason` |
+| POST | `/api/admin/orders/{order_id}/alter` | Modify order items (quantity reduction / removal only) with mandatory structured `reason_code` and `custom_reason`; removing all items auto-rejects with a reason |
 | PATCH | `/api/admin/orders/{order_id}/status` | Advance fulfilment state |
 | PUT | `/api/admin/orders/{order_id}/items` | Replace order line items |
 | POST | `/api/admin/orders/{order_id}/shipment` | Record shipment |
@@ -248,7 +251,8 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-mi
 | GET | `/api/super-admin/settings` | Get runtime system settings |
 | PATCH | `/api/super-admin/settings` | Update runtime system settings |
 | GET | `/api/admin/business-content` | Read the approved customer-facing delivery, payment, warehouse, and finance content |
-| PATCH | `/api/admin/business-content` | Update customer-facing business content; requires an audited reason (10–500 characters) |
+| PATCH | `/api/admin/business-content` | Update customer-facing business content, including promotional banner settings (`promo_banner_url`, `promo_banner_link_url`, `campaign_type`, `promo_banner_active`); requires an audited reason (10–500 characters) |
+| POST | `/api/admin/business-content/broadcast` | Broadcast the active promotional campaign via SMS (mandatory, Text.lk, all active buyers with a phone) and email (supplemental, verified-email buyers only); requires `promo_banner_active` and a `promo_banner_url` (409 otherwise); returns `{sms_queued, emails_queued}` and audits `admin_promo_broadcast` |
 | GET | `/api/business-content` | Read the explicitly allowlisted customer-facing business content projection (no private/runtime secrets) |
 | GET/PATCH | `/api/admin/business-content` | Read/update the audited customer-facing settings, including support mobile visibility and number |
 | GET | `/api/super-admin/database/entities` | List the fixed registry of inspectable operational entities, fields, filters, sorting, and domain actions |
@@ -291,11 +295,11 @@ in the Super Admin audit trail.
 
 - Authentication and business emails are rendered and sent by the auth
   service. Production currently uses the Resend HTTPS API; SMTP is a supported
-  fallback selected with `MAIL_PROVIDER`. The same 15 branded English
+  fallback selected with `MAIL_PROVIDER`. The same 19 branded English
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `020_media_library`. Migration 013 adds
+- The backend schema head is `021_invoices_and_sms_outbox`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -303,7 +307,9 @@ in the Super Admin audit trail.
   outbox processing-state tracking; migration 018 adds the outbox retry
   schedule; migration 019 normalizes portal identity fields (case-insensitive
   email and nullable unique phone indexes); migration 020 adds the centralized
-  media library and durable media-enhancement queue.
+  media library and durable media-enhancement queue; migration 021 adds order
+  invoice metadata (`invoice_url`, `invoice_asset_id`, `invoice_generated_at`)
+  and the Text.lk `sms_outbox` delivery queue.
 - Admin products use strict `POST /api/admin/products`, paginated
   `GET /api/admin/products`, detail and SKU-availability reads, and audited
   archive/restore through `PATCH /api/admin/products/{id}/status`. Uploads are
@@ -314,7 +320,9 @@ in the Super Admin audit trail.
   `/api/health/ready` checks PostgreSQL and the auth service and returns `503`
   when either dependency is unavailable; Docker, Nginx `/health`, deployment,
   and acceptance checks use readiness.
-- The order lifecycle, idempotency keys, and reservation expiry are described
+- The order lifecycle (`submitted → approved/rejected → processing → dispatched →
+  delivered`, plus buyer `submitted → cancelled` before approval), idempotency
+  keys, invoice generation, and reservation expiry are described
   in [PROJECT_FEATURES.md](./PROJECT_FEATURES.md).
 - Deployment endpoints and environment variables are covered in
   [PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md).

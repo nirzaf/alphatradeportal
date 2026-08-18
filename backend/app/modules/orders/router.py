@@ -445,18 +445,19 @@ async def cancel_order(
     db: Annotated[AsyncSession, Depends(get_db)],
     buyer: Annotated[User, Depends(require_role("buyer"))],
 ) -> dict[str, Any]:
-    """Allow a buyer to cancel their own submitted order before administrative approval."""
+    """Allow a buyer to cancel their own order prior to dispatch."""
     if await buyer_writes_blocked(db):
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE")
     order = await _get_owned_order(db, buyer, order_number)
-    if order.status != "submitted":
+    if order.status not in ("submitted", "approved", "processing"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Order cannot be cancelled in '{order.status}' status (only submitted orders may be cancelled)",
+            detail=f"Order cannot be cancelled in '{order.status}' status (cannot cancel after dispatch)",
         )
 
     reason = (body.reason or "").strip() or "Cancelled by buyer"
     request_id = request.headers.get("x-request-id")
+    prev_status = order.status
 
     await transition_order(
         db,
@@ -474,7 +475,7 @@ async def cancel_order(
         actor_id=buyer.id,
         target_type="order",
         target_id=order_number,
-        previous={"status": "submitted"},
+        previous={"status": prev_status},
         new={"status": "cancelled", "reason": reason},
         reason=reason,
         request_id=request_id,

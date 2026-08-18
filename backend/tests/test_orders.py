@@ -713,9 +713,26 @@ def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(cli
     assert admin_emails[0].data_json["orderNumber"] == order.order_number
 
 
-def test_buyer_cannot_cancel_approved_order(client, buyer_identity):
+def test_buyer_can_cancel_approved_or_processing_order(client, buyer_identity):
     buyer = make_user(user_id=1, role="buyer")
     order = make_order(order_id=11, buyer_id=1, status="approved")
+    order_session = FakeSession([FakeResult(order)])
+    queue(client, FakeSession([FakeResult(buyer)]), order_session)
+
+    response = client.post(
+        f"/api/orders/{order.order_number}/cancel",
+        headers=AUTH,
+        json={"reason": "Change of plan"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+    assert order.status == "cancelled"
+
+
+def test_buyer_cannot_cancel_dispatched_order(client, buyer_identity):
+    buyer = make_user(user_id=1, role="buyer")
+    order = make_order(order_id=11, buyer_id=1, status="dispatched")
     order_session = FakeSession([FakeResult(order)])
     queue(client, FakeSession([FakeResult(buyer)]), order_session)
 
@@ -726,7 +743,7 @@ def test_buyer_cannot_cancel_approved_order(client, buyer_identity):
     )
 
     assert response.status_code == 409
-    assert "only submitted orders may be cancelled" in response.json()["detail"]
+    assert "cannot cancel after dispatch" in response.json()["detail"]
 
 
 def test_buyer_cannot_cancel_other_buyers_order(client, buyer_identity):
