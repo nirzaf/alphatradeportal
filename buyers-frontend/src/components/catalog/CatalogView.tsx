@@ -150,8 +150,7 @@ function CatalogViewContent({
         specialOffersOnly: state.specialOffersOnly,
       };
     });
-    setSearchQuery(state.search);
-  }, [searchParams, setSearchQuery]);
+  }, [searchParams]);
 
   const updateQuery = useCallback((updates: Record<string, string | undefined>) => {
     const params = new URLSearchParams(searchParams);
@@ -165,10 +164,11 @@ function CatalogViewContent({
 
   const setCategory = useCallback(
     (next: string) => {
+      setSearchQuery("");
       setFilters((prev) => ({ ...prev, category: next }));
-      updateQuery({ category: next === DEFAULT_CATEGORY ? undefined : next });
+      updateQuery({ category: next === DEFAULT_CATEGORY ? undefined : next, q: undefined });
     },
-    [updateQuery]
+    [setSearchQuery, updateQuery]
   );
 
   const setSort = useCallback(
@@ -287,7 +287,6 @@ function CatalogViewContent({
   useEffect(() => {
     setNextCursor(null);
     setHasMore(false);
-    setItems([]);
     setErrorMessage("");
     void loadCatalog(null, true);
     updateQuery({
