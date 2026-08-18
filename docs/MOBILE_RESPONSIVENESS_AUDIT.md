@@ -14,6 +14,8 @@ journey has been browser-verified locally.
 - Buyer cart remove and quantity controls use 44px touch targets.
 - Buyer mobile navigation, catalog filters, category actions, favorites,
   product quantity controls, and product-image controls use 44px targets.
+- Admin order fulfillment, approval, rejection, status, shipment, and close
+  actions use 44px targets in the order detail modal.
 - Super Admin mobile navigation locks background scrolling while open.
 - `e2e/mobile-responsive.spec.ts` asserts viewport metadata, no horizontal
   overflow, and visible control bounds for all three public shells.
@@ -21,13 +23,13 @@ journey has been browser-verified locally.
 ## Browser and viewport evidence
 
 The responsive suite covers 320px, 360px, 375px, 390px, 412px, 430px, 480px,
-768px, and 1024px at a height of 844px.
+768px, and 1024px at a height of 844px, plus the configured iPhone SE, Pixel
+7, and iPad Mini profiles.
 
-- Chromium: 27/27 passed.
-- WebKit: 27/27 passed.
-- Firefox: 53/54 passed in the full run; the only failure was a browser-context
-  cleanup protocol error after the first case. The failed 320px case was then
-  rerun independently and passed.
+- Chromium: 108/108 passed, including desktop, iPhone SE, Pixel 7, and iPad
+  Mini profiles.
+- WebKit: 27/27 passed at all required widths.
+- Firefox: 27/27 passed at all required widths.
 
 The suite exercises public/auth-shell states. Authenticated catalog, cart,
 dashboard, drawer, and data-table journeys require the isolated Compose test
@@ -60,6 +62,6 @@ so the isolated Compose-backed authenticated E2E workflow was not run here.
   behavior, cart interactions, and data-heavy screens.
 - Repeat the authenticated browser journeys at mobile portrait and landscape
   sizes before treating this as a complete production release gate.
-- Existing uncommitted worktree changes and the one-commit divergence from
-  `origin/main` were preserved; this audit did not pull, commit, push, or
-  deploy them.
+- Authenticated production journeys still require the isolated Compose test
+  stack or an approved authenticated browser context; this public-shell audit
+  does not replace that gate.
