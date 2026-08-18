@@ -65,3 +65,14 @@ so the isolated Compose-backed authenticated E2E workflow was not run here.
 - Authenticated production journeys still require the isolated Compose test
   stack or an approved authenticated browser context; this public-shell audit
   does not replace that gate.
+
+## Authenticated E2E execution recipe
+
+The repository already provides a disposable, deterministic authenticated
+stack. On a Docker-enabled test runner, run `npm run test:e2e:logs-otp` (or
+`E2E_OTP_SOURCE=logs npm run test:e2e`) from the repository root. The runner
+builds `docker-compose.test.yml`, applies migrations, seeds the E2E identities
+and catalog data, runs the Playwright journeys, and removes the isolated
+volumes afterward. OTP trace retrieval is test-only; it must never be enabled
+in production. The local environment used for this audit had no Docker
+executable, so this recipe was not executed locally.
