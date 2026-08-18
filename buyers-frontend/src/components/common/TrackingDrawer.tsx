@@ -10,7 +10,7 @@ type Props = {
 };
 
 export default function TrackingDrawer({ order, onClose }: Props) {
-  const { t, language, formatCurrency, formatNumber } = useLanguage();
+  const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -35,6 +35,11 @@ export default function TrackingDrawer({ order, onClose }: Props) {
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("currentStatus")}</span>
             <h3 className="font-display font-extrabold text-lg text-ink">{localizeStatus(status, language)}</h3>
             <p className="text-xs text-slate-500">{shipment || t("trackingUnavailable")}</p>
+            {detail?.rejection_reason && (
+              <div className="mt-2 pt-2 border-t border-slate-200 text-xs text-red-700">
+                <span className="font-bold">{t("rejectReason")}:</span> {detail.rejection_reason}
+              </div>
+            )}
           </div>
 
           <h4 className="font-display font-bold text-xs uppercase tracking-wider text-slate-400">{t("packageBreakdown")}</h4>
@@ -64,6 +69,23 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                 <span className="font-bold text-slate-600">{t("amount")}</span>
                 <b className="font-display font-extrabold text-base text-ink tabular-nums">{formatCurrency(Number(detail.total))}</b>
               </div>
+
+              {detail.history && detail.history.length > 0 && (
+                <div className="space-y-1.5 pt-2">
+                  <h4 className="font-display font-bold text-xs uppercase tracking-wider text-slate-400">{t("statusHistory")}</h4>
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs text-slate-600">
+                    {detail.history.map((entry, idx) => (
+                      <div key={idx} className="border-b border-slate-200/60 pb-1.5 last:border-b-0 last:pb-0">
+                        <div className="flex items-center justify-between">
+                          <b className="text-ink">{localizeStatus(entry.to_status, language)}</b>
+                          <span className="text-[10px] text-slate-400">{formatDate(entry.created_at)}</span>
+                        </div>
+                        {entry.reason && <p className="text-[11px] text-slate-500 mt-0.5">{entry.reason}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-xs text-slate-500">{t("totalOrder", { count: formatNumber(order.items) })}</p>

@@ -559,3 +559,97 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
     assert order.status == "dispatched"
     assert product.stock == 5
     assert product.reserved_stock == 0
+
+
+def test_admin_alter_order_reduces_quantity_and_releases_inventory(client, admin_identity, monkeypatch):
+    monkeypatch.setattr(settings, "enable_inventory", True)
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(buyer_id=1, status="submitted")
+    item = OrderItem(
+        id=1, order_id=order.id, product_id=10, quantity=10, unit_price=Decimal("100.00"), line_total=Decimal("1000.00"), product_name="Ceylon Tea", sku="SKU-10"
+    )
+    product = make_product(product_id=10, stock=20, reserved=10)
+    buyer_row = make_user(user_id=1)
+    order_session = FakeSession(
+        [FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[product]), FakeResult(buyer_row)]
+    )
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
+
+    response = client.post(
+        f"/api/admin/orders/{order.id}/alter",
+        headers=AUTH,
+        json={
+            "items": [{"item_id": 1, "quantity": 4}],
+            "reason_code": "quality_issue",
+            "custom_reason": "Damaged pack during inspection",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is True
+    assert item.quantity == 4
+    assert item.line_total == Decimal("400.00")
+    assert order.total_amount == Decimal("400.00")
+    assert order.item_count == 4
+    assert product.reserved_stock == 4  # 10 - (10 - 4) = 4
+    history = [h for h in order_session.added if isinstance(h, OrderStatusHistory)]
+    assert history
+    assert history[0].actor_id == 9
+    assert "[Quality Issue] Damaged pack during inspection" in history[0].reason
+
+
+def test_admin_alter_order_removes_item(client, admin_identity, monkeypatch):
+    monkeypatch.setattr(settings, "enable_inventory", True)
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(buyer_id=1, status="submitted")
+    item1 = OrderItem(
+        id=1, order_id=order.id, product_id=10, quantity=5, unit_price=Decimal("100.00"), line_total=Decimal("500.00"), product_name="Tea", sku="SKU-10"
+    )
+    item2 = OrderItem(
+        id=2, order_id=order.id, product_id=11, quantity=2, unit_price=Decimal("200.00"), line_total=Decimal("400.00"), product_name="Rice", sku="SKU-11"
+    )
+    product1 = make_product(product_id=10, stock=20, reserved=5)
+    product2 = make_product(product_id=11, stock=10, reserved=2)
+    buyer_row = make_user(user_id=1)
+    order_session = FakeSession(
+        [FakeResult(order), FakeResult(rows=[item1, item2]), FakeResult(rows=[product1, product2]), FakeResult(buyer_row)]
+    )
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
+
+    response = client.post(
+        f"/api/admin/orders/{order.id}/alter",
+        headers=AUTH,
+        json={
+            "items": [{"item_id": 2, "quantity": 0}],
+            "reason_code": "out_of_stock",
+            "custom_reason": "Rice batch exhausted",
+        },
+    )
+
+    assert response.status_code == 200
+    assert product2.reserved_stock == 0
+    assert order.item_count == 5
+    assert order.total_amount == Decimal("500.00")
+
+
+def test_admin_alter_order_rejects_increasing_quantity(client, admin_identity):
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(buyer_id=1, status="submitted")
+    item = OrderItem(
+        id=1, order_id=order.id, product_id=10, quantity=5, unit_price=Decimal("100.00"), line_total=Decimal("500.00")
+    )
+    order_session = FakeSession([FakeResult(order), FakeResult(rows=[item])])
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
+
+    response = client.post(
+        f"/api/admin/orders/{order.id}/alter",
+        headers=AUTH,
+        json={
+            "items": [{"item_id": 1, "quantity": 10}],
+            "reason_code": "customer_request",
+        },
+    )
+
+    assert response.status_code == 422
+

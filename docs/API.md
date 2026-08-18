@@ -143,7 +143,8 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | GET | `/api/admin/orders` | All orders |
 | GET | `/api/admin/orders/{order_id}` | Order detail |
 | POST | `/api/admin/orders/{order_id}/approve` | Approve a pending order |
-| POST | `/api/admin/orders/{order_id}/reject` | Reject a pending order |
+| POST | `/api/admin/orders/{order_id}/reject` | Reject a pending order with mandatory justification |
+| POST | `/api/admin/orders/{order_id}/alter` | Modify order items (quantity reduction / removal) with mandatory reason justification |
 | PATCH | `/api/admin/orders/{order_id}/status` | Advance fulfilment state |
 | PUT | `/api/admin/orders/{order_id}/items` | Replace order line items |
 | POST | `/api/admin/orders/{order_id}/shipment` | Record shipment |
