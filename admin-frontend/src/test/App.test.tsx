@@ -157,7 +157,7 @@ describe("admin application workflows", () => {
     expect(await screen.findByText("SKU is required.")).toBeTruthy();
     expect(screen.getByText("Product name is required.")).toBeTruthy();
     expect(screen.queryByText("Pack size is required.")).toBeNull();
-    expect(screen.getByText("(Optional)")).toBeTruthy();
+    expect(screen.getAllByText("(Optional)").length).toBeGreaterThanOrEqual(1);
   });
 
   it("translates catalog API error codes into actionable messages", async () => {

@@ -685,7 +685,7 @@ function AdminDashboardContent({
       const response = await upsertProduct({
         ...newProduct,
         price: Number(newProduct.price),
-        stock: Number(newProduct.stock),
+        stock: newProduct.stock.trim() ? Number(newProduct.stock) : 0,
         image_urls: newProduct.image_urls,
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
       });
@@ -720,9 +720,8 @@ function AdminDashboardContent({
     )
       errors.price = t("positivePriceRequired");
     if (
-      !form.stock.trim() ||
-      !Number.isInteger(Number(form.stock)) ||
-      Number(form.stock) < 0
+      form.stock.trim() &&
+      (!Number.isInteger(Number(form.stock)) || Number(form.stock) < 0)
     )
       errors.stock = t("validStockRequired");
     return errors;
@@ -1401,7 +1400,7 @@ function AdminDashboardContent({
         category: editingProduct.category,
         pack: editingProduct.pack,
         price: Number(editingProduct.price),
-        stock: Number(editingProduct.stock),
+        stock: editingProduct.stock.trim() ? Number(editingProduct.stock) : 0,
         image_urls: editingProduct.images.filter((url) => !stagedUrls.has(url)),
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
         expected_updated_at: editingProduct.updatedAt,
