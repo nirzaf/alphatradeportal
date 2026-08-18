@@ -191,7 +191,8 @@ AlphaTradeBuyersPortal/
 │   ├── issue-cert.sh               # TLS certificate issuance
 │   ├── renew-cert.sh               # TLS certificate renewal
 │   ├── verify-nginx-features.sh    # Nginx feature gate check
-│   └── backup-to-neon.sh           # Nightly backup to Neon Postgres
+│   ├── validate_prod_env.py        # Production environment pre-flight validator
+│   └── backup-to-neon.sh           # Automated backup every 2 hours to Neon Postgres with email audit report
 ├── products/                       # Product catalog assets and reference images
 ├── docs/MAINTAINER_LOG_OPERATIONS.md # Non-interactive daily production observation/remediation runbook
 ├── docker-compose.yml              # Local development stack

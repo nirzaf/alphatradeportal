@@ -8,7 +8,7 @@ FastAPI and backend background workers dispatch emails asynchronously through th
 
 ## 1. Global Email Design System & Branding Shell
 
-All 15 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
+All 19 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
 
 ### Brand Tokens & Colors
 - **Primary Brand Red (`BRAND_RED`)**: `#ed1c24` (Top border accent, CTA buttons, highlight badges)
@@ -55,7 +55,7 @@ All 15 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
-## 2. Full Catalog of Email Templates (15 Templates)
+## 2. Full Catalog of Email Templates (19 Templates)
 
 ---
 
@@ -286,6 +286,72 @@ All 15 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
+### Category D: Admin Alerts
+
+#### 16. `admin-order-submitted`
+* **Purpose:** Instant alert sent to administrators when a buyer submits a new wholesale order.
+* **Dynamic Subject:** `[New Order Alert] Order #AT-XXXXXXXXXX submitted | ALPHA TRADE CENTRE`
+* **Preheader:** `A new wholesale order has been submitted by a buyer and requires review.`
+* **Title:** `New order received`
+* **Message:** `A buyer has submitted a new wholesale order awaiting administrative approval and processing.`
+* **Structured Details Box:**
+  - `Business account`: Business name (`data.businessName`)
+  - `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`)
+  - `Order total`: Total amount in currency (e.g. `LKR 125,000.00`) (`data.totalAmount`, `data.currency`)
+  - `Items count`: Number of line items (`data.itemCount`)
+  - `Contact person`: Buyer contact name (`data.contactName`)
+  - `Delivery address`: Buyer's delivery address (`data.deliveryAddress`)
+* **Action Button:** `Open Admin Console`
+* **Data Fields:** `name`, `businessName`, `orderNumber`, `totalAmount`, `currency`, `itemCount`, `contactName`, `deliveryAddress`
+
+---
+
+#### 17. `admin-order-cancelled`
+* **Purpose:** Instant alert sent to administrators when a buyer cancels their submitted order before approval.
+* **Dynamic Subject:** `[Order Cancelled] Order #AT-XXXXXXXXXX cancelled by buyer | ALPHA TRADE CENTRE`
+* **Preheader:** `An order has been cancelled by the buyer before approval.`
+* **Title:** `Order cancelled by buyer`
+* **Message:** `The buyer has cancelled their submitted order. Any inventory reservations have been released.`
+* **Structured Details Box:**
+  - `Business account`: Business name (`data.businessName`)
+  - `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`)
+  - `Order total`: Total amount in currency (`data.totalAmount`, `data.currency`)
+  - `Cancellation reason`: Buyer's stated reason (`data.reason`)
+* **Action Button:** `Open Admin Console`
+* **Data Fields:** `name`, `businessName`, `orderNumber`, `totalAmount`, `currency`, `reason`
+
+---
+
+### Category E: Promotional Campaigns
+
+#### 18. `promo-new-products`
+* **Purpose:** Broadcast sent to buyers as the email channel of a `new_products` promotional campaign.
+* **Subject:** `New products have arrived at ALPHA TRADE CENTRE`
+* **Preheader:** `Fresh wholesale inventory is now available on the Alpha Trade Centre portal.`
+* **Title:** `New products just landed`
+* **Message:** `We are excited to announce that new products have arrived and are now available for wholesale ordering on the Alpha Trade Centre portal. Browse the latest additions and stock up today.`
+* **Structured Details Box:**
+  - `Campaign`: `New Products Arrived`
+  - `For account`: Business name (`data.businessName`)
+* **Action Button:** `Shop New Arrivals` (links to the buyer portal)
+* **Data Fields:** `name`, `businessName`
+
+---
+
+#### 19. `promo-promotional-offers`
+* **Purpose:** Broadcast sent to buyers as the email channel of a `promotional_offers` campaign.
+* **Subject:** `Exclusive promotional offers are live at ALPHA TRADE CENTRE`
+* **Preheader:** `Special promotional deals are now live on the Alpha Trade Centre portal.`
+* **Title:** `Exclusive offers just for you`
+* **Message:** `Don't miss out on our latest exclusive promotional offers available now on the Alpha Trade Centre portal. Log in to discover special deals curated for wholesale buyers like you.`
+* **Structured Details Box:**
+  - `Campaign`: `Promotional Offers`
+  - `For account`: Business name (`data.businessName`)
+* **Action Button:** `View Offers` (links to the buyer portal)
+* **Data Fields:** `name`, `businessName`
+
+---
+
 ## 3. Data Fields Summary Matrix
 
 | Template Name | `name` | `code` | `url` | `businessName` | `orderNumber` | `status` | `reason` |
@@ -305,6 +371,10 @@ All 15 email templates share a responsive HTML email shell designed to render cl
 | `account-reactivated` | ✓ | — | — | ✓ | — | — | — |
 | `order-confirmation` | ✓ | — | — | ✓ | ✓ | — | — |
 | `order-status-update` | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
+| `admin-order-submitted` | ✓ | — | — | ✓ | ✓ | — | — |
+| `admin-order-cancelled` | ✓ | — | — | ✓ | ✓ | — | ✓ |
+| `promo-new-products` | ✓ | — | — | ✓ | — | — | — |
+| `promo-promotional-offers` | ✓ | — | — | ✓ | — | — | — |
 
 ---
 
