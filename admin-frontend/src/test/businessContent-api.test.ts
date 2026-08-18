@@ -14,7 +14,7 @@ describe("admin business content API client", () => {
   });
 
   it("sends the full values and an audited reason when saving", async () => {
-    const values = { delivery_free_threshold: 75000 } as never;
+    const values = { delivery_free_threshold: 75000, promo_banner_url: "https://cdn.alphatrade.lk/promo.png" } as never;
     vi.mocked(request).mockResolvedValue({ values });
     await saveBusinessContent(values, "Updated the wholesale delivery threshold");
     expect(request).toHaveBeenCalledWith("/admin/business-content", {

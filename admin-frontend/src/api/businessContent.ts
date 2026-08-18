@@ -18,6 +18,8 @@ export type BusinessContentValues = {
   finance_contact_message: string;
   support_mobile_enabled: boolean;
   support_mobile_number: string;
+  promo_banner_url?: string;
+  promoBannerUrl?: string;
 };
 
 export function getBusinessContent() {

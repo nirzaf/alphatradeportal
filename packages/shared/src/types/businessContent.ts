@@ -1,0 +1,21 @@
+export type BusinessContent = {
+  delivery_enabled: boolean;
+  free_delivery_enabled: boolean;
+  pickup_enabled: boolean;
+  delivery_headline: string;
+  delivery_free_threshold: number;
+  delivery_coverage: string;
+  delivery_metro_dispatch: string;
+  delivery_outstation_dispatch: string;
+  delivery_self_pickup: string;
+  warehouse_quality_message: string;
+  supplier_assurance_description: string;
+  damaged_replacement_description: string;
+  batch_traceability_description: string;
+  payment_disclaimer: string;
+  finance_contact_message: string;
+  support_mobile_enabled: boolean;
+  support_mobile_number: string;
+  promo_banner_url?: string;
+  promoBannerUrl?: string;
+};

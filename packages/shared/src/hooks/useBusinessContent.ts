@@ -20,6 +20,8 @@ export const DEFAULT_BUSINESS_CONTENT: BusinessContent = {
   finance_contact_message: "Contact finance for payment terms",
   support_mobile_enabled: true,
   support_mobile_number: "+94 77 123 4567",
+  promo_banner_url: "",
+  promoBannerUrl: "",
 };
 
 export function useBusinessContent(_authenticated?: boolean) {
@@ -31,7 +33,16 @@ export function useBusinessContent(_authenticated?: boolean) {
     setIsFetching(true);
     return getBusinessContent()
       .then((response) => {
-        setContent({ ...DEFAULT_BUSINESS_CONTENT, ...response.content });
+        const promoBannerUrl =
+          response.content.promo_banner_url ||
+          response.content.promoBannerUrl ||
+          "";
+        setContent({
+          ...DEFAULT_BUSINESS_CONTENT,
+          ...response.content,
+          promo_banner_url: promoBannerUrl,
+          promoBannerUrl,
+        });
         setError("");
       })
       .catch((cause) => setError(cause instanceof Error ? cause.message : ""))
