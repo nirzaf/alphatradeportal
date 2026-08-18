@@ -37,6 +37,9 @@ class User(Base):
         String(2), nullable=False, default="en", server_default="en"
     )
     district: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    province: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    street_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     business_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

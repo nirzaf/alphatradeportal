@@ -99,8 +99,11 @@ export type User = {
   phone: string | null;
   phone_verified: boolean;
   email_verified: boolean;
-  district: string | null;
-  business_type: string | null;
+  province?: string | null;
+  district?: string | null;
+  city?: string | null;
+  street_address?: string | null;
+  business_type?: string | null;
   role: "buyer" | "admin" | "super_admin";
   status: string;
   language_preference: Language;

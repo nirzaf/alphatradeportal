@@ -1,6 +1,13 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { createOnboardingProfile } from "@alphatrade/shared/api";
-import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import {
+  BrandLogo,
+  LanguageSwitcher,
+  useLanguage,
+  getProvinces,
+  getDistrictsForProvince,
+  getCitiesForDistrict,
+} from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 
 type ProfileSetupScreenProps = {
@@ -12,22 +19,95 @@ export default function ProfileSetupScreen({
 }: ProfileSetupScreenProps) {
   const { t, language } = useLanguage();
   const { refreshUser } = useAuth();
+
   const [form, setForm] = useState({
     business_name: "",
     contact_name: "",
+    province: "",
     district: "",
+    city: "",
+    street_address: "",
     business_type: "",
   });
+
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [switchingToSignIn, setSwitchingToSignIn] = useState(false);
 
+  const provinces = useMemo(() => getProvinces(), []);
+  const districts = useMemo(
+    () => getDistrictsForProvince(form.province),
+    [form.province],
+  );
+  const cities = useMemo(
+    () => getCitiesForDistrict(form.district),
+    [form.district],
+  );
+
+  const getLocalizedName = (item: {
+    name_en: string;
+    name_si: string;
+    name_ta: string;
+  }) => {
+    if (language === "si" && item.name_si) return item.name_si;
+    if (language === "ta" && item.name_ta) return item.name_ta;
+    return item.name_en;
+  };
+
+  const handleProvinceChange = (province: string) => {
+    setForm((prev) => ({
+      ...prev,
+      province,
+      district: "",
+      city: "",
+    }));
+  };
+
+  const handleDistrictChange = (district: string) => {
+    setForm((prev) => ({
+      ...prev,
+      district,
+      city: "",
+    }));
+  };
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
+
+    if (!form.business_name.trim()) {
+      setError("Business name is required.");
+      return;
+    }
+    if (!form.contact_name.trim()) {
+      setError("Contact name is required.");
+      return;
+    }
+    if (!form.province) {
+      setError("Please select a Province.");
+      return;
+    }
+    if (!form.district) {
+      setError("Please select a District.");
+      return;
+    }
+    if (!form.city) {
+      setError("Please select a City.");
+      return;
+    }
+
     setSaving(true);
     try {
-      await createOnboardingProfile({ ...form, language_preference: language });
+      await createOnboardingProfile({
+        business_name: form.business_name.trim(),
+        contact_name: form.contact_name.trim(),
+        province: form.province,
+        district: form.district,
+        city: form.city,
+        street_address: form.street_address.trim() || undefined,
+        business_type: form.business_type.trim() || undefined,
+        language_preference: language,
+      });
       await refreshUser();
     } catch (err) {
       setError(
@@ -53,7 +133,7 @@ export default function ProfileSetupScreen({
 
   return (
     <main className="min-h-dvh flex items-center justify-center p-4 sm:p-6 bg-surface-subtle">
-      <section className="w-full max-w-[480px] rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xl">
+      <section className="w-full max-w-[520px] rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xl">
         <div>
           <div className="flex items-center justify-between mb-5">
             <a
@@ -80,48 +160,159 @@ export default function ProfileSetupScreen({
           >
             {t("verifiedMobile")}
           </div>
+
           <form onSubmit={submit} aria-busy={saving} className="space-y-3.5">
-            {(
-              [
-                ["business_name", t("businessName"), true],
-                ["contact_name", t("contactName"), true],
-                ["district", t("district"), false],
-                ["business_type", t("businessType"), false],
-              ] as const
-            ).map(([key, label, required]) => (
-              <label
-                key={key}
-                className="block text-xs font-bold text-slate-700"
-              >
-                {label}
+            {/* Business Name (Mandatory) */}
+            <label className="block text-xs font-bold text-slate-700">
+              {t("businessName")} <span className="text-red-500">*</span>
+              <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
+                <input
+                  required
+                  value={form.business_name}
+                  onChange={(e) =>
+                    setForm({ ...form, business_name: e.target.value })
+                  }
+                  className="w-full border-0 outline-none bg-transparent text-ink text-sm"
+                  placeholder="e.g. Royal Trade Stores"
+                />
+              </div>
+            </label>
+
+            {/* Contact Name (Mandatory) */}
+            <label className="block text-xs font-bold text-slate-700">
+              {t("contactName")} <span className="text-red-500">*</span>
+              <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
+                <input
+                  required
+                  value={form.contact_name}
+                  onChange={(e) =>
+                    setForm({ ...form, contact_name: e.target.value })
+                  }
+                  className="w-full border-0 outline-none bg-transparent text-ink text-sm"
+                  placeholder="e.g. John Perera"
+                />
+              </div>
+            </label>
+
+            {/* Billing Address Header */}
+            <div className="pt-2 border-t border-slate-100">
+              <span className="block text-xs font-extrabold tracking-wider uppercase text-slate-500 mb-2">
+                Billing Address
+              </span>
+
+              {/* Province (Mandatory Dropdown) */}
+              <label className="block text-xs font-bold text-slate-700 mb-3">
+                {t("province")} <span className="text-red-500">*</span>
+                <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
+                  <select
+                    required
+                    value={form.province}
+                    onChange={(e) => handleProvinceChange(e.target.value)}
+                    className="w-full border-0 outline-none bg-transparent text-ink text-sm font-medium cursor-pointer"
+                  >
+                    <option value="">{t("selectProvince")}</option>
+                    {provinces.map((prov) => (
+                      <option key={prov.id} value={prov.name_en}>
+                        {getLocalizedName(prov)} ({prov.name_en})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </label>
+
+              {/* District (Mandatory Dropdown) */}
+              <label className="block text-xs font-bold text-slate-700 mb-3">
+                {t("district")} <span className="text-red-500">*</span>
+                <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
+                  <select
+                    required
+                    disabled={!form.province}
+                    value={form.district}
+                    onChange={(e) => handleDistrictChange(e.target.value)}
+                    className="w-full border-0 outline-none bg-transparent text-ink text-sm font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    <option value="">{t("selectDistrict")}</option>
+                    {districts.map((dist) => (
+                      <option key={dist.id} value={dist.name_en}>
+                        {getLocalizedName(dist)} ({dist.name_en})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </label>
+
+              {/* City (Mandatory Dropdown) */}
+              <label className="block text-xs font-bold text-slate-700 mb-3">
+                {t("city")} <span className="text-red-500">*</span>
+                <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
+                  <select
+                    required
+                    disabled={!form.district}
+                    value={form.city}
+                    onChange={(e) =>
+                      setForm({ ...form, city: e.target.value })
+                    }
+                    className="w-full border-0 outline-none bg-transparent text-ink text-sm font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    <option value="">{t("selectCity")}</option>
+                    {cities.map((city) => (
+                      <option key={city.id} value={city.name_en}>
+                        {getLocalizedName(city)} ({city.name_en})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </label>
+
+              {/* Street Address (Optional) */}
+              <label className="block text-xs font-bold text-slate-700 mb-3">
+                {t("streetAddress")} <small className="text-slate-400 font-normal">({t("optional")})</small>
                 <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
                   <input
-                    required={required}
-                    value={form[key]}
+                    value={form.street_address}
                     onChange={(e) =>
-                      setForm({ ...form, [key]: e.target.value })
+                      setForm({ ...form, street_address: e.target.value })
                     }
+                    placeholder="e.g. No. 45, Main Street"
                     className="w-full border-0 outline-none bg-transparent text-ink text-sm"
                   />
                 </div>
               </label>
-            ))}
+            </div>
+
+            {/* Business Type (Optional) */}
+            <label className="block text-xs font-bold text-slate-700 pt-1">
+              {t("businessType")} <small className="text-slate-400 font-normal">({t("optional")})</small>
+              <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
+                <input
+                  value={form.business_type}
+                  onChange={(e) =>
+                    setForm({ ...form, business_type: e.target.value })
+                  }
+                  placeholder="e.g. Retailer, Supermarket, Distributor"
+                  className="w-full border-0 outline-none bg-transparent text-ink text-sm"
+                />
+              </div>
+            </label>
+
             {error && (
               <div
-                className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
+                className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-medium"
                 role="alert"
                 aria-live="assertive"
               >
                 {error}
               </div>
             )}
+
             <button
-              className="w-full min-h-[48px] mt-2 border-0 bg-brand text-white rounded-xl font-bold text-sm flex items-center justify-center hover:bg-brand-dark transition-colors disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-[48px] mt-3 border-0 bg-brand text-white rounded-xl font-bold text-sm flex items-center justify-center hover:bg-brand-dark transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
               disabled={saving}
             >
               {saving ? t("submitting") : t("submitForApproval")}
             </button>
           </form>
+
           <div className="flex items-center justify-center gap-2 mt-6 pt-4 border-t border-slate-100 text-xs text-slate-600">
             <span>{t("alreadyRegistered")}</span>
             <button

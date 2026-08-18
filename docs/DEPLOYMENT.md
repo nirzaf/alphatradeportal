@@ -248,6 +248,23 @@ Compose override additionally requires the SMTP fallback secret even while
 Resend is primary. Keep both provider secrets VPS-only and rotate them
 independently.
 
+The automated deploy path runs the production environment pre-flight validator
+before Compose validation (`infra/github-runners/deploy-commit`, commit
+`af45bce1`):
+
+```bash
+python3 scripts/validate_prod_env.py /opt/ckc/.env
+```
+
+It checks: `.env` presence and parseability, absence of editor swap files
+(`.env.swp`), `ENVIRONMENT=production`, required non-placeholder secrets
+(`DB_PASSWORD`, `BETTER_AUTH_SECRET`, `INTERNAL_MAIL_TOKEN`,
+`INTERNAL_AUTH_ADMIN_TOKEN`, `BASE_DOMAIN`, `AUTH_JWT_ISSUER`,
+`AUTH_TRUSTED_ORIGINS`), domain format, `OTP_TRACE_ENABLED` forbidden, SMS
+provider rules (`console` forbidden; `textlk` requires a token, a 3–11-char
+sender ID, and an HTTPS base URL), and `MAIL_PROVIDER` rules (`resend` →
+`RESEND_API_KEY`; `smtp` → `SMTP_PASSWORD`).
+
 > **If `.env` is missing or changed, stop immediately.** Do not reconstruct it
 > from `docker inspect`, shell history, logs, or running-process arguments; those
 > sources can expose secrets and may be incomplete. Restore only from the
@@ -765,17 +782,26 @@ the VPS:
 
 ## 8. Backups
 
-Nightly cron (`30 2 * * *`) runs `scripts/backup-to-neon.sh`: full
-`pg_dump --clean --if-exists` of `alphatrade` piped into the external Neon
-Postgres in a single transaction (idempotent full restore each run). Log:
-`/var/log/ckc-backup.log`. The Neon URL lives root-only in
-`/etc/ckc-backup.env` on the VPS (never committed).
+Root crontab (`0 */2 * * *`) runs `scripts/backup-to-neon.sh`: full
+`pg_dump --clean --if-exists --no-owner --no-privileges` of `alphatrade` piped
+into the external Neon Postgres in a single transaction (idempotent full
+restore each run). Log: `/var/log/ckc-backup.log`. Secrets live root-only in
+`/etc/ckc-backup.env` on the VPS (never committed):
+
+- `NEON_URL` — the target Postgres URL (`channel_binding=require`)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` — optional SMTP delivery of the audit report
+- `BACKUP_NOTIFY_EMAIL` — recipient of the HTML backup audit report (default `superadmin@example.com`)
+
+When the SMTP variables are set, each run emails an HTML audit report with
+status, duration, source-vs-target table and row counts, and per-table row
+details (`curl --ssl-reqd` against the SMTP server).
 
 Post-backup check:
 
 ```bash
-ssh root@<vps> "tail -2 /var/log/ckc-backup.log"
-# expect: 'ckc backup done, neon public tables: 19'
+ssh root@<vps> "tail -3 /var/log/ckc-backup.log"
+# expect: 'ckc backup SUCCESS, source tables: N, target tables: M, duration: Xm Ys'
+# and, when SMTP is configured: 'Email notification sent to <address>'
 ```
 
 > Neon's pooler may return an empty `search_path` between sessions — verify

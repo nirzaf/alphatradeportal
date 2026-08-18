@@ -34,4 +34,5 @@ export { FilterChip, type FilterChipProps } from "./components/ui/FilterChip";
 export { QuantityStepper, type QuantityStepperProps } from "./components/ui/QuantityStepper";
 export { Skeleton, type SkeletonProps } from "./components/ui/Skeleton";
 export { EmptyState, type EmptyStateProps } from "./components/ui/EmptyState";
+export * from "./data/srilankaLocations";
 

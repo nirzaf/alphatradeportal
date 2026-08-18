@@ -13,7 +13,10 @@ export function getOnboardingStatus() {
 export function createOnboardingProfile(body: {
   business_name: string;
   contact_name: string;
+  province?: string;
   district?: string;
+  city?: string;
+  street_address?: string;
   business_type?: string;
   language_preference?: Language;
 }) {
@@ -26,7 +29,10 @@ export function createOnboardingProfile(body: {
 export type ProfileFields = Partial<{
   business_name: string;
   contact_name: string;
+  province: string;
   district: string;
+  city: string;
+  street_address: string;
   business_type: string;
   language_preference: Language;
 }>;

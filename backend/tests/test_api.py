@@ -193,12 +193,26 @@ def test_onboarding_profile_defaults_language_to_english(client, valid_identity)
     response = client.post(
         "/api/onboarding/profile",
         headers={"Authorization": "Bearer valid-token"},
-        json={"business_name": "New Business", "contact_name": "New Buyer"},
+        json={
+            "business_name": "New Business",
+            "contact_name": "New Buyer",
+            "province": "Western",
+            "district": "Colombo",
+            "city": "Colombo 03",
+            "street_address": "No. 10 Galle Road",
+            "business_type": "Retailer",
+        },
     )
 
     assert response.status_code == 201
-    assert session.added[0].language_preference == "en"
-    assert session.added[0].phone == "+94771234567"
+    user = session.added[0]
+    assert user.language_preference == "en"
+    assert user.phone == "+94771234567"
+    assert user.province == "Western"
+    assert user.district == "Colombo"
+    assert user.city == "Colombo 03"
+    assert user.street_address == "No. 10 Galle Road"
+    assert user.business_type == "Retailer"
 
 
 def test_onboarding_links_existing_profile_with_mixed_case_email(client, valid_identity):

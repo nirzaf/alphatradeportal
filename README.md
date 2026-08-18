@@ -28,7 +28,8 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
 | Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
 | Email delivery | Resend HTTPS API (production); SMTP fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
-| Background worker | FastAPI + Python | Processes outbox emails, reservation expiry, Gemini image enhancement, and media enhancement jobs |
+| SMS delivery | Text.lk via `sms_outbox` queue | Mandatory buyer registration OTP, invoice download links, promotional campaign broadcasts |
+| Background worker | FastAPI + Python | Processes outbox emails and SMS, reservation expiry, Gemini image enhancement, and media enhancement jobs |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
 | Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
 | Database | PostgreSQL 18.4 | Primary data store |
@@ -107,62 +108,27 @@ AlphaTradeBuyersPortal/
 │   └── package.json
 ├── backend/                        # FastAPI backend
 │   ├── app/
-│   │   ├── main.py                 # FastAPI application, CORS, lifespan, health endpoints
-│   │   ├── worker.py               # Background worker: outbox flush, reservation expiry, Gemini jobs
-│   │   ├── config.py               # Pydantic Settings (env-based, production validation)
-│   │   ├── database.py             # Async engine, session factory, Base class
+│   │   ├── main.py                 # FastAPI application, CORS, lifespan, router registration, health endpoints
+│   │   ├── worker.py               # Background worker: email/SMS outbox flush, reservation expiry, Gemini jobs
 │   │   ├── dependencies.py         # get_current_portal_user, CurrentUser type
-│   │   ├── security/               # JWKS cache, token validation, permissions, sensitive value redaction
-│   │   ├── models/                 # SQLAlchemy ORM models (9 files)
-│   │   │   ├── user.py             # portal_users, UserRole, UserStatus enums
-│   │   │   ├── product.py          # products, product_images, staged_product_uploads, product_image_enhancements, product_categories, stock_adjustments
-│   │   │   ├── order.py            # orders, order_items, order_status_history, idempotency_keys
-│   │   │   ├── notification.py     # notifications
-│   │   │   ├── email_outbox.py     # email_outbox (transactional outbox pattern)
-│   │   │   ├── audit_event.py      # audit_events (append-only)
-│   │   │   ├── auth_audit_log.py   # auth_audit_logs
-│   │   │   ├── retention.py        # retention_snapshots
-│   │   │   └── system_setting.py   # system_settings (runtime-tunable config)
-│   │   ├── schemas/                # Pydantic v2 request/response schemas (7 files)
-│   │   │   ├── buyer.py            # Buyer status update schemas
-│   │   │   ├── notification.py     # Notification response schemas
-│   │   │   ├── order.py            # Order create/response schemas
-│   │   │   ├── portal.py           # Portal aggregated data schemas
-│   │   │   ├── product.py          # Product/category schemas
-│   │   │   ├── super_admin.py      # Super Admin operation schemas
-│   │   │   └── users.py            # User profile schemas
-│   │   ├── routers/                # API route handlers (13 files)
-│   │   │   ├── users.py            # GET /api/users/me, /api/users/active, PATCH /api/users/me/profile
-│   │   │   ├── onboarding.py       # GET/POST /api/onboarding/status, /api/onboarding/profile
-│   │   │   ├── portal.py           # GET /api/portal (aggregated data)
-│   │   │   ├── buyers.py           # GET/PATCH /api/admin/buyers
-│   │   │   ├── catalog.py          # POST/PUT /api/admin/catalog (legacy upsert)
-│   │   │   ├── orders.py           # POST/GET /api/orders (buyer-facing, idempotent)
-│   │   │   ├── admin_orders.py     # GET/POST/PATCH/PUT /api/admin/orders/*
-│   │   │   ├── products.py         # Catalog + admin product CRUD + bulk-upsert + categories + image enhancement
-│   │   │   ├── notifications.py    # Notification endpoints
-│   │   │   ├── uploads.py          # POST /api/admin/upload/product-images (RustFS; singular compatibility route retained)
-│   │   │   ├── super_admin.py      # Super Admin: users, database/log operations, overrides, settings, audit, health
-│   │   │   ├── media.py            # Centralized media library: upload, metadata, usage, Gemini enhancement
-│   │   │   └── system_logs.py      # GET /api/v1/system/logs/{correlation_id} (Loki trace)
-│   │   ├── services/               # Business logic (16 modules)
-│   │   │   ├── order_state.py      # Order state machine
-│   │   │   ├── outbox_service.py   # Transactional email outbox with retry
-│   │   │   ├── mail_service.py     # HTTP client to auth-service /internal/mail/send
-│   │   │   ├── audit_service.py    # Append-only audit event recording
-│   │   │   ├── pagination.py       # Page parameter normalization
-│   │   │   ├── auth_admin_service.py  # Auth-service internal API (revoke-sessions, reset-mfa, password-reset)
-│   │   │   ├── runtime_settings.py    # System settings read/write + buyer maintenance mode
-│   │   │   ├── runtime_secrets.py     # Encrypted runtime secret management
-│   │   │   ├── database_inspector.py  # Allowlisted, redacted, read-only Super Admin record inspection
-│   │   │   ├── product_catalog.py     # Catalog query, product CRUD, category management
-│   │   │   ├── product_uploads.py     # Staged image upload, magic byte validation, dimension guards, and cleanup
-│   │   │   ├── reservation_expiry.py  # Scheduled release of expired order reservations
-│   │   │   ├── object_storage.py      # S3/RustFS client factory and bucket operations
-│   │   │   ├── image_enhancement.py   # Gemini image enhancement worker + review pipeline
-│   │   │   ├── media_enhancement.py   # Media-library Gemini queue + worker
-│   │   │   └── order_override.py      # Super Admin order decision override logic
-│   │   └── migrations/versions/    # Alembic through revision 020_media_library
+│   │   ├── modules/                # Feature-owned business logic (one package per domain)
+│   │   │   ├── buyers/             # users_router, onboarding_router, portal_router, admin_router (approve/suspend), models, schemas
+│   │   │   ├── catalog/            # products_router (catalog + admin CRUD + categories + image enhancement), router (legacy sync), uploads_router, service, uploads
+│   │   │   ├── orders/             # router (submit/list/detail/cancel/invoice), admin_router (approve/reject/alter/status/items/shipment), state_machine, invoice_generator, invoice_tokens, reservation_expiry, override
+│   │   │   ├── notifications/      # router, outbox (email + SMS), email_outbox, sms_outbox, worker
+│   │   │   ├── media/              # router (media library CRUD/upload/enhance/sync), media_enhancement, image_enhancement, worker
+│   │   │   ├── inventory/          # services (feature-flagged stock checks/reservations)
+│   │   │   └── administration/     # router (super-admin), business_content_router (incl. promo broadcast), system_logs_router, runtime_settings, database_inspector, auth_service, audit, retention
+│   │   ├── platform/               # Cross-cutting infrastructure shared by all modules
+│   │   │   ├── auth/               # jwt_verifier (EdDSA/JWKS), jwks_cache
+│   │   │   ├── http/               # health, middleware (incl. /api → /api/v1 rewrite), exceptions
+│   │   │   ├── database/           # database.py, pagination.py
+│   │   │   ├── email/              # service.py (internal mail client to auth-service)
+│   │   │   ├── sms/                # service.py (Text.lk client)
+│   │   │   ├── storage/            # object_storage.py (RustFS/S3)
+│   │   │   ├── observability/      # observability.py, redaction.py
+│   │   │   └── settings/           # config.py (feature flags), secrets.py
+│   │   └── migrations/versions/    # Alembic through revision 021_invoices_and_sms_outbox
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -258,13 +224,17 @@ out the primary application flows.
 | POST | `/api/orders` | Buyer | Submit an order from cart (idempotency-key aware) |
 | GET | `/api/orders` | Buyer | Current user's order history |
 | GET | `/api/orders/{order_number}` | Buyer | Single order detail |
+| POST | `/api/orders/{order_number}/cancel` | Buyer | Cancel own submitted order before admin approval (reason, stock release, admin alert) |
+| GET | `/api/orders/{order_number}/invoice` | Buyer | Download the post-approval PDF invoice (session or 7-day `?token=`) |
+| GET | `/api/invoices/{token}` | Public (token) | Time-limited (7-day) invoice download from SMS/email links |
 | GET | `/api/admin/buyers` | Admin | List buyers with spend metrics |
 | PATCH | `/api/admin/buyers/{id}/status` | Admin + email OTP | Update buyer status (approve/suspend/disable/reject) |
 | POST / PUT | `/api/admin/catalog` | Admin | Catalog sync (legacy bulk upsert) |
 | GET | `/api/admin/orders` | Admin | All orders with search/filters |
 | GET | `/api/admin/orders/{order_id}` | Admin | Order detail with timeline |
-| POST | `/api/admin/orders/{order_id}/approve` | Admin | Approve a pending order |
-| POST | `/api/admin/orders/{order_id}/reject` | Admin | Reject a pending order (mandatory reason) |
+| POST | `/api/admin/orders/{order_id}/approve` | Admin | Approve a pending order (generates PDF invoice + queues Text.lk SMS) |
+| POST | `/api/admin/orders/{order_id}/reject` | Admin | Reject with structured reason code + custom reason |
+| POST | `/api/admin/orders/{order_id}/alter` | Admin | Alter order items (quantity reduction/removal) with structured reason |
 | PATCH | `/api/admin/orders/{order_id}/status` | Admin | Advance fulfilment state |
 | PUT | `/api/admin/orders/{order_id}/items` | Admin | Replace order line items |
 | POST | `/api/admin/orders/{order_id}/shipment` | Admin | Record shipment |
@@ -314,6 +284,9 @@ out the primary application flows.
 | POST | `/api/admin/categories` | Admin | Create a configurable product category |
 | PATCH | `/api/admin/categories/{category_id}` | Admin | Rename, reorder, enable, or disable a category |
 | GET | `/api/admin/products/sku-availability` | Admin | Debounced SKU uniqueness check |
+| GET | `/api/admin/business-content` | Admin | Read audited customer-facing business content (incl. promotional banner settings) |
+| PATCH | `/api/admin/business-content` | Admin | Update business content and promotional banner settings (audited reason required) |
+| POST | `/api/admin/business-content/broadcast` | Admin | Broadcast the active promo campaign: SMS mandatory (Text.lk), email supplemental |
 | GET | `/api/v1/system/logs/{correlation_id}` | Super Admin (elevated) | Reconstruct one request by correlation ID |
 
 ## Database Schema
@@ -322,19 +295,21 @@ out the primary application flows.
 
 - **portal_users** – Buyer and admin business profiles linked to Better Auth identities
 - **products** – Catalog items with SKU, category, price, stock, images
-- **orders** – Purchase orders with status tracking (submitted → approved/rejected → processing → dispatched → delivered)
+- **orders** – Purchase orders with status tracking (submitted → approved/rejected → processing → dispatched → delivered, plus buyer cancel before approval)
 - **order_items** – Line items linking orders to products with immutable snapshots
 - **order_status_history** – Append-only timeline of state transitions
 - **idempotency_keys** – Order submission idempotency (24h TTL)
 - **notifications** – In-app notifications per user
 - **email_outbox** – Transactional email queue with retry (max 5 attempts)
+- **sms_outbox** – Text.lk SMS delivery queue (invoice links, promo broadcasts; status/next-attempt/correlation tracking)
 - **audit_events** – Append-only business audit trail
 - **auth_audit_logs** – Security and authorization audit events
 - **retention_snapshots** – Periodic buyer retention metrics (7/30/90-day)
 - **stock_adjustments** – Manual/automatic stock change audit trail
-- **system_settings** – Runtime-tunable configuration (buyer maintenance mode, inventory flag, outbox settings)
+- **system_settings** – Runtime-tunable configuration (buyer maintenance mode, inventory flag, outbox settings, promo banner keys)
 - **staged_product_uploads** – Administrator-owned RustFS objects awaiting a successful product save
 - **product_image_enhancements** / **product_image_jobs** – Gemini candidates, review state, retries, and processing metadata
+- **product_categories** – Configurable product categories (ordering, visibility)
 - **media_assets** – Centralized media library: uploaded images with metadata, alt text, enhancement state, and catalog usage tracking
 - **media_asset_jobs** – Durable Gemini enhancement queue for media library assets (status, retry, approval)
 
@@ -479,7 +454,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `020_media_library`, before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `021_invoices_and_sms_outbox`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 
@@ -596,7 +571,7 @@ page overflow. Compact repeated actions use shared Lucide icons with tooltips;
 save, submit, approval, rejection, archive, restore, and security actions keep
 visible text labels.
 
-Transactional mail uses 15 branded English templates with an embedded official ATC logo, responsive email-safe HTML, matching plain text, safe CTA fallbacks, and available account/order context such as reason, order reference, and status. Both Resend and SMTP use the same rendering pipeline.
+Transactional mail uses 19 branded English templates with an embedded official ATC logo, responsive email-safe HTML, matching plain text, safe CTA fallbacks, and available account/order context such as reason, order reference, and status. Both Resend and SMTP use the same rendering pipeline. The set includes admin alerts (`admin-order-submitted`, `admin-order-cancelled`) and promotional campaign templates (`promo-new-products`, `promo-promotional-offers`). Business SMS (invoice download links, promo broadcasts) is delivered through Text.lk via the durable `sms_outbox` queue.
 
 The current Buyer UI adds segmented six-digit OTP entry, responsive catalog skeletons and row sizing, a profile/account menu, explicit cart removal and order-review confirmation, accessible spend-chart data, and actionable empty states. The Admin UI uses a shared branded authentication shell, a clearer responsive header, localized retention labels, and an explicit dashboard refresh action. These refinements are scoped so the Super Admin control-plane styling and established red/black/white theme remain intact.
 
