@@ -28,13 +28,15 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
   "account-reactivated": { name: "Buyer", businessName: "Buyer Stores" },
   "order-confirmation": { name: "Buyer", businessName: "Buyer Stores", orderNumber: "AT-100", status: "submitted" },
   "order-status-update": { name: "Buyer", businessName: "Buyer Stores", orderNumber: "AT-100", status: "dispatched", reason: "Handed to the carrier." },
+  "admin-order-submitted": { name: "Admin", businessName: "Buyer Stores", orderNumber: "AT-100", totalAmount: "15000.00", itemCount: "3", contactName: "Perera" },
+  "admin-order-cancelled": { name: "Admin", businessName: "Buyer Stores", orderNumber: "AT-100", totalAmount: "15000.00", reason: "Customer requested cancellation" },
   "super-admin-otp": { name: "Super Admin", code: "654321" },
   "admin-otp": { name: "Admin", code: "654321" },
   "mfa-reset": { name: "Admin" },
 };
 
 test("all mail templates use the complete official branded shell", () => {
-  assert.equal(MAIL_TEMPLATE_NAMES.length, 15);
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 17);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(template, "recipient@example.com", sampleData[template], brandContext);
 

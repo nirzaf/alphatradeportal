@@ -27,7 +27,7 @@ ORDER_STATUSES = {
 
 # Allowed forward transitions per §9
 ORDER_TRANSITIONS: dict[str, set[str]] = {
-    "submitted": {"approved", "rejected"},
+    "submitted": {"approved", "rejected", "cancelled"},
     "approved": {"processing", "cancelled"},
     "processing": {"dispatched", "cancelled"},
     "dispatched": {"delivered"},

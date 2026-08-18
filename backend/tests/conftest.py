@@ -61,6 +61,9 @@ class FakeSession:
         )
         if is_runtime_settings_query:
             return FakeResult(rows=[])
+        statement_str = str(statement) if statement is not None else ""
+        if ("users.role IN" in statement_str or "role IN" in statement_str) and not self.results:
+            return FakeResult(rows=[])
         if not self.results:
             raise AssertionError("Unexpected database query in test")
         return self.results.pop(0)

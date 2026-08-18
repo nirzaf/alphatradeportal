@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { FileText, PackageCheck } from "lucide-react";
+import { AlertTriangle, FileText, PackageCheck, XCircle } from "lucide-react";
 import { Dialog, localizeStatus, useLanguage } from "@alphatrade/shared";
-import { getOrderDetail } from "@/api/orders";
+import { cancelMyOrder, getOrderDetail } from "@/api/orders";
 import type { OrderDetail } from "@alphatrade/shared";
 
 type Props = {
@@ -14,6 +14,11 @@ export default function TrackingDrawer({ order, onClose }: Props) {
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelledMessage, setCancelledMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -28,10 +33,51 @@ export default function TrackingDrawer({ order, onClose }: Props) {
   const status = detail?.status ?? order.status;
   const shipment = [detail?.carrier, detail?.tracking_reference].filter(Boolean).join(" · ");
   const isApprovedOrBeyond = ["approved", "processing", "dispatched", "delivered"].includes(status);
+  const isSubmitted = status === "submitted";
+
+  async function handleCancelOrder() {
+    const orderNum = detail?.order_number || order.id;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await cancelMyOrder(orderNum, cancelReason.trim() || undefined);
+      setCancelledMessage(t("orderCancelledSuccess", { id: orderNum }));
+      setConfirmingCancel(false);
+      setDetail(prev => {
+        if (!prev) return prev;
+        const now = new Date().toISOString();
+        return {
+          ...prev,
+          status: "cancelled",
+          cancel_reason: cancelReason.trim() || "Cancelled by buyer",
+          history: [
+            ...prev.history,
+            {
+              from_status: "submitted",
+              to_status: "cancelled",
+              actor_role: "buyer",
+              reason: cancelReason.trim() || "Cancelled by buyer",
+              created_at: now,
+            },
+          ],
+        };
+      });
+    } catch (err: any) {
+      setCancelError(err?.message || t("generalError"));
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   return (
     <Dialog variant="drawer" kicker={t("orderStatus")} title={t("tracking", { id: order.id })} closeLabel={t("close")} onClose={onClose}>
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+          {cancelledMessage && (
+            <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold" role="status" aria-live="polite">
+              {cancelledMessage}
+            </div>
+          )}
+
           <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-1">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("currentStatus")}</span>
             <h3 className="font-display font-extrabold text-lg text-ink">{localizeStatus(status, language)}</h3>
@@ -39,6 +85,11 @@ export default function TrackingDrawer({ order, onClose }: Props) {
             {detail?.rejection_reason && (
               <div className="mt-2 pt-2 border-t border-slate-200 text-xs text-red-700">
                 <span className="font-bold">{t("rejectReason")}:</span> {detail.rejection_reason}
+              </div>
+            )}
+            {detail?.cancel_reason && status === "cancelled" && (
+              <div className="mt-2 pt-2 border-t border-slate-200 text-xs text-amber-800">
+                <span className="font-bold">{t("cancel")}:</span> {detail.cancel_reason}
               </div>
             )}
           </div>
@@ -58,6 +109,70 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                 <FileText size={14} className="text-slate-600" aria-hidden="true" />
                 <span>{t("downloadInvoice")}</span>
               </a>
+            </div>
+          )}
+
+          {isSubmitted && !confirmingCancel && (
+            <div className="p-3.5 rounded-2xl border border-amber-200/80 bg-amber-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <span className="block text-xs font-bold text-amber-900">{t("cancelOrder")}</span>
+                <span className="block text-[11px] text-amber-700">You can cancel this order while it is awaiting review.</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmingCancel(true)}
+                className="inline-flex min-h-[38px] px-3.5 py-1.5 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-900 font-bold text-xs items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
+              >
+                <XCircle size={14} className="text-amber-700" aria-hidden="true" />
+                <span>{t("cancelOrder")}</span>
+              </button>
+            </div>
+          )}
+
+          {confirmingCancel && (
+            <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50/60 space-y-3" role="alert">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle size={18} className="text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <h4 className="font-bold text-xs text-rose-950">{t("confirmCancelOrderTitle")}</h4>
+                  <p className="text-[11px] text-rose-800 mt-0.5">
+                    {t("confirmCancelOrderDesc", { id: detail?.order_number || order.id })}
+                  </p>
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder={t("cancelReasonPlaceholder")}
+                className="w-full text-xs px-3 py-2 rounded-xl border border-rose-300 bg-white text-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                maxLength={200}
+                disabled={cancelling}
+              />
+
+              {cancelError && (
+                <p className="text-[11px] text-rose-700 font-medium">{cancelError}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => { setConfirmingCancel(false); setCancelError(null); }}
+                  disabled={cancelling}
+                  className="min-h-[36px] px-3.5 py-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {t("keepOrder")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelOrder}
+                  disabled={cancelling}
+                  className="min-h-[36px] px-3.5 py-1 rounded-xl border border-rose-600 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-xs"
+                >
+                  {cancelling ? t("cancellingOrder") : t("confirmCancelOrder")}
+                </button>
+              </div>
             </div>
           )}
 
@@ -118,3 +233,4 @@ export default function TrackingDrawer({ order, onClose }: Props) {
     </Dialog>
   );
 }
+
