@@ -141,7 +141,7 @@ export default function ProductFormFields({
         </label>
 
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">
-          <span>{t("stock")}</span>
+          <span>{t("stock")} <span className="text-slate-400 font-normal">({t("optional")})</span></span>
           <input
             name="stock"
             type="number"
@@ -149,9 +149,9 @@ export default function ProductFormFields({
             step="1"
             inputMode="numeric"
             value={value.stock}
+            placeholder="0"
             onChange={event => onFieldChange("stock", event.target.value)}
             aria-invalid={Boolean(errors.stock)}
-            required
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
           {errors.stock && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.stock}</small>}

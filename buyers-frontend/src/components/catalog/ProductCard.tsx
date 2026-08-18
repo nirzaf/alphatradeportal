@@ -91,15 +91,11 @@ export function ProductCard({
 
   const stockStatusVariant = isOutOfStock
     ? "empty"
-    : product.stock <= 10
-      ? "low"
-      : "ok";
+    : "ok";
 
   const stockStatusLabel = isOutOfStock
     ? t("outOfStock")
-    : product.stock <= 10
-      ? t("lowStockWarning", { count: formatNumber(product.stock) })
-      : t("casesAvailable", { count: formatNumber(product.stock) });
+    : t("inStock");
 
   return (
     <article
