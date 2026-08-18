@@ -1,6 +1,7 @@
 import { IconButton, Pagination, ResponsiveTable, localizeCategory, useLanguage } from "@alphatrade/shared";
 import type { AdminProductDetail } from "@/api/catalog";
 import { Archive, ArchiveRestore, Image, Package, Pencil, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import CatalogMobileCard from "./CatalogMobileCard";
 
 type Props = { products: AdminProductDetail[]; categories: string[]; loading: boolean; error: string; page: number; totalCount: number; search: string; category: string; inStock: boolean; activity: "active" | "archived" | "all"; onSearch: (value: string) => void; onCategory: (value: string) => void; onStock: (value: boolean) => void; onActivity: (value: "active" | "archived" | "all") => void; onClearFilters: () => void; onPage: (page: number) => void; onManageCategories: () => void; onAddProduct: () => void; onOpenProduct: (product: AdminProductDetail) => void; onEditProduct: (product: AdminProductDetail) => void; onStatus: (product: AdminProductDetail, active: boolean) => void };
 
@@ -72,6 +73,7 @@ export default function CatalogSection({ products, categories, loading, error, p
           {hasFilters && <button type="button" className="text-xs font-bold text-slate-500 hover:text-brand cursor-pointer underline ml-2" onClick={onClearFilters}>{t("clearFilters")}</button>}
         </div>
 
+        <div className="max-tablet:hidden">
         <ResponsiveTable<AdminProductDetail>
           caption={t("catalogManagement")}
           loading={loading}
@@ -162,6 +164,17 @@ export default function CatalogSection({ products, categories, loading, error, p
             }
           ]}
         />
+        </div>
+        <div className="hidden max-tablet:block p-3" aria-label={t("catalogManagement")}>
+          {loading ? (
+            <div className="grid gap-3" role="status" aria-live="polite">
+              <span className="sr-only">{t("loadingCatalog")}</span>
+              {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-48 animate-pulse rounded-xl border border-slate-200 bg-slate-100" aria-hidden="true" />)}
+            </div>
+          ) : products.length ? (
+            <div className="grid gap-3">{products.map(product => <CatalogMobileCard key={product.id} product={product} onOpen={onOpenProduct} onEdit={onEditProduct} onStatus={onStatus} />)}</div>
+          ) : <div className="min-h-[120px] py-8 text-center"><Package size={24} className="mx-auto mb-2 text-slate-400" aria-hidden="true" /><h3 className="font-display font-bold text-base text-ink">{t("noCatalogProducts")}</h3><p className="mt-1 text-xs text-slate-500">{t("tryAnother")}</p></div>}
+        </div>
         <Pagination page={page} pageSize={10} totalCount={totalCount} disabled={loading} onPageChange={onPage} />
       </section>
     </div>
