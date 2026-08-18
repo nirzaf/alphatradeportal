@@ -7,7 +7,7 @@ import json
 from typing import Any, Literal
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, literal_column, or_, select
+from sqlalchemy import and_, func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -119,21 +119,26 @@ def _build_search_condition(search: str | None) -> Any | None:
     cleaned = " ".join(search.strip().split())
     if not cleaned:
         return None
-    empty = literal_column("''")
-    separator = literal_column("' '")
-    searchable_text = (
-        func.coalesce(Product.name, empty)
-        + separator
-        + func.coalesce(Product.sku, empty)
-        + separator
-        + func.coalesce(Product.category, empty)
-        + separator
-        + func.coalesce(Product.badge, empty)
-    )
-    vector = func.to_tsvector(literal_column("'simple'::regconfig"), searchable_text)
-    return vector.op("@@")(
-        func.plainto_tsquery(literal_column("'simple'::regconfig"), cleaned)
-    )
+    import re
+    tokens = re.findall(r"[\w]+", cleaned)
+    tsquery_str = " & ".join(f"{token}:*" for token in tokens) if tokens else cleaned
+    # Use raw SQL to match the GIN index expression exactly (migration 011)
+    # This allows PostgreSQL to use the ix_products_catalog_search_fts index for both
+    # exact terms and prefix partial matches (e.g. 'colg' matching 'colgate').
+    search_condition = text(
+        """(to_tsvector('simple',
+            coalesce(name, '') || ' ' ||
+            coalesce(sku, '') || ' ' ||
+            coalesce(category, '') || ' ' ||
+            coalesce(badge, '')
+        ) @@ to_tsquery('simple', :prefix_query) OR to_tsvector('simple',
+            coalesce(name, '') || ' ' ||
+            coalesce(sku, '') || ' ' ||
+            coalesce(category, '') || ' ' ||
+            coalesce(badge, '')
+        ) @@ plainto_tsquery('simple', :search))"""
+    ).bindparams(prefix_query=tsquery_str, search=cleaned)
+    return search_condition
 
 
 def _build_filter_conditions(

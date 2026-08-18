@@ -239,9 +239,13 @@ def test_catalog_search_expression_matches_the_gin_index_definition():
     condition = _build_search_condition("tea")
     sql = str(condition.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
 
-    assert "concat_ws" not in sql
-    assert "coalesce(products.name, '') || ' ' || coalesce(products.sku, '')" in sql
-    assert "coalesce(products.category, '') || ' ' || coalesce(products.badge, '')" in sql
+    # Raw SQL must match the GIN index expression exactly (migration 011)
+    assert "to_tsvector('simple'" in sql
+    assert "coalesce(name, '')" in sql
+    assert "coalesce(sku, '')" in sql
+    assert "coalesce(category, '')" in sql
+    assert "coalesce(badge, '')" in sql
+    assert "@@ plainto_tsquery('simple'" in sql
 
 
 def test_operational_probes_use_readiness_and_observability_is_loopback_only():
