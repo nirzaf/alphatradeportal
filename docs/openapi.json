@@ -6764,6 +6764,17 @@
             "type": "string",
             "title": "Contact Name"
           },
+          "province": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province"
+          },
           "district": {
             "anyOf": [
               {
@@ -6774,6 +6785,28 @@
               }
             ],
             "title": "District"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "street_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Street Address"
           },
           "business_type": {
             "anyOf": [
@@ -8088,6 +8121,18 @@
             ],
             "title": "Contact Name"
           },
+          "province": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province"
+          },
           "district": {
             "anyOf": [
               {
@@ -8099,6 +8144,30 @@
               }
             ],
             "title": "District"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "street_address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Street Address"
           },
           "business_type": {
             "anyOf": [
@@ -8649,6 +8718,17 @@
             "title": "Email Verified",
             "default": false
           },
+          "province": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province"
+          },
           "district": {
             "anyOf": [
               {
@@ -8659,6 +8739,28 @@
               }
             ],
             "title": "District"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "street_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Street Address"
           },
           "business_type": {
             "anyOf": [

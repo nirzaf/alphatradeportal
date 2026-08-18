@@ -2,7 +2,7 @@
 
 **Host:** `200.141.10.97` (Hostinger VPS)
 **IPv6:** `2a02:4780:63:295e::1/48`
-**Last updated:** 2026-08-13
+**Last updated:** 2026-08-18
 **Status:** ALPHA TRADE CENTRE portal deployed alongside the pre-existing L4L stack. Public portal names are derived from `BASE_DOMAIN` in `/opt/ckc/.env`.
 
 ---
@@ -179,9 +179,9 @@ docker compose ... --profile seed run --rm seed        # catalog + portal_users
 
 > **Note:** `docker compose run` does **not** rebuild images — always `build` the seed services after changing their source.
 
-#### Backups (nightly, to Neon Postgres)
+#### Backups (every 2 hours, to Neon Postgres)
 
-A cron job (`30 2 * * *`, root crontab) runs `/opt/ckc/scripts/backup-to-neon.sh`:
+A cron job (`0 */2 * * *`, root crontab) runs `/opt/ckc/scripts/backup-to-neon.sh`:
 `pg_dump --clean --if-exists --no-owner --no-privileges` of the `alphatrade`
 database is piped into the external Neon target (`neondb`, us-east-2) in a
 single transaction — each run is a full idempotent restore. Log:
@@ -189,6 +189,7 @@ single transaction — each run is a full idempotent restore. Log:
 
 Operational notes:
 - The Neon URL is **not** embedded in the script; it is read from a root-only env file `/etc/ckc-backup.env` (the script sources it and fails if `NEON_URL` is unset)
+- `/etc/ckc-backup.env` additionally carries optional SMTP delivery settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`) and `BACKUP_NOTIFY_EMAIL` (default `quadrate.lk@gmail.com`); when configured, every run emails an HTML audit report with status, duration, source-vs-target table/row counts, and per-table rows
 - Neon's pooler can return an empty `search_path` between sessions — when verifying restored data, qualify tables: `SELECT count(*) FROM public.products`
 - Restore drill: point `psql` at a fresh database and pipe the same dump
 
@@ -285,7 +286,7 @@ firewall or Cloudflare Tunnel.
 | Cloudflare API-key rotation deferred | DNS/tunnel automation remains dashboard-managed | Owner will rotate the exposed key later; prefer a scoped token afterward |
 | Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if suspected |
 
-**Resolved baseline:** DNS is live, a Cloudflare Origin CA certificate is installed, Resend is the primary production mail provider with SMTP fallback retained, PostgreSQL 18.4 query observability is enabled, and nightly backups target Neon Postgres. The repository now expects Alembic head `020_media_library`; confirm the live migration job reports that value after the next deployment rather than treating this document as runtime evidence.
+**Resolved baseline:** DNS is live, a Cloudflare Origin CA certificate is installed, Resend is the primary production mail provider with SMTP fallback retained, PostgreSQL 18.4 query observability is enabled, and backups every 2 hours target Neon Postgres with email audit reports. The repository now expects Alembic head `021_invoices_and_sms_outbox`; confirm the live migration job reports that value after the next deployment rather than treating this document as runtime evidence.
 
 ---
 

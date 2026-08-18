@@ -72,10 +72,13 @@ for the `production` Environment controls, then runs
 `infra/github-runners/deploy-commit` on the `alphatrade-prod` runner.
 
 The deployment wrapper creates a pre-release backup, preserves `/opt/ckc/.env`,
-database and RustFS volumes, validates Compose, runs the configured migration
-services, starts only the CKC stack, and performs bounded health checks. The
-deployed commit is recorded at `/opt/ckc/.deployed-commit`. The unrelated
-`l4l` Compose project is never touched.
+database and RustFS volumes, runs the production environment pre-flight
+validator (`scripts/validate_prod_env.py` — env presence/parse, required
+secrets, domain format, `OTP_TRACE_ENABLED` forbidden, SMS and mail provider
+rules), validates Compose, runs the configured migration services, starts only
+the CKC stack, and performs bounded health checks. The deployed commit is
+recorded at `/opt/ckc/.deployed-commit`. The unrelated `l4l` Compose project is
+never touched.
 
 ### 4. Observe the result in GitHub
 

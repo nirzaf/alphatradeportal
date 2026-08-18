@@ -20,7 +20,8 @@ separate physical CI host or a VM with a separate kernel; a compromised VPS
 kernel or Docker daemon remains a residual risk. A separate CI VM is preferred
 when available.
 
-The self-hosted workflows use shell-based exact-SHA fetching and the runner's
+The self-hosted workflows use shell-based exact-SHA fetching with the runner's
+`github.token` (tokenized `git fetch --no-tags --depth=1` URL) and the runner's
 pre-provisioned toolchains, so they do not depend on GitHub action archive
 downloads for checkout or runtime setup. If artifact upload is added later,
 review and pin the action to an approved immutable commit SHA.
@@ -96,7 +97,7 @@ available.
 ## CI flow
 
 `CI` runs on pull requests and pushes to `main`. Each isolated job fetches the
-exact workflow SHA with a shallow anonymous HTTPS Git fetch; this avoids
+exact workflow SHA with a shallow tokenized HTTPS Git fetch (`x-access-token:${{ github.token }}`); this avoids
 depending on the GitHub Actions checkout archive endpoint or runner-host
 credentials. The quality job runs all
 existing backend, auth, shared, frontend, build, and Compose checks. The E2E
@@ -117,10 +118,11 @@ commit. The host wrapper:
 
 1. verifies `/opt/ckc/.env` exists with mode `0600`;
 2. creates a backup excluding `.env`, TLS material, and database/RustFS data;
-3. validates Compose configuration;
-4. builds the exact source archive;
-5. runs migrations before serving the new containers;
-6. starts only the `ckc` Compose project and performs bounded health checks.
+3. runs the production environment pre-flight validator (`python3 scripts/validate_prod_env.py /opt/ckc/.env`);
+4. validates Compose configuration;
+5. builds the exact source archive;
+6. runs migrations before serving the new containers;
+7. starts only the `ckc` Compose project and performs bounded health checks.
 
 It does not use `down --volumes`, global Docker prune, `latest` image tags, or
 any command against `l4l`. The deployed SHA is recorded in

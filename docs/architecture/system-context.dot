@@ -35,7 +35,7 @@ digraph system_context {
 
   // ---- Edges: integrations ----
   portal -> smtp [label="mail: auth-service nodemailer\n(verification/reset) + app outbox\nflusher → /internal/mail/send → SMTP", style=dashed];
-  portal -> neon [label="nightly pg_dump\n(backup cron)", style=dashed];
+  portal -> neon [label="pg_dump every 2 hours\n(backup cron)", style=dashed];
 
   // ---- Co-location note ----
   l4l -> cloudflare [label="served via Caddy :80/:443\n(separate stack — not part of portal)", style=dotted, color="#a8a1bd"];

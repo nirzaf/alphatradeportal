@@ -47,6 +47,10 @@ graphify-out/
 # opencode / agent skills (global, not project)
 .agents/
 
+# Scratch directory
+scratch/
+
 # Super admin build output
 super-admin-frontend/dist
 super-admin-frontend/.vite
+

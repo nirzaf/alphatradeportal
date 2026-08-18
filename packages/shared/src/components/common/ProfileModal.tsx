@@ -19,7 +19,10 @@ type Props = {
 const EMPTY_FORM = {
   business_name: "",
   contact_name: "",
+  province: "",
   district: "",
+  city: "",
+  street_address: "",
   business_type: "",
 };
 
@@ -27,7 +30,10 @@ function profileFormFromUser(user: User) {
   return {
     business_name: user.business_name ?? "",
     contact_name: user.contact_name ?? user.name ?? "",
+    province: user.province ?? "",
     district: user.district ?? "",
+    city: user.city ?? "",
+    street_address: user.street_address ?? "",
     business_type: user.business_type ?? "",
   };
 }
