@@ -5,10 +5,11 @@ See @README.md for project overview and @package.json for the root npm scripts. 
 scripts delegate frontend work to the pnpm workspace; use `npm run ...` for the
 documented aggregate workflows.
 
-## Code Style Guidelines
-- Use descriptive variable names
-- Follow existing patterns in the codebase
-- Extract complex conditions into meaningful boolean variables
+Pushing to `main` deploys the exact CI-passed commit to production automatically:
+`.github/workflows/cd.yml` runs on the self-hosted `alphatrade-prod` runner and calls
+`infra/github-runners/deploy-commit` against the live VPS. CI itself (`alphatrade-ci`
+runner, `.github/workflows/ci.yml`) runs only the unit/typecheck suites; the
+integration, E2E, and coverage gates run locally via `npm run test:ci` before pushing.
 
 ## Architecture Notes
 
