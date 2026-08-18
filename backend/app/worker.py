@@ -3,26 +3,26 @@ import asyncio
 import logging
 import time
 
-from app.database import async_session, engine
-from app.security.observability import (
+from app.platform.database.database import async_session, engine
+from app.platform.observability.observability import (
     context as observability_context,
     get_context,
     log_event,
     new_correlation_id,
 )
-from app.services import outbox_service
-from app.services.image_enhancement import worker_loop as image_enhancement_worker_loop
-from app.services.media_enhancement import worker_loop as media_enhancement_worker_loop
-from app.services.product_uploads import worker_loop as product_upload_worker_loop
-from app.services.reservation_expiry import worker_loop as reservation_expiry_worker_loop
-from app.services.runtime_settings import get_values
+from app.modules.notifications import outbox as outbox_service
+from app.modules.media.image_enhancement import worker_loop as image_enhancement_worker_loop
+from app.modules.media.media_enhancement import worker_loop as media_enhancement_worker_loop
+from app.modules.catalog.uploads import worker_loop as product_upload_worker_loop
+from app.modules.orders.reservation_expiry import worker_loop as reservation_expiry_worker_loop
+from app.modules.administration.runtime_settings import get_values
 
 logger = logging.getLogger("alphatrade.worker")
 
 
 async def _outbox_flush_loop() -> None:
     """Background loop: deliver pending transactional emails."""
-    from app.config import settings
+    from app.platform.settings.config import settings
 
     interval_seconds = settings.outbox_flush_interval_seconds
     attempt = 0

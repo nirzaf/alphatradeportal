@@ -6,16 +6,16 @@ import pytest
 from fastapi import HTTPException
 
 from app.config import settings
-from app.models.product import Product, ProductImage, ProductImageEnhancement
-from app.models.system_setting import SystemSetting
-from app.security.permissions import require_active_user, require_recent_super_admin, require_role, require_super_admin
-from app.services import runtime_settings
-from app.services.product_catalog import (
+from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement
+from app.modules.administration.system_setting import SystemSetting
+from app.modules.administration.permissions import require_active_user, require_recent_super_admin, require_role, require_super_admin
+from app.modules.administration import runtime_settings
+from app.modules.catalog.service import (
     _build_search_condition,
     catalog_product_row,
     normalized_image_urls,
 )
-from app.services.runtime_secrets import decrypt_secret, encrypt_secret
+from app.platform.settings.secrets import decrypt_secret, encrypt_secret
 from sqlalchemy.dialects import postgresql
 
 from .conftest import FakeResult, FakeSession, make_user

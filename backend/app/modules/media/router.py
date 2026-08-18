@@ -1,0 +1,600 @@
+"""Centralized Media Library API router for administrators."""
+from __future__ import annotations
+
+import hashlib
+import io
+import os
+import uuid
+import warnings
+from datetime import datetime, timezone
+from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
+
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
+from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, Field
+from sqlalchemy import BigInteger, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.platform.settings.config import settings
+from app.platform.database.database import get_db
+from app.modules.catalog.models import MediaAsset, MediaAssetJob, Product, ProductImage, ProductImageEnhancement
+from app.modules.buyers.models import User
+from app.platform.observability.observability import log_event
+from app.modules.administration.permissions import require_role
+from app.modules.administration import audit as audit_service
+from app.modules.media.image_enhancement import delete_derived_asset
+from app.modules.media.media_enhancement import enqueue_media_asset
+from app.platform.storage.object_storage import get_s3_client
+from app.modules.catalog.uploads import delete_object
+from app.modules.administration.runtime_settings import get_gemini_api_key, get_values
+
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
+
+router = APIRouter(prefix="/api/v1/admin/media", tags=["media"])
+
+ALLOWED_FORMATS = {
+    "JPEG": ("jpg", "image/jpeg"),
+    "PNG": ("png", "image/png"),
+    "WEBP": ("webp", "image/webp"),
+    "AVIF": ("avif", "image/avif"),
+}
+MAX_MEDIA_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+MAX_BATCH_UPLOAD_COUNT = 20
+READ_CHUNK_SIZE = 64 * 1024
+
+
+class MediaAssetOut(BaseModel):
+    id: int
+    filename: str
+    objectKey: str
+    publicUrl: str
+    mimeType: str
+    sizeBytes: int
+    width: int | None = None
+    height: int | None = None
+    title: str | None = None
+    altText: str | None = None
+    status: str
+    enhancedUrl: str | None = None
+    enhancementStatus: str
+    enhancementError: str | None = None
+    createdAt: str
+    updatedAt: str
+    usageCount: int = 0
+
+
+class MediaListResponse(BaseModel):
+    items: list[MediaAssetOut]
+    page: int
+    limit: int
+    totalCount: int
+    nextPage: int | None = None
+
+
+class MediaUploadResponse(BaseModel):
+    ok: bool = True
+    items: list[MediaAssetOut]
+
+
+class MediaUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=255)
+    alt_text: str | None = Field(default=None, max_length=255)
+
+
+class MediaEnhanceReviewRequest(BaseModel):
+    decision: Literal["approve", "revert"]
+
+
+def _format_media_out(asset: MediaAsset, usage_count: int = 0) -> MediaAssetOut:
+    return MediaAssetOut(
+        id=asset.id,
+        filename=asset.filename,
+        objectKey=asset.object_key,
+        publicUrl=asset.public_url,
+        mimeType=asset.mime_type,
+        sizeBytes=asset.size_bytes,
+        width=asset.width,
+        height=asset.height,
+        title=asset.title,
+        altText=asset.alt_text,
+        status=asset.status,
+        enhancedUrl=asset.enhanced_url,
+        enhancementStatus=asset.enhancement_status,
+        enhancementError=asset.enhancement_error,
+        createdAt=asset.created_at.isoformat() if asset.created_at else "",
+        updatedAt=asset.updated_at.isoformat() if asset.updated_at else "",
+        usageCount=usage_count,
+    )
+
+
+async def _read_limited_media(file: UploadFile, maximum_bytes: int = MAX_MEDIA_FILE_SIZE) -> bytes:
+    content = bytearray()
+    while chunk := await file.read(READ_CHUNK_SIZE):
+        content.extend(chunk)
+        if len(content) > maximum_bytes:
+            raise HTTPException(status_code=413, detail="UPLOAD_SIZE_EXCEEDED")
+    if not content:
+        raise HTTPException(status_code=400, detail="UPLOAD_IMAGE_INVALID")
+    return bytes(content)
+
+
+def _inspect_image(content: bytes, declared_mime_type: str | None) -> tuple[str, str, int, int]:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(content)) as img:
+                detected_format = (img.format or "").upper()
+                width, height = img.size
+                img.verify()
+            with Image.open(io.BytesIO(content)) as img:
+                img.load()
+    except (
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+    ) as error:
+        raise HTTPException(status_code=400, detail="UPLOAD_IMAGE_INVALID") from error
+
+    if detected_format not in ALLOWED_FORMATS:
+        raise HTTPException(status_code=400, detail="UPLOAD_TYPE_REJECTED")
+    if not (
+        settings.min_image_dimension_px <= width <= settings.max_image_dimension_px
+        and settings.min_image_dimension_px <= height <= settings.max_image_dimension_px
+    ):
+        raise HTTPException(status_code=400, detail="UPLOAD_DIMENSIONS_REJECTED")
+    extension, detected_mime_type = ALLOWED_FORMATS[detected_format]
+    normalized_declared_type = (declared_mime_type or "").split(";", 1)[0].strip().lower()
+    if normalized_declared_type.startswith("image/") and normalized_declared_type != detected_mime_type:
+        raise HTTPException(status_code=400, detail="UPLOAD_TYPE_REJECTED")
+
+    return extension, detected_mime_type, width, height
+
+
+async def _get_usage_counts(db: AsyncSession, urls: list[str]) -> dict[str, int]:
+    if not urls:
+        return {}
+    query = (
+        select(ProductImage.url, func.count(ProductImage.id))
+        .where(ProductImage.url.in_(urls))
+        .group_by(ProductImage.url)
+    )
+    rows = (await db.execute(query)).all()
+    return {row[0]: row[1] for row in rows}
+
+
+@router.get("", response_model=MediaListResponse)
+async def list_media_assets(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_role("admin"))],
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=24, ge=1, le=100),
+    search: str | None = Query(default=None),
+    mime_type: str | None = Query(default=None),
+    sort: str = Query(default="newest"),
+) -> MediaListResponse:
+    query = select(MediaAsset).where(MediaAsset.status == "active")
+
+    if search:
+        search_pattern = f"%{search.strip().lower()}%"
+        query = query.where(
+            or_(
+                func.lower(MediaAsset.filename).like(search_pattern),
+                func.lower(MediaAsset.title).like(search_pattern),
+                func.lower(MediaAsset.alt_text).like(search_pattern),
+            )
+        )
+
+    if mime_type:
+        query = query.where(MediaAsset.mime_type == mime_type.strip().lower())
+
+    if sort == "oldest":
+        query = query.order_by(MediaAsset.created_at.asc(), MediaAsset.id.asc())
+    elif sort == "name":
+        query = query.order_by(MediaAsset.filename.asc())
+    elif sort == "size":
+        query = query.order_by(MediaAsset.size_bytes.desc())
+    else:
+        query = query.order_by(MediaAsset.created_at.desc(), MediaAsset.id.desc())
+
+    count_query = select(func.count()).select_from(query.subquery())
+    total_count = (await db.execute(count_query)).scalar() or 0
+
+    offset = (page - 1) * limit
+    assets = (await db.execute(query.offset(offset).limit(limit))).scalars().all()
+
+    # Collect URLs to compute usage counts
+    all_urls = [a.public_url for a in assets] + [a.enhanced_url for a in assets if a.enhanced_url]
+    usage_map = await _get_usage_counts(db, all_urls)
+
+    items = [
+        _format_media_out(asset, usage_count=usage_map.get(asset.public_url, 0) + (usage_map.get(asset.enhanced_url, 0) if asset.enhanced_url else 0))
+        for asset in assets
+    ]
+
+    has_next = (offset + len(assets)) < total_count
+    next_page = page + 1 if has_next else None
+
+    return MediaListResponse(
+        items=items,
+        page=page,
+        limit=limit,
+        totalCount=total_count,
+        nextPage=next_page,
+    )
+
+
+@router.post("/upload", response_model=MediaUploadResponse)
+async def upload_media_assets(
+    files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_BATCH_UPLOAD_COUNT)],
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> MediaUploadResponse:
+    request_id = request.headers.get("x-request-id")
+    if len(files) > MAX_BATCH_UPLOAD_COUNT:
+        raise HTTPException(status_code=422, detail="UPLOAD_COUNT_EXCEEDED")
+
+    created_assets: list[MediaAsset] = []
+    try:
+        for file in files:
+            content = await _read_limited_media(file)
+            ext, mime_type, width, height = await run_in_threadpool(_inspect_image, content, file.content_type)
+            asset_uuid = str(uuid.uuid4())
+            safe_filename = (file.filename or f"media-{asset_uuid[:8]}.{ext}").split("/")[-1].split("\\")[-1]
+            object_key = f"media/{admin.id}/{asset_uuid}.{ext}"
+
+            try:
+                await run_in_threadpool(
+                    get_s3_client().put_object,
+                    Bucket=settings.rustfs_bucket,
+                    Key=object_key,
+                    Body=content,
+                    ContentType=mime_type,
+                )
+            except (BotoCoreError, ClientError) as error:
+                raise HTTPException(status_code=502, detail="UPLOAD_STORAGE_FAILED") from error
+
+            public_url = f"{settings.rustfs_public_url.rstrip('/')}/{object_key}"
+            asset = MediaAsset(
+                actor_user_id=admin.id,
+                filename=safe_filename,
+                object_key=object_key,
+                public_url=public_url,
+                mime_type=mime_type,
+                size_bytes=len(content),
+                width=width,
+                height=height,
+                title=safe_filename.rsplit(".", 1)[0].replace("-", " ").replace("_", " ").title(),
+                status="active",
+                enhancement_status="not_started",
+            )
+            db.add(asset)
+            await db.flush()
+            created_assets.append(asset)
+
+        await db.commit()
+    except Exception as error:
+        # Rollback database and cleanup any storage files
+        await db.rollback()
+        for asset in created_assets:
+            await delete_object(asset.object_key)
+        if isinstance(error, HTTPException):
+            raise
+        log_event(
+            action="admin.media.upload_failed",
+            status=500,
+            level="ERROR",
+            status_code=500,
+            message="Admin media upload failed",
+            component="media",
+            actor_user_id=admin.id,
+            error=str(error),
+            request_id=request_id,
+        )
+        raise HTTPException(status_code=500, detail="UPLOAD_STORAGE_FAILED") from error
+
+    await audit_service.record_event(
+        db,
+        event_type="media_assets_uploaded",
+        actor_id=admin.id,
+        target_type="media_asset",
+        new={"count": len(created_assets), "keys": [a.object_key for a in created_assets]},
+        request_id=request_id,
+    )
+
+    return MediaUploadResponse(
+        ok=True,
+        items=[_format_media_out(asset, usage_count=0) for asset in created_assets],
+    )
+
+
+@router.get("/{asset_id}", response_model=MediaAssetOut)
+async def get_media_asset(
+    asset_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_role("admin"))],
+) -> MediaAssetOut:
+    asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Media asset not found")
+    all_urls = [asset.public_url] + ([asset.enhanced_url] if asset.enhanced_url else [])
+    usage_map = await _get_usage_counts(db, all_urls)
+    total_usage = usage_map.get(asset.public_url, 0) + (usage_map.get(asset.enhanced_url, 0) if asset.enhanced_url else 0)
+    return _format_media_out(asset, usage_count=total_usage)
+
+
+@router.patch("/{asset_id}", response_model=MediaAssetOut)
+async def update_media_asset(
+    asset_id: int,
+    body: MediaUpdateRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> MediaAssetOut:
+    asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Media asset not found")
+
+    if body.title is not None:
+        asset.title = body.title.strip() or None
+    if body.alt_text is not None:
+        asset.alt_text = body.alt_text.strip() or None
+
+    await db.commit()
+    await audit_service.record_event(
+        db,
+        event_type="media_asset_updated",
+        actor_id=admin.id,
+        target_type="media_asset",
+        target_id=asset_id,
+        new={"title": asset.title, "alt_text": asset.alt_text},
+        request_id=request.headers.get("x-request-id"),
+    )
+    return _format_media_out(asset)
+
+
+@router.delete("/{asset_id}")
+async def delete_media_asset(
+    asset_id: int,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> dict[str, Any]:
+    asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id))).scalar_one_or_none()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Media asset not found")
+
+    usage_map = await _get_usage_counts(db, [asset.public_url, asset.enhanced_url] if asset.enhanced_url else [asset.public_url])
+    if sum(usage_map.values()) > 0:
+        raise HTTPException(status_code=409, detail="MEDIA_ASSET_IN_USE")
+    job = (await db.execute(select(MediaAssetJob).where(MediaAssetJob.media_asset_id == asset_id))).scalar_one_or_none()
+    if job and job.status in {"queued", "processing"}:
+        raise HTTPException(status_code=409, detail="MEDIA_ENHANCEMENT_IN_PROGRESS")
+
+    object_key = asset.object_key
+    enhanced_url = asset.enhanced_url
+
+    await db.delete(asset)
+    await db.commit()
+
+    # Clean up storage objects in background
+    background_tasks.add_task(delete_object, object_key)
+    if enhanced_url:
+        background_tasks.add_task(delete_derived_asset, enhanced_url)
+
+    await audit_service.record_event(
+        db,
+        event_type="media_asset_deleted",
+        actor_id=admin.id,
+        target_type="media_asset",
+        target_id=asset_id,
+        new={"object_key": object_key},
+        request_id=request.headers.get("x-request-id"),
+    )
+    return {"ok": True, "id": asset_id}
+
+
+@router.post("/{asset_id}/enhance", response_model=MediaAssetOut, status_code=202)
+async def enhance_media_asset(
+    asset_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> MediaAssetOut:
+    asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Media asset not found")
+
+    values = await get_values(db)
+    api_key = await get_gemini_api_key(db)
+    if not values.get("image_enhancement_enabled") or not api_key:
+        raise HTTPException(status_code=400, detail="AI image enhancement is not enabled or configured")
+
+    if asset.enhancement_status in {"queued", "processing"}:
+        return _format_media_out(asset)
+
+    await enqueue_media_asset(db, asset)
+    await db.commit()
+
+    await audit_service.record_event(
+        db,
+        event_type="media_asset_enhanced",
+        actor_id=admin.id,
+        target_type="media_asset",
+        target_id=asset_id,
+        new={"enhancement_status": asset.enhancement_status},
+        request_id=request.headers.get("x-request-id"),
+    )
+    return _format_media_out(asset)
+
+
+@router.post("/{asset_id}/enhance/apply", response_model=MediaAssetOut)
+async def review_media_enhancement(
+    asset_id: int,
+    body: MediaEnhanceReviewRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> MediaAssetOut:
+    asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Media asset not found")
+
+    if body.decision == "approve":
+        if asset.enhancement_status not in {"ready", "approved"} or not asset.enhanced_url:
+            raise HTTPException(status_code=409, detail="MEDIA_ENHANCEMENT_NOT_READY")
+        asset.enhancement_status = "approved"
+    else:
+        # Discard enhanced candidate
+        if asset.enhanced_url:
+            background_tasks.add_task(delete_derived_asset, asset.enhanced_url)
+            asset.enhanced_url = None
+        if asset.enhancement_status not in {"ready", "approved", "failed"}:
+            raise HTTPException(status_code=409, detail="MEDIA_ENHANCEMENT_NOT_READY")
+        asset.enhancement_status = "not_started"
+        asset.enhancement_error = None
+
+    await db.commit()
+    await audit_service.record_event(
+        db,
+        event_type=f"media_asset_enhancement_{body.decision}",
+        actor_id=admin.id,
+        target_type="media_asset",
+        target_id=asset_id,
+        new={"decision": body.decision},
+        request_id=request.headers.get("x-request-id"),
+    )
+    return _format_media_out(asset)
+
+
+class MediaSyncResponse(BaseModel):
+    ok: bool = True
+    syncedCount: int
+    skippedCount: int
+    totalMediaCount: int
+
+
+@router.post("/sync", response_model=MediaSyncResponse)
+async def sync_catalog_media(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Annotated[User, Depends(require_role("admin"))],
+) -> MediaSyncResponse:
+    """Sync catalog product images into the media library."""
+    stmt = (
+        select(ProductImage, Product, ProductImageEnhancement)
+        .join(Product, ProductImage.product_id == Product.id)
+        .outerjoin(ProductImageEnhancement, ProductImage.id == ProductImageEnhancement.product_image_id)
+        .order_by(Product.id, ProductImage.position)
+    )
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    synced_count = 0
+    skipped_count = 0
+
+    for image, product, enhancement in rows:
+        url = (image.url or "").strip()
+        if not url:
+            continue
+
+        existing_asset = (await db.execute(
+            select(MediaAsset).where(MediaAsset.public_url == url)
+        )).scalar_one_or_none()
+        if existing_asset:
+            skipped_count += 1
+            continue
+
+        parsed = urlparse(url)
+        path_part = parsed.path.strip("/")
+        if "products/" in path_part:
+            obj_key = path_part[path_part.find("products/") :]
+            filename = os.path.basename(path_part)
+        else:
+            url_hash = hashlib.sha256(url.encode()).hexdigest()[:12]
+            filename = f"{product.sku.lower()}-{image.position + 1}.jpg"
+            obj_key = f"catalog/{product.sku.lower()}-{url_hash}.jpg"
+
+        enhanced_url = None
+        enhancement_status = "not_started"
+        if enhancement and enhancement.status == "approved" and enhancement.optimized_url:
+            enhanced_url = enhancement.optimized_url
+            enhancement_status = "approved"
+        elif enhancement and enhancement.status == "failed":
+            enhancement_status = "failed"
+
+        asset = MediaAsset(
+            actor_user_id=admin.id,
+            filename=filename,
+            object_key=obj_key,
+            public_url=url,
+            mime_type="image/jpeg",
+            size_bytes=150000,
+            width=1200,
+            height=1200,
+            title=f"{product.name} ({product.sku})",
+            alt_text=product.name,
+            status="active",
+            enhanced_url=enhanced_url,
+            enhancement_status=enhancement_status,
+        )
+        db.add(asset)
+        synced_count += 1
+
+    standalone_products = (await db.execute(
+        select(Product).where(Product.image_url.is_not(None))
+    )).scalars().all()
+    for product in standalone_products:
+        url = (product.image_url or "").strip()
+        if not url:
+            continue
+
+        existing_asset = (await db.execute(
+            select(MediaAsset).where(MediaAsset.public_url == url)
+        )).scalar_one_or_none()
+        if existing_asset:
+            continue
+
+        parsed = urlparse(url)
+        path_part = parsed.path.strip("/")
+        url_hash = hashlib.sha256(url.encode()).hexdigest()[:12]
+        filename = f"{product.sku.lower()}-main.jpg"
+        obj_key = f"catalog/{product.sku.lower()}-{url_hash}.jpg"
+
+        asset = MediaAsset(
+            actor_user_id=admin.id,
+            filename=filename,
+            object_key=obj_key,
+            public_url=url,
+            mime_type="image/jpeg",
+            size_bytes=150000,
+            width=1200,
+            height=1200,
+            title=f"{product.name} ({product.sku})",
+            alt_text=product.name,
+            status="active",
+            enhanced_url=None,
+            enhancement_status="not_started",
+        )
+        db.add(asset)
+        synced_count += 1
+
+    await db.commit()
+    total_count = await db.scalar(select(func.count(MediaAsset.id)).where(MediaAsset.status == "active")) or 0
+    return MediaSyncResponse(
+        ok=True,
+        syncedCount=synced_count,
+        skippedCount=skipped_count,
+        totalMediaCount=total_count,
+    )

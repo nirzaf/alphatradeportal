@@ -6,9 +6,9 @@ from fastapi import BackgroundTasks, HTTPException, UploadFile
 from PIL import Image
 from starlette.requests import Request
 
-from app.models.product import MediaAsset
-from app.routers import media
-from app.routers.media import (
+from app.modules.catalog.models import MediaAsset
+from app.modules.media import router as media
+from app.modules.media.router import (
     MediaUpdateRequest,
     MediaEnhanceReviewRequest,
     _format_media_out,

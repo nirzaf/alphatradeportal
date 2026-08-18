@@ -14,17 +14,29 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
-from app.database import engine, get_db
-from app.routers import admin_orders, business_content, buyers, catalog, media, notifications, onboarding, orders, portal, products, super_admin, uploads, users
-from app.routers.system_logs import router as system_logs_router
+from app.platform.settings.config import settings
+from app.platform.database.database import engine, get_db
+from app.modules.catalog import uploads_router as uploads
+from app.modules.catalog import products_router as products
+from app.modules.administration import router as super_admin
+from app.modules.administration import business_content_router as business_content
+from app.modules.administration import system_logs_router as system_logs
+from app.modules.buyers import onboarding_router as onboarding
+from app.modules.buyers import users_router as users
+from app.modules.buyers import portal_router as portal
+from app.modules.buyers import admin_router as buyers
+from app.modules.orders import admin_router as admin_orders
+from app.modules.orders import router as orders
+from app.modules.media import router as media
+from app.modules.catalog import router as catalog
+from app.modules.notifications import router as notifications
 
 try:
     import pillow_heif
     pillow_heif.register_heif_opener()
 except Exception:
     pass
-from app.security.observability import (
+from app.platform.observability.observability import (
     configure_logging,
     exception_event,
     get_context,
@@ -83,13 +95,18 @@ def _set_response_correlation_headers(
 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
+    # Keep existing clients working while /api/v1 becomes canonical. Auth
+    # traffic is owned by auth-service and is intentionally excluded.
+    if request.scope["path"].startswith("/api/") and not request.scope["path"].startswith(("/api/v1/", "/api/auth/")):
+        request.scope["path"] = "/api/v1" + request.scope["path"][4:]
+        request.scope["raw_path"] = request.scope["path"].encode()
     request_id, parent_correlation_id = _get_correlation_context(request)
     request.state.request_id = request_id
     request.state.parent_correlation_id = parent_correlation_id
     started = time.perf_counter()
     response: Any | None = None
     status_code = 500
-    suppress_request_log = request.url.path.startswith("/api/health")
+    suppress_request_log = request.url.path.startswith("/api/v1/health")
     try:
         with observability_context(correlation_id=request_id, request_id=request_id, parent_correlation_id=parent_correlation_id):
             response = await call_next(request)
@@ -129,7 +146,7 @@ app.add_middleware(
     ],
 )
 
-app.include_router(system_logs_router)
+app.include_router(system_logs.router)
 app.include_router(business_content.router)
 app.include_router(users.router)
 app.include_router(onboarding.router)
@@ -276,18 +293,18 @@ async def unhandled_error_handler(request: Request, exc: Exception):
     )
 
 
-@app.get("/api/health", tags=["system"])
+@app.get("/api/v1/health", tags=["system"])
 async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/api/health/live", tags=["system"])
+@app.get("/api/v1/health/live", tags=["system"])
 async def health_live() -> dict[str, str]:
     """Liveness: the application process is running (no dependency checks)."""
     return {"status": "live"}
 
 
-@app.get("/api/health/ready", tags=["system"])
+@app.get("/api/v1/health/ready", tags=["system"])
 async def health_ready(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, Any]:
     """Readiness: PostgreSQL and the auth service are usable (spec §18)."""
     checks: dict[str, str] = {}

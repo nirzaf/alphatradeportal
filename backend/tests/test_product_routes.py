@@ -6,9 +6,9 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 from app.config import settings
-from app.models.product import Product, ProductCategory, ProductImage, ProductImageEnhancement
-from app.routers import products
-from app.routers.products import (
+from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement
+from app.modules.catalog import products_router as products
+from app.modules.catalog.products_router import (
     BulkProductsRequest,
     CategoryCreate,
     CategoryPatch,

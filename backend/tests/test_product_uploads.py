@@ -6,9 +6,9 @@ from fastapi import HTTPException
 from PIL import Image
 from starlette.datastructures import Headers, UploadFile
 
-from app.models.product import Product, StagedProductUpload
-from app.routers import uploads
-from app.services import product_uploads
+from app.modules.catalog.models import Product, StagedProductUpload
+from app.modules.catalog import uploads_router as uploads
+from app.modules.catalog import uploads as product_uploads
 
 from .conftest import FakeResult, FakeSession, make_user
 
