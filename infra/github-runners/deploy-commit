@@ -31,6 +31,7 @@ ssh "${remote_opts[@]}" "$remote_user@$remote_host" "set -eu
   tar -xzf '$remote_archive' -C /opt/ckc
   rm -f '$remote_archive'
   echo '$release_sha' > .deployed-commit
+  python3 scripts/validate_prod_env.py /opt/ckc/.env
   docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
   docker compose -f docker-compose.yml -f docker-compose.prod.yml build
   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d --no-build

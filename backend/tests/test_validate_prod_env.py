@@ -1,0 +1,62 @@
+import pytest
+from pathlib import Path
+from scripts.validate_prod_env import validate_production_env, is_placeholder, parse_env_file
+
+
+def test_is_placeholder():
+    assert is_placeholder("") is True
+    assert is_placeholder("change-me-to-a-password") is True
+    assert is_placeholder("example.com") is True
+    assert is_placeholder("your-domain.com") is True
+    assert is_placeholder("valid-secret-1234567890") is False
+
+
+def test_validate_production_env_catches_invalid_sms(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ENVIRONMENT=production\n"
+        "BASE_DOMAIN=alphatradecentre.com\n"
+        "DB_PASSWORD=real-secure-password\n"
+        "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
+        "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
+        "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
+        "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
+        "MAIL_PROVIDER=resend\n"
+        "RESEND_API_KEY=re_123456789\n"
+        "SMS_PROVIDER=textlk\n"
+        "TEXTLK_API_TOKEN=6597|token\n"
+        "TEXTLK_SENDER_ID=Alpha Trade\n"  # Has space!
+    )
+    errors = validate_production_env(env_file)
+    assert any("TEXTLK_SENDER_ID" in err and "NO spaces" in err for err in errors)
+
+
+def test_validate_production_env_passes_valid_config(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ENVIRONMENT=production\n"
+        "BASE_DOMAIN=alphatradecentre.com\n"
+        "DB_PASSWORD=real-secure-password\n"
+        "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
+        "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
+        "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
+        "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
+        "MAIL_PROVIDER=resend\n"
+        "RESEND_API_KEY=re_123456789\n"
+        "SMS_PROVIDER=textlk\n"
+        "TEXTLK_API_TOKEN=6597|token\n"
+        "TEXTLK_SENDER_ID=AlphaTrade\n"
+    )
+    errors = validate_production_env(env_file)
+    assert errors == []
+
+
+def test_validate_production_env_detects_swap_files(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("ENVIRONMENT=production\n")
+    swap_file = tmp_path / ".env.swp"
+    swap_file.write_text("b0VIM...")
+    errors = validate_production_env(env_file)
+    assert any("Active editor swap file" in err for err in errors)

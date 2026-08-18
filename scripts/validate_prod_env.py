@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""
+Production Environment Pre-Flight Validator for AlphaTrade.
+
+Validates /opt/ckc/.env (or specified .env path) against required production
+settings, security invariants, provider configurations, and format requirements
+before deployment steps run.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from pathlib import Path
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    if not path.is_file():
+        raise FileNotFoundError(f"Environment file not found: {path}")
+
+    env_vars: dict[str, str] = {}
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if "=" in stripped:
+                key, val = stripped.split("=", 1)
+                key = key.strip()
+                val = val.strip()
+                if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+                    val = val[1:-1]
+                env_vars[key] = val
+    return env_vars
+
+
+def is_placeholder(val: str) -> bool:
+    v = val.strip().lower()
+    return not v or v.startswith("change-me") or v in ("example.com", "your-domain.com")
+
+
+def validate_production_env(env_path: Path) -> list[str]:
+    errors: list[str] = []
+
+    # 1. Check for editor swap files (.env.swp, .env.swo, ..env.swp)
+    parent_dir = env_path.parent
+    swap_files = [
+        f for f in parent_dir.glob("*.sw*")
+        if ".env" in f.name
+    ] + [
+        f for f in parent_dir.glob(".*.sw*")
+        if ".env" in f.name
+    ]
+    if swap_files:
+        errors.append(
+            f"Active editor swap file(s) detected: {[s.name for s in swap_files]}. "
+            f"Close any active editors on the VPS and remove stale swap files before deploying."
+        )
+
+    try:
+        env = parse_env_file(env_path)
+    except Exception as e:
+        return [f"Failed to parse environment file {env_path}: {e}"]
+
+    environment = env.get("ENVIRONMENT", "development").lower().strip()
+    is_production = environment in ("production", "prod")
+
+    if not is_production:
+        print(f"[WARN] ENVIRONMENT is set to '{environment}', not 'production'. Skipping strict production checks.")
+        return errors
+
+    # 2. Required Core Secrets & Non-Placeholder Values
+    required_variables = [
+        "DB_PASSWORD",
+        "BETTER_AUTH_SECRET",
+        "INTERNAL_MAIL_TOKEN",
+        "INTERNAL_AUTH_ADMIN_TOKEN",
+        "BASE_DOMAIN",
+        "AUTH_JWT_ISSUER",
+        "AUTH_TRUSTED_ORIGINS",
+    ]
+
+    for key in required_variables:
+        val = env.get(key, "").strip()
+        if is_placeholder(val):
+            errors.append(f"Required variable '{key}' is missing or contains an unconfigured placeholder: '{val}'")
+
+    if env.get("BETTER_AUTH_SECRET", "").strip() == "local-only-change-me":
+        errors.append("BETTER_AUTH_SECRET must be a unique production secret, not 'local-only-change-me'.")
+
+    if env.get("INTERNAL_MAIL_TOKEN", "").strip() == "local-mail-token":
+        errors.append("INTERNAL_MAIL_TOKEN must be a unique production secret, not 'local-mail-token'.")
+
+    if env.get("INTERNAL_AUTH_ADMIN_TOKEN", "").strip() == "local-auth-admin-token":
+        errors.append("INTERNAL_AUTH_ADMIN_TOKEN must be a unique production secret, not 'local-auth-admin-token'.")
+
+    # 3. Base Domain & Security Invariants
+    base_domain = env.get("BASE_DOMAIN", "").strip()
+    if base_domain and not re.match(r"^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", base_domain):
+        errors.append(f"BASE_DOMAIN '{base_domain}' does not appear to be a valid domain name.")
+
+    if env.get("OTP_TRACE_ENABLED", "").lower() in ("true", "1", "yes"):
+        errors.append("OTP_TRACE_ENABLED is forbidden in production environments.")
+
+    # 4. SMS Provider Validation
+    sms_provider = env.get("SMS_PROVIDER", "disabled").lower().strip()
+    if sms_provider == "console":
+        errors.append("SMS_PROVIDER=console is strictly forbidden in production.")
+    elif sms_provider == "textlk":
+        textlk_token = env.get("TEXTLK_API_TOKEN", "").strip()
+        if is_placeholder(textlk_token):
+            errors.append("TEXTLK_API_TOKEN is required and must not be a placeholder when SMS_PROVIDER=textlk.")
+
+        textlk_sender_id = env.get("TEXTLK_SENDER_ID", "").strip()
+        if is_placeholder(textlk_sender_id) or textlk_sender_id == "YourSender":
+            errors.append("TEXTLK_SENDER_ID is required when SMS_PROVIDER=textlk.")
+        elif not re.match(r"^[A-Za-z0-9_-]{3,11}$", textlk_sender_id):
+            errors.append(
+                f"TEXTLK_SENDER_ID '{textlk_sender_id}' is invalid. "
+                f"Must be 3 to 11 characters (letters, numbers, hyphens, underscores) with NO spaces."
+            )
+
+        textlk_base_url = env.get("TEXTLK_API_BASE_URL", "").strip()
+        if textlk_base_url and not textlk_base_url.startswith("https://"):
+            errors.append(f"TEXTLK_API_BASE_URL '{textlk_base_url}' must use HTTPS in production.")
+    elif sms_provider == "disabled":
+        print("[WARN] SMS_PROVIDER is set to 'disabled'. Buyer mobile OTP verification will be inactive.")
+    else:
+        errors.append(f"Unsupported SMS_PROVIDER '{sms_provider}'. Must be 'textlk' or 'disabled' in production.")
+
+    # 5. Mail Provider Validation
+    mail_provider = env.get("MAIL_PROVIDER", "smtp").lower().strip()
+    if mail_provider == "resend":
+        resend_key = env.get("RESEND_API_KEY", "").strip()
+        if is_placeholder(resend_key):
+            errors.append("RESEND_API_KEY is required when MAIL_PROVIDER=resend.")
+    elif mail_provider == "smtp":
+        smtp_password = env.get("SMTP_PASSWORD", "").strip()
+        if is_placeholder(smtp_password):
+            errors.append("SMTP_PASSWORD is required when MAIL_PROVIDER=smtp.")
+    else:
+        errors.append(f"Unsupported MAIL_PROVIDER '{mail_provider}'. Must be 'resend' or 'smtp' in production.")
+
+    return errors
+
+
+def main() -> None:
+    target_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/opt/ckc/.env")
+    if not target_path.is_file():
+        target_path = Path(".env")
+        if not target_path.is_file():
+            print(f"Error: Target environment file '{target_path}' does not exist.", file=sys.stderr)
+            sys.exit(1)
+
+    print(f"Running production environment pre-flight validation on: {target_path}")
+    errors = validate_production_env(target_path)
+
+    if errors:
+        print("\n" + "=" * 70, file=sys.stderr)
+        print(" PRODUCTION ENVIRONMENT VALIDATION FAILED", file=sys.stderr)
+        print("=" * 70, file=sys.stderr)
+        for i, err in enumerate(errors, 1):
+            print(f"[{i}] {err}", file=sys.stderr)
+        print("=" * 70, file=sys.stderr)
+        print("Please correct the above issues in .env before proceeding with deployment.\n", file=sys.stderr)
+        sys.exit(1)
+
+    print("Production environment validation PASSED.")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()
