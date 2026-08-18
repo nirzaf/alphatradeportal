@@ -35,6 +35,8 @@ from app.modules.media.public import (
 )
 from app.platform.database.pagination import page_params
 from app.modules.catalog.service import (
+    catalog_product_row,
+    list_catalog_products,
     normalized_image_urls,
     require_active_category,
     sync_product_images,
