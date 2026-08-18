@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.database.database import get_db
 from app.modules.administration.system_setting import SystemSetting
 from app.modules.administration.content_schemas import BusinessContentPatch
-from app.modules.administration.permissions import Admin
-from app.modules.administration import audit as audit_service
+from app.modules.buyers.public import Admin
+from app.modules.administration.audit import record_event as record_audit_event
 from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
@@ -85,7 +85,7 @@ async def patch_admin_business_content(
         audit_values[key] = value
 
     if audit_values:
-        await audit_service.record_event(
+        await record_audit_event(
             db,
             event_type="admin_business_content_changed",
             actor_id=admin.id,

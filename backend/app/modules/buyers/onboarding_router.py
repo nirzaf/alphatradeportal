@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
-from app.modules.administration.auth_audit_log import AuthAuditLog
+from app.modules.administration.public import AuthAuditLog
 from app.modules.buyers.models import User
 from app.modules.buyers.user_schemas import OnboardingProfile, OnboardingStatus
 from app.platform.auth.jwt_verifier import CurrentIdentity

@@ -13,21 +13,20 @@ from sqlalchemy import String, cast, func, or_, select, text
 from app.platform.database.database import engine
 from app.modules.administration.audit_event import AuditEvent
 from app.modules.administration.auth_audit_log import AuthAuditLog
-from app.modules.notifications.email_outbox import EmailOutbox
-from app.modules.notifications.models import Notification
-from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
-from app.modules.catalog.models import (
-    MediaAsset,
+from app.modules.notifications.public import EmailOutbox, Notification
+from app.modules.orders.public import Order, OrderItem, OrderStatusHistory
+from app.modules.catalog.public import (
     Product,
     ProductCategory,
     ProductImage,
     ProductImageEnhancement,
     ProductImageJob,
-    StockAdjustment,
 )
+from app.modules.media.public import MediaAsset
+from app.modules.inventory.public import StockAdjustment
 from app.modules.administration.retention import RetentionSnapshot
 from app.modules.administration.system_setting import SystemSetting
-from app.modules.buyers.models import User
+from app.modules.buyers.public import User
 
 MAX_VALUE_LENGTH = 2_000
 SENSITIVE_FRAGMENTS = (

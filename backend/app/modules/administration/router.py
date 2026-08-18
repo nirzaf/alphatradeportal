@@ -17,11 +17,12 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.administration.audit_event import AuditEvent
 from app.modules.administration.auth_audit_log import AuthAuditLog
-from app.modules.notifications.email_outbox import EmailOutbox
-from app.modules.orders.models import Order
-from app.modules.catalog.models import MediaAssetJob, Product, ProductImageEnhancement, ProductImageJob
+from app.modules.notifications.public import EmailOutbox, flush_pending as flush_outbox
+from app.modules.orders.public import Order, OrderOverrideError, override_decision
+from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob
+from app.modules.media.public import MediaAssetJob, enqueue_product_images
 from app.modules.administration.system_setting import SystemSetting
-from app.modules.buyers.models import User
+from app.modules.buyers.public import User
 from app.modules.administration.schemas import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
@@ -30,15 +31,12 @@ from app.modules.administration.schemas import (
 )
 from app.modules.administration.permissions import RecentSuperAdmin, SuperAdmin
 from app.modules.administration import audit as audit_service
-from app.modules.notifications import outbox as outbox_service
 from app.modules.administration.database_inspector import get_entity, inspect_records, list_entities
 from app.modules.administration.auth_service import (
     AuthAdminServiceError,
     invoke as auth_invoke,
     revoke_sessions_batch,
 )
-from app.modules.media.image_enhancement import enqueue_product_images
-from app.modules.orders.override import OrderOverrideError, override_decision
 from app.platform.settings.secrets import encrypt_secret
 from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_gemini_api_key, get_values
 
@@ -50,6 +48,7 @@ def _require_confirmation(actual: str, *expected: str) -> None:
     normalized = actual.strip().casefold()
     if normalized not in {value.strip().casefold() for value in expected}:
         raise HTTPException(status_code=422, detail="CONFIRMATION_MISMATCH")
+
 
 
 SENSITIVE_KEYS = ("password", "token", "tokens", "api_token", "secret", "otp", "authorization", "cookie", "set-cookie")
@@ -1084,6 +1083,6 @@ async def retry_outbox(body: ReasonRequest, request: Request, db: Annotated[Asyn
         entry.retry_count = 0
         entry.last_error = None
         entry.next_attempt_at = None
-    delivered = await outbox_service.flush_pending(db, max_items=100)
+    delivered = await flush_outbox(db, max_items=100)
     await audit_service.record_event(db, event_type="super_admin_outbox_retry", actor_id=super_admin.id, target_type="email_outbox", new={"retried": len(failed), "delivered": delivered}, reason=body.reason, request_id=request.headers.get("x-request-id"))
     return {"retried": len(failed), "delivered": delivered}

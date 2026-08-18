@@ -8,8 +8,12 @@ from app.platform.database.database import get_db
 from app.modules.buyers.models import User
 from app.modules.buyers.schemas import BuyerListResponse, BuyerStatusUpdate, BuyerOut
 from app.platform.observability.observability import log_event
-from app.modules.administration.permissions import require_role
-from app.modules.administration import audit as audit_service, auth_service as auth_admin_service
+from app.modules.buyers.access import require_role
+from app.modules.administration.public import (
+    AuthAuditLog,
+    auth_invoke,
+    record_event as record_audit_event,
+)
 from app.platform.email.service import send_business_mail
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -98,9 +102,8 @@ async def update_buyer_status(
     previous_status = buyer.status
     is_initial_approval = body.status == "active" and previous_status in {"pending", "pending_approval", "email_unverified"}
     if is_initial_approval and buyer.auth_user_id:
-        await auth_admin_service.invoke(buyer.auth_user_id, "verify-email")
+        await auth_invoke(buyer.auth_user_id, "verify-email")
     buyer.status = body.status
-    from app.modules.administration.auth_audit_log import AuthAuditLog
     db.add(AuthAuditLog(
         auth_user_id=buyer.auth_user_id,
         portal_user_id=buyer.id,
@@ -109,7 +112,7 @@ async def update_buyer_status(
         outcome="success",
         metadata_json={"previous_status": previous_status, "reason": body.reason},
     ))
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type=f"buyer_{body.status}",
         actor_id=admin.id,

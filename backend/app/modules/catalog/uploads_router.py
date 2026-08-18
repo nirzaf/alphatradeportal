@@ -17,10 +17,9 @@ from starlette.concurrency import run_in_threadpool
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.catalog.models import StagedProductUpload
-from app.modules.buyers.models import User
-from app.modules.administration.permissions import require_role
+from app.modules.buyers.public import User, require_role
 from app.platform.observability.observability import log_event
-from app.modules.administration import audit as audit_service
+from app.modules.administration.public import record_event as record_audit_event
 from app.platform.storage.object_storage import get_s3_client
 from app.modules.catalog.uploads import delete_object, release_pending_uploads
 
@@ -222,7 +221,7 @@ async def upload_product_image(
         staged_upload_id=upload.id,
         request_id=request_id,
     )
-    await audit_service.record_event(
+    await record_audit_event(
         db, event_type="product_image_staged", actor_id=admin.id,
         target_type="product_upload", target_id=upload.id,
         new={"count": 1, "keys": [upload.object_key], "size": upload.size_bytes, "mime_type": upload.mime_type},
@@ -307,7 +306,7 @@ async def upload_product_images(
         count=len(uploads),
         request_id=request_id,
     )
-    await audit_service.record_event(
+    await record_audit_event(
         db, event_type="product_images_staged", actor_id=admin.id,
         target_type="product_upload",
         new={"count": len(uploads), "keys": [upload.object_key for upload in uploads]},
@@ -348,7 +347,7 @@ async def release_product_images(
         request_id=request_id,
         released=released,
     )
-    await audit_service.record_event(
+    await record_audit_event(
         db, event_type="product_images_released", actor_id=admin.id,
         target_type="product_upload", new={"count": released},
         request_id=request_id,

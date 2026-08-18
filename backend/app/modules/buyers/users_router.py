@@ -1,7 +1,6 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
@@ -9,9 +8,9 @@ from app.modules.buyers.dependencies import CurrentUser
 from app.modules.buyers.profile_schemas import ProfileUpdate
 from app.modules.buyers.user_schemas import UserOut
 from app.modules.buyers.models import User
-from app.modules.administration.permissions import ActiveUser
+from app.modules.buyers.access import ActiveUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
-from app.modules.administration import audit as audit_service
+from app.modules.administration.public import record_event as record_audit_event
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -81,7 +80,7 @@ async def update_profile(
     previous = {field: getattr(current_user, field) for field in updates}
     for field, value in updates.items():
         setattr(current_user, field, value)
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="profile_updated",
         actor_id=current_user.id,

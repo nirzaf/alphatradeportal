@@ -21,14 +21,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.catalog.models import Product, ProductCategory, ProductImage
-from app.modules.buyers.models import User
-from app.modules.administration.permissions import require_active_user, require_role
-from app.modules.administration import audit as audit_service
-from app.modules.media.image_enhancement import (
+from app.modules.buyers.public import User, require_active_user, require_role
+from app.modules.administration.public import record_event as record_audit_event
+from app.modules.media.public import (
     ImageEnhancementError,
     delete_derived_asset,
     enqueue_product_images,
@@ -37,7 +35,6 @@ from app.modules.media.image_enhancement import (
 )
 from app.platform.database.pagination import page_params
 from app.modules.catalog.service import (
-    list_catalog_products,
     normalized_image_urls,
     require_active_category,
     sync_product_images,
@@ -569,7 +566,7 @@ async def create_product(
     )
     image_urls = normalized_image_urls([*body.image_urls, *staged_urls], body.image_url)
     await sync_product_images(db, product, image_urls)
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="product_created",
         actor_id=admin.id,
@@ -707,7 +704,7 @@ async def patch_product(
             product,
             normalized_image_urls([*base_image_urls, *staged_urls], updates.get("image_url")),
         )
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="price_changed" if price_changed else "product_updated",
         actor_id=admin.id,
@@ -777,7 +774,7 @@ async def update_product_status(
         raise HTTPException(status_code=422, detail="PRODUCT_NOT_READY_FOR_RESTORE")
     previous_active = product.active
     product.active = body.active
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="product_restored" if body.active else "product_archived",
         actor_id=admin.id,
@@ -855,7 +852,7 @@ async def replace_product(
         db, actor_user_id=admin.id, product=product, upload_ids=body.staged_upload_ids,
     )
     await sync_product_images(db, product, normalized_image_urls([*body.image_urls, *staged_urls], body.image_url))
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="product_replaced",
         actor_id=admin.id,
@@ -909,7 +906,7 @@ async def queue_image_enhancements(
     }
     is_retry = body.force and bool(selected_statuses & {"failed", "paused"})
     queued = await enqueue_product_images(db, product_id, image_ids=selected_ids, force=body.force)
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type=(
             "product_image_enhancement_retry"
@@ -951,7 +948,7 @@ async def review_image_enhancements(
         raise
     for discarded_url in discarded_urls:
         background_tasks.add_task(delete_derived_asset, discarded_url)
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="product_image_enhancement_approved" if body.decision == "approve" else "product_image_enhancement_rejected",
         actor_id=admin.id,
@@ -1074,7 +1071,7 @@ async def bulk_upsert(
                 normalized_image_urls([*row.image_urls, *staged_urls], row.image_url),
             )
             updated += 1
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="product_bulk_import",
         actor_id=admin.id,

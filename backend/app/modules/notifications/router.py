@@ -6,11 +6,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
-from app.modules.buyers.models import User
-from app.modules.administration.permissions import require_active_user
+from app.modules.buyers.public import User, require_active_user
 from app.platform.database.pagination import page_params
-from .models import Notification
-from .schemas import NotificationListResponse, NotificationOut
+from app.modules.notifications.models import Notification
+from app.modules.notifications.schemas import NotificationListResponse, NotificationOut
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
