@@ -811,5 +811,21 @@ app.post("/internal/mail/send", async (c) => {
   return c.json({ ok: true });
 });
 
+app.post("/internal/sms/send", async (c) => {
+  if (c.req.header("x-internal-mail-token") !== config.internalMailToken) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const body = await c.req.json().catch(() => null) as {
+    to?: unknown;
+    message?: unknown;
+    purpose?: unknown;
+  } | null;
+  if (!body || typeof body.to !== "string" || typeof body.message !== "string" || !body.message.trim()) {
+    return c.json({ error: "Invalid sms request" }, 422);
+  }
+  await smsGateway.sendMessage(body.to, body.message.trim(), typeof body.purpose === "string" ? body.purpose : "order-notification");
+  return c.json({ ok: true });
+});
+
 return app;
 }

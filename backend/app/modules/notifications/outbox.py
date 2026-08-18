@@ -11,9 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import async_session
 from app.modules.notifications.email_outbox import EmailOutbox
+from app.modules.notifications.sms_outbox import SmsOutbox
 from app.platform.observability.observability import get_context, log_event
 from app.platform.observability.redaction import redact_text
 from app.platform.email.service import send_business_mail
+from app.platform.sms.service import send_transactional_sms
 
 MAX_ATTEMPTS = 5
 STALE_PROCESSING_MINUTES = 10
@@ -121,6 +123,122 @@ async def queue_email(
         duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
     )
     return entry
+
+
+async def queue_sms(
+    db: AsyncSession,
+    recipient: str | None,
+    message: str,
+    purpose: str = "order-approval",
+    *,
+    entity_type: str | None = None,
+    entity_id: str | int | None = None,
+    job_id: str | None = None,
+    job_type: str | None = None,
+    attempt: int | None = None,
+) -> SmsOutbox | None:
+    if not recipient or not message:
+        return None
+
+    trace_start = time.perf_counter()
+    context = get_context()
+    entry = SmsOutbox(
+        recipient=recipient.strip(),
+        message=message.strip(),
+        purpose=purpose,
+        status="pending",
+        retry_count=0,
+        correlation_id=job_id or context.correlation_id,
+        request_id=context.request_id,
+        entity_type=entity_type,
+        entity_id=str(entity_id) if entity_id is not None else None,
+    )
+    db.add(entry)
+    log_event(
+        action="sms.outbox.queued",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="SMS queued for delivery",
+        job_id=job_id or context.correlation_id,
+        job_type=job_type,
+        attempt=attempt,
+        purpose=purpose,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+    )
+    return entry
+
+
+async def try_deliver_sms(
+    entry: SmsOutbox,
+    *,
+    job_id: str | None = None,
+    job_type: str | None = None,
+    attempt: int | None = None,
+) -> bool:
+    """Attempt SMS delivery once; update entry status/retry count in place."""
+    trace_start = time.perf_counter()
+    attempt_id = job_id or entry.correlation_id
+    log_event(
+        action="sms.delivery.started",
+        status=200,
+        level="DEBUG",
+        status_code=200,
+        message="SMS outbox delivery attempt started",
+        job_id=attempt_id,
+        job_type=job_type or "sms_delivery",
+        attempt=attempt,
+        purpose=entry.purpose,
+        entity_type=entry.entity_type,
+        entity_id=entry.entity_id,
+    )
+    try:
+        await send_transactional_sms(entry.recipient, entry.message, entry.purpose)
+        entry.status = "sent"
+        entry.sent_at = _utcnow()
+        entry.last_error = None
+        entry.claimed_at = None
+        entry.next_attempt_at = None
+        log_event(
+            action="sms.delivery.sent",
+            status=200,
+            level="INFO",
+            status_code=200,
+            message="SMS sent",
+            job_id=attempt_id,
+            job_type=job_type or "sms_delivery",
+            attempt=attempt,
+            outbox_id=entry.id,
+            entity_type=entry.entity_type,
+            entity_id=entry.entity_id,
+            duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001
+        entry.retry_count += 1
+        entry.last_error = redact_text(str(exc))[:2000]
+        entry.status = "failed" if entry.retry_count >= MAX_ATTEMPTS else "pending"
+        entry.claimed_at = None
+        entry.next_attempt_at = None if entry.status == "failed" else _next_attempt_at(entry.retry_count)
+        log_event(
+            action="sms.delivery.failed",
+            status=500 if entry.retry_count >= MAX_ATTEMPTS else 200,
+            level="WARN" if entry.retry_count < MAX_ATTEMPTS else "ERROR",
+            status_code=500 if entry.retry_count >= MAX_ATTEMPTS else 200,
+            message="SMS delivery failed",
+            job_id=attempt_id,
+            job_type=job_type or "sms_delivery",
+            attempt=attempt,
+            outbox_id=entry.id,
+            entity_type=entry.entity_type,
+            entity_id=entry.entity_id,
+            retry_count=entry.retry_count,
+            error=str(exc),
+            duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+        )
+        return False
 
 
 async def try_deliver(
@@ -367,8 +485,173 @@ async def _deliver_claimed_row(
             return False
 
 
+async def _recover_stale_sms_processing_rows(
+    *,
+    stale_minutes: int = STALE_PROCESSING_MINUTES,
+    job_id: str | None = None,
+    attempt: int | None = None,
+) -> int:
+    threshold = _utcnow() - timedelta(minutes=stale_minutes)
+    async with async_session() as session:
+        reset_stmt = (
+            update(SmsOutbox)
+            .where(
+                and_(
+                    SmsOutbox.status == "processing",
+                    SmsOutbox.claimed_at.is_not(None),
+                    SmsOutbox.claimed_at < threshold,
+                )
+            )
+            .values(status="pending", claimed_at=None, next_attempt_at=None)
+            .returning(SmsOutbox.id)
+        )
+        rows = (await session.execute(reset_stmt)).scalars().all()
+        await session.commit()
+    recovered_count = len(rows)
+    if recovered_count:
+        log_event(
+            action="sms.outbox.recovered",
+            status=200,
+            level="WARN",
+            status_code=200,
+            message="Recovered stale SMS outbox processing rows",
+            job_id=job_id,
+            job_type="outbox_recovery",
+            attempt=attempt,
+            recovered=recovered_count,
+        )
+    return recovered_count
+
+
+async def _claim_pending_sms_entries(
+    *,
+    max_items: int,
+    job_id: str | None = None,
+    attempt: int | None = None,
+) -> list[int]:
+    async with async_session() as session:
+        candidate_stmt = (
+            select(SmsOutbox.id)
+            .where(
+                SmsOutbox.status == "pending",
+                SmsOutbox.retry_count < MAX_ATTEMPTS,
+                or_(SmsOutbox.next_attempt_at.is_(None), SmsOutbox.next_attempt_at <= _utcnow()),
+            )
+            .order_by(SmsOutbox.created_at.asc())
+            .limit(max_items)
+            .with_for_update(skip_locked=True)
+        )
+        claim_stmt = (
+            update(SmsOutbox)
+            .where(SmsOutbox.id.in_(candidate_stmt))
+            .values(status="processing", claimed_at=_utcnow())
+            .returning(SmsOutbox.id)
+        )
+        claimed_rows = (await session.execute(claim_stmt)).scalars().all()
+        await session.commit()
+
+    claimed_ids = [int(row) for row in claimed_rows]
+    if claimed_ids:
+        log_event(
+            action="sms.outbox.claimed",
+            status=200,
+            level="DEBUG",
+            status_code=200,
+            message="SMS outbox rows claimed for processing",
+            job_id=job_id,
+            job_type="outbox_delivery_claim",
+            attempt=attempt,
+            claimed=len(claimed_ids),
+        )
+    return claimed_ids
+
+
+async def _deliver_claimed_sms_row(
+    entry_id: int,
+    *,
+    job_id: str | None = None,
+    job_type: str | None = None,
+    attempt: int | None = None,
+) -> bool:
+    async with async_session() as session:
+        row = (
+            await session.execute(
+                select(SmsOutbox).where(SmsOutbox.id == entry_id)
+            )
+        ).scalar_one_or_none()
+        if row is None or row.status != "processing":
+            return False
+
+        trace_start = time.perf_counter()
+        attempt_id = job_id or row.correlation_id
+        log_event(
+            action="sms.delivery.started",
+            status=200,
+            level="DEBUG",
+            status_code=200,
+            message="SMS outbox delivery attempt started",
+            job_id=attempt_id,
+            job_type=job_type or "sms_delivery",
+            attempt=attempt,
+            purpose=row.purpose,
+            entity_type=row.entity_type,
+            entity_id=row.entity_id,
+        )
+        try:
+            await send_transactional_sms(row.recipient, row.message, row.purpose)
+            row.status = "sent"
+            row.sent_at = _utcnow()
+            row.last_error = None
+            row.claimed_at = None
+            row.next_attempt_at = None
+            row.retry_count = row.retry_count or 0
+            session.add(row)
+            await session.commit()
+            log_event(
+                action="sms.delivery.sent",
+                status=200,
+                level="INFO",
+                status_code=200,
+                message="SMS sent",
+                job_id=attempt_id,
+                job_type=job_type or "sms_delivery",
+                attempt=attempt,
+                outbox_id=row.id,
+                entity_type=row.entity_type,
+                entity_id=row.entity_id,
+                duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+            )
+            return True
+        except Exception as exc:  # noqa: BLE001
+            row.retry_count = (row.retry_count or 0) + 1
+            row.last_error = redact_text(str(exc))[:2000]
+            row.status = "failed" if row.retry_count >= MAX_ATTEMPTS else "pending"
+            row.claimed_at = None
+            row.next_attempt_at = None if row.status == "failed" else _next_attempt_at(row.retry_count)
+            session.add(row)
+            await session.commit()
+            log_event(
+                action="sms.delivery.failed",
+                status=500 if row.retry_count >= MAX_ATTEMPTS else 200,
+                level="WARN" if row.retry_count < MAX_ATTEMPTS else "ERROR",
+                status_code=500 if row.retry_count >= MAX_ATTEMPTS else 200,
+                message="SMS delivery failed",
+                job_id=attempt_id,
+                job_type=job_type or "sms_delivery",
+                attempt=attempt,
+                purpose=row.purpose,
+                outbox_id=row.id,
+                entity_type=row.entity_type,
+                entity_id=row.entity_id,
+                retry_count=row.retry_count,
+                error=str(exc),
+                duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+            )
+            return False
+
+
 async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
-    """Deliver pending outbox entries (called by the background loop and maintenance)."""
+    """Deliver pending outbox entries (email and SMS)."""
     trace_start = time.perf_counter()
     context = get_context()
     job_id = context.correlation_id
@@ -384,14 +667,21 @@ async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
         max_items=max_items,
     )
     recovered = await _recover_stale_processing_rows(job_id=job_id, attempt=attempt)
+    recovered_sms = await _recover_stale_sms_processing_rows(job_id=job_id, attempt=attempt)
     claimed_ids = await _claim_pending_entries(max_items=max_items, job_id=job_id, attempt=attempt)
+    claimed_sms_ids = await _claim_pending_sms_entries(max_items=max_items, job_id=job_id, attempt=attempt)
     sent = 0
     for entry_id in claimed_ids:
         attempt += 1
         if await _deliver_claimed_row(entry_id, job_id=job_id, job_type="outbox_delivery", attempt=attempt):
             sent += 1
 
-    if claimed_ids:
+    for entry_id in claimed_sms_ids:
+        attempt += 1
+        if await _deliver_claimed_sms_row(entry_id, job_id=job_id, job_type="sms_delivery", attempt=attempt):
+            sent += 1
+
+    if claimed_ids or claimed_sms_ids:
         await backlog_snapshot(db, job_id=job_id, job_type="outbox_flush", attempt=attempt)
     log_event(
         action="email.outbox.process_completed",
@@ -402,8 +692,8 @@ async def flush_pending(db: AsyncSession, max_items: int = 20) -> int:
         job_id=job_id,
         job_type="outbox_flush",
         sent=sent,
-        checked=len(claimed_ids),
-        recovered=recovered,
+        checked=len(claimed_ids) + len(claimed_sms_ids),
+        recovered=recovered + recovered_sms,
         duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
     )
     return sent

@@ -1,0 +1,266 @@
+"""Unit and integration tests for invoice PDF generation, 7-day token security, and Text.lk SMS outbox."""
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from app.modules.notifications.sms_outbox import SmsOutbox
+from app.modules.notifications.public import queue_sms
+from app.modules.orders.invoice_generator import generate_order_invoice_pdf
+from app.modules.orders.invoice_tokens import generate_invoice_token, verify_invoice_token
+from app.modules.orders.models import Order, OrderItem
+from .conftest import FakeResult, FakeSession, make_user
+
+
+@pytest.fixture
+def buyer_identity(monkeypatch):
+    async def fake_verify(_token):
+        return {"sub": "auth-1", "email": "buyer@example.com", "mfa": False}
+
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
+
+
+@pytest.fixture
+def admin_identity(monkeypatch):
+    async def fake_verify(_token):
+        return {"sub": "auth-9", "email": "admin@example.com", "mfa": True}
+
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
+
+
+AUTH = {"Authorization": "Bearer valid-token"}
+
+
+def queue(client, *sessions):
+    for s in sessions:
+        client.sessions.append(s)
+
+
+def test_invoice_pdf_generator():
+    order = SimpleNamespace(
+        order_number="AT-INV-TEST",
+        created_at=datetime.now(timezone.utc),
+        status="approved",
+        currency="LKR",
+        total_amount=Decimal("25000.00"),
+        business_name="Ceylon Retailers Ltd",
+        contact_name="Kamal Perera",
+        phone="+94771234567",
+        delivery_address="45 Galle Road, Colombo 03",
+        billing_address="45 Galle Road, Colombo 03",
+        po_reference="PO-2026-001",
+        payment_terms="Net 30 Days",
+        item_count=2,
+    )
+    items = [
+        SimpleNamespace(
+            product_name="Ceylon Black Tea FP",
+            sku="TEA-BOPF-01",
+            pack="24x400g Case",
+            quantity=10,
+            unit_price=Decimal("1500.00"),
+            line_total=Decimal("15000.00"),
+        ),
+        SimpleNamespace(
+            product_name="Organic Coconut Milk",
+            sku="COCO-ORG-02",
+            pack="12x400ml Carton",
+            quantity=10,
+            unit_price=Decimal("1000.00"),
+            line_total=Decimal("10000.00"),
+        ),
+    ]
+
+    pdf_bytes = generate_order_invoice_pdf(order, items)
+    assert isinstance(pdf_bytes, bytes)
+    assert len(pdf_bytes) > 1000
+    assert pdf_bytes.startswith(b"%PDF-")
+
+
+def test_invoice_tokens():
+    order_number = "AT-TOK-001"
+    token = generate_invoice_token(order_number, 42, expires_in_days=7)
+    claims = verify_invoice_token(token, expected_order_number=order_number)
+
+    assert claims["order_number"] == order_number
+    assert claims["order_id"] == 42
+    assert claims["type"] == "invoice_download"
+
+    # Mismatched order number
+    with pytest.raises(ValueError, match="does not match"):
+        verify_invoice_token(token, expected_order_number="AT-OTHER")
+
+    # Expired token
+    expired_token = generate_invoice_token(order_number, 42, expires_in_days=-1)
+    with pytest.raises(ValueError, match="expired"):
+        verify_invoice_token(expired_token)
+
+
+def test_admin_approval_generates_invoice_and_sms(client, admin_identity, monkeypatch):
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = Order(
+        id=10,
+        order_number="AT-0000000010",
+        buyer_id=1,
+        total_amount=Decimal("5000.00"),
+        status="submitted",
+        business_name="Super Mart",
+        contact_name="Sunil Silva",
+        phone="+94779876543",
+        delivery_address="Colombo 05",
+        item_count=1,
+        created_at=datetime.now(timezone.utc),
+    )
+    item = OrderItem(
+        id=1,
+        order_id=10,
+        product_id=1,
+        quantity=5,
+        unit_price=Decimal("1000.00"),
+        product_name="Sample Item",
+        sku="SAMPLE-01",
+        pack="1x5",
+        line_total=Decimal("5000.00"),
+    )
+
+    # Mock S3 upload
+    class MockS3:
+        def put_object(self, **kwargs):
+            return {}
+
+    monkeypatch.setattr("app.modules.orders.admin_router._get_s3_client", lambda: MockS3())
+
+    # Queries in single request session:
+    # 1. require_role: admin user
+    # 2. approve_order: select Order
+    # 3. _buyer_email: select User
+    # 4. _process_order_approval_invoice_and_sms: select OrderItems (for invoice)
+    # 5. _process_order_approval_invoice_and_sms: insert media_assets
+    order_session = FakeSession([
+        FakeResult(admin),
+        FakeResult(order),
+        FakeResult(make_user(user_id=1, role="buyer", email="buyer@example.com")),
+        FakeResult(rows=[item]),
+        FakeResult(value=99),
+    ])
+
+    queue(
+        client,
+        order_session,
+    )
+
+    response = client.post(f"/api/admin/orders/{order.id}/approve", headers=AUTH)
+    assert response.status_code == 200
+    assert response.json()["status"] == "approved"
+    assert len(order_session.results) == 0, f"Remaining results: {order_session.results}"
+    assert order.status == "approved"
+    assert order.invoice_url is not None
+    assert order.invoice_generated_at is not None
+    assert order.invoice_asset_id == 99
+
+    # Verify SMS outbox entry was queued in session.added
+    sms_entries = [obj for obj in order_session.added if isinstance(obj, SmsOutbox)]
+    assert len(sms_entries) == 1
+    assert sms_entries[0].recipient == "+94779876543"
+    assert sms_entries[0].purpose == "order-approval"
+    assert "approved" in sms_entries[0].message
+    assert "/invoices/" in sms_entries[0].message
+
+
+def test_download_invoice_with_valid_token(client):
+    order = Order(
+        id=20,
+        order_number="AT-0000000020",
+        buyer_id=1,
+        total_amount=Decimal("3000.00"),
+        status="approved",
+        business_name="Trade Mart",
+        contact_name="Silva",
+        phone="+94771122334",
+        delivery_address="Kandy",
+        created_at=datetime.now(timezone.utc),
+    )
+    item = OrderItem(
+        id=2,
+        order_id=20,
+        product_id=2,
+        quantity=3,
+        unit_price=Decimal("1000.00"),
+        product_name="Kandy Tea",
+        sku="TEA-KDY",
+        line_total=Decimal("3000.00"),
+    )
+
+    token = generate_invoice_token(order.order_number, order.id, expires_in_days=7)
+
+    # 1. select Order by order_number
+    # 2. select OrderItem where order_id
+    queue(
+        client,
+        FakeSession([FakeResult(order), FakeResult(rows=[item])]),
+    )
+
+    response = client.get(f"/api/orders/{order.order_number}/invoice?token={token}")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF-")
+
+
+def test_download_invoice_by_direct_token_endpoint(client):
+    order = Order(
+        id=30,
+        order_number="AT-0000000030",
+        buyer_id=1,
+        total_amount=Decimal("4000.00"),
+        status="approved",
+        business_name="Galle Traders",
+        contact_name="Perera",
+        phone="+94771122335",
+        delivery_address="Galle",
+        created_at=datetime.now(timezone.utc),
+    )
+    item = OrderItem(
+        id=3,
+        order_id=30,
+        product_id=3,
+        quantity=4,
+        unit_price=Decimal("1000.00"),
+        product_name="Southern Spices",
+        sku="SPICE-01",
+        line_total=Decimal("4000.00"),
+    )
+
+    token = generate_invoice_token(order.order_number, order.id, expires_in_days=7)
+
+    # 1. select Order by order_number
+    # 2. select OrderItem where order_id
+    queue(
+        client,
+        FakeSession([FakeResult(order), FakeResult(rows=[item])]),
+    )
+
+    response = client.get(f"/api/invoices/{token}")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF-")
+
+
+def test_download_invoice_unauthorized_without_token_or_session(client):
+    order = Order(
+        id=40,
+        order_number="AT-0000000040",
+        buyer_id=1,
+        total_amount=Decimal("1000.00"),
+        status="approved",
+        created_at=datetime.now(timezone.utc),
+    )
+
+    queue(
+        client,
+        FakeSession([FakeResult(order)]),
+    )
+
+    response = client.get(f"/api/orders/{order.order_number}/invoice")
+    assert response.status_code == 401

@@ -249,6 +249,8 @@ export type OrderDetail = {
   cancel_reason: string | null;
   rejection_reason: string | null;
   notes: string | null;
+  invoice_url?: string | null;
+  invoice_generated_at?: string | null;
   items: OrderDetailItem[];
   history: OrderStatusHistoryEntry[];
 };

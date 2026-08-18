@@ -487,11 +487,16 @@ def test_admin_reject_records_reason_visible_to_buyer(client, admin_identity):
     }
 
 
-def test_admin_approve_records_history(client, admin_identity):
+def test_admin_approve_records_history(client, admin_identity, monkeypatch):
+    class MockS3:
+        def put_object(self, **kwargs):
+            return {}
+
+    monkeypatch.setattr("app.modules.orders.admin_router._get_s3_client", lambda: MockS3())
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(status="submitted", buyer_id=1)
     buyer_row = make_user(user_id=1)
-    order_session = FakeSession([FakeResult(order), FakeResult(buyer_row)])
+    order_session = FakeSession([FakeResult(order), FakeResult(buyer_row), FakeResult(rows=[]), FakeResult(value=1)])
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
     response = client.post(

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PackageCheck } from "lucide-react";
+import { FileText, PackageCheck } from "lucide-react";
 import { Dialog, localizeStatus, useLanguage } from "@alphatrade/shared";
 import { getOrderDetail } from "@/api/orders";
 import type { OrderDetail } from "@alphatrade/shared";
@@ -27,6 +27,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
 
   const status = detail?.status ?? order.status;
   const shipment = [detail?.carrier, detail?.tracking_reference].filter(Boolean).join(" · ");
+  const isApprovedOrBeyond = ["approved", "processing", "dispatched", "delivered"].includes(status);
 
   return (
     <Dialog variant="drawer" kicker={t("orderStatus")} title={t("tracking", { id: order.id })} closeLabel={t("close")} onClose={onClose}>
@@ -41,6 +42,24 @@ export default function TrackingDrawer({ order, onClose }: Props) {
               </div>
             )}
           </div>
+
+          {isApprovedOrBeyond && (
+            <div className="p-3.5 rounded-2xl border border-sky-100 bg-sky-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div>
+                <span className="block text-xs font-bold text-slate-800">{t("invoice")}</span>
+                <span className="block text-[11px] text-slate-500">{t("downloadInvoiceDesc")}</span>
+              </div>
+              <a
+                href={`/api/v1/orders/${detail?.order_number || order.id}/invoice`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
+              >
+                <FileText size={14} className="text-slate-600" aria-hidden="true" />
+                <span>{t("downloadInvoice")}</span>
+              </a>
+            </div>
+          )}
 
           <h4 className="font-display font-bold text-xs uppercase tracking-wider text-slate-400">{t("packageBreakdown")}</h4>
 
