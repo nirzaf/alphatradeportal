@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BrowserRouter, useInRouterContext, useSearchParams } from "react-router-dom";
 import type { BusinessContent, CatalogListResponse, Product } from "@alphatrade/shared";
 import { FilterChip, EmptyState, Button, useLanguage, localizeCategory } from "@alphatrade/shared";
 import { DEFAULT_BUSINESS_CONTENT, getCatalogPage } from "@alphatrade/shared/api";
@@ -55,8 +56,7 @@ function normalizeProductRow(product: Product): Product {
   };
 }
 
-function parseCatalogState(): UrlFilterState {
-  const params = new URLSearchParams(window.location.search);
+function parseCatalogState(params = new URLSearchParams(window.location.search)): UrlFilterState {
   const sort = params.get("sort") ?? "Featured";
   const sortValue =
     sort === "Price: low to high" || sort === "Price: high to low" || sort === "Featured"
@@ -72,7 +72,7 @@ function parseCatalogState(): UrlFilterState {
   };
 }
 
-export default function CatalogView({
+function CatalogViewContent({
   categories,
   onProductClick,
   onDeliveryPolicy,
@@ -83,6 +83,7 @@ export default function CatalogView({
   businessContent = DEFAULT_BUSINESS_CONTENT,
 }: Props) {
   const { add, getProductQty } = useCart();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { t, language, formatNumber } = useLanguage();
   const [favorites, setFavorites] = useState<number[]>(() => {
     try {
@@ -129,7 +130,7 @@ export default function CatalogView({
   }, [searchQuery]);
 
   useEffect(() => {
-    const state = parseCatalogState();
+    const state = parseCatalogState(searchParams);
     setFilters({
       category: state.category,
       sort: state.sort,
@@ -137,17 +138,17 @@ export default function CatalogView({
       specialOffersOnly: state.specialOffersOnly,
     });
     setSearchQuery(state.search);
-  }, [setSearchQuery]);
+  }, [searchParams, setSearchQuery]);
 
   const updateQuery = useCallback((updates: Record<string, string | undefined>) => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(searchParams);
     Object.entries(updates).forEach(([key, value]) => {
       if (!value) params.delete(key);
       else params.set(key, value);
     });
     const query = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-  }, []);
+    setSearchParams(query, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const setCategory = useCallback(
     (next: string) => {
@@ -291,21 +292,6 @@ export default function CatalogView({
     loadCatalog,
     updateQuery,
   ]);
-
-  useEffect(() => {
-    const handlePopState = () => {
-      const state = parseCatalogState();
-      setFilters({
-        category: state.category,
-        sort: state.sort,
-        inStockOnly: state.inStockOnly,
-        specialOffersOnly: state.specialOffersOnly,
-      });
-      setSearchQuery(state.search);
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, [setSearchQuery]);
 
   const displayedItems = useMemo(() => {
     if (filters.category === "Favourites") {
@@ -559,4 +545,10 @@ export default function CatalogView({
       </section>
     </div>
   );
+}
+
+export default function CatalogView(props: Props) {
+  const inRouter = useInRouterContext();
+  if (inRouter) return <CatalogViewContent {...props} />;
+  return <BrowserRouter><CatalogViewContent {...props} /></BrowserRouter>;
 }

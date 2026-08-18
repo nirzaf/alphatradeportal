@@ -1,5 +1,6 @@
 import { API_BASE_URL, request } from "@alphatrade/shared/api";
 import { getAccessToken } from "@alphatrade/shared/auth";
+import type { components } from "@alphatrade/shared";
 
 export type ManagedUser = { id: number | null; auth_user_id: string; email: string | null; name: string | null; business_name: string | null; role: string | null; status: string | null; email_verified: boolean; mfa_enabled: boolean; session_count: number; last_active_at?: string | null };
 export type Audit = { source: string; event_type: string; outcome?: string | null; actor_id?: number | null; target_id?: string | null; reason?: string | null; created_at?: string | null };
@@ -25,11 +26,26 @@ function queryString(values: Record<string, string | number | undefined>) {
   return params.toString();
 }
 
-export const users = (filters: UserFilters = {}) => request<{items: ManagedUser[]} & PageMeta>(`/super-admin/users?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
+export const users = (filters: UserFilters = {}) => request<components["schemas"]["SuperAdminUserList"]>(`/super-admin/users?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`).then((response) => ({
+  ...response,
+  items: (response.items ?? []).map((user): ManagedUser => ({
+    id: user.id ?? null,
+    auth_user_id: user.auth_user_id,
+    email: user.email ?? null,
+    name: user.name ?? null,
+    business_name: user.business_name ?? null,
+    role: user.role ?? null,
+    status: user.status ?? null,
+    email_verified: user.email_verified,
+    mfa_enabled: user.mfa_enabled,
+    session_count: user.session_count,
+    last_active_at: user.last_active_at ?? null,
+  })),
+}));
 export const audit = (filters: AuditFilters = {}) => request<{items: Audit[]} & PageMeta>(`/super-admin/audit-logs?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
 export const orders = (filters: { page?: number; search?: string; decision?: string } = {}) => request<{items: EligibleOrder[]} & PageMeta>(`/super-admin/orders?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
 export const health = () => request<{status:string;checks:Record<string,string>;outboxPending:number;settings:Record<string,unknown>;imageEnhancement: ImageEnhancementSummary}>("/super-admin/system/health");
-export const imageEnhancementUsage = (filters: { date_from?: string; date_to?: string } = {}) => request<ImageEnhancementUsage>(`/super-admin/image-enhancements/usage?${queryString(filters)}`);
+export const imageEnhancementUsage = (filters: { date_from?: string; date_to?: string } = {}) => request<components["schemas"]["ImageEnhancementUsageOut"]>(`/super-admin/image-enhancements/usage?${queryString(filters)}`);
 export const settings = () => request<{values:Record<string,unknown>}>("/super-admin/settings");
 export const databaseEntities = () => request<{entities: DatabaseEntity[]}>("/super-admin/database/entities");
 export const databaseRecords = (entity: string, filters: { page?: number; search?: string; filter_field?: string; filter_value?: string; sort?: string; direction?: string } = {}) => request<DatabaseRecordPage>(`/super-admin/database/entities/${encodeURIComponent(entity)}/records?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`);
