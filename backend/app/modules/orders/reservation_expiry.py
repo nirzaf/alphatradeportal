@@ -9,10 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
 from app.platform.database.database import async_session
+from app.modules.administration.public import get_values
+from app.modules.inventory.public import release_reservations_for_items
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
-from app.modules.catalog.models import Product
-from app.modules.administration.runtime_settings import get_values
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
+
 EXPIRY_REASON = "Inventory reservation expired before approval"
 
 
@@ -25,14 +26,8 @@ async def release_expired_reservations(
     now: datetime | None = None,
     batch_size: int | None = None,
 ) -> int:
-    """Cancel and release a locked batch of stale submitted orders.
-
-    ``SKIP LOCKED`` lets multiple workers run safely while an administrator
-    approves another order. Product locks use stable ID ordering, matching the
-    checkout path's deadlock-prevention rule.
-    """
     runtime_values = await get_values(db)
-    if not runtime_values["enable_inventory"]:
+    if not runtime_values.get("enable_inventory", True):
         return 0
 
     effective_now = now or datetime.now(timezone.utc)
@@ -65,24 +60,8 @@ async def release_expired_reservations(
     items = (
         await db.execute(select(OrderItem).where(OrderItem.order_id.in_(order_ids)))
     ).scalars().all()
-    product_ids = sorted({item.product_id for item in items})
-    products: dict[int, Product] = {}
-    if product_ids:
-        locked_products = (
-            await db.execute(
-                select(Product)
-                .where(Product.id.in_(product_ids))
-                .order_by(Product.id)
-                .with_for_update()
-            )
-        ).scalars().all()
-        products = {product.id: product for product in locked_products}
 
-    for item in items:
-        outstanding = max(0, item.quantity - item.fulfilled_quantity)
-        product = products.get(item.product_id)
-        if product is not None and outstanding:
-            product.reserved_stock = max(0, product.reserved_stock - outstanding)
+    await release_reservations_for_items(db, items)
 
     for order in orders:
         order.status = "cancelled"

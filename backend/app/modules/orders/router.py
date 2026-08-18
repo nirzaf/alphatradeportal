@@ -20,12 +20,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.settings.config import settings
 from app.platform.database.database import get_db
-from app.modules.notifications.models import Notification
+from app.platform.database.pagination import page_params
+from app.platform.observability.observability import log_event
+from app.modules.administration.public import buyer_writes_blocked, get_values, record_event as record_audit_event
+from app.modules.buyers.public import User, require_role
+from app.modules.inventory.public import lock_and_validate_products_for_order, reserve_stock_for_items
+from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
-from app.modules.catalog.models import Product
-from app.modules.buyers.models import User
 from app.modules.orders.schemas import (
     OrderCreate,
     OrderCreateResponse,
@@ -36,12 +38,6 @@ from app.modules.orders.schemas import (
     PriceWarning,
     StatusHistoryOut,
 )
-from app.modules.administration.permissions import require_role
-from app.modules.administration import audit as audit_service
-from app.modules.notifications import outbox as outbox_service
-from app.platform.observability.observability import log_event
-from app.modules.administration.runtime_settings import buyer_writes_blocked, get_values
-from app.platform.database.pagination import page_params
 
 router = APIRouter(prefix="/api/v1", tags=["orders"])
 
@@ -117,95 +113,9 @@ async def create_order(
         if replay is not None:
             return OrderCreateResponse(**replay)
 
-    # Lock product rows in ascending ID order to prevent deadlocks (§7.2)
-    product_ids = sorted({item.product_id for item in body.items})
-    result = await db.execute(
-        select(Product)
-        .where(Product.id.in_(product_ids))
-        .order_by(Product.id)
-        .with_for_update()
+    products, total, total_items, order_items_data, price_warnings = await lock_and_validate_products_for_order(
+        db, body.items, runtime_values
     )
-    products = {product.id: product for product in result.scalars().all()}
-
-    total = Decimal("0")
-    total_items = 0
-    price_warnings: list[PriceWarning] = []
-    order_items_data: list[dict[str, Any]] = []
-
-    for item in body.items:
-        product = products.get(item.product_id)
-        if product is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={
-                    "code": "PRODUCT_NOT_FOUND",
-                    "message": f"Product {item.product_id} was not found",
-                    "product_id": item.product_id,
-                },
-            )
-        if not product.active:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={
-                    "code": "PRODUCT_NOT_ACTIVE",
-                    "message": f"Product {product.name} is no longer available",
-                    "product_id": product.id,
-                },
-            )
-        if item.quantity < product.minimum_order:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Product {product.name} requires a minimum order of {product.minimum_order}",
-            )
-        if product.order_increment > 1 and item.quantity % product.order_increment != 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Product {product.name} must be ordered in multiples of {product.order_increment}",
-            )
-        if product.max_quantity is not None and item.quantity > product.max_quantity:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Product {product.name} has a maximum order quantity of {product.max_quantity}",
-            )
-        requested_for_product = sum(
-            data["quantity"] for data in order_items_data if data["product_id"] == product.id
-        )
-        if runtime_values["enable_inventory"] and item.quantity + requested_for_product > product.available_stock:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "code": "INSUFFICIENT_STOCK",
-                    "message": f"Insufficient stock for {product.name}",
-                    "product_id": product.id,
-                    "available_stock": max(product.available_stock - requested_for_product, 0),
-                    "requested_quantity": item.quantity,
-                },
-            )
-        if item.expected_unit_price is not None and item.expected_unit_price != product.price:
-            price_warnings.append(
-                PriceWarning(
-                    product_id=product.id,
-                    name=product.name,
-                    expected=item.expected_unit_price,
-                    current=product.price,
-                )
-            )
-        line_total = product.price * item.quantity
-        total += line_total
-        total_items += item.quantity
-        order_items_data.append(
-            {
-                "product_id": product.id,
-                "quantity": item.quantity,
-                "unit_price": product.price,
-                "sku": product.sku,
-                "product_name": product.name,
-                "pack": product.pack,
-                "original_price": product.old_price,
-                "line_total": line_total,
-                "fulfilled_quantity": 0,
-            }
-        )
 
     if price_warnings:
         raise HTTPException(
@@ -213,13 +123,12 @@ async def create_order(
             detail={
                 "code": "PRICE_CHANGED",
                 "message": "One or more product prices changed; review the current prices before submitting",
-                "priceWarnings": [warning.model_dump(mode="json") for warning in price_warnings],
+                "priceWarnings": price_warnings,
             },
         )
 
     if runtime_values["enable_inventory"]:
-        for item_data in order_items_data:
-            products[item_data["product_id"]].reserved_stock += item_data["quantity"]
+        reserve_stock_for_items(products, order_items_data)
 
     order_number = f"AT-{secrets.token_hex(5).upper()}"
     order = Order(
@@ -325,7 +234,7 @@ async def create_order(
             entity_id=order_number,
         )
     )
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="order_created",
         actor_id=buyer.id,
@@ -335,7 +244,7 @@ async def create_order(
         request_id=request_id,
         ip_address=request.client.host if request.client else None,
     )
-    await outbox_service.queue_email(
+    await queue_email(
         db,
         "order-confirmation",
         buyer.email,

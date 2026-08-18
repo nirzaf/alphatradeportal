@@ -1,16 +1,13 @@
-from collections import defaultdict
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.notifications.models import Notification
+from app.modules.administration.public import get_values, record_event as record_audit_event
+from app.modules.buyers.public import User
+from app.modules.inventory.public import InventoryError, adjust_stock_for_decision_override
+from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
-from app.modules.catalog.models import Product
-from app.modules.buyers.models import User
-from app.modules.administration import audit as audit_service
-from app.modules.notifications import outbox as outbox_service
-from app.modules.administration.runtime_settings import get_values
 
 
 @dataclass
@@ -39,42 +36,20 @@ async def override_decision(
 
     previous = order.status
     runtime_values = await get_values(db)
-    if runtime_values["enable_inventory"]:
-        items = (
-            await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
-        ).scalars().all()
-        product_ids = [item.product_id for item in items]
-        products = {
-            product.id: product
-            for product in (
-                await db.execute(
-                    select(Product).where(Product.id.in_(product_ids)).with_for_update()
-                )
-            ).scalars().all()
-        }
-        outstanding: dict[int, int] = defaultdict(int)
-        for item in items:
-            outstanding[item.product_id] += item.quantity - item.fulfilled_quantity
-        if previous == "rejected" and decision == "approved":
-            insufficient = any(
-                products.get(product_id) is None
-                or quantity > products[product_id].available_stock
-                for product_id, quantity in outstanding.items()
-            )
-            if insufficient:
-                raise OrderOverrideError("INSUFFICIENT_STOCK_FOR_OVERRIDE")
-            for product_id, quantity in outstanding.items():
-                products[product_id].reserved_stock += quantity
-        elif previous == "approved" and decision == "rejected":
-            inconsistent = any(
-                products.get(product_id) is None
-                or quantity > products[product_id].reserved_stock
-                for product_id, quantity in outstanding.items()
-            )
-            if inconsistent:
-                raise OrderOverrideError("INVENTORY_RESERVATION_INCONSISTENT")
-            for product_id, quantity in outstanding.items():
-                products[product_id].reserved_stock -= quantity
+    items = (
+        await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
+    ).scalars().all()
+
+    try:
+        await adjust_stock_for_decision_override(
+            db,
+            items,
+            previous,
+            decision,
+            enable_inventory=runtime_values.get("enable_inventory", True),
+        )
+    except InventoryError as err:
+        raise OrderOverrideError(err.code)
 
     order.status = decision
     order.rejection_reason = reason if decision == "rejected" else None
@@ -102,7 +77,7 @@ async def override_decision(
     buyer = (
         await db.execute(select(User).where(User.id == order.buyer_id))
     ).scalar_one_or_none()
-    await outbox_service.queue_email(
+    await queue_email(
         db,
         "order-status-update",
         buyer.email if buyer else None,
@@ -116,7 +91,7 @@ async def override_decision(
         entity_type="order",
         entity_id=order.order_number,
     )
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="super_admin_order_decision_overridden",
         actor_id=actor.id,

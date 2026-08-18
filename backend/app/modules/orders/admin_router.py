@@ -16,10 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
-from app.modules.notifications.models import Notification
+from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
-from app.modules.catalog.models import Product
-from app.modules.buyers.models import User
+from app.modules.buyers.public import User, require_role
+from app.modules.inventory.public import re_reserve_stock_on_fulfillment_reduction
+from app.modules.administration.public import record_event as record_audit_event
 from app.modules.orders.schemas import (
     AdminOrderStatusUpdate,
     FulfillmentUpdate,
@@ -29,9 +30,6 @@ from app.modules.orders.schemas import (
     ShipmentInfo,
     StatusHistoryOut,
 )
-from app.modules.administration.permissions import require_role
-from app.modules.administration import audit as audit_service
-from app.modules.notifications import outbox as outbox_service
 from app.modules.orders.state_machine import transition_order, validate_transition
 from app.platform.database.pagination import page_params
 from app.platform.observability.observability import log_event
@@ -97,13 +95,21 @@ async def _build_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
     )
 
 
+async def _buyer_email(db: AsyncSession, order: Order) -> str | None:
+    result = await db.execute(select(User).where(User.id == order.buyer_id))
+    buyer = result.scalar_one_or_none()
+    if buyer is None:
+        return None
+    return buyer if isinstance(buyer, str) else getattr(buyer, "email", None)
+
+
 @router.get("")
 async def list_orders_admin(
     db: Annotated[AsyncSession, Depends(get_db)],
     _admin: Annotated[User, Depends(require_role("admin"))],
     page: int = 1,
-    limit: Annotated[int, Query(ge=1, le=10)] = 10,
-    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    limit: int = Query(10, ge=1, le=10),
+    status: str | None = None,
     buyer_id: int | None = None,
     search: str | None = None,
     date_from: date | None = None,
@@ -112,60 +118,66 @@ async def list_orders_admin(
 ) -> dict[str, Any]:
     offset, limit = page_params(page, limit)
     query = select(Order)
-    count_query = select(func.count()).select_from(Order)
-
-    conditions = []
-    if status_filter:
-        conditions.append(Order.status == status_filter)
-    if buyer_id is not None:
-        conditions.append(Order.buyer_id == buyer_id)
+    if status:
+        query = query.where(Order.status == status)
+    if buyer_id:
+        query = query.where(Order.buyer_id == buyer_id)
     if search:
-        conditions.append(
+        like = f"%{search}%"
+        query = query.where(
             or_(
-                Order.order_number.ilike(f"%{search}%"),
-                Order.business_name.ilike(f"%{search}%"),
-                Order.po_reference.ilike(f"%{search}%"),
+                Order.order_number.ilike(like),
+                Order.business_name.ilike(like),
+                Order.contact_name.ilike(like),
+                Order.po_reference.ilike(like),
             )
         )
     if date_from:
-        conditions.append(func.date(Order.created_at) >= date_from)
+        query = query.where(Order.created_at >= date_from)
     if date_to:
-        conditions.append(func.date(Order.created_at) <= date_to)
+        query = query.where(Order.created_at <= date_to)
 
-    if conditions:
-        query = query.where(*conditions)
-        count_query = count_query.where(*conditions)
+    sort_dir = "desc" if sort.startswith("-") else "asc"
+    raw_field = sort.lstrip("+-")
+    sort_field = getattr(Order, raw_field if raw_field in SORTABLE_FIELDS else "created_at")
+    query = query.order_by(sort_field.asc() if sort_dir == "asc" else sort_field.desc())
 
-    descending = sort.startswith("-")
-    sort_field = sort.lstrip("-")
-    if sort_field not in SORTABLE_FIELDS:
-        raise HTTPException(status_code=422, detail=f"Unsupported sort field '{sort_field}'")
-    sort_column = getattr(Order, sort_field)
-    query = query.order_by(sort_column.desc() if descending else sort_column.asc())
+    count_query = select(func.count()).select_from(query.subquery())
+    total_count = (await db.execute(count_query)).scalar_one()
 
-    total = (await db.execute(count_query)).scalar_one()
     result = await db.execute(query.offset(offset).limit(limit))
     orders = result.scalars().all()
-    items = [
-        {
-            "id": order.id,
-            "order_number": order.order_number,
-            "buyer_id": order.buyer_id,
-            "business": order.business_name,
-            "status": order.status,
-            "total": str(order.total_amount),
-            "items": order.item_count,
-            "created_at": order.created_at.isoformat() if order.created_at else "",
-        }
-        for order in orders
-    ]
-    has_more = page * limit < total
+
     return {
-        "items": items,
+        "orders": [
+            {
+                "id": o.order_number,
+                "order_number": o.order_number,
+                "date": o.created_at.strftime("%d %b %Y") if o.created_at else "",
+                "created_at": o.created_at.isoformat() if o.created_at else "",
+                "amount": float(o.total_amount),
+                "total": float(o.total_amount),
+                "status": o.status,
+                "items": o.item_count,
+                "item_count": o.item_count,
+                "buyer": o.contact_name,
+                "business": o.business_name,
+                "contact_name": o.contact_name,
+                "business_name": o.business_name,
+                "phone": o.phone,
+                "po_reference": o.po_reference,
+                "payment_terms": o.payment_terms,
+                "requested_delivery_date": (
+                    o.requested_delivery_date.isoformat() if o.requested_delivery_date else None
+                ),
+            }
+            for o in orders
+        ],
         "page": page,
         "limit": limit,
-        "totalCount": total,
-        "nextPage": page + 1 if has_more else None,
+        "totalCount": total_count,
+        "totalPages": (total_count + limit - 1) // limit if limit else 0,
+        "nextPage": page + 1 if page * limit < total_count else None,
     }
 
 
@@ -175,25 +187,24 @@ async def order_detail_admin(
     db: Annotated[AsyncSession, Depends(get_db)],
     _admin: Annotated[User, Depends(require_role("admin"))],
 ) -> OrderDetailOut:
-    order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
     if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return await _build_detail(db, order)
 
 
-async def _apply_admin_transition(
+async def _apply_status_update(
     db: AsyncSession,
     order: Order,
     to_status: str,
-    *,
     admin: User,
     request: Request,
     reason: str | None = None,
 ) -> dict[str, Any]:
-    """Validate and perform an admin-driven transition with audit + buyer notification."""
-    error = validate_transition(order, to_status, reason)
-    if error:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=error)
+    err = validate_transition(order, to_status, reason)
+    if err:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=err)
 
     previous_status = order.status
     await transition_order(
@@ -206,7 +217,7 @@ async def _apply_admin_transition(
         request_id=request.headers.get("x-request-id"),
     )
     log_event(
-        action="order.status.changed",
+        action="order.status.changed_by_admin",
         status=200,
         level="INFO",
         status_code=200,
@@ -219,7 +230,7 @@ async def _apply_admin_transition(
         reason=reason,
         request_id=request.headers.get("x-request-id"),
     )
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="order_status_changed",
         actor_id=admin.id,
@@ -251,7 +262,7 @@ async def _apply_admin_transition(
         next_status=to_status,
         request_id=request.headers.get("x-request-id"),
     )
-    await outbox_service.queue_email(
+    await queue_email(
         db,
         "order-status-update",
         await _buyer_email(db, order),
@@ -265,21 +276,7 @@ async def _apply_admin_transition(
         entity_type="order",
         entity_id=order.order_number,
     )
-    # Commit before returning the transition response. The request-scoped
-    # dependency commits during teardown, which is after the response has
-    # reached the caller; an immediate detail refetch could otherwise observe
-    # the old status.
-    await db.commit()
-    return {"ok": True, "order_number": order.order_number, "status": order.status}
-
-
-async def _get_order_or_404(db: AsyncSession, order_id: int) -> Order:
-    order = (
-        await db.execute(select(Order).where(Order.id == order_id).with_for_update())
-    ).scalar_one_or_none()
-    if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-    return order
+    return {"ok": True, "order_number": order.order_number, "status": to_status}
 
 
 @router.post("/{order_id}/approve")
@@ -290,8 +287,21 @@ async def approve_order(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Approve a submitted order (`submitted` → `approved`)."""
-    order = await _get_order_or_404(db, order_id)
-    return await _apply_admin_transition(db, order, "approved", admin=admin, request=request)
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    log_event(
+        action="order.approved",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order approved by admin",
+        order_id=order.order_number,
+        actor_id=admin.id,
+        request_id=request.headers.get("x-request-id"),
+    )
+    return await _apply_status_update(db, order, "approved", admin, request)
 
 
 @router.post("/{order_id}/reject")
@@ -303,10 +313,27 @@ async def reject_order(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Reject a submitted order; the reason is mandatory and visible to the buyer."""
-    order = await _get_order_or_404(db, order_id)
-    return await _apply_admin_transition(
-        db, order, "rejected", admin=admin, request=request, reason=body.reason
+    if not body.reason or not body.reason.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A rejection reason is required",
+        )
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    log_event(
+        action="order.rejected",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order rejected by admin",
+        order_id=order.order_number,
+        actor_id=admin.id,
+        reason=body.reason.strip(),
+        request_id=request.headers.get("x-request-id"),
     )
+    return await _apply_status_update(db, order, "rejected", admin, request, reason=body.reason.strip())
 
 
 @router.patch("/{order_id}/status")
@@ -318,35 +345,34 @@ async def update_order_status(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled)."""
-    order = await _get_order_or_404(db, order_id)
-    return await _apply_admin_transition(
-        db, order, body.status, admin=admin, request=request, reason=body.reason
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return await _apply_status_update(
+        db, order, body.status, admin, request, reason=body.reason.strip() if body.reason else None
     )
-
-
-async def _buyer_email(db: AsyncSession, order: Order) -> str | None:
-    buyer = (
-        await db.execute(select(User).where(User.id == order.buyer_id))
-    ).scalar_one_or_none()
-    return buyer.email if buyer else None
 
 
 @router.put("/{order_id}/items")
 async def update_fulfillment(
     order_id: int,
     body: FulfillmentUpdate,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Edit fulfillment quantities before dispatch (spec §10.2)."""
-    order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
     if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     if order.status not in {"approved", "processing"}:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Fulfillment quantities can only be edited before dispatch",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Fulfillment can only be edited on approved or processing orders",
         )
+
     items_result = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
     items_by_id = {item.id: item for item in items_result.scalars().all()}
 
@@ -363,27 +389,17 @@ async def update_fulfillment(
         item.fulfilled_quantity = update.fulfilled_quantity
         if settings.enable_inventory and update.fulfilled_quantity < previous:
             # Shrinking fulfillment re-reserves the released units
-            product = (
-                await db.execute(
-                    select(Product).where(Product.id == item.product_id).with_for_update()
-                )
-            ).scalar_one_or_none()
-            if product is not None:
-                product.reserved_stock += previous - update.fulfilled_quantity
-                log_event(
-                    action="inventory.stock.adjusted",
-                    status=200,
-                    level="INFO",
-                    status_code=200,
-                    message="Inventory adjusted from fulfillment change",
-                    order_id=order.order_number,
-                    product_id=item.product_id,
-                    previous_fulfilled=previous,
-                    new_fulfilled=update.fulfilled_quantity,
-                    actor_id=admin.id,
-                )
+            await re_reserve_stock_on_fulfillment_reduction(
+                db,
+                product_id=item.product_id,
+                additional_reserved=previous - update.fulfilled_quantity,
+                order_number=order.order_number,
+                previous_fulfilled=previous,
+                new_fulfilled=update.fulfilled_quantity,
+                actor_id=admin.id,
+            )
 
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="order_fulfillment_updated",
         actor_id=admin.id,
@@ -396,11 +412,10 @@ async def update_fulfillment(
         status=200,
         level="INFO",
         status_code=200,
-        message="Order fulfillment quantities updated",
+        message="Fulfillment quantities updated",
         order_id=order.order_number,
-        request_id=request.headers.get("x-request-id"),
         actor_id=admin.id,
-        updates=[{str(u.item_id): u.fulfilled_quantity} for u in body.items],
+        request_id=request.headers.get("x-request-id"),
     )
     return {"ok": True, "order_number": order.order_number}
 
@@ -409,19 +424,30 @@ async def update_fulfillment(
 async def record_shipment(
     order_id: int,
     body: ShipmentInfo,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
-    order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
     if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-    if order.status not in {"dispatched", "delivered"}:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Shipment information can only be recorded once the order is dispatched",
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    order.carrier = body.carrier.strip() if body.carrier else None
+    order.tracking_reference = body.tracking_reference.strip() if body.tracking_reference else None
+    if body.status:
+        err = validate_transition(order, body.status, None)
+        if err:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=err)
+        await transition_order(
+            db,
+            order,
+            body.status,
+            actor_id=admin.id,
+            actor_role="admin",
+            request_id=request.headers.get("x-request-id"),
         )
-    order.carrier = body.carrier
-    order.tracking_reference = body.tracking_reference
+
     log_event(
         action="order.shipment.recorded",
         status=200,
@@ -434,7 +460,7 @@ async def record_shipment(
         tracking_reference=body.tracking_reference,
         request_id=request.headers.get("x-request-id"),
     )
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="order_shipment_recorded",
         actor_id=admin.id,

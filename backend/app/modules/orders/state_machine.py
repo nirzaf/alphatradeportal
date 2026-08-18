@@ -10,10 +10,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.settings.config import settings
-from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
-from app.modules.administration.runtime_settings import get_values
 from app.platform.observability.observability import log_event
+from app.modules.administration.public import get_values
+from app.modules.inventory.public import apply_transition_stock_effects
+from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 
 ORDER_STATUSES = {
     "submitted",
@@ -39,12 +39,6 @@ TERMINAL_STATUSES = {"rejected", "cancelled", "delivered"}
 # Transitions that require a mandatory reason (§9)
 REASON_REQUIRED = {"rejected", "cancelled"}
 
-# Transitions that release reserved stock back to available (§7.2)
-RELEASES_RESERVATION = {"rejected", "cancelled"}
-
-# Transition where physical stock is deducted (reserved -> gone)
-DEDUCTS_ON_HAND = {"dispatched"}
-
 
 def is_valid_transition(from_status: str, to_status: str) -> bool:
     return to_status in ORDER_TRANSITIONS.get(from_status, set())
@@ -59,63 +53,6 @@ def validate_transition(order: Order, to_status: str, reason: str | None) -> str
     if to_status in REASON_REQUIRED and not (reason and reason.strip()):
         return f"A reason is required for the '{to_status}' transition"
     return None
-
-
-async def _apply_stock_effects(db: AsyncSession, order: Order, to_status: str, request_id: str | None = None) -> None:
-    """Apply reservation release / deduction per §7.2 and §9.
-
-    Only runs when the optional inventory module is enabled.
-    """
-    runtime_values = await get_values(db)
-    if not runtime_values["enable_inventory"]:
-        return
-    if to_status not in RELEASES_RESERVATION | DEDUCTS_ON_HAND:
-        return
-
-    result = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
-    items = result.scalars().all()
-    product_ids = [item.product_id for item in items]
-    if not product_ids:
-        return
-    from app.modules.catalog.models import Product
-
-    products_result = await db.execute(
-        select(Product).where(Product.id.in_(product_ids)).with_for_update()
-    )
-    products = {p.id: p for p in products_result.scalars().all()}
-
-    for item in items:
-        product = products.get(item.product_id)
-        if product is None:
-            continue
-        outstanding = item.quantity - item.fulfilled_quantity
-        if to_status in RELEASES_RESERVATION and outstanding > 0:
-            product.reserved_stock = max(0, product.reserved_stock - outstanding)
-            log_event(
-                action="inventory.stock.released",
-                status=200,
-                level="INFO",
-                status_code=200,
-                message="Order stock reservation released",
-                order_id=order.id,
-                product_id=product.id,
-                released_quantity=outstanding,
-                request_id=request_id,
-            )
-        elif to_status in DEDUCTS_ON_HAND and outstanding > 0:
-            product.stock = max(0, product.stock - outstanding)
-            product.reserved_stock = max(0, product.reserved_stock - outstanding)
-            log_event(
-                action="inventory.stock.deducted",
-                status=200,
-                level="INFO",
-                status_code=200,
-                message="Order stock deducted",
-                order_id=order.id,
-                product_id=product.id,
-                deducted_quantity=outstanding,
-                request_id=request_id,
-            )
 
 
 async def transition_order(
@@ -142,7 +79,17 @@ async def transition_order(
         actor_role=actor_role,
         request_id=request_id,
     )
-    await _apply_stock_effects(db, order, to_status, request_id=request_id)
+    runtime_values = await get_values(db)
+    if runtime_values.get("enable_inventory", True):
+        result = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
+        order_items = result.scalars().all()
+        await apply_transition_stock_effects(
+            db,
+            order_items,
+            to_status,
+            order_id=order.id,
+            request_id=request_id,
+        )
     order.status = to_status
     log_event(
         action="order.status.changed",
