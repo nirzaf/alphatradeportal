@@ -1,0 +1,105 @@
+import { useLanguage } from "@alphatrade/shared";
+import { ArrowRight, Sparkles } from "lucide-react";
+
+export interface PromoBannerProps {
+  imageUrl: string;
+  title?: string;
+  subtitle?: string;
+  linkUrl?: string;
+  ctaText?: string;
+  onCtaClick?: () => void;
+}
+
+export function PromoBanner({
+  imageUrl,
+  title,
+  subtitle,
+  linkUrl,
+  ctaText,
+  onCtaClick,
+}: PromoBannerProps) {
+  const { t } = useLanguage();
+
+  if (!imageUrl || !imageUrl.trim()) {
+    return null;
+  }
+
+  const effectiveTitle = title || t("specialPromotion");
+  const effectiveCta = ctaText || t("shopNow");
+
+  const ContentWrapper = linkUrl ? "a" : "div";
+  const linkProps = linkUrl
+    ? {
+        href: linkUrl,
+        target: linkUrl.startsWith("http") ? "_blank" : undefined,
+        rel: linkUrl.startsWith("http") ? "noopener noreferrer" : undefined,
+      }
+    : {};
+
+  return (
+    <div
+      role="region"
+      aria-label={effectiveTitle}
+      className="promoBanner relative w-full mb-6 overflow-hidden rounded-2xl border border-border bg-surface-subtle shadow-card transition-all duration-300 hover:shadow-card-hover group"
+    >
+      <ContentWrapper
+        {...linkProps}
+        className="block relative w-full min-h-[140px] sm:min-h-[180px] md:min-h-[220px] lg:min-h-[260px] overflow-hidden no-underline"
+      >
+        {/* Banner Hero Image */}
+        <img
+          src={imageUrl}
+          alt={effectiveTitle}
+          role="img"
+          loading="lazy"
+          decoding="async"
+          className="size-full max-h-[360px] w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]"
+        />
+
+        {/* Gradient Overlay for Text Readability if title, subtitle, CTA or link is present */}
+        {(title || subtitle || ctaText || linkUrl) && (
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-900/40 to-transparent flex flex-col justify-center p-6 sm:p-8 md:p-10 text-white pointer-events-none">
+            <div className="max-w-xl space-y-2 pointer-events-auto">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-brand/90 text-white text-[11px] font-extrabold tracking-wider uppercase backdrop-blur-xs">
+                <Sparkles size={12} aria-hidden="true" />
+                <span>{t("specialPromotion")}</span>
+              </div>
+
+              {title && (
+                <h2 className="font-display font-black text-xl sm:text-2xl md:text-3xl text-white tracking-tight leading-snug drop-shadow-xs">
+                  {title}
+                </h2>
+              )}
+
+              {subtitle && (
+                <p className="text-xs sm:text-sm text-slate-200 font-medium max-w-md line-clamp-2 leading-relaxed">
+                  {subtitle}
+                </p>
+              )}
+
+              {(linkUrl || onCtaClick) && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      if (onCtaClick) {
+                        e.preventDefault();
+                        onCtaClick();
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-ink hover:bg-slate-100 active:scale-95 text-xs font-bold transition-all shadow-md cursor-pointer"
+                  >
+                    <span>{effectiveCta}</span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </ContentWrapper>
+    </div>
+  );
+}
+
+export default PromoBanner;

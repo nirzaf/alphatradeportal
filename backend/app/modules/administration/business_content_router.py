@@ -33,6 +33,7 @@ PUBLIC_CONTENT_KEYS = (
     "finance_contact_message",
     "support_mobile_enabled",
     "support_mobile_number",
+    "promo_banner_url",
 )
 
 

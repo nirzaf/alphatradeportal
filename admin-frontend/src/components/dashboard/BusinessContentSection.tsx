@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Save, Truck } from "lucide-react";
+import { Image as ImageIcon, Save, Trash2, Truck } from "lucide-react";
 import { AsyncButton, useLanguage } from "@alphatrade/shared";
 import { getBusinessContent, saveBusinessContent, type BusinessContentValues } from "@/api/businessContent";
+import MediaPickerModal from "./MediaPickerModal";
 
 type Props = { onSaved?: () => void };
 
@@ -13,6 +14,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [showMediaPicker, setShowMediaPicker] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -21,7 +23,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
       .catch((cause) => active && setError(cause instanceof Error ? cause.message : t("unableLoad")))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, []);
+  }, [t]);
 
   function update(key: keyof BusinessContentValues, value: string | boolean) {
     setValues((current) => current ? { ...current, [key]: key === "delivery_free_threshold" ? Number(value) : value } : current);
@@ -71,6 +73,56 @@ export default function BusinessContentSection({ onSaved }: Props) {
         </div>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
+        {/* Promotional Hero Banner Control */}
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="block text-sm font-bold text-ink">{t("promoBanner")}</span>
+              <p className="text-xs text-slate-500">{t("promoBannerDescription")}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMediaPicker(true)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-brand transition cursor-pointer"
+            >
+              <ImageIcon size={14} aria-hidden="true" />
+              <span>{t("selectFromMedia")}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={values.promo_banner_url ?? ""}
+              onChange={(event) => update("promo_banner_url", event.target.value)}
+              placeholder="https://... /uploads/..."
+              aria-label={t("promoBannerUrl")}
+              className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/10"
+            />
+            {Boolean(values.promo_banner_url) && (
+              <button
+                type="button"
+                onClick={() => update("promo_banner_url", "")}
+                aria-label={t("removeBanner")}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 transition cursor-pointer"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>{t("removeBanner")}</span>
+              </button>
+            )}
+          </div>
+
+          {Boolean(values.promo_banner_url) && (
+            <div className="relative aspect-21/9 max-h-48 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+              <img
+                src={values.promo_banner_url}
+                alt={t("promoBanner")}
+                className="size-full object-cover"
+              />
+            </div>
+          )}
+        </div>
+
         {(["delivery_enabled", "free_delivery_enabled", "pickup_enabled"] as const).map((key) => (
           <label key={key} className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink">
             <span>{t(key === "delivery_enabled" ? "deliveryEnabled" : key === "free_delivery_enabled" ? "freeDeliveryEnabled" : "pickupEnabled")}</span>
@@ -110,6 +162,18 @@ export default function BusinessContentSection({ onSaved }: Props) {
       </div>
       {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{error}</p>}
       {saved && <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800" role="status">{t("businessContentSaved")}</p>}
+
+      {showMediaPicker && (
+        <MediaPickerModal
+          multiple={false}
+          selectedUrls={values.promo_banner_url ? [values.promo_banner_url] : []}
+          onSelect={(urls) => {
+            if (urls[0]) update("promo_banner_url", urls[0]);
+            setShowMediaPicker(false);
+          }}
+          onClose={() => setShowMediaPicker(false)}
+        />
+      )}
     </section>
   );
 }

@@ -9,6 +9,7 @@ import { ProductCard } from "./ProductCard";
 import { CatalogSidebar } from "./CatalogSidebar";
 import { CatalogHero } from "./CatalogHero";
 import { CatalogToolbar } from "./CatalogToolbar";
+import { PromoBanner } from "./PromoBanner";
 
 type Props = {
   categories: string[];
@@ -381,6 +382,13 @@ function CatalogViewContent({
         categoriesCount={categories.length}
         onSupplierAssurance={onSupplierAssurance}
       />
+
+      {/* Promotional Hero Banner */}
+      {Boolean(businessContent?.promoBannerUrl || businessContent?.promo_banner_url) && (
+        <PromoBanner
+          imageUrl={(businessContent?.promoBannerUrl || businessContent?.promo_banner_url)!}
+        />
+      )}
 
       {/* Main Two-Column Layout */}
       <section className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] items-start gap-6 w-full">

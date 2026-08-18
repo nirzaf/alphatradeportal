@@ -25,10 +25,12 @@ def test_business_content_registry_is_explicit_and_policy_focused():
         "batch_traceability_description",
         "payment_disclaimer",
         "finance_contact_message",
+        "promo_banner_url",
     }
     assert "internal_mail_token" not in PUBLIC_CONTENT_KEYS
     assert "image_enhancement_api_key" not in PUBLIC_CONTENT_KEYS
     assert "delivery_headline" in PUBLIC_CONTENT_KEYS
+    assert "promo_banner_url" in PUBLIC_CONTENT_KEYS
 
 
 def test_business_content_patch_requires_audited_reason():
@@ -47,3 +49,11 @@ def test_business_content_threshold_validator_rejects_unsafe_values():
     assert validator(50000) is True
     assert validator(-1) is False
     assert validator(10_000_001) is False
+
+
+def test_promo_banner_url_validator_accepts_valid_paths():
+    validator = SETTING_VALIDATORS["promo_banner_url"]
+    assert validator("") is True
+    assert validator("https://cdn.example.com/banner.jpg") is True
+    assert validator("/uploads/media/banner.webp") is True
+    assert validator(12345) is False
