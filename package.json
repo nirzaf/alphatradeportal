@@ -5,6 +5,7 @@
   "devDependencies": {
     "@playwright/test": "^1.55.0",
     "@types/node": "^24.0.0",
+    "openapi-typescript": "7.13.0",
     "typescript": "^5.9.2"
   },
   "scripts": {
@@ -16,11 +17,13 @@
     "build:buyers-frontend": "pnpm --filter alpha-trade-portal run build",
     "build:admin-frontend": "pnpm --filter alpha-trade-admin run build",
     "build:super-admin-frontend": "pnpm --filter alpha-trade-super-admin run build",
-    "build:backend": "python3 -m compileall -q backend/app scripts/seed-db.py",
+    "build:backend": "python -m compileall -q backend/app scripts/seed-db.py",
     "build:auth": "pnpm --filter alpha-trade-auth-service run build",
     "build:e2e": "pnpm exec tsc -p tsconfig.e2e.json",
+    "generate:api": "pnpm exec openapi-typescript docs/openapi.json -o packages/shared/src/api/generated.ts",
+    "check:api-contract": "npm run generate:api && git diff --exit-code -- packages/shared/src/api/generated.ts",
     "test": "npm run test:backend && npm run test:shared && npm run test:buyers-frontend && npm run test:admin-frontend && npm run test:super-admin-frontend && npm run test:auth",
-    "test:backend": "python3 -m pytest -m 'not integration' backend/tests",
+    "test:backend": "python -m pytest -m \"not integration\" backend/tests",
     "test:shared": "pnpm --filter @alphatrade/shared run test",
     "test:buyers-frontend": "pnpm --filter alpha-trade-portal run typecheck && pnpm --filter alpha-trade-portal run test",
     "test:admin-frontend": "pnpm --filter alpha-trade-admin run test",
@@ -35,7 +38,7 @@
     "test:operational": "bash scripts/test-backup-restore.sh",
     "test:otp": "bash scripts/read-test-otp.sh",
     "db:migrate": "alembic -c backend/alembic.ini upgrade head",
-    "db:seed": "python3 scripts/seed-db.py",
+    "db:seed": "python scripts/seed-db.py",
     "start": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d"
   }
 }

@@ -6,9 +6,9 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 from app.config import settings
-from app.models.product import Product, ProductCategory, ProductImage, ProductImageEnhancement
-from app.routers import products
-from app.routers.products import (
+from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement
+from app.modules.catalog import products_router as products
+from app.modules.catalog.products_router import (
     BulkProductsRequest,
     CategoryCreate,
     CategoryPatch,
@@ -158,7 +158,7 @@ async def test_bulk_upsert_rejects_duplicates_then_creates_and_updates_atomicall
         return None
 
     monkeypatch.setattr(products, "sync_product_images", no_op)
-    monkeypatch.setattr(products.audit_service, "record_event", no_op)
+    monkeypatch.setattr(products, "record_audit_event", no_op)
     existing = make_product("EXISTING")
     active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
     session = FakeSession([FakeResult(rows=[existing]), FakeResult(rows=[active_category])])
@@ -216,7 +216,7 @@ async def test_product_patch_persists_description(monkeypatch):
     async def no_op(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(products.audit_service, "record_event", no_op)
+    monkeypatch.setattr(products, "record_audit_event", no_op)
     product = make_product()
     product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
     result = await patch_product(
@@ -272,7 +272,7 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
     async def no_op(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(products.audit_service, "record_event", no_op)
+    monkeypatch.setattr(products, "record_audit_event", no_op)
     admin = make_user(role="admin")
     product = make_product()
     archived = await update_product_status(

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
-from app.models.email_outbox import EmailOutbox
-from app.services import outbox_service
+from app.modules.notifications.email_outbox import EmailOutbox
+from app.modules.notifications import outbox as outbox_service
 from .conftest import FakeResult, FakeSession
 
 

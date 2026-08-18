@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects import postgresql
 
 from app.database import async_session
-from app.services.product_catalog import _build_search_condition
+from app.modules.catalog.service import _build_search_condition
 
 
 pytestmark = pytest.mark.integration
@@ -70,7 +70,7 @@ async def test_database_failure_rolls_back_every_order_side_effect(api_client, m
     async def fail_audit(*_args, **_kwargs):
         raise RuntimeError("forced audit failure")
 
-    monkeypatch.setattr("app.routers.orders.audit_service.record_event", fail_audit)
+    monkeypatch.setattr("app.modules.orders.router.audit_service.record_event", fail_audit)
     response = await submit(api_client, quantity=2, key="rollback-order")
     assert response.status_code == 500
     for table in ["orders", "order_status_history", "notifications", "email_outbox", "audit_events", "idempotency_keys"]:

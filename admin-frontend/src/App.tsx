@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BrowserRouter, useLocation } from "react-router-dom";
 import { AsyncButton, Toast, useLanguage, useToast } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import { usePortalData, ProfileModal } from "@alphatrade/shared/api";
@@ -19,16 +20,17 @@ function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
   );
 }
 
-export default function App() {
+function AppContent() {
   const { t } = useLanguage();
   const { user, loading: authLoading, mfaEnabled, logout } = useAuth();
   const { portalData, isFetching, error, refetch } = usePortalData(!!user);
   const { toast, showToast } = useToast();
+  const location = useLocation();
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
   const [adminNavCollapsed, setAdminNavCollapsed] = useState(() => window.localStorage.getItem("atc.admin.navCollapsed") === "1");
 
-  if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
+  if (location.pathname === "/reset-password") return <ResetPasswordScreen />;
   if (authLoading) return <main className="min-h-dvh grid place-items-center bg-slate-50 text-slate-500 font-bold text-sm" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
   if (user.role !== "admin" && user.role !== "super_admin") return <AccessDeniedScreen onLogout={() => void logout()} />;
@@ -63,4 +65,8 @@ export default function App() {
       {error && <div className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold" role="alert">{t(error)}</div>}
     </>
   );
+}
+
+export default function App() {
+  return <BrowserRouter><AppContent /></BrowserRouter>;
 }

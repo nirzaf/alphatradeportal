@@ -1,5 +1,5 @@
-from app.services.database_inspector import ENTITY_REGISTRY, _safe_value
-from app.routers.super_admin import _build_loki_query, _normalize_loki_row, _safe_csv_cell
+from app.modules.administration.database_inspector import ENTITY_REGISTRY, _safe_value
+from app.modules.administration.router import _build_loki_query, _normalize_loki_row, _safe_csv_cell
 from fastapi import HTTPException
 import pytest
 

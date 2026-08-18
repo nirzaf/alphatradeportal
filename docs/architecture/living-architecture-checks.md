@@ -27,15 +27,15 @@ controlling source changes:
 |---|---|---|
 | nginx routes `/api/auth/*` → auth-service, `/api/*` → app | `nginx/snippets/api.conf` | `grep -q proxy_pass http://better_auth nginx/snippets/api.conf` and `grep -q proxy_pass http://fastapi nginx/snippets/api.conf` |
 | Auth = Better Auth + JWT/JWKS; Admin and Super Admin use session-bound email OTP | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts` | `grep -q 'mfaVerifiedAt' auth-service/src/auth-factory.ts` and `grep -q 'superAdminVerifiedAt' auth-service/src/auth-factory.ts` and `grep -q '/api/auth/admin/request-otp' auth-service/src/app.ts` |
-| Order transitions (submitted→approved/rejected→processing→dispatched→delivered) | `backend/app/services/order_state.py` | `grep -q '"submitted": {"approved", "rejected"}' backend/app/services/order_state.py` |
-| Idempotency-key required | `backend/app/routers/orders.py` | `grep -q 'Idempotency' backend/app/routers/orders.py` |
-| Buyer status enum | `backend/app/models/user.py` | `grep -q 'pending_approval' backend/app/models/user.py` |
-| Admin status PATCH with reason | `backend/app/routers/buyers.py` | `grep -q 'REASON_REQUIRED_STATUSES' backend/app/routers/buyers.py` |
-| App mail via outbox → internal endpoint | `backend/app/services/mail_service.py` | `grep -q '/internal/mail/send' backend/app/services/mail_service.py` |
+| Order transitions (submitted→approved/rejected→processing→dispatched→delivered) | `backend/app/modules/orders/state_machine.py` | `grep -q '"submitted": {"approved", "rejected"}' backend/app/modules/orders/state_machine.py` |
+| Idempotency-key required | `backend/app/modules/orders/router.py` | `grep -q 'Idempotency' backend/app/modules/orders/router.py` |
+| Buyer status enum | `backend/app/modules/buyers/models.py` | `grep -q 'pending_approval' backend/app/modules/buyers/models.py` |
+| Admin status PATCH with reason | `backend/app/modules/buyers/admin_router.py` | `grep -q 'REASON_REQUIRED_STATUSES' backend/app/modules/buyers/admin_router.py` |
+| App mail via outbox → internal endpoint | `backend/app/platform/email/service.py` | `grep -q '/internal/mail/send' backend/app/platform/email/service.py` |
 | Auth/internal mail selects Resend HTTPS or SMTP | `auth-service/src/config.ts`, `auth-service/src/mailer.ts` | `grep -q 'MAIL_PROVIDER' auth-service/src/config.ts` and `grep -q 'sendWithResend' auth-service/src/mailer.ts` and `grep -q 'sendMail' auth-service/src/mailer.ts` |
 | Outbox flusher background loop | `backend/app/worker.py` | `grep -q '_outbox_flush_loop' backend/app/worker.py` |
-| Inventory optional (default off) | `backend/app/config.py` | `grep -q 'enable_inventory: bool = False' backend/app/config.py` |
-| Catalog V2 returns cursor metadata and preferred images | `backend/app/routers/products.py`, `backend/app/services/product_catalog.py` | `grep -q 'nextCursor' backend/app/routers/products.py` and `grep -q 'preferred_image_urls' backend/app/services/product_catalog.py` |
+| Inventory optional (default off) | `backend/app/platform/settings/config.py` | `grep -q 'enable_inventory: bool = False' backend/app/platform/settings/config.py` |
+| Catalog V2 returns cursor metadata and preferred images | `backend/app/modules/catalog/products_router.py`, `backend/app/modules/catalog/service.py` | `grep -q 'nextCursor' backend/app/modules/catalog/products_router.py` and `grep -q 'preferred_image_urls' backend/app/modules/catalog/service.py` |
 | Dependency-aware readiness | `backend/app/main.py`, `nginx/snippets/api.conf`, `docker-compose.yml` | `grep -q '/api/health/ready' backend/app/main.py` and `grep -q 'api/health/ready' nginx/snippets/api.conf docker-compose.yml` |
 | Observability is loopback-only; production Grafana password is required | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -q '127.0.0.1:3100:3100' docker-compose.yml` and `grep -q '127.0.0.1:3001:3000' docker-compose.yml` and `grep -q 'GRAFANA_ADMIN_PASSWORD:?' docker-compose.prod.yml` |
 
@@ -47,8 +47,8 @@ Current deployment smoke checks:
 | Current Alembic head follows identity normalization, outbox retry scheduling, outbox processing state, correlation, optimistic locking, staged uploads, and PostgreSQL performance observability | `backend/app/migrations/versions/020_media_library.py`, `018_outbox_retry_schedule.py`, `017_add_outbox_processing_state.py`, `015_add_outbox_correlation_fields.py`, `014_product_optimistic_lock.py`, `013_staged_product_uploads.py`, `012_postgres_performance_observability.py` | `cd backend && alembic heads`; expect `020_media_library` |
 | Runtime is pinned to PostgreSQL 18.4 with a dedicated volume | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -q 'postgres:18.4-alpine' docker-compose.yml` and `grep -q 'pgdata18:/var/lib/postgresql' docker-compose.yml` |
 | Migration 012 creates `pg_stat_statements` | `backend/app/migrations/versions/012_postgres_performance_observability.py` | `grep -q 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' backend/app/migrations/versions/012_postgres_performance_observability.py` |
-| Super Admin database access is allowlisted, read-only, bounded, redacted, and audited | `backend/app/services/database_inspector.py`, `backend/app/routers/super_admin.py` | `grep -q 'ENTITY_REGISTRY' backend/app/services/database_inspector.py` and `grep -q 'SET TRANSACTION READ ONLY' backend/app/services/database_inspector.py` and `grep -q 'super_admin_database_records_viewed' backend/app/routers/super_admin.py` |
-| Super Admin logs are Loki-backed, filtered, bounded, exported, and audited | `backend/app/routers/super_admin.py`, `super-admin-frontend/src/components/LogsPanel.tsx` | `grep -q '/logs/export' backend/app/routers/super_admin.py` and `grep -q '_enforce_log_window_limit' backend/app/routers/super_admin.py` and `grep -q 'super_admin_logs_query' backend/app/routers/super_admin.py` |
+| Super Admin database access is allowlisted, read-only, bounded, redacted, and audited | `backend/app/modules/administration/database_inspector.py`, `backend/app/modules/administration/router.py` | `grep -q 'ENTITY_REGISTRY' backend/app/modules/administration/database_inspector.py` and `grep -q 'SET TRANSACTION READ ONLY' backend/app/modules/administration/database_inspector.py` and `grep -q 'super_admin_database_records_viewed' backend/app/modules/administration/router.py` |
+| Super Admin logs are Loki-backed, filtered, bounded, exported, and audited | `backend/app/modules/administration/router.py`, `super-admin-frontend/src/components/LogsPanel.tsx` | `grep -q '/logs/export' backend/app/modules/administration/router.py` and `grep -q '_enforce_log_window_limit' backend/app/modules/administration/router.py` and `grep -q 'super_admin_logs_query' backend/app/modules/administration/router.py` |
 | Loki/Vector state survives restarts and Loki retention is enabled | `docker-compose.yml`, `observability/loki/loki-config.yaml`, `observability/vector/vector.toml` | `grep -q 'vector-state:/var/lib/vector' docker-compose.yml` and `grep -q 'retention_enabled: true' observability/loki/loki-config.yaml` and `grep -q 'wal:' observability/loki/loki-config.yaml` |
 | Maintenance automation is non-interactive and fail-safe | `docs/MAINTAINER_LOG_OPERATIONS.md` | `grep -q 'This loop is non-interactive' docs/MAINTAINER_LOG_OPERATIONS.md` and `grep -q 'stop before any mutation' docs/MAINTAINER_LOG_OPERATIONS.md` |
 | Production origin certificate is Cloudflare Origin CA | `docs/DEPLOYMENT.md`, VPS `nginx/ssl/fullchain.pem` | `openssl x509 -in /opt/ckc/nginx/ssl/fullchain.pem -noout -issuer -subject -enddate` |
@@ -69,13 +69,13 @@ map_source_to_artifact() {
     nginx/*|docker-compose*.yml)          echo docs/architecture/system-containers.dot ;;
     auth-service/src/auth-factory.ts|auth-service/src/auth.ts|auth-service/src/server.ts|auth-service/src/mailer.ts)
                                           echo docs/architecture/system-containers.dot docs/architecture/business-flow.dot ;;
-    backend/app/services/order_state.py)  echo docs/architecture/business-flow.dot docs/architecture/system-model.evidence.md ;;
-    backend/app/routers/orders.py|backend/app/routers/buyers.py|backend/app/routers/onboarding.py)
+    backend/app/modules/orders/state_machine.py)  echo docs/architecture/business-flow.dot docs/architecture/system-model.evidence.md ;;
+    backend/app/modules/orders/router.py|backend/app/modules/buyers/admin_router.py|backend/app/modules/buyers/onboarding_router.py)
                                           echo docs/architecture/business-flow.dot docs/architecture/architecture-understanding.md ;;
-    backend/app/models/*.py|backend/app/migrations/versions/*.py)
+    backend/app/modules/*/models.py|backend/app/migrations/versions/*.py)
                                           echo docs/architecture/system-containers.dot docs/architecture/system-model.evidence.md ;;
-    backend/app/config.py)                echo docs/architecture/system-model.evidence.md ;;
-    backend/app/worker.py|backend/app/services/outbox_service.py|backend/app/services/mail_service.py)
+    backend/app/platform/settings/config.py)                echo docs/architecture/system-model.evidence.md ;;
+    backend/app/worker.py|backend/app/modules/notifications/outbox.py|backend/app/platform/email/service.py)
                                           echo docs/architecture/business-flow.dot docs/architecture/system-model.evidence.md ;;
   esac
 }

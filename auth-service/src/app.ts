@@ -10,6 +10,7 @@ import type { SmsGateway } from "./sms.js";
 import { OtpDeliveryUnavailableError } from "./otp-delivery.js";
 import { traceTestOtp } from "./otp-trace.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
+import { syncPortalIdentity, syncPortalIdentityWithRetry } from "./identity-sync.js";
 
 type CorrelationContext = {
   requestId: string;
@@ -255,8 +256,17 @@ function internalAuthorized(token: string | undefined): boolean {
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
-async function currentSession(c: Context): Promise<any | null> {
+async function currentSession(c: Context, database: AuthAppDependencies["database"]): Promise<any | null> {
   const result = await (auth.api as any).getSession({ headers: c.req.raw.headers });
+  if (result?.user?.id) {
+    await syncPortalIdentityWithRetry(
+      database,
+      { id: result.user.id, email: result.user.email, phoneNumber: result.user.phoneNumber },
+      (error, attempt) => {
+        console.error(JSON.stringify({ action: "auth.identity_sync", outcome: "failure", attempt, auth_user_id: result.user.id, error: error instanceof Error ? error.message : "unknown" }));
+      },
+    );
+  }
   return result?.session && result?.user ? result : null;
 }
 
@@ -474,7 +484,7 @@ app.post("/api/auth/request-password-reset", async (c) => {
 });
 
 app.post("/api/auth/buyer/add-email", async (c) => {
-  const sessionResult = await currentSession(c);
+  const sessionResult = await currentSession(c, database);
   if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
   const { user } = sessionResult;
   const profile = await database.query<{ role: string; status: string }>(
@@ -514,7 +524,7 @@ app.post("/api/auth/buyer/add-email", async (c) => {
 });
 
 app.post("/api/auth/admin/request-otp", async (c) => {
-  const sessionResult = await currentSession(c);
+  const sessionResult = await currentSession(c, database);
   if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
   const { session, user } = sessionResult;
   const profile = await database.query<{ role: string; status: string; contact_name: string | null }>(
@@ -557,7 +567,7 @@ app.post("/api/auth/admin/request-otp", async (c) => {
 });
 
 app.post("/api/auth/admin/verify-otp", async (c) => {
-  const sessionResult = await currentSession(c);
+  const sessionResult = await currentSession(c, database);
   if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
   const code = String((await c.req.json().catch(() => ({})) as { code?: unknown }).code ?? "");
   if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
@@ -580,7 +590,7 @@ app.post("/api/auth/admin/verify-otp", async (c) => {
 });
 
 app.post("/api/auth/super-admin/request-otp", async (c) => {
-  const sessionResult = await currentSession(c);
+  const sessionResult = await currentSession(c, database);
   if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
   const { session, user } = sessionResult;
   const profile = await database.query<{ role: string; status: string; contact_name: string | null }>(
@@ -620,7 +630,7 @@ app.post("/api/auth/super-admin/request-otp", async (c) => {
 });
 
 app.post("/api/auth/super-admin/verify-otp", async (c) => {
-  const sessionResult = await currentSession(c);
+  const sessionResult = await currentSession(c, database);
   if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
   const code = String((await c.req.json().catch(() => ({})) as { code?: unknown }).code ?? "");
   if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
@@ -657,6 +667,7 @@ app.post("/internal/auth/users/:authUserId/verify-email", async (c) => {
   const identity = await database.query<{ email: string }>("SELECT email FROM auth_users WHERE id=$1", [authUserId]);
   if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
   await database.query("UPDATE auth_users SET email_verified=true, updated_at=NOW() WHERE id=$1", [authUserId]);
+  await syncPortalIdentity(database, { id: authUserId, email: identity.rows[0].email });
   await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identity.rows[0].email]);
   await auditAuthEvent(authUserId, "email_verified_by_admin", "success", { source: "buyer_approval" });
   return c.json({ ok: true });
@@ -722,6 +733,8 @@ async function verifyBuyerEmailToken(c: Context, token: string, callbackURL: unk
     if (error?.code === "23505") return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
     throw error;
   }
+  const updatedIdentity = await database.query<{ id: string; email: string; phone_number: string | null }>("SELECT id,email,phone_number FROM auth_users WHERE id=$1", [authUserId]);
+  if (updatedIdentity.rows[0]) await syncPortalIdentity(database, { id: updatedIdentity.rows[0].id, email: updatedIdentity.rows[0].email, phoneNumber: updatedIdentity.rows[0].phone_number });
   await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identifier]);
   await auditAuthEvent(authUserId, "buyer_email_verified", "success");
   if (redirect) {
@@ -769,7 +782,7 @@ app.on(["GET", "POST", "OPTIONS"], "/api/auth/*", async (c) => {
   const isMfaVerification = path.endsWith("/two-factor/verify-totp") || path.endsWith("/two-factor/verify-backup-code");
   // Enrollment verification uses the already-authenticated request session,
   // while sign-in verification can create a new session in the response.
-  const requestSession = isMfaVerification ? await currentSession(c).catch(() => null) : null;
+  const requestSession = isMfaVerification ? await currentSession(c, database).catch(() => null) : null;
   const response = await auth.handler(c.req.raw);
   if (response.ok && isMfaVerification) {
     const body = await response.clone().json().catch(() => null) as any;

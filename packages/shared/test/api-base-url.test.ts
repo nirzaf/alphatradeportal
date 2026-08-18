@@ -9,14 +9,14 @@ describe("resolveApiBaseURL", () => {
   });
 
   it("derives the production API hostname from the configurable base domain", () => {
-    expect(resolveApiBaseURL("", "example.com")).toBe("https://api.example.com/api");
+    expect(resolveApiBaseURL("", "example.com")).toBe("https://api.example.com/api/v1");
     expect(resolveApiBaseURL("", "https://www.example.com/path"))
-      .toBe("https://api.example.com/api");
+      .toBe("https://api.example.com/api/v1");
   });
 
   it("retains the local same-origin proxy for development", () => {
-    expect(resolveApiBaseURL("", "localhost")).toBe("/api");
-    expect(resolveApiBaseURL("", "")).toBe("/api");
+    expect(resolveApiBaseURL("", "localhost")).toBe("/api/v1");
+    expect(resolveApiBaseURL("", "")).toBe("/api/v1");
   });
 
   it("accepts the production same-origin proxy as an explicit build value", () => {

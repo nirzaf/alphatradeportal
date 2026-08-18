@@ -6,9 +6,9 @@ from fastapi import HTTPException
 from PIL import Image
 from starlette.datastructures import Headers, UploadFile
 
-from app.models.product import Product, StagedProductUpload
-from app.routers import uploads
-from app.services import product_uploads
+from app.modules.catalog.models import Product, StagedProductUpload
+from app.modules.catalog import uploads_router as uploads
+from app.modules.catalog import uploads as product_uploads
 
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -145,7 +145,7 @@ async def test_bulk_upload_writes_one_audit_event_with_count_and_object_keys(mon
         recorded.append(event)
 
     monkeypatch.setattr(uploads, "_get_s3_client", lambda: S3())
-    monkeypatch.setattr(uploads.audit_service, "record_event", record_event)
+    monkeypatch.setattr(uploads, "record_audit_event", record_event)
     response = await uploads.upload_product_images(
         [upload_file(image_bytes()), upload_file(image_bytes("JPEG"), "image/jpeg")],
         type("Request", (), {"headers": {"x-request-id": "request-1"}})(),
@@ -218,9 +218,9 @@ async def test_delete_object_reports_storage_success_and_provider_failure(monkey
             from botocore.exceptions import ClientError
             raise ClientError({"Error": {"Code": "500", "Message": "failed"}}, "DeleteObject")
 
-    monkeypatch.setattr(product_uploads, "get_s3_client", lambda: SuccessfulStorage())
+    monkeypatch.setattr("app.platform.storage.object_storage.get_s3_client", lambda: SuccessfulStorage())
     assert await product_uploads.delete_object("products/success.png") is True
-    monkeypatch.setattr(product_uploads, "get_s3_client", lambda: FailingStorage())
+    monkeypatch.setattr("app.platform.storage.object_storage.get_s3_client", lambda: FailingStorage())
     assert await product_uploads.delete_object("products/failure.png") is False
 
 

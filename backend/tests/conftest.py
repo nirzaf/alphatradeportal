@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.main import app
-from app.models.system_setting import SystemSetting
-from app.models.user import User
+from app.modules.administration.system_setting import SystemSetting
+from app.modules.buyers.models import User
 
 
 class FakeRow(dict):

@@ -49,7 +49,7 @@
 | S5 request correlation | **Resolved** — one request ID is reused in headers and structured logs, with outcome derived from final status. |
 | S6 inaccessible older order history | **Superseded by later list work** — repeating management lists use bounded server pagination; buyer catalog V2 intentionally uses cursor pagination. Verify each screen's current client contract before changing it. |
 | S4 price-warning request data | **Still requires a dedicated current review** — the historical observation is retained below and is not marked fixed by this documentation refresh. |
-| S8/L5 reservation expiry and S9 stock-adjustment writer | **Resolved for reservation expiry** — `backend/app/services/reservation_expiry.py` implements `SKIP LOCKED` batch cancellation and release of expired unapproved order reservations, executed as a periodic background task in FastAPI lifespan; verified by `backend/tests/test_reservation_expiry.py`. Manual stock adjustments remain planned. |
+| S8/L5 reservation expiry and S9 stock-adjustment writer | **Resolved for reservation expiry** — `backend/app/modules/orders/reservation_expiry.py` implements `SKIP LOCKED` batch cancellation and release of expired unapproved order reservations, executed as a periodic background task in FastAPI lifespan; verified by `backend/tests/test_reservation_expiry.py`. Manual stock adjustments remain planned. |
 | Historical observability/admin-tooling coverage | **Superseded** — the current Super Admin portal exposes audited read-only database inspection and sanitized Loki operations; PostgreSQL 18.4 and `pg_stat_statements` are part of the runtime baseline. |
 
 ---
@@ -96,7 +96,7 @@
 - Fix: force dev mode in the vitest script/config (`vitest.config.ts` `test.env.NODE_ENV = "development"` or a `cross-env NODE_ENV=development vitest run`), or pin a react/@testing-library/react pair that exposes `act` in production builds.
 
 **B2 — HIGH: order confirmation and status-update emails silently never send**
-- `backend/app/routers/orders.py` dispatches `order-confirmation` via `outbox_service.queue_email()`, and `admin_orders.py` dispatches `order-status-update`. Both flow through `POST /internal/mail/send`.
+- `backend/app/modules/orders/router.py` dispatches `order-confirmation` via `outbox_service.queue_email()`, and `admin_orders.py` dispatches `order-status-update`. Both flow through `POST /internal/mail/send`.
 - However, `auth-service/src/templates.ts` `isMailTemplate()` allowlist **omits** `order-confirmation` and `order-status-update`. The internal mail API returns 422 for these templates.
 - The outbox retries 5 times, then marks as "failed" — so order emails silently never send.
 - Spec §11.1 requires these emails. Fix: add both templates to the `isMailTemplate` allowlist (they already exist in the `MailTemplate` union and `subjects`/`messages` maps).
@@ -112,7 +112,7 @@
 - `auth-service/src/server.ts` allows `X-Idempotency-Key`; the frontend sends `Idempotency-Key`. FastAPI allows `Idempotency-Key` but not `X-Idempotency-Key`. Cross-origin auth calls carrying the idempotency header would be preflight-blocked. Align both sides on `Idempotency-Key`.
 
 **M2 — buyer account-status emails fail for some statuses**
-- `backend/app/routers/buyers.py` dispatches `application-approved`, `account-suspended`, `account-reactivated` templates via `send_business_mail()` → `POST /internal/mail/send`.
+- `backend/app/modules/buyers/admin_router.py` dispatches `application-approved`, `account-suspended`, `account-reactivated` templates via `send_business_mail()` → `POST /internal/mail/send`.
 - The `isMailTemplate` allowlist **does** include these three templates, so they are accepted by the auth-service.
 - However, the `send_business_mail()` function wraps the call in `except Exception: pass`, so any transient SMTP failure is silently swallowed. This is a reliability concern, not a blockage.
 - Spec §11.1 requires these emails. Consider logging failures or surfacing them to admins.
@@ -133,7 +133,7 @@
 - The catch-all server in `nginx.conf` includes both `api.conf` and `static.conf`, serving the buyer SPA on any unknown Host plus proxying `/api/*`. Minor info-leak/confusion risk; consider a bare 444 or minimal response for unknown hosts.
 
 **L5 — `reservation_expiry_days` config is unused**
-- `backend/app/config.py` defines it but no auto-release job exists; reserved stock is only released on reject/cancel. Spec §7.2 marks reservation expiry as Planned — document or implement.
+- `backend/app/platform/settings/config.py` defines it but no auto-release job exists; reserved stock is only released on reject/cancel. Spec §7.2 marks reservation expiry as Planned — document or implement.
 
 ---
 

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { BrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
 import { Toast, useLanguage, useToast, type Product } from "@alphatrade/shared";
 import { ProfileModal } from "@alphatrade/shared/api";
-import { updatePortalEmail } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
 import AccountStatusScreen from "@/components/auth/AccountStatusScreen";
@@ -21,7 +21,7 @@ import SupplierAssuranceModal from "@/components/common/SupplierAssuranceModal";
 import TrackingDrawer from "@/components/common/TrackingDrawer";
 import MobileTabBar from "@/components/layout/MobileTabBar";
 
-export default function App() {
+function AppContent() {
   const { t } = useLanguage();
   const { user, loading: authLoading, logout, refreshUser } = useAuth();
   const { products, portalData, isFetching, error, refetch } =
@@ -30,8 +30,10 @@ export default function App() {
   const [catalogProductCache, setCatalogProductCache] =
     useState<Product[]>(products);
   const { toast, showToast } = useToast();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [view, setViewState] = useState<"catalog" | "buyer">(() =>
-    new URLSearchParams(window.location.search).get("view") === "buyer"
+    searchParams.get("view") === "buyer"
       ? "buyer"
       : "catalog",
   );
@@ -42,24 +44,20 @@ export default function App() {
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
   const [searchQuery, setSearchQueryState] = useState(
-    () => new URLSearchParams(window.location.search).get("q") ?? "",
+    () => searchParams.get("q") ?? "",
   );
 
   const updateQuery = useCallback(
     (updates: Record<string, string | undefined>) => {
-      const params = new URLSearchParams(window.location.search);
+      const params = new URLSearchParams(searchParams);
       Object.entries(updates).forEach(([key, value]) => {
         if (!value) params.delete(key);
         else params.set(key, value);
       });
       const query = params.toString();
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${query ? `?${query}` : ""}`,
-      );
+      setSearchParams(query, { replace: true });
     },
-    [],
+    [searchParams, setSearchParams],
   );
 
   const setView = useCallback(
@@ -76,33 +74,6 @@ export default function App() {
     },
     [updateQuery],
   );
-
-  useEffect(() => {
-    if (
-      !user ||
-      new URLSearchParams(window.location.search).get("email_verified") !== "1"
-    )
-      return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        await refreshUser();
-        const session = await authClient.getSession();
-        const email = session.data?.user?.email;
-        if (typeof email !== "string" || email.endsWith("@phone.invalid"))
-          return;
-        await updatePortalEmail(email);
-        await refreshUser();
-        if (!cancelled) updateQuery({ email_verified: undefined });
-      } catch {
-        // The verification is complete at the auth layer; a later refresh can
-        // retry syncing the portal profile without blocking the buyer portal.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshUser, updateQuery, user]);
 
   useEffect(() => {
     setCatalogProductCache((current) => {
@@ -131,16 +102,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handlePopState = () => {
-      const params = new URLSearchParams(window.location.search);
-      setViewState(params.get("view") === "buyer" ? "buyer" : "catalog");
-      setSearchQueryState(params.get("q") ?? "");
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+    setViewState(searchParams.get("view") === "buyer" ? "buyer" : "catalog");
+    setSearchQueryState(searchParams.get("q") ?? "");
+  }, [searchParams]);
 
-  if (window.location.pathname === "/reset-password")
+  if (location.pathname === "/reset-password")
     return <ResetPasswordScreen />;
   if (authLoading)
     return (
@@ -265,4 +231,8 @@ export default function App() {
       </div>
     </CartProvider>
   );
+}
+
+export default function App() {
+  return <BrowserRouter><AppContent /></BrowserRouter>;
 }

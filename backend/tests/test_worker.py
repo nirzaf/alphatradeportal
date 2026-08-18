@@ -1,0 +1,156 @@
+"""Tests for background worker execution and TaskGroup supervision."""
+from __future__ import annotations
+
+import asyncio
+from unittest.mock import AsyncMock
+import pytest
+
+from app.modules.notifications import worker as notifications_worker
+from app.modules.notifications import outbox as outbox_service
+from app import worker as root_worker
+
+
+@pytest.mark.asyncio
+async def test_outbox_flush_loop_runs_flush_and_snapshot_when_enabled(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr(notifications_worker.settings, "outbox_flush_interval_seconds", 0.01)
+
+    async def fake_get_values(_session):
+        return {
+            "outbox_flush_enabled": True,
+            "outbox_flush_batch_size": 42,
+            "outbox_flush_interval_seconds": 0.01,
+        }
+
+    async def fake_flush(_session, max_items):
+        calls.append(f"flush:{max_items}")
+        return 1
+
+    async def fake_snapshot(_session):
+        calls.append("snapshot")
+        return {}
+
+    monkeypatch.setattr(outbox_service, "flush_pending", fake_flush)
+    monkeypatch.setattr(outbox_service, "backlog_snapshot", fake_snapshot)
+
+    task = asyncio.create_task(
+        notifications_worker.outbox_flush_loop(runtime_settings_provider=fake_get_values)
+    )
+    # Allow at least one iteration to execute
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert "flush:42" in calls
+    assert "snapshot" in calls
+
+
+@pytest.mark.asyncio
+async def test_outbox_flush_loop_skips_flush_when_disabled(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr(notifications_worker.settings, "outbox_flush_interval_seconds", 0.01)
+
+    async def fake_get_values(_session):
+        return {
+            "outbox_flush_enabled": False,
+            "outbox_flush_batch_size": 50,
+            "outbox_flush_interval_seconds": 0.01,
+        }
+
+    async def fake_flush(_session, max_items):
+        calls.append(f"flush:{max_items}")
+        return 0
+
+    async def fake_snapshot(_session):
+        calls.append("snapshot")
+        return {}
+
+    monkeypatch.setattr(outbox_service, "flush_pending", fake_flush)
+    monkeypatch.setattr(outbox_service, "backlog_snapshot", fake_snapshot)
+
+    task = asyncio.create_task(
+        notifications_worker.outbox_flush_loop(runtime_settings_provider=fake_get_values)
+    )
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert not any(c.startswith("flush:") for c in calls)
+    assert "snapshot" in calls
+
+
+@pytest.mark.asyncio
+async def test_outbox_flush_loop_survives_transient_exception(monkeypatch):
+    attempts = 0
+    monkeypatch.setattr(notifications_worker.settings, "outbox_flush_interval_seconds", 0.01)
+
+    async def fake_get_values(_session):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("Database connection dropped")
+        return {
+            "outbox_flush_enabled": True,
+            "outbox_flush_batch_size": 10,
+            "outbox_flush_interval_seconds": 0.01,
+        }
+
+    async def fake_flush(_session, max_items):
+        return 0
+
+    async def fake_snapshot(_session):
+        return {}
+
+    monkeypatch.setattr(outbox_service, "flush_pending", fake_flush)
+    monkeypatch.setattr(outbox_service, "backlog_snapshot", fake_snapshot)
+
+    task = asyncio.create_task(
+        notifications_worker.outbox_flush_loop(runtime_settings_provider=fake_get_values)
+    )
+    # Wait across multiple intervals to ensure it survived the first error
+    await asyncio.sleep(0.06)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert attempts >= 2
+
+
+@pytest.mark.asyncio
+async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
+    sibling_cancelled = False
+    dispose_called = False
+
+    async def failing_worker(*_args, **_kwargs):
+        await asyncio.sleep(0.01)
+        raise ValueError("Fatal worker error")
+
+    async def sibling_worker():
+        nonlocal sibling_cancelled
+        try:
+            while True:
+                await asyncio.sleep(0.01)
+        except asyncio.CancelledError:
+            sibling_cancelled = True
+            raise
+
+    class MockEngine:
+        async def dispose(self):
+            nonlocal dispose_called
+            dispose_called = True
+
+    monkeypatch.setattr(root_worker, "outbox_flush_loop", failing_worker)
+    monkeypatch.setattr(root_worker, "image_enhancement_worker_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "media_enhancement_worker_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "product_upload_worker_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "reservation_expiry_worker_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "engine", MockEngine())
+
+    with pytest.raises(ExceptionGroup) as exc_info:
+        await root_worker.main()
+
+    assert sibling_cancelled is True
+    assert dispose_called is True
+    assert any(isinstance(e, ValueError) and "Fatal worker error" in str(e) for e in exc_info.value.exceptions)

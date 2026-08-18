@@ -1,6 +1,6 @@
 import pytest
 
-from app.routers.system_logs import _query_loki, _trace_bounds
+from app.modules.administration.system_logs_router import _query_loki, _trace_bounds
 
 
 class FakeLokiResponse:
@@ -41,7 +41,7 @@ class FakeLokiClient:
     ],
 )
 async def test_loki_events_are_globally_sorted(monkeypatch, direction, expected):
-    monkeypatch.setattr("app.routers.system_logs.httpx.AsyncClient", FakeLokiClient)
+    monkeypatch.setattr("app.modules.administration.system_logs_router.httpx.AsyncClient", FakeLokiClient)
 
     events = await _query_loki(
         correlation_id="a1b2c3d4e5f6a7b8",

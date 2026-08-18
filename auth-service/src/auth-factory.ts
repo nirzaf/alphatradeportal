@@ -5,6 +5,7 @@ import type { SmsGateway } from "./sms.js";
 import { deliverBuyerVerificationOtp, type BuyerOtpMailSender } from "./otp-delivery.js";
 import type { OtpTraceEvent, OtpTracePurpose } from "./otp-trace.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
+import { syncPortalIdentity } from "./identity-sync.js";
 
 type PortalDatabase = {
   query: (text: string, values?: unknown[]) => Promise<unknown>;
@@ -128,6 +129,9 @@ export function createAuthService(options: AuthFactoryOptions) {
     emailVerification: {
       expiresIn: 60 * 60 * 24,
       sendOnSignUp: false,
+      afterEmailVerification: async (user) => {
+        await syncPortalIdentity(options.portalDatabase, { id: user.id, email: user.email });
+      },
       sendVerificationEmail: async ({ user, url }) => {
         if (isSyntheticPhoneEmail(user.email)) return;
         await options.sendVerificationMail(user.email, { name: user.name, url });
@@ -181,10 +185,7 @@ export function createAuthService(options: AuthFactoryOptions) {
           await options.smsGateway.sendOtp(destination, code, "password-reset");
         },
         callbackOnVerification: async ({ phoneNumber: verifiedPhone, user }) => {
-          await options.portalDatabase.query(
-            "UPDATE portal_users SET phone=$1 WHERE auth_user_id=$2 AND role='buyer'",
-            [verifiedPhone, user.id],
-          );
+          await syncPortalIdentity(options.portalDatabase, { id: user.id, email: user.email, phoneNumber: verifiedPhone });
         },
         schema: {
           user: {

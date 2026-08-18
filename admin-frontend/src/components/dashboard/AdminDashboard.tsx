@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BrowserRouter, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import {
   AsyncButton,
   Dialog,
@@ -92,8 +93,7 @@ type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & {
   stock: string;
 };
 
-function readAdminQuery() {
-  const params = new URLSearchParams(window.location.search);
+function readAdminQuery(params = new URLSearchParams(window.location.search)) {
   const requestedSection = params.get("section");
   const validSections: AdminSection[] = [
     "overview",
@@ -125,7 +125,7 @@ function readAdminQuery() {
   };
 }
 
-export default function AdminDashboard({
+function AdminDashboardContent({
   portalData,
   isFetching,
   onPortalRefresh,
@@ -135,6 +135,8 @@ export default function AdminDashboard({
   onToggleNavCollapsed,
 }: Props) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
+  const location = useLocation();
   const queryState = useMemo(readAdminQuery, []);
   const [section, setSectionState] = useState<AdminSection>(queryState.section);
   const [buyerSearch, setBuyerSearchState] = useState(queryState.buyerSearch);
@@ -321,11 +323,7 @@ export default function AdminDashboard({
       else params.set(key, String(value));
     });
     const query = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${query ? `?${query}` : ""}`,
-    );
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: true });
   }
 
   function setSection(next: AdminSection) {
@@ -2159,4 +2157,10 @@ export default function AdminDashboard({
       )}
     </div>
   );
+}
+
+export default function AdminDashboard(props: Props) {
+  const inRouter = useInRouterContext();
+  if (inRouter) return <AdminDashboardContent {...props} />;
+  return <BrowserRouter><AdminDashboardContent {...props} /></BrowserRouter>;
 }

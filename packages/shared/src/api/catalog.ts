@@ -1,5 +1,14 @@
 import { request } from "./client";
-import type { CatalogListResponse } from "../types";
+import type { components } from "./generated";
+import type { CatalogFacets, Product } from "../types";
+
+type GeneratedCatalogPage = components["schemas"]["CatalogPageResponse"];
+export type CatalogListResponse = Omit<GeneratedCatalogPage, "products" | "items" | "nextCursor" | "facets"> & {
+  products: Product[];
+  items: Product[];
+  nextCursor: string | null;
+  facets: CatalogFacets;
+};
 
 export type CatalogQuery = {
   cursor?: string;

@@ -67,16 +67,16 @@ verification.
 | E8 | OTP brute force | **Implemented** | Better Auth phone configuration uses six digits, five-minute expiry, three attempts, and constant-time hash comparison in the verification path. |
 | E9 | Repeated OTP requests / SMS bombing | **Implemented with bounded scope** | The buyer UI has a 60-second resend countdown and auth-service rate limiting is enabled by default and forced on in production. Provider-level anti-abuse controls are outside this repository. |
 | E10 | Expired OTP | **Implemented** | Expired verification values are rejected and the user must request a new OTP. |
-| E11 | User verifies phone and abandons profile setup | **Implemented** | [`/api/onboarding/status`](../backend/app/routers/onboarding.py#L20-L30) returns `profile_required`; the buyer app routes the user to profile setup before portal access. |
+| E11 | User verifies phone and abandons profile setup | **Implemented** | [`/api/onboarding/status`](../backend/app/modules/buyers/onboarding_router.py#L20-L30) returns `profile_required`; the buyer app routes the user to profile setup before portal access. |
 | E12 | Forged phone in profile payload | **Implemented** | The profile endpoint ignores a client-supplied phone field and uses verified `phone_number` and `sub` values from the JWT. |
 | E13 | Legacy mixed-case email in `portal_users` | **Implemented** | Migration `019_identity_normalization` lowercases existing values, replaces the case-sensitive email constraint/index with partial unique `ix_portal_users_email_lower`, and adds partial unique `ix_portal_users_phone`; onboarding, admin seed, and write paths normalize with `.strip().lower()`. |
 | E14 | Phone number change | **Implemented** | Better Auth’s phone-number update flow requires OTP verification; the shared profile UI uses `updatePhoneNumber`, and the callback updates the buyer profile phone. |
-| E15 | Double-click/retry on onboarding profile submission | **Implemented** | [`create_profile`](../backend/app/routers/onboarding.py#L33-L85) catches the unique collision, rolls back, re-reads the profile, and returns its current status. |
+| E15 | Double-click/retry on onboarding profile submission | **Implemented** | [`create_profile`](../backend/app/modules/buyers/onboarding_router.py#L33-L85) catches the unique collision, rolls back, re-reads the profile, and returns its current status. |
 | E16 | Suspended or disabled buyer places an order | **Implemented** | Active-user and role dependencies reject non-active buyers with `403` before the order route executes. |
 | E17 | Buyer attempts to use the Admin Console | **Implemented** | `require_role("admin")` accepts only active admin/super-admin identities and requires the admin MFA claim; buyer sessions are rejected with `403`. |
 | E18 | Super Admin elevation expires during an operation | **Implemented** | Super Admin dependencies validate role, elevation, expiry, and recent step-up state before protected operations. |
 | E19 | Password reset for phone-first buyer | **Implemented** | Synthetic phone identities use the Better Auth phone OTP reset path; the email reset route ignores synthetic phone emails. |
-| E20 | Phone-only account profile completion | **Implemented** | Active phone-verified buyers can add an email from Profile; auth-service sends a one-time verification link, `POST /api/auth/verify-email` confirms it, and `POST /api/users/me/email` synchronizes the confirmed address to `portal_users`. |
+| E20 | Phone-only account profile completion | **Implemented** | Active phone-verified buyers can add an email from Profile; auth-service sends a one-time verification link, `POST /api/auth/verify-email` confirms it, and the auth-service server-side identity hook synchronizes the confirmed address to `portal_users`. |
 
 ## 3. Cart, inventory, and ordering concurrency
 
@@ -90,8 +90,8 @@ key belonging to another buyer is rejected. The actual conflict detail is
 `IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER`), not
 `IDEMPOTENCY_PAYLOAD_MISMATCH`.
 
-See [`orders.py`](../backend/app/routers/orders.py#L48-L95) and
-[`orders.py`](../backend/app/routers/orders.py#L208-L281).
+See [`orders.py`](../backend/app/modules/orders/router.py#L48-L95) and
+[`orders.py`](../backend/app/modules/orders/router.py#L208-L281).
 
 ### 3.2 Last-unit stock race
 
@@ -104,8 +104,8 @@ included in the same availability calculation. Inventory is disabled by
 default and must be enabled and verified in the target runtime before treating
 this as a production guarantee.
 
-See [`orders.py`](../backend/app/routers/orders.py#L119-L175) and
-[`config.py`](../backend/app/config.py#L18-L23).
+See [`orders.py`](../backend/app/modules/orders/router.py#L119-L175) and
+[`config.py`](../backend/app/platform/settings/config.py#L18-L23).
 
 ### 3.3 Product price or status changes while in the cart
 
@@ -115,8 +115,8 @@ product is rejected with HTTP `422 PRODUCT_NOT_ACTIVE`. When
 order row is written with HTTP `409 PRICE_CHANGED`; the response `data` carries
 the current `priceWarnings` map so the client can refresh its cart.
 
-See [`orders.py`](../backend/app/routers/orders.py#L134-L170) and
-[`schemas/order.py`](../backend/app/schemas/order.py#L8-L13).
+See [`orders.py`](../backend/app/modules/orders/router.py#L134-L170) and
+[`modules/orders/schemas.py`](../backend/app/modules/orders/schemas.py#L8-L13).
 
 ## 4. Order state machine and fulfillment
 
@@ -137,7 +137,7 @@ operations. `returned` is not a supported status, and `submitted -> cancelled`
 is not currently allowed. Invalid transitions return HTTP `409`; valid changes
 write an order-status history row.
 
-See [`order_state.py`](../backend/app/services/order_state.py#L18-L61).
+See [`order_state.py`](../backend/app/modules/orders/state_machine.py#L18-L61).
 
 ### 4.2 Rejection without explanation
 
@@ -146,8 +146,8 @@ three non-whitespace characters. The request field is `reason`, not
 `rejection_reason`. Validation failures are HTTP `422`; state conflicts are
 HTTP `409`.
 
-See [`schemas/order.py`](../backend/app/schemas/order.py#L105-L107) and
-[`admin_orders.py`](../backend/app/routers/admin_orders.py#L291-L303).
+See [`modules/orders/schemas.py`](../backend/app/modules/orders/schemas.py#L105-L107) and
+[`admin_orders.py`](../backend/app/modules/orders/admin_router.py#L291-L303).
 
 ## 5. Administrative concurrency and catalog management
 
@@ -157,7 +157,7 @@ See [`schemas/order.py`](../backend/app/schemas/order.py#L105-L107) and
 stale timestamp is rejected with HTTP `409 PRODUCT_EDIT_CONFLICT` before changes
 are applied. The admin API includes this field in its update contract.
 
-See [`products.py`](../backend/app/routers/products.py#L650-L664) and
+See [`products.py`](../backend/app/modules/catalog/products_router.py#L650-L664) and
 [`catalog.ts`](../admin-frontend/src/api/catalog.ts#L88-L96).
 
 ### 5.2 Staged upload expiry and storage rollback
@@ -168,9 +168,9 @@ deletes expired pending objects. The default TTL is one hour. Invalid ownership,
 status, or tampered IDs return HTTP `422 INVALID_PRODUCT_UPLOAD`; expired IDs
 return HTTP `422 EXPIRED_UPLOAD`.
 
-See [`config.py`](../backend/app/config.py#L40-L45),
-[`uploads.py`](../backend/app/routers/uploads.py#L113-L157), and
-[`product_uploads.py`](../backend/app/services/product_uploads.py#L155-L205).
+See [`config.py`](../backend/app/platform/settings/config.py#L40-L45),
+[`uploads.py`](../backend/app/modules/catalog/uploads_router.py#L113-L157), and
+[`product_uploads.py`](../backend/app/modules/catalog/uploads.py#L155-L205).
 
 ### 5.3 AI enhancement worker crash and stale lease
 
@@ -181,9 +181,9 @@ job and enhancement `failed` after the configured attempt limit. Generated
 candidates remain separate from the original and require explicit review before
 approval.
 
-See [`image_enhancement.py`](../backend/app/services/image_enhancement.py#L410-L455),
-[`image_enhancement.py`](../backend/app/services/image_enhancement.py#L489-L551),
-and [`models/product.py`](../backend/app/models/product.py#L141-L159).
+See [`image_enhancement.py`](../backend/app/modules/media/image_enhancement.py#L410-L455),
+[`image_enhancement.py`](../backend/app/modules/media/image_enhancement.py#L489-L551),
+and [`models/product.py`](../backend/app/modules/catalog/models.py#L141-L159).
 
 ## 6. Outbox, messaging, and network resilience
 
@@ -198,8 +198,8 @@ failure for manual retry. Claims select only due rows, while stale processing
 claims are recoverable. The queue is durable locally; provider availability and
 production delivery still require live verification.
 
-See [`outbox_service.py`](../backend/app/services/outbox_service.py#L120-L188),
-[`outbox_service.py`](../backend/app/services/outbox_service.py#L229-L268), and
+See [`outbox_service.py`](../backend/app/modules/notifications/outbox.py#L120-L188),
+[`outbox_service.py`](../backend/app/modules/notifications/outbox.py#L229-L268), and
 [`mailer.ts`](../auth-service/src/mailer.ts#L122-L142).
 
 ## 7. Super Admin inspection and observability
@@ -211,9 +211,9 @@ entities, fields, filters, and sort columns. PostgreSQL inspection runs in a
 read-only transaction with a two-second statement timeout, and nested sensitive
 values are redacted before response serialization.
 
-See [`database_inspector.py`](../backend/app/services/database_inspector.py#L73-L135),
-[`database_inspector.py`](../backend/app/services/database_inspector.py#L138-L188),
-and [`super_admin.py`](../backend/app/routers/super_admin.py#L317-L370).
+See [`database_inspector.py`](../backend/app/modules/administration/database_inspector.py#L73-L135),
+[`database_inspector.py`](../backend/app/modules/administration/database_inspector.py#L138-L188),
+and [`super_admin.py`](../backend/app/modules/administration/router.py#L317-L370).
 
 ### 7.2 Log query safety
 
@@ -224,8 +224,8 @@ exports. This source behavior does not prove that every deployed service emits
 correlatable logs or that the production Loki/Vector path contains complete
 request-to-worker traces.
 
-See [`super_admin.py`](../backend/app/routers/super_admin.py#L773-L830) and
-[`system_logs.py`](../backend/app/routers/system_logs.py#L77-L109).
+See [`super_admin.py`](../backend/app/modules/administration/router.py#L773-L830) and
+[`system_logs.py`](../backend/app/modules/administration/system_logs_router.py#L77-L109).
 
 ## 8. Status matrix
 

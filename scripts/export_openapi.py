@@ -33,7 +33,7 @@ TAGS = [
     {"name": "notifications", "description": "In-app notifications for the current user."},
 ]
 
-PUBLIC_PATHS = {"/api/health", "/api/health/live", "/api/health/ready"}
+PUBLIC_PATHS = {"/api/v1/health", "/api/v1/health/live", "/api/v1/health/ready"}
 
 
 def _required_role(route: APIRoute) -> str | None:
