@@ -45,6 +45,7 @@ This document is the authoritative specification for implementation, testing, an
 | 3.3 | 2026-08-16 | — | Documentation sync: Alembic head confirmed at `020_media_library` (chain `…→018→019_identity_normalization→020`); frontend styling documented as Tailwind CSS 4 (via `@tailwindcss/vite`) plus the custom CSS-variables/component layer; inventory reservation model documented as Implemented (gated by `ENABLE_INVENTORY`); deployment docs include the `worker`, `rustfs`, and `rustfs-init` services |
 | 3.4 | 2026-08-16 | — | Admin Media Gallery streamlining: camera capture removed from admin dashboard and Media Gallery (local drag/drop upload retained); ProductDetailModal enhanced with image lightbox, improved stock status indicators, and SKU copy functionality; Super Admin login and password recovery layouts modernized; account dropdown menu and Logout button styling refined; shared CSS design system modernized with new UI component layer |
 | 3.5 | 2026-08-16 | — | Buyer Favourites tab & Notification overhaul: Buyer Trade Catalog gains persistent Favourites category filtering with live badge and empty state; Admin sidebar scrollbar eliminated in collapsed mode; NotificationMenu upgraded with segmented tabs, live badges, and glassmorphism styling |
+| 3.6 | 2026-08-18 | — | Orders & promotions wave: buyer order cancellation before approval (`submitted → cancelled`, stock release, admin email alerts), post-approval PDF invoice generation with 7-day secure download tokens and Text.lk SMS delivery, admin order alterations with structured rejection reasons (`reason_code` + `custom_reason`), promotional hero banner with media library integration and multi-channel broadcast (SMS mandatory + supplemental email), buyer catalog hides stock counts and stock becomes optional when adding products; migration head `021_invoices_and_sms_outbox`; email template catalog extended to 19 |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -326,13 +327,14 @@ An order must not depend on live product/buyer records for historical display. E
 
 ## 9. Order State Machine
 
-Buyers submit an **order request**; the administrator either approves or rejects it. `submitted` (not `pending`) is used because it clearly indicates the order is waiting for administrative review. Buyers cannot modify an order after submission.
+Buyers submit an **order request**; the administrator either approves or rejects it. `submitted` (not `pending`) is used because it clearly indicates the order is waiting for administrative review. Buyers cannot modify an order after submission, but may cancel it before administrative approval.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Submitted
     Submitted --> Approved: Admin approves
     Submitted --> Rejected: Admin rejects (stock released)
+    Submitted --> Cancelled: Buyer cancels (stock released)
     Approved --> Processing
     Processing --> Dispatched
     Dispatched --> Delivered
@@ -351,13 +353,14 @@ stateDiagram-v2
 | `processing` | Approved order is being prepared |
 | `dispatched` | Order has been sent for delivery |
 | `delivered` | Order has been completed (final) |
-| `cancelled` | Approved order was later cancelled (final) |
+| `cancelled` | Order cancelled — by the buyer before approval or by the admin later (final) |
 
 | Transition | Actor | Reason required | Stock effect | Notification |
 |------------|-------|-----------------|--------------|--------------|
 | Submit → `submitted` | Buyer | No | Reserve | Order confirmation email |
-| `submitted` → `approved` | Admin | No | Keep reserved | In-app + buyer email |
-| `submitted` → `rejected` | Admin | **Yes** (visible to buyer) | Release | In-app + buyer email |
+| `submitted` → `approved` | Admin | No | Keep reserved | In-app + buyer email; approval generates the PDF invoice and queues a Text.lk SMS with a 7-day download link |
+| `submitted` → `rejected` | Admin | **Yes** (structured `reason_code` + `custom_reason`, visible to buyer) | Release | In-app + buyer email |
+| `submitted` → `cancelled` | Buyer | **Yes** (`cancel_reason`) | Release | In-app + buyer email + instant admin email alert |
 | `approved` / `processing` → `cancelled` | Admin | **Yes** | Release | In-app + buyer email |
 | `approved` → `processing` → `dispatched` → `delivered` | Admin | No | Deduct on `dispatched` | In-app + email on `dispatched`/`delivered` |
 
@@ -383,13 +386,17 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 
 - Admin order list with search/filters (status, buyer, date range, order number, PO reference) and pagination.
 - Order detail with line items, snapshot data, buyer notes, and status timeline.
-- Approve a submitted order (`POST /api/admin/orders/{order_id}/approve`).
-- Reject a submitted order with a mandatory reason visible to the buyer (`POST /api/admin/orders/{order_id}/reject`).
+- Approve a submitted order (`POST /api/admin/orders/{order_id}/approve`) — approval generates the PDF invoice (ReportLab), links it as a media-library asset, and queues a Text.lk SMS with a 7-day secure download link.
+- Reject a submitted order with a mandatory structured reason visible to the buyer (`POST /api/admin/orders/{order_id}/reject`) — fixed `reason_code` set (`out_of_stock`, `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`, `other`) plus optional `custom_reason`.
+- Alter order items before dispatch (`POST /api/admin/orders/{order_id}/alter`) — quantity reduction / removal only (increases rejected), mandatory `reason_code` + `custom_reason`, notification to the buyer, stock released when the inventory module is enabled, and automatic rejection when all items are removed.
+- Buyer self-cancellation of a `submitted` order (`POST /api/orders/{order_number}/cancel`) with a reason, releasing reserved stock and alerting admins instantly.
 - Update fulfilment status of approved orders — `processing` / `dispatched` / `delivered` / `cancelled` per §9 (`PATCH /api/admin/orders/{order_id}/status`).
 - Edit fulfillment quantities before dispatch (partial fulfillment supported).
 - Record shipment and delivery information (carrier, tracking reference).
 - All decisions are audited (§16) and buyers receive in-app + email notifications on approve, reject, dispatch, delivery, and cancellation.
-- Planned: print invoice, picking list, delivery note; CSV export (exports audited per §16).
+- PDF invoice download for approved orders (`GET /api/orders/{order_number}/invoice` with a session or a 7-day `?token=`; `GET /api/invoices/{token}` for SMS/email links).
+- Promotional campaign broadcast (`POST /api/admin/business-content/broadcast`) — SMS via Text.lk to all active buyers with a phone (mandatory) and email to verified-email buyers (supplemental), requiring an active banner with a URL.
+- Planned: picking list, delivery note; CSV export (exports audited per §16).
 
 ---
 
@@ -406,7 +413,7 @@ Both groups use `auth-service/src/mailer.ts`: auth routes call it directly and
 FastAPI calls the authenticated `/internal/mail/send` endpoint. Production
 currently uses the Resend HTTPS API (`MAIL_PROVIDER=resend`); with
 `MAIL_FALLBACK_PROVIDER=smtp`, failed Resend delivery is retried through SMTP.
-All 15 English templates use the official embedded ATC
+All 19 English templates use the official embedded ATC
 logo, brand palette, responsive email-safe HTML, matching plain text, and
 contextual details where available. Provider secrets remain deployment-only.
 
@@ -463,6 +470,9 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | POST | `/api/v1/orders` | Buyer | Submit order (`Idempotency-Key` header); starts `submitted` | Implemented |
 | GET | `/api/v1/orders` | Buyer | Own order history (paginated) | Implemented |
 | GET | `/api/v1/orders/{order_id}` | Buyer | Own order detail | Implemented |
+| POST | `/api/v1/orders/{order_number}/cancel` | Buyer | Cancel own `submitted` order before approval with a reason; releases reserved stock, alerts admins | Implemented |
+| GET | `/api/v1/orders/{order_number}/invoice` | Buyer | Download post-approval PDF invoice with session or 7-day `?token=` | Implemented |
+| GET | `/api/v1/invoices/{token}` | Public (token) | Time-limited (7-day, HS256) invoice download from SMS/email links | Implemented |
 | GET | `/api/v1/admin/buyers` | Admin | Buyer list with spend metrics | Implemented |
 | PATCH | `/api/admin/buyers/{id}/status` | Admin + email OTP | Approve/reject/suspend/restore buyer | Implemented |
 | POST | `/api/admin/products` | Admin + email OTP | Create product | Implemented |
@@ -474,9 +484,14 @@ All `/api/*` routes except `/api/auth/*` and `/api/health*` require a valid EdDS
 | POST | `/api/admin/products/{product_id}/image-enhancements/review` | Admin | Atomically approve or reject selected generated candidates | Implemented |
 | GET | `/api/admin/orders` | Admin | Admin order list with search/filters | Implemented |
 | GET | `/api/admin/orders/{order_id}` | Admin | Admin order detail with timeline | Implemented |
-| POST | `/api/admin/orders/{order_id}/approve` | Admin | Approve a submitted order | Implemented |
-| POST | `/api/admin/orders/{order_id}/reject` | Admin | Reject with mandatory reason | Implemented |
+| POST | `/api/admin/orders/{order_id}/approve` | Admin | Approve a submitted order; generates PDF invoice and queues Text.lk SMS | Implemented |
+| POST | `/api/admin/orders/{order_id}/reject` | Admin | Reject with structured `reason_code` + `custom_reason` | Implemented |
+| POST | `/api/admin/orders/{order_id}/alter` | Admin | Alter order items (quantity reduction/removal only) with structured reason; auto-rejects when all items removed | Implemented |
 | PATCH | `/api/admin/orders/{order_id}/status` | Admin | Fulfilment status per §9 (processing/dispatched/delivered/cancelled) | Implemented |
+| PUT | `/api/admin/orders/{order_id}/items` | Admin | Replace order line items | Implemented |
+| POST | `/api/admin/orders/{order_id}/shipment` | Admin | Record shipment (carrier, tracking reference) | Implemented |
+| GET/PATCH | `/api/admin/business-content` | Admin | Read/update audited business content including promotional banner settings | Implemented |
+| POST | `/api/admin/business-content/broadcast` | Admin | Broadcast active promo campaign: SMS mandatory (Text.lk), email supplemental; requires active banner + URL | Implemented |
 | GET | `/api/notifications` | Session | Paginated notifications | Implemented |
 | PATCH | `/api/notifications/{id}/read` | Session | Mark read | Implemented |
 | GET | `/api/v1/health/live` | Public | Process liveness only | Implemented |
@@ -544,7 +559,7 @@ Bulk product upsert is **validate-before-execute**: all rows are validated first
 | Schema area | Owner service | Tables |
 |-------------|---------------|--------|
 | Identity & sessions | Better Auth | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`, `auth_two_factor`, `auth_super_admin_challenges` |
-| Portal domain | FastAPI | `portal_users`, `products`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `notifications`, `email_outbox`, `audit_events`, `retention_snapshots`, `stock_adjustments`, `system_settings` |
+| Portal domain | FastAPI | `portal_users`, `products`, `product_categories`, `orders`, `order_items`, `order_status_history`, `idempotency_keys`, `notifications`, `email_outbox`, `sms_outbox`, `media_assets`, `media_asset_jobs`, `audit_events`, `retention_snapshots`, `stock_adjustments`, `system_settings` |
 
 **Key rule:** FastAPI never writes to `auth_*` tables; Better Auth never writes to portal tables. Linking is by `portal_users.auth_user_id → auth_users.id` (read-only from FastAPI's perspective).
 
@@ -817,42 +832,44 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 
 ### 23.2 Backend internal structure (`backend/app/`)
 
-Layered request handling — every router depends on the same security chain:
+Feature-owned modules with a shared platform layer; routers stay thin and delegate business logic to their module:
 
 ```
 main.py (FastAPI app, router registration, health endpoints)
-  ├── dependencies.py      JWT identity lookup and portal-user resolution
-  ├── routers/            HTTP layer: validation, orchestration, responses
-        ├── users.py, onboarding.py, portal.py      buyer identity & bootstrap
-        ├── catalog.py, products.py                 catalog (legacy + new contract §13)
-        ├── orders.py                               buyer order submission/list/detail
-        ├── admin_orders.py, buyers.py              admin console operations
-        ├── super_admin.py                          super-admin: users, database/log operations, overrides, settings, audit, health
-        ├── system_logs.py                          Loki correlation-id trace endpoint
-        ├── notifications.py                        in-app notifications
-        └── uploads.py                              RustFS product image uploads
-  ├── security/           jwt_verifier.py (EdDSA/JWKS) → permissions.py (role/status/MFA/SuperAdmin gates)
-  ├── services/           order_state.py, audit_service.py, outbox_service.py,
-                          mail_service.py, pagination.py,
-                          auth_admin_service.py (auth-service internal API),
-                          runtime_settings.py (system_settings read/write),
-                          runtime_secrets.py (encrypted runtime secrets),
-                          database_inspector.py (allowlisted read-only records),
-                          product_catalog.py (catalog query/CRUD/categories),
-                          product_uploads.py (staged image validation and cleanup),
-                          reservation_expiry.py (scheduled release of expired order reservations),
-                          object_storage.py (RustFS / S3 storage operations),
-                          image_enhancement.py (product-image Gemini worker + review pipeline),
-                          media_enhancement.py (media-library Gemini queue + worker),
-                          order_override.py (Super Admin order decision override)
-  ├── models/             SQLAlchemy ORM (one file per entity)
-  ├── schemas/            Pydantic request/response contracts (one file per domain)
-  └── migrations/         Alembic head 020_media_library
-                          (014 optimistic locking; 013 staged uploads;
-                           012 pg_stat_statements)
+  ├── dependencies.py          JWT identity lookup and portal-user resolution
+  ├── modules/                 feature-owned business logic (one package per domain)
+  │     ├── buyers/            users_router.py, onboarding_router.py, portal_router.py,
+  │     │                      admin_router.py (approve/suspend/reject), schemas
+  │     ├── catalog/           products_router.py (catalog + admin CRUD + categories),
+  │     │                      router.py (legacy bulk sync), uploads_router.py,
+  │     │                      service.py (catalog query/CRUD), uploads.py (staged cleanup)
+  │     ├── orders/            router.py (submit/list/detail/cancel/invoice),
+  │     │                      admin_router.py (approve/reject/alter/status/items/shipment),
+  │     │                      state_machine.py, invoice_generator.py, invoice_tokens.py,
+  │     │                      reservation_expiry.py, override.py
+  │     ├── notifications/     router.py, outbox.py (email + SMS outbox), sms_outbox.py,
+  │     │                      email_outbox.py, worker.py
+  │     ├── media/             router.py (media library CRUD/upload/enhance/sync),
+  │     │                      media_enhancement.py, image_enhancement.py, worker.py
+  │     ├── inventory/         services.py (feature-flagged stock checks/reservations)
+  │     └── administration/    router.py (super-admin), business_content_router.py,
+  │                            system_logs_router.py, runtime_settings.py,
+  │                            database_inspector.py, auth_service.py, audit.py, retention.py
+  ├── platform/                cross-cutting infrastructure shared by all modules
+  │     ├── auth/              jwt_verifier.py (EdDSA/JWKS), jwks_cache.py
+  │     ├── http/              health.py, middleware.py (incl. /api → /api/v1 rewrite), exceptions.py
+  │     ├── database/          database.py, pagination.py
+  │     ├── email/             service.py (internal mail client)
+  │     ├── sms/               service.py (Text.lk client)
+  │     ├── storage/           object_storage.py (RustFS / S3 operations)
+  │     ├── observability/     observability.py, redaction.py
+  │     └── settings/          config.py (feature flags), secrets.py
+  └── migrations/              Alembic head 021_invoices_and_sms_outbox
+                              (014 optimistic locking; 013 staged uploads;
+                               012 pg_stat_statements; 020 media library)
 ```
 
-Configuration is centralized in `config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`).
+Configuration is centralized in `platform/settings/config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`, `outbox_flush_*`) and runtime-editable values in `modules/administration/runtime_settings.py` (`SETTING_DEFAULTS`).
 
 ### 23.3 Authenticated request flow
 

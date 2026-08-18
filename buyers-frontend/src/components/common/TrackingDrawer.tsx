@@ -33,7 +33,8 @@ export default function TrackingDrawer({ order, onClose }: Props) {
   const status = detail?.status ?? order.status;
   const shipment = [detail?.carrier, detail?.tracking_reference].filter(Boolean).join(" · ");
   const isApprovedOrBeyond = ["approved", "processing", "dispatched", "delivered"].includes(status);
-  const isSubmitted = status === "submitted";
+  const isCancellable = ["submitted", "approved", "processing"].includes(status);
+  const isDispatchedOrBeyond = ["dispatched", "delivered"].includes(status);
 
   async function handleCancelOrder() {
     const orderNum = detail?.order_number || order.id;
@@ -112,11 +113,11 @@ export default function TrackingDrawer({ order, onClose }: Props) {
             </div>
           )}
 
-          {isSubmitted && !confirmingCancel && (
+          {isCancellable && !confirmingCancel && (
             <div className="p-3.5 rounded-2xl border border-amber-200/80 bg-amber-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <span className="block text-xs font-bold text-amber-900">{t("cancelOrder")}</span>
-                <span className="block text-[11px] text-amber-700">You can cancel this order while it is awaiting review.</span>
+                <span className="block text-[11px] text-amber-700">{t("cancelOrderDescBeforeDispatch")}</span>
               </div>
               <button
                 type="button"
@@ -126,6 +127,13 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                 <XCircle size={14} className="text-amber-700" aria-hidden="true" />
                 <span>{t("cancelOrder")}</span>
               </button>
+            </div>
+          )}
+
+          {isDispatchedOrBeyond && status !== "delivered" && (
+            <div className="p-3 rounded-2xl border border-slate-200 bg-slate-100/70 text-slate-700 text-xs font-medium flex items-center gap-2">
+              <PackageCheck size={16} className="text-purple-600 shrink-0" aria-hidden="true" />
+              <span>{t("dispatchedCannotCancel")}</span>
             </div>
           )}
 
