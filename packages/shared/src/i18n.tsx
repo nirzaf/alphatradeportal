@@ -581,6 +581,9 @@ const translations = {
     noCatalogProducts: "No catalog products available.",
     unableLoad:
       "Unable to load portal data. Check your connection and try again.",
+    unableLoadCatalog:
+      "Unable to load catalog products. Check your connection and try again.",
+    retry: "Try again",
     unableLoadBuyers: "Unable to load buyers. Try again.",
     unableUpdateBuyer: "Unable to update buyer. Try again.",
     unableSaveProduct:
@@ -1668,6 +1671,9 @@ const translations = {
     noCatalogProducts: "தயாரிப்புகள் எதுவும் பட்டியலில் இல்லை.",
     unableLoad:
       "தளத் தரவை ஏற்ற முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    unableLoadCatalog:
+      "கேட்டலாக் தயாரிப்புகளை ஏற்ற முடியவில்லை. உங்கள் இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    retry: "மீண்டும் முயற்சிக்கவும்",
     unableLoadBuyers:
       "வாங்குபவர்களை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     unableUpdateBuyer:
@@ -2754,6 +2760,9 @@ const translations = {
     saveProduct: "නිෂ්පාදනය එක් කරන්න",
     noCatalogProducts: "නාමාවලියේ නිෂ්පාදන නොමැත.",
     unableLoad: "දත්ත පූරණය කළ නොහැක. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කරන්න.",
+    unableLoadCatalog:
+      "නාමාවලි නිෂ්පාදන පූරණය කළ නොහැක. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කරන්න.",
+    retry: "නැවත උත්සාහ කරන්න",
     unableLoadBuyers: "ගැනුම්කරුවන් පූරණය කළ නොහැක. නැවත උත්සාහ කරන්න.",
     unableUpdateBuyer: "ගැනුම්කරු යාවත්කාලීන කළ නොහැක. නැවත උත්සාහ කරන්න.",
     unableSaveProduct:

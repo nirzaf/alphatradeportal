@@ -154,3 +154,5 @@ class FulfillmentUpdate(BaseModel):
 class ShipmentInfo(BaseModel):
     carrier: str | None = Field(default=None, max_length=80)
     tracking_reference: str | None = Field(default=None, max_length=120)
+    status: str | None = Field(default=None, max_length=40)
+

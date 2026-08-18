@@ -82,6 +82,35 @@
         ]
       }
     },
+    "/api/v1/admin/business-content/broadcast": {
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Broadcast Promo Banner",
+        "description": "Broadcast a promotional campaign SMS and email to all active buyers.**Requires admin role and MFA.**",
+        "operationId": "broadcast_promo_banner_api_v1_admin_business_content_broadcast_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Broadcast Promo Banner Api V1 Admin Business Content Broadcast Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/buyers": {
       "get": {
         "tags": [
@@ -8253,6 +8282,18 @@
               }
             ],
             "title": "Tracking Reference"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "type": "object",

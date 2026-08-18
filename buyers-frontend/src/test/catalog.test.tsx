@@ -299,4 +299,34 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(submitOrder).not.toHaveBeenCalled();
   });
+
+  it("handles missing response facets gracefully without throwing errors", async () => {
+    mockedGetCatalogPage.mockResolvedValueOnce({
+      products,
+      items: products,
+      nextCursor: null,
+      limit: 24,
+      totalCount: 2,
+      hasMore: false,
+      facets: undefined as any,
+    });
+
+    renderCatalog();
+    await waitFor(() => expect(screen.getByText("Ceylon Tea")).toBeTruthy());
+    expect(screen.queryByText(/Unable to load/i)).toBeNull();
+  });
+
+  it("reports catalog error and retries loading when retry button is clicked", async () => {
+    mockedGetCatalogPage.mockRejectedValueOnce(new Error("Network Error"));
+
+    renderCatalog();
+    await waitFor(() => expect(screen.getByText("Network Error")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+
+    mockedGetCatalogPage.mockResolvedValueOnce(catalogResponse(products));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(screen.getByText("Ceylon Tea")).toBeTruthy());
+    expect(screen.queryByText("Network Error")).toBeNull();
+  });
 });

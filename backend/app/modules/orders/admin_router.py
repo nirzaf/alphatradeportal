@@ -810,14 +810,15 @@ async def record_shipment(
 
     order.carrier = body.carrier.strip() if body.carrier else None
     order.tracking_reference = body.tracking_reference.strip() if body.tracking_reference else None
-    if body.status:
-        err = validate_transition(order, body.status, None)
+    target_status = getattr(body, "status", None)
+    if target_status:
+        err = validate_transition(order, target_status, None)
         if err:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=err)
         await transition_order(
             db,
             order,
-            body.status,
+            target_status,
             actor_id=admin.id,
             actor_role="admin",
             request_id=request.headers.get("x-request-id"),
