@@ -32,6 +32,7 @@ from app.modules.orders.invoice_generator import generate_order_invoice_pdf
 from app.modules.orders.invoice_tokens import verify_invoice_token
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
 from app.modules.orders.schemas import (
+    OrderCancelRequest,
     OrderCreate,
     OrderCreateResponse,
     OrderDetailOut,
@@ -41,6 +42,7 @@ from app.modules.orders.schemas import (
     PriceWarning,
     StatusHistoryOut,
 )
+from app.modules.orders.state_machine import transition_order
 
 router = APIRouter(prefix="/api/v1", tags=["orders"])
 
@@ -66,6 +68,56 @@ def _payload_hash(body: OrderCreate) -> str:
         sort_keys=True,
     )
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: int) -> None:
+    admin_result = await db.execute(
+        select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active")
+    )
+    admins = admin_result.scalars().all()
+    for admin in admins:
+        if admin.email and "@" in admin.email and not admin.email.endswith("@alphatrade.invalid"):
+            await queue_email(
+                db,
+                "admin-order-submitted",
+                admin.email,
+                {
+                    "name": admin.contact_name or "Administrator",
+                    "businessName": order.business_name or "Buyer",
+                    "orderNumber": order.order_number,
+                    "totalAmount": str(order.total_amount),
+                    "currency": "LKR",
+                    "itemCount": total_items,
+                    "contactName": order.contact_name or "",
+                    "deliveryAddress": order.delivery_address or "",
+                },
+                entity_type="order",
+                entity_id=order.order_number,
+            )
+
+
+async def _notify_admins_cancelled_order(db: AsyncSession, order: Order, reason: str | None) -> None:
+    admin_result = await db.execute(
+        select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active")
+    )
+    admins = admin_result.scalars().all()
+    for admin in admins:
+        if admin.email and "@" in admin.email and not admin.email.endswith("@alphatrade.invalid"):
+            await queue_email(
+                db,
+                "admin-order-cancelled",
+                admin.email,
+                {
+                    "name": admin.contact_name or "Administrator",
+                    "businessName": order.business_name or "Buyer",
+                    "orderNumber": order.order_number,
+                    "totalAmount": str(order.total_amount),
+                    "currency": "LKR",
+                    "reason": reason or "Cancelled by buyer",
+                },
+                entity_type="order",
+                entity_id=order.order_number,
+            )
 
 
 def _is_expired(entry: IdempotencyKey) -> bool:
@@ -260,6 +312,7 @@ async def create_order(
         entity_type="order",
         entity_id=order_number,
     )
+    await _notify_admins_new_order(db, order, total_items)
     log_event(
         action="email.outbox.queued",
         status=200,
@@ -382,6 +435,78 @@ async def order_detail(
             for entry in history_result.scalars().all()
         ],
     )
+
+
+@router.post("/orders/{order_number}/cancel")
+async def cancel_order(
+    order_number: str,
+    request: Request,
+    body: OrderCancelRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[User, Depends(require_role("buyer"))],
+) -> dict[str, Any]:
+    """Allow a buyer to cancel their own submitted order before administrative approval."""
+    if await buyer_writes_blocked(db):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE")
+    order = await _get_owned_order(db, buyer, order_number)
+    if order.status != "submitted":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Order cannot be cancelled in '{order.status}' status (only submitted orders may be cancelled)",
+        )
+
+    reason = (body.reason or "").strip() or "Cancelled by buyer"
+    request_id = request.headers.get("x-request-id")
+
+    await transition_order(
+        db,
+        order,
+        "cancelled",
+        actor_id=buyer.id,
+        actor_role="buyer",
+        reason=reason,
+        request_id=request_id,
+    )
+
+    await record_audit_event(
+        db,
+        event_type="order_cancelled_by_buyer",
+        actor_id=buyer.id,
+        target_type="order",
+        target_id=order_number,
+        previous={"status": "submitted"},
+        new={"status": "cancelled", "reason": reason},
+        reason=reason,
+        request_id=request_id,
+        ip_address=request.client.host if request.client else None,
+    )
+
+    db.add(
+        Notification(
+            user_id=buyer.id,
+            type="order_cancelled",
+            title=f"Order {order_number} cancelled",
+            body="You have cancelled your order.",
+            entity_type="order",
+            entity_id=order_number,
+        )
+    )
+
+    await _notify_admins_cancelled_order(db, order, reason)
+
+    log_event(
+        action="order.cancelled_by_buyer",
+        status=200,
+        level="INFO",
+        status_code=200,
+        message="Order cancelled by buyer",
+        order_id=order_number,
+        buyer_id=buyer.id,
+        reason=reason,
+        request_id=request_id,
+    )
+
+    return {"ok": True, "order_number": order_number, "status": "cancelled", "reason": reason}
 
 
 @router.get("/orders/{order_number}/invoice")

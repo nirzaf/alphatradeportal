@@ -116,6 +116,10 @@ class OrderAlterationRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=1000)
 
 
+class OrderCancelRequest(BaseModel):
+    reason: str | None = Field(default="Cancelled by buyer", max_length=500)
+
+
 class OrderRejectRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
     reason_code: str | None = Field(default=None, max_length=60)

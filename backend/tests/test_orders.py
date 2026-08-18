@@ -658,3 +658,89 @@ def test_admin_alter_order_rejects_increasing_quantity(client, admin_identity):
 
     assert response.status_code == 422
 
+
+def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(client, buyer_identity, monkeypatch):
+    monkeypatch.setattr(settings, "enable_inventory", True)
+    buyer = make_user(user_id=1, role="buyer")
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(order_id=10, buyer_id=1, status="submitted")
+    item = OrderItem(
+        id=1, order_id=order.id, product_id=10, quantity=5, unit_price=Decimal("100.00"), line_total=Decimal("500.00")
+    )
+    product = make_product(product_id=10, stock=20, reserved=5)
+    
+    order_session = FakeSession(
+        [
+            FakeResult(order),                  # _get_owned_order
+            FakeResult(rows=[item]),            # transition_order -> order_items
+            FakeResult(rows=[product]),         # apply_transition_stock_effects -> product lookup
+            FakeResult(rows=[admin]),           # _notify_admins_cancelled_order
+        ]
+    )
+    queue(client, FakeSession([FakeResult(buyer)]), order_session)
+
+    response = client.post(
+        f"/api/orders/{order.order_number}/cancel",
+        headers=AUTH,
+        json={"reason": "Customer requested change of plan"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is True
+    assert data["status"] == "cancelled"
+    assert order.status == "cancelled"
+    assert order.cancel_reason == "Customer requested change of plan"
+    assert product.reserved_stock == 0  # 5 - 5 = 0 released!
+    
+    # Check history record
+    history = [h for h in order_session.added if isinstance(h, OrderStatusHistory)]
+    assert history
+    assert history[0].actor_role == "buyer"
+    assert history[0].to_status == "cancelled"
+    assert history[0].reason == "Customer requested change of plan"
+
+    # Check notification queued for buyer
+    notifications = [n for n in order_session.added if isinstance(n, Notification)]
+    assert any(n.type == "order_cancelled" for n in notifications)
+
+    # Check admin email queued in EmailOutbox
+    emails = [e for e in order_session.added if isinstance(e, EmailOutbox)]
+    admin_emails = [e for e in emails if e.template == "admin-order-cancelled"]
+    assert len(admin_emails) == 1
+    assert admin_emails[0].recipient == "admin@example.com"
+    assert admin_emails[0].data_json["reason"] == "Customer requested change of plan"
+    assert admin_emails[0].data_json["orderNumber"] == order.order_number
+
+
+def test_buyer_cannot_cancel_approved_order(client, buyer_identity):
+    buyer = make_user(user_id=1, role="buyer")
+    order = make_order(order_id=11, buyer_id=1, status="approved")
+    order_session = FakeSession([FakeResult(order)])
+    queue(client, FakeSession([FakeResult(buyer)]), order_session)
+
+    response = client.post(
+        f"/api/orders/{order.order_number}/cancel",
+        headers=AUTH,
+        json={"reason": "Too late"},
+    )
+
+    assert response.status_code == 409
+    assert "only submitted orders may be cancelled" in response.json()["detail"]
+
+
+def test_buyer_cannot_cancel_other_buyers_order(client, buyer_identity):
+    buyer = make_user(user_id=1, role="buyer")
+    order = make_order(order_id=12, buyer_id=2, status="submitted")  # belongs to buyer 2
+    order_session = FakeSession([FakeResult(order)])
+    queue(client, FakeSession([FakeResult(buyer)]), order_session)
+
+    response = client.post(
+        f"/api/orders/{order.order_number}/cancel",
+        headers=AUTH,
+        json={"reason": "Not my order"},
+    )
+
+    assert response.status_code == 404
+
+

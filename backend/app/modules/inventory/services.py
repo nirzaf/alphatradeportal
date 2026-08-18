@@ -166,7 +166,8 @@ async def apply_transition_stock_effects(
     for item in items:
         p_id = item.product_id if hasattr(item, "product_id") else item["product_id"]
         qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
-        fulfilled = item.fulfilled_quantity if hasattr(item, "fulfilled_quantity") else item["fulfilled_quantity"]
+        raw_fulfilled = item.fulfilled_quantity if hasattr(item, "fulfilled_quantity") else item.get("fulfilled_quantity")
+        fulfilled = raw_fulfilled if raw_fulfilled is not None else 0
         product = products.get(p_id)
         if product is None:
             continue

@@ -13,6 +13,8 @@ export const MAIL_TEMPLATE_NAMES = [
   "account-reactivated",
   "order-confirmation",
   "order-status-update",
+  "admin-order-submitted",
+  "admin-order-cancelled",
   "super-admin-otp",
   "admin-otp",
   "mfa-reset",
@@ -142,6 +144,20 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     actionLabel: "View order history",
     defaultAction: "order-history",
   },
+  "admin-order-submitted": {
+    subject: "New wholesale order submitted for review",
+    title: "New order received",
+    preheader: "A new wholesale order has been submitted by a buyer and requires review.",
+    message: "A buyer has submitted a new wholesale order awaiting administrative approval and processing.",
+    actionLabel: "Open Admin Console",
+  },
+  "admin-order-cancelled": {
+    subject: "A wholesale order was cancelled by the buyer",
+    title: "Order cancelled by buyer",
+    preheader: "An order has been cancelled by the buyer before approval.",
+    message: "The buyer has cancelled their submitted order. Any inventory reservations have been released.",
+    actionLabel: "Open Admin Console",
+  },
   "super-admin-otp": {
     subject: "Your ALPHA TRADE CENTRE Super Admin verification code",
     title: "Super Admin verification",
@@ -229,6 +245,27 @@ function templateDetails(template: MailTemplate, data: TemplateData): Array<[str
   if (reason && ["application-rejected", "account-suspended", "order-status-update"].includes(template)) {
     details.push(["Reason / update", reason]);
   }
+  if (template === "admin-order-submitted") {
+    if (businessName) details.push(["Business account", businessName]);
+    if (orderNumber) details.push(["Order reference", orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
+    const totalAmount = stringValue(data.totalAmount);
+    const currency = stringValue(data.currency) || "LKR";
+    if (totalAmount) details.push(["Order total", `${currency} ${totalAmount}`]);
+    const itemCount = stringValue(data.itemCount);
+    if (itemCount) details.push(["Items count", itemCount]);
+    const contactName = stringValue(data.contactName);
+    if (contactName) details.push(["Contact person", contactName]);
+    const deliveryAddress = stringValue(data.deliveryAddress);
+    if (deliveryAddress) details.push(["Delivery address", deliveryAddress]);
+  }
+  if (template === "admin-order-cancelled") {
+    if (businessName) details.push(["Business account", businessName]);
+    if (orderNumber) details.push(["Order reference", orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
+    const totalAmount = stringValue(data.totalAmount);
+    const currency = stringValue(data.currency) || "LKR";
+    if (totalAmount) details.push(["Order total", `${currency} ${totalAmount}`]);
+    if (reason) details.push(["Cancellation reason", reason]);
+  }
   return details;
 }
 
@@ -252,6 +289,12 @@ function dynamicSubject(template: MailTemplate, definition: TemplateDefinition, 
   }
   if (template === "order-status-update" && orderNumber && status) {
     return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${readableStatus(status)} | ALPHA TRADE CENTRE`;
+  }
+  if (template === "admin-order-submitted" && orderNumber) {
+    return `[New Order Alert] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} submitted | ALPHA TRADE CENTRE`;
+  }
+  if (template === "admin-order-cancelled" && orderNumber) {
+    return `[Order Cancelled] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} cancelled by buyer | ALPHA TRADE CENTRE`;
   }
   return definition.subject;
 }

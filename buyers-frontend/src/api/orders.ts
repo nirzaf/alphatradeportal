@@ -61,3 +61,10 @@ export function getMyOrders() {
 export function getOrderDetail(orderNumber: string) {
   return request<OrderDetailWire>(`/orders/${orderNumber}`).then(toOrderDetail);
 }
+
+export function cancelMyOrder(orderNumber: string, reason?: string) {
+  return request<{ ok: boolean; order_number: string; status: string; reason: string }>(`/orders/${orderNumber}/cancel`, {
+    method: "POST",
+    body: JSON.stringify({ reason: reason || "Cancelled by buyer" }),
+  });
+}
