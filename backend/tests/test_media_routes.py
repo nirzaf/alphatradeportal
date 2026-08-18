@@ -6,7 +6,7 @@ from fastapi import BackgroundTasks, HTTPException, UploadFile
 from PIL import Image
 from starlette.requests import Request
 
-from app.modules.catalog.models import MediaAsset
+from app.modules.media.public import MediaAsset
 from app.modules.media import router as media
 from app.modules.media.router import (
     MediaUpdateRequest,
@@ -137,7 +137,7 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
         queued_asset.enhancement_status = "queued"
 
     monkeypatch.setattr(media, "enqueue_media_asset", fake_enqueue)
-    monkeypatch.setattr(media.audit_service, "record_event", AsyncMock())
+    monkeypatch.setattr(media, "record_audit_event", AsyncMock())
 
     queued = await enhance_media_asset(4, request, db, admin)
 
@@ -155,7 +155,7 @@ async def test_delete_media_asset_checks_usage_and_job_state(monkeypatch):
     ])
     admin = make_user(role="admin")
     request = Request({"type": "http", "method": "DELETE", "path": "/api/admin/media/7", "headers": []})
-    monkeypatch.setattr(media.audit_service, "record_event", AsyncMock())
+    monkeypatch.setattr(media, "record_audit_event", AsyncMock())
 
     result = await delete_media_asset(7, request, BackgroundTasks(), db, admin)
 

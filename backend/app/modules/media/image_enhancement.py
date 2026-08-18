@@ -33,9 +33,9 @@ from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
 from app.platform.settings.config import settings
-from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
+from app.modules.catalog.public import ProductImage, ProductImageEnhancement, ProductImageJob
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
-from app.modules.administration.runtime_settings import get_gemini_api_key, get_values
+from app.modules.administration.public import get_gemini_api_key, get_values
 
 STATUS_QUEUED = "queued"
 STATUS_PROCESSING = "processing"

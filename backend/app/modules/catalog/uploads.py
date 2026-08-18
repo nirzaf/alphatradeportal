@@ -14,15 +14,15 @@ from app.platform.settings.config import settings
 from app.platform.database.database import async_session
 from app.modules.catalog.models import Product, StagedProductUpload
 from app.platform.observability.observability import context as observability_context, get_context, new_correlation_id
-from app.platform.storage.object_storage import get_s3_client
+from app.platform.storage.object_storage import delete_storage_object
 from app.platform.observability.observability import log_event
 
 
 async def delete_object(object_key: str, *, job_id: str | None = None, job_type: str = "product_upload_cleanup", attempt: int | None = None) -> bool:
     started = time.perf_counter()
     active_job_id = job_id or get_context().correlation_id
-    try:
-        await run_in_threadpool(get_s3_client().delete_object, Bucket=settings.rustfs_bucket, Key=object_key)
+    success = await delete_storage_object(object_key)
+    if success:
         log_event(
             action="product.upload.storage_deleted",
             status=200,
@@ -37,7 +37,7 @@ async def delete_object(object_key: str, *, job_id: str | None = None, job_type:
             object_key=object_key,
         )
         return True
-    except (BotoCoreError, ClientError):
+    else:
         log_event(
             action="product.upload.storage_delete_failed",
             status=200,

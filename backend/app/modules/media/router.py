@@ -20,16 +20,14 @@ from starlette.concurrency import run_in_threadpool
 
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
-from app.modules.catalog.models import MediaAsset, MediaAssetJob, Product, ProductImage, ProductImageEnhancement
-from app.modules.buyers.models import User
+from app.modules.media.models import MediaAsset, MediaAssetJob
+from app.modules.catalog.public import Product, ProductImage, ProductImageEnhancement
+from app.modules.buyers.public import User, require_role
 from app.platform.observability.observability import log_event
-from app.modules.administration.permissions import require_role
-from app.modules.administration import audit as audit_service
+from app.modules.administration.public import get_gemini_api_key, get_values, record_event as record_audit_event
 from app.modules.media.image_enhancement import delete_derived_asset
 from app.modules.media.media_enhancement import enqueue_media_asset
-from app.platform.storage.object_storage import get_s3_client
-from app.modules.catalog.uploads import delete_object
-from app.modules.administration.runtime_settings import get_gemini_api_key, get_values
+from app.platform.storage.object_storage import delete_storage_object, get_s3_client
 
 try:
     import pillow_heif
@@ -286,7 +284,7 @@ async def upload_media_assets(
         # Rollback database and cleanup any storage files
         await db.rollback()
         for asset in created_assets:
-            await delete_object(asset.object_key)
+            await delete_storage_object(asset.object_key)
         if isinstance(error, HTTPException):
             raise
         log_event(
@@ -302,7 +300,7 @@ async def upload_media_assets(
         )
         raise HTTPException(status_code=500, detail="UPLOAD_STORAGE_FAILED") from error
 
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="media_assets_uploaded",
         actor_id=admin.id,
@@ -350,7 +348,7 @@ async def update_media_asset(
         asset.alt_text = body.alt_text.strip() or None
 
     await db.commit()
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="media_asset_updated",
         actor_id=admin.id,
@@ -388,11 +386,11 @@ async def delete_media_asset(
     await db.commit()
 
     # Clean up storage objects in background
-    background_tasks.add_task(delete_object, object_key)
+    background_tasks.add_task(delete_storage_object, object_key)
     if enhanced_url:
         background_tasks.add_task(delete_derived_asset, enhanced_url)
 
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="media_asset_deleted",
         actor_id=admin.id,
@@ -426,7 +424,7 @@ async def enhance_media_asset(
     await enqueue_media_asset(db, asset)
     await db.commit()
 
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type="media_asset_enhanced",
         actor_id=admin.id,
@@ -466,7 +464,7 @@ async def review_media_enhancement(
         asset.enhancement_error = None
 
     await db.commit()
-    await audit_service.record_event(
+    await record_audit_event(
         db,
         event_type=f"media_asset_enhancement_{body.decision}",
         actor_id=admin.id,
