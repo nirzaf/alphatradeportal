@@ -109,7 +109,7 @@ function CatalogViewContent({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<"" | "unableLoad">("");
+  const [errorMessage, setErrorMessage] = useState<string>("");
   const [totalCount, setTotalCount] = useState(0);
   const [inStockCount, setInStockCount] = useState(0);
   const [offerCount, setOfferCount] = useState(0);
@@ -243,23 +243,25 @@ function CatalogViewContent({
 
         if (controller.signal.aborted || generation !== requestGenerationRef.current) return;
 
-        const normalized = response.products.map(normalizeProductRow);
+        const rawProducts = response?.products ?? response?.items ?? [];
+        const normalized = Array.isArray(rawProducts) ? rawProducts.map(normalizeProductRow) : [];
         setItems((previous) => {
           if (reset) return normalized;
           const merged = new Map(previous.map((product) => [product.id, product]));
           normalized.forEach((product) => merged.set(product.id, product));
           return [...merged.values()];
         });
-        setNextCursor(response.nextCursor ?? null);
-        setHasMore(response.hasMore ?? false);
-        setTotalCount(response.totalCount);
-        setInStockCount(response.facets.inStockCount ?? 0);
-        setOfferCount(response.facets.offerCount ?? 0);
-        setCategoryCounts(response.facets.categoryCounts ?? {});
+        setNextCursor(response?.nextCursor ?? null);
+        setHasMore(response?.hasMore ?? false);
+        setTotalCount(response?.totalCount ?? normalized.length);
+        setInStockCount(response?.facets?.inStockCount ?? 0);
+        setOfferCount(response?.facets?.offerCount ?? 0);
+        setCategoryCounts(response?.facets?.categoryCounts ?? {});
         onCatalogProductsLoaded?.(normalized);
-      } catch {
+      } catch (err) {
         if (controller.signal.aborted || generation !== requestGenerationRef.current) return;
-        setErrorMessage("unableLoad");
+        const msg = err instanceof Error && err.message ? err.message : "unableLoadCatalog";
+        setErrorMessage(msg);
         if (reset) {
           setItems([]);
           setNextCursor(null);
@@ -494,8 +496,19 @@ function CatalogViewContent({
 
           {/* Error Message */}
           {errorMessage && !loading ? (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium my-4">
-              {t(errorMessage)}
+            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium my-4 flex items-center justify-between gap-4">
+              <span>
+                {errorMessage === "unableLoad" || errorMessage === "unableLoadCatalog"
+                  ? t(errorMessage)
+                  : errorMessage}
+              </span>
+              <button
+                type="button"
+                onClick={() => void loadCatalog(null, true)}
+                className="px-3 py-1.5 text-xs font-bold text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-100 hover:border-red-400 transition-colors cursor-pointer shrink-0"
+              >
+                {t("retry")}
+              </button>
             </div>
           ) : null}
 

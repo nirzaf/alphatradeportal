@@ -744,3 +744,22 @@ def test_buyer_cannot_cancel_other_buyers_order(client, buyer_identity):
     assert response.status_code == 404
 
 
+def test_record_shipment_success(client, admin_identity):
+    admin = make_user(user_id=9, role="admin")
+    order = make_order(order_id=42, buyer_id=1, status="dispatched")
+    order_session = FakeSession([FakeResult(order)])
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
+
+    response = client.post(
+        f"/api/v1/admin/orders/{order.id}/shipment",
+        headers={"Authorization": "Bearer admin-token"},
+        json={"carrier": "DHL", "tracking_reference": "HGAHJS121212"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "order_number": order.order_number}
+    assert order.carrier == "DHL"
+    assert order.tracking_reference == "HGAHJS121212"
+
+
+
