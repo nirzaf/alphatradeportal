@@ -67,13 +67,9 @@ function AppContent() {
     },
     [updateQuery],
   );
-  const setSearchQuery = useCallback(
-    (next: string) => {
-      setSearchQueryState(next);
-      updateQuery({ q: next });
-    },
-    [updateQuery],
-  );
+  const setSearchQuery = useCallback((next: string) => {
+    setSearchQueryState(next);
+  }, []);
 
   useEffect(() => {
     setCatalogProductCache((current) => {

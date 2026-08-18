@@ -32,6 +32,6 @@ The backend refactor is proceeding as a modular monolith. Notifications now own 
 
 The legacy horizontal packages have been removed. The tightly coupled mapped model unit now lives in `app/modules/catalog/models.py`; it retains media and inventory records because their SQLAlchemy relationships are inseparable without a schema/API change. Inventory has an explicit ownership boundary: Catalog owns stock quantities and Orders owns reservation mutations/expiry, all gated by `enable_inventory` (disabled by default).
 
-Authorization policy now lives in `app/modules/administration/permissions.py`, including the intentional buyer-identity dependency required to enforce Admin and Super Admin session elevation. The old `app/security/permissions.py` path is compatibility-only; it is not part of platform infrastructure.
+Authorization policy now lives in `app/modules/administration/permissions.py`, including the intentional buyer-identity dependency required to enforce Admin and Super Admin session elevation. The legacy `app/security/` package has been fully removed; authorization policy is not part of platform infrastructure.
 
 The dependency direction is `modules -> platform`; platform packages do not import business modules. Main and worker are composition roots, while each feature module owns its routes, schemas, models, and domain jobs.

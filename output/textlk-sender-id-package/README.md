@@ -6,13 +6,15 @@ prove that Text.lk approved or activated the sender ID. Runtime SMS remains
 disabled unless production sets `SMS_PROVIDER=textlk` with a valid
 deployment-secret token and an approved `TEXTLK_SENDER_ID`.
 
-The portal uses Text.lk only for buyer phone OTP when explicitly enabled.
+Text.lk is the portal's SMS gateway (when `SMS_PROVIDER=textlk` is explicitly
+enabled): buyer phone OTP, order-approval invoice download links, and the
+mandatory promotional broadcast channel all route through it.
 Admin verification is session-bound email OTP, and Super Admin uses a separate
 email OTP elevation. Email OTP and all other email use the auth-service's
 selected Resend HTTPS or SMTP provider; they are unrelated to this package. Do
 not add API tokens, passwords, OTP values, or provider credentials here.
 
-## Current portal context (HEAD `83c366b`)
+## Current portal context (HEAD `a131564e`)
 
 The Buyer Portal now presents phone verification through an accessible
 segmented six-digit OTP control with paste and keyboard navigation. This is a

@@ -406,11 +406,7 @@ async def _process_order_approval_invoice_and_sms(
     token = generate_invoice_token(order.order_number, order.id, expires_in_days=7)
 
     # 6. Derive base URL and direct invoice download link
-    if settings.base_domain in ("localhost", "127.0.0.1") or settings.environment != "production":
-        base_url = "http://localhost:5173"
-    else:
-        base_url = f"https://{settings.base_domain}"
-
+    base_url = settings.buyer_portal_url
     download_link = f"{base_url}/invoices/{token}"
 
     # 7. Queue Text.lk SMS to buyer

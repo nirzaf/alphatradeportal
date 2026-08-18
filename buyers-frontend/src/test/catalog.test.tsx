@@ -175,7 +175,7 @@ describe("buyer catalog and cart", () => {
     expect(screen.queryByText("Basmati Rice")).toBeNull();
   });
 
-  it("emits search requests immediately on 2 or more characters", async () => {
+  it("emits search requests with debouncing on search change", async () => {
     mockedGetCatalogPage.mockResolvedValue(catalogResponse([products[0]]));
     const view = renderCatalog({ searchQuery: "" });
     await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalledTimes(1));

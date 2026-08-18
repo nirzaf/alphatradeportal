@@ -46,6 +46,7 @@ This document is the authoritative specification for implementation, testing, an
 | 3.4 | 2026-08-16 | — | Admin Media Gallery streamlining: camera capture removed from admin dashboard and Media Gallery (local drag/drop upload retained); ProductDetailModal enhanced with image lightbox, improved stock status indicators, and SKU copy functionality; Super Admin login and password recovery layouts modernized; account dropdown menu and Logout button styling refined; shared CSS design system modernized with new UI component layer |
 | 3.5 | 2026-08-16 | — | Buyer Favourites tab & Notification overhaul: Buyer Trade Catalog gains persistent Favourites category filtering with live badge and empty state; Admin sidebar scrollbar eliminated in collapsed mode; NotificationMenu upgraded with segmented tabs, live badges, and glassmorphism styling |
 | 3.6 | 2026-08-18 | — | Orders & promotions wave: buyer order cancellation before approval (`submitted → cancelled`, stock release, admin email alerts), post-approval PDF invoice generation with 7-day secure download tokens and Text.lk SMS delivery, admin order alterations with structured rejection reasons (`reason_code` + `custom_reason`), promotional hero banner with media library integration and multi-channel broadcast (SMS mandatory + supplemental email), buyer catalog hides stock counts and stock becomes optional when adding products; migration head `021_invoices_and_sms_outbox`; email template catalog extended to 19 |
+| 3.7 | 2026-08-18 | — | Onboarding & catalog wave: buyer onboarding captures mandatory business name plus province/district/city/street billing address (migration `022_buyer_billing_address`); product creation defaults stock to 0; catalog full-text search executes the migration-011 GIN index expression verbatim via raw SQL for index-backed search |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -221,7 +222,7 @@ Every transition records: previous status, new status, reason, acting admin ID, 
 
 - `GET /api/onboarding/status` tells the frontend which screen to show.
 - Unverified users → verification screen; verified but profile-required users → `ProfileSetupScreen`; pending users → `AccountStatusScreen`; suspended/disabled → dedicated status screens.
-- `POST /api/onboarding/profile` submits business details and moves the account to `pending`.
+- `POST /api/onboarding/profile` submits business details — mandatory business name plus province/district/city/street billing address (migration `022_buyer_billing_address`) — and moves the account to `pending`.
 
 ---
 
@@ -574,6 +575,8 @@ Bulk product upsert is **validate-before-execute**: all rows are validated first
 
 Portal domain tables are managed by Alembic migrations (`backend/app/migrations/versions/`). Auth tables are managed by Better Auth schema migrations (`auth:migrate`).
 
+Buyer billing address is captured during onboarding (`POST /api/v1/onboarding/profile`): mandatory business name plus `province`, `district`, `city`, and `street_address` (migration `022_buyer_billing_address`).
+
 ---
 
 ## 15. Security Requirements
@@ -880,8 +883,9 @@ main.py (FastAPI app, router registration, health endpoints)
   │     ├── storage/           object_storage.py (RustFS / S3 operations)
   │     ├── observability/     observability.py, redaction.py
   │     └── settings/          config.py (feature flags), secrets.py
-  └── migrations/              Alembic head 021_invoices_and_sms_outbox
-                              (014 optimistic locking; 013 staged uploads;
+  └── migrations/              Alembic head 022_buyer_billing_address
+                              (022 buyer billing address; 021 invoices + SMS outbox;
+                               014 optimistic locking; 013 staged uploads;
                                012 pg_stat_statements; 020 media library)
 ```
 
@@ -974,7 +978,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Gemini product-image enhancement | §7, §10.3 | `backend/app/modules/media/image_enhancement.py`, `backend/app/modules/catalog/models.py`, migrations `006_image_enhancement.py` and `009_image_enhancement_approval.py`, `backend/app/modules/catalog/products_router.py`, `backend/app/modules/administration/router.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `admin-frontend/src/api/catalog.ts`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin nginx + deployment | — | — | `nginx/nginx.conf` (superadmin server blocks), `nginx/snippets/super-admin-static.conf`, `docker-compose.prod.yml` (super-admin-frontend service), `.env.example` (SEED_SUPER_ADMIN_* vars) |
 | JWT/JWKS validation & permission gates | §5 | `backend/app/platform/auth/jwt_verifier.py`, `jwks_cache.py`, `permissions.py`, `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |
-| Onboarding & profile submission | §6 | `backend/app/modules/buyers/onboarding_router.py`, `backend/app/modules/buyers/users_router.py` require the verified JWT phone and block direct phone mutation | `ProfileSetupScreen.tsx`, `PhoneEnrollmentScreen.tsx`, shared OTP-protected `ProfileModal` |
+| Onboarding & profile submission | §6 | `backend/app/modules/buyers/onboarding_router.py`, `backend/app/modules/buyers/users_router.py` require the verified JWT phone and block direct phone mutation; mandatory business name plus province/district/city/street billing address persisted via migration `022_buyer_billing_address` | `ProfileSetupScreen.tsx`, `PhoneEnrollmentScreen.tsx`, shared OTP-protected `ProfileModal` |
 | Buyer portal UI/UX refresh | §6–§9, §12.2 | — | Buyer-only shell in `buyers-frontend/src/App.tsx`; auth layout and `SegmentedOtpInput.tsx`; catalog skeleton/virtualization in `CatalogView.tsx`; accessible spend chart and empty actions in `BuyerDashboard.tsx`; cart removal/review confirmation in `CartDrawer.tsx` and `CartContext.tsx`; modular design tokens in `packages/shared/src/styles/theme.css` |
 | Admin portal UI/UX refresh & modular sections | §10, §12.2 | — | `AdminAuthShell.tsx` shared by staff authentication states; `AdminHeader.tsx` responsive brand/status/account controls; `AdminDashboard.tsx` decomposed into `OverviewSection.tsx`, `OrdersSection.tsx`, `BuyersSection.tsx`, `CatalogSection.tsx`, `ProductFormFields.tsx`, and `CategoryManagerDialog.tsx`; shared presentation rules in `packages/shared/src/styles/` |
 | Admin portal user manual | §10, §12.1, §12.2 | — | `admin-frontend/src/components/manual/AdminUserManual.tsx` provides localized task guidance, responsive screen references, quick-start steps, and links back into Overview, Orders, Buyers, and Catalog; `AdminDashboard.tsx` preserves the manual in URL query state |
@@ -1011,7 +1015,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | `GET /api/admin/buyers` | `BuyersSection.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/modules/administration/auth_service.py`, `backend/app/modules/administration/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `021_invoices_and_sms_outbox`; `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
+| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `022_buyer_billing_address`; `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; local runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; no hosted CI workflows (tests run locally/manually) |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Daily production maintenance loop | §19 | — | `docs/MAINTAINER_LOG_OPERATIONS.md`: non-interactive credential policy, loopback Loki/Grafana observation, authenticated redacted API fallback, correlation tracing, validation/deployment gates, and post-deployment checks |

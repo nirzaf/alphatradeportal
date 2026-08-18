@@ -128,6 +128,8 @@ services:
     restart: always
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
+      BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
+      BUYER_BASE_URL: https://${BASE_DOMAIN:?BASE_DOMAIN is required}
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
       # Four Uvicorn workers × (5 persistent + 5 overflow) keeps the maximum
       # application pool below PostgreSQL's 100-connection ceiling.
@@ -177,6 +179,8 @@ services:
     restart: unless-stopped
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
+      BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
+      BUYER_BASE_URL: https://${BASE_DOMAIN:?BASE_DOMAIN is required}
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
       AUTH_JWKS_URL: ${AUTH_JWKS_URL:?AUTH_JWKS_URL is required}
       AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?AUTH_JWT_ISSUER is required}

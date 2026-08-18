@@ -21,7 +21,7 @@
 > HTTPS API or STARTTLS SMTP fallback. Catalog V2 supplies cursor pagination,
 > SKU, and ordered preferred images; probes use `/api/health/ready`; Grafana
 > and Loki are loopback-only; and Alembic head is
-> `021_invoices_and_sms_outbox` (migration 012 still owns `pg_stat_statements`). Deployment is manual; neither Woodpecker
+> `022_buyer_billing_address` (migration 012 still owns `pg_stat_statements`). Deployment is manual; neither Woodpecker
 > nor GitHub Actions is part of the deployment path.
 
 > **HEAD `83c366b` addendum (2026-08-13):** PostgreSQL is pinned to 18.4 and
