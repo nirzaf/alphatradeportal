@@ -904,7 +904,7 @@ function Portal({ onStepUpRequired }: { onStepUpRequired: () => void }) {
         </div>
       </header>
       <div
-        className={`min-h-[calc(100vh-76px)] grid transition-[grid-template-columns] duration-220 ease-out grid-cols-1 ${sidebarCollapsed ? "md:grid-cols-[76px_minmax(0,1fr)]" : "md:grid-cols-[252px_minmax(0,1fr)]"}`}
+        className={`min-h-[calc(100dvh-76px)] grid transition-[grid-template-columns] duration-220 ease-out grid-cols-1 ${sidebarCollapsed ? "md:grid-cols-[76px_minmax(0,1fr)]" : "md:grid-cols-[252px_minmax(0,1fr)]"}`}
       >
         <SuperAdminNavigation
           section={section}

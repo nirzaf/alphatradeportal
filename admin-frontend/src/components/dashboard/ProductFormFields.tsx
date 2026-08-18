@@ -167,7 +167,7 @@ export default function ProductFormFields({
         {errors.images && <small className="block text-xs font-semibold text-red-600 mb-3" role="alert">{errors.images}</small>}
 
         <div className="flex flex-wrap items-center gap-2.5 mb-3">
-          <label className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer relative overflow-hidden">
+          <label className="inline-flex items-center gap-2 min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer relative overflow-hidden">
             <Upload size={14} aria-hidden="true" />
             {imageUploading ? t("uploading") : t("uploadImages")}
             <input type="file" name={skuEditable ? "product-images" : "edit-product-images"} accept="image/jpeg,image/png,image/webp,image/avif" multiple onChange={onImageUpload} disabled={imageUploading} className="sr-only" />
@@ -176,7 +176,7 @@ export default function ProductFormFields({
           {onOpenMediaPicker && (
             <button
               type="button"
-              className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-2 min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
               onClick={onOpenMediaPicker}
               disabled={imageUploading}
             >
@@ -201,7 +201,7 @@ export default function ProductFormFields({
                 {index === 0 && <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-slate-900/80 text-white text-[9px] font-bold uppercase">{t("primaryImage")}</span>}
                 {asset?.status === "approved" && <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-emerald-700/80 text-white text-[9px] font-bold">{t("enhancementApproved")}</span>}
                 <div className="absolute top-1 right-1 opacity-90 group-hover:opacity-100">
-                  <IconButton className="size-6 rounded-md bg-white/90 shadow-2xs" variant="danger" label={t("removeProductImageAction", { number: index + 1 })} tooltip={t("removeProductImageAction", { number: index + 1 })} icon={<X size={12} />} disabled={imageUploading} onClick={() => onRemoveImage(url)} />
+                  <IconButton className="size-11 rounded-md bg-white/90 shadow-2xs" variant="danger" label={t("removeProductImageAction", { number: index + 1 })} tooltip={t("removeProductImageAction", { number: index + 1 })} icon={<X size={14} />} disabled={imageUploading} onClick={() => onRemoveImage(url)} />
                 </div>
               </div>
             );

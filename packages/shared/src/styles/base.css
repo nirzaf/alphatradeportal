@@ -1,10 +1,50 @@
 @layer base {
+  :root {
+    /* Safe-area insets for notched devices (iPhone 11+, Android with gesture nav) */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+  }
+
+  html,
+  body {
+    /* Mobile viewport: use dynamic viewport height to account for
+       browser chrome shrinkage on scroll. Max to avoid infinite shrink. */
+    min-height: 100dvh;
+  }
+
+  body {
+    padding-top: var(--safe-top);
+    padding-right: var(--safe-right);
+    padding-bottom: var(--safe-bottom);
+    padding-left: var(--safe-left);
+  }
+
+  /* Standard body class scroll clamp - only apply when a drawer/modal explicitly locks it */
+  body.is-scroll-locked {
+    overflow: hidden !important;
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+
   button,
   a,
   input,
   select {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Prevents iOS from auto-zooming input fields when font-size < 16px */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 
   /* Standard CSS scrollbar styling */

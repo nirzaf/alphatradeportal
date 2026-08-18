@@ -148,7 +148,7 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
               )}
             </div>
           </div>
-          <button className="w-full min-h-[42px] mt-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center cursor-pointer transition-colors" onClick={onOpenBuyers}>
+          <button className="w-full min-h-11 mt-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center cursor-pointer transition-colors" onClick={onOpenBuyers}>
             {t("buyerManagement")}
           </button>
         </section>

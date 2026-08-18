@@ -29,7 +29,7 @@ export default function App() {
   const [adminNavCollapsed, setAdminNavCollapsed] = useState(() => window.localStorage.getItem("atc.admin.navCollapsed") === "1");
 
   if (window.location.pathname === "/reset-password") return <ResetPasswordScreen />;
-  if (authLoading) return <main className="min-h-screen grid place-items-center bg-slate-50 text-slate-500 font-bold text-sm" aria-live="polite">{t("loadingPortal")}</main>;
+  if (authLoading) return <main className="min-h-dvh grid place-items-center bg-slate-50 text-slate-500 font-bold text-sm" aria-live="polite">{t("loadingPortal")}</main>;
   if (!user) return <LoginScreen />;
   if (user.role !== "admin" && user.role !== "super_admin") return <AccessDeniedScreen onLogout={() => void logout()} />;
   if (!user.email) return <AccessDeniedScreen onLogout={() => void logout()} />;
@@ -46,7 +46,7 @@ export default function App() {
           onMenu={() => setAdminNavOpen(value => !value)}
       />
 
-      <main id="main-content" className="min-h-[calc(100vh-73px)] bg-slate-100/60">
+      <main id="main-content" className="min-h-[calc(100dvh-73px)] bg-slate-100/60">
         <AdminDashboard
           portalData={portalData}
           isFetching={isFetching}

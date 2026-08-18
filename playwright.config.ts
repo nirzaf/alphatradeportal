@@ -6,12 +6,60 @@ const requestedBrowsers = (process.env.E2E_BROWSERS ?? "chromium")
   .filter(Boolean);
 
 const forceViteDeps = process.env.E2E_FORCE_VITE_DEPS?.trim().toLowerCase() === "true" ? "--force" : "";
+const includeMobile = process.env.E2E_MOBILE?.trim().toLowerCase() !== "false";
 
 const browserDevices = {
   chromium: devices["Desktop Chrome"],
   firefox: devices["Desktop Firefox"],
   webkit: devices["Desktop Safari"],
 } as const;
+
+type DeviceMapKey = keyof typeof browserDevices;
+
+const mobileProfiles = [
+  {
+    name: "iphone-se",
+    device: devices["iPhone SE"],
+    compatibleBrowsers: ["chromium", "webkit"] as DeviceMapKey[],
+  },
+  {
+    name: "pixel-7",
+    device: {
+      ...devices["Desktop Chrome"],
+      viewport: { width: 412, height: 915 },
+      userAgent:
+        "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36",
+      deviceScaleFactor: 2.625,
+      isMobile: true,
+      hasTouch: true,
+    },
+    compatibleBrowsers: ["chromium", "firefox"] as DeviceMapKey[],
+  },
+  {
+    name: "ipad-mini",
+    device: devices["iPad Mini"],
+    compatibleBrowsers: ["chromium", "webkit", "firefox"] as DeviceMapKey[],
+  },
+] as const;
+
+const projects = requestedBrowsers.flatMap(name => {
+  const browser = name as DeviceMapKey;
+  const desktop = {
+    name,
+    use: browserDevices[browser] ?? browserDevices.chromium,
+  };
+  if (!includeMobile) return [desktop];
+  const mobile = mobileProfiles
+    .filter(profile => profile.compatibleBrowsers.includes(browser))
+    .map(profile => ({
+      name: `${name}-${profile.name}`,
+      use: {
+        ...(browserDevices[browser] ?? browserDevices.chromium),
+        ...profile.device,
+      },
+    }));
+  return [desktop, ...mobile];
+});
 
 export default defineConfig({
   testDir: "./e2e",
@@ -27,10 +75,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
-  projects: requestedBrowsers.map(name => ({
-    name,
-    use: browserDevices[name as keyof typeof browserDevices] ?? browserDevices.chromium,
-  })),
+  projects,
   webServer: [
     {
       command: `pnpm --filter alpha-trade-portal run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
