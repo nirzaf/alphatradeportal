@@ -604,9 +604,9 @@ function AdminDashboardContent({
         search: orderSearch.trim() || undefined,
       });
       if (requestId !== ordersRequestId.current) return;
-      setOrders(response.items);
-      setOrderTotalCount(response.totalCount);
-      setOrderPage(response.page);
+      setOrders(response.items || (response as any).orders || []);
+      setOrderTotalCount(response.totalCount ?? (response as any).total_count ?? 0);
+      setOrderPage(response.page || 1);
     } catch (error) {
       if (requestId === ordersRequestId.current)
         setActionError(

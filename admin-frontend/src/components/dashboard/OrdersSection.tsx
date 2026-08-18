@@ -6,6 +6,7 @@ type Props = { orders: AdminOrderRow[]; loading: boolean; error: string; page: n
 
 export default function OrdersSection({ orders, loading, error, page, totalCount, search, status, onSearch, onStatus, onOpenOrder, onPage }: Props) {
   const { t, language, formatCurrency, formatDate, formatNumber } = useLanguage();
+  const safeOrders = orders || [];
 
   const getStatusBadge = (orderStatus: string) => {
     switch (orderStatus) {
@@ -42,7 +43,7 @@ export default function OrdersSection({ orders, loading, error, page, totalCount
           <small className="text-xs font-semibold text-slate-500">{t("totalOrders")}</small>
         </div>
         <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/40 shadow-xs">
-          <b className="font-display font-extrabold text-2xl text-amber-800 block">{formatNumber(orders.filter(order => order.status === "submitted").length)}</b>
+          <b className="font-display font-extrabold text-2xl text-amber-800 block">{formatNumber(safeOrders.filter(order => order.status === "submitted").length)}</b>
           <small className="text-xs font-semibold text-amber-700">{t("pending")}</small>
         </div>
       </div>
@@ -67,7 +68,7 @@ export default function OrdersSection({ orders, loading, error, page, totalCount
           caption={t("orderManagement")}
           loading={loading}
           loadingLabel={t("loadingOrders")}
-          rows={orders}
+          rows={safeOrders}
           getRowKey={order => order.id}
           empty={
             <div className="py-12 text-center">
