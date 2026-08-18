@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Image as ImageIcon, Save, Trash2, Truck } from "lucide-react";
+import { Image as ImageIcon, Radio, Save, Trash2, Truck } from "lucide-react";
 import { AsyncButton, useLanguage } from "@alphatrade/shared";
-import { getBusinessContent, saveBusinessContent, type BusinessContentValues } from "@/api/businessContent";
+import { broadcastPromo, getBusinessContent, saveBusinessContent, type BusinessContentValues } from "@/api/businessContent";
 import MediaPickerModal from "./MediaPickerModal";
 
 type Props = { onSaved?: () => void };
@@ -15,6 +15,10 @@ export default function BusinessContentSection({ onSaved }: Props) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [showMediaPicker, setShowMediaPicker] = useState(false);
+  const [showBroadcastConfirm, setShowBroadcastConfirm] = useState(false);
+  const [broadcasting, setBroadcasting] = useState(false);
+  const [broadcastResult, setBroadcastResult] = useState<{ sms_queued: number; emails_queued: number } | null>(null);
+  const [broadcastError, setBroadcastError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -28,6 +32,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
   function update(key: keyof BusinessContentValues, value: string | boolean) {
     setValues((current) => current ? { ...current, [key]: key === "delivery_free_threshold" ? Number(value) : value } : current);
     setSaved(false);
+    setBroadcastResult(null);
   }
 
   async function save() {
@@ -47,6 +52,22 @@ export default function BusinessContentSection({ onSaved }: Props) {
     }
   }
 
+  async function broadcast() {
+    if (broadcasting) return;
+    setBroadcasting(true);
+    setBroadcastError("");
+    setBroadcastResult(null);
+    setShowBroadcastConfirm(false);
+    try {
+      const result = await broadcastPromo();
+      setBroadcastResult({ sms_queued: result.sms_queued, emails_queued: result.emails_queued });
+    } catch (cause) {
+      setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
+    } finally {
+      setBroadcasting(false);
+    }
+  }
+
   if (loading) return <section className="rounded-2xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-500" aria-busy="true">{t("loadingPortal")}</section>;
   if (!values) return <section className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700" role="alert">{error}</section>;
 
@@ -63,6 +84,9 @@ export default function BusinessContentSection({ onSaved }: Props) {
     ["finance_contact_message", t("financeContactMessage")],
   ];
 
+  const bannerUrl = values.promo_banner_url ?? "";
+  const isBannerActive = Boolean(values.promo_banner_active);
+
   return (
     <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="business-content-title">
       <div className="flex items-start gap-3 border-b border-slate-100 pb-5">
@@ -74,7 +98,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {/* Promotional Hero Banner Control */}
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:col-span-2">
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="block text-sm font-bold text-ink">{t("promoBanner")}</span>
@@ -90,37 +114,115 @@ export default function BusinessContentSection({ onSaved }: Props) {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={values.promo_banner_url ?? ""}
-              onChange={(event) => update("promo_banner_url", event.target.value)}
-              placeholder="https://... /uploads/..."
-              aria-label={t("promoBannerUrl")}
-              className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/10"
-            />
-            {Boolean(values.promo_banner_url) && (
-              <button
-                type="button"
-                onClick={() => update("promo_banner_url", "")}
-                aria-label={t("removeBanner")}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 transition cursor-pointer"
-              >
-                <Trash2 size={14} aria-hidden="true" />
-                <span>{t("removeBanner")}</span>
-              </button>
-            )}
+          {/* Banner Image URL */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerUrl")}</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={bannerUrl}
+                onChange={(event) => update("promo_banner_url", event.target.value)}
+                placeholder="https://... /uploads/..."
+                aria-label={t("promoBannerUrl")}
+                className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/10"
+              />
+              {Boolean(bannerUrl) && (
+                <button
+                  type="button"
+                  onClick={() => update("promo_banner_url", "")}
+                  aria-label={t("removeBanner")}
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 transition cursor-pointer"
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  <span>{t("removeBanner")}</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {Boolean(values.promo_banner_url) && (
+          {/* Landing Page URL */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerLinkUrl")}</label>
+            <input
+              type="url"
+              value={values.promo_banner_link_url ?? ""}
+              onChange={(event) => update("promo_banner_link_url", event.target.value)}
+              placeholder="https://alphatradecentre.com"
+              aria-label={t("promoBannerLinkUrl")}
+              className="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/10"
+            />
+            <p className="mt-1 text-xs text-slate-400">{t("promoBannerLinkUrlHint")}</p>
+          </div>
+
+          {/* Campaign Type */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t("campaignType")}</label>
+            <select
+              value={values.campaign_type ?? "promotional_offers"}
+              onChange={(event) => update("campaign_type", event.target.value)}
+              aria-label={t("campaignType")}
+              className="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/10"
+            >
+              <option value="new_products">{t("campaignTypeNewProducts")}</option>
+              <option value="promotional_offers">{t("campaignTypePromoOffers")}</option>
+            </select>
+          </div>
+
+          {/* Active Toggle */}
+          <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-ink cursor-pointer">
+            <span>{t("promoBannerActive")}</span>
+            <input
+              type="checkbox"
+              checked={isBannerActive}
+              onChange={(event) => update("promo_banner_active", event.target.checked)}
+              className="size-5 accent-brand"
+            />
+          </label>
+
+          {/* Banner Preview */}
+          {Boolean(bannerUrl) && (
             <div className="relative aspect-21/9 max-h-48 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
               <img
-                src={values.promo_banner_url}
+                src={bannerUrl}
                 alt={t("promoBanner")}
                 className="size-full object-cover"
               />
             </div>
           )}
+
+          {/* Broadcast Button */}
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-4">
+            <div className="flex items-start gap-3">
+              <div className="flex-1">
+                <p className="text-sm font-bold text-ink">{t("broadcastToAllBuyers")}</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {isBannerActive
+                    ? (values.campaign_type === "new_products" ? t("campaignTypeNewProducts") : t("campaignTypePromoOffers"))
+                    : t("broadcastInactiveBanner")}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!isBannerActive || !bannerUrl || broadcasting}
+                onClick={() => { setBroadcastResult(null); setBroadcastError(""); setShowBroadcastConfirm(true); }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                <Radio size={14} aria-hidden="true" />
+                <span>{t("broadcastToAllBuyers")}</span>
+              </button>
+            </div>
+
+            {broadcastResult && (
+              <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800" role="status">
+                {t("broadcastSuccess")
+                  .replace("{sms}", String(broadcastResult.sms_queued))
+                  .replace("{email}", String(broadcastResult.emails_queued))}
+              </p>
+            )}
+            {broadcastError && (
+              <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" role="alert">{broadcastError}</p>
+            )}
+          </div>
         </div>
 
         {(["delivery_enabled", "free_delivery_enabled", "pickup_enabled"] as const).map((key) => (
@@ -166,13 +268,57 @@ export default function BusinessContentSection({ onSaved }: Props) {
       {showMediaPicker && (
         <MediaPickerModal
           multiple={false}
-          selectedUrls={values.promo_banner_url ? [values.promo_banner_url] : []}
+          selectedUrls={bannerUrl ? [bannerUrl] : []}
           onSelect={(urls) => {
             if (urls[0]) update("promo_banner_url", urls[0]);
             setShowMediaPicker(false);
           }}
           onClose={() => setShowMediaPicker(false)}
         />
+      )}
+
+      {/* Broadcast Confirmation Dialog */}
+      {showBroadcastConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="broadcast-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                <Radio size={18} aria-hidden="true" />
+              </span>
+              <h3 id="broadcast-confirm-title" className="font-display text-base font-extrabold text-ink">
+                {t("broadcastConfirmTitle")}
+              </h3>
+            </div>
+            <p className="text-sm text-slate-600 leading-relaxed">{t("broadcastConfirmDesc")}</p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1 text-xs text-slate-700">
+              <div><span className="font-bold">{t("campaignType")}:</span> {values.campaign_type === "new_products" ? t("campaignTypeNewProducts") : t("campaignTypePromoOffers")}</div>
+              {values.promo_banner_link_url && <div><span className="font-bold">Landing URL:</span> {values.promo_banner_link_url}</div>}
+            </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowBroadcastConfirm(false)}
+                className="flex-1 min-h-10 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              >
+                {t("cancel")}
+              </button>
+              <AsyncButton
+                type="button"
+                pending={broadcasting}
+                pendingLabel={t("submitting")}
+                onClick={() => void broadcast()}
+                className="flex-1 min-h-10 rounded-xl bg-brand text-xs font-extrabold text-white hover:bg-brand-dark transition cursor-pointer"
+              >
+                {t("broadcastToAllBuyers")}
+              </AsyncButton>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

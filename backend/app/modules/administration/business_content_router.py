@@ -3,15 +3,16 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
-from app.modules.administration.system_setting import SystemSetting
-from app.modules.administration.content_schemas import BusinessContentPatch
-from app.modules.buyers.public import Admin
 from app.modules.administration.audit import record_event as record_audit_event
+from app.modules.administration.content_schemas import BusinessContentPatch
 from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values
+from app.modules.administration.system_setting import SystemSetting
+from app.modules.buyers.public import Admin, User
+from app.modules.notifications.public import queue_email, queue_sms
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
 
@@ -34,6 +35,9 @@ PUBLIC_CONTENT_KEYS = (
     "support_mobile_enabled",
     "support_mobile_number",
     "promo_banner_url",
+    "promo_banner_link_url",
+    "campaign_type",
+    "promo_banner_active",
 )
 
 
@@ -96,3 +100,114 @@ async def patch_admin_business_content(
             request_id=request.headers.get("x-request-id"),
         )
     return {"values": _content(await get_values(db))}
+
+
+_CAMPAIGN_TEMPLATES: dict[str, dict[str, str]] = {
+    "new_products": {
+        "email_template": "promo-new-products",
+        "sms_message": "New products have arrived at Alpha Trade Centre! Visit our portal to discover the latest wholesale inventory. Shop now: {portal_url}",
+    },
+    "promotional_offers": {
+        "email_template": "promo-promotional-offers",
+        "sms_message": "Exclusive promotional offers are now live at Alpha Trade Centre! Don't miss out on special deals. Shop now: {portal_url}",
+    },
+}
+
+_PORTAL_URL = "https://alphatradecentre.com"
+
+
+@router.post("/admin/business-content/broadcast")
+async def broadcast_promo_banner(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Admin,
+) -> dict[str, Any]:
+    """Broadcast a promotional campaign SMS and email to all active buyers."""
+
+    values = await get_values(db)
+    banner_url: str = str(values.get("promo_banner_url", ""))
+    banner_active: bool = bool(values.get("promo_banner_active", False))
+    campaign_type: str = str(values.get("campaign_type", "promotional_offers"))
+    link_url: str = str(values.get("promo_banner_link_url", "") or _PORTAL_URL)
+
+    if not banner_active:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot broadcast: promotional banner is not active. Enable the banner before broadcasting.",
+        )
+    if not banner_url:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot broadcast: no promotional banner image is set.",
+        )
+
+    campaign = _CAMPAIGN_TEMPLATES.get(campaign_type, _CAMPAIGN_TEMPLATES["promotional_offers"])
+    email_template = campaign["email_template"]
+    sms_text = campaign["sms_message"].format(portal_url=link_url or _PORTAL_URL)
+
+    # Fetch all active buyers
+    result = await db.execute(
+        select(User).where(
+            and_(User.role == "buyer", User.status == "active")
+        )
+    )
+    buyers = result.scalars().all()
+
+    sms_queued = 0
+    emails_queued = 0
+    request_id = request.headers.get("x-request-id")
+
+    for buyer in buyers:
+        # SMS — mandatory channel, send to all buyers with a phone number
+        if buyer.phone:
+            await queue_sms(
+                db,
+                recipient=buyer.phone,
+                message=sms_text,
+                purpose="promo-broadcast",
+                entity_type="campaign",
+                entity_id=campaign_type,
+            )
+            sms_queued += 1
+
+        # Email — supplemental, only if buyer has a verified email
+        if buyer.email:
+            await queue_email(
+                db,
+                template=email_template,
+                recipient=buyer.email,
+                data={
+                    "buyerName": buyer.contact_name or buyer.business_name,
+                    "businessName": buyer.business_name,
+                    "campaignType": campaign_type,
+                    "bannerUrl": banner_url,
+                    "portalUrl": link_url or _PORTAL_URL,
+                    "linkUrl": link_url or _PORTAL_URL,
+                },
+                entity_type="campaign",
+                entity_id=campaign_type,
+            )
+            emails_queued += 1
+
+    await record_audit_event(
+        db,
+        event_type="admin_promo_broadcast",
+        actor_id=admin.id,
+        target_type="system_settings",
+        new={
+            "campaign_type": campaign_type,
+            "banner_url": banner_url,
+            "link_url": link_url,
+            "sms_queued": sms_queued,
+            "emails_queued": emails_queued,
+        },
+        reason=f"Admin broadcast: {campaign_type} campaign",
+        request_id=request_id,
+    )
+
+    return {
+        "ok": True,
+        "campaign_type": campaign_type,
+        "sms_queued": sms_queued,
+        "emails_queued": emails_queued,
+    }

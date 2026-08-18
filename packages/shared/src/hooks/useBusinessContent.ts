@@ -22,6 +22,9 @@ export const DEFAULT_BUSINESS_CONTENT: BusinessContent = {
   support_mobile_number: "+94 77 123 4567",
   promo_banner_url: "",
   promoBannerUrl: "",
+  promo_banner_link_url: "",
+  campaign_type: "promotional_offers" as const,
+  promo_banner_active: false,
 };
 
 export function useBusinessContent(_authenticated?: boolean) {
@@ -42,6 +45,9 @@ export function useBusinessContent(_authenticated?: boolean) {
           ...response.content,
           promo_banner_url: promoBannerUrl,
           promoBannerUrl,
+          promo_banner_link_url: response.content.promo_banner_link_url ?? "",
+          campaign_type: response.content.campaign_type ?? "promotional_offers",
+          promo_banner_active: response.content.promo_banner_active ?? false,
         });
         setError("");
       })

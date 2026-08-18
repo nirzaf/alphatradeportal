@@ -33,10 +33,12 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
   "super-admin-otp": { name: "Super Admin", code: "654321" },
   "admin-otp": { name: "Admin", code: "654321" },
   "mfa-reset": { name: "Admin" },
+  "promo-new-products": { name: "Buyer", buyerName: "Buyer", businessName: "Buyer Stores", bannerUrl: "https://alphatradecentre.com/banner.jpg", linkUrl: "https://alphatradecentre.com", portalUrl: "https://alphatradecentre.com" },
+  "promo-promotional-offers": { name: "Buyer", buyerName: "Buyer", businessName: "Buyer Stores", bannerUrl: "https://alphatradecentre.com/promo.jpg", linkUrl: "https://alphatradecentre.com", portalUrl: "https://alphatradecentre.com" },
 };
 
 test("all mail templates use the complete official branded shell", () => {
-  assert.equal(MAIL_TEMPLATE_NAMES.length, 17);
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 19);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(template, "recipient@example.com", sampleData[template], brandContext);
 

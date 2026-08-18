@@ -393,12 +393,14 @@ function CatalogViewContent({
         onSupplierAssurance={onSupplierAssurance}
       />
 
-      {/* Promotional Hero Banner */}
-      {Boolean(businessContent?.promoBannerUrl || businessContent?.promo_banner_url) && (
-        <PromoBanner
-          imageUrl={(businessContent?.promoBannerUrl || businessContent?.promo_banner_url)!}
-        />
-      )}
+      {/* Promotional Hero Banner — only shown when admin has enabled it */}
+      {Boolean(businessContent?.promo_banner_active) &&
+        Boolean(businessContent?.promoBannerUrl || businessContent?.promo_banner_url) && (
+          <PromoBanner
+            imageUrl={(businessContent?.promoBannerUrl || businessContent?.promo_banner_url)!}
+            linkUrl={businessContent?.promo_banner_link_url || undefined}
+          />
+        )}
 
       {/* Main Two-Column Layout */}
       <section className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] items-start gap-6 w-full">

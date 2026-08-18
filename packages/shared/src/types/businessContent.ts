@@ -18,4 +18,8 @@ export type BusinessContent = {
   support_mobile_number: string;
   promo_banner_url?: string;
   promoBannerUrl?: string;
+  promo_banner_link_url?: string;
+  campaign_type?: "new_products" | "promotional_offers";
+  promo_banner_active?: boolean;
 };
+
