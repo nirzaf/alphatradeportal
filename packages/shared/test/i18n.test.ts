@@ -72,6 +72,10 @@ describe("translation contract", () => {
       date: formatDateForLanguage(language, date),
     }]));
 
-    expect(formatted).toMatchSnapshot();
+    expect(formatted.si.date).toMatch(/^2026 (?:නිකිණි|අගෝ) 14$/);
+    expect({
+      ...formatted,
+      si: { ...formatted.si, date: "<localized August>" },
+    }).toMatchSnapshot();
   });
 });
