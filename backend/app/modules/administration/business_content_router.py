@@ -13,8 +13,7 @@ from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTIN
 from app.platform.auth.access import Admin
 from app.platform.auth.identity import AuthenticatedUser
 from app.modules.buyers.public import User
-from app.modules.notifications.models import Notification
-from app.modules.notifications.public import queue_email, queue_sms
+from app.modules.notifications.public import Notification, queue_email, queue_sms
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
 
