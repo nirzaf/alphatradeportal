@@ -6,7 +6,7 @@
 >
 > Every statement below was verified by reading the current source tree and
 > running the architecture suite in `backend/tests/test_architecture.py`
-> (16 tests, all green) plus the full backend suite (221 passed, 30 deselected).
+> (16 tests, all green) plus the full backend suite (287 passed, 30 deselected).
 
 ## 1. Purpose
 
@@ -172,7 +172,7 @@ file under `app/modules/` and `app/platform/` is reachable from
 | Suite | Result |
 | --- | --- |
 | `backend/tests/test_architecture.py` | 16 passed |
-| Backend pytest (`npm run test:backend`) | 221 passed, 30 deselected |
+| Backend pytest (`npm run test:backend`) | 287 passed, 30 deselected |
 | Shared Vitest | 30 passed |
 | Buyers-frontend (typecheck + Vitest) | typecheck ✓, 32 passed |
 | Admin-frontend Vitest | 41 passed |
@@ -217,7 +217,7 @@ npm run build
 ## 19. Rollback plan
 
 No data migration was performed; schema head unchanged
-(`022_buyer_billing_address`). Rollback = revert the refactor commits and
+(`023_feature_improvements`). Rollback = revert the refactor commits and
 restore deleted files from history (`git revert f8941573 c226e16b` is not
 needed — the deletion happened across both commits; prefer
 `git checkout <old-commit> -- backend/app` plus manual reconciliation of any
@@ -277,7 +277,7 @@ and Loki/Vector pipelines are untouched by the refactor.
 ## 25. Final verdict
 
 **The modular monolith migration is complete.** All 16 architecture tests
-pass; the backend suite is green (221 passed); the API contract is unchanged
+pass; the backend suite is green (287 passed); the API contract is regenerated from the current OpenAPI document
 and regenerate-clean; legacy packages, shims, and cycles are gone; ownership is
 clear and enforced.
 

@@ -5639,8 +5639,30 @@
             "title": "Oldprice"
           },
           "stock": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Stock"
+          },
+          "inStock": {
+            "type": "boolean",
+            "title": "Instock",
+            "default": true
+          },
+          "availability": {
+            "type": "string",
+            "title": "Availability",
+            "default": "in_stock"
+          },
+          "showStockToBuyers": {
+            "type": "boolean",
+            "title": "Showstocktobuyers",
+            "default": false
           },
           "image": {
             "anyOf": [
@@ -5700,8 +5722,7 @@
           "name",
           "category",
           "pack",
-          "price",
-          "stock"
+          "price"
         ],
         "title": "CatalogProduct"
       },
@@ -6715,16 +6736,21 @@
         "properties": {
           "business_name": {
             "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
             "title": "Business Name"
           },
           "contact_name": {
             "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Contact Name"
           },
           "province": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 80
               },
               {
                 "type": "null"
@@ -6733,31 +6759,22 @@
             "title": "Province"
           },
           "district": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
             "title": "District"
           },
           "city": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "City"
           },
           "street_address": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 255
               },
               {
                 "type": "null"
@@ -6768,7 +6785,8 @@
           "business_type": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 80
               },
               {
                 "type": "null"
@@ -6790,7 +6808,9 @@
         "type": "object",
         "required": [
           "business_name",
-          "contact_name"
+          "contact_name",
+          "district",
+          "city"
         ],
         "title": "OnboardingProfile"
       },
@@ -7240,6 +7260,14 @@
             "type": "array",
             "title": "History",
             "default": []
+          },
+          "adjustments": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItemAdjustmentOut"
+            },
+            "type": "array",
+            "title": "Adjustments",
+            "default": []
           }
         },
         "type": "object",
@@ -7253,6 +7281,93 @@
         ],
         "title": "OrderDetailOut"
       },
+      "OrderItemAdjustmentOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "order_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Item Id"
+          },
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "original_quantity": {
+            "type": "integer",
+            "title": "Original Quantity"
+          },
+          "final_quantity": {
+            "type": "integer",
+            "title": "Final Quantity"
+          },
+          "adjustment_type": {
+            "type": "string",
+            "title": "Adjustment Type"
+          },
+          "reason_code": {
+            "type": "string",
+            "title": "Reason Code"
+          },
+          "custom_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Reason"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "product_id",
+          "original_quantity",
+          "final_quantity",
+          "adjustment_type",
+          "reason_code",
+          "created_at"
+        ],
+        "title": "OrderItemAdjustmentOut"
+      },
       "OrderItemAlteration": {
         "properties": {
           "item_id": {
@@ -7264,6 +7379,31 @@
             "maximum": 100000.0,
             "minimum": 0.0,
             "title": "Quantity"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "custom_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Reason"
           }
         },
         "type": "object",
@@ -7930,6 +8070,17 @@
               }
             ],
             "title": "Featured Rank"
+          },
+          "show_stock_to_buyers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Stock To Buyers"
           }
         },
         "type": "object",
@@ -7975,8 +8126,30 @@
             "title": "Oldprice"
           },
           "stock": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Stock"
+          },
+          "inStock": {
+            "type": "boolean",
+            "title": "Instock",
+            "default": true
+          },
+          "availability": {
+            "type": "string",
+            "title": "Availability",
+            "default": "in_stock"
+          },
+          "showStockToBuyers": {
+            "type": "boolean",
+            "title": "Showstocktobuyers",
+            "default": false
           },
           "image": {
             "anyOf": [
@@ -8020,7 +8193,6 @@
           "category",
           "pack",
           "price",
-          "stock",
           "min"
         ],
         "title": "ProductRow"
@@ -8995,6 +9167,11 @@
             "title": "Featured Rank",
             "default": 100
           },
+          "show_stock_to_buyers": {
+            "type": "boolean",
+            "title": "Show Stock To Buyers",
+            "default": false
+          },
           "active": {
             "type": "boolean",
             "title": "Active",
@@ -9060,6 +9237,11 @@
             "minimum": 0.0,
             "title": "Stock",
             "default": 0
+          },
+          "show_stock_to_buyers": {
+            "type": "boolean",
+            "title": "Show Stock To Buyers",
+            "default": false
           },
           "image_url": {
             "anyOf": [

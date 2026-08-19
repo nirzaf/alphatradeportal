@@ -10,8 +10,17 @@ INVOICE_TOKEN_ALGORITHM = "HS256"
 
 
 def _get_signing_key() -> str:
-    # Use internal secret as the HMAC key
-    key = settings.internal_auth_admin_token or settings.internal_mail_token or "alphatrade-secure-invoice-key"
+    """Resolves the invoice signing key, failing closed when no real secret exists.
+
+    A predictable fallback key would let anyone forge invoice download links,
+    so there is intentionally no fallback: development/test environments must
+    explicitly configure INVOICE_SIGNING_SECRET (backend/tests/conftest.py does).
+    """
+    key = settings.invoice_signing_secret.strip()
+    if not key:
+        raise RuntimeError(
+            "INVOICE_SIGNING_SECRET must be configured; refusing to sign invoices with a fallback key"
+        )
     return key
 
 

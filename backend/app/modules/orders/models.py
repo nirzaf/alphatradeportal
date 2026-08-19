@@ -20,7 +20,6 @@ class Order(Base):
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
     # Immutable buyer/address snapshot at submission time (spec §8.3)
     business_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     contact_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -95,3 +94,23 @@ class IdempotencyKey(Base):
     response_json: Mapped[dict | None] = mapped_column("response", JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class OrderItemAdjustment(Base):
+    """Append-only audit record of administrative adjustments to order line items."""
+
+    __tablename__ = "order_item_adjustments"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_item_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    product_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    sku: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    product_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    original_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    final_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    adjustment_type: Mapped[str] = mapped_column(String(20), nullable=False)  # "reduced" | "removed"
+    reason_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    custom_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("portal_users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

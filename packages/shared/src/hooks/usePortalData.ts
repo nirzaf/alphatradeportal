@@ -25,7 +25,10 @@ export function usePortalData(authenticated: boolean) {
           id: Number(p.id),
           price: Number(p.price),
           oldPrice: p.oldPrice == null ? undefined : Number(p.oldPrice),
-          stock: Number(p.stock),
+          stock: p.stock == null ? null : Number(p.stock),
+          inStock: p.inStock ?? (p.stock == null ? true : Number(p.stock) > 0),
+          availability: p.availability,
+          showStockToBuyers: p.showStockToBuyers ?? p.show_stock_to_buyers ?? false,
           min: Number(p.min),
           images: Array.isArray(p.images) ? p.images : (p.image ? [p.image] : []),
         })) : [];
@@ -38,6 +41,7 @@ export function usePortalData(authenticated: boolean) {
           userRetention: Array.isArray(data.userRetention) ? data.userRetention : [],
           orders: Array.isArray(data.orders) ? data.orders : [],
           stats: data.stats ?? null,
+          unreadNotifications: Number(data.unreadNotifications ?? 0),
         });
       })
       .catch(() => { if (currentRequest === requestId.current) setError("unableLoad"); })

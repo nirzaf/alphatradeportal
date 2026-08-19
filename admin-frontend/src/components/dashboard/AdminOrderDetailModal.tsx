@@ -26,6 +26,7 @@ const STATUS_OPTIONS: Record<string, Array<"processing" | "dispatched" | "delive
 
 const MODIFICATION_REASONS = [
   { code: "out_of_stock", labelKey: "reasonOutOfStock" },
+  { code: "insufficient_stock", labelKey: "reasonInsufficientStock" },
   { code: "customer_request", labelKey: "reasonCustomerRequest" },
   { code: "quality_issue", labelKey: "reasonQualityIssue" },
   { code: "pricing_discrepancy", labelKey: "reasonPricingDiscrepancy" },

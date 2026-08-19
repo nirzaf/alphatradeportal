@@ -21,7 +21,7 @@ from app.platform.database.database import get_db
 from app.modules.notifications.public import Notification, queue_email, queue_sms
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
 from app.modules.orders.invoice_tokens import generate_invoice_token
-from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
+from app.modules.orders.models import Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.platform.auth.access import require_role
 from app.modules.buyers.public import User
 from app.modules.inventory.public import (
@@ -35,6 +35,7 @@ from app.modules.orders.schemas import (
     FulfillmentUpdate,
     OrderAlterationRequest,
     OrderDetailOut,
+    OrderItemAdjustmentOut,
     OrderItemAlteration,
     OrderItemOut,
     OrderRejectRequest,
@@ -53,13 +54,44 @@ SORTABLE_FIELDS = {"created_at", "total_amount", "status"}
 
 REASON_LABELS: dict[str, str] = {
     "out_of_stock": "Out of Stock",
+    "insufficient_stock": "Insufficient Stock",
     "customer_request": "Customer Request",
+    "buyer_request": "Buyer Request",
     "quality_issue": "Quality Issue",
     "pricing_discrepancy": "Pricing Discrepancy",
+    "pricing_issue": "Pricing Issue",
     "discontinued": "Discontinued Product",
     "logistics_limit": "Logistics Limit",
+    "logistics_limitation": "Logistics Limitation",
     "other": "Other / Custom Reason",
 }
+
+
+def _resolve_item_reason(
+    reason_code: str | None,
+    custom_reason: str | None,
+    fallback_code: str | None,
+    fallback_custom: str | None,
+) -> tuple[str | None, str | None]:
+    """Applies the per-item reason when given, otherwise the request-level reason."""
+    code = (reason_code or fallback_code or "").strip() or None
+    custom = (custom_reason or fallback_custom or "").strip() or None
+    return code, custom
+
+
+def _validate_reason(code: str | None, custom: str | None, *, label: str) -> None:
+    """Rejects unknown reason codes and requires an explanation for 'other'."""
+    code = (code or "").strip()
+    if code and code not in REASON_LABELS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{label}: reason code '{code}' is not supported",
+        )
+    if code == "other" and not (custom or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{label}: a custom explanation is required for 'other'",
+        )
 
 
 def _format_modification_reason(
@@ -95,6 +127,11 @@ async def _build_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
         select(OrderStatusHistory)
         .where(OrderStatusHistory.order_id == order.id)
         .order_by(OrderStatusHistory.created_at.asc())
+    )
+    adjustments_result = await db.execute(
+        select(OrderItemAdjustment)
+        .where(OrderItemAdjustment.order_id == order.id)
+        .order_by(OrderItemAdjustment.created_at.asc())
     )
     return OrderDetailOut(
         order_number=order.order_number,
@@ -145,6 +182,22 @@ async def _build_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
                 created_at=entry.created_at.isoformat() if entry.created_at else "",
             )
             for entry in history_result.scalars().all()
+        ],
+        adjustments=[
+            OrderItemAdjustmentOut(
+                id=adj.id,
+                order_item_id=adj.order_item_id,
+                product_id=adj.product_id,
+                sku=adj.sku,
+                product_name=adj.product_name,
+                original_quantity=adj.original_quantity,
+                final_quantity=adj.final_quantity,
+                adjustment_type=adj.adjustment_type,
+                reason_code=adj.reason_code,
+                custom_reason=adj.custom_reason,
+                created_at=adj.created_at.isoformat() if adj.created_at else "",
+            )
+            for adj in adjustments_result.scalars().all()
         ],
     )
 
@@ -522,16 +575,18 @@ async def alter_order(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Modify submitted or approved order items (partial quantity reduction / complete removal)."""
-    result = await db.execute(select(Order).where(Order.id == order_id))
+    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
 
-    if order.status not in {"submitted", "approved", "processing"}:
+    if order.status not in {"submitted", "approved"}:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Order in '{order.status}' status cannot be modified",
         )
+
+    _validate_reason(body.reason_code, body.custom_reason or body.reason, label="Modification reason")
 
     formatted_reason = _format_modification_reason(
         body.reason_code, body.custom_reason, body.reason
@@ -542,12 +597,42 @@ async def alter_order(
             detail="A modification reason is required",
         )
 
-    items_result = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
+    items_result = await db.execute(
+        select(OrderItem).where(OrderItem.order_id == order.id).with_for_update()
+    )
     current_items = items_result.scalars().all()
     items_by_id = {item.id: item for item in current_items}
 
+    if len({item.item_id for item in body.items}) != len(body.items):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Each order item may be altered only once per request",
+        )
+
     if not items_by_id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Order has no items to modify")
+
+    # Validate the complete request before mutating any ORM objects. This keeps
+    # direct service callers and transaction wrappers from observing a partial
+    # alteration when a later line is invalid.
+    for alt in body.items:
+        item = items_by_id.get(alt.item_id)
+        if item is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Unknown item {alt.item_id}",
+            )
+        if alt.quantity > item.quantity:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Quantity cannot be increased for item {item.product_name or item.id} (max {item.quantity})",
+            )
+        if alt.quantity == item.quantity:
+            continue
+        item_code, item_custom = _resolve_item_reason(
+            alt.reason_code, alt.custom_reason, body.reason_code, body.custom_reason or body.reason
+        )
+        _validate_reason(item_code, item_custom, label=f"Item '{item.product_name or item.sku}'")
 
     previous_snapshot = [
         {
@@ -578,6 +663,11 @@ async def alter_order(
         if alt.quantity == item.quantity:
             continue
 
+        item_code, item_custom = _resolve_item_reason(
+            alt.reason_code, alt.custom_reason, body.reason_code, body.custom_reason or body.reason
+        )
+        _validate_reason(item_code, item_custom, label=f"Item '{item.product_name or item.sku}'")
+
         prev_qty = item.quantity
         diff = prev_qty - alt.quantity
 
@@ -586,9 +676,39 @@ async def alter_order(
 
         if alt.quantity == 0:
             changes_made.append(f"Removed '{item.product_name or item.sku}' (was {prev_qty})")
+            db.add(
+                OrderItemAdjustment(
+                    order_id=order.id,
+                    order_item_id=item.id,
+                    product_id=item.product_id,
+                    sku=item.sku,
+                    product_name=item.product_name,
+                    original_quantity=prev_qty,
+                    final_quantity=0,
+                    adjustment_type="removed",
+                    reason_code=item_code,
+                    custom_reason=item_custom,
+                    actor_id=admin.id,
+                )
+            )
             await db.delete(item)
             del items_by_id[item.id]
         else:
+            db.add(
+                OrderItemAdjustment(
+                    order_id=order.id,
+                    order_item_id=item.id,
+                    product_id=item.product_id,
+                    sku=item.sku,
+                    product_name=item.product_name,
+                    original_quantity=prev_qty,
+                    final_quantity=alt.quantity,
+                    adjustment_type="reduced",
+                    reason_code=item_code,
+                    custom_reason=item_custom,
+                    actor_id=admin.id,
+                )
+            )
             item.quantity = alt.quantity
             from decimal import Decimal
             item.line_total = (item.unit_price * alt.quantity).quantize(Decimal("0.01"))
@@ -608,12 +728,42 @@ async def alter_order(
     # Recalculate remaining items
     remaining_items = list(items_by_id.values())
     if not remaining_items:
-        # All items were removed -> transition order to rejected
+        # Full removal follows the canonical state machine: a submitted order
+        # is rejected, while an already approved order is cancelled.
         from decimal import Decimal
+        terminal_status = "rejected" if order.status == "submitted" else "cancelled"
         order.total_amount = Decimal("0.00")
         order.item_count = 0
-        order.rejection_reason = formatted_reason
-        return await _apply_status_update(db, order, "rejected", admin, request, reason=formatted_reason)
+        if terminal_status == "rejected":
+            order.rejection_reason = formatted_reason
+        else:
+            order.cancel_reason = formatted_reason
+        modifications_summary = "; ".join(changes_made)
+        history_reason = f"{formatted_reason} — {modifications_summary}"
+        await record_audit_event(
+            db,
+            event_type="order_items_altered",
+            actor_id=admin.id,
+            target_type="order",
+            target_id=order.order_number,
+            previous={"total": str(previous_total), "items": previous_snapshot},
+            new={"total": "0.00", "items": []},
+            reason=history_reason,
+            request_id=request.headers.get("x-request-id"),
+            ip_address=request.client.host if request.client else None,
+        )
+        log_event(
+            action="order.items.altered_by_admin",
+            status=200,
+            level="INFO",
+            status_code=200,
+            message="All order items removed by admin",
+            order_id=order.order_number,
+            actor_id=admin.id,
+            reason=history_reason,
+            request_id=request.headers.get("x-request-id"),
+        )
+        return await _apply_status_update(db, order, terminal_status, admin, request, reason=formatted_reason)
 
     from decimal import Decimal
     order.item_count = sum(item.quantity for item in remaining_items)

@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     gemini_output_size: int = 1200
     gemini_output_quality: int = 88
     runtime_settings_encryption_key: str = ""
+    invoice_signing_secret: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -99,6 +100,11 @@ class Settings(BaseSettings):
                 raise ValueError("INTERNAL_MAIL_TOKEN must be configured in production")
             if self.auth_jwt_issuer.startswith("http://localhost"):
                 raise ValueError("AUTH_JWT_ISSUER must be configured in production")
+            invoice_key = self.invoice_signing_secret.strip()
+            if len(invoice_key) < 32:
+                raise ValueError(
+                    "INVOICE_SIGNING_SECRET must be a dedicated production secret of at least 32 characters"
+                )
         return self
 
 

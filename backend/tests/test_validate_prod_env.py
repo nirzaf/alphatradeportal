@@ -20,6 +20,7 @@ def test_validate_production_env_catches_invalid_sms(tmp_path: Path):
         "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
         "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
         "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "INVOICE_SIGNING_SECRET=real-invoice-signing-secret-1234567890\n"
         "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
         "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
         "MAIL_PROVIDER=resend\n"
@@ -41,6 +42,7 @@ def test_validate_production_env_passes_valid_config(tmp_path: Path):
         "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
         "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
         "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "INVOICE_SIGNING_SECRET=real-invoice-signing-secret-1234567890\n"
         "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
         "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
         "MAIL_PROVIDER=resend\n"
@@ -51,6 +53,43 @@ def test_validate_production_env_passes_valid_config(tmp_path: Path):
     )
     errors = validate_production_env(env_file)
     assert errors == []
+
+
+def test_validate_production_env_requires_invoice_signing_secret(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ENVIRONMENT=production\n"
+        "BASE_DOMAIN=alphatradecentre.com\n"
+        "DB_PASSWORD=real-secure-password\n"
+        "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
+        "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
+        "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
+        "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
+        "MAIL_PROVIDER=resend\n"
+        "RESEND_API_KEY=re_123456789\n"
+    )
+    errors = validate_production_env(env_file)
+    assert any("INVOICE_SIGNING_SECRET" in err for err in errors)
+
+
+def test_validate_production_env_rejects_weak_invoice_signing_secret(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ENVIRONMENT=production\n"
+        "BASE_DOMAIN=alphatradecentre.com\n"
+        "DB_PASSWORD=real-secure-password\n"
+        "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
+        "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
+        "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "INVOICE_SIGNING_SECRET=short-secret\n"
+        "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
+        "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
+        "MAIL_PROVIDER=resend\n"
+        "RESEND_API_KEY=re_123456789\n"
+    )
+    errors = validate_production_env(env_file)
+    assert any("at least 32 characters" in err for err in errors)
 
 
 def test_validate_production_env_detects_swap_files(tmp_path: Path):

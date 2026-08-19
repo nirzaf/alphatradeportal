@@ -122,22 +122,34 @@ def _build_search_condition(search: str | None) -> Any | None:
     import re
     tokens = re.findall(r"[\w]+", cleaned)
     tsquery_str = " & ".join(f"{token}:*" for token in tokens) if tokens else cleaned
-    # Use raw SQL to match the GIN index expression exactly (migration 011)
-    # This allows PostgreSQL to use the ix_products_catalog_search_fts index for both
-    # exact terms and prefix partial matches (e.g. 'colg' matching 'colgate').
+    pattern = f"%{cleaned}%"
+    # Use raw SQL to match the GIN FTS and trigram indexes (migrations 011 & 023)
+    # This allows PostgreSQL to use both ix_products_catalog_search_fts and ix_products_trgm_search.
     search_condition = text(
-        """(to_tsvector('simple',
-            coalesce(name, '') || ' ' ||
-            coalesce(sku, '') || ' ' ||
-            coalesce(category, '') || ' ' ||
-            coalesce(badge, '')
-        ) @@ to_tsquery('simple', :prefix_query) OR to_tsvector('simple',
-            coalesce(name, '') || ' ' ||
-            coalesce(sku, '') || ' ' ||
-            coalesce(category, '') || ' ' ||
-            coalesce(badge, '')
-        ) @@ plainto_tsquery('simple', :search))"""
-    ).bindparams(prefix_query=tsquery_str, search=cleaned)
+        """(
+            to_tsvector('simple',
+                coalesce(name, '') || ' ' ||
+                coalesce(sku, '') || ' ' ||
+                coalesce(category, '') || ' ' ||
+                coalesce(badge, '') || ' ' ||
+                coalesce(pack, '')
+            ) @@ to_tsquery('simple', :prefix_query)
+            OR to_tsvector('simple',
+                coalesce(name, '') || ' ' ||
+                coalesce(sku, '') || ' ' ||
+                coalesce(category, '') || ' ' ||
+                coalesce(badge, '') || ' ' ||
+                coalesce(pack, '')
+            ) @@ plainto_tsquery('simple', :search)
+            OR (
+                coalesce(name, '') || ' ' ||
+                coalesce(sku, '') || ' ' ||
+                coalesce(category, '') || ' ' ||
+                coalesce(badge, '') || ' ' ||
+                coalesce(pack, '')
+            ) ILIKE :pattern
+        )"""
+    ).bindparams(prefix_query=tsquery_str, search=cleaned, pattern=pattern)
     return search_condition
 
 
@@ -182,6 +194,8 @@ def _apply_sort(query, sort_field: SortField, descending: bool):
 
 def catalog_product_row(product: Product, include_inventory: bool) -> dict[str, Any]:
     preferred_images = product.preferred_image_urls
+    show_stock = getattr(product, "show_stock_to_buyers", False)
+    is_in_stock = (product.available_stock > 0) if include_inventory else (product.stock > 0 if product.stock is not None else True)
     row: dict[str, Any] = {
         "id": product.id,
         "sku": product.sku,
@@ -196,11 +210,17 @@ def catalog_product_row(product: Product, include_inventory: bool) -> dict[str, 
         "min": product.minimum_order,
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
+        "showStockToBuyers": show_stock,
+        "inStock": is_in_stock,
+        "availability": "in_stock" if is_in_stock else "out_of_stock",
     }
-    if include_inventory:
-        row["stock"] = product.available_stock
+    if show_stock:
+        if include_inventory:
+            row["stock"] = product.available_stock
+        else:
+            row["stock"] = product.stock
     else:
-        row["stock"] = product.stock
+        row["stock"] = None
     return row
 
 

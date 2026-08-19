@@ -4,7 +4,7 @@ Current-state architecture model for ALPHA TRADE CENTRE. Each claim maps to
 code, config, docs, or runtime evidence. Confidence: high / medium / low /
 unknown (per `architecture-evidence-model.md`).
 
-**Evidence refresh:** 2026-08-14. Historical TOTP/SMTP-only
+**Evidence refresh:** 2026-08-19. Historical TOTP/SMTP-only
 and PostgreSQL 16/migration 011-head descriptions are
 superseded by the rows below. The Better Auth two-factor plugin and table still
 exist, but current staff authorization uses session-bound email OTP.
@@ -64,7 +64,7 @@ exist, but current staff authorization uses session-bound email OTP.
 | Catalog V2 uses cursor pagination and returns SKU plus ordered preferred image URLs | high | `backend/app/modules/catalog/products_router.py`; `backend/app/modules/catalog/service.py` |
 | Preferred catalog images choose approved enhancements and preserve original/legacy fallbacks | high | `backend/app/modules/catalog/models.py` `preferred_image_urls`; `product_catalog.py` |
 | Catalog search/sort indexes are defined by migration 011 and match the current query expression | high | `backend/app/migrations/versions/011_catalog_performance_indexes.py`; `product_catalog.py` |
-| Migration 015 adds outbox correlation fields after product optimistic locking; migration 014 owns optimistic edits, migration 013 owns staged uploads, migration 012 enables `pg_stat_statements`, migration 011 remains the catalog-index migration, and migrations 016–022 (editable description, outbox processing state, outbox retry schedule, identity normalization, media library, invoices + SMS outbox, buyer billing address) extend the chain to the current head `022_buyer_billing_address` | high | `backend/app/migrations/versions/015_add_outbox_correlation_fields.py`; `014_product_optimistic_lock.py`; `013_staged_product_uploads.py`; `012_postgres_performance_observability.py`; `011_catalog_performance_indexes.py`; `016_product_description.py`; `017_add_outbox_processing_state.py`; `018_outbox_retry_schedule.py`; `019_identity_normalization.py`; `020_media_library.py`; `021_invoices_and_sms_outbox.py`; `022_buyer_billing_address.py` |
+| Migration 015 adds outbox correlation fields after product optimistic locking; migration 014 owns optimistic edits, migration 013 owns staged uploads, migration 012 enables `pg_stat_statements`, migration 011 remains the catalog-index migration, migrations 016–022 add editable description, outbox processing state, retry scheduling, identity normalization, media library, invoices/SMS outbox, and buyer billing address, and migration 023 adds buyer stock visibility, order-item adjustment auditing, and pg_trgm search; the chain now ends at `023_feature_improvements` | high | `backend/app/migrations/versions/023_feature_improvements.py` plus the preceding migration chain |
 | Super Admin database inspection exposes only registered entities/fields and allowed search/filter/sort operations | high | `backend/app/modules/administration/database_inspector.py` `ENTITY_REGISTRY`; `backend/app/modules/administration/router.py` database endpoints |
 | Database inspection is read-only, statement-timeout bounded, paginated, redacted/truncated, and audited | high | `database_inspector.py` transaction/value handling; `super_admin.py` validation and `super_admin_database_*` audit events |
 | Super Admin database actions route to existing authorized workflows rather than editing records directly | high | `EntityDefinition.actions`; `super-admin-frontend/src/components/DatabasePanel.tsx` |

@@ -32,6 +32,7 @@ class Product(Base):
     badge: Mapped[str | None] = mapped_column(String(40), nullable=True)
     minimum_order: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     featured_rank: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    show_stock_to_buyers: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

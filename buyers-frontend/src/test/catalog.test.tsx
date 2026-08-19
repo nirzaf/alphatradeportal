@@ -44,7 +44,7 @@ describe("buyer catalog and cart", () => {
     hasMore: nextCursor !== null,
     facets: {
       totalCount: items.length + (nextCursor ? 1 : 0),
-      inStockCount: items.filter(product => product.stock > 0).length,
+      inStockCount: items.filter(product => (product.stock != null ? product.stock > 0 : product.inStock !== false)).length,
       offerCount: items.filter(product => product.oldPrice != null).length,
       categoryCounts: Object.fromEntries(items.map(product => [product.category, 1])),
       priceBuckets: [],

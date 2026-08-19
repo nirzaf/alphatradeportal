@@ -108,66 +108,66 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/users/me` | Current user profile, including `language_preference` (`en`, `ta`, or `si`; defaults to `en`) |
-| GET | `/api/users/active` | Whether the current account is active |
-| PATCH | `/api/users/me/profile` | Update own non-identity profile fields; mobile changes require auth-service OTP verification |
-| GET | `/api/onboarding/status` | Onboarding state for the current identity |
-| POST | `/api/onboarding/profile` | Submit business onboarding profile after mobile verification; phone is copied from trusted JWT claims |
+| GET | `/api/v1/users/me` | Current user profile, including `language_preference` (`en`, `ta`, or `si`; defaults to `en`) |
+| GET | `/api/v1/users/active` | Whether the current account is active |
+| PATCH | `/api/v1/users/me/profile` | Update own non-identity profile fields; mobile changes require auth-service OTP verification |
+| GET | `/api/v1/onboarding/status` | Onboarding state for the current identity |
+| POST | `/api/v1/onboarding/profile` | Submit business onboarding profile after mobile verification; phone is copied from trusted JWT claims and the Province → District → City hierarchy is validated |
 
 ### Portal & catalog
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/portal` | Aggregated payload (products with `images[]`, active `categories`, orders, retention, stats, unread count); admin-only sections populated for admins |
-| GET | `/api/catalog` | Active product list (paginated); each product includes ordered `images[]` and legacy `image` |
-| GET | `/api/catalog/v2` | Cursor-paginated catalog (default 24, max 100) with `sku`, facets, stable ordered preferred images, approved enhancements when available, and legacy-image fallback |
-| GET | `/api/catalog/categories` | Active configurable product categories |
-| GET | `/api/catalog/{product_id}` | Single product with ordered `images[]` and legacy `image` |
+| GET | `/api/v1/portal` | Aggregated payload (products with safe stock fields, `images[]`, active `categories`, orders, retention, stats, unread notification count); admin-only sections populated for admins |
+| GET | `/api/v1/catalog` | Active product list (paginated); each product includes ordered `images[]`, legacy `image`, and buyer-safe stock visibility |
+| GET | `/api/v1/catalog/v2` | Cursor-paginated catalog (default 24, max 100) with `sku`, facets, pg_trgm substring search, stable ordered preferred images, approved enhancements when available, and legacy-image fallback |
+| GET | `/api/v1/catalog/categories` | Active configurable product categories |
+| GET | `/api/v1/catalog/{product_id}` | Single product with ordered `images[]`, legacy `image`, and buyer-safe stock visibility |
 
 ### Orders (buyer)
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/api/orders` | Place an order (idempotency-key aware) |
-| GET | `/api/orders` | Own order history |
-| GET | `/api/orders/{order_number}` | Single order detail |
-| POST | `/api/orders/{order_number}/cancel` | Cancel own `submitted` order before admin approval; requires a reason, releases reserved stock, and notifies admins |
-| GET | `/api/orders/{order_number}/invoice` | Download the post-approval PDF invoice with an authenticated session or a 7-day secure `?token=` |
-| GET | `/api/invoices/{token}` | Direct time-limited (7-day, HS256-signed) invoice download from SMS/email links |
+| POST | `/api/v1/orders` | Place an order (idempotency-key aware) |
+| GET | `/api/v1/orders` | Own order history |
+| GET | `/api/v1/orders/{order_number}` | Single order detail |
+| POST | `/api/v1/orders/{order_number}/cancel` | Cancel own `submitted` order before admin approval; requires a reason, releases reserved stock, and notifies admins |
+| GET | `/api/v1/orders/{order_number}/invoice` | Download the post-approval PDF invoice with an authenticated session or a 7-day secure `?token=` |
+| GET | `/api/v1/invoices/{token}` | Direct time-limited (7-day, configured-secret-signed) invoice download from SMS/email links |
 
 ### Admin
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/admin/buyers` | List buyers with status |
-| PATCH | `/api/admin/buyers/{buyer_id}/status` | Approve / suspend a buyer |
-| POST | `/api/admin/catalog` | Catalog sync |
-| PUT | `/api/admin/catalog` | Replace catalog in the legacy bulk-sync contract |
-| GET | `/api/admin/orders` | All orders |
-| GET | `/api/admin/orders/{order_id}` | Order detail |
-| POST | `/api/admin/orders/{order_id}/approve` | Approve a pending order; generates the PDF invoice, links it to the media library, and queues a Text.lk SMS with a 7-day download link |
-| POST | `/api/admin/orders/{order_id}/reject` | Reject a pending order with a structured `reason_code` (`out_of_stock`, `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`, `other`) plus optional `custom_reason` |
-| POST | `/api/admin/orders/{order_id}/alter` | Modify order items (quantity reduction / removal only) with mandatory structured `reason_code` and `custom_reason`; removing all items auto-rejects with a reason |
-| PATCH | `/api/admin/orders/{order_id}/status` | Advance fulfilment state |
-| PUT | `/api/admin/orders/{order_id}/items` | Replace order line items |
-| POST | `/api/admin/orders/{order_id}/shipment` | Record shipment |
-| POST | `/api/admin/products` | Create product; pack size and stock are optional (stock defaults to 0) |
-| GET | `/api/admin/products` | Paginated products with search, category, stock, and active/archive filters (fixed maximum 10 rows) |
-| GET | `/api/admin/products/sku-availability` | Debounced SKU uniqueness check; the database constraint remains authoritative |
-| GET | `/api/admin/products/{product_id}` | Authoritative Admin product detail including inactive products, description, operational metadata, ordered images, enhancement state, and update version |
-| PATCH | `/api/admin/products/{product_id}` | Partial product update including the editable description; pack size may be cleared |
-| PUT | `/api/admin/products/{product_id}` | Full product replacement |
-| PATCH | `/api/admin/products/{product_id}/status` | Audited archive/restore; archival requires a reason |
-| POST | `/api/admin/products/bulk-upsert` | Spreadsheet bulk import |
-| GET | `/api/admin/categories` | List configurable product categories |
-| POST | `/api/admin/categories` | Create a configurable product category |
-| PATCH | `/api/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category |
-| POST | `/api/admin/upload/product-images` | Upload 1–12 product images (`files` multipart fields, 5 MB each) |
-| POST | `/api/admin/upload/product-image` | Compatibility upload route for a single image (use the plural route for new clients) |
-| POST | `/api/admin/upload/product-images/release` | Cancel administrator-owned pending staged uploads |
-| POST | `/api/admin/products/{product_id}/image-enhancements` | Manually queue selected original images for asynchronous enhancement |
-| GET | `/api/admin/products/{product_id}/image-enhancements` | Read original, approved, and candidate URLs plus processing/review state |
-| POST | `/api/admin/products/{product_id}/image-enhancements/review` | Atomically approve or reject selected pending candidates |
+| GET | `/api/v1/admin/buyers` | List buyers with status |
+| PATCH | `/api/v1/admin/buyers/{buyer_id}/status` | Approve / suspend a buyer |
+| POST | `/api/v1/admin/catalog` | Catalog sync |
+| PUT | `/api/v1/admin/catalog` | Replace catalog in the legacy bulk-sync contract |
+| GET | `/api/v1/admin/orders` | All orders |
+| GET | `/api/v1/admin/orders/{order_id}` | Order detail with adjustment audit records |
+| POST | `/api/v1/admin/orders/{order_id}/approve` | Approve a pending order; generates the PDF invoice, links it to the media library, and queues a Text.lk SMS with a 7-day download link |
+| POST | `/api/v1/admin/orders/{order_id}/reject` | Reject a pending order with a structured `reason_code` (`out_of_stock`, `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`, `other`) plus optional `custom_reason` |
+| POST | `/api/v1/admin/orders/{order_id}/alter` | Modify order items (quantity reduction / removal only) with mandatory structured `reason_code` and `custom_reason`; removing all items auto-rejects with a reason and preserves the full audit snapshot |
+| PATCH | `/api/v1/admin/orders/{order_id}/status` | Advance fulfilment state |
+| PUT | `/api/v1/admin/orders/{order_id}/items` | Replace order line items |
+| POST | `/api/v1/admin/orders/{order_id}/shipment` | Record shipment |
+| POST | `/api/v1/admin/products` | Create product; pack size and stock are optional (stock defaults to 0) |
+| GET | `/api/v1/admin/products` | Paginated products with search, category, stock, and active/archive filters (fixed maximum 10 rows) |
+| GET | `/api/v1/admin/products/sku-availability` | Debounced SKU uniqueness check; the database constraint remains authoritative |
+| GET | `/api/v1/admin/products/{product_id}` | Authoritative Admin product detail including exact stock, buyer visibility, inactive products, description, operational metadata, ordered images, enhancement state, and update version |
+| PATCH | `/api/v1/admin/products/{product_id}` | Partial product update including the editable description and `show_stock_to_buyers`; pack size may be cleared |
+| PUT | `/api/v1/admin/products/{product_id}` | Full product replacement |
+| PATCH | `/api/v1/admin/products/{product_id}/status` | Audited archive/restore; archival requires a reason |
+| POST | `/api/v1/admin/products/bulk-upsert` | Spreadsheet bulk import |
+| GET | `/api/v1/admin/categories` | List configurable product categories |
+| POST | `/api/v1/admin/categories` | Create a configurable product category |
+| PATCH | `/api/v1/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category |
+| POST | `/api/v1/admin/upload/product-images` | Upload 1–12 product images (`files` multipart fields, 5 MB each) |
+| POST | `/api/v1/admin/upload/product-image` | Compatibility upload route for a single image (use the plural route for new clients) |
+| POST | `/api/v1/admin/upload/product-images/release` | Cancel administrator-owned pending staged uploads |
+| POST | `/api/v1/admin/products/{product_id}/image-enhancements` | Manually queue selected original images for asynchronous enhancement |
+| GET | `/api/v1/admin/products/{product_id}/image-enhancements` | Read original, approved, and candidate URLs plus processing/review state |
+| POST | `/api/v1/admin/products/{product_id}/image-enhancements/review` | Atomically approve or reject selected pending candidates |
 
 ### Admin media library
 
@@ -190,8 +190,8 @@ Assets referenced by `product_images` cannot be deleted.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/notifications` | Notifications for the current user |
-| PATCH | `/api/notifications/{notification_id}/read` | Mark one as read |
+| GET | `/api/v1/notifications` | Notifications for the current user, including unread count |
+| PATCH | `/api/v1/notifications/{notification_id}/read` | Mark one as read |
 
 ### Auth — Super Admin OTP (auth-service)
 
@@ -299,7 +299,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `022_buyer_billing_address`. Migration 013 adds
+- The backend schema head is `023_feature_improvements`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -311,7 +311,8 @@ in the Super Admin audit trail.
   invoice metadata (`invoice_url`, `invoice_asset_id`, `invoice_generated_at`)
   and the Text.lk `sms_outbox` delivery queue; migration 022 adds buyer billing
   address fields (`province`, `city`, `street_address`) captured during
-  onboarding.
+  onboarding; migration 023 adds buyer stock visibility, append-only order-item
+  adjustment audit records, and the PostgreSQL pg_trgm catalog search index.
 - Admin products use strict `POST /api/admin/products`, paginated
   `GET /api/admin/products`, detail and SKU-availability reads, and audited
   archive/restore through `PATCH /api/admin/products/{id}/status`. Uploads are

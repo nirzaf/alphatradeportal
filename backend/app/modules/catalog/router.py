@@ -30,7 +30,9 @@ async def upsert_product(
     image_urls = normalized_image_urls(body.image_urls, body.image_url)
     product = Product(
         sku=body.sku, name=body.name, category=category.name, pack=body.pack,
-        price=body.price, stock=body.stock, image_url=image_urls[0] if image_urls else None,
+        price=body.price, stock=body.stock,
+        show_stock_to_buyers=body.show_stock_to_buyers,
+        image_url=image_urls[0] if image_urls else None,
         active=True,
     )
     db.add(product)
@@ -58,6 +60,7 @@ async def bulk_upsert_products(
             pack=product.pack,
             price=product.price,
             stock=product.stock,
+            show_stock_to_buyers=product.show_stock_to_buyers,
             image_url=product.image_url,
             image_urls=product.image_urls,
         )

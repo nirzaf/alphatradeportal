@@ -13,6 +13,8 @@ export type AdminProductDetail = {
   stock: number;
   reservedStock?: number;
   lowStockThreshold?: number | null;
+  show_stock_to_buyers?: boolean;
+  showStockToBuyers?: boolean;
   badge?: string | null;
   min?: number;
   increment?: number;
@@ -31,7 +33,7 @@ export type AdminProductListResponse = { items: AdminProductDetail[]; page: numb
 
 export function upsertProduct(product: {
   sku: string; name: string; description?: string; category: string;
-  pack: string; price: number; stock: number;
+  pack: string; price: number; stock: number; show_stock_to_buyers?: boolean;
   image_url?: string;
   image_urls?: string[]; staged_upload_ids?: string[]; expected_updated_at?: string;
 }) {
@@ -87,7 +89,7 @@ export function checkSkuAvailability(sku: string, signal?: AbortSignal) {
 
 export function patchProduct(productId: number, updates: {
   name?: string; description?: string; category?: string; pack?: string;
-  price?: number; stock?: number; image_url?: string;
+  price?: number; stock?: number; show_stock_to_buyers?: boolean; image_url?: string;
   image_urls?: string[]; staged_upload_ids?: string[];
   expected_updated_at?: string;
 }) {

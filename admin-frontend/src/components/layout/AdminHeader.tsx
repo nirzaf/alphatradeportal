@@ -18,6 +18,7 @@ type Props = {
   onProfile: () => void;
   onMenu: () => void;
   navOpen: boolean;
+  onPortalRefresh?: () => void | Promise<void>;
 };
 
 export default function AdminHeader({
@@ -27,6 +28,7 @@ export default function AdminHeader({
   onProfile,
   onMenu,
   navOpen,
+  onPortalRefresh,
 }: Props) {
   const { t } = useLanguage();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -48,9 +50,7 @@ export default function AdminHeader({
       .join("")
       .slice(0, 2)
       .toUpperCase() || "AD";
-  const pendingCount = portalData.userRetention.filter(
-    (b) => b.status === "pending" || b.status === "pending_approval",
-  ).length;
+  const unreadCount = portalData.unreadNotifications ?? 0;
 
   return (
     <>
@@ -114,9 +114,9 @@ export default function AdminHeader({
               onClick={() => setNotificationsOpen((v) => !v)}
             >
               <Bell size={18} aria-hidden="true" />
-              {pendingCount > 0 && !notificationsOpen && (
+              {unreadCount > 0 && !notificationsOpen && (
                 <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200">
-                  {pendingCount > 9 ? "9+" : pendingCount}
+                  {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
             </button>
@@ -163,6 +163,7 @@ export default function AdminHeader({
             user={user}
             portalData={portalData}
             onClose={() => setNotificationsOpen(false)}
+            onRefresh={onPortalRefresh}
           />
         )}
       </header>

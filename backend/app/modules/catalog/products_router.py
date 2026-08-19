@@ -62,7 +62,10 @@ class CatalogPageResponse(BaseModel):
         pack: str
         price: Decimal
         oldPrice: Decimal | None = None
-        stock: int
+        stock: int | None = None
+        inStock: bool = True
+        availability: str = "in_stock"
+        showStockToBuyers: bool = False
         image: str | None = None
         images: list[str] = Field(default_factory=list)
         badge: str | None = None
@@ -80,6 +83,8 @@ class CatalogPageResponse(BaseModel):
 
 
 def _product_row(product: Product) -> dict[str, Any]:
+    show_stock = bool(getattr(product, "show_stock_to_buyers", False))
+    is_in_stock = (product.available_stock > 0) if settings.enable_inventory else (product.stock > 0 if product.stock is not None else True)
     row: dict[str, Any] = {
         "id": product.id,
         "sku": product.sku,
@@ -94,10 +99,16 @@ def _product_row(product: Product) -> dict[str, Any]:
         "min": product.minimum_order,
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
+        "showStockToBuyers": show_stock,
+        "inStock": is_in_stock,
+        "availability": "in_stock" if is_in_stock else "out_of_stock",
     }
-    # Stock figures only exist when the optional inventory module is enabled (§7)
-    if settings.enable_inventory:
-        row["stock"] = product.available_stock
+    # Exact stock is only disclosed to buyers when the product opts in via
+    # show_stock_to_buyers; otherwise buyers get safe availability only.
+    if show_stock:
+        row["stock"] = product.available_stock if settings.enable_inventory else product.stock
+    else:
+        row["stock"] = None
     return row
 
 
@@ -315,6 +326,7 @@ class ProductCreate(BaseModel):
     max_quantity: int | None = Field(default=None, ge=1)
     stock: int = Field(default=0, ge=0)
     featured_rank: int = Field(default=100, ge=0)
+    show_stock_to_buyers: bool = False
     active: bool = True
 
     @field_validator("sku", "name", "description", "category", "pack", mode="before")
@@ -349,6 +361,7 @@ class ProductPatch(BaseModel):
     max_quantity: int | None = Field(default=None, ge=1)
     stock: int | None = Field(default=None, ge=0)
     featured_rank: int | None = Field(default=None, ge=0)
+    show_stock_to_buyers: bool | None = None
 
     @field_validator("name", "description", "category", "pack", mode="before")
     @classmethod
@@ -377,6 +390,7 @@ class ProductStatusUpdate(BaseModel):
 
 
 def _product_out(product: Product) -> dict[str, Any]:
+    show_stock = getattr(product, "show_stock_to_buyers", False)
     return {
         "id": product.id,
         "sku": product.sku,
@@ -389,6 +403,8 @@ def _product_out(product: Product) -> dict[str, Any]:
         "stock": product.stock,
         "reservedStock": product.reserved_stock,
         "lowStockThreshold": product.low_stock_threshold,
+        "show_stock_to_buyers": show_stock,
+        "showStockToBuyers": show_stock,
         "image": product.preferred_image_urls[0] if product.preferred_image_urls else product.image_url,
         "images": product.preferred_image_urls,
         "imageAssets": [
@@ -540,6 +556,7 @@ async def create_product(
         max_quantity=body.max_quantity,
         stock=body.stock,
         featured_rank=body.featured_rank,
+        show_stock_to_buyers=body.show_stock_to_buyers,
         active=body.active,
     )
     db.add(product)
@@ -849,6 +866,7 @@ async def replace_product(
     product.max_quantity = body.max_quantity
     product.stock = body.stock
     product.featured_rank = body.featured_rank
+    product.show_stock_to_buyers = body.show_stock_to_buyers
     # Archival is controlled exclusively by PATCH /status so replacement
     # cannot silently restore an archived record without an audited decision.
     staged_urls = await claim_uploads(
@@ -1039,6 +1057,7 @@ async def bulk_upsert(
                 max_quantity=row.max_quantity,
                 stock=row.stock,
                 featured_rank=row.featured_rank,
+                show_stock_to_buyers=row.show_stock_to_buyers,
                 active=row.active,
             )
             db.add(product)
@@ -1065,6 +1084,7 @@ async def bulk_upsert(
             product.max_quantity = row.max_quantity
             product.stock = row.stock
             product.featured_rank = row.featured_rank
+            product.show_stock_to_buyers = row.show_stock_to_buyers
             staged_urls = await claim_uploads(
                 db, actor_user_id=admin.id, product=product,
                 upload_ids=row.staged_upload_ids,

@@ -76,10 +76,16 @@ def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypa
 
     product.images = []
     product.image_url = "https://cdn.test/legacy.jpg"
+    product.show_stock_to_buyers = False
     monkeypatch.setattr(settings, "enable_inventory", False)
-    assert "stock" not in _product_row(product)
+    assert _product_row(product)["stock"] is None
     monkeypatch.setattr(settings, "enable_inventory", True)
-    assert _product_row(product)["stock"] == 8
+    assert _product_row(product)["stock"] is None
+    product.show_stock_to_buyers = True
+    monkeypatch.setattr(settings, "enable_inventory", False)
+    assert _product_row(product)["stock"] == 10
+    monkeypatch.setattr(settings, "enable_inventory", True)
+    assert _product_row(product)["stock"] == 8  # available = stock - reserved
 
 
 @pytest.mark.asyncio

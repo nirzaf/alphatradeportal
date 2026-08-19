@@ -32,12 +32,13 @@ from app.modules.inventory.public import lock_and_validate_products_for_order, r
 from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
 from app.modules.orders.invoice_tokens import verify_invoice_token
-from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
+from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.modules.orders.schemas import (
     OrderCancelRequest,
     OrderCreate,
     OrderCreateResponse,
     OrderDetailOut,
+    OrderItemAdjustmentOut,
     OrderItemOut,
     OrderListResponse,
     OrderOut,
@@ -78,6 +79,16 @@ async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: 
     )
     admins = admin_result.scalars().all()
     for admin in admins:
+        db.add(
+            Notification(
+                user_id=admin.id,
+                type="new_order",
+                title=f"New Order #{order.order_number}",
+                body=f"Buyer {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) placed order #{order.order_number} ({total_items} items, LKR {order.total_amount:.2f}).",
+                entity_type="order",
+                entity_id=order.order_number,
+            )
+        )
         if admin.email and "@" in admin.email and not admin.email.endswith("@alphatrade.invalid"):
             await queue_email(
                 db,
@@ -104,6 +115,16 @@ async def _notify_admins_cancelled_order(db: AsyncSession, order: Order, reason:
     )
     admins = admin_result.scalars().all()
     for admin in admins:
+        db.add(
+            Notification(
+                user_id=admin.id,
+                type="order_cancelled",
+                title=f"Order #{order.order_number} Cancelled",
+                body=f"Order #{order.order_number} by {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) was cancelled: {reason or 'Cancelled by buyer'}.",
+                entity_type="order",
+                entity_id=order.order_number,
+            )
+        )
         if admin.email and "@" in admin.email and not admin.email.endswith("@alphatrade.invalid"):
             await queue_email(
                 db,
@@ -386,6 +407,11 @@ async def order_detail(
         .where(OrderStatusHistory.order_id == order.id)
         .order_by(OrderStatusHistory.created_at.asc())
     )
+    adjustments_result = await db.execute(
+        select(OrderItemAdjustment)
+        .where(OrderItemAdjustment.order_id == order.id)
+        .order_by(OrderItemAdjustment.created_at.asc())
+    )
     return OrderDetailOut(
         order_number=order.order_number,
         status=order.status,
@@ -435,6 +461,22 @@ async def order_detail(
                 created_at=entry.created_at.isoformat() if entry.created_at else "",
             )
             for entry in history_result.scalars().all()
+        ],
+        adjustments=[
+            OrderItemAdjustmentOut(
+                id=adj.id,
+                order_item_id=adj.order_item_id,
+                product_id=adj.product_id,
+                sku=adj.sku,
+                product_name=adj.product_name,
+                original_quantity=adj.original_quantity,
+                final_quantity=adj.final_quantity,
+                adjustment_type=adj.adjustment_type,
+                reason_code=adj.reason_code,
+                custom_reason=adj.custom_reason,
+                created_at=adj.created_at.isoformat() if adj.created_at else "",
+            )
+            for adj in adjustments_result.scalars().all()
         ],
     )
 

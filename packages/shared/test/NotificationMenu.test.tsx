@@ -1,8 +1,18 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import NotificationMenu from "../src/components/common/NotificationMenu";
 import { LanguageProvider } from "../src/i18n";
 import type { PortalData, User } from "../src/types";
+
+const { getNotifications, markNotificationRead } = vi.hoisted(() => ({
+  getNotifications: vi.fn(),
+  markNotificationRead: vi.fn(),
+}));
+
+vi.mock("../src/api/notifications", () => ({
+  getNotifications,
+  markNotificationRead,
+}));
 
 const mockAdminUser: User = {
   id: 1,
@@ -47,7 +57,7 @@ const mockPortalDataWithPending: PortalData = {
     },
   ],
   stats: null,
-  unreadCount: 0,
+  unreadNotifications: 0,
 };
 
 const mockPortalDataEmpty: PortalData = {
@@ -57,11 +67,55 @@ const mockPortalDataEmpty: PortalData = {
   userRetention: [],
   orders: [],
   stats: null,
-  unreadCount: 0,
+  unreadNotifications: 0,
 };
 
 describe("NotificationMenu", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    getNotifications.mockReset().mockResolvedValue({ notifications: [], unreadCount: 0 });
+    markNotificationRead.mockReset().mockResolvedValue({ ok: true });
+  });
+
+  it("renders persisted staff notifications, marks them read, and routes to the order workspace", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 501,
+          type: "new_order",
+          title: "New order AT-0000000007",
+          body: "A buyer submitted a new order.",
+          entity_type: "order",
+          entity_id: "AT-0000000007",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+    const handleNavigate = vi.fn();
+    const handleRefresh = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataEmpty}
+          onClose={vi.fn()}
+          onNavigate={handleNavigate}
+          onRefresh={handleRefresh}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByText("Activity"));
+    expect(await screen.findByText("New order AT-0000000007")).toBeTruthy();
+    fireEvent.click(screen.getByText("New order AT-0000000007"));
+
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(501));
+    expect(handleNavigate).toHaveBeenCalledWith(expect.stringContaining("orderSearch=AT-0000000007"));
+    expect(handleRefresh).toHaveBeenCalled();
+  });
 
   it("renders pending approval requests for staff users and allows navigation", () => {
     const handleClose = vi.fn();

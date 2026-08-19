@@ -8,7 +8,13 @@ export type Product = {
   pack: string;
   price: number;
   oldPrice?: number;
-  stock: number;
+  stock?: number | null;
+  inStock?: boolean;
+  availability?: "in_stock" | "out_of_stock";
+  show_stock_to_buyers?: boolean;
+  showStockToBuyers?: boolean;
+  reservedStock?: number;
+  lowStockThreshold?: number | null;
   increment?: number;
   maxQuantity?: number;
   image?: string | null;
@@ -152,7 +158,7 @@ export type PortalData = {
   userRetention: UserRetentionRow[];
   orders: OrderRow[];
   stats: PortalStats | null;
-  unreadCount?: number;
+  unreadNotifications?: number;
 };
 
 export * from "./businessContent";

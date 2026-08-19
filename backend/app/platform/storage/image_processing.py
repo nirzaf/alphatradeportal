@@ -11,11 +11,10 @@ from typing import Any
 import boto3
 import httpx
 from botocore.exceptions import BotoCoreError, ClientError
-from google import genai
-from google.genai import types
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
+from app.platform.google_genai import genai, types
 from app.platform.settings.config import settings
 
 try:

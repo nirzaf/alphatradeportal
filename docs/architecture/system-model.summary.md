@@ -5,7 +5,7 @@ state, monorepo at `/Users/qts/Repos/AlphaTradeBuyersPortal`, live on VPS
 `DEPLOYMENT_HOST_REDACTED` behind Cloudflare Tunnel.
 **Skills:** `explore` → `system-modeler` (primary) + `graphviz` (foundation);
 Business Application Fitness applied.
-**Date:** 2026-08-09 · **Current-state refresh:** 2026-08-14, current worktree
+**Date:** 2026-08-09 · **Current-state refresh:** 2026-08-19, current worktree
 
 ## The model in one paragraph
 
@@ -24,7 +24,7 @@ without queueing. Orders are idempotency-keyed with a strict state machine.
 Admin access requires a session-bound email OTP; Super Admin access requires a
 separate email OTP that grants a 15-minute elevation.
 The datastore is PostgreSQL 18.4 with migration 012 enabling
-`pg_stat_statements`; the current Alembic head is `022_buyer_billing_address`. Super Admin adds audited, allowlisted, read-only database
+`pg_stat_statements`; the current Alembic head is `023_feature_improvements`. Super Admin adds audited, allowlisted, read-only database
 inspection and bounded/redacted Loki operations; no SQL console or arbitrary
 infrastructure control is exposed.
 
@@ -103,12 +103,12 @@ Regenerate SVGs: `dot -Tsvg <file>.dot -o <file>.svg` (graphviz CLI).
 
 ## Maintenance note
 
-This model is a **current-state snapshot** (refreshed 2026-08-14). Re-run the architecture
+This model is a **current-state snapshot** (refreshed 2026-08-19). Re-run the architecture
 graph workflow after any architecture-affecting change
 (new container, routing change, auth change, schema migration) to keep it
 fresh.
 
-The 2026-08-14 Markdown refresh updates current facts without regenerating the
+The 2026-08-19 Markdown refresh updates current facts without regenerating the
 Graphviz assets. Their PostgreSQL/Super Admin/observability labels may therefore
 lag this text. Deployment is manual; Woodpecker was removed and GitHub Actions
 is not the deployment mechanism.
