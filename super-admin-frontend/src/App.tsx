@@ -905,6 +905,12 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
 
   return (
     <div className="min-h-dvh bg-surface-subtle text-ink">
+      <a
+        href="#super-admin-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-brand-black focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-white focus:shadow-lg"
+      >
+        {t("skipToContent")}
+      </a>
       <header className="relative h-[76px] px-[clamp(20px,3vw,44px)] flex items-center justify-between gap-3 border-b border-border bg-white sticky top-0 z-25">
         <SuperAdminNavTrigger
           mobileNavOpen={mobileNavOpen}
@@ -966,7 +972,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             })
           }
         />
-        <main className="min-w-0 px-[clamp(16px,4vw,64px)] py-[42px] pb-[72px]">
+        <main id="super-admin-main" className="min-w-0 px-[clamp(16px,4vw,64px)] py-[42px] pb-[72px]" tabIndex={-1}>
           <div className="flex items-end justify-between gap-4 mb-[26px]">
             <div>
               <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">

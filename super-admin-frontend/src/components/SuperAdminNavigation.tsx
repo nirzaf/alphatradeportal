@@ -84,6 +84,7 @@ export default function SuperAdminNavigation({
       )}
       <aside
         id="super-admin-navigation"
+        aria-label={t("superAdminMenu")}
         className={`flex flex-col bg-white border-r border-border px-[18px] py-[30px] pb-6 md:static md:transform-none fixed inset-y-0 left-0 w-[min(320px,88vw)] z-[60] transition-transform duration-220 ease-out shadow-2xl md:shadow-none ${mobileNavOpen ? "translate-x-0" : "-translate-x-[105%] md:translate-x-0"} ${collapsed ? "md:px-3" : "md:px-[18px]"} md:overflow-visible overflow-auto`}
       >
         <div
@@ -95,7 +96,7 @@ export default function SuperAdminNavigation({
             {t("controlCentre")}
           </span>
           <IconButton
-            className="ml-auto md:hidden"
+            className={`hidden md:inline-grid ${collapsed ? "md:ml-0" : "md:ml-auto"}`}
             label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
             aria-controls="super-admin-navigation"
             aria-expanded={!collapsed}
@@ -108,6 +109,13 @@ export default function SuperAdminNavigation({
             }
             onClick={onToggleCollapsed}
           />
+          <IconButton
+            className="ml-auto md:hidden"
+            label={t("closeMenu")}
+            aria-controls="super-admin-navigation"
+            icon={<X size={18} />}
+            onClick={onClose}
+          />
         </div>
         <nav
           className="grid gap-[5px] min-w-0"
@@ -117,7 +125,9 @@ export default function SuperAdminNavigation({
             <button
               type="button"
               key={key}
-              className={`flex items-center gap-[11px] min-h-12 px-3 rounded-lg border-0 bg-transparent text-left text-[13px] font-bold md:min-h-[45px] md:text-left cursor-pointer ${collapsed ? "md:justify-center md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
+              className={`flex items-center gap-[11px] min-h-12 px-3 rounded-lg border-0 bg-transparent text-left text-[13px] font-bold md:min-h-[45px] md:text-left cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${collapsed ? "md:justify-center md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
+              aria-label={collapsed ? label : undefined}
+              title={collapsed ? label : undefined}
               aria-current={section === key ? "page" : undefined}
               onClick={() => onNavigate(key)}
             >
@@ -130,6 +140,7 @@ export default function SuperAdminNavigation({
           className={`mt-auto flex items-center justify-between gap-3 px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline ${collapsed ? "md:justify-center md:px-0" : ""}`}
           href={`https://admin.${baseDomain}`}
           aria-label={t("adminConsole")}
+          title={collapsed ? t("adminConsole") : undefined}
           onClick={onClose}
         >
           <span className={collapsed ? "md:hidden" : ""}>
