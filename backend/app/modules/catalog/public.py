@@ -1,4 +1,11 @@
 """Public façade for the catalog module."""
+from app.modules.catalog.image_enhancement import (
+    ImageEnhancementError,
+    delete_derived_asset,
+    enqueue_product_images,
+    enhancement_status,
+    review_product_images,
+)
 from app.modules.catalog.models import (
     Product,
     ProductCategory,
@@ -14,6 +21,7 @@ from app.modules.catalog.uploads import (
 )
 
 __all__ = [
+    "ImageEnhancementError",
     "Product",
     "ProductCategory",
     "ProductImage",
@@ -22,5 +30,9 @@ __all__ = [
     "StagedProductUpload",
     "claim_uploads",
     "cleanup_expired_uploads",
+    "delete_derived_asset",
+    "enqueue_product_images",
+    "enhancement_status",
     "release_pending_uploads",
+    "review_product_images",
 ]

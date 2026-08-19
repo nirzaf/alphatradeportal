@@ -36,14 +36,33 @@ TAGS = [
 PUBLIC_PATHS = {"/api/v1/health", "/api/v1/health/live", "/api/v1/health/ready"}
 
 
+def _find_required_role(dep) -> str | None:
+    call = getattr(dep, "call", None)
+    if call is not None:
+        if getattr(call, "__name__", None) == "_check":
+            for cell in getattr(call, "__closure__", None) or ():
+                try:
+                    if cell.cell_contents in {"admin", "buyer"}:
+                        return cell.cell_contents
+                except (ValueError, AttributeError):
+                    pass
+    for sub in getattr(dep, "dependencies", []):
+        r = _find_required_role(sub)
+        if r:
+            return r
+    return None
+
+
 def _required_role(route: APIRoute) -> str | None:
     """Return the role required by a require_role closure on this route, if any."""
     for dep in route.dependant.dependencies:
-        call = getattr(dep, "call", None)
-        if call is not None and getattr(call, "__name__", None) == "_check":
-            for cell in getattr(call, "__closure__", None) or ():
-                if cell.cell_contents in {"admin", "buyer"}:
-                    return cell.cell_contents
+        r = _find_required_role(dep)
+        if r:
+            return r
+    for dep in getattr(route, "dependencies", []):
+        r = _find_required_role(dep)
+        if r:
+            return r
     return None
 
 
@@ -80,7 +99,9 @@ def main() -> None:
     for route in app.routes:
         if not isinstance(route, APIRoute):
             continue
-        path_item = spec["paths"][route.path]
+        path_item = spec["paths"].get(route.path)
+        if path_item is None:
+            continue
         for method in route.methods:
             op = path_item.get(method.lower())
             if op is None:
@@ -91,9 +112,8 @@ def main() -> None:
                 op["security"] = [{"bearerAuth": []}]
                 role = _required_role(route)
                 if role == "admin":
-                    op["description"] = (op.get("description") or "") + (
-                        "\n\n**Requires admin role and MFA.**"
-                    ).strip()
+                    if "**Requires admin role and MFA.**" not in (op.get("description") or ""):
+                        op["description"] = ((op.get("description") or "") + "\n\n**Requires admin role and MFA.**").strip()
 
     spec["paths"] = dict(sorted(spec["paths"].items()))
 

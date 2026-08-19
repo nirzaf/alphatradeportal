@@ -24,8 +24,10 @@ from app.platform.database.database import get_db
 from app.platform.database.pagination import page_params
 from app.platform.observability.observability import log_event
 from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
-from app.modules.administration.public import buyer_writes_blocked, get_values, record_event as record_audit_event
-from app.modules.buyers.public import User, require_role
+from app.platform.settings.runtime_settings import buyer_writes_blocked, get_values
+from app.platform.observability.audit import record_event as record_audit_event
+from app.platform.auth.access import require_role
+from app.platform.auth.models import User
 from app.modules.inventory.public import lock_and_validate_products_for_order, reserve_stock_for_items
 from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf

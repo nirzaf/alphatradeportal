@@ -22,10 +22,12 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.media.models import MediaAsset, MediaAssetJob
 from app.modules.catalog.public import Product, ProductImage, ProductImageEnhancement
-from app.modules.buyers.public import User, require_role
+from app.platform.auth.access import require_role
+from app.platform.auth.models import User
 from app.platform.observability.observability import log_event
-from app.modules.administration.public import get_gemini_api_key, get_values, record_event as record_audit_event
-from app.modules.media.image_enhancement import delete_derived_asset
+from app.platform.settings.runtime_settings import get_gemini_api_key, get_values
+from app.platform.observability.audit import record_event as record_audit_event
+from app.platform.storage.image_processing import delete_derived_asset
 from app.modules.media.media_enhancement import enqueue_media_asset
 from app.platform.storage.object_storage import delete_storage_object, get_s3_client
 

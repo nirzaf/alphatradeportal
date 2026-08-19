@@ -11,8 +11,8 @@ from typing import Any
 from sqlalchemy import String, cast, func, or_, select, text
 
 from app.platform.database.database import engine
-from app.modules.administration.audit_event import AuditEvent
-from app.modules.administration.auth_audit_log import AuthAuditLog
+from app.platform.observability.audit import AuditEvent
+from app.platform.auth.admin_client import AuthAuditLog
 from app.modules.notifications.public import EmailOutbox, Notification
 from app.modules.orders.public import Order, OrderItem, OrderStatusHistory
 from app.modules.catalog.public import (
@@ -24,9 +24,9 @@ from app.modules.catalog.public import (
 )
 from app.modules.media.public import MediaAsset
 from app.modules.inventory.public import StockAdjustment
-from app.modules.administration.retention import RetentionSnapshot
-from app.modules.administration.system_setting import SystemSetting
-from app.modules.buyers.public import User
+from app.modules.reporting.public import RetentionSnapshot
+from app.platform.settings.runtime_settings import SystemSetting
+from app.platform.auth.models import User
 
 MAX_VALUE_LENGTH = 2_000
 SENSITIVE_FRAGMENTS = (

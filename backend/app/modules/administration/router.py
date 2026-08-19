@@ -15,30 +15,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
-from app.modules.administration.audit_event import AuditEvent
-from app.modules.administration.auth_audit_log import AuthAuditLog
+from app.platform.observability.audit import AuditEvent
+from app.platform.auth.admin_client import AuthAuditLog
 from app.modules.notifications.public import EmailOutbox, flush_pending as flush_outbox
 from app.modules.orders.public import Order, OrderOverrideError, override_decision
-from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob
-from app.modules.media.public import MediaAssetJob, enqueue_product_images
-from app.modules.administration.system_setting import SystemSetting
-from app.modules.buyers.public import User
+from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
+from app.modules.media.public import MediaAssetJob
+from app.platform.settings.runtime_settings import SystemSetting
+from app.platform.auth.models import User
 from app.modules.administration.schemas import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
     ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
     StatusRequest, SuperAdminUserList, SuperAdminUserOut,
 )
-from app.modules.administration.permissions import RecentSuperAdmin, SuperAdmin
-from app.modules.administration import audit as audit_service
+from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
+from app.platform.observability import audit as audit_service
 from app.modules.administration.database_inspector import get_entity, inspect_records, list_entities
-from app.modules.administration.auth_service import (
+from app.platform.auth.admin_client import (
     AuthAdminServiceError,
     invoke as auth_invoke,
     revoke_sessions_batch,
 )
 from app.platform.settings.secrets import encrypt_secret
-from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_gemini_api_key, get_values
+from app.platform.settings.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_gemini_api_key, get_values
 
 router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin"])
 SUPER_ADMIN_LOCK_ID = 821_034_117

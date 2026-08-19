@@ -6,12 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.platform.database.database import get_db
-from app.modules.buyers.access import ActiveUser
+from app.platform.auth.access import ActiveUser
 from app.modules.notifications.public import Notification
 from app.modules.catalog.public import Product, ProductCategory, ProductImage
-from app.modules.administration.public import RetentionSnapshot
+from app.modules.reporting.models import RetentionSnapshot
 from app.platform.observability.observability import log_event
-from app.modules.buyers.portal_schemas import (
+from app.modules.reporting.schemas import (
     OrderRow,
     PortalResponse,
     PortalStats,

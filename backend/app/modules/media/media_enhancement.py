@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload
 from app.platform.database.database import async_session
 from app.modules.media.models import MediaAsset, MediaAssetJob
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
-from app.modules.media.image_enhancement import (
+from app.platform.storage.image_processing import (
     ImageEnhancementError,
     _download_original,
     _generate_image,
@@ -21,7 +21,7 @@ from app.modules.media.image_enhancement import (
     _upload_optimized,
     delete_derived_asset,
 )
-from app.modules.administration.public import get_gemini_api_key, get_values
+from app.platform.settings.runtime_settings import get_gemini_api_key, get_values
 
 MEDIA_JOB_LEASE_SECONDS = 120
 
