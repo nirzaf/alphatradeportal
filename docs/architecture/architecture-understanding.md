@@ -98,7 +98,7 @@ Better Auth owns `auth_users` / `auth_sessions` / `auth_accounts` /
 issuer/audience) and maps `sub` → portal profile. Admin routes accept Admin or
 Super Admin roles and require a current-session staff verification claim;
 Super Admin routes require `super_admin_elevated` with a non-expired elevation
-timestamp. *(high — permissions.py, auth-factory.ts, app.ts)*
+timestamp. *(high — platform/auth/access.py, auth-factory.ts, app.ts)*
 
 ## 4. Business capabilities & entity map
 
@@ -123,7 +123,7 @@ submitted ──► approved ──► processing ──► dispatched ──►
 
 Stock effects (reserve on processing, deduct on dispatched, release on
 cancel) run **only** when the optional inventory module is enabled.
-*(high — order_state.py; medium — module optionality is config-gated)*
+*(high — orders/state_machine.py; medium — module optionality is config-gated)*
 
 ## 5. End-to-end paths
 
@@ -166,7 +166,7 @@ cancel) run **only** when the optional inventory module is enabled.
   `superAdminVerifiedAt`, yielding a 15-minute JWT elevation. Sensitive Super
   Admin mutations additionally require a verification no older than five
   minutes. *(high: auth-service/src/app.ts, auth-factory.ts,
-  backend/app/modules/administration/permissions.py)*
+  backend/app/platform/auth/access.py)*
 - **Catalog V2**: `/api/catalog/v2` uses cursor pagination and returns SKU plus
   ordered preferred image URLs, selecting approved enhanced images and falling
   back to originals/legacy `image_url`. *(high: products.py,
@@ -188,14 +188,14 @@ cancel) run **only** when the optional inventory module is enabled.
   statement timeout, paginate to at most 100 records, truncate oversized
   values, redact secret-like content, and create audit events. Actions navigate
   to existing management workflows rather than mutating database rows.
-  *(high: database_inspector.py, super_admin.py, DatabasePanel.tsx)*
+  *(high: database_inspector.py, administration/router.py, DatabasePanel.tsx)*
 - **Super Admin operational logs**: Loki-backed endpoints discover service
   labels and support bounded service/level/text/time queries, cursor polling,
   correlation traces, and CSV/JSON export. Raw LogQL is never accepted;
   responses are redacted and size/time limited, exports neutralize spreadsheet
   formulas, and operator-initiated access is audited. The UI can poll every
   five seconds and caps its visible in-browser stream at 500 entries.
-  *(high: super_admin.py, LogsPanel.tsx, config.py)*
+  *(high: administration/router.py, LogsPanel.tsx, config.py)*
 - **Maintenance loop**: `docs/MAINTAINER_LOG_OPERATIONS.md` defines a daily,
   non-interactive, read-first operational procedure that stops when provisioned
   SSH/Git/secret-store access or any verification gate is unavailable. It is an
@@ -268,6 +268,51 @@ inventory behaviors deserve explicit business-rule documentation.
   production inventory flag, suspension lifecycle.
 - The diagrams preserve these labels — nothing inferred is drawn as
   confirmed architecture.
+
+## 10. Modular monolith structure (enforced)
+
+The backend is a modular monolith: vertical feature modules under
+`app/modules/`, cross-cutting infrastructure under `app/platform/`, with an
+exact, cycle-free dependency graph enforced by `backend/tests/test_architecture.py`
+(16 tests — see `docs/architecture/modular-monolith-final-report.md` for the
+full DoD report).
+
+**Feature modules and ownership**
+
+| Module | Owns | Routers |
+| --- | --- | --- |
+| `administration` | Super Admin, `system_settings`, `audit_events`/`auth_audit_logs`/`retention_snapshots` access, DB inspector, Loki logs | `router.py`, `system_logs_router.py`, `business_content_router.py` |
+| `buyers` | `portal_users`, onboarding/approval/users flows | `admin_router.py`, `onboarding_router.py`, `users_router.py` |
+| `catalog` | Products, categories, images, enhancement, staged uploads, catalog V2 | `products_router.py`, `router.py`, `uploads_router.py` |
+| `inventory` | `stock_adjustments`, reservation/deduction (flag-gated) | — |
+| `media` | `media_assets`, enhancement jobs | `router.py` |
+| `notifications` | notifications, `email_outbox`/`sms_outbox`, outbox flusher | `router.py` |
+| `orders` | Orders, items, status history, idempotency keys, state machine | `router.py`, `admin_router.py` |
+| `reporting` | Buyer retention/portal analytics read-model (read-only) | `portal_router.py`, `admin_buyers_router.py` |
+
+**Dependency DAG (exact contract, asserted as equality):**
+
+```
+administration → buyers, catalog, inventory, media, notifications, orders, reporting
+buyers → (none) · catalog → (none) · notifications → (none)
+inventory → catalog · media → catalog
+orders → buyers, inventory, notifications
+reporting → buyers, catalog, notifications   (read-model; raw read-only SQL over orders)
+```
+
+**Rules:**
+
+- Cross-module imports must target `app/modules/<mod>/public.py` (or
+  `worker.py`); internal files are private.
+- Composition roots (`app/main.py`, `app/worker.py`) wire only router
+  entrypoints and `public`/`worker` facades.
+- `app/platform/` never imports `app.modules.*`; domain providers register
+  into platform hooks (user loader, settings provider) at the composition root.
+- Reporting and database inspection run read-only; business writes live in the
+  owning module.
+- Root aliases `app/config.py`, `app/database.py`, `app/dependencies.py` are
+  inert re-exports (test/script compat only) and are not imported by active
+  app code.
 
 ## Artifacts
 
