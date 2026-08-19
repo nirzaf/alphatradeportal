@@ -28,6 +28,26 @@ export interface paths {
         patch: operations["patch_admin_business_content_api_v1_admin_business_content_patch"];
         trace?: never;
     };
+    "/api/v1/admin/business-content/broadcast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Broadcast Promo Banner
+         * @description Broadcast a promotional campaign SMS and email to all active buyers.**Requires admin role and MFA.**
+         */
+        post: operations["broadcast_promo_banner_api_v1_admin_business_content_broadcast_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/buyers": {
         parameters: {
             query?: never;
@@ -923,7 +943,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel Order
-         * @description Allow a buyer to cancel their own submitted order before administrative approval.
+         * @description Allow a buyer to cancel their own order prior to dispatch.
          */
         post: operations["cancel_order_api_v1_orders__order_number__cancel_post"];
         delete?: never;
@@ -1926,8 +1946,14 @@ export interface components {
             business_name: string;
             /** Contact Name */
             contact_name: string;
+            /** Province */
+            province?: string | null;
             /** District */
             district?: string | null;
+            /** City */
+            city?: string | null;
+            /** Street Address */
+            street_address?: string | null;
             /** Business Type */
             business_type?: string | null;
             /**
@@ -2289,8 +2315,14 @@ export interface components {
             business_name?: string | null;
             /** Contact Name */
             contact_name?: string | null;
+            /** Province */
+            province?: string | null;
             /** District */
             district?: string | null;
+            /** City */
+            city?: string | null;
+            /** Street Address */
+            street_address?: string | null;
             /** Business Type */
             business_type?: string | null;
             /** Language Preference */
@@ -2346,6 +2378,8 @@ export interface components {
             carrier?: string | null;
             /** Tracking Reference */
             tracking_reference?: string | null;
+            /** Status */
+            status?: string | null;
         };
         /** StagedUploadOut */
         StagedUploadOut: {
@@ -2468,8 +2502,14 @@ export interface components {
              * @default false
              */
             email_verified: boolean;
+            /** Province */
+            province?: string | null;
             /** District */
             district?: string | null;
+            /** City */
+            city?: string | null;
+            /** Street Address */
+            street_address?: string | null;
             /** Business Type */
             business_type?: string | null;
             /** Role */
@@ -2667,6 +2707,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    broadcast_promo_banner_api_v1_admin_business_content_broadcast_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

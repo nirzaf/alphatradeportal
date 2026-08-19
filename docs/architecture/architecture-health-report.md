@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09 · **Skill:** `architecture-health` (architecture-visualization plugin)
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`
-**Controlling evidence:** backend routers/services/models, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md, VPS-INFRASTRUCTURE.md), git history
+**Controlling evidence:** backend modules/platform, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md, VPS-INFRASTRUCTURE.md), git history
 
 > **Current-status refresh (2026-08-14):** The 2026-08-09 findings are retained
 > as architecture history. Current mail delivery is not nodemailer/SMTP only:
@@ -46,7 +46,7 @@ routing, outbox, audit, retention, and deployment topology. See
 | S5 | "Exact admin approval flow unknown (U1)" | **RESOLVED (partially)** | `PATCH /api/buyers/{id}/status` confirmed with `VALID_BUYER_STATUSES` + `REASON_REQUIRED_STATUSES`; mail templates confirmed; only the exact admin UI interaction remains unverified |
 | S6 | "Outbox retry/backoff unknown (U2)" | **RESOLVED (partially)** | `MAX_ATTEMPTS`, `retry_count`, `status=pending/failed` in `outbox_service.py`; 15s flush interval, batch 20 in `config.py` |
 | S7 | "enable_inventory unknown (U3)" | **RESOLVED (partially)** | code default is `enable_inventory: bool = False` (`config.py:17`); only the VPS `.env` override remains unverified |
-| S8 | Retention: "writer/cadence" | **NEW GAP** | `portal.py` **reads** `RetentionSnapshot` for KPIs, but **no producer/scheduler** was found in services/main — snapshot writer unknown |
+| S8 | Retention: "writer/cadence" | **NEW GAP** | `portal.py` **reads** `RetentionSnapshot` for KPIs, but **no producer/scheduler** was found in modules/main — snapshot writer unknown |
 | S9 | PostgreSQL runtime/migration baseline | **SUPERSEDED** | Runtime is PostgreSQL 18.4; migration 012 enables `pg_stat_statements`; production Compose defines explicit memory, I/O, WAL, autovacuum, and statement-observability settings |
 | S10 | Super Admin database/log access absent from model | **RESOLVED — added** | database inspection is entity/field allowlisted, read-only, timeout-bounded, redacted, paginated, and audited; Loki queries are bounded, sanitized, auditable, and exportable without exposing raw LogQL |
 
