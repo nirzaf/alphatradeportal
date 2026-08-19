@@ -1,0 +1,1 @@
+export const SUPER_ADMIN_ELEVATION_TTL_SECONDS = 60 * 60 * 24 * 7;

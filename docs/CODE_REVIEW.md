@@ -16,7 +16,7 @@
 > template allowlisting, outbox execution, pending-buyer visibility, and reject
 > semantics have been corrected. Staff verification uses session-bound email
 > OTP: Admin OTP stamps `mfaVerifiedAt`; Super Admin OTP stamps a separate
-> 15-minute `superAdminVerifiedAt` elevation, with a five-minute freshness
+> seven-day `superAdminVerifiedAt` elevation, aligned with the persisted session
 > requirement for the most sensitive actions. `MAIL_PROVIDER` selects Resend
 > HTTPS API or STARTTLS SMTP fallback. Catalog V2 supplies cursor pagination,
 > SKU, and ordered preferred images; probes use `/api/health/ready`; Grafana
@@ -72,7 +72,7 @@
 - **Security chain (§5), at the reviewed snapshot:** EdDSA/JWKS verification
   with `kid`-triggered cache refresh and live DB role/status checks. Current
   staff step-up claims are created only after session-bound email OTP; Super
-  Admin elevation is separately timestamped and expires after 15 minutes.
+  Admin elevation is separately timestamped and expires with the seven-day session.
 - **Order pipeline (§8):** Idempotency with 24h TTL, SHA-256 payload hash, cross-buyer 422, and `IntegrityError` race replay; `SELECT ... FOR UPDATE` ordered by product ID (deadlock-safe); Decimal totals; immutable buyer/product snapshots; price-change warnings.
 - **Order state machine (§9):** `submitted → approved/rejected → processing → dispatched → delivered` plus admin cancel; reason-required for reject/cancel; append-only `order_status_history`; stock release on reject/cancel and deduction on dispatch (gated by `ENABLE_INVENTORY`).
 - **Reliability (§11):** Transactional `email_outbox` with retry (max 5 attempts); in-app notifications fan-out on order events.
@@ -154,8 +154,8 @@
 
 - Historical note: MFA step-up was claim-presence based (`mfa: true`) in this
   snapshot. **Superseded:** Admin email OTP is bound to the current session;
-  Super Admin uses a separate 15-minute elevation and sensitive mutations
-  require five-minute freshness.
+  Super Admin uses a separate seven-day elevation; sensitive mutations retain
+  typed confirmation and reason requirements without another OTP in that window.
 - No log-scrubbing test for credentials/tokens/MFA secrets (spec §15 "Planned").
 - Rate limiting: general 30 r/s present; auth-endpoint-specific limits are Planned.
 - No credentials, tokens, or MFA secrets in audit payloads — verified in `audit_service.py` usage.

@@ -9,7 +9,7 @@
 > `dot -Tsvg -O` or open in a DOT viewer).
 
 > **Refreshed 2026-08-19:** Admin verification is session-bound email OTP;
-> Super Admin access uses a separate email OTP with a 15-minute elevation.
+> Super Admin access uses a separate email OTP with a seven-day elevation.
 > `sendTemplateMail` selects either Resend HTTPS API or STARTTLS SMTP through
 > `MAIL_PROVIDER`, with optional automatic SMTP fallback. The current Alembic
 > head is `024_communication_ledger`; Catalog V2, staged uploads, readiness probes, and
@@ -163,9 +163,9 @@ cancel) run **only** when the optional inventory module is enabled.
   mail_service.py, app.ts, outbox_service.py)*
 - **Staff email OTP**: Admin verification consumes a session-bound challenge
   and sets `mfaVerifiedAt`; Super Admin verification sets
-  `superAdminVerifiedAt`, yielding a 15-minute JWT elevation. Sensitive Super
-  Admin mutations additionally require a verification no older than five
-  minutes. *(high: auth-service/src/app.ts, auth-factory.ts,
+  `superAdminVerifiedAt`, yielding a seven-day JWT elevation. Sensitive Super
+  Admin mutations use the same window while retaining reason and typed
+  confirmation requirements. *(high: auth-service/src/app.ts, auth-factory.ts,
   backend/app/platform/auth/access.py)*
 - **Catalog V2**: `/api/v1/catalog/v2` uses cursor pagination, pg_trgm substring
   search, and returns SKU plus

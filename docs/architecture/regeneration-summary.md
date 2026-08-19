@@ -5,7 +5,7 @@ Alembic head `024_communication_ledger` (updated 2026-08-19).
 
 **Current transport/auth baseline (2026-08-13):** `MAIL_PROVIDER` selects
 Resend HTTPS API or STARTTLS SMTP; Admin verification is session-bound email
-OTP; Super Admin email OTP grants a separate 15-minute elevation. Catalog V2,
+OTP; Super Admin email OTP grants a separate seven-day elevation. Catalog V2,
 dependency-aware readiness, and loopback-only Grafana/Loki must be represented
 when diagrams are next regenerated. Deployment checks are manual; do not
 introduce GitHub Actions or Woodpecker assumptions.

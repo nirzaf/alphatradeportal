@@ -9,7 +9,7 @@
 > every auth and internal business-mail call converges on `sendTemplateMail`,
 > which selects Resend HTTPS API or STARTTLS SMTP through `MAIL_PROVIDER`.
 > Admin verification is session-bound email OTP (`mfaVerifiedAt`); Super Admin
-> uses a separate session-bound email OTP with a 15-minute elevation. Catalog
+> uses a separate session-bound email OTP with a seven-day elevation. Catalog
 > V2, dependency-aware readiness, loopback-only observability ports, and
 > migration 015 are now part of the trusted baseline.
 

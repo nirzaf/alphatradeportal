@@ -166,15 +166,15 @@ async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(
 
 
 @pytest.mark.asyncio
-async def test_super_admin_mutation_gate_requires_five_minute_freshness():
+async def test_super_admin_mutation_gate_accepts_seven_day_session_elevation():
     super_admin = make_user(role="super_admin")
     now = int(datetime.now(timezone.utc).timestamp())
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
         await require_recent_super_admin(super_admin, {})
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
-        await require_recent_super_admin(super_admin, {"super_admin_elevated_at": now - 301})
+        await require_recent_super_admin(super_admin, {"super_admin_elevated_at": now - 604801})
     assert await require_recent_super_admin(
-        super_admin, {"super_admin_elevated_at": now - 299}
+        super_admin, {"super_admin_elevated_at": now - 604799}
     ) is super_admin
 
 
