@@ -114,6 +114,10 @@ export default function BusinessContentSection({ onSaved }: Props) {
             </button>
           </div>
 
+          <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-800">
+            {t("promoBannerUploadNote")}
+          </p>
+
           {/* Banner Image URL */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerUrl")}</label>
