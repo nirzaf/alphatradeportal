@@ -646,19 +646,19 @@ test("OTP for a later phone change is not copied to the registered email", async
   assert.equal(harness.smsDeliveries.at(-1)?.phoneNumber, "+94771234577");
 });
 
-test("Super Admin JWT records elevation start and separate read expiry", () => {
+test("Super Admin JWT keeps the verified session elevated for seven days", () => {
   const verifiedAt = new Date("2026-08-12T10:00:00.000Z");
   const payload = buildJwtPayload({
     user: { email: "superadmin@example.com" },
     session: { superAdminVerifiedAt: verifiedAt },
-  }, verifiedAt.getTime() + 5 * 60 * 1000);
+  }, verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000 - 1);
   assert.equal(payload.super_admin_elevated, true);
   assert.equal(payload.super_admin_elevated_at, Math.floor(verifiedAt.getTime() / 1000));
-  assert.equal(payload.super_admin_elevated_until, Math.floor((verifiedAt.getTime() + 15 * 60 * 1000) / 1000));
+  assert.equal(payload.super_admin_elevated_until, Math.floor((verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000) / 1000));
 
   const expired = buildJwtPayload({
     user: { email: "superadmin@example.com" },
     session: { superAdminVerifiedAt: verifiedAt },
-  }, verifiedAt.getTime() + 15 * 60 * 1000 + 1);
+  }, verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000 + 1);
   assert.equal(expired.super_admin_elevated, false);
 });

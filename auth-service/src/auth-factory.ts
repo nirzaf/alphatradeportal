@@ -6,6 +6,7 @@ import { deliverBuyerVerificationOtp, type BuyerOtpMailSender } from "./otp-deli
 import type { OtpTraceEvent, OtpTracePurpose } from "./otp-trace.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
 import { syncPortalIdentity } from "./identity-sync.js";
+import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
 
 type PortalDatabase = {
   query: (text: string, values?: unknown[]) => Promise<unknown>;
@@ -43,7 +44,7 @@ export function buildJwtPayload(raw: unknown, now = Date.now()) {
   const mfaVerifiedAt = session?.mfaVerifiedAt ?? session?.mfa_verified_at;
   const superAdminVerifiedAt = session?.superAdminVerifiedAt ?? session?.super_admin_verified_at;
   const elevatedAt = superAdminVerifiedAt ? new Date(superAdminVerifiedAt).getTime() : 0;
-  const elevatedUntil = elevatedAt ? elevatedAt + 15 * 60 * 1000 : 0;
+  const elevatedUntil = elevatedAt ? elevatedAt + SUPER_ADMIN_ELEVATION_TTL_SECONDS * 1000 : 0;
   return {
     email: user.email,
     contact_email: isSyntheticPhoneEmail(user.email) ? null : user.email,
@@ -90,7 +91,7 @@ export function createAuthService(options: AuthFactoryOptions) {
     session: {
       modelName: "auth_sessions",
       fields: { userId: "user_id", expiresAt: "expires_at", createdAt: "created_at", updatedAt: "updated_at", ipAddress: "ip_address", userAgent: "user_agent" },
-      expiresIn: 60 * 60 * 24 * 7,
+      expiresIn: SUPER_ADMIN_ELEVATION_TTL_SECONDS,
       updateAge: 60 * 60 * 24,
       additionalFields: {
         mfaVerifiedAt: { type: "date", required: false, input: false },

@@ -228,7 +228,7 @@ export default function LoginScreen() {
         aria-hidden="true"
       >
         <div className="flex items-center gap-2.5 no-underline text-white min-w-[190px] relative z-10">
-          <BrandLogo variant="white" />
+          <BrandLogo variant="white" className="h-16 xl:h-20" />
         </div>
         <div className="relative z-10 max-w-[460px] my-auto">
           <span className="block mb-4 text-brand-soft text-xs font-extrabold tracking-widest">

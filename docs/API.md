@@ -60,9 +60,9 @@ dependencies).
   Authenticator TOTP is not the current Admin Console gate.
 - **Super Admin routes** (`/api/super-admin/**`) require the `super_admin`
   role and a valid email-OTP `super_admin_elevated` claim
-  with a 15-minute expiry (`SUPER_ADMIN_ELEVATION_REQUIRED` otherwise).
-  Mutations require `super_admin_elevated_at` within five minutes and return
-  `SUPER_ADMIN_STEP_UP_REQUIRED` when a fresh OTP is needed. Mutation bodies
+  with a seven-day expiry (`SUPER_ADMIN_ELEVATION_REQUIRED` otherwise).
+  Mutations use the same seven-day session elevation and return
+  `SUPER_ADMIN_STEP_UP_REQUIRED` after it expires. Mutation bodies
   require `reason` (10–500 characters) and `confirmation`; mismatches return
   `422 CONFIRMATION_MISMATCH`.
   Elevation is obtained via an OTP email flow:
@@ -198,7 +198,7 @@ Assets referenced by `product_images` cannot be deleted.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/api/auth/super-admin/request-otp` | Request OTP email (requires an active Super Admin session) |
-| POST | `/api/auth/super-admin/verify-otp` | Verify OTP, returns elevated session (15-min expiry) |
+| POST | `/api/auth/super-admin/verify-otp` | Verify OTP, returns an elevated session valid for seven days |
 
 ### Auth — Admin email OTP (auth-service)
 
@@ -235,7 +235,7 @@ Password-recovery and later phone-change OTPs remain SMS-only.
 
 ### Super Admin (backend)
 
-All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-minute email-OTP elevation. Mutations also require five-minute freshness, reason, and server-validated typed confirmation.
+All `/api/super-admin/*` routes require the `super_admin` role and a valid seven-day email-OTP elevation. Mutations retain reason and server-validated typed confirmation requirements, but do not request another OTP during that authenticated session window.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

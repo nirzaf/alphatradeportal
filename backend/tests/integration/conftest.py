@@ -27,7 +27,7 @@ async def reset_database(monkeypatch):
             "email": f"{subject}@example.test",
             "mfa": token == "admin-token",
             "super_admin_elevated": token in {"super-token", "stale-super-token"},
-            "super_admin_elevated_at": now if token == "super-token" else now - 600,
+            "super_admin_elevated_at": now if token == "super-token" else now - 604801,
             "super_admin_elevated_until": now + 900 if token in {"super-token", "stale-super-token"} else None,
         }
 

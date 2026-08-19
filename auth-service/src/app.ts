@@ -11,6 +11,7 @@ import { traceTestOtp } from "./otp-trace.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
 import { syncPortalIdentity, syncPortalIdentityWithRetry } from "./identity-sync.js";
 import type { DeliveryContext, TrackedMailSender, TrackedSmsGateway } from "./communication-metrics.js";
+import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
 
 type CorrelationContext = {
   requestId: string;
@@ -656,7 +657,7 @@ app.post("/api/auth/super-admin/verify-otp", async (c) => {
   await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [current.id]);
   await database.query('UPDATE auth_sessions SET "superAdminVerifiedAt"=NOW() WHERE id=$1', [session.id]);
   await auditAuthEvent(user.id, "super_admin_otp_verified", "success");
-  return c.json({ ok: true, elevatedUntil: Math.floor((Date.now() + 15 * 60 * 1000) / 1000) });
+  return c.json({ ok: true, elevatedUntil: Math.floor(Date.now() / 1000) + SUPER_ADMIN_ELEVATION_TTL_SECONDS });
 });
 
 app.post("/internal/auth/users/:authUserId/revoke-sessions", async (c) => {

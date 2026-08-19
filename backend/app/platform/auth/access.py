@@ -7,6 +7,9 @@ from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
 
 
+SUPER_ADMIN_ELEVATION_TTL_SECONDS = 60 * 60 * 24 * 7
+
+
 async def require_active_user(current_user: Annotated[AuthenticatedUser, Depends(get_current_portal_user)]) -> AuthenticatedUser:
     if current_user.status != "active":
         detail = {
@@ -63,7 +66,10 @@ async def require_recent_super_admin(
 ) -> AuthenticatedUser:
     elevated_at = identity.get("super_admin_elevated_at")
     now = int(time.time())
-    is_fresh = isinstance(elevated_at, int) and now - 300 <= elevated_at <= now + 30
+    is_fresh = (
+        isinstance(elevated_at, int)
+        and now - SUPER_ADMIN_ELEVATION_TTL_SECONDS <= elevated_at <= now + 30
+    )
     if not is_fresh:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
