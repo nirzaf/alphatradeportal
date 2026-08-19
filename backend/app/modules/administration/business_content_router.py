@@ -13,6 +13,7 @@ from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTIN
 from app.platform.auth.access import Admin
 from app.platform.auth.identity import AuthenticatedUser
 from app.modules.buyers.public import User
+from app.modules.notifications.models import Notification
 from app.modules.notifications.public import queue_email, queue_sms
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
@@ -107,10 +108,14 @@ _CAMPAIGN_TEMPLATES: dict[str, dict[str, str]] = {
     "new_products": {
         "email_template": "promo-new-products",
         "sms_message": "New products have arrived at Alpha Trade Centre! Visit our portal to discover the latest wholesale inventory. Shop now: {portal_url}",
+        "notification_title": "New products have arrived",
+        "notification_body": "Explore the latest wholesale products now available at Alpha Trade Centre.",
     },
     "promotional_offers": {
         "email_template": "promo-promotional-offers",
         "sms_message": "Exclusive promotional offers are now live at Alpha Trade Centre! Don't miss out on special deals. Shop now: {portal_url}",
+        "notification_title": "New promotional offers are live",
+        "notification_body": "Open the catalog to view the latest wholesale offers from Alpha Trade Centre.",
     },
 }
 
@@ -123,7 +128,7 @@ async def broadcast_promo_banner(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Admin,
 ) -> dict[str, Any]:
-    """Broadcast a promotional campaign SMS and email to all active buyers."""
+    """Broadcast a promotional campaign notification, SMS, and email to all active buyers."""
 
     values = await get_values(db)
     banner_url: str = str(values.get("promo_banner_url", ""))
@@ -156,9 +161,22 @@ async def broadcast_promo_banner(
 
     sms_queued = 0
     emails_queued = 0
+    notifications_created = 0
     request_id = request.headers.get("x-request-id")
 
     for buyer in buyers:
+        db.add(
+            Notification(
+                user_id=buyer.id,
+                type="campaign",
+                title=campaign["notification_title"],
+                body=campaign["notification_body"],
+                entity_type="campaign",
+                entity_id=campaign_type,
+            )
+        )
+        notifications_created += 1
+
         # SMS — mandatory channel, send to all buyers with a phone number
         if buyer.phone:
             await queue_sms(
@@ -201,6 +219,7 @@ async def broadcast_promo_banner(
             "link_url": link_url,
             "sms_queued": sms_queued,
             "emails_queued": emails_queued,
+            "notifications_created": notifications_created,
         },
         reason=f"Admin broadcast: {campaign_type} campaign",
         request_id=request_id,
@@ -211,4 +230,5 @@ async def broadcast_promo_banner(
         "campaign_type": campaign_type,
         "sms_queued": sms_queued,
         "emails_queued": emails_queued,
+        "notifications_created": notifications_created,
     }

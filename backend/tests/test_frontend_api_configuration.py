@@ -20,6 +20,15 @@ def test_every_public_portal_has_a_same_origin_api_fallback():
     assert nginx.count("include /etc/nginx/snippets/api.conf;") == 8
 
 
+def test_legacy_buyer_invoice_links_redirect_to_the_pdf_api():
+    static_locations = (REPOSITORY_ROOT / "nginx" / "snippets" / "static.conf").read_text(encoding="utf-8")
+    development_nginx = (REPOSITORY_ROOT / "nginx" / "nginx.dev.conf").read_text(encoding="utf-8")
+
+    for configuration in (static_locations, development_nginx):
+        assert "location ~ ^/invoices/(.+)$" in configuration
+        assert "return 302 /api/v1/invoices/$1;" in configuration
+
+
 def test_auth_proxy_precedes_general_api_proxy_and_forwards_https_scheme():
     nginx = (REPOSITORY_ROOT / "nginx" / "snippets" / "api.conf").read_text(encoding="utf-8")
 

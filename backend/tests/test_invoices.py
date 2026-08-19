@@ -11,6 +11,7 @@ from app.modules.notifications.public import queue_sms
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
 from app.modules.orders.invoice_tokens import _get_signing_key, generate_invoice_token, verify_invoice_token
 from app.modules.orders.models import Order, OrderItem
+from app.platform.settings.config import settings
 from .conftest import FakeResult, FakeSession, make_user
 
 
@@ -196,7 +197,8 @@ def test_admin_approval_generates_invoice_and_sms(client, admin_identity, monkey
     assert sms_entries[0].recipient == "+94779876543"
     assert sms_entries[0].purpose == "order-approval"
     assert "approved" in sms_entries[0].message
-    assert "/invoices/" in sms_entries[0].message
+    assert "/api/v1/invoices/" in sms_entries[0].message
+    assert f"{settings.buyer_portal_url}/invoices/" not in sms_entries[0].message
 
 
 def test_download_invoice_with_valid_token(client):

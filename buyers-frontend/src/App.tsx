@@ -102,7 +102,18 @@ function AppContent() {
     if (urlView !== view) setViewState(urlView);
     const urlQ = searchParams.get("q") ?? "";
     setSearchQueryState((current) => (current === urlQ ? current : urlQ));
+    const orderNumber = searchParams.get("buyerOrder");
+    if (orderNumber) {
+      setTrackingOrder((current: any | null) =>
+        current?.id === orderNumber ? current : { id: orderNumber },
+      );
+    }
   }, [searchParams]);
+
+  const closeTrackingOrder = useCallback(() => {
+    setTrackingOrder(null);
+    updateQuery({ buyerOrder: undefined });
+  }, [updateQuery]);
 
   if (location.pathname === "/reset-password")
     return <ResetPasswordScreen />;
@@ -213,7 +224,7 @@ function AppContent() {
           {trackingOrder && (
             <TrackingDrawer
               order={trackingOrder}
-              onClose={() => setTrackingOrder(null)}
+              onClose={closeTrackingOrder}
             />
           )}
           {toast && <Toast message={toast} />}
