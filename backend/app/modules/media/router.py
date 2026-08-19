@@ -22,10 +22,10 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.media.models import MediaAsset, MediaAssetJob
 from app.modules.catalog.public import Product, ProductImage, ProductImageEnhancement
-from app.platform.auth.access import require_role
-from app.platform.auth.models import User
+from app.platform.auth.access import Admin, require_role
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.observability.observability import log_event
-from app.platform.settings.runtime_settings import get_gemini_api_key, get_values
+from app.platform.settings.runtime_values import get_gemini_api_key, get_runtime_values as get_values
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.storage.image_processing import delete_derived_asset
 from app.modules.media.media_enhancement import enqueue_media_asset
@@ -174,7 +174,7 @@ async def _get_usage_counts(db: AsyncSession, urls: list[str]) -> dict[str, int]
 @router.get("", response_model=MediaListResponse)
 async def list_media_assets(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=24, ge=1, le=100),
     search: str | None = Query(default=None),
@@ -237,7 +237,7 @@ async def upload_media_assets(
     files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_BATCH_UPLOAD_COUNT)],
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaUploadResponse:
     request_id = request.headers.get("x-request-id")
     if len(files) > MAX_BATCH_UPLOAD_COUNT:
@@ -321,7 +321,7 @@ async def upload_media_assets(
 async def get_media_asset(
     asset_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaAssetOut:
     asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
     if not asset:
@@ -338,7 +338,7 @@ async def update_media_asset(
     body: MediaUpdateRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaAssetOut:
     asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
     if not asset:
@@ -368,7 +368,7 @@ async def delete_media_asset(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id))).scalar_one_or_none()
     if not asset:
@@ -409,7 +409,7 @@ async def enhance_media_asset(
     asset_id: int,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaAssetOut:
     asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
     if not asset:
@@ -445,7 +445,7 @@ async def review_media_enhancement(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaAssetOut:
     asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
     if not asset:
@@ -489,7 +489,7 @@ class MediaSyncResponse(BaseModel):
 async def sync_catalog_media(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaSyncResponse:
     """Sync catalog product images into the media library."""
     stmt = (

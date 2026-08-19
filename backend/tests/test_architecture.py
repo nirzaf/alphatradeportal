@@ -11,15 +11,15 @@ from app.main import app
 from app.platform.database.database import Base
 
 
-ALLOWED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
+EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
     "administration": {"buyers", "catalog", "inventory", "media", "notifications", "orders", "reporting"},
-    "buyers": {"notifications"},
+    "buyers": set(),
     "catalog": set(),
     "inventory": {"catalog"},
     "media": {"catalog"},
     "notifications": set(),
     "orders": {"buyers", "inventory", "notifications"},
-    "reporting": {"buyers", "catalog", "notifications", "orders"},
+    "reporting": {"buyers", "catalog", "notifications"},
 }
 
 
@@ -207,7 +207,7 @@ def test_cross_module_imports_strictly_use_public_facade():
     assert violations == [], "Cross-module internal imports detected:\n" + "\n".join(violations)
 
 
-def test_feature_dependencies_match_allowlist():
+def test_feature_dependencies_match_expected_dag():
     app_root = Path(__file__).parents[1]
     modules_root = app_root / "app" / "modules"
     actual_dependencies: dict[str, set[str]] = defaultdict(set)
@@ -225,14 +225,13 @@ def test_feature_dependencies_match_allowlist():
             elif mod == "app.modules" and imp.imported_name and imp.imported_name != src_module:
                 actual_dependencies[src_module].add(imp.imported_name)
 
-    unexpected_edges = []
-    for src, targets in actual_dependencies.items():
-        allowed = ALLOWED_MODULE_DEPENDENCIES.get(src, set())
-        disallowed = targets - allowed
-        if disallowed:
-            unexpected_edges.append(f"{src} -> {disallowed} (allowed: {allowed})")
-
-    assert unexpected_edges == [], "Unexpected feature dependency edges detected:\n" + "\n".join(unexpected_edges)
+    all_modules = {"administration", "buyers", "catalog", "inventory", "media", "notifications", "orders", "reporting"}
+    actual_dag = {mod: actual_dependencies.get(mod, set()) for mod in all_modules}
+    assert actual_dag == EXPECTED_MODULE_DEPENDENCIES, (
+        f"Feature dependency DAG mismatch:\n"
+        f"Actual: {actual_dag}\n"
+        f"Expected: {EXPECTED_MODULE_DEPENDENCIES}"
+    )
 
 
 def test_no_circular_feature_dependencies():
@@ -260,6 +259,17 @@ def test_no_circular_feature_dependencies():
         "Circular feature dependencies detected:\n"
         + "\n".join(formatted_cycles)
     )
+
+
+def test_domain_models_are_owned_by_feature_modules():
+    """Verify that domain entities portal_users and system_settings are owned by feature modules, not platform."""
+    from app.modules.buyers.models import User
+    from app.modules.administration.runtime_settings import SystemSetting
+
+    assert User.__tablename__ == "portal_users"
+    assert User.__module__ == "app.modules.buyers.models"
+    assert SystemSetting.__tablename__ == "system_settings"
+    assert SystemSetting.__module__ == "app.modules.administration.runtime_settings"
 
 
 def test_root_worker_is_clean_composition_root():

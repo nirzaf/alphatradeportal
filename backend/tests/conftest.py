@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.main import app
-from app.modules.administration.system_setting import SystemSetting
+from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.buyers.models import User
 
 

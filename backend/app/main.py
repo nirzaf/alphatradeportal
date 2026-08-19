@@ -9,14 +9,19 @@ from app.platform.http.exceptions import register_exception_handlers
 from app.platform.http.health import router as health_router
 from app.platform.http.middleware import register_middleware
 from app.platform.observability.observability import configure_logging
+from app.platform.auth.dependencies import register_user_loader
+from app.platform.settings.runtime_values import register_settings_provider
 
 from app.modules.administration import business_content_router as business_content
 from app.modules.administration import router as super_admin
 from app.modules.administration import system_logs_router as system_logs
+from app.modules.administration.runtime_settings import get_values as admin_get_values
 from app.modules.buyers import admin_router as buyers
 from app.modules.buyers import onboarding_router as onboarding
-from app.modules.reporting import portal_router as portal
 from app.modules.buyers import users_router as users
+from app.modules.buyers.dependencies import load_user_for_auth
+from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
+from app.modules.reporting import portal_router as portal
 from app.modules.catalog import products_router as products
 from app.modules.catalog import router as catalog
 from app.modules.catalog import uploads_router as uploads
@@ -30,6 +35,10 @@ try:
     pillow_heif.register_heif_opener()
 except Exception:
     pass
+
+# Register domain providers with platform infrastructure
+register_user_loader(load_user_for_auth)
+register_settings_provider(admin_get_values)
 
 
 @asynccontextmanager
@@ -56,6 +65,7 @@ app.include_router(business_content.router)
 app.include_router(users.router)
 app.include_router(onboarding.router)
 app.include_router(portal.router)
+app.include_router(reporting_admin_buyers.router)
 app.include_router(buyers.router)
 app.include_router(catalog.router)
 app.include_router(orders.router)

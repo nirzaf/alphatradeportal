@@ -1,6 +1,6 @@
-from app.modules.administration.audit_event import AuditEvent
+from app.platform.observability.audit import AuditEvent, record_event
+from app.platform.observability import audit as audit_service
 from app.platform.observability.redaction import redact_sensitive, redact_text
-from app.modules.administration import audit as audit_service
 from app.modules.notifications import outbox as outbox_service
 
 from .conftest import FakeSession

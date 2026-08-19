@@ -3,11 +3,11 @@ import time
 
 from fastapi import Depends, HTTPException, status
 from app.platform.auth.dependencies import get_current_portal_user
-from app.platform.auth.models import User
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
 
 
-async def require_active_user(current_user: Annotated[User, Depends(get_current_portal_user)]) -> User:
+async def require_active_user(current_user: Annotated[AuthenticatedUser, Depends(get_current_portal_user)]) -> AuthenticatedUser:
     if current_user.status != "active":
         detail = {
             "pending": "ACCOUNT_PENDING_APPROVAL",
@@ -19,11 +19,11 @@ async def require_active_user(current_user: Annotated[User, Depends(get_current_
     return current_user
 
 
-ActiveUser = Annotated[User, Depends(require_active_user)]
+ActiveUser = Annotated[AuthenticatedUser, Depends(require_active_user)]
 
 
 def require_role(role: str) -> Callable[..., object]:
-    async def _check(current_user: ActiveUser, identity: CurrentIdentity) -> User:
+    async def _check(current_user: ActiveUser, identity: CurrentIdentity) -> AuthenticatedUser:
         accepted_roles = {role}
         if role == "admin":
             accepted_roles.add("super_admin")
@@ -40,10 +40,10 @@ def require_role(role: str) -> Callable[..., object]:
     return _check
 
 
-Admin = Annotated[User, Depends(require_role("admin"))]
+Admin = Annotated[AuthenticatedUser, Depends(require_role("admin"))]
 
 
-async def require_super_admin(current_user: ActiveUser, identity: CurrentIdentity) -> User:
+async def require_super_admin(current_user: ActiveUser, identity: CurrentIdentity) -> AuthenticatedUser:
     elevated_until = identity.get("super_admin_elevated_until")
     if current_user.role != "super_admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
@@ -54,13 +54,13 @@ async def require_super_admin(current_user: ActiveUser, identity: CurrentIdentit
     return current_user
 
 
-SuperAdmin = Annotated[User, Depends(require_super_admin)]
+SuperAdmin = Annotated[AuthenticatedUser, Depends(require_super_admin)]
 
 
 async def require_recent_super_admin(
-    current_user: Annotated[User, Depends(require_super_admin)],
+    current_user: Annotated[AuthenticatedUser, Depends(require_super_admin)],
     identity: CurrentIdentity,
-) -> User:
+) -> AuthenticatedUser:
     elevated_at = identity.get("super_admin_elevated_at")
     now = int(time.time())
     is_fresh = isinstance(elevated_at, int) and now - 300 <= elevated_at <= now + 30
@@ -72,4 +72,15 @@ async def require_recent_super_admin(
     return current_user
 
 
-RecentSuperAdmin = Annotated[User, Depends(require_recent_super_admin)]
+RecentSuperAdmin = Annotated[AuthenticatedUser, Depends(require_recent_super_admin)]
+
+__all__ = [
+    "ActiveUser",
+    "Admin",
+    "RecentSuperAdmin",
+    "SuperAdmin",
+    "require_active_user",
+    "require_recent_super_admin",
+    "require_role",
+    "require_super_admin",
+]

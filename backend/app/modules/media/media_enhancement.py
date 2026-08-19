@@ -21,7 +21,7 @@ from app.platform.storage.image_processing import (
     _upload_optimized,
     delete_derived_asset,
 )
-from app.platform.settings.runtime_settings import get_gemini_api_key, get_values
+from app.platform.settings.runtime_values import get_gemini_api_key, get_runtime_values as get_values
 
 MEDIA_JOB_LEASE_SECONDS = 120
 

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
 from app.platform.auth.access import require_role
-from app.platform.auth.models import User
+from app.platform.auth.identity import AuthenticatedUser
 from app.modules.catalog.models import Product
 from app.modules.catalog.products_router import BulkProductsRequest, ProductCreate as CanonicalProductCreate, bulk_upsert
 from app.modules.catalog.schemas import BulkMutationResponse, MutationResponse, ProductBulkImport, ProductCreate
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 async def upsert_product(
     body: ProductCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MutationResponse:
     existing = (await db.execute(select(Product.id).where(Product.sku == body.sku))).scalar_one_or_none()
     if existing is not None:
@@ -48,7 +48,7 @@ async def bulk_upsert_products(
     body: ProductBulkImport,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> BulkMutationResponse:
     canonical_body = BulkProductsRequest(products=[
         CanonicalProductCreate(

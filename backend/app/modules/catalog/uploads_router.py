@@ -18,7 +18,7 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.catalog.models import StagedProductUpload
 from app.platform.auth.access import require_role
-from app.platform.auth.models import User
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.observability.observability import log_event
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.storage.object_storage import get_s3_client
@@ -169,7 +169,7 @@ async def upload_product_image(
     file: Annotated[UploadFile, File()],
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> UploadResponse:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -237,7 +237,7 @@ async def upload_product_images(
     files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_PRODUCT_IMAGES)],
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> UploadResponse:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -322,7 +322,7 @@ async def release_product_images(
     body: ReleaseUploadsRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, int | bool]:
     request_id = request.headers.get("x-request-id")
     log_event(

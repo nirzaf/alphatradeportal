@@ -1,47 +1,77 @@
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Any, Awaitable, Callable
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import String, column, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
-from app.platform.auth.models import User
 from app.platform.auth.jwt_verifier import CurrentIdentity
 from app.platform.observability.observability import log_event, set_context
+
+UserLoader = Callable[[str, AsyncSession], Awaitable[Any | None]]
+_user_loader: UserLoader | None = None
+
+
+def register_user_loader(loader: UserLoader | None) -> None:
+    global _user_loader
+    _user_loader = loader
 
 
 async def get_current_portal_user(
     identity: CurrentIdentity,
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> User:
+) -> Any:
     auth_user_id = identity.get("sub")
-    result = await db.execute(select(User).where(User.auth_user_id == auth_user_id))
-    user = result.scalar_one_or_none()
+    if not auth_user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing subject")
+
+    if _user_loader is not None:
+        user = await _user_loader(auth_user_id, db)
+    else:
+        t = table(
+            "portal_users",
+            column("id"),
+            column("auth_user_id", String),
+            column("role", String),
+            column("status", String),
+            column("business_name", String),
+            column("email", String),
+            column("contact_name", String),
+            column("language_preference", String),
+            column("last_active_at"),
+        )
+        result = await db.execute(select(t).where(t.c.auth_user_id == auth_user_id))
+        user = result.scalar_one_or_none()
+
     if user is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PORTAL_PROFILE_REQUIRED")
+
     set_context(user_id=str(user.id))
     now = datetime.now(timezone.utc)
-    last_active_at = user.last_active_at
+    last_active_at = getattr(user, "last_active_at", None)
     should_update = True
     if isinstance(last_active_at, datetime):
         if last_active_at.tzinfo is None:
             last_active_at = last_active_at.replace(tzinfo=timezone.utc)
         should_update = (now - last_active_at).total_seconds() >= 60
+
     if should_update:
         user.last_active_at = now
-        db.add(user)
         await db.flush()
-        if user.role == "buyer":
+        if getattr(user, "role", None) == "buyer":
             log_event(
                 action="buyer.activity.heartbeat",
-                message=f"Buyer activity tracked for user {user.id} ({user.business_name or user.email})",
+                message=f"Buyer activity tracked for user {user.id} ({getattr(user, 'business_name', '') or getattr(user, 'email', '')})",
                 outcome="success",
                 user_id=str(user.id),
-                business=user.business_name,
-                buyer_status=user.status,
+                business=getattr(user, "business_name", ""),
+                buyer_status=getattr(user, "status", ""),
             )
+
     return user
 
 
-CurrentUser = Annotated[User, Depends(get_current_portal_user)]
+CurrentUser = Annotated[Any, Depends(get_current_portal_user)]
+
+__all__ = ["CurrentUser", "get_current_portal_user", "register_user_loader"]

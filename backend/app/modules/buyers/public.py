@@ -1,14 +1,24 @@
 """Public façade for the buyers module."""
-from app.modules.buyers.access import ActiveUser, Admin, require_active_user, require_role
-from app.modules.buyers.dependencies import CurrentUser, get_current_portal_user
-from app.modules.buyers.models import User
+from app.modules.buyers.dependencies import (
+    CurrentBuyerModel,
+    CurrentUser,
+    get_current_buyer_model,
+    get_current_portal_user,
+    load_user_for_auth,
+)
+from app.modules.buyers.models import User, UserRole, UserStatus
+from app.modules.buyers.schemas import BuyerListResponse, BuyerOut, BuyerStatusUpdate
 
 __all__ = [
-    "ActiveUser",
-    "Admin",
+    "BuyerListResponse",
+    "BuyerOut",
+    "BuyerStatusUpdate",
+    "CurrentBuyerModel",
     "CurrentUser",
     "User",
+    "UserRole",
+    "UserStatus",
+    "get_current_buyer_model",
     "get_current_portal_user",
-    "require_active_user",
-    "require_role",
+    "load_user_for_auth",
 ]

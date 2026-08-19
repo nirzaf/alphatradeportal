@@ -10,25 +10,24 @@ from .access import (
     require_super_admin,
 )
 from .admin_client import AuthAdminServiceError, AuthAuditLog, invoke, revoke_sessions_batch
-from .dependencies import CurrentUser, get_current_portal_user
+from .dependencies import CurrentUser, get_current_portal_user, register_user_loader
+from .identity import AuthenticatedUser
 from .jwt_verifier import CurrentIdentity, get_current_identity
-from .models import User, UserRole, UserStatus
 
 __all__ = [
     "ActiveUser",
     "Admin",
     "AuthAdminServiceError",
     "AuthAuditLog",
+    "AuthenticatedUser",
     "CurrentIdentity",
     "CurrentUser",
     "RecentSuperAdmin",
     "SuperAdmin",
-    "User",
-    "UserRole",
-    "UserStatus",
     "get_current_identity",
     "get_current_portal_user",
     "invoke",
+    "register_user_loader",
     "require_active_user",
     "require_recent_super_admin",
     "require_role",
