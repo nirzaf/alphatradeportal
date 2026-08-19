@@ -15,11 +15,11 @@ from app.platform.settings.runtime_values import register_settings_provider
 from app.modules.administration import business_content_router as business_content
 from app.modules.administration import router as super_admin
 from app.modules.administration import system_logs_router as system_logs
-from app.modules.administration.runtime_settings import get_values as admin_get_values
+from app.modules.administration.public import get_values as admin_get_values
 from app.modules.buyers import admin_router as buyers
 from app.modules.buyers import onboarding_router as onboarding
 from app.modules.buyers import users_router as users
-from app.modules.buyers.dependencies import load_user_for_auth
+from app.modules.buyers.public import load_user_for_auth
 from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
 from app.modules.reporting import portal_router as portal
 from app.modules.catalog import products_router as products
