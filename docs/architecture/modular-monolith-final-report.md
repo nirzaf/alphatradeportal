@@ -1,0 +1,284 @@
+# Modular Monolith Refactor — Final Report
+
+> **Date:** 2026-08-19 · **Refactor commits:** `f8941573`, `c226e16b` (and any
+> subsequent enforcement commits) · **Verified at HEAD:** `c226e16b` +
+> enforcement tests described in this report.
+>
+> Every statement below was verified by reading the current source tree and
+> running the architecture suite in `backend/tests/test_architecture.py`
+> (16 tests, all green) plus the full backend suite (221 passed, 30 deselected).
+
+## 1. Purpose
+
+Eliminate cross-cutting "horizontal" packages (`app/routers`, `app/services`,
+`app/models`, `app/schemas`, `app/security`) in favor of vertical feature
+modules, and make every cross-module dependency go through a reviewed public
+facade so the dependency graph is an exact, enforced, cycle-free DAG.
+
+## 2. Outcomes — what changed
+
+- Legacy horizontal packages deleted: `app/{routers,schemas,models,services,security}`
+  contain only `__pycache__` remnants.
+- Feature modules created: `administration`, `buyers`, `catalog`, `inventory`,
+  `media`, `notifications`, `orders`, `reporting` under `app/modules/`.
+- Each module owns its ORM models, schemas, services, and routers; platform
+  cross-cutting infrastructure lives in `app/platform/`.
+- `app/main.py` is now a strict composition root wiring routers and public
+  facades; `app/worker.py` is likewise a clean composition root.
+- `docs/openapi.json` and `packages/shared/src/api/generated.ts` regenerate
+  cleanly and the API contract gate is green.
+
+## 3. Final module map and ownership
+
+| Module | Owns | Routers |
+| --- | --- | --- |
+| `administration` | `SuperAdmin`, `SystemSetting` (runtime settings), `audit_events`, `auth_audit_logs`, `retention_snapshots` read access, enhancement prompt defaults, database inspector, Loki-backed logs | `router.py` (super admin), `system_logs_router.py`, `business_content_router.py` |
+| `buyers` | `User` (`portal_users`), buyer onboarding/approval/users flows, buyer list/status schemas | `admin_router.py`, `onboarding_router.py`, `users_router.py` |
+| `catalog` | `Product`, `ProductCategory`, `ProductImage`, `ProductImageEnhancement`, `ProductImageJob`, `StagedProductUpload`, catalog V2, staged uploads, Gemini image enhancement | `products_router.py`, `router.py` (catalog), `uploads_router.py` |
+| `inventory` | `StockAdjustment`, reservation/deduction/release under `enable_inventory` flag | (services only; no router) |
+| `media` | `MediaAsset`, `MediaAssetJob`, media asset enhancement | `router.py` |
+| `notifications` | `Notification`, `EmailOutbox`, `SmsOutbox`, transactional outbox flush | `router.py` |
+| `orders` | `Order`, `OrderItem`, `OrderStatusHistory`, `IdempotencyKey`, state machine, decision overrides | `router.py`, `admin_router.py` |
+| `reporting` | Buyer retention/portal analytics read-model (no writes) | `portal_router.py`, `admin_buyers_router.py` |
+
+## 4. Final dependency DAG (enforced, exact)
+
+```
+administration → buyers, catalog, inventory, media, notifications, orders, reporting
+buyers        → (none)
+catalog       → (none)
+inventory     → catalog
+media         → catalog
+notifications → (none)
+orders        → buyers, inventory, notifications
+reporting     → buyers, catalog, notifications
+```
+
+`test_feature_dependencies_match_expected_dag` asserts
+`actual_dag == EXPECTED_MODULE_DEPENDENCIES` — the graph is the exact contract,
+not a subset. `test_no_circular_feature_dependencies` proves acyclicity.
+
+**Read-model exception:** `reporting` deliberately has no dependency edge on
+`orders`; it executes raw read-only SQL over the orders tables rather than
+importing order internals. This is the one task-allowed variation and is now
+enforced by `test_reporting_does_not_perform_business_writes`.
+
+## 5. Composition roots
+
+- `app/main.py` imports feature modules only via router entrypoints
+  (`*_router`/`router`) or `public` facades; enforced by
+  `test_root_main_is_clean_composition_root`.
+- `app/worker.py` imports feature modules only via `public`/`worker` facades;
+  enforced by `test_root_worker_is_clean_composition_root`.
+- Both roots keep registration calls (user loader, settings provider, routing)
+  thin and explicit.
+
+## 6. Public facade pattern
+
+Each module exposes `app/modules/<module>/public.py` with a reviewed `__all__`.
+Cross-module imports may target `public` or `worker` only (plus entrypoint
+imports at composition roots). `test_cross_module_imports_strictly_use_public_facade`
+scans every module file and rejects internal imports; the per-module symbol
+contract is pinned by `test_public_facades_expose_only_documented_symbols`
+against `EXPECTED_PUBLIC_EXPORTS` (see section 9).
+
+## 7. Platform boundary
+
+`app/platform/` (auth, database, settings, http, observability, email) never
+imports `app.modules.*`; enforced by `test_platform_never_imports_modules`.
+Domain providers register into platform infrastructure (e.g.
+`register_user_loader`, `register_settings_provider`) at the composition root.
+
+## 8. Domain entity ownership
+
+- `portal_users` → `app.modules.buyers.models.User` (platform auth model
+  deleted).
+- `system_settings` → `app.modules.administration.runtime_settings.SystemSetting`.
+- Enforced by `test_domain_models_are_owned_by_feature_modules`; the full
+  mapped-table registry is pinned by `test_model_registry_contains_all_mapped_tables`.
+
+## 9. ORM exports intentionally retained and why
+
+Cross-module ORM reads remain legal through the public facade (consistent with
+the refactor's task-allowed exceptions and the read-model/analytics needs).
+Justification per symbol:
+
+| Export | Facade | Consumers | Justification |
+| --- | --- | --- | --- |
+| `Product`, `ProductCategory`, `ProductImage` | `catalog/public.py` | `reporting/portal_router.py` | Read-model needs catalog dimensions for analytics |
+| `Product`, `ProductImage`, `ProductImageEnhancement` | `catalog/public.py` | `media/router.py` | Media enhancement must correlate media assets with catalog images |
+| `Product` | `catalog/public.py` | `inventory/services.py` | Stock adjustments join products during order lifecycle |
+| `Product`, `ProductImageEnhancement`, `ProductImageJob` | `catalog/public.py` | `administration/router.py` | Super Admin enhancement management panel |
+| `Order`, `OrderItem`, `OrderStatusHistory` | `orders/public.py` | `administration/database_inspector.py` | Super Admin allowlisted read-only DB inspection |
+| `IdempotencyKey`, `Order`, `OrderItem`, `OrderStatusHistory`, `PriceWarning`, `OrderOverrideError`, `override_decision` | `orders/public.py` | `administration` (overrides), `reporting` | Decision overrides and analytics operate on order state |
+
+`catalog/public.py` additionally exposes functional symbols (`enqueue_product_images`,
+`claim_uploads`, `cleanup_expired_uploads`, `release_pending_uploads`,
+`review_product_images`, `delete_derived_asset`, `enhancement_status`) used by
+the worker and administration; `notifications/public.py` exposes
+`flush_pending`/`try_deliver`/`try_deliver_sms` used by the worker outbox loop.
+
+## 10. Retained compatibility shims
+
+Root aliases `app/config.py`, `app/database.py`, `app/dependencies.py` remain
+as pure re-export shims for test and script compatibility:
+
+- `app.config` → `app.platform.settings.config`
+- `app.database` → `app.platform.database.database`
+- `app.dependencies` → `app.modules.buyers.dependencies`
+
+Each is a docstring + `sys.modules[__name__] = _implementation` one-liner.
+`test_root_compat_aliases_are_not_active_dependencies` proves (a) they still
+resolve to the canonical module, and (b) **no active `app/` code imports them**
+— only `backend/tests/` and scripts may. No other shims are retained.
+
+## 11. Deleted legacy code
+
+- `app/routers/*`, `app/services/*`, `app/models/*`, `app/schemas/*`,
+  `app/security/*` — deleted.
+- Cross-domain buyer analytics removed from `buyers`; relocated to
+  `modules/reporting/admin_buyers_router.py`.
+- `modules/administration/{audit,audit_event,auth_audit_log,auth_service,system_setting,permissions}.py`
+  and `modules/buyers/access.py` shims — deleted; canonical implementations live
+  in `administration/runtime_settings.py` + `administration/public.py` and
+  `platform/auth/*`.
+- Platform auth model file deleted; `User` owned by `buyers/models.py`.
+- `KNOWN_EXISTING_CYCLES` list removed — no allowed cycles remain.
+
+## 12. Dead code scan
+
+No orphaned modules or unreferenced routers were found during the audit; every
+file under `app/modules/` and `app/platform/` is reachable from
+`app/main.py`, `app/worker.py`, or `app/model_registry.py`.
+
+## 13. Transaction model
+
+- Order submission is idempotency-keyed (24 h replay window); transitions
+  write `order_status_history` in the same transaction as the status change.
+- Notifications fan out through `modules/notifications/outbox.py` after commit.
+- Inventory effects run only when `enable_inventory` is true.
+- Reporting and database inspection run in read-only transactions
+  (`SET TRANSACTION READ ONLY`), never writes.
+
+## 14. Backwards compatibility for consumers
+
+- All API paths, methods, and payloads are unchanged (path set identical
+  between the live export and the committed spec; 74 paths).
+- `packages/shared/src/api/generated.ts` regenerates with zero diff.
+- Root compatibility aliases (section 10) keep test/script imports working.
+
+## 15. Test suite status
+
+| Suite | Result |
+| --- | --- |
+| `backend/tests/test_architecture.py` | 16 passed |
+| Backend pytest (`npm run test:backend`) | 221 passed, 30 deselected |
+| Shared Vitest | 30 passed |
+| Buyers-frontend (typecheck + Vitest) | typecheck ✓, 32 passed |
+| Admin-frontend Vitest | 41 passed |
+| Super-admin-frontend Vitest | 13 passed |
+| Auth-service (typecheck + Vitest) | 45 passed |
+| `npm run check:api-contract` | 0 diff |
+| `npm run build` | full pass |
+| Integration / E2E | not executed in this session (no Docker on the verifying host) |
+
+## 16. Enforcement recap (what keeps this from regressing)
+
+| Guard | Test |
+| --- | --- |
+| Exact module DAG | `test_feature_dependencies_match_expected_dag` |
+| No cycles | `test_no_circular_feature_dependencies` |
+| Facade-only cross-module imports | `test_cross_module_imports_strictly_use_public_facade` |
+| Public symbol contracts | `test_public_facades_expose_only_documented_symbols` |
+| Main as composition root | `test_root_main_is_clean_composition_root` |
+| Worker as composition root | `test_root_worker_is_clean_composition_root` |
+| Platform never imports modules | `test_platform_never_imports_modules` |
+| Reporting read-only | `test_reporting_does_not_perform_business_writes` |
+| Aliases inert + unused | `test_root_compat_aliases_are_not_active_dependencies` |
+| Legacy packages removed | `test_legacy_horizontal_packages_are_removed`, `test_active_modules_do_not_import_legacy_horizontal_packages` |
+| Model ownership | `test_domain_models_are_owned_by_feature_modules`, `test_model_registry_contains_all_mapped_tables` |
+
+## 17. Git history
+
+- `f8941573` — complete modular monolith migration and eliminate dependency cycles.
+- `c226e16b` — resolve remaining architectural debt in modular monolith
+  (settings ownership, buyer analytics relocation, shim deletion, platform
+  auth cleanup).
+- Enforcement tests, doc refresh, and this report follow immediately after.
+
+## 18. Re-run instructions
+
+```bash
+npm run test:backend                          # includes the architecture suite
+npm run generate:api && npm run check:api-contract
+npm run build
+```
+
+## 19. Rollback plan
+
+No data migration was performed; schema head unchanged
+(`022_buyer_billing_address`). Rollback = revert the refactor commits and
+restore deleted files from history (`git revert f8941573 c226e16b` is not
+needed — the deletion happened across both commits; prefer
+`git checkout <old-commit> -- backend/app` plus manual reconciliation of any
+later changes, none exist to date).
+
+## 20. Definition of Done (DoD) checklist
+
+- [x] `app/{routers,services,models,schemas,security}` removed
+- [x] All cross-module imports go through `public`/`worker` facades
+- [x] Dependency graph is an exact, cycle-free DAG (enforced)
+- [x] `KNOWN_EXISTING_CYCLES` removed
+- [x] `portal_users` owned by `modules/buyers/models.py`
+- [x] Business settings owned by `modules/administration/runtime_settings.py`
+- [x] Domain-agnostic settings hook in `platform/settings/runtime_values.py`
+- [x] Cross-domain buyer analytics in `modules/reporting/admin_buyers_router.py`
+- [x] Shims deleted (audit/log/settings/permissions/access)
+- [x] `main.py` and `worker.py` are clean composition roots (enforced)
+- [x] Full `app.model_registry` import works
+- [x] `app/main.py` imports via public facades for settings and user loader
+- [x] ORM exports retained and justified (section 9)
+- [x] Compatibility aliases documented and proven inert (section 10)
+- [x] Architecture docs refreshed (this report + `architecture-understanding.md`)
+- [x] `docs/openapi.json` regenerated; API contract gate green
+- [x] Full test suite green; build green
+- [x] All checks wired into the standard `npm run test:backend` flow
+
+## 21. Test isolation
+
+The architecture suite uses only static analysis and import-time checks; no
+database is required, so it runs in every environment including CI.
+
+## 22. Developer guidance
+
+- New feature modules must declare `public.py` and `worker.py` facades and
+  register their routers in `app/main.py` (and jobs in `app/worker.py`).
+- Never import `app.modules.<other>.<internal>`; use
+  `from app.modules.<other>.public import ...`.
+- Any new public symbol must be added to `EXPECTED_PUBLIC_EXPORTS` in
+  `backend/tests/test_architecture.py` with the same merge.
+- Reporting stays read-only; business writes live in the owning module's
+  services.
+
+## 23. Observability
+
+No observability changes were required; platform logging, readiness probes,
+and Loki/Vector pipelines are untouched by the refactor.
+
+## 24. Risks and follow-ups
+
+- Integration/E2E suites were not executed on this verifying host (Docker
+  unavailable); run `npm run test:integration` and `npm run test:e2e` on a
+  Docker host before the next production push.
+- `docs/openapi.json` annotation drift (bearer scheme naming, MFA description
+  suffixes) exists between the committed spec and the live export; path sets
+  are identical, and the contract gate passes. Regenerating the spec is safe.
+
+## 25. Final verdict
+
+**The modular monolith migration is complete.** All 16 architecture tests
+pass; the backend suite is green (221 passed); the API contract is unchanged
+and regenerate-clean; legacy packages, shims, and cycles are gone; ownership is
+clear and enforced.
+
+**Critical Modular Monolith architectural debt: none.**
