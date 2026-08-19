@@ -50,6 +50,11 @@ export default function Header({
     }
   }
 
+  function handleCatalogSearch(query: string) {
+    setView("catalog");
+    onSearchChange(query);
+  }
+
   const initials =
     user.name
       .split(" ")
@@ -118,7 +123,7 @@ export default function Header({
           <input
             name="catalog-search"
             value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
+            onChange={(e) => handleCatalogSearch(e.target.value)}
             placeholder={t("searchProducts")}
             className="w-full min-h-[42px] pl-10 pr-10 py-2 text-sm text-slate-900 bg-slate-100 hover:bg-slate-100/80 focus:bg-white border border-transparent focus:border-brand rounded-xl transition-all outline-none focus:ring-3 focus:ring-brand/20"
           />
@@ -128,7 +133,7 @@ export default function Header({
                 className="size-7 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 grid place-items-center cursor-pointer"
                 label={t("clearSearch")}
                 icon={<X size={14} />}
-                onClick={() => onSearchChange("")}
+                onClick={() => handleCatalogSearch("")}
               />
             </div>
           )}
