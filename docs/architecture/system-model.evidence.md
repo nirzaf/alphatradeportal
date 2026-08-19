@@ -60,7 +60,7 @@ exist, but current staff authorization uses session-bound email OTP.
 | Audit: `audit_events` + `auth_audit_logs` | high | models + `audit_service.py` |
 | Admin approve/reject buyer via `PATCH /api/buyers/{id}/status` with reason | high | `backend/app/modules/buyers/admin_router.py` (VALID_BUYER_STATUSES, REASON_REQUIRED_STATUSES) |
 | Buyer approval/rejection mail sent directly (not queued) | high | `buyers.py` `send_business_mail` + status templates |
-| Retention snapshots are **read** by portal KPIs but no writer/scheduler was found in inspected code | medium | `portal.py` reads `RetentionSnapshot`; no producer in services/main inspected |
+| Retention snapshots are **read** by portal KPIs but no writer/scheduler was found in inspected code | medium | `portal.py` reads `RetentionSnapshot`; no producer in modules/main inspected |
 | Catalog V2 uses cursor pagination and returns SKU plus ordered preferred image URLs | high | `backend/app/modules/catalog/products_router.py`; `backend/app/modules/catalog/service.py` |
 | Preferred catalog images choose approved enhancements and preserve original/legacy fallbacks | high | `backend/app/modules/catalog/models.py` `preferred_image_urls`; `product_catalog.py` |
 | Catalog search/sort indexes are defined by migration 011 and match the current query expression | high | `backend/app/migrations/versions/011_catalog_performance_indexes.py`; `product_catalog.py` |
@@ -107,7 +107,7 @@ exist, but current staff authorization uses session-bound email OTP.
 - U3 production `enable_inventory` value — default `False` in code; VPS `.env` not inspected
 - U4 notification delivery surface (which events email vs in-app)
 - U5 suspended/disabled buyer semantics (PATCH status exists with reason; side effects unverified)
-- U6 retention snapshot **writer/cadence unknown** — `portal.py` reads `RetentionSnapshot` for KPIs, but no producer or scheduler was found in the inspected services/main code
+- U6 retention snapshot **writer/cadence unknown** — `portal.py` reads `RetentionSnapshot` for KPIs, but no producer or scheduler was found in the inspected modules/main code
 - U7 PostgreSQL 18.4 tuning effectiveness — runtime settings and
   `pg_stat_statements` are present; representative production measurements have
   not been captured in this source-only refresh
