@@ -70,6 +70,14 @@ const mockPortalDataEmpty: PortalData = {
   unreadNotifications: 0,
 };
 
+const mockBuyerUser: User = {
+  ...mockAdminUser,
+  id: 2,
+  email: "buyer@example.test",
+  name: "Trade Buyer",
+  role: "buyer",
+};
+
 describe("NotificationMenu", () => {
   afterEach(() => {
     cleanup();
@@ -115,6 +123,45 @@ describe("NotificationMenu", () => {
     await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(501));
     expect(handleNavigate).toHaveBeenCalledWith(expect.stringContaining("orderSearch=AT-0000000007"));
     expect(handleRefresh).toHaveBeenCalled();
+  });
+
+  it("opens the exact order details route when a buyer clicks an order notification", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 601,
+          type: "order_status",
+          title: "Order AT-77453E224E is now dispatched",
+          body: "Your order is on the way.",
+          entity_type: "order",
+          entity_id: "AT-77453E224E",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+    const handleNavigate = vi.fn();
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockBuyerUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Order AT-77453E224E is now dispatched/i }));
+
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(601));
+    expect(handleNavigate).toHaveBeenCalledWith(
+      "view=buyer&buyerSection=orders&buyerOrder=AT-77453E224E",
+    );
+    expect(handleClose).toHaveBeenCalled();
   });
 
   it("renders pending approval requests for staff users and allows navigation", () => {

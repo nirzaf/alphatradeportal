@@ -461,7 +461,7 @@ async def _process_order_approval_invoice_and_sms(
 
     # 6. Derive base URL and direct invoice download link
     base_url = settings.buyer_portal_url
-    download_link = f"{base_url}/invoices/{token}"
+    download_link = f"{base_url}/api/v1/invoices/{token}"
 
     # 7. Queue Text.lk SMS to buyer
     buyer_phone = order.phone

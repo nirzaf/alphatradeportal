@@ -17,7 +17,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [showBroadcastConfirm, setShowBroadcastConfirm] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
-  const [broadcastResult, setBroadcastResult] = useState<{ sms_queued: number; emails_queued: number } | null>(null);
+  const [broadcastResult, setBroadcastResult] = useState<{ sms_queued: number; emails_queued: number; notifications_created: number } | null>(null);
   const [broadcastError, setBroadcastError] = useState("");
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
     setShowBroadcastConfirm(false);
     try {
       const result = await broadcastPromo();
-      setBroadcastResult({ sms_queued: result.sms_queued, emails_queued: result.emails_queued });
+      setBroadcastResult({ sms_queued: result.sms_queued, emails_queued: result.emails_queued, notifications_created: result.notifications_created });
     } catch (cause) {
       setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
     } finally {
@@ -220,7 +220,8 @@ export default function BusinessContentSection({ onSaved }: Props) {
               <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800" role="status">
                 {t("broadcastSuccess")
                   .replace("{sms}", String(broadcastResult.sms_queued))
-                  .replace("{email}", String(broadcastResult.emails_queued))}
+                  .replace("{email}", String(broadcastResult.emails_queued))
+                  .replace("{notifications}", String(broadcastResult.notifications_created))}
               </p>
             )}
             {broadcastError && (

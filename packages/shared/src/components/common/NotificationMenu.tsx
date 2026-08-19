@@ -146,6 +146,15 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
     }
   }
 
+  async function handleBuyerNotificationClick(notification: NotificationItem) {
+    await markRead(notification);
+    if (notification.entity_type === "order" && notification.entity_id) {
+      handleNavigate(
+        `view=buyer&buyerSection=orders&buyerOrder=${encodeURIComponent(notification.entity_id)}`,
+      );
+    }
+  }
+
   function renderStaffNotification(notification: NotificationItem) {
     return (
       <button
@@ -463,7 +472,15 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               return (
                 <div
                   key={notification.id}
-                  onClick={() => void markRead(notification)}
+                  role={notification.entity_type === "order" && notification.entity_id ? "button" : undefined}
+                  tabIndex={notification.entity_type === "order" && notification.entity_id ? 0 : undefined}
+                  onClick={() => void handleBuyerNotificationClick(notification)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      void handleBuyerNotificationClick(notification);
+                    }
+                  }}
                   className={`mx-2 my-1 p-3 rounded-xl transition-all flex items-start gap-3 cursor-pointer group ${
                     notification.read
                       ? "bg-white hover:bg-slate-50 border border-transparent hover:border-slate-200/60"

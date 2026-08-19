@@ -71,6 +71,7 @@ async def test_broadcast_promo_banner_executes_cleanly_with_active_buyers(monkey
     from starlette.datastructures import Headers
     from app.modules.buyers.models import User
     from app.modules.administration.business_content_router import broadcast_promo_banner
+    from app.modules.notifications.models import Notification
     from .conftest import FakeResult, FakeSession, make_user
 
     admin = make_user(user_id=1, role="admin", email="admin@alphatrade.test")
@@ -111,3 +112,10 @@ async def test_broadcast_promo_banner_executes_cleanly_with_active_buyers(monkey
     assert result["campaign_type"] == "new_products"
     assert result["sms_queued"] == 2
     assert result["emails_queued"] == 2
+    assert result["notifications_created"] == 2
+    notifications = [item for item in session.added if isinstance(item, Notification)]
+    assert [item.user_id for item in notifications] == [10, 11]
+    assert all(item.type == "campaign" for item in notifications)
+    assert all(item.entity_type == "campaign" for item in notifications)
+    assert all(item.entity_id == "new_products" for item in notifications)
+    assert all(item.read_at is None for item in notifications)

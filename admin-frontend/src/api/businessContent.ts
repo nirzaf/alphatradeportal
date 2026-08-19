@@ -37,7 +37,7 @@ export function saveBusinessContent(values: Partial<BusinessContentValues>, reas
 }
 
 export function broadcastPromo() {
-  return request<{ ok: boolean; campaign_type: string; sms_queued: number; emails_queued: number }>(
+  return request<{ ok: boolean; campaign_type: string; sms_queued: number; emails_queued: number; notifications_created: number }>(
     "/admin/business-content/broadcast",
     { method: "POST" },
   );

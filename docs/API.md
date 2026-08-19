@@ -133,7 +133,7 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | GET | `/api/v1/orders/{order_number}` | Single order detail |
 | POST | `/api/v1/orders/{order_number}/cancel` | Cancel own `submitted` order before admin approval; requires a reason, releases reserved stock, and notifies admins |
 | GET | `/api/v1/orders/{order_number}/invoice` | View or download an existing generated PDF invoice; the owning buyer has persistent authenticated access, including after cancellation, while `?token=` links expire after 7 days |
-| GET | `/api/v1/invoices/{token}` | Direct time-limited (7-day, configured-secret-signed) invoice download from SMS/email links |
+| GET | `/api/v1/invoices/{token}` | Direct time-limited (7-day, configured-secret-signed) inline PDF view from SMS/email links; legacy `/invoices/{token}` buyer-domain links redirect here |
 
 ### Admin
 
@@ -252,7 +252,7 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid seven
 | PATCH | `/api/super-admin/settings` | Update runtime system settings |
 | GET | `/api/admin/business-content` | Read the approved customer-facing delivery, payment, warehouse, and finance content |
 | PATCH | `/api/admin/business-content` | Update customer-facing business content, including promotional banner settings (`promo_banner_url`, `promo_banner_link_url`, `campaign_type`, `promo_banner_active`); requires an audited reason (10–500 characters) |
-| POST | `/api/admin/business-content/broadcast` | Broadcast the active promotional campaign via SMS (mandatory, Text.lk, all active buyers with a phone) and email (supplemental, verified-email buyers only); requires `promo_banner_active` and a `promo_banner_url` (409 otherwise); returns `{sms_queued, emails_queued}` and audits `admin_promo_broadcast` |
+| POST | `/api/admin/business-content/broadcast` | Broadcast the active promotional campaign via an unread in-app notification for every active buyer, SMS (mandatory, Text.lk, buyers with a phone), and email (supplemental, verified-email buyers only); requires `promo_banner_active` and a `promo_banner_url` (409 otherwise); returns `{notifications_created, sms_queued, emails_queued}` and audits `admin_promo_broadcast` |
 | GET | `/api/business-content` | Read the explicitly allowlisted customer-facing business content projection (no private/runtime secrets) |
 | GET/PATCH | `/api/admin/business-content` | Read/update the audited customer-facing settings, including support mobile visibility and number |
 | GET | `/api/super-admin/database/entities` | List the fixed registry of inspectable operational entities, fields, filters, sorting, and domain actions |
