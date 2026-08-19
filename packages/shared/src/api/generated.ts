@@ -11,10 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Admin Business Content
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Admin Business Content */
         get: operations["get_admin_business_content_api_v1_admin_business_content_get"];
         put?: never;
         post?: never;
@@ -23,7 +20,7 @@ export interface paths {
         head?: never;
         /**
          * Patch Admin Business Content
-         * @description Update only allowlisted business facts and append an audit event.**Requires admin role and MFA.**
+         * @description Update only allowlisted business facts and append an audit event.
          */
         patch: operations["patch_admin_business_content_api_v1_admin_business_content_patch"];
         trace?: never;
@@ -39,7 +36,7 @@ export interface paths {
         put?: never;
         /**
          * Broadcast Promo Banner
-         * @description Broadcast a promotional campaign SMS and email to all active buyers.**Requires admin role and MFA.**
+         * @description Broadcast a promotional campaign SMS and email to all active buyers.
          */
         post: operations["broadcast_promo_banner_api_v1_admin_business_content_broadcast_post"];
         delete?: never;
@@ -57,7 +54,7 @@ export interface paths {
         };
         /**
          * List Buyers
-         * @description **Requires admin role and MFA.**
+         * @description Read-model report for admin buyer management with aggregate spend and order statistics.
          */
         get: operations["list_buyers_api_v1_admin_buyers_get"];
         put?: never;
@@ -81,10 +78,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Update Buyer Status
-         * @description **Requires admin role and MFA.**
-         */
+        /** Update Buyer Status */
         patch: operations["update_buyer_status_api_v1_admin_buyers__buyer_id__status_patch"];
         trace?: never;
     };
@@ -96,15 +90,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Bulk Upsert Products
-         * @description **Requires admin role and MFA.**
-         */
+        /** Bulk Upsert Products */
         put: operations["bulk_upsert_products_api_v1_admin_catalog_put"];
-        /**
-         * Upsert Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Upsert Product */
         post: operations["upsert_product_api_v1_admin_catalog_post"];
         delete?: never;
         options?: never;
@@ -119,16 +107,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Admin Categories
-         * @description **Requires admin role and MFA.**
-         */
+        /** List Admin Categories */
         get: operations["list_admin_categories_api_v1_admin_categories_get"];
         put?: never;
-        /**
-         * Create Category
-         * @description **Requires admin role and MFA.**
-         */
+        /** Create Category */
         post: operations["create_category_api_v1_admin_categories_post"];
         delete?: never;
         options?: never;
@@ -149,10 +131,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Patch Category
-         * @description **Requires admin role and MFA.**
-         */
+        /** Patch Category */
         patch: operations["patch_category_api_v1_admin_categories__category_id__patch"];
         trace?: never;
     };
@@ -163,10 +142,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Media Assets
-         * @description **Requires admin role and MFA.**
-         */
+        /** List Media Assets */
         get: operations["list_media_assets_api_v1_admin_media_get"];
         put?: never;
         post?: never;
@@ -187,7 +163,7 @@ export interface paths {
         put?: never;
         /**
          * Sync Catalog Media
-         * @description Sync catalog product images into the media library.**Requires admin role and MFA.**
+         * @description Sync catalog product images into the media library.
          */
         post: operations["sync_catalog_media_api_v1_admin_media_sync_post"];
         delete?: never;
@@ -205,10 +181,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Upload Media Assets
-         * @description **Requires admin role and MFA.**
-         */
+        /** Upload Media Assets */
         post: operations["upload_media_assets_api_v1_admin_media_upload_post"];
         delete?: never;
         options?: never;
@@ -223,24 +196,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Media Asset
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Media Asset */
         get: operations["get_media_asset_api_v1_admin_media__asset_id__get"];
         put?: never;
         post?: never;
-        /**
-         * Delete Media Asset
-         * @description **Requires admin role and MFA.**
-         */
+        /** Delete Media Asset */
         delete: operations["delete_media_asset_api_v1_admin_media__asset_id__delete"];
         options?: never;
         head?: never;
-        /**
-         * Update Media Asset
-         * @description **Requires admin role and MFA.**
-         */
+        /** Update Media Asset */
         patch: operations["update_media_asset_api_v1_admin_media__asset_id__patch"];
         trace?: never;
     };
@@ -253,10 +217,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Enhance Media Asset
-         * @description **Requires admin role and MFA.**
-         */
+        /** Enhance Media Asset */
         post: operations["enhance_media_asset_api_v1_admin_media__asset_id__enhance_post"];
         delete?: never;
         options?: never;
@@ -273,10 +234,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Review Media Enhancement
-         * @description **Requires admin role and MFA.**
-         */
+        /** Review Media Enhancement */
         post: operations["review_media_enhancement_api_v1_admin_media__asset_id__enhance_apply_post"];
         delete?: never;
         options?: never;
@@ -291,10 +249,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Orders Admin
-         * @description **Requires admin role and MFA.**
-         */
+        /** List Orders Admin */
         get: operations["list_orders_admin_api_v1_admin_orders_get"];
         put?: never;
         post?: never;
@@ -311,10 +266,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Order Detail Admin
-         * @description **Requires admin role and MFA.**
-         */
+        /** Order Detail Admin */
         get: operations["order_detail_admin_api_v1_admin_orders__order_id__get"];
         put?: never;
         post?: never;
@@ -335,7 +287,7 @@ export interface paths {
         put?: never;
         /**
          * Alter Order
-         * @description Modify submitted or approved order items (partial quantity reduction / complete removal).**Requires admin role and MFA.**
+         * @description Modify submitted or approved order items (partial quantity reduction / complete removal).
          */
         post: operations["alter_order_api_v1_admin_orders__order_id__alter_post"];
         delete?: never;
@@ -355,7 +307,7 @@ export interface paths {
         put?: never;
         /**
          * Approve Order
-         * @description Approve a submitted order (`submitted` → `approved`).**Requires admin role and MFA.**
+         * @description Approve a submitted order (`submitted` → `approved`).
          */
         post: operations["approve_order_api_v1_admin_orders__order_id__approve_post"];
         delete?: never;
@@ -374,7 +326,7 @@ export interface paths {
         get?: never;
         /**
          * Update Fulfillment
-         * @description Edit fulfillment quantities before dispatch (spec §10.2).**Requires admin role and MFA.**
+         * @description Edit fulfillment quantities before dispatch (spec §10.2).
          */
         put: operations["update_fulfillment_api_v1_admin_orders__order_id__items_put"];
         post?: never;
@@ -395,7 +347,7 @@ export interface paths {
         put?: never;
         /**
          * Reject Order
-         * @description Reject a submitted order; the reason is mandatory and visible to the buyer.**Requires admin role and MFA.**
+         * @description Reject a submitted order; the reason is mandatory and visible to the buyer.
          */
         post: operations["reject_order_api_v1_admin_orders__order_id__reject_post"];
         delete?: never;
@@ -413,10 +365,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Record Shipment
-         * @description **Requires admin role and MFA.**
-         */
+        /** Record Shipment */
         post: operations["record_shipment_api_v1_admin_orders__order_id__shipment_post"];
         delete?: never;
         options?: never;
@@ -439,7 +388,7 @@ export interface paths {
         head?: never;
         /**
          * Update Order Status
-         * @description Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled).**Requires admin role and MFA.**
+         * @description Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled).
          */
         patch: operations["update_order_status_api_v1_admin_orders__order_id__status_patch"];
         trace?: never;
@@ -451,16 +400,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Admin Products
-         * @description **Requires admin role and MFA.**
-         */
+        /** List Admin Products */
         get: operations["list_admin_products_api_v1_admin_products_get"];
         put?: never;
-        /**
-         * Create Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Create Product */
         post: operations["create_product_api_v1_admin_products_post"];
         delete?: never;
         options?: never;
@@ -480,7 +423,7 @@ export interface paths {
         /**
          * Bulk Upsert
          * @description Validate-before-execute bulk import (§13.5): any invalid row aborts with
-         *     per-row errors and no writes are performed.**Requires admin role and MFA.**
+         *     per-row errors and no writes are performed.
          */
         post: operations["bulk_upsert_api_v1_admin_products_bulk_upsert_post"];
         delete?: never;
@@ -496,10 +439,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Sku Availability
-         * @description **Requires admin role and MFA.**
-         */
+        /** Sku Availability */
         get: operations["sku_availability_api_v1_admin_products_sku_availability_get"];
         put?: never;
         post?: never;
@@ -516,24 +456,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Admin Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Admin Product */
         get: operations["get_admin_product_api_v1_admin_products__product_id__get"];
-        /**
-         * Replace Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Replace Product */
         put: operations["replace_product_api_v1_admin_products__product_id__put"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Patch Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Patch Product */
         patch: operations["patch_product_api_v1_admin_products__product_id__patch"];
         trace?: never;
     };
@@ -544,16 +475,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Image Enhancements
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Image Enhancements */
         get: operations["get_image_enhancements_api_v1_admin_products__product_id__image_enhancements_get"];
         put?: never;
-        /**
-         * Queue Image Enhancements
-         * @description **Requires admin role and MFA.**
-         */
+        /** Queue Image Enhancements */
         post: operations["queue_image_enhancements_api_v1_admin_products__product_id__image_enhancements_post"];
         delete?: never;
         options?: never;
@@ -570,10 +495,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Review Image Enhancements
-         * @description **Requires admin role and MFA.**
-         */
+        /** Review Image Enhancements */
         post: operations["review_image_enhancements_api_v1_admin_products__product_id__image_enhancements_review_post"];
         delete?: never;
         options?: never;
@@ -594,10 +516,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Update Product Status
-         * @description **Requires admin role and MFA.**
-         */
+        /** Update Product Status */
         patch: operations["update_product_status_api_v1_admin_products__product_id__status_patch"];
         trace?: never;
     };
@@ -610,10 +529,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Upload Product Image
-         * @description **Requires admin role and MFA.**
-         */
+        /** Upload Product Image */
         post: operations["upload_product_image_api_v1_admin_upload_product_image_post"];
         delete?: never;
         options?: never;
@@ -630,10 +546,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Upload Product Images
-         * @description **Requires admin role and MFA.**
-         */
+        /** Upload Product Images */
         post: operations["upload_product_images_api_v1_admin_upload_product_images_post"];
         delete?: never;
         options?: never;
@@ -650,10 +563,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Release Product Images
-         * @description **Requires admin role and MFA.**
-         */
+        /** Release Product Images */
         post: operations["release_product_images_api_v1_admin_upload_product_images_release_post"];
         delete?: never;
         options?: never;
@@ -1439,10 +1349,7 @@ export interface components {
         };
         /** Body_upload_product_image_api_v1_admin_upload_product_image_post */
         Body_upload_product_image_api_v1_admin_upload_product_image_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_product_images_api_v1_admin_upload_product_images_post */
