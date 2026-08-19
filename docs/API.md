@@ -343,7 +343,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `024_communication_ledger`. Migration 013 adds
+- The backend schema head is `025_reliability_invariants`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

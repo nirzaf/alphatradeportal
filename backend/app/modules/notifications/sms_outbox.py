@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Integer, String, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -10,6 +10,10 @@ class SmsOutbox(Base):
     """Transactional SMS outbox ensuring reliability when third-party gateways fluctuate."""
 
     __tablename__ = "sms_outbox"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','processing','sent','failed')", name="valid_status"),
+        CheckConstraint("retry_count >= 0", name="retry_count_nonnegative"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     recipient: Mapped[str] = mapped_column(String(40), nullable=False)

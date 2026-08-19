@@ -71,13 +71,28 @@ async def backlog_snapshot(
     processing = (
         await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "processing"))
     ).scalar_one()
-    warning = pending >= settings.outbox_pending_warning_threshold or failed >= settings.outbox_failed_warning_threshold
+    sms_pending = (
+        await db.execute(select(func.count()).select_from(SmsOutbox).where(SmsOutbox.status == "pending"))
+    ).scalar_one()
+    sms_failed = (
+        await db.execute(select(func.count()).select_from(SmsOutbox).where(SmsOutbox.status == "failed"))
+    ).scalar_one()
+    sms_processing = (
+        await db.execute(select(func.count()).select_from(SmsOutbox).where(SmsOutbox.status == "processing"))
+    ).scalar_one()
+    warning = (
+        pending + sms_pending >= settings.outbox_pending_warning_threshold
+        or failed + sms_failed >= settings.outbox_failed_warning_threshold
+    )
     payload = {
         "service": "backend",
         "event": "email_outbox_backlog",
         "pending": int(pending),
         "failed": int(failed),
         "processing": int(processing),
+        "sms_pending": int(sms_pending),
+        "sms_failed": int(sms_failed),
+        "sms_processing": int(sms_processing),
         "warning": warning,
     }
     log_event(
@@ -93,6 +108,9 @@ async def backlog_snapshot(
         pending=int(pending),
         failed=int(failed),
         processing=int(processing),
+        sms_pending=int(sms_pending),
+        sms_failed=int(sms_failed),
+        sms_processing=int(sms_processing),
         warning=warning,
     )
     return payload

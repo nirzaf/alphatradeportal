@@ -45,22 +45,35 @@ const mobileProfiles = [
   },
 ] as const;
 
-const projects = requestedBrowsers.flatMap(name => {
+const repeatableProjectTests = /mobile-responsive\.spec\.ts/;
+
+const projects = requestedBrowsers.flatMap((name, browserIndex) => {
   const browser = name as DeviceMapKey;
   const desktop = {
     name,
     use: browserDevices[browser] ?? browserDevices.chromium,
+    // Stateful end-to-end journeys share one intentionally realistic test
+    // database and therefore run once. Additional browser projects exercise
+    // the stateless responsive matrix without replaying privileged mutations.
+    ...(browserIndex > 0 ? { testMatch: repeatableProjectTests } : {}),
   };
   if (!includeMobile) return [desktop];
   const mobile = mobileProfiles
     .filter(profile => profile.compatibleBrowsers.includes(browser))
-    .map(profile => ({
-      name: `${name}-${profile.name}`,
-      use: {
-        ...(browserDevices[browser] ?? browserDevices.chromium),
-        ...profile.device,
-      },
-    }));
+    .map(profile => {
+      // Device descriptors carry their own default browser type (for example,
+      // iPhones default to WebKit). Preserve the requested project browser so
+      // `E2E_BROWSERS=chromium` never depends on an unrelated browser binary.
+      const { defaultBrowserType: _defaultBrowserType, ...device } = profile.device;
+      return {
+        name: `${name}-${profile.name}`,
+        testMatch: repeatableProjectTests,
+        use: {
+          ...(browserDevices[browser] ?? browserDevices.chromium),
+          ...device,
+        },
+      };
+    });
   return [desktop, ...mobile];
 });
 

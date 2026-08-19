@@ -15,7 +15,6 @@ from datetime import datetime, timedelta, timezone
 import time
 from typing import Any
 
-import boto3
 import httpx
 from botocore.exceptions import BotoCoreError, ClientError
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -32,6 +31,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.platform.google_genai import genai, types
 from app.platform.settings.config import settings
+from app.platform.storage.object_storage import get_s3_client
 from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
 from app.platform.settings.runtime_values import get_gemini_api_key, get_runtime_values as get_values
@@ -236,13 +236,7 @@ def _prepare_web_image(data: bytes, output_size: int, quality: int) -> tuple[byt
     return output.getvalue(), output_size, output_size
 
 
-def _get_s3_client():
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.rustfs_endpoint,
-        aws_access_key_id=settings.rustfs_access_key,
-        aws_secret_access_key=settings.rustfs_secret_key,
-    )
+_get_s3_client = get_s3_client
 
 
 async def _upload_optimized(data: bytes) -> str:
@@ -271,7 +265,18 @@ async def delete_derived_asset(url: str) -> None:
         return
     try:
         await run_in_threadpool(_get_s3_client().delete_object, Bucket=settings.rustfs_bucket, Key=key)
-    except Exception:  # noqa: BLE001 - cleanup must never fail the review or worker
+    except Exception as exc:  # noqa: BLE001 - cleanup must never fail the review or worker
+        log_event(
+            action="storage.derived_asset.delete_failed",
+            status=503,
+            level="WARN",
+            component="object_storage",
+            dependency="rustfs",
+            operation="delete_object",
+            object_key=key,
+            error_type=type(exc).__name__,
+            message="Derived asset cleanup failed",
+        )
         return
 
 

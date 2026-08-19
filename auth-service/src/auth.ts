@@ -6,7 +6,15 @@ import { createAuthService } from "./auth-factory.js";
 import { traceTestOtp } from "./otp-trace.js";
 import { createTrackedMailSender, createTrackedSmsGateway } from "./communication-metrics.js";
 
-const database = new Pool({ connectionString: config.databaseUrl });
+const database = new Pool({
+  connectionString: config.databaseUrl,
+  max: config.databasePoolMax,
+  connectionTimeoutMillis: config.databaseConnectionTimeoutMs,
+  idleTimeoutMillis: config.databaseIdleTimeoutMs,
+  query_timeout: config.databaseQueryTimeoutMs,
+  statement_timeout: config.databaseQueryTimeoutMs,
+  application_name: "alphatrade-auth-service",
+});
 
 export const trackedMailSender = createTrackedMailSender(sendTemplateMail, database);
 export const trackedSmsGateway = createTrackedSmsGateway(smsGateway, database);

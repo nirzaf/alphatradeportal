@@ -87,7 +87,8 @@ class ConsoleSmsGateway implements SmsGateway {
       status_code: 200,
       http_status: 200,
       action: "sms.delivery.accepted",
-      message: `Simulated SMS delivery: ${message}`,
+      message: "Simulated SMS delivery accepted",
+      message_size: message.length,
     });
   }
 }
@@ -169,7 +170,6 @@ export class TextLkSmsGateway implements SmsGateway {
         recipient: maskPhoneNumber(phoneNumber),
         failure: error instanceof DOMException && error.name === "AbortError" ? "timeout" : "transport",
         error_type: error instanceof DOMException && error.name === "AbortError" ? "TimeoutError" : "TransportError",
-        error_message: error instanceof Error ? error.message : "sms_transport_error",
         status_code: 503,
         status: 503,
         message: "SMS delivery transport failure",

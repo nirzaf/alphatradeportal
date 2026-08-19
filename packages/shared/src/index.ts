@@ -21,6 +21,7 @@ export { default as Dialog } from "./components/common/Dialog";
 export { default as ResponsiveTable, type ResponsiveTableColumn } from "./components/common/ResponsiveTable";
 export { default as AsyncButton } from "./components/common/AsyncButton";
 export { default as AsyncState } from "./components/common/AsyncState";
+export { default as ErrorBoundary } from "./components/common/ErrorBoundary";
 export { default as Pagination } from "./components/common/Pagination";
 export { default as IconButton, type IconButtonProps } from "./components/common/IconButton";
 export { default as Tooltip, type TooltipProps } from "./components/common/Tooltip";
@@ -35,4 +36,3 @@ export { QuantityStepper, type QuantityStepperProps } from "./components/ui/Quan
 export { Skeleton, type SkeletonProps } from "./components/ui/Skeleton";
 export { EmptyState, type EmptyStateProps } from "./components/ui/EmptyState";
 export * from "./data/srilankaLocations";
-

@@ -11,6 +11,7 @@ import { traceTestOtp } from "./otp-trace.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
 import { syncPortalIdentity, syncPortalIdentityWithRetry } from "./identity-sync.js";
 import type { DeliveryContext, TrackedMailSender, TrackedSmsGateway } from "./communication-metrics.js";
+import { communicationAlreadyAccepted } from "./delivery-ledger.js";
 import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
 
 type CorrelationContext = {
@@ -31,6 +32,9 @@ const SENSITIVE_KEY = /(password|passwd|token|otp|secret|authorization|cookie|ap
 // UUIDs remain valid, as do safe opaque IDs such as corr-a1b2c3d4.
 const CORRELATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
 const DELIVERY_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,179}$/;
+const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const PHONE_RE = /(?<!\d)(?:\+?94|0)7\d{8}(?!\d)/g;
+const URL_CREDENTIAL_RE = /([a-z][a-z0-9+.-]*:\/\/[^\s:/?#]+):[^\s@/?#]+@/gi;
 
 function sanitizeCorrelationId(raw: string | undefined): string | null {
   const value = raw?.trim() ?? "";
@@ -86,7 +90,10 @@ function setCorrelationHeaders(c: Context, requestContext: CorrelationContext): 
 function redactString(value: string, configuredSecrets: string[] = []): string {
   let cleaned = value
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
-    .replace(/(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp[_-]?password)(["']?\s*[:=]\s*["']?)([^\s,;&}\]"']+)/gi, "$1$2[redacted]");
+    .replace(/(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp[_-]?password)(["']?\s*[:=]\s*["']?)([^\s,;&}\]"']+)/gi, "$1$2[redacted]")
+    .replace(URL_CREDENTIAL_RE, "$1:[redacted]@")
+    .replace(EMAIL_RE, "[redacted-email]")
+    .replace(PHONE_RE, "[redacted-phone]");
   for (const secret of configuredSecrets) {
     if (secret.length >= 4) cleaned = cleaned.split(secret).join("[redacted]");
   }
@@ -170,15 +177,15 @@ function logAuthFlow(
 }
 
 export function createAuthApp({ auth, database, config, sendTemplateMail, smsGateway }: AuthAppDependencies) {
-const app = new Hono();
-const configuredSecrets = [
-  config.secret,
-  config.internalMailToken,
-  config.internalAuthAdminToken,
-  config.smtp.password,
-  config.mail?.resendApiKey,
-  config.sms?.textLkApiToken,
-].filter((value): value is string => typeof value === "string" && value.length >= 4);
+  const app = new Hono();
+  const configuredSecrets = [
+    config.secret,
+    config.internalMailToken,
+    config.internalAuthAdminToken,
+    config.smtp.password,
+    config.mail?.resendApiKey,
+    config.sms?.textLkApiToken,
+  ].filter((value): value is string => typeof value === "string" && value.length >= 4);
 
 const trustedOrigins = new Set(config.trustedOrigins.map((origin) => new URL(origin).origin));
 
@@ -218,21 +225,37 @@ app.use("*", async (c, next) => {
 });
 
 app.onError((error, c) => {
-  const requestContext = getCorrelationContext(c);
-  setCorrelationHeaders(c, requestContext);
-    logAuthFlow(
-      c,
-      requestContext,
-      config.environment,
-      actionFromPath(new URL(c.req.url).pathname),
-      "failure",
-      c.res.status,
-    { error: redactString(error instanceof Error ? error.message : "Unhandled error", configuredSecrets) },
+  const requestContext = resolveRequestContext(c);
+  const statusCode = 500;
+  logAuthFlow(
+    c,
+    requestContext,
+    config.environment,
+    actionFromPath(new URL(c.req.url).pathname),
+    "failure",
+    statusCode,
+    { error_type: error instanceof Error ? error.name : "UnknownError" },
   );
-  return c.json({ error: "Internal server error", request_id: requestContext.requestId }, 500);
+  c.header("x-correlation-id", requestContext.requestId);
+  c.header("x-request-id", requestContext.requestId);
+  if (requestContext.parentCorrelationId) {
+    c.header("x-parent-correlation-id", requestContext.parentCorrelationId);
+  }
+  return c.json({
+    error: "Internal server error",
+    code: "INTERNAL_SERVER_ERROR",
+    message: "The service could not complete the request. Please try again.",
+    request_id: requestContext.requestId,
+  }, statusCode);
 });
 
-app.get("/health", (c) => c.json({ status: "ok" }));
+app.get("/health", (c) => c.json({
+  status: "ok",
+  service: "auth-service",
+  version: config.appVersion || "unknown",
+  release: config.releaseSha || "unknown",
+  deployed_at: config.deployedAt || "unknown",
+}));
 
 function codeHash(sessionId: string, code: string): string {
   return createHmac("sha256", config.secret).update(`${sessionId}:${code}`).digest("hex");
@@ -270,7 +293,13 @@ async function currentSession(c: Context, database: AuthAppDependencies["databas
       database,
       { id: result.user.id, email: result.user.email, phoneNumber: result.user.phoneNumber },
       (error, attempt) => {
-        console.error(JSON.stringify({ action: "auth.identity_sync", outcome: "failure", attempt, auth_user_id: result.user.id, error: error instanceof Error ? error.message : "unknown" }));
+        console.error(JSON.stringify({
+          action: "auth.identity_sync",
+          outcome: "failure",
+          attempt,
+          auth_user_id: result.user.id,
+          error_type: error instanceof Error ? error.name : "UnknownError",
+        }));
       },
     );
   }
@@ -382,7 +411,7 @@ app.post("/api/auth/buyer/register", async (c) => {
       "auth.buyer.register",
       400,
       "Buyer identity creation failed",
-      { error: error instanceof Error ? error.message : "unknown", reason: "identity_creation_failed" },
+      { error_type: error instanceof Error ? error.name : "UnknownError", reason: "identity_creation_failed" },
       configuredSecrets,
     );
     return c.json({ error: "REGISTRATION_FAILED" }, 400);
@@ -390,14 +419,14 @@ app.post("/api/auth/buyer/register", async (c) => {
 
   const authUserId = registration?.user?.id;
   if (typeof authUserId !== "string") {
-      safeLog(
-        "error",
-        c,
-        resolveRequestContext(c),
-        config.environment,
-        "failure",
-        "auth.buyer.register",
-        400,
+    safeLog(
+      "error",
+      c,
+      resolveRequestContext(c),
+      config.environment,
+      "failure",
+      "auth.buyer.register",
+      400,
       "Buyer identity creation did not return a user id",
       { reason: "missing_auth_user_id" },
       configuredSecrets,
@@ -430,7 +459,7 @@ app.post("/api/auth/buyer/register", async (c) => {
         {
           reason: "rollback_failed",
           phone: maskPhoneNumber(phone),
-          error: rollbackError instanceof Error ? rollbackError.message : "unknown",
+          error_type: rollbackError instanceof Error ? rollbackError.name : "UnknownError",
         },
         configuredSecrets,
       );
@@ -459,7 +488,7 @@ app.post("/api/auth/buyer/register", async (c) => {
           reason: "email_delivery_failed",
           phone: maskPhoneNumber(phone),
           email: suppliedEmail,
-          error: error instanceof Error ? error.message : "unknown",
+          error_type: error instanceof Error ? error.name : "UnknownError",
         },
         configuredSecrets,
       );
@@ -819,6 +848,9 @@ app.post("/internal/mail/send", async (c) => {
     correlationId: sanitizeCorrelationId(c.req.header("x-correlation-id")) ?? sanitizeCorrelationId(c.req.header("x-request-id")),
     source: "backend",
   };
+  if (context.deliveryKey && await communicationAlreadyAccepted(database, context.deliveryKey)) {
+    return c.json({ ok: true, replayed: true });
+  }
   await sendTemplateMail(body.template, body.to, body.data ?? {}, context);
   return c.json({ ok: true });
 });
@@ -841,6 +873,9 @@ app.post("/internal/sms/send", async (c) => {
     correlationId: sanitizeCorrelationId(c.req.header("x-correlation-id")) ?? sanitizeCorrelationId(c.req.header("x-request-id")),
     source: "backend",
   };
+  if (context.deliveryKey && await communicationAlreadyAccepted(database, context.deliveryKey)) {
+    return c.json({ ok: true, replayed: true });
+  }
   if ("sendMessageWithContext" in smsGateway && typeof smsGateway.sendMessageWithContext === "function") {
     await smsGateway.sendMessageWithContext(body.to, body.message.trim(), purpose, context);
   } else {

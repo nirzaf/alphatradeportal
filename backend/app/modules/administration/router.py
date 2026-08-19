@@ -17,7 +17,7 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.platform.observability.audit import AuditEvent
 from app.platform.auth.admin_client import AuthAuditLog
-from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, flush_pending as flush_outbox
+from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, SmsOutbox
 from app.modules.orders.public import Order, OrderOverrideError, override_decision
 from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
 from app.modules.media.public import MediaAssetJob
@@ -1082,15 +1082,34 @@ async def reprocess_image_enhancements(
 @router.post("/maintenance/outbox/retry")
 async def retry_outbox(body: ReasonRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, int]:
     _require_confirmation(body.confirmation, "RETRY OUTBOX")
-    failed = (await db.execute(select(EmailOutbox).where(EmailOutbox.status == "failed").limit(100).with_for_update(skip_locked=True))).scalars().all()
-    for entry in failed:
+    failed_email = (await db.execute(select(EmailOutbox).where(EmailOutbox.status == "failed").limit(100).with_for_update(skip_locked=True))).scalars().all()
+    failed_sms = (await db.execute(select(SmsOutbox).where(SmsOutbox.status == "failed").limit(100).with_for_update(skip_locked=True))).scalars().all()
+    for entry in [*failed_email, *failed_sms]:
         entry.status = "pending"
         entry.retry_count = 0
         entry.last_error = None
         entry.next_attempt_at = None
-    delivered = await flush_outbox(db, max_items=100)
-    await audit_service.record_event(db, event_type="super_admin_outbox_retry", actor_id=super_admin.id, target_type="email_outbox", new={"retried": len(failed), "delivered": delivered}, reason=body.reason, request_id=request.headers.get("x-request-id"))
-    return {"retried": len(failed), "delivered": delivered}
+    retried = len(failed_email) + len(failed_sms)
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_outbox_retry",
+        actor_id=super_admin.id,
+        target_type="notification_outbox",
+        new={
+            "retried": retried,
+            "retried_email": len(failed_email),
+            "retried_sms": len(failed_sms),
+            "delivered": 0,
+        },
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id"),
+    )
+    return {
+        "retried": retried,
+        "retried_email": len(failed_email),
+        "retried_sms": len(failed_sms),
+        "delivered": 0,
+    }
 
 
 @router.get("/communications/usage", response_model=CommunicationUsageOut)

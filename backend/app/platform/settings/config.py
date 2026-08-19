@@ -1,10 +1,13 @@
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     environment: str = "development"
     log_level: str = "INFO"
+    app_version: str = "1.0.0"
+    release_sha: str = "unknown"
+    deployed_at: str = "unknown"
     base_domain: str = "localhost"
     buyer_base_url: str = ""
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
@@ -15,8 +18,13 @@ class Settings(BaseSettings):
     internal_mail_token: str = "local-mail-token"
     internal_auth_admin_token: str = "local-auth-admin-token"
     cors_origins: str = "http://localhost:5173,http://localhost:5174,http://localhost:5175"
-    database_pool_size: int = 10
-    database_max_overflow: int = 20
+    database_pool_size: int = Field(default=10, ge=1, le=50)
+    database_max_overflow: int = Field(default=20, ge=0, le=50)
+    database_pool_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    database_connect_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    database_command_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    health_database_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
+    health_auth_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
     # Optional inventory module (spec §7): stock checks/reservations apply only when enabled
     enable_inventory: bool = False
     # Idempotency keys are retained for this long (spec §8.2)
@@ -38,6 +46,9 @@ class Settings(BaseSettings):
     rustfs_secret_key: str = "alphatrade-secret"
     rustfs_bucket: str = "products"
     rustfs_public_url: str = "http://localhost:9000"
+    object_storage_connect_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    object_storage_read_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
+    object_storage_max_attempts: int = Field(default=2, ge=1, le=5)
     min_image_dimension_px: int = 200
     max_image_dimension_px: int = 6000
     product_upload_ttl_hours: int = 1

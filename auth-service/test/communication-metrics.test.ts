@@ -10,6 +10,21 @@ const {
   createTrackedSmsGateway,
   recordCommunicationEvent,
 } = await import("../src/communication-metrics.js");
+const { communicationAlreadyAccepted } = await import("../src/delivery-ledger.js");
+
+test("delivery replay checks fail closed when their ledger is unavailable", async () => {
+  await assert.rejects(
+    () => communicationAlreadyAccepted({ query: async () => { throw new Error("db down"); } }, "email-outbox:42"),
+    /DELIVERY_IDEMPOTENCY_UNAVAILABLE/,
+  );
+});
+
+test("delivery replay checks identify an already accepted key", async () => {
+  const accepted = await communicationAlreadyAccepted({
+    query: async () => ({ rows: [{ present: 1 }] }),
+  }, "email-outbox:42");
+  assert.equal(accepted, true);
+});
 
 type DatabasePool = {
   query: (text: string, values?: unknown[]) => Promise<unknown>;

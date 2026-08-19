@@ -42,6 +42,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
             "detail": "VALIDATION_ERROR",
+            "code": "VALIDATION_ERROR",
             "message": "; ".join(messages),
             "request_id": request_id,
         },
@@ -130,6 +131,7 @@ async def unhandled_error_handler(request: Request, exc: Exception):
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
             "detail": "INTERNAL_SERVER_ERROR",
+            "code": "INTERNAL_SERVER_ERROR",
             "message": "The service could not complete the request. Please try again.",
             "request_id": request_id,
         },

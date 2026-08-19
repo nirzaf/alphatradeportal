@@ -49,6 +49,7 @@ This document is the authoritative specification for implementation, testing, an
 | 3.7 | 2026-08-18 | — | Onboarding & catalog wave: buyer onboarding captures mandatory business name plus province/district/city/street billing address (migration `022_buyer_billing_address`); product creation defaults stock to 0; catalog full-text search executes the migration-011 GIN index expression verbatim via raw SQL for index-backed search |
 | 3.8 | 2026-08-19 | — | Requirement-gap completion: server-side Sri Lankan location integrity, authoritative cancellation-history refetch, buyer stock visibility, staff in-app order notifications, append-only order-item adjustment auditing, PostgreSQL `pg_trgm` substring search, and dedicated invoice-secret enforcement are implemented; migration `023_feature_improvements` carries the additive schema/index changes |
 | 3.9 | 2026-08-19 | — | Super Admin cockpit read model, strict UTC period presets, provider-accepted communication delivery ledger with idempotent outbox keys, localized modular cockpit panels, generated API contracts, and migration `024_communication_ledger` |
+| 4.0 | 2026-08-20 | — | Enterprise reliability hardening: database invariants and bounded pool/connect/command timeouts, cross-service release metadata, symmetric email/SMS recovery, accepted-delivery replay suppression plus Resend idempotency, frontend error isolation, graceful shutdown, staged deployment with automatic rollback, sanitized diagnostics, debugging/failure runbooks, and migration `025_reliability_invariants` |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -659,8 +660,10 @@ Operational controls:
 | Structured observability workflow | Implemented | Standardized JSON event fields (`action`, `status`, `status_code`, `duration_ms`, `error_type`, `error_message`), bounded Loki labels (`service`, `environment`, `level`, `component`, `log_type`), and cross-service correlation propagation |
 | Metrics & alerts | Grafana panels cover request volume/errors/latency, order submission rate, auth failures, mail outbox backlog, log-pipeline errors, and top `pg_stat_statements`; disk/TLS alerts remain host-provider responsibilities |
 | Error tracking | Sentry (or equivalent) for FastAPI and auth service |
-| Graceful shutdown | Uvicorn graceful drain; worker restart policy `unless-stopped` |
-| Dependency timeouts | DB statement timeout 5 s; JWKS fetch timeout 5 s (implemented); mail API timeout is configurable (`MAIL_REQUEST_TIMEOUT_MS`, 10 s default) with outbox retry |
+| Graceful shutdown | Uvicorn lifespan drain, auth HTTP/pool drain, SIGTERM-aware supervised worker cancellation, persisted stale-claim recovery, and 30-second production Compose grace periods |
+| Dependency timeouts | DB pool/connect/command defaults 10 s/10 s/30 s; readiness DB/auth 3 s; JWKS 5 s; object storage connect/read 5 s/15 s with two total attempts; mail/SMS 10 s; Gemini 120 s |
+| Deployment failure recovery | Exact CI commit is validated and built in staging before activation; live source is snapshotted and automatically restored/rebuilt if post-activation health gates fail; persistent secrets/certificates/backups/data are excluded |
+| Safe diagnostics | `npm run diagnose -- [--production] [--correlation-id ID] [--order-id ID] [--job-id ID]`; read-only, constrained, sanitized, and documented in `docs/DEBUGGING.md` |
 | Auth-service degradation | If auth-service is down: existing valid JWTs continue to work for read endpoints; sign-in and token issuance fail closed with a clear maintenance message |
 
 Runbook note:
@@ -716,6 +719,8 @@ The fast suite covers backend units, frontend components/typechecks, and auth-se
 | 21 | Post-approval PDF invoice generation, 7-day token download, and Text.lk SMS queue | Implemented (`backend/tests/test_invoices.py`, `auth-service/test/sms.test.ts`) |
 | 22 | Buyer cancellation before approval releases stock and alerts admins | Implemented (real PostgreSQL; `backend/tests/test_orders.py`, `auth-service/test/templates.test.ts`) |
 | 23 | Promo broadcast creates unread in-app notifications for all active buyers, queues SMS to buyers with a phone, and queues email to verified-email buyers | Implemented — backend coverage verifies per-buyer notification creation and channel counts |
+| 24 | Database/provider/worker failure bounds, transaction rollback, stale recovery, duplicate suppression, and terminal retry | Implemented — unit and PostgreSQL integration suites cover timeouts/configuration, rollback, concurrency, retry budgets, leases, and operator recovery |
+| 25 | Frontend render failure isolation and server request-ID retention | Implemented — shared Vitest coverage plus all three SPA root integration points |
 
 ---
 
@@ -761,6 +766,7 @@ intentionally bounded previews.
 | **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
 | **Abandoned reservation expiry** *(optional inventory module)* | Implemented | PostgreSQL worker locks stale submitted orders with `SKIP LOCKED`, releases outstanding reservations exactly once, cancels the order, and appends history; configured by `RESERVATION_EXPIRY_*` |
 | **Idempotent order creation** | Implemented | `Idempotency-Key` header + SHA-256 payload hash, 24h TTL (§8.2); test_orders.py |
+| **Reliability, diagnostics, and recoverability contract** | Implemented | `docs/RELIABILITY.md` classifies existing/partial/missing/incorrect/not-justified mechanisms and defines invariants/failure matrix; migration `025_reliability_invariants`; `npm run diagnose`; bounded DB/storage/provider boundaries; symmetric outbox recovery; graceful shutdown; staged automatic deployment rollback; deterministic unit/integration coverage |
 | **Immutable order snapshots** | Implemented | Buyer + product snapshots on Order/OrderItem at submission (§8.3); test_orders.py |
 | **Order state machine + history** | Implemented | `submitted → approved/rejected → processing → dispatched → delivered` (buyer cancel before approval, admin cancel after); `backend/app/modules/orders/state_machine.py` + `order_status_history` (§9); test_orders.py |
 | **Admin order processing suite** | Implemented | `backend/app/modules/orders/admin_router.py`: list/detail, `POST .../approve`, `POST .../reject` (structured `reason_code` + `custom_reason`), `POST .../alter` (quantity reduction/removal with structured reason, auto-reject on full removal), `PATCH .../status`, fulfillment, shipment (§10.2) |
@@ -879,8 +885,8 @@ main.py (FastAPI app, router registration, health endpoints)
   │     ├── storage/           object_storage.py (RustFS / S3 operations), image_processing.py (Gemini & WebP processing)
   │     ├── observability/     audit.py (AuditEvent & audit logging), observability.py, redaction.py
   │     └── settings/          runtime_settings.py (SystemSetting & dynamic settings), config.py (feature flags), secrets.py
-  └── migrations/              Alembic head 024_communication_ledger
-                              (024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
+  └── migrations/              Alembic head 025_reliability_invariants
+                              (025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
                                021 invoices + SMS outbox;
                                014 optimistic locking; 013 staged uploads;
                                012 pg_stat_statements; 020 media library)
@@ -1017,9 +1023,10 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | `GET /api/admin/buyers` | `BuyersSection.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/modules/administration/auth_service.py`, `backend/app/modules/administration/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `024_communication_ledger`; `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py` |
+| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `025_reliability_invariants`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py`; core order/catalog/outbox checks in migration 025 |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Vitest suites in each frontend's `src/test/`; auth tests in `auth-service/test/`; cross-service/browser journeys in `e2e/`; local runners in `scripts/run-*-tests.sh`; coverage gate in `scripts/run-coverage.sh`; no hosted CI workflows (tests run locally/manually) |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
+| Reliability and debugging | §17–§20 | `backend/app/platform/http/`, `database/`, `observability/`, `storage/`; durable feature jobs under `backend/app/modules/*`; `scripts/diagnose.py`; `infra/github-runners/deploy-commit` | Shared `ErrorBoundary`, request-ID-aware `RequestError`, `docs/RELIABILITY.md`, `docs/DEBUGGING.md`, and AI maps in `AGENTS.md` |
 | Daily production maintenance loop | §19 | — | `docs/MAINTAINER_LOG_OPERATIONS.md`: non-interactive credential policy, loopback Loki/Grafana observation, authenticated redacted API fallback, correlation tracing, validation/deployment gates, and post-deployment checks |
 | Base-domain configuration | §18, §19 | — | `.env` `BASE_DOMAIN` is the single hostname root; `nginx/Dockerfile` generates host routing; Vite receives `VITE_BASE_DOMAIN`; certificate SAN defaults derive from the same value |
 

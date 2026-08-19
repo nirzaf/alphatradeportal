@@ -52,12 +52,18 @@ test("password visibility is accessible and consistent across all portals", asyn
 });
 
 test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ page }, testInfo) => {
-  // A serial-suite retry starts from the beginning but intentionally keeps the
-  // first attempt's database state for diagnostics. Use a distinct identity so
-  // the registration check remains idempotent across retries.
-  const phoneNumber = testInfo.retry === 0 ? "0771111111" : "0771111122";
-  const normalizedPhoneNumber = testInfo.retry === 0 ? "+94771111111" : "+94771111122";
-  const email = testInfo.retry === 0 ? "mobile-buyer@e2e.example.com" : "mobile-buyer-retry@e2e.example.com";
+  // Projects and retries share the same seeded database. Derive a stable,
+  // project-specific identity so the browser matrix is repeatable without
+  // weakening duplicate-account behavior.
+  const identitySeed = `${testInfo.project.name}:${testInfo.retry}`;
+  const identityNumber = [...identitySeed].reduce(
+    (hash, character) => (hash * 31 + character.charCodeAt(0)) % 10_000_000,
+    0,
+  ).toString().padStart(7, "0");
+  const phoneNumber = `077${identityNumber}`;
+  const normalizedPhoneNumber = `+94${phoneNumber.slice(1)}`;
+  const projectSlug = testInfo.project.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+  const email = `mobile-buyer-${projectSlug}-${testInfo.retry}@e2e.example.com`;
 
   await page.goto(BUYER_URL);
   await page.getByRole("button", { name: "Create buyer account" }).click();
@@ -69,7 +75,7 @@ test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ p
   await page.getByRole("button", { name: "Send verification code" }).click();
 
   await expect(page.getByLabel("Verification code", { exact: true })).toBeVisible();
-  await expect(page.getByRole("status")).toContainText(testInfo.retry === 0 ? "+9477****11" : "+9477****22");
+  await expect(page.getByRole("status")).toContainText(`+9477****${phoneNumber.slice(-2)}`);
   const tokenStatusBeforeVerification = await page.evaluate(async (authUrl) => {
     // Better Auth intentionally keeps the temporary first-factor session so
     // the OTP challenge can be completed. The security boundary is the JWT:
