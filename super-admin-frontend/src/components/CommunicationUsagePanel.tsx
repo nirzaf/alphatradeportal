@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useState } from "react";
+import { useLanguage } from "@alphatrade/shared";
+import {
+  Activity,
+  CalendarRange,
+  CheckCircle2,
+  CircleAlert,
+  Mail,
+  MessagesSquare,
+  MessageSquare,
+  RefreshCw,
+} from "lucide-react";
+import * as api from "@/api/superAdmin";
+
+function formatInputDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatInputMonth(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+function defaultFilterState() {
+  const today = new Date();
+  return {
+    fromDate: formatInputDate(new Date(today.getFullYear(), today.getMonth(), 1)),
+    toDate: formatInputDate(today),
+    month: formatInputMonth(today),
+  };
+}
+
+export default function CommunicationUsagePanel() {
+  const { t } = useLanguage();
+  const defaults = useMemo(defaultFilterState, []);
+  const [filterMode, setFilterMode] = useState<"dateRange" | "month">("dateRange");
+  const [fromDate, setFromDate] = useState(defaults.fromDate);
+  const [toDate, setToDate] = useState(defaults.toDate);
+  const [month, setMonth] = useState(defaults.month);
+  const [report, setReport] = useState<api.CommunicationUsage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function loadUsage() {
+    setLoading(true);
+    setError("");
+    try {
+      if (filterMode === "month") {
+        setReport(await api.communicationUsage({ month }));
+      } else {
+        setReport(await api.communicationUsage({ date_from: fromDate, date_to: toDate }));
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("unableLoad"));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadUsage();
+    // Intentionally load initially on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const metrics = report
+    ? [
+        {
+          label: t("emailsSent"),
+          value: report.emailSent,
+          icon: Mail,
+          tone: "text-brand-dark",
+        },
+        {
+          label: t("smsSent"),
+          value: report.smsSent,
+          icon: MessageSquare,
+          tone: "text-success-text",
+        },
+        {
+          label: t("totalMessagesSent"),
+          value: report.totalSent,
+          icon: Activity,
+          tone: "text-ink",
+        },
+      ]
+    : [];
+
+  return (
+    <section
+      className="mt-4 overflow-hidden rounded-xl border border-border bg-white shadow-sm"
+      aria-labelledby="communication-usage-title"
+    >
+      <header className="flex flex-col gap-4 border-b border-border p-5 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-brand-dark">
+            <MessagesSquare size={18} aria-hidden="true" />
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.14em]">
+              {t("communicationUsageKicker")}
+            </span>
+          </div>
+          <h2
+            id="communication-usage-title"
+            className="m-0 font-display text-lg font-extrabold"
+          >
+            {t("communicationUsageTitle")}
+          </h2>
+          <p className="m-0 mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
+            {t("communicationUsageDescription")}
+          </p>
+        </div>
+        {report && (
+          <span className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-full bg-success-soft px-3 text-[11px] font-extrabold text-success-text">
+            <CheckCircle2 size={14} aria-hidden="true" />
+            {report.dateFrom} – {report.dateTo}
+          </span>
+        )}
+      </header>
+
+      <div className="border-b border-border bg-surface-subtle p-4">
+        <div className="mb-3 flex items-center gap-2">
+          <span className="text-[11px] font-extrabold text-ink-muted">
+            {t("filterMode")}:
+          </span>
+          <div className="inline-flex rounded-lg border border-border bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setFilterMode("dateRange")}
+              className={`min-h-9 rounded-md px-3 text-xs font-bold transition-colors cursor-pointer ${
+                filterMode === "dateRange"
+                  ? "bg-brand text-white"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              {t("communicationDateRange")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterMode("month")}
+              className={`min-h-9 rounded-md px-3 text-xs font-bold transition-colors cursor-pointer ${
+                filterMode === "month"
+                  ? "bg-brand text-white"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              {t("communicationMonth")}
+            </button>
+          </div>
+        </div>
+
+        <form
+          className="flex flex-wrap items-end gap-2.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void loadUsage();
+          }}
+        >
+          {filterMode === "dateRange" ? (
+            <>
+              <label className="grid min-w-[150px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted">
+                {t("fromDate")}
+                <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-3 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
+                  <CalendarRange
+                    size={15}
+                    className="text-ink-subtle"
+                    aria-hidden="true"
+                  />
+                  <input
+                    aria-label={t("fromDate")}
+                    type="date"
+                    value={fromDate}
+                    max={toDate}
+                    onChange={(event) => setFromDate(event.target.value)}
+                    className="min-w-0 flex-1 border-0 bg-transparent text-xs text-ink outline-none"
+                  />
+                </span>
+              </label>
+              <label className="grid min-w-[150px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted">
+                {t("toDate")}
+                <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-3 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
+                  <CalendarRange
+                    size={15}
+                    className="text-ink-subtle"
+                    aria-hidden="true"
+                  />
+                  <input
+                    aria-label={t("toDate")}
+                    type="date"
+                    value={toDate}
+                    min={fromDate}
+                    onChange={(event) => setToDate(event.target.value)}
+                    className="min-w-0 flex-1 border-0 bg-transparent text-xs text-ink outline-none"
+                  />
+                </span>
+              </label>
+            </>
+          ) : (
+            <label className="grid min-w-[180px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted">
+              {t("selectMonth")}
+              <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-3 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
+                <CalendarRange
+                  size={15}
+                  className="text-ink-subtle"
+                  aria-hidden="true"
+                />
+                <input
+                  aria-label={t("selectMonth")}
+                  type="month"
+                  value={month}
+                  onChange={(event) => setMonth(event.target.value)}
+                  className="min-w-0 flex-1 border-0 bg-transparent text-xs text-ink outline-none"
+                />
+              </span>
+            </label>
+          )}
+
+          <button
+            type="submit"
+            disabled={
+              loading ||
+              (filterMode === "dateRange" ? !fromDate || !toDate : !month)
+            }
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand bg-brand px-4 text-xs font-extrabold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            {loading ? t("refreshing") : t("runCommunicationReport")}
+          </button>
+        </form>
+      </div>
+
+      {error && (
+        <div
+          className="m-4 flex items-start gap-2 rounded-lg border border-error/20 bg-error-soft px-3.5 py-3 text-xs text-error-text"
+          role="alert"
+        >
+          <CircleAlert
+            size={15}
+            className="mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
+          {error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
+        {metrics.map((metric) => {
+          const Icon = metric.icon;
+          return (
+            <article
+              key={metric.label}
+              className="flex min-h-[108px] flex-col justify-between rounded-xl border border-border bg-surface-subtle p-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="block text-[11px] font-bold text-ink-muted">
+                  {metric.label}
+                </span>
+                <Icon size={18} className="text-ink-subtle" aria-hidden="true" />
+              </div>
+              <strong
+                className={`mt-2 block font-display text-2xl font-extrabold leading-none tabular-nums ${metric.tone}`}
+              >
+                {loading ? "—" : metric.value.toLocaleString()}
+              </strong>
+            </article>
+          );
+        })}
+      </div>
+
+      <p className="m-0 border-t border-border px-5 py-3.5 text-[11px] leading-relaxed text-ink-muted">
+        {t("successfulDeliveriesOnly")}
+      </p>
+    </section>
+  );
+}

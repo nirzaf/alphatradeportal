@@ -21,7 +21,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
     "media": {"catalog"},
     "notifications": set(),
     "orders": {"buyers", "inventory", "notifications"},
-    "reporting": {"buyers", "catalog", "notifications"},
+    "reporting": {"buyers", "catalog", "notifications", "orders"},
 }
 
 # Canonical public-facade contracts. Any symbol a feature module exposes to
@@ -98,6 +98,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "enqueue_media_asset",
     },
     "notifications": {
+        "CommunicationDeliveryEvent",
         "EmailOutbox",
         "Notification",
         "SmsOutbox",

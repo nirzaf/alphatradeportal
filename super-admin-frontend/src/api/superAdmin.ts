@@ -8,6 +8,9 @@ export type EligibleOrder = { id: number; order_number: string; business: string
 export type ImageEnhancementSummary = { queued: number; processing: number; failed: number; lastError: string | null };
 export type ImageEnhancementUsageDay = { date: string; requested: number; providerAttempts: number; completed: number; failed: number };
 export type ImageEnhancementUsage = { dateFrom: string; dateTo: string; requested: number; providerAttempts: number; completed: number; failed: number; queued: number; processing: number; statusBreakdown: Record<string, number>; daily: ImageEnhancementUsageDay[] };
+export type CommunicationUsage = { dateFrom: string; dateTo: string; emailSent: number; smsSent: number; totalSent: number };
+export type CockpitSummary = components["schemas"]["CockpitSummary"];
+export type QueueSummary = components["schemas"]["DeliveryQueue"];
 export type PageMeta = { page: number; limit: number; totalCount: number; nextPage: number | null };
 export type Confirmation = { reason: string; confirmation: string };
 export type UserFilters = { page?: number; search?: string; role?: string; status?: string };
@@ -46,6 +49,8 @@ export const audit = (filters: AuditFilters = {}) => request<{items: Audit[]} & 
 export const orders = (filters: { page?: number; search?: string; decision?: string } = {}) => request<{items: EligibleOrder[]} & PageMeta>(`/super-admin/orders?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
 export const health = () => request<{status:string;checks:Record<string,string>;outboxPending:number;settings:Record<string,unknown>;imageEnhancement: ImageEnhancementSummary}>("/super-admin/system/health");
 export const imageEnhancementUsage = (filters: { date_from?: string; date_to?: string } = {}) => request<components["schemas"]["ImageEnhancementUsageOut"]>(`/super-admin/image-enhancements/usage?${queryString(filters)}`);
+export const communicationUsage = (filters: { date_from?: string; date_to?: string; month?: string } = {}) => request<components["schemas"]["CommunicationUsageOut"]>(`/super-admin/communications/usage?${queryString(filters)}`);
+export const cockpitSummary = (filters: { date_from?: string; date_to?: string; month?: string } = {}) => request<CockpitSummary>(`/super-admin/cockpit/summary?${queryString(filters)}`);
 export const settings = () => request<{values:Record<string,unknown>}>("/super-admin/settings");
 export const databaseEntities = () => request<{entities: DatabaseEntity[]}>("/super-admin/database/entities");
 export const databaseRecords = (entity: string, filters: { page?: number; search?: string; filter_field?: string; filter_value?: string; sort?: string; direction?: string } = {}) => request<DatabaseRecordPage>(`/super-admin/database/entities/${encodeURIComponent(entity)}/records?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`);

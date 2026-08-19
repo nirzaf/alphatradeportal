@@ -24,7 +24,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Reverse proxy | Nginx 1.27 (Alpine) | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, CDN proxy, rate limiting |
 | Buyer Portal | React 19 + Vite 6 | Buyer SPA: catalog, cart, order history, dashboard |
 | Admin Console | React 19 + Vite 6 | Admin SPA: order management, buyer approval, catalog, KPIs |
-| Super Admin Portal | React 19 + Vite 6 | Super Admin SPA: user management, bulk actions, order overrides, curated database inspection, live logs, settings, audit, and health; email-OTP elevation required |
+| Super Admin Portal | React 19 + Vite 6 | Super Admin cockpit plus user management, bulk actions, order overrides, curated database inspection, live logs, settings, audit, communications, and health; email-OTP elevation required |
 | Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
 | Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
 | Email delivery | Resend HTTPS API (production); SMTP fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
@@ -115,9 +115,10 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── buyers/             # users_router, onboarding_router, portal_router, admin_router (approve/suspend), models, schemas
 │   │   │   ├── catalog/            # products_router (catalog + admin CRUD + categories + image enhancement), router (legacy sync), uploads_router, service, uploads
 │   │   │   ├── orders/             # router (submit/list/detail/cancel/invoice), admin_router (approve/reject/alter/status/items/shipment), state_machine, invoice_generator, invoice_tokens, reservation_expiry, override
-│   │   │   ├── notifications/      # router, outbox (email + SMS), email_outbox, sms_outbox, worker
+│   │   │   ├── notifications/      # router, outbox (email + SMS), provider-accepted delivery ledger, email_outbox, sms_outbox, worker
 │   │   │   ├── media/              # router (media library CRUD/upload/enhance/sync), media_enhancement, image_enhancement, worker
 │   │   │   ├── inventory/          # services (feature-flagged stock checks/reservations)
+│   │   │   ├── reporting/          # portal/admin read models plus protected Super Admin cockpit summary
 │   │   │   └── administration/     # router (super-admin), business_content_router (incl. promo broadcast), system_logs_router, runtime_settings, database_inspector, auth_service, audit, retention
 │   │   ├── platform/               # Cross-cutting infrastructure shared by all modules
 │   │   │   ├── auth/               # jwt_verifier (EdDSA/JWKS), jwks_cache
@@ -128,7 +129,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
 │   │   │   ├── observability/      # observability.py, redaction.py
 │   │   │   └── settings/           # config.py (feature flags), secrets.py
-│   │   └── migrations/versions/    # Alembic through revision 023_feature_improvements
+│   │   └── migrations/versions/    # Alembic through revision 024_communication_ledger
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -275,6 +276,7 @@ application flows.
 | GET | `/api/super-admin/audit-logs` | Super Admin (elevated) | Combined audit logs |
 | GET | `/api/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV |
 | GET | `/api/super-admin/system/health` | Super Admin (elevated) | System health checks |
+| GET | `/api/v1/super-admin/cockpit/summary` | Super Admin (elevated) | Bounded UTC-period cockpit summary for business, order flow, inventory, communications, operations, health, security, and recent activity; commercial averages are selected-period scoped |
 | POST | `/api/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry failed outbox entries |
 | GET | `/api/admin/media` | Admin | Paginated media library with search, MIME filtering, and sorting |
 | POST | `/api/admin/media/upload` | Admin | Upload up to 20 validated JPEG, PNG, WebP, or AVIF assets |
@@ -458,7 +460,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `023_feature_improvements`, before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `024_communication_ledger`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 

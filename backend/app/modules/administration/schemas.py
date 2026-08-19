@@ -77,6 +77,14 @@ class ImageEnhancementUsageOut(BaseModel):
     daily: list[ImageEnhancementUsageDay]
 
 
+class CommunicationUsageOut(BaseModel):
+    date_from: str = Field(alias="dateFrom")
+    date_to: str = Field(alias="dateTo")
+    email_sent: int = Field(alias="emailSent")
+    sms_sent: int = Field(alias="smsSent")
+    total_sent: int = Field(alias="totalSent")
+
+
 class AuditLogOut(BaseModel):
     source: str
     event_type: str

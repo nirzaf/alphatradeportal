@@ -264,8 +264,52 @@ All `/api/super-admin/*` routes require the `super_admin` role and a valid 15-mi
 | GET | `/api/super-admin/audit-logs/export` | Stream the same filtered logs as formula-safe CSV (50,000-row cap) |
 | GET | `/api/super-admin/system/health` | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics |
 | GET | `/api/super-admin/image-enhancements/usage` | View bounded AI enhancement job/provider-attempt totals and daily activity for the current month or a supplied UTC date range (maximum 367 days) |
+| GET | `/api/v1/super-admin/communications/usage` | View successful provider-accepted Email and SMS delivery totals for a custom date range or month filter |
+| GET | `/api/v1/super-admin/cockpit/summary` | Read the protected Super Admin cockpit summary: period-scoped buyer, commercial-order, catalog/inventory, communication-ledger, queue, health, security, and bounded activity metrics |
 | POST | `/api/super-admin/maintenance/outbox/retry` | Retry failed outbox email entries |
 | POST | `/api/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |
+
+`/api/v1/super-admin/cockpit/summary` accepts either `month=YYYY-MM` or the
+inclusive UTC pair `date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`. The default is the
+current UTC month through today; conflicting or one-sided filters return `422`,
+and ranges longer than 366 inclusive days are rejected. The response is a
+bounded read model rather than a raw table dump. Commercial order value uses
+`submitted`, `approved`, `processing`, `dispatched`, and `delivered` only;
+`rejected` and `cancelled` are reported in the status breakdown but excluded
+from gross and average value.
+
+The cockpit order average is the selected-period average of commercial orders;
+`grossOrderValue` remains the all-time commercial total, while
+`periodGrossOrderValue`, `duringPeriod`, and `createdToday` are period-scoped.
+The operations read model includes email/SMS, image-enhancement, media, and
+staged product-upload queues where those persisted queues exist. `queueHealth`
+describes queue configuration only; it is not a worker-heartbeat claim.
+Health exposes `healthy`, `degraded`, or `critical` based on dependency state
+and meaningful failed queues, plus bounded recent Loki error/warning counts.
+
+The cockpit intentionally does not claim worker heartbeats, aged-image SLAs,
+retention/churn analytics, recipient-level communication history, or
+pre-ledger communication totals. Those require authoritative source data or
+thresholds that are not currently persisted; the response reports only the
+bounded signals described above.
+
+Cockpit source map: buyer totals and registrations come from `portal_users`;
+order counts/status/value/recent orders come from `orders`; inventory comes
+from `products` (`stock - reserved_stock`) and runtime `enable_inventory`;
+accepted communications come only from `communication_delivery_events`; queue
+state comes from `email_outbox`, `sms_outbox`, `product_image_jobs`,
+`media_asset_jobs`, and `staged_product_uploads`; security aggregates use
+`auth_audit_logs`, `auth_sessions`, `portal_users`, and `audit_events`; health
+uses bounded dependency probes and Loki readiness/query results.
+
+Communication totals come from `communication_delivery_events`, written only
+after the centralized auth-service provider accepts an email or SMS. The
+ledger has a unique delivery key so outbox retries cannot double-count. A
+ledger write failure does not turn a provider-successful delivery into an
+outbox failure, and the ledger stores no recipient, message, OTP, token, or
+credential data. The older `/communications/usage` route remains as a
+compatibility view during migration and falls back to historical audit rows
+only when no ledger rows exist for the requested period.
 
 The database endpoints are intentionally not a general SQL or CRUD interface.
 The service exposes a fixed SQLAlchemy entity registry, validates all
@@ -299,7 +343,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `023_feature_improvements`. Migration 013 adds
+- The backend schema head is `024_communication_ledger`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

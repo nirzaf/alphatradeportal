@@ -1,13 +1,11 @@
 import { serve } from "@hono/node-server";
 import { createAuthApp } from "./app.js";
-import { auth, database } from "./auth.js";
+import { auth, database, trackedMailSender, trackedSmsGateway } from "./auth.js";
 import { assertProductionSecrets, config } from "./config.js";
-import { sendTemplateMail } from "./mailer.js";
-import { smsGateway } from "./sms.js";
 
 assertProductionSecrets();
 
-const app = createAuthApp({ auth, database, config, sendTemplateMail, smsGateway });
+const app = createAuthApp({ auth, database, config, sendTemplateMail: trackedMailSender, smsGateway: trackedSmsGateway });
 
 serve({
   fetch: app.fetch,

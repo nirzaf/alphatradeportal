@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import type { config as productionConfig } from "./config.js";
-import type { sendTemplateMail as productionSendTemplateMail } from "./mailer.js";
 import { isMailTemplate } from "./templates.js";
 import { isSyntheticPhoneEmail, maskPhoneNumber, normalizeSriLankanMobile, syntheticEmailForPhone } from "./phone.js";
 import type { SmsGateway } from "./sms.js";
@@ -11,6 +10,7 @@ import { OtpDeliveryUnavailableError } from "./otp-delivery.js";
 import { traceTestOtp } from "./otp-trace.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
 import { syncPortalIdentity, syncPortalIdentityWithRetry } from "./identity-sync.js";
+import type { DeliveryContext, TrackedMailSender, TrackedSmsGateway } from "./communication-metrics.js";
 
 type CorrelationContext = {
   requestId: string;
@@ -21,18 +21,24 @@ type AuthAppDependencies = {
   auth: any;
   database: { query: <T = any>(text: string, values?: any[]) => Promise<{ rows: T[]; rowCount: number | null; [key: string]: any }> };
   config: typeof productionConfig;
-  sendTemplateMail: typeof productionSendTemplateMail;
-  smsGateway: SmsGateway;
+  sendTemplateMail: TrackedMailSender;
+  smsGateway: SmsGateway | TrackedSmsGateway;
 };
 
 const SENSITIVE_KEY = /(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp|credential|mfa)/i;
 // Accept gateway/client correlation IDs while preventing header/log injection.
 // UUIDs remain valid, as do safe opaque IDs such as corr-a1b2c3d4.
 const CORRELATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
+const DELIVERY_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,179}$/;
 
 function sanitizeCorrelationId(raw: string | undefined): string | null {
   const value = raw?.trim() ?? "";
   return CORRELATION_ID_RE.test(value) ? value : null;
+}
+
+function sanitizeDeliveryKey(raw: string | undefined): string | null {
+  const value = raw?.trim() ?? "";
+  return DELIVERY_KEY_RE.test(value) ? value : null;
 }
 
 function getCorrelationContext(c: Context): CorrelationContext {
@@ -807,7 +813,12 @@ app.post("/internal/mail/send", async (c) => {
   if (!body || !isMailTemplate(body.template) || typeof body.to !== "string" || !body.to.includes("@")) {
     return c.json({ error: "Invalid mail request" }, 422);
   }
-  await sendTemplateMail(body.template, body.to, body.data ?? {});
+  const context: DeliveryContext = {
+    deliveryKey: sanitizeDeliveryKey(c.req.header("x-delivery-key")) ?? undefined,
+    correlationId: sanitizeCorrelationId(c.req.header("x-correlation-id")) ?? sanitizeCorrelationId(c.req.header("x-request-id")),
+    source: "backend",
+  };
+  await sendTemplateMail(body.template, body.to, body.data ?? {}, context);
   return c.json({ ok: true });
 });
 
@@ -823,7 +834,17 @@ app.post("/internal/sms/send", async (c) => {
   if (!body || typeof body.to !== "string" || typeof body.message !== "string" || !body.message.trim()) {
     return c.json({ error: "Invalid sms request" }, 422);
   }
-  await smsGateway.sendMessage(body.to, body.message.trim(), typeof body.purpose === "string" ? body.purpose : "order-notification");
+  const purpose = typeof body.purpose === "string" ? body.purpose : "order-notification";
+  const context: DeliveryContext = {
+    deliveryKey: sanitizeDeliveryKey(c.req.header("x-delivery-key")) ?? undefined,
+    correlationId: sanitizeCorrelationId(c.req.header("x-correlation-id")) ?? sanitizeCorrelationId(c.req.header("x-request-id")),
+    source: "backend",
+  };
+  if ("sendMessageWithContext" in smsGateway && typeof smsGateway.sendMessageWithContext === "function") {
+    await smsGateway.sendMessageWithContext(body.to, body.message.trim(), purpose, context);
+  } else {
+    await smsGateway.sendMessage(body.to, body.message.trim(), purpose);
+  }
   return c.json({ ok: true });
 });
 
