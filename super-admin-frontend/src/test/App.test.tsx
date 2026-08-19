@@ -53,7 +53,11 @@ vi.mock("@/api/superAdmin", () => ({
 }));
 
 describe("super-admin portal", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    window.history.replaceState(null, "", "/?section=overview");
+  });
   afterEach(() => cleanup());
 
   it("loads each operational workspace", async () => {
@@ -75,6 +79,17 @@ describe("super-admin portal", () => {
     expect(api.logs).toHaveBeenCalled();
     expect(api.communicationUsage).toHaveBeenCalled();
     expect(api.cockpitSummary).toHaveBeenCalled();
+  });
+
+  it("supports an accessible persistent collapsed sidebar", async () => {
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse navigation" }));
+
+    expect(screen.getByRole("button", { name: "All users" }).getAttribute("aria-label")).toBe("All users");
+    expect(screen.getByRole("button", { name: "Expand navigation" }).getAttribute("aria-expanded")).toBe("false");
+    expect(window.localStorage.getItem("atc.superadmin.sidebarCollapsed")).toBe("1");
   });
 
   it("filters communication usage by date range and month and renders metric cards", async () => {
