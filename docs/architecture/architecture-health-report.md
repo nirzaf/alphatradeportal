@@ -14,7 +14,7 @@
 > migration 015 are now part of the trusted baseline.
 
 > **2026-08-19 refresh:** PostgreSQL 18.4 remains the runtime baseline;
-> Alembic head `023_feature_improvements` now follows the invoices/SMS outbox,
+> Alembic head `024_communication_ledger` now follows the invoices/SMS outbox,
 > media library, identity normalization, outbox retry scheduling, outbox
 > processing state, staged product uploads, and product optimistic locking
 > and the `012_postgres_performance_observability` observability extension migration.
@@ -74,7 +74,7 @@ routing, outbox, audit, retention, and deployment topology. See
   startup, Loki WAL and retention are enabled, and Vector stores checkpoints in
   a named volume while consuming only the ALPHA TRADE CENTRE containers.
 - **Deployment topology** — tunnel, variable-derived hostnames, selectable
-   Resend/SMTP mail, Neon backup, migration head 023_feature_improvements, and l4l isolation.
+   Resend/SMTP mail, Neon backup, migration head 024_communication_ledger, and l4l isolation.
 
 ## 4. Corrections applied in the 2026-08-09 snapshot
 

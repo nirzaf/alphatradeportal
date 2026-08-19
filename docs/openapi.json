@@ -3582,6 +3582,188 @@
         }
       }
     },
+    "/api/v1/super-admin/cockpit/summary": {
+      "get": {
+        "tags": [
+          "super-admin-cockpit"
+        ],
+        "summary": "Cockpit Summary",
+        "operationId": "cockpit_summary_api_v1_super_admin_cockpit_summary_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive UTC start date",
+              "title": "Date From"
+            },
+            "description": "Inclusive UTC start date"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive UTC end date",
+              "title": "Date To"
+            },
+            "description": "Inclusive UTC end date"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "UTC month in YYYY-MM format",
+              "title": "Month"
+            },
+            "description": "UTC month in YYYY-MM format"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CockpitSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/communications/usage": {
+      "get": {
+        "tags": [
+          "super-admin"
+        ],
+        "summary": "Communication Usage",
+        "operationId": "communication_usage_api_v1_super_admin_communications_usage_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunicationUsageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/super-admin/database/entities": {
       "get": {
         "tags": [
@@ -5206,6 +5388,47 @@
   },
   "components": {
     "schemas": {
+      "ActivityEvent": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "eventType": {
+            "type": "string",
+            "title": "Eventtype"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "section": {
+            "type": "string",
+            "title": "Section"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "eventType",
+          "outcome",
+          "createdAt",
+          "section"
+        ],
+        "title": "ActivityEvent"
+      },
       "AdminOrderStatusUpdate": {
         "properties": {
           "status": {
@@ -5236,6 +5459,75 @@
           "status"
         ],
         "title": "AdminOrderStatusUpdate"
+      },
+      "AttentionItem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "count",
+          "section",
+          "label"
+        ],
+        "title": "AttentionItem"
+      },
+      "AttentionSummary": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "critical": {
+            "type": "integer",
+            "title": "Critical"
+          },
+          "warning": {
+            "type": "integer",
+            "title": "Warning"
+          },
+          "info": {
+            "type": "integer",
+            "title": "Info"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttentionItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "critical",
+          "warning",
+          "info",
+          "items"
+        ],
+        "title": "AttentionSummary"
       },
       "Body_upload_media_assets_api_v1_admin_media_upload_post": {
         "properties": {
@@ -5543,6 +5835,61 @@
         ],
         "title": "BuyerStatusUpdate"
       },
+      "BuyerSummary": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "active": {
+            "type": "integer",
+            "title": "Active"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "suspended": {
+            "type": "integer",
+            "title": "Suspended"
+          },
+          "disabled": {
+            "type": "integer",
+            "title": "Disabled"
+          },
+          "newDuringPeriod": {
+            "type": "integer",
+            "title": "Newduringperiod"
+          },
+          "withOrdersDuringPeriod": {
+            "type": "integer",
+            "title": "Withordersduringperiod"
+          },
+          "withoutRecentOrder": {
+            "type": "integer",
+            "title": "Withoutrecentorder"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/RecentBuyer"
+            },
+            "type": "array",
+            "title": "Recent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "active",
+          "pending",
+          "suspended",
+          "disabled",
+          "newDuringPeriod",
+          "withOrdersDuringPeriod",
+          "withoutRecentOrder"
+        ],
+        "title": "BuyerSummary"
+      },
       "CatalogPageResponse": {
         "properties": {
           "products": {
@@ -5726,6 +6073,44 @@
         ],
         "title": "CatalogProduct"
       },
+      "CatalogSummary": {
+        "properties": {
+          "activeProducts": {
+            "type": "integer",
+            "title": "Activeproducts"
+          },
+          "inactiveProducts": {
+            "type": "integer",
+            "title": "Inactiveproducts"
+          },
+          "inStock": {
+            "type": "integer",
+            "title": "Instock"
+          },
+          "outOfStock": {
+            "type": "integer",
+            "title": "Outofstock"
+          },
+          "lowStock": {
+            "type": "integer",
+            "title": "Lowstock"
+          },
+          "inventoryEnabled": {
+            "type": "boolean",
+            "title": "Inventoryenabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "activeProducts",
+          "inactiveProducts",
+          "inStock",
+          "outOfStock",
+          "lowStock",
+          "inventoryEnabled"
+        ],
+        "title": "CatalogSummary"
+      },
       "CategoryCreate": {
         "properties": {
           "name": {
@@ -5790,6 +6175,159 @@
         },
         "type": "object",
         "title": "CategoryPatch"
+      },
+      "CockpitPeriod": {
+        "properties": {
+          "dateFrom": {
+            "type": "string",
+            "title": "Datefrom"
+          },
+          "dateTo": {
+            "type": "string",
+            "title": "Dateto"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "default": "custom"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dateFrom",
+          "dateTo"
+        ],
+        "title": "CockpitPeriod"
+      },
+      "CockpitSummary": {
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generatedat"
+          },
+          "period": {
+            "$ref": "#/components/schemas/CockpitPeriod"
+          },
+          "attention": {
+            "$ref": "#/components/schemas/AttentionSummary"
+          },
+          "buyers": {
+            "$ref": "#/components/schemas/BuyerSummary"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/OrderSummary"
+          },
+          "catalog": {
+            "$ref": "#/components/schemas/CatalogSummary"
+          },
+          "operations": {
+            "$ref": "#/components/schemas/OperationsSummary"
+          },
+          "health": {
+            "$ref": "#/components/schemas/HealthSummary"
+          },
+          "security": {
+            "$ref": "#/components/schemas/SecuritySummary"
+          },
+          "recentActivity": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityEvent"
+            },
+            "type": "array",
+            "title": "Recentactivity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "period",
+          "attention",
+          "buyers",
+          "orders",
+          "catalog",
+          "operations",
+          "health",
+          "security",
+          "recentActivity"
+        ],
+        "title": "CockpitSummary"
+      },
+      "CommunicationSummary": {
+        "properties": {
+          "emailSent": {
+            "type": "integer",
+            "title": "Emailsent"
+          },
+          "smsSent": {
+            "type": "integer",
+            "title": "Smssent"
+          },
+          "totalSent": {
+            "type": "integer",
+            "title": "Totalsent"
+          },
+          "email": {
+            "$ref": "#/components/schemas/DeliveryQueue"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/DeliveryQueue"
+          },
+          "dataAvailableFrom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataavailablefrom"
+          }
+        },
+        "type": "object",
+        "required": [
+          "emailSent",
+          "smsSent",
+          "totalSent",
+          "email",
+          "sms",
+          "dataAvailableFrom"
+        ],
+        "title": "CommunicationSummary"
+      },
+      "CommunicationUsageOut": {
+        "properties": {
+          "dateFrom": {
+            "type": "string",
+            "title": "Datefrom"
+          },
+          "dateTo": {
+            "type": "string",
+            "title": "Dateto"
+          },
+          "emailSent": {
+            "type": "integer",
+            "title": "Emailsent"
+          },
+          "smsSent": {
+            "type": "integer",
+            "title": "Smssent"
+          },
+          "totalSent": {
+            "type": "integer",
+            "title": "Totalsent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dateFrom",
+          "dateTo",
+          "emailSent",
+          "smsSent",
+          "totalSent"
+        ],
+        "title": "CommunicationUsageOut"
       },
       "DatabaseEntityListOut": {
         "properties": {
@@ -5946,6 +6484,47 @@
         ],
         "title": "DatabaseRecordOut"
       },
+      "DeliveryQueue": {
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "processing": {
+            "type": "integer",
+            "title": "Processing"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "default": 0
+          },
+          "oldestPendingAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestpendingat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending",
+          "processing",
+          "failed",
+          "oldestPendingAt"
+        ],
+        "title": "DeliveryQueue"
+      },
       "FulfillmentItem": {
         "properties": {
           "item_id": {
@@ -5996,6 +6575,37 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HealthSummary": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Checks"
+          },
+          "observability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObservabilitySummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "HealthSummary"
       },
       "ImageEnhancementReprocessRequest": {
         "properties": {
@@ -6732,6 +7342,42 @@
         ],
         "title": "NotificationOut"
       },
+      "ObservabilitySummary": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "recentErrors": {
+            "type": "integer",
+            "title": "Recenterrors"
+          },
+          "recentWarnings": {
+            "type": "integer",
+            "title": "Recentwarnings"
+          },
+          "latestCriticalAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestcriticalat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "recentErrors",
+          "recentWarnings",
+          "latestCriticalAt"
+        ],
+        "title": "ObservabilitySummary"
+      },
       "OnboardingProfile": {
         "properties": {
           "business_name": {
@@ -6831,6 +7477,35 @@
           "profile_required"
         ],
         "title": "OnboardingStatus"
+      },
+      "OperationsSummary": {
+        "properties": {
+          "communications": {
+            "$ref": "#/components/schemas/CommunicationSummary"
+          },
+          "imageEnhancement": {
+            "$ref": "#/components/schemas/DeliveryQueue"
+          },
+          "mediaProcessing": {
+            "$ref": "#/components/schemas/DeliveryQueue"
+          },
+          "productUpload": {
+            "$ref": "#/components/schemas/DeliveryQueue"
+          },
+          "queueHealth": {
+            "type": "string",
+            "title": "Queuehealth"
+          }
+        },
+        "type": "object",
+        "required": [
+          "communications",
+          "imageEnhancement",
+          "mediaProcessing",
+          "productUpload",
+          "queueHealth"
+        ],
+        "title": "OperationsSummary"
       },
       "OrderAlterationRequest": {
         "properties": {
@@ -7719,6 +8394,68 @@
         ],
         "title": "OrderRow"
       },
+      "OrderSummary": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "duringPeriod": {
+            "type": "integer",
+            "title": "Duringperiod"
+          },
+          "createdToday": {
+            "type": "integer",
+            "title": "Createdtoday"
+          },
+          "requiringAction": {
+            "type": "integer",
+            "title": "Requiringaction"
+          },
+          "grossOrderValue": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Grossordervalue"
+          },
+          "periodGrossOrderValue": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Periodgrossordervalue"
+          },
+          "averageOrderValue": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Averageordervalue"
+          },
+          "statusBreakdown": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Statusbreakdown"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/RecentOrder"
+            },
+            "type": "array",
+            "title": "Recent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "duringPeriod",
+          "createdToday",
+          "requiringAction",
+          "grossOrderValue",
+          "periodGrossOrderValue",
+          "averageOrderValue",
+          "statusBreakdown",
+          "recent"
+        ],
+        "title": "OrderSummary"
+      },
       "PortalResponse": {
         "properties": {
           "products": {
@@ -8353,6 +9090,79 @@
         ],
         "title": "ReasonRequest"
       },
+      "RecentBuyer": {
+        "properties": {
+          "business": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business",
+          "status",
+          "createdAt"
+        ],
+        "title": "RecentBuyer"
+      },
+      "RecentOrder": {
+        "properties": {
+          "orderNumber": {
+            "type": "string",
+            "title": "Ordernumber"
+          },
+          "business": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "orderNumber",
+          "business",
+          "status",
+          "total",
+          "createdAt"
+        ],
+        "title": "RecentOrder"
+      },
       "ReleaseUploadsRequest": {
         "properties": {
           "upload_ids": {
@@ -8425,6 +9235,44 @@
           "role"
         ],
         "title": "RoleRequest"
+      },
+      "SecuritySummary": {
+        "properties": {
+          "failedLogins": {
+            "type": "integer",
+            "title": "Failedlogins"
+          },
+          "otpFailures": {
+            "type": "integer",
+            "title": "Otpfailures"
+          },
+          "passwordResetActivity": {
+            "type": "integer",
+            "title": "Passwordresetactivity"
+          },
+          "suspendedDisabledAccounts": {
+            "type": "integer",
+            "title": "Suspendeddisabledaccounts"
+          },
+          "activeSessions": {
+            "type": "integer",
+            "title": "Activesessions"
+          },
+          "privilegedActions": {
+            "type": "integer",
+            "title": "Privilegedactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "failedLogins",
+          "otpFailures",
+          "passwordResetActivity",
+          "suspendedDisabledAccounts",
+          "activeSessions",
+          "privilegedActions"
+        ],
+        "title": "SecuritySummary"
       },
       "SettingPatch": {
         "properties": {

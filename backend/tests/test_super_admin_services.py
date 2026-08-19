@@ -59,9 +59,9 @@ async def test_auth_admin_single_and_batch_operations_handle_success_and_failure
 
 @pytest.mark.asyncio
 async def test_outbox_delivery_records_success_and_safe_retry_failure(monkeypatch):
-    entry = EmailOutbox(template="test", recipient="buyer@example.test", data_json={})
+    entry = EmailOutbox(template="test", recipient="buyer@example.test", data_json={}, retry_count=0)
 
-    async def successful_mail(*_args):
+    async def successful_mail(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(outbox_service, "send_business_mail", successful_mail)
@@ -69,7 +69,7 @@ async def test_outbox_delivery_records_success_and_safe_retry_failure(monkeypatc
     assert entry.status == "sent"
     assert entry.sent_at is not None
 
-    async def failed_mail(*_args):
+    async def failed_mail(*_args, **_kwargs):
         raise RuntimeError("provider unavailable")
 
     monkeypatch.setattr(outbox_service, "send_business_mail", failed_mail)

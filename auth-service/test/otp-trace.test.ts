@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { traceTestOtp } from "../src/otp-trace.js";
 
 describe("test OTP tracing", () => {
@@ -44,7 +46,7 @@ describe("test OTP tracing", () => {
   });
 
   it("can append a compact event to a provided log file", () => {
-    const file = `/tmp/otp-trace-${randomUUID()}.log`;
+    const file = join(tmpdir(), `otp-trace-${randomUUID()}.log`);
     writeFileSync(file, "{\"event\":\"noise\"}\n", "utf8");
     const before = readFileSync(file, "utf8");
     traceTestOtp(

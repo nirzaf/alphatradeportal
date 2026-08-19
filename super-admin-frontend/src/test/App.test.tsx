@@ -31,6 +31,19 @@ vi.mock("@/api/superAdmin", () => ({
   settings: vi.fn().mockResolvedValue({ values: { buyer_maintenance_mode: false, enable_inventory: true, outbox_flush_enabled: false, image_enhancement_api_key_configured: true, image_enhancement_allowed_models: ["model"] } }),
   health: vi.fn().mockResolvedValue({ status: "healthy", checks: { database: "ok", auth_service: "ok", gemini: "not_configured" }, settings: {}, outboxPending: 0, imageEnhancement: { queued: 0, processing: 0, failed: 0, lastError: null } }),
   imageEnhancementUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1, queued: 0, processing: 0, statusBreakdown: { completed: 3, failed: 1 }, daily: [{ date: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1 }] }),
+  communicationUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-31", emailSent: 1247, smsSent: 683, totalSent: 1930 }),
+  cockpitSummary: vi.fn().mockResolvedValue({
+    generatedAt: "2026-08-19T00:00:00Z",
+    period: { dateFrom: "2026-08-01", dateTo: "2026-08-19", mode: "current_month" },
+    attention: { total: 1, critical: 0, warning: 1, info: 0, items: [{ code: "pending_buyers", severity: "warning", count: 2, section: "users", label: "Pending buyers" }] },
+    buyers: { total: 8, active: 6, pending: 2, suspended: 0, disabled: 0, newDuringPeriod: 2, withOrdersDuringPeriod: 4, withoutRecentOrder: 2, recent: [] },
+    orders: { total: 12, duringPeriod: 5, createdToday: 1, requiringAction: 1, grossOrderValue: "120000", periodGrossOrderValue: "45000", averageOrderValue: "9000", statusBreakdown: { submitted: 1, approved: 2, rejected: 1, processing: 2, dispatched: 2, delivered: 5, cancelled: 1 }, recent: [] },
+    catalog: { activeProducts: 10, inactiveProducts: 1, inStock: 8, outOfStock: 2, lowStock: 1, inventoryEnabled: true },
+    operations: { communications: { emailSent: 10, smsSent: 4, totalSent: 14, email: { pending: 1, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, sms: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, dataAvailableFrom: "2026-08-01" }, imageEnhancement: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, mediaProcessing: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, productUpload: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, queueHealth: "configured" },
+    health: { status: "healthy", checks: { database: "ok" } },
+    security: { failedLogins: 0, otpFailures: 0, passwordResetActivity: 0, suspendedDisabledAccounts: 0, activeSessions: 2, privilegedActions: 1 },
+    recentActivity: [],
+  }),
   databaseEntities: vi.fn().mockResolvedValue({ entities: [{ key: "system_settings", fields: ["key", "value_json"], searchFields: ["key"], filterFields: [], sortFields: ["key"], defaultSort: "key", actions: ["manage_settings"] }] }),
   databaseRecords: vi.fn().mockResolvedValue({ entity: "system_settings", items: [{ id: "image_enhancement_api_key", values: { key: "image_enhancement_api_key", value_json: "[redacted]" }, redactedFields: ["value_json"], truncatedFields: [] }], page: 1, limit: 25, totalCount: 1, nextPage: null }),
   logSources: vi.fn().mockResolvedValue({ sources: ["app", "auth-service"] }),
@@ -46,11 +59,13 @@ describe("super-admin portal", () => {
   it("loads each operational workspace", async () => {
     render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    expect(await screen.findByRole("heading", { name: "Needs attention", level: 2 })).toBeTruthy();
+    expect(screen.getByText("Active buyers")).toBeTruthy();
 
-    for (const section of ["All users", "Orders", "Database operations", "Live logs", "Audit logs", "System settings", "System health", "AI image enhancement"]) {
+    for (const section of ["All users", "Orders", "Database operations", "Live logs", "Audit logs", "Communication Usage", "System settings", "System health"]) {
       fireEvent.click(screen.getByRole("button", { name: section }));
-      await waitFor(() => expect(screen.getByRole("heading", { name: section })).toBeTruthy());
+      await waitFor(() => expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy());
     }
     expect(api.users).toHaveBeenCalled();
     expect(api.audit).toHaveBeenCalled();
@@ -58,21 +73,37 @@ describe("super-admin portal", () => {
     expect(api.health).toHaveBeenCalled();
     expect(api.databaseEntities).toHaveBeenCalled();
     expect(api.logs).toHaveBeenCalled();
+    expect(api.communicationUsage).toHaveBeenCalled();
+    expect(api.cockpitSummary).toHaveBeenCalled();
+  });
+
+  it("filters communication usage by date range and month and renders metric cards", async () => {
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Communication Usage" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Communication Usage", level: 2 })).toBeTruthy());
+    expect(await screen.findByText("Emails Sent")).toBeTruthy();
+    expect(screen.getByText("SMS Sent")).toBeTruthy();
+    expect(screen.getByText("Total Messages Sent")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Month" }));
+    fireEvent.change(screen.getByLabelText("Select Month"), { target: { value: "2026-08" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run Report" }));
+    await waitFor(() => expect(api.communicationUsage).toHaveBeenLastCalledWith({ month: "2026-08" }));
   });
 
   it("shows redacted database records and routes management through an existing workflow", async () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Database operations" }));
     expect(await screen.findByText("image_enhancement_api_key")).toBeTruthy();
     expect(screen.getAllByText("Redacted").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Manage records/ }));
-    await screen.findByRole("heading", { name: "System settings" });
+    await screen.findByRole("heading", { name: "System settings", level: 1 });
   });
 
   it("filters AI enhancement usage by date range and renders the report", async () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "AI image enhancement" }));
-    expect(await screen.findByRole("heading", { name: "Enhancement usage" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Enhancement usage", level: 2 })).toBeTruthy();
     expect((await screen.findAllByText("Provider attempts")).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-08-01" } });
@@ -82,7 +113,7 @@ describe("super-admin portal", () => {
   });
 
   it("monitors, pauses, exports, and traces live logs", async () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Live logs" }));
     expect(await screen.findByText("request complete")).toBeTruthy();
     const liveButton = screen.getByRole("button", { name: "Pause live logs" });
@@ -96,9 +127,9 @@ describe("super-admin portal", () => {
   });
 
   it("submits only editable settings with reason and typed confirmation", async () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "System settings" }));
-    await screen.findByRole("heading", { name: "System settings" });
+    await screen.findByRole("heading", { name: "System settings", level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     fireEvent.change(screen.getByLabelText("Reason for this privileged action"), { target: { value: "Approved runtime configuration update" } });
     fireEvent.change(screen.getByLabelText(/Type APPLY SETTINGS/), { target: { value: "APPLY SETTINGS" } });
@@ -113,7 +144,7 @@ describe("super-admin portal", () => {
   it("supports Super Admin email password recovery", async () => {
     window.history.replaceState(null, "", "/reset-password?token=test-token");
     resetPassword.mockResolvedValue({ data: { status: true }, error: null });
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "NewStrongPassword12!" } });
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "NewStrongPassword12!" } });
     fireEvent.click(screen.getByRole("button", { name: "Update password" }));

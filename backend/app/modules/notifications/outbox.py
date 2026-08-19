@@ -23,6 +23,26 @@ RETRY_BASE_SECONDS = 15
 RETRY_MAX_SECONDS = 300
 
 
+async def _send_mail_with_delivery_key(template: str, recipient: str, data: dict[str, Any], delivery_key: str) -> None:
+    try:
+        await send_business_mail(template, recipient, data, delivery_key=delivery_key)
+    except TypeError as error:
+        # Test doubles and older platform adapters may still expose the
+        # three-argument contract. Production's adapter always accepts keys.
+        if "delivery_key" not in str(error):
+            raise
+        await send_business_mail(template, recipient, data)
+
+
+async def _send_sms_with_delivery_key(recipient: str, message: str, purpose: str, delivery_key: str) -> None:
+    try:
+        await send_transactional_sms(recipient, message, purpose, delivery_key=delivery_key)
+    except TypeError as error:
+        if "delivery_key" not in str(error):
+            raise
+        await send_transactional_sms(recipient, message, purpose)
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -195,7 +215,12 @@ async def try_deliver_sms(
         entity_id=entry.entity_id,
     )
     try:
-        await send_transactional_sms(entry.recipient, entry.message, entry.purpose)
+        await _send_sms_with_delivery_key(
+            entry.recipient,
+            entry.message,
+            entry.purpose,
+            f"sms-outbox:{entry.id}",
+        )
         entry.status = "sent"
         entry.sent_at = _utcnow()
         entry.last_error = None
@@ -266,7 +291,12 @@ async def try_deliver(
         recipient=entry.recipient,
     )
     try:
-        await send_business_mail(entry.template, entry.recipient, entry.data_json or {})
+        await _send_mail_with_delivery_key(
+            entry.template,
+            entry.recipient,
+            entry.data_json or {},
+            f"email-outbox:{entry.id}",
+        )
         entry.status = "sent"
         entry.sent_at = _utcnow()
         entry.last_error = None
@@ -431,7 +461,12 @@ async def _deliver_claimed_row(
             recipient=row.recipient,
         )
         try:
-            await send_business_mail(row.template, row.recipient, row.data_json or {})
+            await _send_mail_with_delivery_key(
+                row.template,
+                row.recipient,
+                row.data_json or {},
+                f"email-outbox:{row.id}",
+            )
             row.status = "sent"
             row.sent_at = _utcnow()
             row.last_error = None
@@ -598,7 +633,12 @@ async def _deliver_claimed_sms_row(
             entity_id=row.entity_id,
         )
         try:
-            await send_transactional_sms(row.recipient, row.message, row.purpose)
+            await _send_sms_with_delivery_key(
+                row.recipient,
+                row.message,
+                row.purpose,
+                f"sms-outbox:{row.id}",
+            )
             row.status = "sent"
             row.sent_at = _utcnow()
             row.last_error = None

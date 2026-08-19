@@ -12,7 +12,13 @@ def mask_phone_number(phone: str) -> str:
     return cleaned[:4] + "****" + cleaned[-2:]
 
 
-async def send_transactional_sms(to: str, message: str, purpose: str = "order-approval") -> None:
+async def send_transactional_sms(
+    to: str,
+    message: str,
+    purpose: str = "order-approval",
+    *,
+    delivery_key: str | None = None,
+) -> None:
     """Dispatch a transactional SMS via the centralized auth-service Text.lk gateway."""
     recipient_masked = mask_phone_number(to)
     log_event(
@@ -28,6 +34,8 @@ async def send_transactional_sms(to: str, message: str, purpose: str = "order-ap
     async with httpx.AsyncClient(base_url=settings.auth_service_url, timeout=10.0) as client:
         headers = {"x-internal-mail-token": settings.internal_mail_token}
         headers.update(request_headers())
+        if delivery_key:
+            headers["x-delivery-key"] = delivery_key[:180]
         response = await client.post(
             "/internal/sms/send",
             headers=headers,

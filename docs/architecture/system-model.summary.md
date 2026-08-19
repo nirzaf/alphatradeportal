@@ -24,7 +24,7 @@ without queueing. Orders are idempotency-keyed with a strict state machine.
 Admin access requires a session-bound email OTP; Super Admin access requires a
 separate email OTP that grants a 15-minute elevation.
 The datastore is PostgreSQL 18.4 with migration 012 enabling
-`pg_stat_statements`; the current Alembic head is `023_feature_improvements`. Super Admin adds audited, allowlisted, read-only database
+`pg_stat_statements`; the current Alembic head is `024_communication_ledger`. Super Admin adds audited, allowlisted, read-only database
 inspection and bounded/redacted Loki operations; no SQL console or arbitrary
 infrastructure control is exposed.
 
