@@ -3,7 +3,7 @@ import asyncio
 import logging
 
 from app.platform.database.database import engine
-from app.platform.settings.runtime_settings import get_values
+from app.modules.administration.public import get_values
 from app.modules.catalog.worker import image_enhancement_worker_loop, product_upload_worker_loop
 from app.modules.media.worker import media_enhancement_worker_loop
 from app.modules.notifications.worker import outbox_flush_loop

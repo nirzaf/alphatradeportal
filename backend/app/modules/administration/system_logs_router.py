@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.administration.router import _redact_value
-from app.modules.administration.permissions import SuperAdmin
-from app.modules.administration import audit as audit_service
+from app.platform.auth.access import SuperAdmin
+from app.platform.observability import audit as audit_service
 
 router = APIRouter(prefix="/api/v1/system", tags=["system"])
 CORRELATION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")

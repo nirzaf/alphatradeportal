@@ -7,8 +7,8 @@ from fastapi import HTTPException
 
 from app.config import settings
 from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement
-from app.modules.administration.system_setting import SystemSetting
-from app.modules.administration.permissions import require_active_user, require_recent_super_admin, require_role, require_super_admin
+from app.modules.administration.runtime_settings import SystemSetting
+from app.platform.auth.access import require_active_user, require_recent_super_admin, require_role, require_super_admin
 from app.modules.administration import runtime_settings
 from app.modules.catalog.service import (
     _build_search_condition,

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.observability.observability import log_event
-from app.platform.settings.runtime_settings import get_values
+from app.platform.settings.runtime_values import get_runtime_values as get_values
 from app.modules.inventory.public import apply_transition_stock_effects
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 

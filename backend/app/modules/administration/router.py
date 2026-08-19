@@ -21,8 +21,14 @@ from app.modules.notifications.public import EmailOutbox, flush_pending as flush
 from app.modules.orders.public import Order, OrderOverrideError, override_decision
 from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
 from app.modules.media.public import MediaAssetJob
-from app.platform.settings.runtime_settings import SystemSetting
-from app.platform.auth.models import User
+from app.modules.administration.runtime_settings import (
+    SETTING_DEFAULTS,
+    SETTING_VALIDATORS,
+    SystemSetting,
+    get_gemini_api_key,
+    get_values,
+)
+from app.modules.buyers.public import User
 from app.modules.administration.schemas import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
@@ -38,7 +44,6 @@ from app.platform.auth.admin_client import (
     revoke_sessions_batch,
 )
 from app.platform.settings.secrets import encrypt_secret
-from app.platform.settings.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_gemini_api_key, get_values
 
 router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin"])
 SUPER_ADMIN_LOCK_ID = 821_034_117

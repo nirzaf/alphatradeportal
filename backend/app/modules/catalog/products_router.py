@@ -25,7 +25,7 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.catalog.models import Product, ProductCategory, ProductImage
 from app.platform.auth.access import require_active_user, require_role
-from app.platform.auth.models import User
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.observability.audit import record_event as record_audit_event
 from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
@@ -104,7 +104,7 @@ def _product_row(product: Product) -> dict[str, Any]:
 @catalog_router.get("")
 async def list_catalog(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _user: Annotated[User, Depends(require_active_user)],
+    _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
     page: int = 1,
     limit: Annotated[int, Query(ge=1, le=10)] = 10,
     search: str | None = None,
@@ -154,7 +154,7 @@ async def list_catalog(
 @catalog_router.get("/v2", deprecated=True, summary="Cursor catalog listing (legacy resource variant)")
 async def list_catalog_v2(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _user: Annotated[User, Depends(require_active_user)],
+    _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
     search: str | None = None,
@@ -187,7 +187,7 @@ async def list_catalog_v2(
 @catalog_router.get("/categories")
 async def list_catalog_categories(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _user: Annotated[User, Depends(require_active_user)],
+    _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> list[dict[str, Any]]:
     categories = (
         await db.execute(
@@ -223,7 +223,7 @@ class CategoryPatch(BaseModel):
 @admin_categories_router.get("")
 async def list_admin_categories(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> list[dict[str, Any]]:
     categories = (
         await db.execute(select(ProductCategory).order_by(ProductCategory.sort_order, ProductCategory.name))
@@ -235,7 +235,7 @@ async def list_admin_categories(
 async def create_category(
     body: CategoryCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     name = body.name.strip()
     existing = (
@@ -254,7 +254,7 @@ async def patch_category(
     category_id: int,
     body: CategoryPatch,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     category = await db.get(ProductCategory, category_id)
     if category is None:
@@ -288,7 +288,7 @@ async def patch_category(
 async def catalog_detail(
     product_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _user: Annotated[User, Depends(require_active_user)],
+    _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> dict[str, Any]:
     product = (
         await db.execute(select(Product).options(selectinload(Product.images).selectinload(ProductImage.enhancement)).where(Product.id == product_id, Product.active.is_(True)))
@@ -422,7 +422,7 @@ def _product_out(product: Product) -> dict[str, Any]:
 @admin_products_router.get("")
 async def list_admin_products(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
     page: Annotated[int, Query(ge=1)] = 1,
     limit: Annotated[int, Query(ge=10, le=10)] = 10,
     search: str | None = None,
@@ -468,7 +468,7 @@ async def list_admin_products(
 async def sku_availability(
     sku: Annotated[str, Query(min_length=1, max_length=60)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, bool]:
     normalized_sku = sku.strip()
     if not normalized_sku:
@@ -483,7 +483,7 @@ async def sku_availability(
 async def get_admin_product(
     product_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     return _product_out(await _get_product_or_404(db, product_id))
 
@@ -493,7 +493,7 @@ async def create_product(
     body: ProductCreate,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -617,7 +617,7 @@ async def patch_product(
     body: ProductPatch,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -739,7 +739,7 @@ async def update_product_status(
     body: ProductStatusUpdate,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -812,7 +812,7 @@ async def replace_product(
     body: ProductCreate,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -891,7 +891,7 @@ async def queue_image_enhancements(
     body: ImageEnhancementRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     product = await _get_product_or_404(db, product_id)
     valid_image_ids = {image.id for image in product.images}
@@ -939,7 +939,7 @@ async def review_image_enhancements(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     await _get_product_or_404(db, product_id)
     image_ids = list(dict.fromkeys(body.image_ids))
@@ -967,7 +967,7 @@ async def review_image_enhancements(
 async def get_image_enhancements(
     product_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     await _get_product_or_404(db, product_id)
     return {"items": await enhancement_status(db, product_id)}
@@ -982,7 +982,7 @@ async def bulk_upsert(
     body: BulkProductsRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Validate-before-execute bulk import (§13.5): any invalid row aborts with
     per-row errors and no writes are performed."""

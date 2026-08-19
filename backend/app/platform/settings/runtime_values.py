@@ -1,0 +1,87 @@
+"""Domain-agnostic dynamic runtime settings provider hook for platform infrastructure."""
+from typing import Any, Awaitable, Callable
+import json
+
+from sqlalchemy import String, column, select, table
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.platform.settings.config import settings
+from app.platform.settings.secrets import decrypt_secret
+
+_system_settings_table = table(
+    "system_settings",
+    column("key", String),
+    column("value", String),
+)
+
+SettingsProvider = Callable[[AsyncSession], Awaitable[dict[str, Any]]]
+_settings_provider: SettingsProvider | None = None
+
+
+def register_settings_provider(provider: SettingsProvider | None) -> None:
+    """Register the domain-owned settings provider (e.g. from administration module)."""
+    global _settings_provider
+    _settings_provider = provider
+
+
+async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
+    """Retrieve runtime settings using the registered provider or direct DB query."""
+    if _settings_provider is not None:
+        return await _settings_provider(db)
+
+    stmt = select(_system_settings_table)
+    result = await db.execute(stmt)
+    rows = result.mappings().all()
+    values: dict[str, Any] = {
+        "enable_inventory": settings.enable_inventory,
+        "idempotency_ttl_hours": settings.idempotency_ttl_hours,
+        "buyer_maintenance_mode": False,
+        "image_enhancement_enabled": bool(settings.gemini_api_key) and settings.gemini_worker_enabled,
+        "image_enhancement_model": settings.gemini_model,
+        "image_enhancement_output_size": settings.gemini_output_size,
+        "image_enhancement_quality": settings.gemini_output_quality,
+        "image_enhancement_max_attempts": settings.gemini_max_attempts,
+        "image_enhancement_api_key_configured": bool(settings.gemini_api_key),
+    }
+    for row in rows:
+        key = row["key"]
+        val = row["value"]
+        if isinstance(val, str) and (val.startswith("{") or val.startswith("[") or val.startswith('"') or val in ("true", "false", "null") or val.isdigit()):
+            try:
+                val = json.loads(val)
+            except Exception:
+                pass
+        values[key] = val
+
+    secret_val = values.get("image_enhancement_api_key")
+    if secret_val:
+        decrypted = decrypt_secret(str(secret_val))
+        values["image_enhancement_api_key_configured"] = bool(settings.gemini_api_key or decrypted)
+    return values
+
+
+async def get_gemini_api_key(db: AsyncSession) -> str:
+    """Resolve active Gemini API key from database override or environment configuration."""
+    stmt = select(_system_settings_table.c.value).where(_system_settings_table.c.key == "image_enhancement_api_key")
+    result = await db.execute(stmt)
+    secret = result.scalar_one_or_none()
+    if secret:
+        decrypted = decrypt_secret(str(secret))
+        if decrypted:
+            return decrypted
+    return settings.gemini_api_key
+
+
+async def buyer_writes_blocked(db: AsyncSession) -> bool:
+    """Check if buyer write operations are currently restricted by maintenance mode."""
+    values = await get_runtime_values(db)
+    return bool(values.get("buyer_maintenance_mode", False))
+
+
+__all__ = [
+    "SettingsProvider",
+    "buyer_writes_blocked",
+    "get_gemini_api_key",
+    "get_runtime_values",
+    "register_settings_provider",
+]

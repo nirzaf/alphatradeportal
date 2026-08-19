@@ -5,9 +5,9 @@ not need to know about business modules.
 """
 
 from app.platform.auth.admin_client import AuthAuditLog
-from app.platform.auth.models import User
 from app.platform.observability.audit import AuditEvent
-from app.platform.settings.runtime_settings import SystemSetting
+from app.modules.administration.runtime_settings import SystemSetting
+from app.modules.buyers.models import User
 from app.modules.catalog.models import (
     Product,
     ProductCategory,

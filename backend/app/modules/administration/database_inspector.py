@@ -25,8 +25,8 @@ from app.modules.catalog.public import (
 from app.modules.media.public import MediaAsset
 from app.modules.inventory.public import StockAdjustment
 from app.modules.reporting.public import RetentionSnapshot
-from app.platform.settings.runtime_settings import SystemSetting
-from app.platform.auth.models import User
+from app.modules.administration.runtime_settings import SystemSetting
+from app.modules.buyers.public import User
 
 MAX_VALUE_LENGTH = 2_000
 SENSITIVE_FRAGMENTS = (

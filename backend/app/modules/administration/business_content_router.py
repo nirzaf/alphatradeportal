@@ -9,9 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
 from app.modules.administration.content_schemas import BusinessContentPatch
-from app.platform.settings.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values, SystemSetting
+from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values, SystemSetting
 from app.platform.auth.access import Admin
-from app.platform.auth.models import User
+from app.platform.auth.identity import AuthenticatedUser
 from app.modules.notifications.public import queue_email, queue_sms
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
