@@ -4,8 +4,10 @@ from __future__ import annotations
 import ast
 from collections import defaultdict
 from dataclasses import dataclass
+import importlib
 from pathlib import Path
 import pytest
+import sys
 
 from app.main import app
 from app.platform.database.database import Base
@@ -21,6 +23,118 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
     "orders": {"buyers", "inventory", "notifications"},
     "reporting": {"buyers", "catalog", "notifications"},
 }
+
+# Canonical public-facade contracts. Any symbol a feature module exposes to
+# other modules must be listed here. ORM models that remain intentionally
+# exposed are justified in docs/architecture/modular-monolith-final-report.md
+# (section "ORM exports intentionally retained and why").
+EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
+    "administration": {
+        "AuditEvent",
+        "AuthAdminServiceError",
+        "AuthAuditLog",
+        "DEFAULT_ENHANCEMENT_PROMPT",
+        "RecentSuperAdmin",
+        "RetentionSnapshot",
+        "SETTING_DEFAULTS",
+        "SETTING_VALIDATORS",
+        "SuperAdmin",
+        "SystemSetting",
+        "auth_invoke",
+        "buyer_writes_blocked",
+        "default_values",
+        "get_entity",
+        "get_gemini_api_key",
+        "get_values",
+        "inspect_records",
+        "list_entities",
+        "record_event",
+        "require_recent_super_admin",
+        "require_super_admin",
+        "revoke_sessions_batch",
+    },
+    "buyers": {
+        "BuyerListResponse",
+        "BuyerOut",
+        "BuyerStatusUpdate",
+        "CurrentBuyerModel",
+        "CurrentUser",
+        "User",
+        "UserRole",
+        "UserStatus",
+        "get_current_buyer_model",
+        "get_current_portal_user",
+        "load_user_for_auth",
+    },
+    "catalog": {
+        "ImageEnhancementError",
+        "Product",
+        "ProductCategory",
+        "ProductImage",
+        "ProductImageEnhancement",
+        "ProductImageJob",
+        "StagedProductUpload",
+        "claim_uploads",
+        "cleanup_expired_uploads",
+        "delete_derived_asset",
+        "enqueue_product_images",
+        "enhancement_status",
+        "release_pending_uploads",
+        "review_product_images",
+    },
+    "inventory": {
+        "InventoryError",
+        "StockAdjustment",
+        "adjust_stock_for_decision_override",
+        "apply_transition_stock_effects",
+        "lock_and_validate_products_for_order",
+        "re_reserve_stock_on_fulfillment_reduction",
+        "release_reservations_for_items",
+        "reserve_stock_for_items",
+    },
+    "media": {
+        "MediaAsset",
+        "MediaAssetJob",
+        "enqueue_media_asset",
+    },
+    "notifications": {
+        "EmailOutbox",
+        "Notification",
+        "SmsOutbox",
+        "backlog_snapshot",
+        "flush_pending",
+        "queue_email",
+        "queue_sms",
+        "try_deliver",
+        "try_deliver_sms",
+    },
+    "orders": {
+        "IdempotencyKey",
+        "Order",
+        "OrderItem",
+        "OrderOverrideError",
+        "OrderStatusHistory",
+        "PriceWarning",
+        "override_decision",
+    },
+    "reporting": {
+        "OrderRow",
+        "PortalResponse",
+        "PortalStats",
+        "ProductRow",
+        "RetentionRow",
+        "RetentionSnapshot",
+        "UserRetentionRow",
+    },
+}
+
+# Composition roots may import feature modules only through router entrypoints
+# or public/worker facades.
+ALLOWED_COMPOSITION_ENTRYPOINTS = ("public", "worker")
+
+
+def _is_allowed_entrypoint(name: str) -> bool:
+    return name in ALLOWED_COMPOSITION_ENTRYPOINTS or name.endswith("router")
 
 
 @dataclass(frozen=True)
@@ -337,3 +451,109 @@ def test_cycle_detector_identifies_synthetic_cycles():
     cycles = find_simple_cycles(synthetic_graph)
     assert ("a", "b", "c", "a") in cycles
     assert len(cycles) == 1
+
+
+def test_root_main_is_clean_composition_root():
+    """Composition root may wire only router entrypoints and public/worker facades."""
+    app_root = Path(__file__).parents[1]
+    main_file = app_root / "app" / "main.py"
+    assert main_file.exists(), "app/main.py missing"
+
+    code = main_file.read_text(encoding="utf-8")
+    violations = []
+    for imp in get_all_imports(code, main_file, app_root):
+        mod = imp.resolved_module
+        if mod.startswith("app.modules."):
+            parts = mod.split(".")
+            if len(parts) > 3:
+                if not _is_allowed_entrypoint(parts[3]):
+                    violations.append(
+                        f"app/main.py:{imp.lineno} imports feature internal {mod!r} instead of router/public/worker entrypoint"
+                    )
+            elif len(parts) == 3:
+                if imp.imported_name is not None and not _is_allowed_entrypoint(imp.imported_name):
+                    violations.append(
+                        f"app/main.py:{imp.lineno} imports feature internal {imp.imported_name!r} instead of router/public/worker entrypoint"
+                    )
+                elif imp.imported_name is None:
+                    violations.append(f"app/main.py:{imp.lineno} imports module {mod!r} without an entrypoint target")
+        elif mod == "app.modules":
+            violations.append(f"app/main.py:{imp.lineno} imports feature package {mod!r} without an entrypoint target")
+    assert violations == [], "Root main direct internal imports detected:\n" + "\n".join(violations)
+
+
+def test_reporting_does_not_perform_business_writes():
+    """Reporting is the read-model layer: no ORM/DML writes and no write SQL literals."""
+    app_root = Path(__file__).parents[1]
+    reporting_root = app_root / "app" / "modules" / "reporting"
+    session_like_names = {"db", "session", "conn", "connection", "tx", "transaction"}
+    write_attrs = {"add", "commit", "flush", "merge", "delete", "rollback"}
+    dml_keywords = ("INSERT", "UPDATE", "DELETE", "MERGE")
+    violations = []
+
+    for source in reporting_root.rglob("*.py"):
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "sqlalchemy":
+                for alias in node.names:
+                    if alias.name in {"insert", "update", "delete"}:
+                        violations.append(f"{source.name}:{node.lineno} imports write statement {alias.name!r} from sqlalchemy")
+            if isinstance(node, ast.Call):
+                func = node.func
+                if isinstance(func, ast.Attribute):
+                    if func.attr in write_attrs and isinstance(func.value, ast.Name) and func.value.id in session_like_names:
+                        violations.append(f"{source.name}:{node.lineno} calls {func.attr}() on {func.value.id} (business write)")
+                    if func.attr == "execute" and node.args:
+                        first_arg = node.args[0]
+                        if isinstance(first_arg, ast.Call) and isinstance(first_arg.func, ast.Name) and first_arg.func.id == "text":
+                            for arg in first_arg.args:
+                                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                                    if any(f" {kw} " in f" {arg.value.upper()} " for kw in dml_keywords):
+                                        violations.append(f"{source.name}:{node.lineno} executes write SQL literal in text(): {arg.value[:60]!r}")
+    assert violations == [], "Reporting performs business writes:\n" + "\n".join(violations)
+
+
+def test_root_compat_aliases_are_not_active_dependencies():
+    """Root compatibility aliases must stay inert re-exports, never imported by active app code."""
+    app_root = Path(__file__).parents[1]
+    aliases = {
+        "app/config.py": "app.platform.settings.config",
+        "app/database.py": "app.platform.database.database",
+        "app/dependencies.py": "app.modules.buyers.dependencies",
+    }
+
+    for rel_path, canonical in aliases.items():
+        alias_file = app_root / rel_path
+        assert alias_file.exists(), f"compatibility alias missing: {rel_path}"
+        text = alias_file.read_text(encoding="utf-8")
+        assert "Compatibility alias" in text and "sys.modules[__name__] = _implementation" in text, (
+            f"{rel_path} is no longer a pure compatibility alias"
+        )
+        module_name = rel_path.replace("/", ".")[:-3]
+        imported = importlib.import_module(module_name)
+        assert imported.__name__ == canonical, f"alias {module_name} no longer resolves to {canonical}"
+        assert module_name in sys.modules and sys.modules[module_name] is imported
+
+    violations = []
+    for source in (app_root / "app").rglob("*.py"):
+        if source.name in {"config.py", "database.py", "dependencies.py"} and source.parent == app_root / "app":
+            continue
+        code = source.read_text(encoding="utf-8")
+        for imp in get_all_imports(code, source, app_root):
+            if imp.resolved_module in {"app.config", "app.database", "app.dependencies"}:
+                violations.append(f"{source.relative_to(app_root)}:{imp.lineno} -> {imp.raw_statement}")
+    assert violations == [], "Active app code imports root compatibility aliases:\n" + "\n".join(violations)
+
+
+def test_public_facades_expose_only_documented_symbols():
+    """Public facades may export exactly the reviewed contract (see EXPECTED_PUBLIC_EXPORTS)."""
+    app_root = Path(__file__).parents[1]
+    mismatches = []
+    for module_name, expected in sorted(EXPECTED_PUBLIC_EXPORTS.items()):
+        facade = importlib.import_module(f"app.modules.{module_name}.public")
+        actual = set(facade.__all__)
+        if actual != expected:
+            missing = sorted(expected - actual)
+            extra = sorted(actual - expected)
+            mismatches.append(f"{module_name}/public.py: missing={missing} extra={extra}")
+    assert mismatches == [], "Public facade contract drift:\n" + "\n".join(mismatches)
