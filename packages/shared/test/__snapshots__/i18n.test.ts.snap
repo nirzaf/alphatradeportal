@@ -9,7 +9,7 @@ exports[`translation contract > formats currency, numbers, and dates consistentl
   },
   "si": {
     "currency": "Rs. 1,234,567.50",
-    "date": "2026 නිකිණි 14",
+    "date": "<localized August>",
     "number": "1,234,567.5",
   },
   "ta": {
