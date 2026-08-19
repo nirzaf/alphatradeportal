@@ -4,6 +4,7 @@ import {
   Activity,
   Archive,
   Ban,
+  Bell,
   CircleCheck,
   ClipboardList,
   Database,
@@ -40,7 +41,8 @@ import {
   useLanguage,
   useToast,
 } from "@alphatrade/shared";
-import { RequestError } from "@alphatrade/shared/api";
+import { NotificationMenu, RequestError } from "@alphatrade/shared/api";
+import type { PortalData, User } from "@alphatrade/shared";
 import {
   authClient,
   getAccessTokenClaims,
@@ -132,7 +134,7 @@ function AppContent() {
         onVerified={() => setStepUpRequired(false)}
       />
     );
-  return <Portal onStepUpRequired={() => setStepUpRequired(true)} />;
+  return <Portal user={auth.user} onStepUpRequired={() => setStepUpRequired(true)} />;
 }
 
 function LoginScreen() {
@@ -707,7 +709,7 @@ function Denied() {
   );
 }
 
-function PortalContent({ onStepUpRequired }: { onStepUpRequired: () => void }) {
+function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequired: () => void }) {
   const { t, formatDate } = useLanguage();
   const { logout } = useAuth();
   const { toast, showToast } = useToast();
@@ -752,6 +754,7 @@ function PortalContent({ onStepUpRequired }: { onStepUpRequired: () => void }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const navTriggerRef = useRef<HTMLButtonElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () =>
@@ -869,6 +872,24 @@ function PortalContent({ onStepUpRequired }: { onStepUpRequired: () => void }) {
     setSearchParams({ section: next }, { replace: true });
     setMobileNavOpen(false);
   };
+  const handleNotificationNavigate = (queryOrSection: string) => {
+    const params = new URLSearchParams(queryOrSection.replace(/^\?/, ""));
+    const nextSection = params.get("section");
+    if (nextSection && isSection(nextSection)) {
+      setSection(nextSection);
+      setSearchParams(params, { replace: false });
+      setMobileNavOpen(false);
+    }
+  };
+  const notificationPortalData: PortalData = {
+    products: [],
+    categories: [],
+    retention: [],
+    userRetention: [],
+    orders: [],
+    stats: null,
+    unreadNotifications: 0,
+  };
   const navigation: Array<[Section, typeof Activity, string]> = [
     ["overview", Activity, t("overview")],
     ["users", Users, t("allUsers")],
@@ -883,7 +904,7 @@ function PortalContent({ onStepUpRequired }: { onStepUpRequired: () => void }) {
 
   return (
     <div className="min-h-dvh bg-surface-subtle text-ink">
-      <header className="h-[76px] px-[clamp(20px,3vw,44px)] flex items-center justify-between gap-3 border-b border-border bg-white sticky top-0 z-25">
+      <header className="relative h-[76px] px-[clamp(20px,3vw,44px)] flex items-center justify-between gap-3 border-b border-border bg-white sticky top-0 z-25">
         <SuperAdminNavTrigger
           mobileNavOpen={mobileNavOpen}
           triggerRef={navTriggerRef}
@@ -896,6 +917,16 @@ function PortalContent({ onStepUpRequired }: { onStepUpRequired: () => void }) {
             {t("elevatedSession")}
           </span>
           <button
+            type="button"
+            aria-label={t("notifications")}
+            aria-expanded={notificationsOpen}
+            onClick={() => setNotificationsOpen((value) => !value)}
+            className="relative inline-flex size-10 items-center justify-center rounded-lg border border-border bg-white text-ink-muted hover:text-brand hover:border-brand/40"
+          >
+            <Bell size={17} aria-hidden="true" />
+            <span className="sr-only">{t("notifications")}</span>
+          </button>
+          <button
             onClick={() => void logout()}
             className="border-0 bg-transparent text-slate-500 flex items-center gap-1.5 text-xs font-bold"
           >
@@ -903,6 +934,14 @@ function PortalContent({ onStepUpRequired }: { onStepUpRequired: () => void }) {
             {t("logout")}
           </button>
         </div>
+        {notificationsOpen && (
+          <NotificationMenu
+            user={user}
+            portalData={notificationPortalData}
+            onClose={() => setNotificationsOpen(false)}
+            onNavigate={handleNotificationNavigate}
+          />
+        )}
       </header>
       <div
         className={`min-h-[calc(100dvh-76px)] grid transition-[grid-template-columns] duration-220 ease-out grid-cols-1 ${sidebarCollapsed ? "md:grid-cols-[76px_minmax(0,1fr)]" : "md:grid-cols-[252px_minmax(0,1fr)]"}`}
@@ -1697,7 +1736,7 @@ function PortalContent({ onStepUpRequired }: { onStepUpRequired: () => void }) {
   );
 }
 
-function Portal(props: { onStepUpRequired: () => void }) {
+function Portal(props: { user: User; onStepUpRequired: () => void }) {
   const inRouter = useInRouterContext();
   if (inRouter) return <PortalContent {...props} />;
   return <BrowserRouter><PortalContent {...props} /></BrowserRouter>;

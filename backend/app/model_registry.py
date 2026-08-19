@@ -23,7 +23,7 @@ from app.modules.media.models import (
 )
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
-from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
+from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.modules.reporting.models import RetentionSnapshot
 
 __all__ = [name for name in globals() if not name.startswith("_")]

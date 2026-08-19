@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.buyers.locations import validate_sri_lankan_location
 from app.platform.database.database import get_db
 from app.modules.buyers.dependencies import CurrentUser
 from app.modules.buyers.profile_schemas import ProfileUpdate
@@ -57,7 +58,10 @@ async def active_me(current_user: ActiveUser, identity: CurrentIdentity) -> User
 UPDATABLE_PROFILE_FIELDS = {
     "business_name",
     "contact_name",
+    "province",
     "district",
+    "city",
+    "street_address",
     "business_type",
     "language_preference",
 }
@@ -80,6 +84,26 @@ async def update_profile(
         raise HTTPException(status_code=422, detail="No fields provided")
     if "language_preference" in updates and updates["language_preference"] is None:
         updates["language_preference"] = "en"
+
+    if any(k in updates for k in ("province", "district", "city")):
+        eff_province = updates.get("province", getattr(current_user, "province", None))
+        eff_district = updates.get("district", getattr(current_user, "district", None))
+        eff_city = updates.get("city", getattr(current_user, "city", None))
+        try:
+            norm_province, norm_district, norm_city = validate_sri_lankan_location(
+                province=eff_province,
+                district=eff_district,
+                city=eff_city,
+            )
+            if "province" in updates:
+                updates["province"] = norm_province
+            if "district" in updates:
+                updates["district"] = norm_district
+            if "city" in updates:
+                updates["city"] = norm_city
+        except ValueError as err:
+            raise HTTPException(status_code=422, detail=str(err)) from err
+
     previous = {field: getattr(current_user, field) for field in updates}
     for field, value in updates.items():
         setattr(current_user, field, value)

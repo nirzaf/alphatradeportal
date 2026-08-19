@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
 from app.platform.auth.admin_client import AuthAuditLog
+from app.modules.buyers.locations import validate_sri_lankan_location
 from app.modules.buyers.models import User
 from app.modules.buyers.user_schemas import OnboardingProfile, OnboardingStatus
 from app.platform.auth.jwt_verifier import CurrentIdentity
@@ -41,6 +42,15 @@ async def create_profile(
     phone = identity.get("phone_number")
     if not isinstance(auth_user_id, str) or not isinstance(phone, str) or identity.get("phone_number_verified") is not True:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PHONE_VERIFICATION_REQUIRED")
+    try:
+        norm_province, norm_district, norm_city = validate_sri_lankan_location(
+            province=body.province,
+            district=body.district,
+            city=body.city,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(err)) from err
+
     normalized_email = email.strip().lower() if isinstance(email, str) and "@" in email else None
     matching_identity = User.auth_user_id == auth_user_id
     if normalized_email:
@@ -58,10 +68,10 @@ async def create_profile(
         contact_name=body.contact_name,
         email=normalized_email,
         phone=phone,
-        province=body.province,
-        district=body.district,
-        city=body.city,
-        street_address=body.street_address,
+        province=norm_province,
+        district=norm_district,
+        city=norm_city,
+        street_address=body.street_address.strip() if body.street_address else None,
         business_type=body.business_type,
         language_preference=body.language_preference,
         role="buyer",

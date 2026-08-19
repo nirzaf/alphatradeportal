@@ -9,9 +9,37 @@ import pytest
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.notifications.public import queue_sms
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
-from app.modules.orders.invoice_tokens import generate_invoice_token, verify_invoice_token
+from app.modules.orders.invoice_tokens import _get_signing_key, generate_invoice_token, verify_invoice_token
 from app.modules.orders.models import Order, OrderItem
 from .conftest import FakeResult, FakeSession, make_user
+
+
+def test_invoice_signing_key_fails_closed_without_secret(monkeypatch):
+    from app.platform.settings.config import settings
+
+    monkeypatch.setattr(settings, "invoice_signing_secret", "")
+    monkeypatch.setattr(settings, "internal_auth_admin_token", "local-auth-admin-token")
+    monkeypatch.setattr(settings, "internal_mail_token", "local-mail-token")
+    with pytest.raises(RuntimeError, match="INVOICE_SIGNING_SECRET must be configured"):
+        _get_signing_key()
+
+
+def test_invoice_signing_key_uses_configured_secret(monkeypatch):
+    from app.platform.settings.config import settings
+
+    monkeypatch.setattr(settings, "invoice_signing_secret", "real-invoice-secret-xyz")
+    assert _get_signing_key() == "real-invoice-secret-xyz"
+
+
+def test_invoice_signing_key_rejects_placeholder_internal_tokens(monkeypatch):
+    """A placeholder internal token must never be used as the signing key."""
+    from app.platform.settings.config import settings
+
+    monkeypatch.setattr(settings, "invoice_signing_secret", "")
+    monkeypatch.setattr(settings, "internal_auth_admin_token", "local-auth-admin-token")
+    monkeypatch.setattr(settings, "internal_mail_token", "real-mail-token")
+    with pytest.raises(RuntimeError, match="INVOICE_SIGNING_SECRET must be configured"):
+        _get_signing_key()
 
 
 @pytest.fixture

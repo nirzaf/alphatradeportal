@@ -79,6 +79,20 @@ class StatusHistoryOut(BaseModel):
     created_at: str
 
 
+class OrderItemAdjustmentOut(BaseModel):
+    id: int
+    order_item_id: int | None = None
+    product_id: int
+    sku: str | None = None
+    product_name: str | None = None
+    original_quantity: int
+    final_quantity: int
+    adjustment_type: str
+    reason_code: str
+    custom_reason: str | None = None
+    created_at: str
+
+
 class OrderDetailOut(BaseModel):
     order_number: str
     status: str
@@ -102,11 +116,15 @@ class OrderDetailOut(BaseModel):
     invoice_generated_at: str | None = None
     items: list[OrderItemOut]
     history: list[StatusHistoryOut] = []
+    adjustments: list[OrderItemAdjustmentOut] = []
 
 
 class OrderItemAlteration(BaseModel):
     item_id: int
     quantity: int = Field(ge=0, le=100000)
+    # Optional per-item reason that overrides the request-level reason for this item
+    reason_code: str | None = Field(default=None, min_length=2, max_length=60)
+    custom_reason: str | None = Field(default=None, max_length=500)
 
 
 class OrderAlterationRequest(BaseModel):

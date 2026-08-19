@@ -52,8 +52,9 @@ function normalizeProductRow(product: Product): Product {
     ...product,
     price: Number(product.price),
     oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
-    stock: Number(product.stock),
-    min: Number(product.min),
+    stock: product.stock != null ? Number(product.stock) : null,
+    inStock: product.inStock ?? (product.stock != null ? Number(product.stock) > 0 : true),
+    min: Number(product.min || 1),
   };
 }
 

@@ -91,6 +91,7 @@ type AdminSection =
 type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & {
   price: string;
   stock: string;
+  show_stock_to_buyers: boolean;
 };
 
 function readAdminQuery(params = new URLSearchParams(window.location.search)) {
@@ -179,6 +180,7 @@ function AdminDashboardContent({
     pack: "",
     price: "",
     stock: "",
+    show_stock_to_buyers: false,
     image_urls: [],
   });
   const [productFormErrors, setProductFormErrors] = useState<ProductFormErrors>(
@@ -791,6 +793,7 @@ function AdminDashboardContent({
       pack: "",
       price: "",
       stock: "",
+      show_stock_to_buyers: false,
       image_urls: [],
     });
     if (shouldRefreshCatalog) void loadCatalog(1);
@@ -1031,6 +1034,7 @@ function AdminDashboardContent({
       description: product.description ?? "",
       price: String(product.price),
       stock: String(product.stock),
+      show_stock_to_buyers: product.show_stock_to_buyers ?? product.showStockToBuyers ?? false,
       active: product.active ?? true,
       images:
         product.imageAssets?.map((image) => image.originalUrl) ??
@@ -1052,6 +1056,7 @@ function AdminDashboardContent({
               sku: detail.sku ?? current.sku,
               price: String(detail.price),
               stock: String(detail.stock),
+              show_stock_to_buyers: detail.show_stock_to_buyers ?? detail.showStockToBuyers ?? current.show_stock_to_buyers ?? false,
               images:
                 detail.imageAssets?.map((image) => image.originalUrl) ??
                 normalizeProductImages(current, detail),
@@ -1401,6 +1406,7 @@ function AdminDashboardContent({
         pack: editingProduct.pack,
         price: Number(editingProduct.price),
         stock: editingProduct.stock.trim() ? Number(editingProduct.stock) : 0,
+        show_stock_to_buyers: editingProduct.show_stock_to_buyers,
         image_urls: editingProduct.images.filter((url) => !stagedUrls.has(url)),
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
         expected_updated_at: editingProduct.updatedAt,
@@ -1901,6 +1907,12 @@ function AdminDashboardContent({
                         [field]: undefined,
                       }));
                     }}
+                    onToggleShowStock={(show) =>
+                      setNewProduct((product) => ({
+                        ...product,
+                        show_stock_to_buyers: show,
+                      }))
+                    }
                     onImageUpload={handleImageUpload}
                     onRemoveImage={(url) => {
                       removeStagedImage(url);
@@ -1976,6 +1988,13 @@ function AdminDashboardContent({
                         [field]: undefined,
                       }));
                     }}
+                    onToggleShowStock={(show) =>
+                      setEditingProduct((product) =>
+                        product
+                          ? { ...product, show_stock_to_buyers: show }
+                          : null,
+                      )
+                    }
                     onImageUpload={handleEditImageUpload}
                     onRemoveImage={(url) => {
                       removeStagedImage(url);

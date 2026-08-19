@@ -44,6 +44,7 @@ function AppContent() {
         portalData={portalData}
         onLogout={() => void logout()}
         onProfile={() => setShowProfileModal(true)}
+        onPortalRefresh={refetch}
           navOpen={adminNavOpen}
           onMenu={() => setAdminNavOpen(value => !value)}
       />

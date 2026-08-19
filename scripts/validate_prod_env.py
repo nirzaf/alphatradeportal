@@ -76,6 +76,7 @@ def validate_production_env(env_path: Path) -> list[str]:
         "BETTER_AUTH_SECRET",
         "INTERNAL_MAIL_TOKEN",
         "INTERNAL_AUTH_ADMIN_TOKEN",
+        "INVOICE_SIGNING_SECRET",
         "BASE_DOMAIN",
         "AUTH_JWT_ISSUER",
         "AUTH_TRUSTED_ORIGINS",
@@ -85,6 +86,10 @@ def validate_production_env(env_path: Path) -> list[str]:
         val = env.get(key, "").strip()
         if is_placeholder(val):
             errors.append(f"Required variable '{key}' is missing or contains an unconfigured placeholder: '{val}'")
+
+    invoice_signing_secret = env.get("INVOICE_SIGNING_SECRET", "").strip()
+    if invoice_signing_secret and len(invoice_signing_secret) < 32:
+        errors.append("INVOICE_SIGNING_SECRET must be at least 32 characters and dedicated to invoice signing.")
 
     if env.get("BETTER_AUTH_SECRET", "").strip() == "local-only-change-me":
         errors.append("BETTER_AUTH_SECRET must be a unique production secret, not 'local-only-change-me'.")

@@ -8,11 +8,11 @@
 > `system-containers.dot`, `business-flow.dot` (Graphviz — render with
 > `dot -Tsvg -O` or open in a DOT viewer).
 
-> **Refreshed 2026-08-13:** Admin verification is session-bound email OTP;
+> **Refreshed 2026-08-19:** Admin verification is session-bound email OTP;
 > Super Admin access uses a separate email OTP with a 15-minute elevation.
 > `sendTemplateMail` selects either Resend HTTPS API or STARTTLS SMTP through
 > `MAIL_PROVIDER`, with optional automatic SMTP fallback. The current Alembic
-> head is `022_buyer_billing_address`; Catalog V2, staged uploads, readiness probes, and
+> head is `023_feature_improvements`; Catalog V2, staged uploads, readiness probes, and
 > loopback-only observability are included below. Deployment remains manual.
 
 > **HEAD `83c366b` refresh:** the primary database is PostgreSQL 18.4 with a
@@ -167,7 +167,8 @@ cancel) run **only** when the optional inventory module is enabled.
   Admin mutations additionally require a verification no older than five
   minutes. *(high: auth-service/src/app.ts, auth-factory.ts,
   backend/app/platform/auth/access.py)*
-- **Catalog V2**: `/api/catalog/v2` uses cursor pagination and returns SKU plus
+- **Catalog V2**: `/api/v1/catalog/v2` uses cursor pagination, pg_trgm substring
+  search, and returns SKU plus
   ordered preferred image URLs, selecting approved enhanced images and falling
   back to originals/legacy `image_url`. *(high: products.py,
   product_catalog.py, product.py)*
@@ -205,9 +206,11 @@ cancel) run **only** when the optional inventory module is enabled.
 ## 6. Data topology
 
 Single Postgres `alphatrade` database, Alembic-managed (current head:
-`022_buyer_billing_address`; migrations `001_initial` through `022`).
+`023_feature_improvements`; migrations `001_initial` through `023`).
 
-Migration 011 adds the catalog sort/search indexes used by Catalog V2; its
+Migration 011 adds the catalog sort/search indexes used by Catalog V2; migration
+023 adds the buyer stock-visibility flag, append-only order-item adjustment
+audit table, and PostgreSQL pg_trgm substring index. Its
 PostgreSQL search expression is aligned with the query's `coalesce(...)`
 concatenation.
 

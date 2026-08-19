@@ -398,7 +398,7 @@ def test_buyer_sees_own_order_detail_with_snapshot(client, buyer_identity):
     queue(
         client,
         FakeSession([FakeResult(buyer)]),
-        FakeSession([FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[history_entry])]),
+        FakeSession([FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[history_entry]), FakeResult(rows=[])]),
     )
 
     response = client.get(f"/api/orders/{order.order_number}", headers=AUTH)

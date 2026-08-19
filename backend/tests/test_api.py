@@ -198,7 +198,7 @@ def test_onboarding_profile_defaults_language_to_english(client, valid_identity)
             "contact_name": "New Buyer",
             "province": "Western",
             "district": "Colombo",
-            "city": "Colombo 03",
+            "city": "Pettah",
             "street_address": "No. 10 Galle Road",
             "business_type": "Retailer",
         },
@@ -210,7 +210,7 @@ def test_onboarding_profile_defaults_language_to_english(client, valid_identity)
     assert user.phone == "+94771234567"
     assert user.province == "Western"
     assert user.district == "Colombo"
-    assert user.city == "Colombo 03"
+    assert user.city == "Pettah"
     assert user.street_address == "No. 10 Galle Road"
     assert user.business_type == "Retailer"
 
@@ -224,7 +224,12 @@ def test_onboarding_links_existing_profile_with_mixed_case_email(client, valid_i
     response = client.post(
         "/api/onboarding/profile",
         headers={"Authorization": "Bearer valid-token"},
-        json={"business_name": "Existing Business", "contact_name": "Existing Buyer"},
+        json={
+            "business_name": "Existing Business",
+            "contact_name": "Existing Buyer",
+            "district": "Colombo",
+            "city": "Pettah",
+        },
     )
 
     assert response.status_code == 201
@@ -252,7 +257,12 @@ def test_onboarding_profile_concurrent_integrity_error_is_idempotent(client, val
     response = client.post(
         "/api/onboarding/profile",
         headers={"Authorization": "Bearer valid-token"},
-        json={"business_name": "New Business", "contact_name": "New Buyer"},
+        json={
+            "business_name": "New Business",
+            "contact_name": "New Buyer",
+            "district": "Colombo",
+            "city": "Pettah",
+        },
     )
 
     assert response.status_code == 201
@@ -274,7 +284,12 @@ def test_onboarding_requires_verified_phone(client, monkeypatch):
     response = client.post(
         "/api/onboarding/profile",
         headers={"Authorization": "Bearer valid-token"},
-        json={"business_name": "New Business", "contact_name": "New Buyer"},
+        json={
+            "business_name": "New Business",
+            "contact_name": "New Buyer",
+            "district": "Colombo",
+            "city": "Pettah",
+        },
     )
 
     assert response.status_code == 403
