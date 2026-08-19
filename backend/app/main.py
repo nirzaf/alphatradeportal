@@ -21,6 +21,7 @@ from app.modules.buyers import onboarding_router as onboarding
 from app.modules.buyers import users_router as users
 from app.modules.buyers.public import load_user_for_auth
 from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
+from app.modules.reporting import cockpit_router as reporting_cockpit
 from app.modules.reporting import portal_router as portal
 from app.modules.catalog import products_router as products
 from app.modules.catalog import router as catalog
@@ -66,6 +67,7 @@ app.include_router(users.router)
 app.include_router(onboarding.router)
 app.include_router(portal.router)
 app.include_router(reporting_admin_buyers.router)
+app.include_router(reporting_cockpit.router)
 app.include_router(buyers.router)
 app.include_router(catalog.router)
 app.include_router(orders.router)

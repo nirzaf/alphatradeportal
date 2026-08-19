@@ -1,0 +1,54 @@
+import { useEffect, useMemo, useState } from "react";
+import { CalendarRange, CheckCircle2, CircleAlert, RefreshCw } from "lucide-react";
+import { useLanguage } from "@alphatrade/shared";
+import * as api from "@/api/superAdmin";
+import CockpitAttentionPanel from "./CockpitAttentionPanel";
+import CockpitBusinessPanel from "./CockpitBusinessPanel";
+import CockpitOperationsPanel from "./CockpitOperationsPanel";
+import CockpitRecentActivity from "./CockpitRecentActivity";
+import CockpitSecurityPanel from "./CockpitSecurityPanel";
+import CockpitHealthPanel from "./CockpitHealthPanel";
+import CockpitOrdersPanel from "./CockpitOrdersPanel";
+import CockpitInventoryPanel from "./CockpitInventoryPanel";
+import CockpitCommunicationsPanel from "./CockpitCommunicationsPanel";
+
+type Preset = "today" | "last7" | "last30" | "thisMonth" | "custom" | "month";
+function inputDate(date: Date) { return date.toISOString().slice(0, 10); }
+function monthValue(date: Date) { return date.toISOString().slice(0, 7); }
+function defaults() { const now = new Date(); return { from: inputDate(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))), to: inputDate(now), month: monthValue(now) }; }
+function filterFor(preset: Preset, from: string, to: string, month: string) { const now = new Date(); const today = inputDate(now); if (preset === "today") return { date_from: today, date_to: today }; if (preset === "last7") { const start = new Date(now); start.setUTCDate(start.getUTCDate() - 6); return { date_from: inputDate(start), date_to: today }; } if (preset === "last30") { const start = new Date(now); start.setUTCDate(start.getUTCDate() - 29); return { date_from: inputDate(start), date_to: today }; } if (preset === "thisMonth") return { month: monthValue(now) }; if (preset === "month") return { month }; return { date_from: from, date_to: to }; }
+
+export default function CockpitOverview({ onNavigate, refreshKey = 0 }: { onNavigate: (section: string) => void; refreshKey?: number }) {
+  const { t } = useLanguage();
+  const initial = useMemo(defaults, []);
+  const [preset, setPreset] = useState<Preset>("thisMonth");
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
+  const [month, setMonth] = useState(initial.month);
+  const [summary, setSummary] = useState<api.CockpitSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try { setSummary(await api.cockpitSummary(filterFor(preset, from, to, month))); } catch (cause) { setError(cause instanceof Error ? cause.message : t("unableLoad")); } finally { setLoading(false); }
+  }
+  function selectPreset(next: Preset) {
+    setPreset(next);
+    if (next !== "custom" && next !== "month") void loadFor(next);
+  }
+  async function loadFor(next: Preset) {
+    setLoading(true); setError("");
+    try { setSummary(await api.cockpitSummary(filterFor(next, from, to, month))); } catch (cause) { setError(cause instanceof Error ? cause.message : t("unableLoad")); } finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); // initial load and explicit app refresh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
+  const presetLabels: Array<[Preset, string]> = [["today", t("cockpitToday")], ["last7", t("cockpitLast7")], ["last30", t("cockpitLast30")], ["thisMonth", t("cockpitThisMonth")], ["custom", t("cockpitCustom")], ["month", t("cockpitMonth")]];
+  return <div className="space-y-4">
+    <section className="rounded-xl border border-border bg-white p-4 shadow-sm"><div className="flex flex-wrap items-center gap-2"><div className="flex min-h-11 items-center gap-2 text-xs font-extrabold text-ink-muted"><CalendarRange size={16} aria-hidden="true" />{t("cockpitPeriod")}</div>{presetLabels.map(([key, label]) => <button key={key} type="button" onClick={() => selectPreset(key)} className={`min-h-11 rounded-lg px-3 text-xs font-extrabold cursor-pointer ${preset === key ? "bg-brand text-white" : "border border-border text-ink hover:border-brand"}`}>{label}</button>)}<button type="button" onClick={() => void load()} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-xs font-extrabold hover:border-brand cursor-pointer"><RefreshCw size={15} aria-hidden="true" />{t("refreshData")}</button></div>{(preset === "custom" || preset === "today" || preset === "last7" || preset === "last30") && <div className="mt-3 flex flex-wrap items-end gap-3"><label className="grid gap-1 text-[11px] font-bold text-ink-muted">{t("fromDate")}<input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setPreset("custom"); }} className="min-h-11 rounded-lg border border-border px-3 text-xs" /></label><label className="grid gap-1 text-[11px] font-bold text-ink-muted">{t("toDate")}<input type="date" value={to} onChange={(event) => { setTo(event.target.value); setPreset("custom"); }} className="min-h-11 rounded-lg border border-border px-3 text-xs" /></label>{preset === "custom" && <button type="button" onClick={() => void loadFor("custom")} className="min-h-11 rounded-lg border border-brand px-3 text-xs font-extrabold text-brand-dark">{t("applyPeriod")}</button>}</div>}{(preset === "month" || preset === "thisMonth") && <div className="mt-3 flex flex-wrap items-end gap-3"><label className="grid max-w-[220px] gap-1 text-[11px] font-bold text-ink-muted">{t("selectMonth")}<input type="month" value={month} onChange={(event) => { setMonth(event.target.value); setPreset("month"); }} className="min-h-11 rounded-lg border border-border px-3 text-xs" /></label>{preset === "month" && <button type="button" onClick={() => void loadFor("month")} className="min-h-11 rounded-lg border border-brand px-3 text-xs font-extrabold text-brand-dark">{t("applyPeriod")}</button>}</div>}</section>
+    {loading && <div className="rounded-xl border border-border bg-white p-8 text-center text-sm text-ink-muted" role="status">{t("loadingPortal")}</div>}
+    {error && <div className="flex items-center gap-2 rounded-xl border border-error/20 bg-error-soft p-4 text-sm text-error-text" role="alert"><CircleAlert size={17} aria-hidden="true" />{error}</div>}
+    {summary && !loading && <><div className="flex flex-wrap items-center justify-between gap-3"><div className="grid gap-1"><p className="m-0 text-xs font-bold text-ink-muted">{summary.period.dateFrom} – {summary.period.dateTo}</p><p className="m-0 text-[11px] text-ink-subtle">{t("lastUpdated")}: {new Date(summary.generatedAt).toLocaleString()}</p></div><span className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-extrabold ${summary.health.status === "healthy" ? "bg-success-soft text-success-text" : "bg-warning-soft text-warning-text"}`}><CheckCircle2 size={14} aria-hidden="true" />{t("cockpitSummaryReady")}</span></div><CockpitAttentionPanel summary={summary} onNavigate={onNavigate} /><CockpitBusinessPanel summary={summary} onNavigate={onNavigate} /><CockpitOrdersPanel summary={summary} onNavigate={onNavigate} /><CockpitInventoryPanel summary={summary} onNavigate={onNavigate} /><CockpitCommunicationsPanel summary={summary} onNavigate={onNavigate} /><CockpitOperationsPanel summary={summary} onNavigate={onNavigate} /><div className="grid gap-4 lg:grid-cols-2"><CockpitHealthPanel summary={summary} onNavigate={onNavigate} /><CockpitSecurityPanel summary={summary} onNavigate={onNavigate} /></div><CockpitRecentActivity summary={summary} /></>}
+  </div>;
+}

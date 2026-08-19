@@ -14,6 +14,7 @@ import {
   LockKeyhole,
   LogOut,
   Mail,
+  MessagesSquare,
   RefreshCw,
   RotateCcw,
   Save,
@@ -57,6 +58,8 @@ import SuperAdminNavigation, {
 import DatabasePanel from "@/components/DatabasePanel";
 import LogsPanel from "@/components/LogsPanel";
 import ImageEnhancementUsagePanel from "@/components/ImageEnhancementUsagePanel";
+import CommunicationUsagePanel from "@/components/CommunicationUsagePanel";
+import CockpitOverview from "@/components/cockpit/CockpitOverview";
 
 type Section =
   | "overview"
@@ -67,7 +70,8 @@ type Section =
   | "audit"
   | "settings"
   | "health"
-  | "enhancement";
+  | "enhancement"
+  | "communications";
 type PrivilegedAction = {
   title: string;
   confirmation: string;
@@ -83,6 +87,7 @@ const sections: Section[] = [
   "settings",
   "health",
   "enhancement",
+  "communications",
 ];
 const isSection = (value: string | null): value is Section =>
   sections.includes(value as Section);
@@ -752,6 +757,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [action, setAction] = useState<PrivilegedAction | null>(null);
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [cockpitRefreshKey, setCockpitRefreshKey] = useState(0);
   const [error, setError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -766,13 +772,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     setError("");
     try {
       if (section === "overview") {
-        const [result, health] = await Promise.all([
-          api.users({ page: 1 }),
-          api.health(),
-        ]);
-        setUsers(result.items);
-        setUserTotal(result.totalCount);
-        setSystem(health);
+        setCockpitRefreshKey((current) => current + 1);
       }
       if (section === "users") {
         const result = await api.users({ page: userPage, ...userFilters });
@@ -791,7 +791,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         setAuditTotal(result.totalCount);
       }
       if (section === "settings") setSettings((await api.settings()).values);
-      if (section === "health" || section === "enhancement") {
+      if (section === "health" || section === "enhancement" || section === "communications") {
         const result = await api.health();
         setSystem(result);
         setSettings(result.settings);
@@ -898,6 +898,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     ["logs", ScrollText, t("liveLogs")],
     ["audit", ShieldAlert, t("auditLogs")],
     ["enhancement", ImagePlus, t("imageEnhancement")],
+    ["communications", MessagesSquare, t("communicationUsage")],
     ["settings", Settings, t("systemSettings")],
     ["health", ClipboardList, t("systemHealth")],
   ];
@@ -995,38 +996,13 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             </div>
           )}
           {section === "overview" && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-[18px]">
-              <article className="min-h-[155px] p-[23px] rounded-xl border border-border bg-white shadow-sm">
-                <span className="text-ink-muted text-xs font-bold">
-                  {t("allUsers")}
-                </span>
-                <strong className="block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize">
-                  {loading ? "—" : userTotal}
-                </strong>
-              </article>
-              <article className="min-h-[155px] p-[23px] rounded-xl border border-border bg-white shadow-sm">
-                <span className="text-ink-muted text-xs font-bold">
-                  {t("systemHealth")}
-                </span>
-                <strong
-                  className={`block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize ${system?.status === "ok" ? "text-success-text" : ""}`}
-                >
-                  {system
-                    ? system.status === "ok"
-                      ? t("healthy")
-                      : t("healthDegraded")
-                    : "—"}
-                </strong>
-              </article>
-              <article className="min-h-[155px] p-[23px] rounded-xl border border-border bg-white shadow-sm">
-                <span className="text-ink-muted text-xs font-bold">
-                  {t("retryFailedMail")}
-                </span>
-                <strong className="block my-3 mb-[7px] font-display font-extrabold text-[29px] leading-none tabular-nums capitalize">
-                  {system?.outboxPending ?? "—"}
-                </strong>
-              </article>
-            </div>
+            <CockpitOverview
+              refreshKey={cockpitRefreshKey}
+              onNavigate={(value) => {
+                const target = value === "catalog" ? "database" : value;
+                if (isSection(target)) navigate(target);
+              }}
+            />
           )}
           {section === "users" && (
             <>
@@ -1684,6 +1660,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             </section>
           )}
           {section === "enhancement" && <ImageEnhancementUsagePanel />}
+          {section === "communications" && <CommunicationUsagePanel />}
           {section === "health" && (
             <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">

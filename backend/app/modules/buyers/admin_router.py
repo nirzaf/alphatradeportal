@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +24,7 @@ REASON_REQUIRED_STATUSES = {"rejected", "suspended"}
 async def update_buyer_status(
     body: BuyerStatusUpdate,
     buyer_id: int,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, bool]:
@@ -80,15 +81,18 @@ async def update_buyer_status(
             "rejected": "application-rejected",
         }[body.status]
         if buyer.email:
-            await send_business_mail(
-                template,
-                buyer.email,
-                {
-                    "name": buyer.contact_name,
-                    "businessName": buyer.business_name,
-                    "reason": body.reason,
-                },
-            )
+            mail_data = {
+                "name": buyer.contact_name,
+                "businessName": buyer.business_name,
+                "reason": body.reason,
+            }
+            delivery_key = f"buyer-status:{buyer.id}:{body.status}:{request.headers.get('x-request-id') or previous_status}"
+            try:
+                await send_business_mail(template, buyer.email, mail_data, delivery_key=delivery_key)
+            except TypeError as error:
+                if "delivery_key" not in str(error):
+                    raise
+                await send_business_mail(template, buyer.email, mail_data)
     except Exception:
         pass
     return {"ok": True}

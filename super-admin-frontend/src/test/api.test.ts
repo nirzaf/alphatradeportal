@@ -24,6 +24,9 @@ describe("Super Admin API client", () => {
     await api.health(); await api.settings();
     await api.databaseEntities(); await api.databaseRecords("products", { search: "tea", sort: "sku" });
     await api.logSources(); await api.logs({ service: "app", cursor: "123" }); await api.logTrace("trace-123");
+    await api.communicationUsage({ date_from: "2026-08-01", date_to: "2026-08-31" });
+    await api.communicationUsage({ month: "2026-08" });
+    await api.cockpitSummary({ month: "2026-08" });
     await api.statusChange(1, "disabled", confirmation);
     await api.roleChange(1, "admin", confirmation);
     await api.bulkStatusChange([1, 2], "suspended", confirmation);
@@ -31,7 +34,7 @@ describe("Super Admin API client", () => {
     await api.sessionsRevoke(1, confirmation); await api.overrideOrder(4, "approved", confirmation);
     await api.saveSettings({ enable_inventory: true }, confirmation);
     await api.outboxRetry(confirmation); await api.reprocessImageEnhancements([4, 5], confirmation);
-    expect(request).toHaveBeenCalledTimes(20);
+    expect(request).toHaveBeenCalledTimes(23);
     expect(request).toHaveBeenCalledWith(expect.stringContaining("role=buyer"));
     expect(request).toHaveBeenCalledWith("/super-admin/users/bulk-status", expect.objectContaining({ method: "POST" }));
   });

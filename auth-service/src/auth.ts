@@ -4,8 +4,12 @@ import { sendTemplateMail } from "./mailer.js";
 import { smsGateway } from "./sms.js";
 import { createAuthService } from "./auth-factory.js";
 import { traceTestOtp } from "./otp-trace.js";
+import { createTrackedMailSender, createTrackedSmsGateway } from "./communication-metrics.js";
 
 const database = new Pool({ connectionString: config.databaseUrl });
+
+export const trackedMailSender = createTrackedMailSender(sendTemplateMail, database);
+export const trackedSmsGateway = createTrackedSmsGateway(smsGateway, database);
 
 export const auth = createAuthService({
   authDatabase: database,
@@ -18,11 +22,11 @@ export const auth = createAuthService({
   trustedProxies: config.trustedProxies,
   jwtIssuer: config.jwtIssuer,
   jwtAudience: config.jwtAudience,
-  smsGateway,
-  sendEmailOtp: (email, code) => sendTemplateMail("buyer-verification-otp", email, { code }),
-  sendVerificationMail: (email, data) => sendTemplateMail("verify-email", email, data),
-  sendPasswordResetMail: (email, data) => sendTemplateMail("reset-password", email, data),
-  sendPasswordChangedMail: (email, data) => sendTemplateMail("password-changed", email, data),
+  smsGateway: trackedSmsGateway,
+  sendEmailOtp: (email, code) => trackedMailSender("buyer-verification-otp", email, { code }),
+  sendVerificationMail: (email, data) => trackedMailSender("verify-email", email, data),
+  sendPasswordResetMail: (email, data) => trackedMailSender("reset-password", email, data),
+  sendPasswordChangedMail: (email, data) => trackedMailSender("password-changed", email, data),
   traceOtp: (event) => traceTestOtp({
     environment: config.environment,
     enabled: config.otpTraceEnabled,

@@ -80,6 +80,165 @@ async def test_image_enhancement_usage_reports_both_queues_for_an_inclusive_date
 
 
 @pytest.mark.asyncio
+async def test_communication_usage_reports_successful_email_and_sms_counts(api_client):
+    async with engine.begin() as connection:
+        await connection.execute(text("""
+            INSERT INTO auth_audit_logs (event_type, outcome, metadata, created_at)
+            VALUES ('communication_email_sent', 'success', '{"template":"order-approved"}'::jsonb, '2026-08-01T10:00:00Z'),
+                   ('communication_email_sent', 'success', '{"template":"verify-email"}'::jsonb, '2026-08-15T12:00:00Z'),
+                   ('communication_sms_sent', 'success', '{"purpose":"phone-verification"}'::jsonb, '2026-08-31T23:59:59Z'),
+                   ('communication_email_sent', 'failure', '{"template":"order-approved"}'::jsonb, '2026-08-10T10:00:00Z'),
+                   ('communication_sms_sent', 'failure', '{"purpose":"phone-verification"}'::jsonb, '2026-08-10T10:00:00Z'),
+                   ('buyer_email_verification_requested', 'success', '{}'::jsonb, '2026-08-10T10:00:00Z'),
+                   ('communication_email_sent', 'success', '{"template":"outside"}'::jsonb, '2026-07-31T23:59:59Z'),
+                   ('communication_email_sent', 'success', '{"template":"outside"}'::jsonb, '2026-09-01T00:00:00Z')
+        """))
+
+    # Test date range filtering
+    response = await api_client.get(
+        "/api/super-admin/communications/usage?date_from=2026-08-01&date_to=2026-08-31",
+        headers=AUTH,
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["dateFrom"] == "2026-08-01"
+    assert payload["dateTo"] == "2026-08-31"
+    assert payload["emailSent"] == 2
+    assert payload["smsSent"] == 1
+    assert payload["totalSent"] == 3
+
+    # Test month filtering
+    month_res = await api_client.get(
+        "/api/super-admin/communications/usage?month=2026-08",
+        headers=AUTH,
+    )
+    assert month_res.status_code == 200
+    month_payload = month_res.json()
+    assert month_payload["dateFrom"] == "2026-08-01"
+    assert month_payload["dateTo"] == "2026-08-31"
+    assert month_payload["emailSent"] == 2
+    assert month_payload["smsSent"] == 1
+    assert month_payload["totalSent"] == 3
+
+    # Test invalid date range (date_to < date_from)
+    invalid_range = await api_client.get(
+        "/api/super-admin/communications/usage?date_from=2026-08-20&date_to=2026-08-01",
+        headers=AUTH,
+    )
+    assert invalid_range.status_code == 422
+    assert invalid_range.json()["detail"] == "INVALID_COMMUNICATION_DATE_RANGE"
+
+    # Test single-side range supplied
+    single_side = await api_client.get(
+        "/api/super-admin/communications/usage?date_from=2026-08-01",
+        headers=AUTH,
+    )
+    assert single_side.status_code == 422
+    assert single_side.json()["detail"] == "INVALID_COMMUNICATION_DATE_RANGE"
+
+    # Test conflicting filters (month + date_from/date_to)
+    conflict = await api_client.get(
+        "/api/super-admin/communications/usage?month=2026-08&date_from=2026-08-01&date_to=2026-08-31",
+        headers=AUTH,
+    )
+    assert conflict.status_code == 422
+    assert conflict.json()["detail"] == "INVALID_COMMUNICATION_DATE_RANGE"
+
+    # Test authorization: non-super-admin denied
+    unauthorized = await api_client.get(
+        "/api/super-admin/communications/usage",
+        headers=BUYER_AUTH,
+    )
+    assert unauthorized.status_code in {401, 403}
+
+    # Test audit log generation
+    async with engine.connect() as connection:
+        audit_count = await connection.scalar(text("""
+            SELECT count(*) FROM audit_events WHERE event_type='super_admin_communication_usage_viewed'
+        """))
+    assert audit_count >= 1
+
+
+@pytest.mark.asyncio
+async def test_cockpit_summary_requires_super_admin_and_rejects_invalid_period(api_client):
+    unauthorized = await api_client.get(
+        "/api/v1/super-admin/cockpit/summary?date_from=2026-08-01&date_to=2026-08-31",
+        headers=BUYER_AUTH,
+    )
+    assert unauthorized.status_code in {401, 403}
+
+    conflict = await api_client.get(
+        "/api/v1/super-admin/cockpit/summary?month=2026-08&date_from=2026-08-01&date_to=2026-08-31",
+        headers=AUTH,
+    )
+    assert conflict.status_code == 422
+    assert conflict.json()["detail"] == "PERIOD_FILTERS_CONFLICT"
+
+    oversized = await api_client.get(
+        "/api/v1/super-admin/cockpit/summary?date_from=2025-01-01&date_to=2026-08-31",
+        headers=AUTH,
+    )
+    assert oversized.status_code == 422
+    assert oversized.json()["detail"] == "PERIOD_RANGE_TOO_LARGE"
+
+
+@pytest.mark.asyncio
+async def test_cockpit_aggregates_period_orders_and_provider_accepted_communications(api_client):
+    before = await api_client.get(
+        "/api/v1/super-admin/cockpit/summary?date_from=2026-08-19&date_to=2026-08-19",
+        headers=AUTH,
+    )
+    assert before.status_code == 200
+    before_payload = before.json()
+    before_commercial = sum(
+        before_payload["orders"]["statusBreakdown"].get(status, 0)
+        for status in ("submitted", "approved", "processing", "dispatched", "delivered")
+    )
+
+    async with engine.begin() as connection:
+        buyer_id = await connection.scalar(text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'"))
+        await connection.execute(text("""
+            INSERT INTO orders (order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,currency,created_at)
+            VALUES ('AT-COCKPIT-SUBMITTED',:buyer,100,'submitted',1,'Integration Buyer','Buyer','LKR','2026-08-19T10:00:00Z'),
+                   ('AT-COCKPIT-REJECTED',:buyer,900,'rejected',1,'Integration Buyer','Buyer','LKR','2026-08-19T11:00:00Z')
+        """), {"buyer": buyer_id})
+        await connection.execute(text("""
+            INSERT INTO communication_delivery_events
+                (delivery_key,channel,provider,source,purpose,accepted_at,created_at)
+            VALUES ('cockpit-integration-email','email','test','backend','order','2026-08-19T12:00:00Z','2026-08-19T12:00:00Z')
+            ON CONFLICT (delivery_key) DO NOTHING
+        """))
+
+    after = await api_client.get(
+        "/api/v1/super-admin/cockpit/summary?date_from=2026-08-19&date_to=2026-08-19",
+        headers=AUTH,
+    )
+    assert after.status_code == 200
+    payload = after.json()
+    after_commercial = sum(
+        payload["orders"]["statusBreakdown"].get(status, 0)
+        for status in ("submitted", "approved", "processing", "dispatched", "delivered")
+    )
+    assert payload["orders"]["duringPeriod"] >= before_payload["orders"]["duringPeriod"] + 2
+    assert float(payload["orders"]["periodGrossOrderValue"]) == pytest.approx(float(before_payload["orders"]["periodGrossOrderValue"]) + 100)
+    expected_average = (float(before_payload["orders"]["averageOrderValue"]) * before_commercial + 100) / (after_commercial or 1)
+    assert float(payload["orders"]["averageOrderValue"]) == pytest.approx(expected_average)
+    assert payload["operations"]["communications"]["emailSent"] >= before_payload["operations"]["communications"]["emailSent"] + 1
+
+    duplicate = await api_client.get(
+        "/api/v1/super-admin/cockpit/summary?date_from=2026-08-19&date_to=2026-08-19",
+        headers=AUTH,
+    )
+    assert duplicate.json()["operations"]["communications"]["emailSent"] == payload["operations"]["communications"]["emailSent"]
+
+    admin_denied = await api_client.get(
+        "/api/v1/super-admin/cockpit/summary",
+        headers={"Authorization": "Bearer admin-token"},
+    )
+    assert admin_denied.status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_database_inspector_rejects_unknown_fields_entities_and_all_mutations(api_client):
     unknown = await api_client.get("/api/super-admin/database/entities/auth_accounts/records", headers=AUTH)
     assert unknown.status_code == 404

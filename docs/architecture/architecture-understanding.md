@@ -12,7 +12,7 @@
 > Super Admin access uses a separate email OTP with a 15-minute elevation.
 > `sendTemplateMail` selects either Resend HTTPS API or STARTTLS SMTP through
 > `MAIL_PROVIDER`, with optional automatic SMTP fallback. The current Alembic
-> head is `023_feature_improvements`; Catalog V2, staged uploads, readiness probes, and
+> head is `024_communication_ledger`; Catalog V2, staged uploads, readiness probes, and
 > loopback-only observability are included below. Deployment remains manual.
 
 > **HEAD `83c366b` refresh:** the primary database is PostgreSQL 18.4 with a
@@ -206,7 +206,7 @@ cancel) run **only** when the optional inventory module is enabled.
 ## 6. Data topology
 
 Single Postgres `alphatrade` database, Alembic-managed (current head:
-`023_feature_improvements`; migrations `001_initial` through `023`).
+`024_communication_ledger`; migrations `001_initial` through `024`).
 
 Migration 011 adds the catalog sort/search indexes used by Catalog V2; migration
 023 adds the buyer stock-visibility flag, append-only order-item adjustment
@@ -291,7 +291,7 @@ full DoD report).
 | `media` | `media_assets`, enhancement jobs | `router.py` |
 | `notifications` | notifications, `email_outbox`/`sms_outbox`, outbox flusher | `router.py` |
 | `orders` | Orders, items, status history, idempotency keys, state machine | `router.py`, `admin_router.py` |
-| `reporting` | Buyer retention/portal analytics read-model (read-only) | `portal_router.py`, `admin_buyers_router.py` |
+| `reporting` | Buyer retention/portal analytics and the read-only Super Admin cockpit read model | `portal_router.py`, `admin_buyers_router.py`, `cockpit_router.py`, `cockpit_service.py` |
 
 **Dependency DAG (exact contract, asserted as equality):**
 
@@ -300,7 +300,7 @@ administration → buyers, catalog, inventory, media, notifications, orders, rep
 buyers → (none) · catalog → (none) · notifications → (none)
 inventory → catalog · media → catalog
 orders → buyers, inventory, notifications
-reporting → buyers, catalog, notifications   (read-model; raw read-only SQL over orders)
+reporting → buyers, catalog, notifications, orders   (read-model; order state is consumed through `orders.public`)
 ```
 
 **Rules:**

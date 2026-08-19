@@ -282,6 +282,18 @@ test("buyer identity cannot enter the admin console", async ({ page }) => {
 
 test("super admin completes the hardened control-plane and password-recovery journey", async ({ page }) => {
   const superAdminEmail = "superadmin@e2e.example.com";
+  await page.route("**/api/v1/super-admin/cockpit/summary*", route => route.fulfill({ json: {
+    generatedAt: "2026-08-19T11:00:00Z",
+    period: { dateFrom: "2026-08-01", dateTo: "2026-08-19", mode: "current_month" },
+    attention: { total: 0, critical: 0, warning: 0, info: 0, items: [] },
+    buyers: { total: 10, active: 8, pending: 1, suspended: 1, disabled: 0, newDuringPeriod: 2, withOrdersDuringPeriod: 6, withoutRecentOrder: 2, recent: [] },
+    orders: { total: 20, duringPeriod: 4, createdToday: 1, requiringAction: 0, grossOrderValue: "100000", periodGrossOrderValue: "25000", averageOrderValue: "6250", statusBreakdown: { submitted: 0, approved: 1, rejected: 0, processing: 1, dispatched: 1, delivered: 2, cancelled: 0 }, recent: [] },
+    catalog: { activeProducts: 8, inactiveProducts: 1, inStock: 7, outOfStock: 1, lowStock: 1, inventoryEnabled: true },
+    operations: { communications: { emailSent: 4, smsSent: 2, totalSent: 6, email: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, sms: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, dataAvailableFrom: "2026-08-01" }, imageEnhancement: { pending: 0, processing: 0, failed: 0, completed: 1, oldestPendingAt: null }, mediaProcessing: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, productUpload: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, queueHealth: "configured" },
+    health: { status: "healthy", checks: { database: "ok", auth_service: "ok", object_storage: "ok", logs: "ok", gemini: "disabled", email_provider: "configured", sms_provider: "delegated" }, observability: { status: "ok", recentErrors: 0, recentWarnings: 0, latestCriticalAt: null } },
+    security: { failedLogins: 0, otpFailures: 0, passwordResetActivity: 0, suspendedDisabledAccounts: 1, activeSessions: 1, privilegedActions: 2 },
+    recentActivity: [],
+  } }));
   await page.route("**/api/super-admin/logs**", async route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/sources")) return route.fulfill({ json: { sources: ["alphatrade-app"] } });
@@ -298,7 +310,16 @@ test("super admin completes the hardened control-plane and password-recovery jou
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible();
+  await expect(page.getByText("Active buyers")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Order flow" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Communications" })).toBeVisible();
+
   const navigation = page.getByRole("navigation", { name: "Super Admin navigation" });
+  await navigation.getByRole("button", { name: "Communication Usage" }).click();
+  await expect(page.getByRole("heading", { name: "Communication Usage" })).toBeVisible();
+  await navigation.getByRole("button", { name: "System health" }).click();
+  await expect(page.getByRole("heading", { name: "System health" })).toBeVisible();
   await navigation.getByRole("button", { name: "Database operations" }).click();
   await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
   await expect(page.getByText("Records are read-only here. Management actions use validated, audited workflows.")).toBeVisible();

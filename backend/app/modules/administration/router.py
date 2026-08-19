@@ -17,7 +17,7 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.platform.observability.audit import AuditEvent
 from app.platform.auth.admin_client import AuthAuditLog
-from app.modules.notifications.public import EmailOutbox, flush_pending as flush_outbox
+from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, flush_pending as flush_outbox
 from app.modules.orders.public import Order, OrderOverrideError, override_decision
 from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
 from app.modules.media.public import MediaAssetJob
@@ -32,7 +32,7 @@ from app.modules.buyers.public import User
 from app.modules.administration.schemas import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
-    ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
+    ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, CommunicationUsageOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
     StatusRequest, SuperAdminUserList, SuperAdminUserOut,
 )
 from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
@@ -1091,3 +1091,102 @@ async def retry_outbox(body: ReasonRequest, request: Request, db: Annotated[Asyn
     delivered = await flush_outbox(db, max_items=100)
     await audit_service.record_event(db, event_type="super_admin_outbox_retry", actor_id=super_admin.id, target_type="email_outbox", new={"retried": len(failed), "delivered": delivered}, reason=body.reason, request_id=request.headers.get("x-request-id"))
     return {"retried": len(failed), "delivered": delivered}
+
+
+@router.get("/communications/usage", response_model=CommunicationUsageOut)
+async def communication_usage(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _super_admin: SuperAdmin,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    month: str | None = Query(default=None),
+) -> dict[str, Any]:
+    if month is not None:
+        if date_from is not None or date_to is not None:
+            raise HTTPException(status_code=422, detail="INVALID_COMMUNICATION_DATE_RANGE")
+        match = re.match(r"^(\d{4})-(0[1-9]|1[0-2])$", month)
+        if not match:
+            raise HTTPException(status_code=422, detail="INVALID_COMMUNICATION_DATE_RANGE")
+        year, month_num = int(match.group(1)), int(match.group(2))
+        start_date = date(year, month_num, 1)
+        next_year = year + 1 if month_num == 12 else year
+        next_month_num = 1 if month_num == 12 else month_num + 1
+        end_date_exclusive = date(next_year, next_month_num, 1)
+        end_date = end_date_exclusive - timedelta(days=1)
+        start_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(end_date_exclusive, datetime.min.time(), tzinfo=timezone.utc)
+        filter_type = "month"
+    elif date_from is not None or date_to is not None:
+        if date_from is None or date_to is None:
+            raise HTTPException(status_code=422, detail="INVALID_COMMUNICATION_DATE_RANGE")
+        if date_to < date_from:
+            raise HTTPException(status_code=422, detail="INVALID_COMMUNICATION_DATE_RANGE")
+        start_date = date_from
+        end_date = date_to
+        start_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        filter_type = "date_range"
+    else:
+        today = datetime.now(timezone.utc).date()
+        start_date = today.replace(day=1)
+        end_date = today
+        start_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        filter_type = "month"
+
+    ledger_result = await db.execute(
+        select(CommunicationDeliveryEvent.channel, func.count().label("count"))
+        .where(
+            CommunicationDeliveryEvent.accepted_at >= start_dt,
+            CommunicationDeliveryEvent.accepted_at < end_dt,
+        )
+        .group_by(CommunicationDeliveryEvent.channel)
+    )
+    ledger_counts = {row.channel: int(row.count) for row in ledger_result}
+    # Keep the old endpoint useful during migration: rows written by older
+    # auth-service versions are historical compatibility data, not the new
+    # provider-accepted source of truth.
+    if not ledger_counts:
+        legacy_result = await db.execute(
+            select(AuthAuditLog.event_type, func.count().label("count"))
+            .where(
+                AuthAuditLog.event_type.in_(["communication_email_sent", "communication_sms_sent"]),
+                AuthAuditLog.outcome == "success",
+                AuthAuditLog.created_at >= start_dt,
+                AuthAuditLog.created_at < end_dt,
+            )
+            .group_by(AuthAuditLog.event_type)
+        )
+        legacy_counts = {row.event_type: int(row.count) for row in legacy_result}
+        email_sent = legacy_counts.get("communication_email_sent", 0)
+        sms_sent = legacy_counts.get("communication_sms_sent", 0)
+    else:
+        email_sent = ledger_counts.get("email", 0)
+        sms_sent = ledger_counts.get("sms", 0)
+    total_sent = email_sent + sms_sent
+
+    audit_metadata: dict[str, Any] = {
+        "date_from": start_date.isoformat(),
+        "date_to": end_date.isoformat(),
+        "filter": filter_type,
+    }
+    if month is not None:
+        audit_metadata["month"] = month
+
+    _audit_log_access(
+        db,
+        actor_id=_super_admin.id,
+        event="super_admin_communication_usage_viewed",
+        outcome="success",
+        request=request,
+        metadata=audit_metadata,
+    )
+
+    return {
+        "dateFrom": start_date.isoformat(),
+        "dateTo": end_date.isoformat(),
+        "emailSent": email_sent,
+        "smsSent": sms_sent,
+        "totalSent": total_sent,
+    }

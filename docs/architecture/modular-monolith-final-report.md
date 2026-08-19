@@ -37,9 +37,9 @@ facade so the dependency graph is an exact, enforced, cycle-free DAG.
 | `catalog` | `Product`, `ProductCategory`, `ProductImage`, `ProductImageEnhancement`, `ProductImageJob`, `StagedProductUpload`, catalog V2, staged uploads, Gemini image enhancement | `products_router.py`, `router.py` (catalog), `uploads_router.py` |
 | `inventory` | `StockAdjustment`, reservation/deduction/release under `enable_inventory` flag | (services only; no router) |
 | `media` | `MediaAsset`, `MediaAssetJob`, media asset enhancement | `router.py` |
-| `notifications` | `Notification`, `EmailOutbox`, `SmsOutbox`, transactional outbox flush | `router.py` |
+| `notifications` | `Notification`, `EmailOutbox`, `SmsOutbox`, provider-accepted `CommunicationDeliveryEvent` ledger, transactional outbox flush | `router.py` |
 | `orders` | `Order`, `OrderItem`, `OrderStatusHistory`, `IdempotencyKey`, state machine, decision overrides | `router.py`, `admin_router.py` |
-| `reporting` | Buyer retention/portal analytics read-model (no writes) | `portal_router.py`, `admin_buyers_router.py` |
+| `reporting` | Buyer retention/portal analytics and the read-only Super Admin cockpit summary (no business writes) | `portal_router.py`, `admin_buyers_router.py`, `cockpit_router.py`, `cockpit_service.py` |
 
 ## 4. Final dependency DAG (enforced, exact)
 
@@ -51,17 +51,19 @@ inventory     → catalog
 media         → catalog
 notifications → (none)
 orders        → buyers, inventory, notifications
-reporting     → buyers, catalog, notifications
+reporting     → buyers, catalog, notifications, orders
 ```
 
 `test_feature_dependencies_match_expected_dag` asserts
 `actual_dag == EXPECTED_MODULE_DEPENDENCIES` — the graph is the exact contract,
 not a subset. `test_no_circular_feature_dependencies` proves acyclicity.
 
-**Read-model exception:** `reporting` deliberately has no dependency edge on
-`orders`; it executes raw read-only SQL over the orders tables rather than
-importing order internals. This is the one task-allowed variation and is now
-enforced by `test_reporting_does_not_perform_business_writes`.
+`reporting` reads order state through the `orders.public` facade and remains
+read-only. The cockpit uses the canonical commercial statuses and explicitly
+excludes rejected/cancelled orders from gross and average order value. It does
+not import administration internals; auth/session security aggregates use
+platform-neutral SQL, while communication delivery ownership remains in
+`notifications.public`.
 
 ## 5. Composition roots
 
@@ -216,8 +218,8 @@ npm run build
 
 ## 19. Rollback plan
 
-No data migration was performed; schema head unchanged
-(`023_feature_improvements`). Rollback = revert the refactor commits and
+The additive communication ledger migration advances the schema head to
+(`024_communication_ledger`). Rollback = revert the refactor commits and
 restore deleted files from history (`git revert f8941573 c226e16b` is not
 needed — the deletion happened across both commits; prefer
 `git checkout <old-commit> -- backend/app` plus manual reconciliation of any

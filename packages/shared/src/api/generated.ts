@@ -933,6 +933,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/super-admin/cockpit/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cockpit Summary */
+        get: operations["cockpit_summary_api_v1_super_admin_cockpit_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/communications/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Communication Usage */
+        get: operations["communication_usage_api_v1_super_admin_communications_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/super-admin/database/entities": {
         parameters: {
             query?: never;
@@ -1332,6 +1366,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActivityEvent */
+        ActivityEvent: {
+            /** Source */
+            source: string;
+            /** Eventtype */
+            eventType: string;
+            /** Outcome */
+            outcome: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Section */
+            section: string;
+        };
         /** AdminOrderStatusUpdate */
         AdminOrderStatusUpdate: {
             /**
@@ -1341,6 +1391,32 @@ export interface components {
             status: "processing" | "dispatched" | "delivered" | "cancelled";
             /** Reason */
             reason?: string | null;
+        };
+        /** AttentionItem */
+        AttentionItem: {
+            /** Code */
+            code: string;
+            /** Severity */
+            severity: string;
+            /** Count */
+            count: number;
+            /** Section */
+            section: string;
+            /** Label */
+            label: string;
+        };
+        /** AttentionSummary */
+        AttentionSummary: {
+            /** Total */
+            total: number;
+            /** Critical */
+            critical: number;
+            /** Warning */
+            warning: number;
+            /** Info */
+            info: number;
+            /** Items */
+            items: components["schemas"]["AttentionItem"][];
         };
         /** Body_upload_media_assets_api_v1_admin_media_upload_post */
         Body_upload_media_assets_api_v1_admin_media_upload_post: {
@@ -1457,6 +1533,27 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** BuyerSummary */
+        BuyerSummary: {
+            /** Total */
+            total: number;
+            /** Active */
+            active: number;
+            /** Pending */
+            pending: number;
+            /** Suspended */
+            suspended: number;
+            /** Disabled */
+            disabled: number;
+            /** Newduringperiod */
+            newDuringPeriod: number;
+            /** Withordersduringperiod */
+            withOrdersDuringPeriod: number;
+            /** Withoutrecentorder */
+            withoutRecentOrder: number;
+            /** Recent */
+            recent?: components["schemas"]["RecentBuyer"][];
+        };
         /** CatalogPageResponse */
         CatalogPageResponse: {
             /** Products */
@@ -1528,6 +1625,21 @@ export interface components {
             /** Maxquantity */
             maxQuantity?: number | null;
         };
+        /** CatalogSummary */
+        CatalogSummary: {
+            /** Activeproducts */
+            activeProducts: number;
+            /** Inactiveproducts */
+            inactiveProducts: number;
+            /** Instock */
+            inStock: number;
+            /** Outofstock */
+            outOfStock: number;
+            /** Lowstock */
+            lowStock: number;
+            /** Inventoryenabled */
+            inventoryEnabled: boolean;
+        };
         /** CategoryCreate */
         CategoryCreate: {
             /** Name */
@@ -1546,6 +1658,62 @@ export interface components {
             sort_order?: number | null;
             /** Active */
             active?: boolean | null;
+        };
+        /** CockpitPeriod */
+        CockpitPeriod: {
+            /** Datefrom */
+            dateFrom: string;
+            /** Dateto */
+            dateTo: string;
+            /**
+             * Mode
+             * @default custom
+             */
+            mode: string;
+        };
+        /** CockpitSummary */
+        CockpitSummary: {
+            /**
+             * Generatedat
+             * Format: date-time
+             */
+            generatedAt: string;
+            period: components["schemas"]["CockpitPeriod"];
+            attention: components["schemas"]["AttentionSummary"];
+            buyers: components["schemas"]["BuyerSummary"];
+            orders: components["schemas"]["OrderSummary"];
+            catalog: components["schemas"]["CatalogSummary"];
+            operations: components["schemas"]["OperationsSummary"];
+            health: components["schemas"]["HealthSummary"];
+            security: components["schemas"]["SecuritySummary"];
+            /** Recentactivity */
+            recentActivity: components["schemas"]["ActivityEvent"][];
+        };
+        /** CommunicationSummary */
+        CommunicationSummary: {
+            /** Emailsent */
+            emailSent: number;
+            /** Smssent */
+            smsSent: number;
+            /** Totalsent */
+            totalSent: number;
+            email: components["schemas"]["DeliveryQueue"];
+            sms: components["schemas"]["DeliveryQueue"];
+            /** Dataavailablefrom */
+            dataAvailableFrom: string | null;
+        };
+        /** CommunicationUsageOut */
+        CommunicationUsageOut: {
+            /** Datefrom */
+            dateFrom: string;
+            /** Dateto */
+            dateTo: string;
+            /** Emailsent */
+            emailSent: number;
+            /** Smssent */
+            smsSent: number;
+            /** Totalsent */
+            totalSent: number;
         };
         /** DatabaseEntityListOut */
         DatabaseEntityListOut: {
@@ -1597,6 +1765,22 @@ export interface components {
             /** Truncatedfields */
             truncatedFields?: string[];
         };
+        /** DeliveryQueue */
+        DeliveryQueue: {
+            /** Pending */
+            pending: number;
+            /** Processing */
+            processing: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Completed
+             * @default 0
+             */
+            completed: number;
+            /** Oldestpendingat */
+            oldestPendingAt: string | null;
+        };
         /** FulfillmentItem */
         FulfillmentItem: {
             /** Item Id */
@@ -1613,6 +1797,16 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HealthSummary */
+        HealthSummary: {
+            /** Status */
+            status: string;
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
+            observability?: components["schemas"]["ObservabilitySummary"] | null;
         };
         /** ImageEnhancementReprocessRequest */
         ImageEnhancementReprocessRequest: {
@@ -1862,6 +2056,17 @@ export interface components {
             /** Created At */
             created_at: string;
         };
+        /** ObservabilitySummary */
+        ObservabilitySummary: {
+            /** Status */
+            status: string;
+            /** Recenterrors */
+            recentErrors: number;
+            /** Recentwarnings */
+            recentWarnings: number;
+            /** Latestcriticalat */
+            latestCriticalAt: string | null;
+        };
         /** OnboardingProfile */
         OnboardingProfile: {
             /** Business Name */
@@ -1891,6 +2096,15 @@ export interface components {
             status: string;
             /** Profile Required */
             profile_required: boolean;
+        };
+        /** OperationsSummary */
+        OperationsSummary: {
+            communications: components["schemas"]["CommunicationSummary"];
+            imageEnhancement: components["schemas"]["DeliveryQueue"];
+            mediaProcessing: components["schemas"]["DeliveryQueue"];
+            productUpload: components["schemas"]["DeliveryQueue"];
+            /** Queuehealth */
+            queueHealth: string;
         };
         /** OrderAlterationRequest */
         OrderAlterationRequest: {
@@ -2143,6 +2357,29 @@ export interface components {
             /** Buyer */
             buyer?: string | null;
         };
+        /** OrderSummary */
+        OrderSummary: {
+            /** Total */
+            total: number;
+            /** Duringperiod */
+            duringPeriod: number;
+            /** Createdtoday */
+            createdToday: number;
+            /** Requiringaction */
+            requiringAction: number;
+            /** Grossordervalue */
+            grossOrderValue: string;
+            /** Periodgrossordervalue */
+            periodGrossOrderValue: string;
+            /** Averageordervalue */
+            averageOrderValue: string;
+            /** Statusbreakdown */
+            statusBreakdown: {
+                [key: string]: number;
+            };
+            /** Recent */
+            recent: components["schemas"]["RecentOrder"][];
+        };
         /** PortalResponse */
         PortalResponse: {
             /** Products */
@@ -2308,6 +2545,34 @@ export interface components {
             /** Confirmation */
             confirmation: string;
         };
+        /** RecentBuyer */
+        RecentBuyer: {
+            /** Business */
+            business: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /** RecentOrder */
+        RecentOrder: {
+            /** Ordernumber */
+            orderNumber: string;
+            /** Business */
+            business: string | null;
+            /** Status */
+            status: string;
+            /** Total */
+            total: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
         /** ReleaseUploadsRequest */
         ReleaseUploadsRequest: {
             /** Upload Ids */
@@ -2333,6 +2598,21 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "super_admin";
+        };
+        /** SecuritySummary */
+        SecuritySummary: {
+            /** Failedlogins */
+            failedLogins: number;
+            /** Otpfailures */
+            otpFailures: number;
+            /** Passwordresetactivity */
+            passwordResetActivity: number;
+            /** Suspendeddisabledaccounts */
+            suspendedDisabledAccounts: number;
+            /** Activesessions */
+            activeSessions: number;
+            /** Privilegedactions */
+            privilegedActions: number;
         };
         /** SettingPatch */
         SettingPatch: {
@@ -4601,6 +4881,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cockpit_summary_api_v1_super_admin_cockpit_summary_get: {
+        parameters: {
+            query?: {
+                /** @description Inclusive UTC start date */
+                date_from?: string | null;
+                /** @description Inclusive UTC end date */
+                date_to?: string | null;
+                /** @description UTC month in YYYY-MM format */
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CockpitSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    communication_usage_api_v1_super_admin_communications_usage_get: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunicationUsageOut"];
                 };
             };
             /** @description Validation Error */
