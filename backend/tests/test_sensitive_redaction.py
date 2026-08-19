@@ -51,3 +51,21 @@ async def test_audit_and_outbox_persistence_scrub_sensitive_values(monkeypatch):
 def test_redaction_keeps_non_sensitive_diagnostics_actionable():
     assert redact_text("connection timed out after 5 seconds") == "connection timed out after 5 seconds"
     assert redact_sensitive(("token=one-time-value", 7)) == ["token=[redacted]", 7]
+
+
+def test_redaction_removes_url_credentials_and_invoice_signing_secret(monkeypatch):
+    monkeypatch.setattr("app.platform.settings.config.settings.invoice_signing_secret", "invoice-secret-value")
+    cleaned = redact_text(
+        "postgresql://alphatrade:database-password@db:5432/alphatrade invoice-secret-value"
+    )
+    assert "database-password" not in cleaned
+    assert "invoice-secret-value" not in cleaned
+    assert ":[redacted]@db:5432/" in cleaned
+    assert cleaned.endswith(" [redacted]")
+
+
+def test_redaction_removes_email_and_mobile_values_from_free_text():
+    cleaned = redact_text("recipient buyer@example.test mobile +94771234567")
+    assert "buyer@example.test" not in cleaned
+    assert "+94771234567" not in cleaned
+    assert cleaned == "recipient [redacted-email] mobile [redacted-phone]"

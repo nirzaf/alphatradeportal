@@ -16,6 +16,7 @@ type HarnessOptions = {
   rateLimitMax?: number;
   secureCookies?: boolean;
   cookieDomain?: string;
+  failAuthHandler?: boolean;
 };
 
 async function createHarness(options: HarnessOptions = {}) {
@@ -102,6 +103,9 @@ async function createHarness(options: HarnessOptions = {}) {
     rateLimit: { enabled: true, window: 60, max: options.rateLimitMax ?? 100, storage: "memory" },
   });
   await (await auth.$context).runMigrations();
+  if (options.failAuthHandler) {
+    (auth as any).handler = async () => { throw new Error("forced auth handler failure"); };
+  }
 
   const app = createAuthApp({
     auth,
@@ -325,6 +329,39 @@ test("auth service emits generated X-Correlation-ID on responses", async (t) => 
   const correlation = response.response.headers.get("x-correlation-id");
   assert.ok(correlation);
   assert.equal(response.response.headers.get("x-request-id"), correlation);
+});
+
+test("auth service returns and logs a stable traceable 500 contract", async (t) => {
+  const harness = await createHarness({ failAuthHandler: true });
+  t.after(() => harness.database.close());
+  const entries: Array<Record<string, unknown>> = [];
+  const originalError = console.error;
+  console.error = (value?: unknown) => {
+    if (typeof value === "string" && value.startsWith("{")) entries.push(JSON.parse(value));
+  };
+  t.after(() => { console.error = originalError; });
+
+  const result = await harness.get("/api/auth/unknown");
+  const correlation = result.response.headers.get("x-correlation-id");
+
+  assert.equal(result.response.status, 500);
+  assert.equal(result.payload.code, "INTERNAL_SERVER_ERROR");
+  assert.equal(result.payload.request_id, correlation);
+  assert.equal(entries.some((entry) => (
+    entry.status_code === 500
+    && entry.outcome === "failure"
+    && entry.request_id === correlation
+  )), true);
+});
+
+test("auth health exposes low-cardinality release identity", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const result = await harness.get("/health");
+  assert.equal(result.response.status, 200);
+  assert.equal(result.payload.service, "auth-service");
+  assert.equal(typeof result.payload.version, "string");
+  assert.equal(typeof result.payload.release, "string");
 });
 
 test("auth service logs the response correlation ID and failure outcome consistently", async (t) => {

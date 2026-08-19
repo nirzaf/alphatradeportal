@@ -88,7 +88,7 @@
           "business-content"
         ],
         "summary": "Broadcast Promo Banner",
-        "description": "Broadcast a promotional campaign SMS and email to all active buyers.\n\n**Requires admin role and MFA.**",
+        "description": "Broadcast a promotional campaign notification, SMS, and email to all active buyers.\n\n**Requires admin role and MFA.**",
         "operationId": "broadcast_promo_banner_api_v1_admin_business_content_broadcast_post",
         "responses": {
           "200": {

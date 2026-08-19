@@ -78,3 +78,52 @@ test("Resend delivery failure falls back to SMTP without losing the message", as
   assert.equal(smtpSend.mock.calls.length, 1);
   assert.equal(smtpSend.mock.calls[0]?.arguments[0].to, "admin@example.com");
 });
+
+test("Resend receives the durable outbox idempotency key", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalKey = config.mail.resendApiKey;
+  config.mail.provider = "resend";
+  config.mail.resendApiKey = "test-resend-key";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(JSON.stringify({ id: "email-id" }), { status: 200 }));
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    config.mail.provider = originalProvider;
+    config.mail.resendApiKey = originalKey;
+  });
+
+  await sendTemplateMail(
+    "order-confirmation",
+    "buyer@example.com",
+    { orderNumber: "AT-123" },
+    { deliveryKey: "email-outbox:42" },
+  );
+
+  const request = (globalThis.fetch as any).mock.calls[0]?.arguments[1] as RequestInit;
+  assert.equal((request.headers as Record<string, string>)["Idempotency-Key"], "email-outbox:42");
+});
+
+test("Resend rate limits are classified without exposing provider payloads", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalKey = config.mail.resendApiKey;
+  config.mail.provider = "resend";
+  config.mail.fallbackProvider = "disabled";
+  config.mail.resendApiKey = "test-resend-key";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(
+    JSON.stringify({ message: "provider detail must stay private" }),
+    { status: 429 },
+  ));
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.resendApiKey = originalKey;
+  });
+
+  await assert.rejects(
+    sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" }),
+    (error: unknown) => error instanceof Error && error.message === "MAIL_PROVIDER_RATE_LIMITED",
+  );
+});

@@ -7,13 +7,21 @@ export class RequestError extends Error {
   readonly code: string | null;
   readonly details: Record<string, unknown> | null;
   readonly kind: "network" | "unauthorized" | "validation" | "server";
+  readonly requestId: string | null;
 
-  constructor(message: string, status = 0, code: string | null = null, details: Record<string, unknown> | null = null) {
+  constructor(
+    message: string,
+    status = 0,
+    code: string | null = null,
+    details: Record<string, unknown> | null = null,
+    requestId: string | null = null,
+  ) {
     super(message);
     this.name = "RequestError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.requestId = requestId;
     this.kind = status === 401 ? "unauthorized" : status >= 500 ? "server" : status >= 400 ? "validation" : "network";
   }
 }
@@ -30,7 +38,10 @@ async function parseError(response: Response, fallback: string) {
     : typeof nestedDetail?.code === "string" ? nestedDetail.code
     : typeof body.detail === "string" && /^[A-Z][A-Z0-9_]+$/.test(body.detail) ? body.detail : null;
   const data = typeof body.data === "object" && body.data !== null ? body.data : null;
-  return new RequestError(displayMessage, response.status, code, nestedDetail ?? data);
+  const requestId = typeof body.request_id === "string"
+    ? body.request_id
+    : response.headers.get("x-request-id") ?? response.headers.get("x-correlation-id");
+  return new RequestError(displayMessage, response.status, code, nestedDetail ?? data, requestId);
 }
 
 export function isAbortError(cause: unknown, signal?: AbortSignal | null): boolean {

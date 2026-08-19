@@ -41,7 +41,7 @@ export interface paths {
         put?: never;
         /**
          * Broadcast Promo Banner
-         * @description Broadcast a promotional campaign SMS and email to all active buyers.
+         * @description Broadcast a promotional campaign notification, SMS, and email to all active buyers.
          *
          *     **Requires admin role and MFA.**
          */

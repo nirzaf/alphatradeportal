@@ -24,8 +24,15 @@ const defaultPortalProtocol = authUrl.protocol;
 
 export const config = {
   environment,
+  appVersion: process.env.APP_VERSION?.trim() || "1.0.0",
+  releaseSha: process.env.RELEASE_SHA?.trim() || "unknown",
+  deployedAt: process.env.DEPLOYED_AT?.trim() || "unknown",
   port: Number(process.env.AUTH_PORT ?? 3000),
   databaseUrl: required("AUTH_DATABASE_URL"),
+  databasePoolMax: Number(process.env.AUTH_DATABASE_POOL_MAX ?? 10),
+  databaseConnectionTimeoutMs: Number(process.env.AUTH_DATABASE_CONNECTION_TIMEOUT_MS ?? 10_000),
+  databaseIdleTimeoutMs: Number(process.env.AUTH_DATABASE_IDLE_TIMEOUT_MS ?? 30_000),
+  databaseQueryTimeoutMs: Number(process.env.AUTH_DATABASE_QUERY_TIMEOUT_MS ?? 30_000),
   secret: production ? required("BETTER_AUTH_SECRET") : (process.env.BETTER_AUTH_SECRET ?? "local-only-change-me"),
   baseUrl: authBaseUrl,
   baseDomain: configuredBaseDomain,
@@ -80,6 +87,27 @@ export const config = {
 
 export function assertProductionSecrets(): void {
   if (!production) return;
+  if (!Number.isFinite(config.port) || config.port < 1 || config.port > 65535) {
+    throw new Error("AUTH_PORT must be between 1 and 65535");
+  }
+  if (!Number.isInteger(config.databasePoolMax) || config.databasePoolMax < 1 || config.databasePoolMax > 50) {
+    throw new Error("AUTH_DATABASE_POOL_MAX must be between 1 and 50");
+  }
+  for (const [name, value] of [
+    ["AUTH_DATABASE_CONNECTION_TIMEOUT_MS", config.databaseConnectionTimeoutMs],
+    ["AUTH_DATABASE_IDLE_TIMEOUT_MS", config.databaseIdleTimeoutMs],
+    ["AUTH_DATABASE_QUERY_TIMEOUT_MS", config.databaseQueryTimeoutMs],
+  ] as const) {
+    if (!Number.isFinite(value) || value < 1_000 || value > 300_000) {
+      throw new Error(`${name} must be between 1000 and 300000`);
+    }
+  }
+  if (!Number.isFinite(config.mail.requestTimeoutMs) || config.mail.requestTimeoutMs < 1_000 || config.mail.requestTimeoutMs > 60_000) {
+    throw new Error("MAIL_REQUEST_TIMEOUT_MS must be between 1000 and 60000");
+  }
+  if (!Number.isFinite(config.sms.requestTimeoutMs) || config.sms.requestTimeoutMs < 1_000 || config.sms.requestTimeoutMs > 30_000) {
+    throw new Error("SMS_REQUEST_TIMEOUT_MS must be between 1000 and 30000");
+  }
   if (otpTraceRequested) throw new Error("OTP_TRACE_ENABLED is forbidden in production");
   if (!authRateLimitRequested) throw new Error("AUTH_RATE_LIMIT_ENABLED cannot be disabled in production");
   if (!new Set(["smtp", "resend"]).has(config.mail.provider)) {

@@ -10,11 +10,16 @@ vi.mock("../src/auth/token-manager", () => ({
 }));
 
 import { RequestError, request } from "../src/api/client";
+import { ErrorBoundary } from "../src";
 import { LanguageProvider, useLanguage } from "../src/i18n";
 
 function TranslationProbe() {
   const { t } = useLanguage();
   return <span>{t("typeConfirmation", { phrase: "APPLY SETTINGS" })}</span>;
+}
+
+function BrokenView(): never {
+  throw new Error("render failed");
 }
 
 describe("shared control-plane support", () => {
@@ -53,6 +58,35 @@ describe("shared control-plane support", () => {
       message: "Category is inactive.",
       code: "CATEGORY_INACTIVE",
     });
+  });
+
+  it("retains the server request ID for support diagnostics", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({
+        detail: "INTERNAL_SERVER_ERROR",
+        message: "Please try again.",
+        request_id: "corr-a1b2c3d4",
+      }),
+      { status: 500, headers: { "content-type": "application/json" } },
+    )));
+    await expect(request("/catalog")).rejects.toMatchObject({
+      status: 500,
+      code: "INTERNAL_SERVER_ERROR",
+      requestId: "corr-a1b2c3d4",
+    });
+  });
+
+  it("isolates unexpected render failures behind an actionable reference", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(
+      <LanguageProvider>
+        <ErrorBoundary><BrokenView /></ErrorBoundary>
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.getByText(/Reference: client-/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reload page" })).toBeTruthy();
   });
 
   it("loads localized privileged confirmation text", () => {

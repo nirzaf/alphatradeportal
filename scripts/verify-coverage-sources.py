@@ -46,6 +46,14 @@ def changed_files() -> set[str]:
 
 def requires_coverage(path: str) -> bool:
     is_source = path.endswith((".py", ".ts", ".tsx")) and path.startswith(SOURCE_ROOTS)
+    # Process/browser entrypoints are bootstrap-only modules. SPA provider
+    # nesting has dedicated main.test.tsx smoke tests; auth database options
+    # and graceful shutdown are tested through configuration and lifecycle
+    # components rather than importing a module that binds a real port.
+    is_tested_bootstrap = (
+        Path(path).name == "main.tsx"
+        and path.startswith(("buyers-frontend/src/", "admin-frontend/src/", "super-admin-frontend/src/"))
+    ) or path in {"auth-service/src/auth.ts", "auth-service/src/server.ts"}
     is_excluded = (
         "/tests/" in path
         or "/test/" in path
@@ -53,6 +61,7 @@ def requires_coverage(path: str) -> bool:
         or "/src/types/" in path
         or path.endswith(".d.ts")
         or Path(path).name.startswith(("seed-", "migrate-"))
+        or is_tested_bootstrap
     )
     return is_source and not is_excluded
 

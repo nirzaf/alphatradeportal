@@ -8,9 +8,10 @@ from app.platform.database.database import engine
 from app.platform.http.exceptions import register_exception_handlers
 from app.platform.http.health import router as health_router
 from app.platform.http.middleware import register_middleware
-from app.platform.observability.observability import configure_logging
+from app.platform.observability.observability import configure_logging, log_event
 from app.platform.auth.dependencies import register_user_loader
 from app.platform.settings.runtime_values import register_settings_provider
+from app.platform.settings.config import settings
 
 from app.modules.administration import business_content_router as business_content
 from app.modules.administration import router as super_admin
@@ -31,11 +32,21 @@ from app.modules.notifications import router as notifications
 from app.modules.orders import admin_router as admin_orders
 from app.modules.orders import router as orders
 
+logger = logging.getLogger("alphatrade")
+configure_logging()
+
 try:
     import pillow_heif
     pillow_heif.register_heif_opener()
-except Exception:
-    pass
+except Exception as exc:
+    log_event(
+        action="startup.optional_image_decoder_unavailable",
+        status=200,
+        level="WARN",
+        component="startup",
+        error_type=type(exc).__name__,
+        message="Optional HEIF image decoder unavailable",
+    )
 
 # Register domain providers with platform infrastructure
 register_user_loader(load_user_for_auth)
@@ -44,12 +55,30 @@ register_settings_provider(admin_get_values)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
-    await engine.dispose()
-
-
-logger = logging.getLogger("alphatrade")
-configure_logging()
+    log_event(
+        action="server.started",
+        status=200,
+        component="server",
+        release=settings.release_sha,
+        version=settings.app_version,
+        message="Backend service started",
+    )
+    try:
+        yield
+    finally:
+        log_event(
+            action="server.shutdown_started",
+            status=200,
+            component="server",
+            message="Backend service shutdown started",
+        )
+        await engine.dispose()
+        log_event(
+            action="server.shutdown_completed",
+            status=200,
+            component="server",
+            message="Backend service shutdown completed",
+        )
 
 app = FastAPI(
     title="ALPHA TRADE CENTRE API",

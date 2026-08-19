@@ -58,7 +58,7 @@ export async function recordCommunicationEvent(
       service: "auth-service",
       component: "communication-metrics",
       action: "communication.metric_recording_failed",
-      error: error instanceof Error ? error.message : "unknown",
+      error_type: error instanceof Error ? error.name : "UnknownError",
       channel,
     }));
   }
@@ -69,7 +69,7 @@ export function createTrackedMailSender(
   db: DatabasePool,
 ): TrackedMailSender {
   return async (template, to, data, context) => {
-    await underlyingSendMail(template, to, data);
+    await underlyingSendMail(template, to, data, context);
     await recordCommunicationEvent(db, "email", {
       template,
       provider: config.mail.provider,

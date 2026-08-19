@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider } from "@alphatrade/shared/auth";
-import { LanguageProvider } from "@alphatrade/shared";
+import { ErrorBoundary, LanguageProvider } from "@alphatrade/shared";
 import App from "./App";
 import "./index.css";
-createRoot(document.getElementById("root")!).render(<StrictMode><AuthProvider><LanguageProvider fixedLanguage="en"><App /></LanguageProvider></AuthProvider></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><LanguageProvider fixedLanguage="en"><ErrorBoundary><AuthProvider><App /></AuthProvider></ErrorBoundary></LanguageProvider></StrictMode>);

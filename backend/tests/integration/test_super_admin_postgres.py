@@ -563,6 +563,80 @@ async def test_stale_processing_rows_are_recovered_before_flush(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_stale_sms_processing_rows_are_recovered_before_flush(monkeypatch):
+    delivered: list[str] = []
+
+    async def fake_send(recipient, _message, _purpose, **_kwargs):
+        delivered.append(recipient)
+
+    monkeypatch.setattr(outbox_service, "send_transactional_sms", fake_send)
+    stale_time = datetime.now(timezone.utc) - timedelta(minutes=20)
+    active_time = datetime.now(timezone.utc) - timedelta(minutes=2)
+    async with async_session() as session, session.begin():
+        await session.execute(text("""
+            INSERT INTO sms_outbox (recipient,message,purpose,status,retry_count,claimed_at)
+            VALUES
+              ('+94770000001','stale','transactional','processing',0,:stale),
+              ('+94770000002','active','transactional','processing',0,:active)
+        """), {"stale": stale_time, "active": active_time})
+
+    async with async_session() as session, session.begin():
+        sent = await outbox_service.flush_pending(session, max_items=2)
+    assert sent == 1
+    assert delivered == ["+94770000001"]
+    async with async_session() as session:
+        statuses = dict((await session.execute(text(
+            "SELECT recipient,status FROM sms_outbox ORDER BY recipient"
+        ))).all())
+    assert statuses == {
+        "+94770000001": "sent",
+        "+94770000002": "processing",
+    }
+
+
+@pytest.mark.asyncio
+async def test_super_admin_manual_retry_requeues_failed_email_and_sms_atomically(api_client):
+    async with async_session() as session, session.begin():
+        await session.execute(text("""
+            INSERT INTO email_outbox (template,recipient,data,status,retry_count,last_error)
+            VALUES ('test','failed@example.test','{}','failed',5,'provider unavailable')
+        """))
+        await session.execute(text("""
+            INSERT INTO sms_outbox (recipient,message,purpose,status,retry_count,last_error)
+            VALUES ('+94770000003','retry','transactional','failed',5,'provider unavailable')
+        """))
+
+    response = await api_client.post(
+        "/api/super-admin/maintenance/outbox/retry",
+        headers=AUTH,
+        json={
+            "reason": "Provider is healthy and delivery state was reviewed",
+            "confirmation": "RETRY OUTBOX",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "retried": 2,
+        "retried_email": 1,
+        "retried_sms": 1,
+        "delivered": 0,
+    }
+    async with async_session() as session:
+        email = (await session.execute(text(
+            "SELECT status,retry_count,last_error FROM email_outbox"
+        ))).one()
+        sms = (await session.execute(text(
+            "SELECT status,retry_count,last_error FROM sms_outbox"
+        ))).one()
+        audits = await session.scalar(text(
+            "SELECT count(*) FROM audit_events WHERE event_type='super_admin_outbox_retry'"
+        ))
+    assert tuple(email) == ("pending", 0, None)
+    assert tuple(sms) == ("pending", 0, None)
+    assert audits == 1
+
+
+@pytest.mark.asyncio
 async def test_health_probes_auth_and_storage_independently(api_client, monkeypatch):
     class FakeResponse:
         is_success = True

@@ -73,6 +73,22 @@ test("Text.lk gateway rejects provider-level failures even when HTTP succeeds", 
   assert.match(diagnostics.join(" "), /"providerStatus":"error"/);
 });
 
+test("Text.lk gateway rejects malformed successful responses", async () => {
+  const gateway = new TextLkSmsGateway(
+    "secret-token",
+    "AlphaTrade",
+    "https://app.text.lk/api/v3/",
+    5_000,
+    async () => new Response("not-json", { status: 200 }),
+    { info() {}, warn() {} },
+  );
+
+  await assert.rejects(
+    gateway.sendOtp("+94771234567", "123456", "phone-verification"),
+    SmsUnavailableError,
+  );
+});
+
 test("Text.lk gateway converts transport failures into a safe availability error", async () => {
   const gateway = new TextLkSmsGateway(
     "secret-token",
@@ -131,4 +147,3 @@ test("Text.lk gateway sendMessage sends transactional message payload", async ()
     message: customMessage,
   });
 });
-

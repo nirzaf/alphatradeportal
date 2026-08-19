@@ -332,6 +332,38 @@ def test_production_postgres_18_profile_enables_safe_vps_optimizations():
     assert "DATABASE_MAX_OVERFLOW: 5" in production
 
 
+def test_production_release_is_staged_health_gated_and_rollback_capable():
+    deployment = (REPOSITORY_ROOT / "infra" / "github-runners" / "deploy-commit").read_text(encoding="utf-8")
+    production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
+
+    staging_position = deployment.index("stage_dir=")
+    build_position = deployment.index("# Build the exact release before mutating the live source tree.")
+    activation_position = deployment.rindex("rsync -a --delete")
+    assert staging_position < build_position < activation_position
+    assert "restore_previous_release" in deployment
+    assert "trap finish EXIT" in deployment
+    assert "AUTOMATIC ROLLBACK FAILED" in deployment
+    assert '"$stage_dir/.release.env"' in deployment
+    assert '"$app_dir/.release.env"' in deployment
+    assert ".env" in deployment
+    assert "backups/" in deployment
+    assert "nginx/letsencrypt/" in deployment
+    assert "l4l" not in deployment
+    assert production.count("stop_grace_period: 30s") >= 4
+
+
+def test_auth_database_pool_and_queries_have_explicit_bounds():
+    source = (REPOSITORY_ROOT / "auth-service" / "src" / "auth.ts").read_text(encoding="utf-8")
+    for option in (
+        "databasePoolMax",
+        "connectionTimeoutMillis",
+        "idleTimeoutMillis",
+        "query_timeout",
+        "statement_timeout",
+    ):
+        assert option in source
+
+
 def test_alembic_revision_ids_fit_the_version_table():
     migration_directory = REPOSITORY_ROOT / "backend" / "app" / "migrations" / "versions"
 

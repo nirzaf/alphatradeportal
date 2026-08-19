@@ -3,9 +3,12 @@ import asyncio
 import pytest
 from sqlalchemy import text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DBAPIError, IntegrityError, TimeoutError as SqlAlchemyTimeoutError
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.database import async_session
 from app.modules.catalog.service import _build_search_condition
+from app.config import settings
 
 
 pytestmark = pytest.mark.integration
@@ -82,6 +85,50 @@ async def test_database_failure_rolls_back_every_order_side_effect(api_client, m
     for table in ["orders", "order_status_history", "notifications", "email_outbox", "audit_events", "idempotency_keys"]:
         assert await scalar(f"SELECT count(*) FROM {table}") == 0
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
+
+
+async def test_database_constraints_reject_invalid_product_and_order_state(api_client):
+    with pytest.raises(IntegrityError):
+        async with async_session.begin() as session:
+            await session.execute(text("UPDATE products SET price=-1 WHERE sku='INT-TEA'"))
+    assert await scalar("SELECT price FROM products WHERE sku='INT-TEA'") >= 0
+
+    created = await submit(api_client, quantity=1, key="constraint-order")
+    assert created.status_code == 200
+    created_order = await scalar("SELECT id FROM orders LIMIT 1")
+
+    with pytest.raises(IntegrityError):
+        async with async_session.begin() as session:
+            await session.execute(
+                text("UPDATE orders SET status='invalid-state' WHERE id=:order_id"),
+                {"order_id": created_order},
+            )
+
+
+async def test_database_pool_exhaustion_and_slow_queries_are_bounded():
+    bounded_pool = create_async_engine(
+        settings.database_url,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0.05,
+    )
+    try:
+        async with bounded_pool.connect():
+            with pytest.raises(SqlAlchemyTimeoutError):
+                await bounded_pool.connect()
+    finally:
+        await bounded_pool.dispose()
+
+    bounded_query = create_async_engine(
+        settings.database_url,
+        connect_args={"command_timeout": 0.05},
+    )
+    try:
+        with pytest.raises((DBAPIError, TimeoutError)):
+            async with bounded_query.connect() as connection:
+                await connection.execute(text("SELECT pg_sleep(1)"))
+    finally:
+        await bounded_query.dispose()
 
 
 async def test_cancellation_releases_reservation_once(api_client):

@@ -13,12 +13,6 @@ export function resetMailerForTests(): void {
   if (config.environment === "test" || config.environment === "development") transporter = undefined;
 }
 
-interface ResendSendResponse {
-  id?: string;
-  message?: string;
-  name?: string;
-}
-
 function loadLogoContent(): Promise<Buffer> {
   logoContentPromise ??= readFile(MAIL_LOGO_URL);
   return logoContentPromise;
@@ -51,6 +45,9 @@ export function mailTransportOptions() {
     requireTLS: config.smtp.requireTls,
     ignoreTLS: !config.smtp.requireTls,
     tls: { rejectUnauthorized: config.smtp.rejectUnauthorized },
+    connectionTimeout: config.mail.requestTimeoutMs,
+    greetingTimeout: config.mail.requestTimeoutMs,
+    socketTimeout: config.mail.requestTimeoutMs,
   };
   if (config.smtp.user && config.smtp.password) {
     return { ...transportOptions, auth: { user: config.smtp.user, pass: config.smtp.password } };
@@ -70,6 +67,7 @@ async function sendWithResend(
   subject: string,
   text: string,
   html: string,
+  deliveryKey?: string,
 ): Promise<void> {
   const logoContent = await loadLogoContent();
   const abortController = new AbortController();
@@ -82,15 +80,17 @@ async function sendWithResend(
         Authorization: `Bearer ${config.mail.resendApiKey}`,
         "Content-Type": "application/json",
         "User-Agent": "alpha-trade-auth-service/1.0",
+        ...(deliveryKey ? { "Idempotency-Key": deliveryKey } : {}),
       },
       body: JSON.stringify(resendMessagePayload(to, subject, text, html, logoContent)),
       signal: abortController.signal,
     });
 
     if (!response.ok) {
-      const body = await response.json().catch(() => ({})) as ResendSendResponse;
-      const safeMessage = body.message || body.name || `HTTP ${response.status}`;
-      throw new Error(`Resend delivery request failed: ${safeMessage}`);
+      const errorCode = response.status === 429
+        ? "MAIL_PROVIDER_RATE_LIMITED"
+        : response.status >= 500 ? "MAIL_PROVIDER_UNAVAILABLE" : "MAIL_DELIVERY_REJECTED";
+      throw new Error(errorCode);
     }
   } finally {
     clearTimeout(timeout);
@@ -120,7 +120,12 @@ async function sendWithSmtp(to: string, subject: string, text: string, html: str
   });
 }
 
-export async function sendTemplateMail(template: MailTemplate, to: string, data: Record<string, string | number | undefined>): Promise<void> {
+export async function sendTemplateMail(
+  template: MailTemplate,
+  to: string,
+  data: Record<string, string | number | undefined>,
+  context: { deliveryKey?: string } = {},
+): Promise<void> {
   const rendered = renderTemplate(template, to, data, {
     websiteUrl: config.buyerBaseUrl,
     buyerPortalUrl: config.buyerBaseUrl,
@@ -128,7 +133,7 @@ export async function sendTemplateMail(template: MailTemplate, to: string, data:
   });
   if (config.mail.provider === "resend") {
     try {
-      await sendWithResend(to, rendered.subject, rendered.text, rendered.html);
+      await sendWithResend(to, rendered.subject, rendered.text, rendered.html, context.deliveryKey);
     } catch (primaryError) {
       if (config.mail.fallbackProvider !== "smtp") throw primaryError;
       try {
@@ -139,7 +144,11 @@ export async function sendTemplateMail(template: MailTemplate, to: string, data:
     }
     return;
   }
-  await sendWithSmtp(to, rendered.subject, rendered.text, rendered.html);
+  try {
+    await sendWithSmtp(to, rendered.subject, rendered.text, rendered.html);
+  } catch {
+    throw new Error("MAIL_DELIVERY_UNAVAILABLE");
+  }
 }
 
 export async function verifyMailer(): Promise<void> {

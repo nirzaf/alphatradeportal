@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Integer, JSON, String, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -10,6 +10,10 @@ class EmailOutbox(Base):
     """Transactional outbox so order creation never fails because SMTP is down (spec §11.2)."""
 
     __tablename__ = "email_outbox"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','processing','sent','failed')", name="valid_status"),
+        CheckConstraint("retry_count >= 0", name="retry_count_nonnegative"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     template: Mapped[str] = mapped_column(String(60), nullable=False)

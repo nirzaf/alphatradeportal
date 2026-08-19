@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.platform.database.database import Base
@@ -9,6 +9,14 @@ from app.platform.database.database import Base
 
 class Product(Base):
     __tablename__ = "products"
+    __table_args__ = (
+        CheckConstraint("price >= 0", name="price_nonnegative"),
+        CheckConstraint("stock >= 0", name="stock_nonnegative"),
+        CheckConstraint("reserved_stock >= 0", name="reserved_stock_nonnegative"),
+        CheckConstraint("order_increment > 0", name="order_increment_positive"),
+        CheckConstraint("minimum_order > 0", name="minimum_order_positive"),
+        CheckConstraint("max_quantity IS NULL OR max_quantity > 0", name="max_quantity_positive"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     sku: Mapped[str] = mapped_column(String(60), nullable=False, unique=True, index=True)
@@ -168,4 +176,3 @@ class ProductCategory(Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-

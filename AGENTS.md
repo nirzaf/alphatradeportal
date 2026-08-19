@@ -26,9 +26,9 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
 | `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist` |
 
 - The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile. `/api/admin/**` routes require an active Admin whose current session has completed the Admin **email OTP** gate; the JWT still exposes this compatibility state as `mfa: true` and the backend's legacy failure code remains `ADMIN_MFA_REQUIRED`. Authenticator TOTP is not the current Admin login gate. Endpoint reference: [docs/API.md](docs/API.md).
-- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `024_communication_ledger`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
+- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `025_reliability_invariants`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
-- Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
+- Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python3 scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
 - Order lifecycle: `submitted → approved/rejected → processing → dispatched → delivered`. Submission requires an `Idempotency-Key` header (retained 24h); transitions live in `backend/app/modules/orders/state_machine.py`, notifications fan out via `backend/app/modules/notifications/outbox.py`, and admin review is in `backend/app/modules/orders/admin_router.py`.
 - Super Admin Overview is the feature-owned cockpit read model at `backend/app/modules/reporting/cockpit_router.py` and `super-admin-frontend/src/components/cockpit/`; it aggregates bounded period-scoped metrics without exposing raw tables. Provider-accepted communication usage is recorded in `communication_delivery_events` at the auth-service delivery boundary with unique outbox delivery keys and no recipient/body/OTP data.
 - Inventory module is feature-flagged: stock checks/reservations only run when `enable_inventory` is true (`backend/app/platform/settings/config.py`).
@@ -62,6 +62,7 @@ All commands below are declared verbatim in the listed manifests.
 | `npm run test:coverage` | root `package.json` | Run test suites and verify coverage floors |
 | `npm run test:ci` | root `package.json` | Full CI gate: build, coverage, integration, and E2E |
 | `npm run test:operational` | root `package.json` | Automated PostgreSQL backup and restore verification drill |
+| `npm run diagnose -- [--production] [--correlation-id ID] [--order-id ID] [--job-id ID]` | root `package.json` | Read-only sanitized release, health, Compose, migration, entity, and focused-log diagnostics |
 | `npm run test:otp` | root `package.json` | Query latest test OTP from isolated container logs or file |
 | `npm run db:migrate` | root `package.json` | Alembic migrations for the backend |
 | `npm run db:seed` | root `package.json` | Seed PostgreSQL via `scripts/seed-db.py` |
@@ -71,3 +72,31 @@ All commands below are declared verbatim in the listed manifests.
 | `npm run auth:migrate` / `npm run auth:generate` / `npm run seed:admin` | `auth-service/package.json` | Better Auth schema migrate / generate / admin seed |
 
 Typical local flow: start the compose stack (`docker compose up -d`) for db/auth/backend/nginx, run `npm run dev` for the buyers frontend (or `npm run dev:super-admin-frontend` / `npm run dev:admin-frontend` for the other SPAs), and validate backend changes with `npm run test`. See [README.md](README.md) for the project overview and [docs/API.md](docs/API.md) for the API reference.
+
+## AI Reliability Maps
+
+- **Request flow:** browser → Nginx host/path route → Better Auth for
+  `/api/auth/*` or FastAPI for `/api/v1/*` → PostgreSQL and the owning platform
+  adapter. Preserve `x-correlation-id`/`x-request-id` through every hop.
+- **Write/transaction flow:** router validation → owning domain service →
+  ordered row locks/state machine → domain rows + audit + in-app notification +
+  provider outbox in one request-scoped PostgreSQL transaction. Provider I/O
+  never belongs inside the business transaction.
+- **Background flow:** dedicated `backend/app/worker.py` supervises email/SMS
+  outbox, product-image, media, staged-upload cleanup, and reservation-expiry
+  loops. Claims use `SKIP LOCKED` or leases; failures persist attempt/due/error;
+  stale claims are recoverable; terminal email and SMS use the audited retry.
+- **Auth flow:** auth-service owns sessions, OTP, EdDSA issuance/JWKS, and mail/SMS
+  delivery. FastAPI verifies algorithm, key, issuer, audience, expiry, live
+  profile status, role, MFA, and Super Admin elevation; all uncertainty fails
+  closed.
+- **Error/observability flow:** return compatible `detail` plus additive `code`,
+  safe `message`, and `request_id`; log full server-side classification after
+  central redaction. IDs are JSON fields, never high-cardinality Loki labels.
+  Frontend `RequestError` retains server request IDs and root boundaries isolate
+  unexpected render failures.
+- **Debugging flow:** start with `npm run diagnose -- --correlation-id <id>` (add
+  `--production` only in `/opt/ckc`), then follow
+  [docs/DEBUGGING.md](docs/DEBUGGING.md) and the invariants/failure matrix in
+  [docs/RELIABILITY.md](docs/RELIABILITY.md). Never read/print `.env`, expose
+  personal payloads, or mutate production during diagnosis.

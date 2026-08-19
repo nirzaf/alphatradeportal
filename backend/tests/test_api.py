@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -58,6 +59,42 @@ def test_health_returns_correlation_id_headers(client):
     correlation_id = response.headers.get("x-correlation-id")
     assert correlation_id
     assert response.headers.get("x-request-id") == correlation_id
+    assert response.json()["service"] == "backend"
+    assert response.json()["release"]
+
+
+def test_liveness_reports_release_identity(client):
+    response = client.get("/api/health/live")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "live"
+    assert response.json()["service"] == "backend"
+
+
+def test_readiness_reports_both_healthy_dependencies(client, monkeypatch):
+    class HealthyAuthResponse:
+        status_code = 200
+
+    class HealthyAuthClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, _url, **_kwargs):
+            return HealthyAuthResponse()
+
+    monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", HealthyAuthClient)
+    queue_session(client, FakeResult(value=1))
+
+    response = client.get("/api/health/ready")
+
+    assert response.status_code == 200
+    assert response.json()["checks"] == {"database": "ok", "auth_service": "ok"}
 
 
 def test_failed_response_log_reuses_response_correlation_id(client, caplog):
@@ -119,6 +156,7 @@ def test_readiness_returns_503_when_database_is_unavailable(client, monkeypatch)
         "database": "unavailable",
         "auth_service": "ok",
     }
+    assert response.json()["detail"]["service"] == "backend"
 
 
 def test_readiness_returns_503_when_auth_service_is_unavailable(client, monkeypatch):
@@ -144,6 +182,42 @@ def test_readiness_returns_503_when_auth_service_is_unavailable(client, monkeypa
     assert response.json()["detail"]["checks"] == {
         "database": "ok",
         "auth_service": "unavailable",
+    }
+    assert response.json()["detail"]["service"] == "backend"
+
+
+def test_readiness_bounds_a_hanging_database_check(client, monkeypatch):
+    class HealthyAuthResponse:
+        status_code = 200
+
+    class HealthyAuthClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, _url, **_kwargs):
+            return HealthyAuthResponse()
+
+    class HangingSession(FakeSession):
+        async def execute(self, *_args, **_kwargs):
+            await asyncio.sleep(1)
+            return FakeResult(value=1)
+
+    monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", HealthyAuthClient)
+    monkeypatch.setattr("app.platform.http.health.settings.health_database_timeout_seconds", 0.01)
+    client.sessions.append(HangingSession([]))
+
+    response = client.get("/api/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {
+        "database": "unavailable",
+        "auth_service": "ok",
     }
 
 

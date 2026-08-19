@@ -2,12 +2,13 @@ import { serve } from "@hono/node-server";
 import { createAuthApp } from "./app.js";
 import { auth, database, trackedMailSender, trackedSmsGateway } from "./auth.js";
 import { assertProductionSecrets, config } from "./config.js";
+import { createGracefulShutdown } from "./server-lifecycle.js";
 
 assertProductionSecrets();
 
 const app = createAuthApp({ auth, database, config, sendTemplateMail: trackedMailSender, smsGateway: trackedSmsGateway });
 
-serve({
+const server = serve({
   fetch: app.fetch,
   port: config.port,
 });
@@ -23,4 +24,11 @@ console.info(JSON.stringify({
   outcome: "success",
   message: "Auth Service started",
   port: config.port,
+  version: config.appVersion,
+  release: config.releaseSha,
 }));
+
+const shutdown = createGracefulShutdown({ server, database, environment: config.environment });
+
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));

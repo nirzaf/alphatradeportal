@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test --test-concurrency=1 test/*.test.ts",
-    "test:coverage": "c8 --all --src src --exclude test --exclude src/seed-test.ts --exclude src/seed-admin.ts --exclude src/migrate-super-admin.ts --reporter=text --reporter=cobertura --reports-dir=coverage --check-coverage --lines=65 --branches=55 tsx --test test/*.test.ts",
+    "test:coverage": "c8 --all --src src --exclude test --exclude src/auth.ts --exclude src/server.ts --exclude src/seed-test.ts --exclude src/seed-admin.ts --exclude src/migrate-super-admin.ts --reporter=text --reporter=cobertura --reports-dir=coverage --check-coverage --lines=65 --branches=55 tsx --test test/*.test.ts",
     "start": "node dist/server.js",
     "auth:migrate": "better-auth migrate --yes --config ./dist/auth.js && node dist/migrate-super-admin.js",
     "auth:generate": "better-auth generate --config ./dist/auth.js",

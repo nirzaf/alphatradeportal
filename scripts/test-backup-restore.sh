@@ -8,6 +8,7 @@ compose_file="$repo_dir/docker-compose.test.yml"
 artifact_dir="$repo_dir/.test-artifacts/restore-drill"
 backup_file="$artifact_dir/alphatrade-test.sql"
 report_file="$artifact_dir/report.txt"
+expected_migration="$(python3 "$repo_dir/scripts/migration_head.py" "$repo_dir/backend/app/migrations/versions")"
 local_restore_database=""
 local_restore_url=""
 
@@ -67,7 +68,7 @@ if [ -n "${TEST_DATABASE_PSQL_URL:-}" ]; then
   test "$orders" -eq 1
   test "$history" -ge 1
   test "$audits" -ge 1
-  test "$migration" = "014_product_optimistic_lock"
+  test "$migration" = "$expected_migration"
   printf 'restore=passed\nauth_users=%s\nportal_users=%s\nproducts=%s\norders=%s\norder_history=%s\naudit_events=%s\nalembic_head=%s\n' \
     "$identities" "$users" "$products" "$orders" "$history" "$audits" "$migration" > "$report_file"
   exit 0
@@ -100,6 +101,6 @@ test "$products" -ge 1
 test "$orders" -eq 1
 test "$history" -ge 1
 test "$audits" -ge 1
-test "$migration" = "014_product_optimistic_lock"
+test "$migration" = "$expected_migration"
 printf 'restore=passed\nauth_users=%s\nportal_users=%s\nproducts=%s\norders=%s\norder_history=%s\naudit_events=%s\nalembic_head=%s\n' \
   "$identities" "$users" "$products" "$orders" "$history" "$audits" "$migration" > "$report_file"
