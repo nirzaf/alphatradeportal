@@ -7,6 +7,7 @@ import {
   ChevronRight, Heart, LayoutDashboard, PackageCheck, Plus,
   RefreshCw, Search, ShoppingBag, Truck, UserCheck,
 } from "lucide-react";
+import InvoiceActions from "@/components/common/InvoiceActions";
 
 function Metric({ icon, label, value, foot }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode }) {
   return (
@@ -83,6 +84,8 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
     id: o.id, date: formatDate(o.date), items: Number(o.items),
     amount: formatCurrency(Number(o.amount)),
     status: localizeStatus(o.status, language),
+    invoice_available: o.invoice_available,
+    invoice_generated_at: o.invoice_generated_at,
   }));
   const filteredOrders = liveOrders.filter(order => order.id.toString().toLowerCase().includes(orderSearch.trim().toLowerCase()));
   const totalSpend = portalData.orders.reduce((sum, order) => sum + Number(order.amount), 0);
@@ -238,7 +241,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                   { key: "items", label: t("items"), render: order => `${formatNumber(order.items)} ${t("cases")}` },
                   { key: "amount", label: t("amount"), render: order => <b>{order.amount}</b> },
                   { key: "status", label: t("status"), render: order => <span>{order.status}</span> },
-                  { key: "action", label: t("actions"), className: "w-[1%] whitespace-nowrap max-tablet:w-auto max-tablet:whitespace-normal", render: order => <button type="button" className="size-11 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2" aria-label={`${t("tracking")} ${order.id}`} onClick={() => setTrackingOrder(order)}><ChevronRight size={18} aria-hidden="true" /></button> },
+                  { key: "action", label: t("actions"), className: "w-[1%] whitespace-nowrap max-tablet:w-auto max-tablet:whitespace-normal", render: order => <div className="flex items-center justify-end gap-2">{order.invoice_available && <InvoiceActions orderNumber={order.id} compact />}<button type="button" className="size-11 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2" aria-label={`${t("tracking")} ${order.id}`} onClick={() => setTrackingOrder(order)}><ChevronRight size={18} aria-hidden="true" /></button></div> },
                 ]}
               />
             </section>
@@ -269,6 +272,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                     { key: "items", label: t("items"), render: order => `${formatNumber(order.items)} ${t("cases")}` },
                     { key: "amount", label: t("totalSpend"), render: order => <b>{order.amount}</b> },
                     { key: "status", label: t("status"), render: order => <span>{order.status}</span> },
+                    { key: "invoice", label: t("invoice"), className: "w-[1%] whitespace-nowrap max-tablet:w-auto max-tablet:whitespace-normal", render: order => order.invoice_available ? <InvoiceActions orderNumber={order.id} /> : <span className="text-xs text-slate-400">{t("invoiceUnavailable")}</span> },
                   ]}
                 />
               </section>

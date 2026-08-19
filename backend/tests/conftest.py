@@ -39,6 +39,9 @@ class FakeResult:
     def scalar_one(self):
         return self.value
 
+    def scalar(self):
+        return self.value
+
     def scalars(self):
         return self
 

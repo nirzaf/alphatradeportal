@@ -378,6 +378,10 @@ async def list_orders(
             status=order.status,
             items=order.item_count,
             buyer=buyer.contact_name,
+            invoice_available=bool(order.invoice_generated_at and order.invoice_asset_id),
+            invoice_generated_at=(
+                order.invoice_generated_at.isoformat() if order.invoice_generated_at else None
+            ),
         )
         for order in orders_page
     ]
@@ -566,6 +570,8 @@ async def download_order_invoice(
     order = order_res.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if not order.invoice_generated_at or not order.invoice_asset_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not available")
 
     authorized = False
     if token:
@@ -614,6 +620,8 @@ async def download_invoice_by_token(
     order = order_res.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if not order.invoice_generated_at or not order.invoice_asset_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not available")
 
     items_res = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
     items = list(items_res.scalars().all())

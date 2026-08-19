@@ -1,4 +1,4 @@
-export { request, requestFormData, RequestError, isAbortError } from "./client";
+export { request, requestFile, requestFormData, RequestError, isAbortError, type FileResponse } from "./client";
 export { API_BASE_URL, resolveApiBaseURL } from "./base-url";
 export * from "./auth";
 export * from "./portal";

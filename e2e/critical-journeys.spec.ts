@@ -86,7 +86,9 @@ test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ p
 
   await page.getByLabel("Business name").fill("E2E Mobile Buyer Business");
   await page.getByLabel("Contact name").fill("E2E Mobile Buyer");
-  await page.getByLabel("District").fill("Colombo");
+  await page.getByLabel("Province").selectOption("Western");
+  await page.getByLabel("District").selectOption("Colombo");
+  await page.getByLabel("City").selectOption("Fort");
   await page.getByLabel("Business type").fill("Retailer");
   await page.getByRole("button", { name: "Submit for approval" }).click();
   await expect(page.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
@@ -128,7 +130,7 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   await confirmOrderButton.focus();
   await expect(confirmOrderButton).toBeFocused();
   const orderSubmission = page.waitForResponse(
-    response => response.url().includes("/api/orders") && response.request().method() === "POST",
+    response => /\/api\/(?:v1\/)?orders(?:\?|$)/.test(response.url()) && response.request().method() === "POST",
   );
   await page.keyboard.press("Enter");
   const orderResponse = await orderSubmission;
@@ -150,7 +152,7 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
 });
 
-test("admin completes OTP, rejects a buyer with a reason, and advances an order", async ({ page }) => {
+test("admin completes OTP, rejects a buyer with a reason, and advances an order", async ({ browser, page }) => {
   await browserSignIn(page, ADMIN_URL, "admin@e2e.example.com");
   const adminOtpRequestedAfter = Date.now() - 1_000;
   const sendAdminVerificationCode = page.getByRole("button", { name: /Send verification code/i });
@@ -166,12 +168,14 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   await adminNavigation.getByRole("button", { name: "Buyer management" }).click();
   const pendingRow = page.getByRole("row").filter({ hasText: "E2E Pending Buyer" });
   const rejectButton = pendingRow.getByRole("button", { name: "Reject", exact: true });
-  if (await rejectButton.isVisible().catch(() => false)) {
+  const canReject = await rejectButton.waitFor({ state: "visible", timeout: 5_000 })
+    .then(() => true, () => false);
+  if (canReject) {
     await rejectButton.click();
     const statusDialog = page.getByRole("dialog", { name: /Reject: E2E Pending Buyer/i });
     await statusDialog.getByLabel(/Reason/i).fill("Account details require correction");
     const buyerStatusResponse = page.waitForResponse(
-      response => response.url().includes("/api/admin/buyers/") && response.url().endsWith("/status") && response.request().method() === "PATCH",
+      response => /\/api\/(?:v1\/)?admin\/buyers\/[^/]+\/status$/.test(response.url()) && response.request().method() === "PATCH",
     );
     await statusDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     const buyerStatusResult = await buyerStatusResponse;
@@ -195,16 +199,18 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   await orderLink.click();
   const orderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
   const approveButton = orderDialog.getByRole("button", { name: "Approve", exact: true });
-  if (await approveButton.isVisible().catch(() => false)) {
+  const canApprove = await approveButton.waitFor({ state: "visible", timeout: 5_000 })
+    .then(() => true, () => false);
+  if (canApprove) {
     const approvalResponse = page.waitForResponse(
-      response => response.url().includes("/api/admin/orders/") && response.url().endsWith("/approve") && response.request().method() === "POST",
+      response => /\/api\/(?:v1\/)?admin\/orders\/[^/]+\/approve$/.test(response.url()) && response.request().method() === "POST",
     );
     await approveButton.click();
     const approvalResult = await approvalResponse;
     await expect(approvalResult.status()).toBe(200);
     await expect((await approvalResult.json()).status).toBe("approved");
     const statusResponse = page.waitForResponse(
-      response => response.url().includes("/api/admin/orders/") && response.url().endsWith("/status") && response.request().method() === "PATCH",
+      response => /\/api\/(?:v1\/)?admin\/orders\/[^/]+\/status$/.test(response.url()) && response.request().method() === "PATCH",
     );
     await orderDialog.getByLabel("Update status").selectOption("processing");
     await orderDialog.getByRole("button", { name: "Update status" }).click();
@@ -220,6 +226,46 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   await page.getByRole("row").filter({ hasText: "E2E Active Buyer" }).getByRole("button", { name: orderAccessibleName! }).click();
   const refreshedOrderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
   await expect(refreshedOrderDialog).toContainText("Processing");
+
+  const buyerContext = await browser.newContext({ acceptDownloads: true });
+  const buyerPage = await buyerContext.newPage();
+  try {
+    await browserSignIn(buyerPage, BUYER_URL, "buyer@e2e.example.com");
+    await buyerPage.getByRole("button", { name: "Dashboard" }).click();
+    await expect(buyerPage.getByRole("heading", { name: /Active Buyer/i })).toBeVisible();
+    const downloadButton = buyerPage.getByRole("button", { name: `Download Invoice (PDF) ${criticalJourneyOrderNumber}` }).first();
+    await expect(downloadButton).toBeVisible();
+    const invoiceResponsePromise = buyerPage.waitForResponse(response =>
+      response.url().endsWith(`/api/v1/orders/${criticalJourneyOrderNumber}/invoice`),
+    );
+    await downloadButton.click();
+    const invoiceResponse = await invoiceResponsePromise;
+    expect(invoiceResponse.status()).toBe(200);
+    expect(invoiceResponse.headers()["content-disposition"]).toContain(`Invoice-${criticalJourneyOrderNumber}.pdf`);
+    expect((await invoiceResponse.body()).subarray(0, 5).toString()).toBe("%PDF-");
+
+    const invoicePreview = buyerPage.waitForEvent("popup");
+    const previewResponsePromise = buyerPage.waitForResponse(response =>
+      response.url().endsWith(`/api/v1/orders/${criticalJourneyOrderNumber}/invoice`),
+    );
+    await buyerPage.getByRole("button", { name: `View invoice ${criticalJourneyOrderNumber}` }).first().click();
+    const previewPage = await invoicePreview;
+    const previewResponse = await previewResponsePromise;
+    expect(previewResponse.status()).toBe(200);
+    expect((await previewResponse.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(previewPage.isClosed()).toBe(false);
+
+    const recentOrderRow = buyerPage.getByRole("row").filter({ hasText: criticalJourneyOrderNumber! }).first();
+    await recentOrderRow.getByRole("button", { name: /Tracking/i }).click();
+    const trackingDialog = buyerPage.getByRole("dialog", { name: new RegExp(criticalJourneyOrderNumber!) });
+    await expect(trackingDialog.getByRole("button", { name: `View invoice ${criticalJourneyOrderNumber}` })).toBeVisible();
+    await trackingDialog.getByRole("button", { name: "Cancel order" }).click();
+    await trackingDialog.getByPlaceholder(/reason/i).fill("Buyer cancellation after invoice generation");
+    await trackingDialog.getByRole("button", { name: "Yes, Cancel Order" }).click();
+    await expect(trackingDialog.getByRole("button", { name: `Download Invoice (PDF) ${criticalJourneyOrderNumber}` })).toBeVisible();
+  } finally {
+    await buyerContext.close();
+  }
 });
 
 test("admin uploads a staged product image that is visible in the buyer catalog", async ({ browser, page }) => {
@@ -240,14 +286,17 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
 
   const adminNavigation = page.getByLabel("ADMIN CONSOLE");
   await adminNavigation.getByRole("button", { name: "Catalog" }).click();
-  await page.getByRole("button", { name: "Add product" }).click();
+  await page.getByRole("button", { name: "Add product" }).first().click();
   const productDialog = page.getByRole("dialog", { name: "Add to catalog" });
   await productDialog.getByLabel("SKU").fill(productSku);
   await productDialog.getByLabel("Product name").fill(productName);
+  await productDialog.getByLabel("Description").fill(
+    "Freshly packed test product created by the catalog image browser journey.",
+  );
   await productDialog.getByLabel("Category").selectOption({ index: 1 });
   await productDialog.getByLabel("Pack size").fill("1 unit");
   await productDialog.getByLabel("Price (Rs.)").fill("1250");
-  await productDialog.getByLabel("Stock").fill("10");
+  await productDialog.getByRole("spinbutton", { name: "Stock (Optional)", exact: true }).fill("10");
   await productDialog.locator('input[name="product-images"]').setInputFiles(imageFixture);
   await expect(productDialog.getByText("Attached images: 1")).toBeVisible();
   await productDialog.getByRole("button", { name: "Add product" }).click();
@@ -294,7 +343,7 @@ test("super admin completes the hardened control-plane and password-recovery jou
     security: { failedLogins: 0, otpFailures: 0, passwordResetActivity: 0, suspendedDisabledAccounts: 1, activeSessions: 1, privilegedActions: 2 },
     recentActivity: [],
   } }));
-  await page.route("**/api/super-admin/logs**", async route => {
+  await page.route("**/api/v1/super-admin/logs**", async route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/sources")) return route.fulfill({ json: { sources: ["alphatrade-app"] } });
     if (url.pathname.endsWith("/export")) return route.fulfill({ body: "timestamp,service,level,message\n", contentType: "text/csv" });
@@ -317,9 +366,9 @@ test("super admin completes the hardened control-plane and password-recovery jou
 
   const navigation = page.getByRole("navigation", { name: "Super Admin navigation" });
   await navigation.getByRole("button", { name: "Communication Usage" }).click();
-  await expect(page.getByRole("heading", { name: "Communication Usage" })).toBeVisible();
+  await expect(page.locator("h1", { hasText: "Communication Usage" })).toBeVisible();
   await navigation.getByRole("button", { name: "System health" }).click();
-  await expect(page.getByRole("heading", { name: "System health" })).toBeVisible();
+  await expect(page.locator("h1", { hasText: "System health" })).toBeVisible();
   await navigation.getByRole("button", { name: "Database operations" }).click();
   await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
   await expect(page.getByText("Records are read-only here. Management actions use validated, audited workflows.")).toBeVisible();
@@ -370,8 +419,8 @@ test("super admin completes the hardened control-plane and password-recovery jou
   await expect(page.getByText(/password reset link will arrive shortly/i)).toBeVisible();
   await page.goto(await latestPasswordResetLink(superAdminEmail, resetRequestedAfter));
   await expect(page).toHaveURL(/\/reset-password\?token=/);
-  await page.getByLabel("New password").fill("TestingPassword13!");
-  await page.getByLabel("Confirm password").fill("TestingPassword13!");
+  await page.getByLabel("New password", { exact: true }).fill("TestingPassword13!");
+  await page.getByLabel("Confirm password", { exact: true }).fill("TestingPassword13!");
   await page.getByRole("button", { name: "Update password" }).click();
   await expect(page.getByText(/password was changed/i)).toBeVisible();
 

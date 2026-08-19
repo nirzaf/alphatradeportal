@@ -7,6 +7,9 @@ const requestedBrowsers = (process.env.E2E_BROWSERS ?? "chromium")
 
 const forceViteDeps = process.env.E2E_FORCE_VITE_DEPS?.trim().toLowerCase() === "true" ? "--force" : "";
 const includeMobile = process.env.E2E_MOBILE?.trim().toLowerCase() !== "false";
+const apiProxyTarget = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
+const authProxyTarget = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
+const viteProxyEnvironment = `API_PROXY_TARGET=${apiProxyTarget} AUTH_PROXY_TARGET=${authProxyTarget}`;
 
 const browserDevices = {
   chromium: devices["Desktop Chrome"],
@@ -78,17 +81,17 @@ export default defineConfig({
   projects,
   webServer: [
     {
-      command: `pnpm --filter alpha-trade-portal run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
+      command: `${viteProxyEnvironment} pnpm --filter alpha-trade-portal run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
       url: "http://127.0.0.1:5173",
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `pnpm --filter alpha-trade-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
+      command: `${viteProxyEnvironment} pnpm --filter alpha-trade-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
       url: "http://127.0.0.1:5174",
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `pnpm --filter alpha-trade-super-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
+      command: `${viteProxyEnvironment} pnpm --filter alpha-trade-super-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
       url: "http://127.0.0.1:5175",
       reuseExistingServer: !process.env.CI,
     },

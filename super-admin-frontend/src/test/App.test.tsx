@@ -89,6 +89,7 @@ describe("super-admin portal", () => {
 
     expect(screen.getByRole("button", { name: "All users" }).getAttribute("aria-label")).toBe("All users");
     expect(screen.getByRole("button", { name: "Expand navigation" }).getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector("#super-admin-navigation")?.className).toContain("md:w-full");
     expect(window.localStorage.getItem("atc.superadmin.sidebarCollapsed")).toBe("1");
   });
 

@@ -102,7 +102,7 @@ function AppContent() {
     if (urlView !== view) setViewState(urlView);
     const urlQ = searchParams.get("q") ?? "";
     setSearchQueryState((current) => (current === urlQ ? current : urlQ));
-  }, [searchParams, view]);
+  }, [searchParams]);
 
   if (location.pathname === "/reset-password")
     return <ResetPasswordScreen />;

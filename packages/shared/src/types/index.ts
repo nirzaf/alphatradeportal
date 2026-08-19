@@ -137,6 +137,8 @@ export type OrderRow = {
   status: string;
   items: number;
   buyer?: string;
+  invoice_available: boolean;
+  invoice_generated_at: string | null;
 };
 
 export type UserRetentionRow = {

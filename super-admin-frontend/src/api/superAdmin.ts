@@ -56,7 +56,7 @@ export const databaseEntities = () => request<{entities: DatabaseEntity[]}>("/su
 export const databaseRecords = (entity: string, filters: { page?: number; search?: string; filter_field?: string; filter_value?: string; sort?: string; direction?: string } = {}) => request<DatabaseRecordPage>(`/super-admin/database/entities/${encodeURIComponent(entity)}/records?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`);
 export const logSources = () => request<{sources: string[]}>("/super-admin/logs/sources");
 export const logs = (filters: LogFilters = {}) => request<LogQuery>(`/super-admin/logs?${queryString({ ...filters, limit: filters.limit ?? 200 })}`);
-export const logTrace = (correlationId: string) => request<LogTrace>(`/v1/system/logs/${encodeURIComponent(correlationId)}`);
+export const logTrace = (correlationId: string) => request<LogTrace>(`/system/logs/${encodeURIComponent(correlationId)}`);
 
 const confirmedBody = (confirmation: Confirmation, extra: Record<string, unknown> = {}) => JSON.stringify({ ...extra, ...confirmation });
 export const statusChange = (id:number,status:string,confirmation:Confirmation) => request(`/super-admin/users/${id}/status`,{method:"PATCH",body:confirmedBody(confirmation,{status})});

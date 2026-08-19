@@ -48,6 +48,7 @@ def buyer_identity(monkeypatch):
         return {"sub": "auth-1", "email": "buyer@example.com", "mfa": False}
 
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
+    monkeypatch.setattr("app.modules.orders.router.verify_access_token", fake_verify)
 
 
 @pytest.fixture
@@ -56,6 +57,7 @@ def admin_identity(monkeypatch):
         return {"sub": "auth-9", "email": "admin@example.com", "mfa": True}
 
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
+    monkeypatch.setattr("app.modules.orders.router.verify_access_token", fake_verify)
 
 
 AUTH = {"Authorization": "Bearer valid-token"}
@@ -209,6 +211,8 @@ def test_download_invoice_with_valid_token(client):
         phone="+94771122334",
         delivery_address="Kandy",
         created_at=datetime.now(timezone.utc),
+        invoice_asset_id=20,
+        invoice_generated_at=datetime.now(timezone.utc),
     )
     item = OrderItem(
         id=2,
@@ -248,6 +252,8 @@ def test_download_invoice_by_direct_token_endpoint(client):
         phone="+94771122335",
         delivery_address="Galle",
         created_at=datetime.now(timezone.utc),
+        invoice_asset_id=30,
+        invoice_generated_at=datetime.now(timezone.utc),
     )
     item = OrderItem(
         id=3,
@@ -283,6 +289,8 @@ def test_download_invoice_unauthorized_without_token_or_session(client):
         total_amount=Decimal("1000.00"),
         status="approved",
         created_at=datetime.now(timezone.utc),
+        invoice_asset_id=40,
+        invoice_generated_at=datetime.now(timezone.utc),
     )
 
     queue(
@@ -292,3 +300,111 @@ def test_download_invoice_unauthorized_without_token_or_session(client):
 
     response = client.get(f"/api/orders/{order.order_number}/invoice")
     assert response.status_code == 401
+
+
+def test_authenticated_buyer_can_download_generated_cancelled_order_invoice(client, buyer_identity):
+    buyer = make_user(user_id=1, role="buyer", email="buyer@example.com")
+    order = Order(
+        id=41,
+        order_number="AT-0000000041",
+        buyer_id=buyer.id,
+        total_amount=Decimal("1800.00"),
+        status="cancelled",
+        invoice_asset_id=41,
+        invoice_generated_at=datetime.now(timezone.utc),
+        created_at=datetime.now(timezone.utc),
+    )
+    item = OrderItem(
+        id=41,
+        order_id=order.id,
+        product_id=1,
+        quantity=2,
+        unit_price=Decimal("900.00"),
+        product_name="Persistent Invoice Item",
+        line_total=Decimal("1800.00"),
+    )
+    queue(client, FakeSession([FakeResult(order), FakeResult(buyer), FakeResult(rows=[item])]))
+
+    response = client.get(f"/api/orders/{order.order_number}/invoice", headers=AUTH)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF-")
+
+
+def test_authenticated_buyer_cannot_download_another_buyers_invoice(client, buyer_identity):
+    buyer = make_user(user_id=1, role="buyer", email="buyer@example.com")
+    order = Order(
+        id=42,
+        order_number="AT-0000000042",
+        buyer_id=2,
+        total_amount=Decimal("900.00"),
+        status="approved",
+        invoice_asset_id=42,
+        invoice_generated_at=datetime.now(timezone.utc),
+        created_at=datetime.now(timezone.utc),
+    )
+    queue(client, FakeSession([FakeResult(order), FakeResult(buyer)]))
+
+    response = client.get(f"/api/orders/{order.order_number}/invoice", headers=AUTH)
+
+    assert response.status_code == 403
+
+
+def test_historical_order_without_generated_invoice_is_not_downloadable(client, buyer_identity):
+    order = Order(
+        id=45,
+        order_number="AT-0000000045",
+        buyer_id=1,
+        total_amount=Decimal("750.00"),
+        status="approved",
+        created_at=datetime.now(timezone.utc),
+    )
+    queue(client, FakeSession([FakeResult(order)]))
+
+    response = client.get(f"/api/orders/{order.order_number}/invoice", headers=AUTH)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Invoice not available"
+
+
+def test_order_list_reports_only_existing_generated_invoices(client, buyer_identity):
+    buyer = make_user(user_id=1, role="buyer", email="buyer@example.com")
+    generated_at = datetime.now(timezone.utc)
+    generated = Order(
+        id=43,
+        order_number="AT-0000000043",
+        buyer_id=buyer.id,
+        total_amount=Decimal("1200.00"),
+        status="cancelled",
+        item_count=1,
+        invoice_asset_id=43,
+        invoice_generated_at=generated_at,
+        created_at=generated_at,
+    )
+    historical = Order(
+        id=44,
+        order_number="AT-0000000044",
+        buyer_id=buyer.id,
+        total_amount=Decimal("800.00"),
+        status="approved",
+        item_count=1,
+        created_at=generated_at - timedelta(days=1),
+    )
+    queue(
+        client,
+        FakeSession([
+            FakeResult(buyer),
+            FakeResult(value=2),
+            FakeResult(rows=[generated, historical]),
+        ]),
+    )
+
+    response = client.get("/api/orders", headers=AUTH)
+
+    assert response.status_code == 200
+    orders = response.json()["orders"]
+    assert orders[0]["invoice_available"] is True
+    assert orders[0]["invoice_generated_at"] == generated_at.isoformat()
+    assert orders[1]["invoice_available"] is False
+    assert orders[1]["invoice_generated_at"] is None

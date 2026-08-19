@@ -46,6 +46,8 @@ class OrderRow(BaseModel):
     status: str
     items: int
     buyer: str | None = None
+    invoice_available: bool = False
+    invoice_generated_at: str | None = None
 
 
 class PortalStats(BaseModel):

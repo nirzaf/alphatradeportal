@@ -77,6 +77,50 @@ export async function request<T>(path: string, options?: RequestInit, retried = 
   return res.json();
 }
 
+export type FileResponse = {
+  blob: Blob;
+  filename: string | null;
+};
+
+function responseFilename(response: Response): string | null {
+  const disposition = response.headers.get("content-disposition");
+  if (!disposition) return null;
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) return decodeURIComponent(utf8Match[1]);
+  return disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? null;
+}
+
+export async function requestFile(path: string, options?: RequestInit, retried = false): Promise<FileResponse> {
+  const token = await getAccessToken(retried);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      credentials: "include",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options?.headers,
+      },
+    });
+  } catch (cause) {
+    if (isAbortError(cause, options?.signal)) {
+      throw cause instanceof DOMException && cause.name === "AbortError"
+        ? cause
+        : new DOMException("The user aborted a request.", "AbortError");
+    }
+    throw new RequestError(cause instanceof Error ? cause.message : "Network request failed");
+  }
+  if (response.status === 401 && !retried) return requestFile(path, options, true);
+  if (response.status === 401) {
+    clearAccessToken();
+    await authClient.signOut().catch(() => undefined);
+    window.location.href = "/";
+    throw new RequestError("Unauthorized", 401);
+  }
+  if (!response.ok) throw await parseError(response, "File request failed");
+  return { blob: await response.blob(), filename: responseFilename(response) };
+}
+
 export async function requestFormData<T>(path: string, body: FormData, options?: RequestInit, retried = false): Promise<T> {
   const token = await getAccessToken(retried);
   let response: Response;

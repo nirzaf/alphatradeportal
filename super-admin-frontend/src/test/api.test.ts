@@ -36,6 +36,7 @@ describe("Super Admin API client", () => {
     await api.outboxRetry(confirmation); await api.reprocessImageEnhancements([4, 5], confirmation);
     expect(request).toHaveBeenCalledTimes(23);
     expect(request).toHaveBeenCalledWith(expect.stringContaining("role=buyer"));
+    expect(request).toHaveBeenCalledWith("/system/logs/trace-123");
     expect(request).toHaveBeenCalledWith("/super-admin/users/bulk-status", expect.objectContaining({ method: "POST" }));
   });
 

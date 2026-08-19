@@ -131,15 +131,13 @@ def _build_search_condition(search: str | None) -> Any | None:
                 coalesce(name, '') || ' ' ||
                 coalesce(sku, '') || ' ' ||
                 coalesce(category, '') || ' ' ||
-                coalesce(badge, '') || ' ' ||
-                coalesce(pack, '')
+                coalesce(badge, '')
             ) @@ to_tsquery('simple', :prefix_query)
             OR to_tsvector('simple',
                 coalesce(name, '') || ' ' ||
                 coalesce(sku, '') || ' ' ||
                 coalesce(category, '') || ' ' ||
-                coalesce(badge, '') || ' ' ||
-                coalesce(pack, '')
+                coalesce(badge, '')
             ) @@ plainto_tsquery('simple', :search)
             OR (
                 coalesce(name, '') || ' ' ||

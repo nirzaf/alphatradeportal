@@ -132,7 +132,7 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | GET | `/api/v1/orders` | Own order history |
 | GET | `/api/v1/orders/{order_number}` | Single order detail |
 | POST | `/api/v1/orders/{order_number}/cancel` | Cancel own `submitted` order before admin approval; requires a reason, releases reserved stock, and notifies admins |
-| GET | `/api/v1/orders/{order_number}/invoice` | Download the post-approval PDF invoice with an authenticated session or a 7-day secure `?token=` |
+| GET | `/api/v1/orders/{order_number}/invoice` | View or download an existing generated PDF invoice; the owning buyer has persistent authenticated access, including after cancellation, while `?token=` links expire after 7 days |
 | GET | `/api/v1/invoices/{token}` | Direct time-limited (7-day, configured-secret-signed) invoice download from SMS/email links |
 
 ### Admin
