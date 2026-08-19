@@ -21,9 +21,11 @@ export function CartProvider({ products, children }: { products: Product[]; chil
   const add = useCallback((id: number, amount: number = 1) => {
     setCart(c => {
       const product = products.find(item => item.id === id);
-      if (!product || product.stock <= 0) return c;
+      const isOutOfStock = !product || product.inStock === false || (product.stock != null && product.stock <= 0);
+      if (!product || isOutOfStock) return c;
       const current = c[id] || 0;
-      const nextQty = Math.min(current + amount, product.stock);
+      const maxAllowed = product.stock != null ? product.stock : (product.maxQuantity ?? 99999);
+      const nextQty = Math.min(current + amount, maxAllowed);
       return { ...c, [id]: nextQty };
     });
   }, [products]);
@@ -47,7 +49,8 @@ export function CartProvider({ products, children }: { products: Product[]; chil
         delete next[id];
         return next;
       }
-      const clamped = Math.min(qty, product.stock);
+      const maxAllowed = product.stock != null ? product.stock : (product.maxQuantity ?? 99999);
+      const clamped = Math.min(qty, maxAllowed);
       return { ...c, [id]: clamped };
     });
   }, [products]);

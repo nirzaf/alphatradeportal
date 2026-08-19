@@ -28,8 +28,10 @@ export function ProductCard({
 }: ProductCardProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const minQty = Math.max(product.min || 1, 1);
-  const maxQty = Math.max(product.stock, minQty);
-  const isOutOfStock = product.stock <= 0;
+  const isOutOfStock = product.inStock === false || (product.stock != null && product.stock <= 0);
+  const maxQty = product.stock != null
+    ? Math.max(product.stock, minQty)
+    : Math.max(product.maxQuantity ?? 99999, minQty);
 
   const [quantity, setQuantity] = useState<number>(minQty);
   const [typedQty, setTypedQty] = useState<string>(String(minQty));

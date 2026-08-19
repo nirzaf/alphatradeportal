@@ -128,7 +128,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
 │   │   │   ├── observability/      # observability.py, redaction.py
 │   │   │   └── settings/           # config.py (feature flags), secrets.py
-│   │   └── migrations/versions/    # Alembic through revision 022_buyer_billing_address
+│   │   └── migrations/versions/    # Alembic through revision 023_feature_improvements
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -204,8 +204,10 @@ AlphaTradeBuyersPortal/
 ## API Endpoints
 
 The complete route contract is maintained in [`docs/API.md`](docs/API.md) and
-the generated [`docs/openapi.json`](docs/openapi.json). The summary below calls
-out the primary application flows.
+the generated [`docs/openapi.json`](docs/openapi.json). FastAPI routes are
+canonical under `/api/v1`; the older `/api/*` forms shown for compatibility are
+rewritten by the backend middleware. The summary below calls out the primary
+application flows.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
@@ -217,10 +219,10 @@ out the primary application flows.
 | GET | `/api/users/active` | Session | Whether the current account is active |
 | PATCH | `/api/users/me/profile` | Session | Update own profile fields |
 | GET | `/api/onboarding/status` | Session | Buyer onboarding state |
-| POST | `/api/onboarding/profile` | Verified session | Submit buyer profile for approval |
-| GET | `/api/portal` | Active session | Aggregated portal data (products, stats, retention, orders) |
+| POST | `/api/v1/onboarding/profile` | Verified session | Submit buyer profile for approval with server-side location validation |
+| GET | `/api/v1/portal` | Active session | Aggregated portal data (products, stats, retention, orders, unread notifications) |
 | GET | `/api/catalog` | Session | Active product list (paginated) |
-| GET | `/api/catalog/v2` | Session | Cursor-paginated catalog with SKU and preferred images |
+| GET | `/api/v1/catalog/v2` | Session | Cursor-paginated catalog with SKU, facets, substring search, and preferred images |
 | GET | `/api/catalog/{product_id}` | Session | Single product |
 | POST | `/api/orders` | Buyer | Submit an order from cart (idempotency-key aware) |
 | GET | `/api/orders` | Buyer | Current user's order history |
@@ -248,8 +250,8 @@ out the primary application flows.
 | PATCH | `/api/admin/products/{product_id}/status` | Admin | Reversible archive/restore with confirmation and reason |
 | POST | `/api/admin/upload/product-image` | Admin + email OTP | Compatibility upload for one product image to RustFS (5MB, JPEG/PNG/WebP); new clients use `/product-images` |
 | POST | `/api/admin/upload/product-images/release` | Admin + email OTP | Release abandoned staged image uploads |
-| GET | `/api/notifications` | Session | Notifications for the current user |
-| PATCH | `/api/notifications/{notification_id}/read` | Session | Mark one as read |
+| GET | `/api/v1/notifications` | Session | Notifications for the current user, including unread count |
+| PATCH | `/api/v1/notifications/{notification_id}/read` | Session | Mark one as read |
 | POST | `/api/auth/admin/request-otp` | Session (Admin) | Request the Admin Console email OTP |
 | POST | `/api/auth/admin/verify-otp` | Session (Admin) | Verify the Admin email OTP and stamp the current session |
 | POST | `/api/auth/super-admin/request-otp` | Session (Super Admin) | Request OTP email for elevation |
@@ -295,7 +297,8 @@ out the primary application flows.
 ### Portal tables (migrated via Alembic):
 
 - **portal_users** – Buyer and admin business profiles linked to Better Auth identities, incl. business name and province/district/city/street billing address (migration 022)
-- **products** – Catalog items with SKU, category, price, stock, images
+- **products** – Catalog items with SKU, category, price, stock, `show_stock_to_buyers`, images
+- **order_item_adjustments** – Append-only per-line alteration snapshots, reasons, actors, and timestamps (migration 023)
 - **orders** – Purchase orders with status tracking (submitted → approved/rejected → processing → dispatched → delivered, plus buyer cancel before approval)
 - **order_items** – Line items linking orders to products with immutable snapshots
 - **order_status_history** – Append-only timeline of state transitions
@@ -455,7 +458,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `022_buyer_billing_address`, before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `023_feature_improvements`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 

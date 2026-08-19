@@ -3,9 +3,9 @@ import type { ProductImageAsset } from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
 import { Image as ImageIcon, Upload, X } from "lucide-react";
 
-export type ProductFormState = { sku: string; name: string; description: string; category: string; pack: string; price: string; stock: string; image_urls: string[] };
+export type ProductFormState = { sku: string; name: string; description: string; category: string; pack: string; price: string; stock: string; show_stock_to_buyers: boolean; image_urls: string[] };
 export type ProductFormErrors = Partial<Record<"sku" | "name" | "category" | "pack" | "price" | "stock" | "images", string>>;
-export type ProductFormField = Exclude<keyof ProductFormState, "image_urls">;
+export type ProductFormField = Exclude<keyof ProductFormState, "image_urls" | "show_stock_to_buyers">;
 
 type Props = {
   value: ProductFormState;
@@ -19,6 +19,7 @@ type Props = {
   pendingPreviews: string[];
   imageAssets?: ProductImageAsset[];
   onFieldChange: (field: ProductFormField, value: string) => void;
+  onToggleShowStock?: (show: boolean) => void;
   onImageUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveImage: (url: string) => void;
   onOpenMediaPicker?: () => void;
@@ -36,6 +37,7 @@ export default function ProductFormFields({
   pendingPreviews,
   imageAssets = [],
   onFieldChange,
+  onToggleShowStock,
   onImageUpload,
   onRemoveImage,
   onOpenMediaPicker,
@@ -155,6 +157,22 @@ export default function ProductFormFields({
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
           {errors.stock && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.stock}</small>}
+        </label>
+      </div>
+
+      <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/50">
+        <label className="flex items-start gap-3 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            name="show_stock_to_buyers"
+            checked={value.show_stock_to_buyers}
+            onChange={event => onToggleShowStock?.(event.target.checked)}
+            className="mt-0.5 size-4 rounded border-slate-300 text-brand focus:ring-brand"
+          />
+          <div className="space-y-0.5">
+            <span className="block text-xs font-bold text-slate-800">{t("showStockToBuyers")}</span>
+            <span className="block text-[11px] text-slate-500 font-normal">{t("showStockToBuyersHint")}</span>
+          </div>
         </label>
       </div>
 

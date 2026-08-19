@@ -44,25 +44,13 @@ export default function TrackingDrawer({ order, onClose }: Props) {
       await cancelMyOrder(orderNum, cancelReason.trim() || undefined);
       setCancelledMessage(t("orderCancelledSuccess", { id: orderNum }));
       setConfirmingCancel(false);
-      setDetail(prev => {
-        if (!prev) return prev;
-        const now = new Date().toISOString();
-        return {
-          ...prev,
-          status: "cancelled",
-          cancel_reason: cancelReason.trim() || "Cancelled by buyer",
-          history: [
-            ...prev.history,
-            {
-              from_status: "submitted",
-              to_status: "cancelled",
-              actor_role: "buyer",
-              reason: cancelReason.trim() || "Cancelled by buyer",
-              created_at: now,
-            },
-          ],
-        };
-      });
+      try {
+        const updated = await getOrderDetail(orderNum);
+        setDetail(updated);
+      } catch {
+        // Fallback status update if detail refetch fails
+        setDetail(prev => prev ? { ...prev, status: "cancelled", cancel_reason: cancelReason.trim() || "Cancelled by buyer" } : prev);
+      }
     } catch (err: any) {
       setCancelError(err?.message || t("generalError"));
     } finally {

@@ -1,0 +1,117 @@
+"""Server-side onboarding validation rules (P1).
+
+Onboarding is the first server-side gate on buyer profile data: location
+fields are mandatory and must match the official Sri Lankan reference dataset
+(the same dataset the buyer frontend selects from).
+"""
+
+import pytest
+
+from .conftest import FakeResult, FakeSession
+
+
+@pytest.fixture
+def valid_identity(monkeypatch):
+    async def fake_verify(_token):
+        return {
+            "sub": "auth-1",
+            "email": "buyer@example.com",
+            "contact_email": "buyer@example.com",
+            "phone_number": "+94771234567",
+            "phone_number_verified": True,
+            "mfa": True,
+        }
+
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
+
+
+AUTH = {"Authorization": "Bearer valid-token"}
+
+
+def valid_body():
+    return {
+        "business_name": "Fazrin Traders",
+        "contact_name": "M. F. Fazrin",
+        "district": "Colombo",
+        "city": "Pettah",
+        "street_address": "123 Main Street",
+        "business_type": "retail",
+        "language_preference": "en",
+    }
+
+
+def post_profile(client, body):
+    if not client.sessions:
+        client.sessions.append(FakeSession([]))
+    return client.post("/api/onboarding/profile", headers=AUTH, json=body)
+
+
+def test_onboarding_requires_district(client, valid_identity):
+    body = valid_body()
+    del body["district"]
+    response = post_profile(client, body)
+    assert response.status_code == 422
+
+
+def test_onboarding_requires_city(client, valid_identity):
+    body = valid_body()
+    del body["city"]
+    response = post_profile(client, body)
+    assert response.status_code == 422
+
+
+def test_onboarding_rejects_whitespace_district_and_city(client, valid_identity):
+    body = valid_body()
+    body["district"] = "   "
+    assert post_profile(client, body).status_code == 422
+    body = valid_body()
+    body["city"] = "   "
+    assert post_profile(client, body).status_code == 422
+
+
+def test_onboarding_rejects_fabricated_district(client, valid_identity):
+    body = valid_body()
+    body["district"] = "Atlantis"
+    response = post_profile(client, body)
+    assert response.status_code == 422
+    assert "Unknown district" in response.json()["detail"]
+
+
+def test_onboarding_rejects_fabricated_province(client, valid_identity):
+    body = valid_body()
+    body["province"] = "FakeProvince"
+    response = post_profile(client, body)
+    assert response.status_code == 422
+    assert "Unknown province" in response.json()["detail"]
+
+
+def test_onboarding_rejects_mismatched_hierarchy(client, valid_identity):
+    body = valid_body()
+    body["province"] = "Central"
+    response = post_profile(client, body)
+    assert response.status_code == 422
+    assert "belongs to 'Western' province" in response.json()["detail"]
+
+
+def test_onboarding_rejects_city_from_another_district(client, valid_identity):
+    body = valid_body()
+    body["district"] = "Kandy"
+    body["city"] = "Pettah"
+    response = post_profile(client, body)
+    assert response.status_code == 422
+    assert "not a recognised city in district 'Kandy'" in response.json()["detail"]
+
+
+def test_onboarding_accepts_valid_location_and_canonicalizes(client, valid_identity):
+    session = FakeSession([FakeResult(value=None)])
+    client.sessions.append(session)
+    body = valid_body()
+    body["province"] = "western"
+    body["district"] = " colombo "
+    body["city"] = " pettah "
+    response = post_profile(client, body)
+    assert response.status_code == 201
+    user = session.added[0]
+    assert user.province == "Western"
+    assert user.district == "Colombo"
+    assert user.city == "Pettah"

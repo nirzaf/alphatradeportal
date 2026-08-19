@@ -180,9 +180,9 @@ export default function Header({
               onClick={() => setNotificationsOpen((v) => !v)}
             >
               <Bell size={19} aria-hidden="true" />
-              {(portalData.unreadCount ?? 0) > 0 && !notificationsOpen && (
+              {(portalData.unreadNotifications ?? 0) > 0 && !notificationsOpen && (
                 <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200">
-                  {(portalData.unreadCount ?? 0) > 9 ? "9+" : portalData.unreadCount}
+                  {(portalData.unreadNotifications ?? 0) > 9 ? "9+" : portalData.unreadNotifications}
                 </span>
               )}
             </button>

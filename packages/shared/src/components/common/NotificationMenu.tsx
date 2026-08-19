@@ -27,12 +27,13 @@ type Props = {
   portalData: PortalData;
   onClose: () => void;
   onNavigate?: (pathOrQuery: string) => void;
+  onRefresh?: () => void | Promise<void>;
 };
 
 type AdminTab = "approvals" | "activity";
 type BuyerTab = "all" | "unread";
 
-export default function NotificationMenu({ user, portalData, onClose, onNavigate }: Props) {
+export default function NotificationMenu({ user, portalData, onClose, onNavigate, onRefresh }: Props) {
   const { t, formatDate, formatCurrency } = useLanguage();
   const menuRef = useRef<HTMLDivElement>(null);
   const isStaff = user.role === "admin" || user.role === "super_admin";
@@ -41,6 +42,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
   const [buyerTab, setBuyerTab] = useState<BuyerTab>("all");
 
   const [notifications, setNotifications] = useState<NotificationItem[] | null>(null);
+  const [serverUnreadCount, setServerUnreadCount] = useState(0);
   const [notificationError, setNotificationError] = useState(false);
   const [markingId, setMarkingId] = useState<number | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
@@ -67,14 +69,17 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
     };
   }, [onClose]);
 
-  // Fetch notifications for buyers
+  // Fetch notifications for every authenticated portal user. Staff notifications
+  // are produced by the order transaction and must be visible in this menu too.
   useEffect(() => {
-    if (isStaff) return;
     let active = true;
     setNotificationError(false);
     getNotifications(20)
       .then(data => {
-        if (active) setNotifications(data.notifications);
+        if (active) {
+          setNotifications(data.notifications);
+          setServerUnreadCount(data.unreadCount);
+        }
       })
       .catch(() => {
         if (active) {
@@ -104,6 +109,8 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
     setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: true } : n)) ?? current);
     try {
       await markNotificationRead(notification.id);
+      setServerUnreadCount(current => Math.max(0, current - 1));
+      void onRefresh?.();
     } catch {
       setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: false } : n)) ?? current);
     } finally {
@@ -118,10 +125,51 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
     setMarkingAll(true);
     setNotifications(current => current?.map(n => ({ ...n, read: true })) ?? current);
     try {
-      await Promise.allSettled(unread.map(n => markNotificationRead(n.id)));
+      const results = await Promise.allSettled(unread.map(n => markNotificationRead(n.id)));
+      const failedIds = new Set(
+        results.flatMap((result, index) => result.status === "rejected" ? [unread[index].id] : []),
+      );
+      if (failedIds.size > 0) {
+        setNotifications(current => current?.map(n => failedIds.has(n.id) ? { ...n, read: false } : n) ?? current);
+      }
+      setServerUnreadCount(current => Math.max(0, current - unread.length + failedIds.size));
+      void onRefresh?.();
     } finally {
       setMarkingAll(false);
     }
+  }
+
+  async function handleStaffNotificationClick(notification: NotificationItem) {
+    await markRead(notification);
+    if (notification.entity_type === "order" && notification.entity_id) {
+      handleNavigate(`section=orders&orderSearch=${encodeURIComponent(notification.entity_id)}`);
+    }
+  }
+
+  function renderStaffNotification(notification: NotificationItem) {
+    return (
+      <button
+        type="button"
+        key={notification.id}
+        onClick={() => void handleStaffNotificationClick(notification)}
+        className={`w-full p-3 px-4 text-left transition-colors flex items-start gap-3 group cursor-pointer ${
+          notification.read ? "hover:bg-slate-50" : "bg-brand/5 hover:bg-brand/10"
+        }`}
+      >
+        <span className="size-8 rounded-xl bg-slate-100 text-slate-700 grid place-items-center shrink-0 group-hover:bg-brand-soft group-hover:text-brand transition-colors">
+          <Bell size={15} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center justify-between gap-2">
+            <b className="text-xs font-bold text-slate-900 truncate">{notification.title}</b>
+            {!notification.read && <span className="size-2 rounded-full bg-brand shrink-0" aria-label="Unread" />}
+          </span>
+          <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">{notification.body ?? ""}</span>
+          <span className="block text-[10px] text-slate-400 mt-1">{formatDate(notification.created_at)}</span>
+        </span>
+        {notification.entity_type === "order" && <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0 mt-2" aria-hidden="true" />}
+      </button>
+    );
   }
 
   const pendingApprovals = useMemo(() => {
@@ -134,15 +182,19 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
   }, [portalData.orders]);
 
   const unreadCount = useMemo(() => {
-    if (isStaff) return 0;
     return notifications ? notifications.filter(n => !n.read).length : 0;
-  }, [isStaff, notifications]);
+  }, [notifications]);
 
   const displayedNotifications = useMemo(() => {
     if (!notifications) return [];
     if (buyerTab === "unread") return notifications.filter(n => !n.read);
     return notifications;
   }, [notifications, buyerTab]);
+
+  const displayedStaffNotifications = useMemo(
+    () => notifications ?? [],
+    [notifications],
+  );
 
   return (
     <div
@@ -168,6 +220,11 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                     {pendingApprovals.length}
                   </span>
                 )}
+                {isStaff && serverUnreadCount > 0 && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand text-white shadow-xs">
+                    {serverUnreadCount > 9 ? "9+" : serverUnreadCount}
+                  </span>
+                )}
                 {!isStaff && unreadCount > 0 && (
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand text-white shadow-xs">
                     {unreadCount}
@@ -181,7 +238,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
           </div>
 
           <div className="flex items-center gap-1">
-            {!isStaff && unreadCount > 0 && (
+            {unreadCount > 0 && (
               <button
                 type="button"
                 onClick={() => void handleMarkAllAsRead()}
@@ -343,7 +400,9 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               </div>
             )
           ) : (
-            recentOrders.length > 0 ? (
+            displayedStaffNotifications.length > 0 ? (
+              displayedStaffNotifications.slice(0, 20).map(renderStaffNotification)
+            ) : recentOrders.length > 0 ? (
               recentOrders.slice(0, 6).map(order => (
                 <button
                   type="button"
@@ -354,30 +413,21 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                   <span className="size-8 rounded-xl bg-slate-100 text-slate-700 grid place-items-center shrink-0 group-hover:bg-brand-soft group-hover:text-brand transition-colors">
                     <Package size={15} aria-hidden="true" />
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <b className="text-xs font-bold text-slate-900 truncate">
-                        Order #{order.id}
-                      </b>
-                      <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded-md">
-                        {order.status}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-0.5">
-                      <span>{order.items} {t("items")} • {typeof order.amount === "number" ? formatCurrency(order.amount) : order.amount}</span>
-                      <span className="text-[10px] text-slate-400">{order.date}</span>
-                    </div>
-                  </div>
-                  <ChevronRight size={13} className="text-slate-300 group-hover:text-brand group-hover:translate-x-0.5 transition-all shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <b className="block text-xs font-bold text-slate-900 truncate">Order #{order.id}</b>
+                    <span className="block text-[11px] text-slate-500 mt-0.5">{order.items} {t("items")} · {typeof order.amount === "number" ? formatCurrency(order.amount) : order.amount}</span>
+                    <span className="block text-[10px] font-bold text-slate-700 mt-0.5">{order.status}</span>
+                  </span>
+                  <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0" aria-hidden="true" />
                 </button>
               ))
             ) : (
               <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
                 <div className="size-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center border border-slate-200/60 shadow-inner mb-3">
-                  <Package size={24} aria-hidden="true" />
+                  <BellOff size={24} aria-hidden="true" />
                 </div>
                 <h4 className="font-display font-extrabold text-sm text-slate-900 mb-1">
-                  {t("noOrderUpdates")}
+                  {t("allCaughtUp")}
                 </h4>
                 <p className="text-xs text-slate-500 max-w-[240px] leading-relaxed">
                   {t("noOrderUpdatesDesc")}

@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from app.platform.database.database import get_db
 from app.platform.auth.access import ActiveUser
+from app.platform.settings.config import settings
 from app.modules.notifications.public import Notification
 from app.modules.catalog.public import Product, ProductCategory, ProductImage
 from app.modules.reporting.models import RetentionSnapshot
@@ -43,6 +44,8 @@ async def get_portal_data(
     products = []
     for product in product_records:
         images = product.preferred_image_urls
+        show_stock = bool(getattr(product, "show_stock_to_buyers", False))
+        is_in_stock = (product.available_stock > 0) if settings.enable_inventory else (product.stock > 0 if product.stock is not None else True)
         values = {
             "id": product.id,
             "sku": product.sku,
@@ -51,7 +54,10 @@ async def get_portal_data(
             "pack": product.pack,
             "price": product.price,
             "oldPrice": product.old_price,
-            "stock": product.stock,
+            "stock": (product.available_stock if settings.enable_inventory else product.stock) if show_stock else None,
+            "inStock": is_in_stock,
+            "availability": "in_stock" if is_in_stock else "out_of_stock",
+            "showStockToBuyers": show_stock,
             "image": images[0] if images else product.image_url,
             "badge": product.badge,
             "min": product.minimum_order or 1,

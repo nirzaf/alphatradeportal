@@ -63,3 +63,51 @@ def test_promo_banner_url_validator_accepts_valid_paths():
     assert validator("https://cdn.example.com/banner.jpg") is True
     assert validator("/uploads/media/banner.webp") is True
     assert validator(12345) is False
+
+
+@pytest.mark.asyncio
+async def test_broadcast_promo_banner_executes_cleanly_with_active_buyers(monkeypatch):
+    from starlette.requests import Request
+    from starlette.datastructures import Headers
+    from app.modules.buyers.models import User
+    from app.modules.administration.business_content_router import broadcast_promo_banner
+    from .conftest import FakeResult, FakeSession, make_user
+
+    admin = make_user(user_id=1, role="admin", email="admin@alphatrade.test")
+    buyer1 = make_user(user_id=10, role="buyer", email="buyer1@example.com")
+    buyer1.phone = "+94771234567"
+    buyer1.business_name = "SuperMart"
+    buyer1.contact_name = "Kamal"
+    buyer1.status = "active"
+
+    buyer2 = make_user(user_id=11, role="buyer", email="buyer2@example.com")
+    buyer2.phone = "+94777654321"
+    buyer2.business_name = "City Foods"
+    buyer2.contact_name = "Nimal"
+    buyer2.status = "active"
+
+    mock_values = {
+        "promo_banner_active": True,
+        "promo_banner_url": "https://cdn.alphatrade.test/promo.jpg",
+        "promo_banner_link_url": "https://alphatradecentre.com/catalog",
+        "campaign_type": "new_products",
+    }
+
+    async def mock_get_values(db):
+        return mock_values
+
+    monkeypatch.setattr("app.modules.administration.business_content_router.get_values", mock_get_values)
+
+    session = FakeSession([FakeResult(rows=[buyer1, buyer2])])
+    req = Request({"type": "http", "headers": Headers({"x-request-id": "req-123"}).raw})
+
+    result = await broadcast_promo_banner(
+        request=req,
+        db=session,
+        admin=admin,
+    )
+
+    assert result["ok"] is True
+    assert result["campaign_type"] == "new_products"
+    assert result["sms_queued"] == 2
+    assert result["emails_queued"] == 2

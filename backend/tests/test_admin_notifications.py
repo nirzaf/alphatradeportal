@@ -1,0 +1,218 @@
+"""Admin in-app notification behavior (P1).
+
+New orders and cancellations must fan out to every active admin and super
+admin as in-app notifications (plus email where a real address exists), and
+idempotent replays must never duplicate notifications.
+"""
+
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from app.modules.notifications.email_outbox import EmailOutbox
+from app.modules.notifications.models import Notification
+from app.modules.orders.models import IdempotencyKey, Order
+from app.modules.orders.router import _notify_admins_cancelled_order, _notify_admins_new_order
+from app.modules.orders.schemas import OrderCreateResponse
+
+from .conftest import FakeResult, FakeSession, make_user
+
+
+@pytest.fixture
+def buyer_identity(monkeypatch):
+    async def fake_verify(_token):
+        return {"sub": "auth-1", "email": "buyer@example.com", "mfa": False}
+
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
+
+
+def make_admin(admin_id=1, email="admin@example.com", role="admin", status="active"):
+    return make_user(user_id=admin_id, role=role, email=email, status=status)
+
+
+def make_order(order_id=1):
+    return Order(
+        id=order_id,
+        order_number=f"AT-{order_id:010d}",
+        buyer_id=10,
+        total_amount=Decimal("250.00"),
+        status="submitted",
+        item_count=5,
+        created_at=datetime.now(timezone.utc),
+        business_name="Test Business",
+        contact_name="Test Buyer",
+        currency="LKR",
+    )
+
+
+class AdminNotifyDB(FakeSession):
+    def __init__(self, admins):
+        super().__init__([FakeResult(rows=admins)])
+        self.added = []
+        self.executed = []
+
+    def add(self, instance):
+        self.added.append(instance)
+
+    async def execute(self, statement, *args, **kwargs):
+        self.executed.append(statement)
+        return await super().execute(statement, *args, **kwargs)
+
+
+async def run_new_order_notify(admins, order=None):
+    db = AdminNotifyDB(admins)
+    await _notify_admins_new_order(db, order or make_order(), 5)
+    return db
+
+
+def notifications_of(db):
+    return [item for item in db.added if isinstance(item, Notification)]
+
+
+def emails_of(db):
+    return [item for item in db.added if isinstance(item, EmailOutbox)]
+
+
+async def test_new_order_notifies_single_admin():
+    db = await run_new_order_notify([make_admin()])
+    notifications = notifications_of(db)
+    assert len(notifications) == 1
+    assert notifications[0].type == "new_order"
+    assert notifications[0].user_id == 1
+    assert "AT-0000000001" in notifications[0].title
+    assert notifications[0].entity_type == "order"
+    emails = emails_of(db)
+    assert len(emails) == 1
+    assert emails[0].template == "admin-order-submitted"
+    assert emails[0].recipient == "admin@example.com"
+
+
+async def test_new_order_notifies_every_admin_and_super_admin():
+    admins = [
+        make_admin(admin_id=1, email="a@example.com", role="admin"),
+        make_admin(admin_id=2, email="b@example.com", role="admin"),
+        make_admin(admin_id=3, email="c@example.com", role="super_admin"),
+    ]
+    db = await run_new_order_notify(admins)
+    assert {n.user_id for n in notifications_of(db)} == {1, 2, 3}
+    assert len(emails_of(db)) == 3
+
+
+async def test_new_order_skips_inactive_admins():
+    """The admin fan-out query restricts to active admin/super_admin roles."""
+    admins = [
+        make_admin(admin_id=1, email="a@example.com", role="admin"),
+        make_admin(admin_id=2, email="b@example.com", role="admin", status="inactive"),
+        make_admin(admin_id=3, email="c@example.com", role="super_admin", status="pending_approval"),
+    ]
+    db = AdminNotifyDB(admins)
+    await _notify_admins_new_order(db, make_order(), 5)
+    executed_statement = str(db.executed[-1])
+    assert "role IN" in executed_statement
+    assert "status = :status_1" in executed_statement
+    compiled_params = db.executed[-1].compile().params
+    assert "active" in compiled_params.values()
+    # Only the rows the database returns (active admins) receive notifications
+    db2 = AdminNotifyDB([admins[0]])
+    await _notify_admins_new_order(db2, make_order(), 5)
+    assert {n.user_id for n in notifications_of(db2)} == {1}
+
+
+async def test_new_order_notifies_without_email_when_address_missing():
+    db = await run_new_order_notify([make_admin(admin_id=1, email=None)])
+    assert len(notifications_of(db)) == 1
+    assert emails_of(db) == []
+
+
+async def test_new_order_skips_email_for_placeholder_domain():
+    db = await run_new_order_notify([make_admin(admin_id=1, email="admin@alphatrade.invalid")])
+    assert len(notifications_of(db)) == 1
+    assert emails_of(db) == []
+
+
+async def test_cancelled_order_notifies_admins_with_email():
+    admins = [
+        make_admin(admin_id=1, email="a@example.com", role="admin"),
+        make_admin(admin_id=2, email="b@example.com", role="super_admin"),
+    ]
+    db = AdminNotifyDB(admins)
+    await _notify_admins_cancelled_order(db, make_order(), "Buyer changed plan")
+    assert {n.user_id for n in notifications_of(db)} == {1, 2}
+    assert all(n.type == "order_cancelled" for n in notifications_of(db))
+    emails = emails_of(db)
+    assert len(emails) == 2
+    assert all(e.template == "admin-order-cancelled" for e in emails)
+    assert emails[0].data_json["reason"] == "Buyer changed plan"
+
+
+async def test_idempotent_replay_returns_stored_response_without_notifications(client, buyer_identity):
+    from app.modules.orders.router import _payload_hash
+    from app.modules.orders.schemas import OrderCreate
+
+    buyer = make_user()
+    order_body = OrderCreate(items=[{"product_id": 10, "quantity": 2}])
+    stored = OrderCreateResponse(ok=True, order_number="AT-REPLAY000", total=Decimal("100.00"), items=2)
+    entry = IdempotencyKey(
+        key="replay-key-1",
+        buyer_id=1,
+        request_hash=_payload_hash(order_body),
+        order_id=999,
+        response_status=200,
+        response_json=stored.model_dump(mode="json"),
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+    )
+    session = FakeSession([FakeResult(buyer), FakeResult(entry)])
+    client.sessions.append(session)
+
+    response = client.post(
+        "/api/orders",
+        headers={"Authorization": "Bearer valid-token", "Idempotency-Key": "replay-key-1"},
+        json={"items": [{"product_id": 10, "quantity": 2}]},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["order_number"] == "AT-REPLAY000"
+    assert notifications_of(session) == []
+    assert emails_of(session) == []
+    assert all(not isinstance(item, IdempotencyKey) for item in session.added)
+
+
+async def test_unread_count_and_mark_read(client, buyer_identity):
+    buyer = make_user()
+    notification = Notification(
+        id=7,
+        user_id=buyer.id,
+        type="new_order",
+        title="New Order #AT-1",
+        body="Body",
+        entity_type="order",
+        entity_id="AT-1",
+        created_at=datetime.now(timezone.utc),
+    )
+    client.sessions.append(
+        FakeSession(
+            [
+                FakeResult(buyer),
+                FakeResult(value=1),        # total count
+                FakeResult(value=1),        # unread count
+                FakeResult(rows=[notification]),
+            ]
+        )
+    )
+
+    response = client.get("/api/v1/notifications", headers={"Authorization": "Bearer valid-token"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["unreadCount"] == 1
+    assert body["totalCount"] == 1
+    assert body["notifications"][0]["read"] is False
+
+    client.sessions.append(
+        FakeSession([FakeResult(buyer), FakeResult(notification)])
+    )
+    mark_response = client.patch(
+        "/api/v1/notifications/7/read", headers={"Authorization": "Bearer valid-token"}
+    )
+    assert mark_response.status_code == 200
+    assert notification.read_at is not None

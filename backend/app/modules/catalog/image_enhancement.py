@@ -18,8 +18,6 @@ from typing import Any
 import boto3
 import httpx
 from botocore.exceptions import BotoCoreError, ClientError
-from google import genai
-from google.genai import types
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 try:
@@ -32,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
+from app.platform.google_genai import genai, types
 from app.platform.settings.config import settings
 from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id

@@ -5,6 +5,8 @@ import pytest
 if os.environ.get("TEST_DATABASE_URL"):
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
     os.environ.setdefault("ENABLE_INVENTORY", "true")
+# Explicit invoice signing secret for tests: invoice tokens fail closed without one
+os.environ.setdefault("INVOICE_SIGNING_SECRET", "test-invoice-signing-secret-2f8c1a9d")
 from fastapi.testclient import TestClient
 
 from app.database import get_db
@@ -90,7 +92,7 @@ class FakeSession:
         return None
 
 
-def make_user(*, user_id=1, role="buyer", email="buyer@example.com"):
+def make_user(*, user_id=1, role="buyer", email="buyer@example.com", status="active"):
     return User(
         id=user_id,
         business_name="Test Business",
@@ -98,7 +100,7 @@ def make_user(*, user_id=1, role="buyer", email="buyer@example.com"):
         email=email,
         auth_user_id=f"auth-{user_id}",
         role=role,
-        status="active",
+        status=status,
     )
 
 

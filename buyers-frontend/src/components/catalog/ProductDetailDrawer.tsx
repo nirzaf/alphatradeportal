@@ -145,17 +145,17 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
           </div>
           <div
             className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold ${
-              p.stock <= 0
+              (p.inStock === false || (p.stock != null && p.stock <= 0))
                 ? "bg-amber-50 text-amber-700 border border-amber-200"
                 : "bg-emerald-50 text-emerald-700 border border-emerald-200"
             }`}
           >
             <span
               className={`size-2 rounded-full ${
-                p.stock <= 0 ? "bg-amber-500" : "bg-emerald-500"
+                (p.inStock === false || (p.stock != null && p.stock <= 0)) ? "bg-amber-500" : "bg-emerald-500"
               }`}
             />
-            <span>{p.stock <= 0 ? t("outOfStock") : t("inStock")}</span>
+            <span>{(p.inStock === false || (p.stock != null && p.stock <= 0)) ? t("outOfStock") : t("inStock")}</span>
           </div>
           <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-1.5">
             <div className="flex items-baseline gap-2 flex-wrap">

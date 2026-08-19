@@ -11,7 +11,10 @@ class ProductRow(BaseModel):
     pack: str
     price: Decimal
     oldPrice: Decimal | None = None
-    stock: int
+    stock: int | None = None
+    inStock: bool = True
+    availability: str = "in_stock"
+    showStockToBuyers: bool = False
     image: str | None = None
     images: list[str] = Field(default_factory=list)
     badge: str | None = None

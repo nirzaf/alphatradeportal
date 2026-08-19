@@ -1493,7 +1493,22 @@ export interface components {
             /** Oldprice */
             oldPrice?: string | null;
             /** Stock */
-            stock: number;
+            stock?: number | null;
+            /**
+             * Instock
+             * @default true
+             */
+            inStock: boolean;
+            /**
+             * Availability
+             * @default in_stock
+             */
+            availability: string;
+            /**
+             * Showstocktobuyers
+             * @default false
+             */
+            showStockToBuyers: boolean;
             /** Image */
             image?: string | null;
             /** Images */
@@ -1856,9 +1871,9 @@ export interface components {
             /** Province */
             province?: string | null;
             /** District */
-            district?: string | null;
+            district: string;
             /** City */
-            city?: string | null;
+            city: string;
             /** Street Address */
             street_address?: string | null;
             /** Business Type */
@@ -1993,6 +2008,36 @@ export interface components {
              * @default []
              */
             history: components["schemas"]["StatusHistoryOut"][];
+            /**
+             * Adjustments
+             * @default []
+             */
+            adjustments: components["schemas"]["OrderItemAdjustmentOut"][];
+        };
+        /** OrderItemAdjustmentOut */
+        OrderItemAdjustmentOut: {
+            /** Id */
+            id: number;
+            /** Order Item Id */
+            order_item_id?: number | null;
+            /** Product Id */
+            product_id: number;
+            /** Sku */
+            sku?: string | null;
+            /** Product Name */
+            product_name?: string | null;
+            /** Original Quantity */
+            original_quantity: number;
+            /** Final Quantity */
+            final_quantity: number;
+            /** Adjustment Type */
+            adjustment_type: string;
+            /** Reason Code */
+            reason_code: string;
+            /** Custom Reason */
+            custom_reason?: string | null;
+            /** Created At */
+            created_at: string;
         };
         /** OrderItemAlteration */
         OrderItemAlteration: {
@@ -2000,6 +2045,10 @@ export interface components {
             item_id: number;
             /** Quantity */
             quantity: number;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Custom Reason */
+            custom_reason?: string | null;
         };
         /** OrderItemCreate */
         OrderItemCreate: {
@@ -2178,6 +2227,8 @@ export interface components {
             stock?: number | null;
             /** Featured Rank */
             featured_rank?: number | null;
+            /** Show Stock To Buyers */
+            show_stock_to_buyers?: boolean | null;
         };
         /** ProductRow */
         ProductRow: {
@@ -2196,7 +2247,22 @@ export interface components {
             /** Oldprice */
             oldPrice?: string | null;
             /** Stock */
-            stock: number;
+            stock?: number | null;
+            /**
+             * Instock
+             * @default true
+             */
+            inStock: boolean;
+            /**
+             * Availability
+             * @default in_stock
+             */
+            availability: string;
+            /**
+             * Showstocktobuyers
+             * @default false
+             */
+            showStockToBuyers: boolean;
             /** Image */
             image?: string | null;
             /** Images */
@@ -2517,6 +2583,11 @@ export interface components {
              */
             featured_rank: number;
             /**
+             * Show Stock To Buyers
+             * @default false
+             */
+            show_stock_to_buyers: boolean;
+            /**
              * Active
              * @default true
              */
@@ -2547,6 +2618,11 @@ export interface components {
              * @default 0
              */
             stock: number;
+            /**
+             * Show Stock To Buyers
+             * @default false
+             */
+            show_stock_to_buyers: boolean;
             /** Image Url */
             image_url?: string | null;
             /** Image Urls */
