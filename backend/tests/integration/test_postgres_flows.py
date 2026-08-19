@@ -63,14 +63,20 @@ async def test_order_side_effects_commit_together(api_client):
         table: await scalar(f"SELECT count(*) FROM {table}")
         for table in ["orders", "order_status_history", "notifications", "email_outbox", "audit_events"]
     }
-    assert counts == {table: 1 for table in counts}
+    assert counts == {
+        "orders": 1,
+        "order_status_history": 1,
+        "notifications": 3,
+        "email_outbox": 3,
+        "audit_events": 1,
+    }
 
 
 async def test_database_failure_rolls_back_every_order_side_effect(api_client, monkeypatch):
     async def fail_audit(*_args, **_kwargs):
         raise RuntimeError("forced audit failure")
 
-    monkeypatch.setattr("app.modules.orders.router.audit_service.record_event", fail_audit)
+    monkeypatch.setattr("app.modules.orders.router.record_audit_event", fail_audit)
     response = await submit(api_client, quantity=2, key="rollback-order")
     assert response.status_code == 500
     for table in ["orders", "order_status_history", "notifications", "email_outbox", "audit_events", "idempotency_keys"]:

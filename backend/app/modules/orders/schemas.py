@@ -38,6 +38,8 @@ class OrderOut(BaseModel):
     status: str
     items: int
     buyer: str | None = None
+    invoice_available: bool = False
+    invoice_generated_at: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -173,4 +175,3 @@ class ShipmentInfo(BaseModel):
     carrier: str | None = Field(default=None, max_length=80)
     tracking_reference: str | None = Field(default=None, max_length=120)
     status: str | None = Field(default=None, max_length=40)
-

@@ -133,7 +133,9 @@ async def get_portal_data(
                    o.total_amount AS amount,
                    o.status,
                    COALESCE(SUM(oi.quantity), 0) AS items,
-                   u.contact_name AS buyer
+                   u.contact_name AS buyer,
+                   (o.invoice_generated_at IS NOT NULL AND o.invoice_asset_id IS NOT NULL) AS invoice_available,
+                   o.invoice_generated_at::text AS invoice_generated_at
             FROM orders o
             JOIN portal_users u ON u.id = o.buyer_id
             LEFT JOIN order_items oi ON oi.order_id = o.id
@@ -149,7 +151,9 @@ async def get_portal_data(
                    o.total_amount AS amount,
                    o.status,
                    COALESCE(SUM(oi.quantity), 0) AS items,
-                   u.contact_name AS buyer
+                   u.contact_name AS buyer,
+                   (o.invoice_generated_at IS NOT NULL AND o.invoice_asset_id IS NOT NULL) AS invoice_available,
+                   o.invoice_generated_at::text AS invoice_generated_at
             FROM orders o
             JOIN portal_users u ON u.id = o.buyer_id
             LEFT JOIN order_items oi ON oi.order_id = o.id

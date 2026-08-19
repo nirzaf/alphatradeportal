@@ -514,7 +514,7 @@ async def approve_order(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Approve a submitted order (`submitted` → `approved`)."""
-    result = await db.execute(select(Order).where(Order.id == order_id))
+    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -548,7 +548,7 @@ async def reject_order(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A rejection reason is required",
         )
-    result = await db.execute(select(Order).where(Order.id == order_id))
+    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -867,7 +867,7 @@ async def update_order_status(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled)."""
-    result = await db.execute(select(Order).where(Order.id == order_id))
+    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")

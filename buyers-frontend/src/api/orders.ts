@@ -1,4 +1,4 @@
-import { request } from "@alphatrade/shared/api";
+import { request, requestFile } from "@alphatrade/shared/api";
 import type { OrderDetail, OrderRow } from "@alphatrade/shared";
 import type { components } from "@alphatrade/shared";
 
@@ -54,6 +54,8 @@ export function getMyOrders() {
       ...order,
       amount: Number(order.amount),
       buyer: order.buyer ?? undefined,
+      invoice_available: order.invoice_available,
+      invoice_generated_at: order.invoice_generated_at ?? null,
     })),
   }));
 }
@@ -67,4 +69,8 @@ export function cancelMyOrder(orderNumber: string, reason?: string) {
     method: "POST",
     body: JSON.stringify({ reason: reason || "Cancelled by buyer" }),
   });
+}
+
+export function getInvoicePdf(orderNumber: string) {
+  return requestFile(`/orders/${encodeURIComponent(orderNumber)}/invoice`);
 }

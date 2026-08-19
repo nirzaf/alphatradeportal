@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.settings.runtime_values import get_runtime_values as get_values
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.auth.identity import AuthenticatedUser
+from app.modules.buyers.public import User
 from app.modules.inventory.public import InventoryError, adjust_stock_for_decision_override
 from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory

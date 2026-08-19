@@ -181,7 +181,10 @@ async def list_media_assets(
     mime_type: str | None = Query(default=None),
     sort: str = Query(default="newest"),
 ) -> MediaListResponse:
-    query = select(MediaAsset).where(MediaAsset.status == "active")
+    query = select(MediaAsset).where(
+        MediaAsset.status == "active",
+        func.lower(MediaAsset.mime_type).like("image/%"),
+    )
 
     if search:
         search_pattern = f"%{search.strip().lower()}%"

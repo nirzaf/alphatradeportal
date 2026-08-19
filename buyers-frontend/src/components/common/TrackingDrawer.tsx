@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, FileText, PackageCheck, XCircle } from "lucide-react";
+import { AlertTriangle, PackageCheck, XCircle } from "lucide-react";
 import { Dialog, localizeStatus, useLanguage } from "@alphatrade/shared";
 import { cancelMyOrder, getOrderDetail } from "@/api/orders";
 import type { OrderDetail } from "@alphatrade/shared";
+import InvoiceActions from "./InvoiceActions";
 
 type Props = {
   order: any;
@@ -32,7 +33,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
 
   const status = detail?.status ?? order.status;
   const shipment = [detail?.carrier, detail?.tracking_reference].filter(Boolean).join(" · ");
-  const isApprovedOrBeyond = ["approved", "processing", "dispatched", "delivered"].includes(status);
+  const invoiceAvailable = Boolean(detail?.invoice_url && detail?.invoice_generated_at);
   const isCancellable = ["submitted", "approved", "processing"].includes(status);
   const isDispatchedOrBeyond = ["dispatched", "delivered"].includes(status);
 
@@ -83,21 +84,13 @@ export default function TrackingDrawer({ order, onClose }: Props) {
             )}
           </div>
 
-          {isApprovedOrBeyond && (
+          {invoiceAvailable && (
             <div className="p-3.5 rounded-2xl border border-sky-100 bg-sky-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
                 <span className="block text-xs font-bold text-slate-800">{t("invoice")}</span>
                 <span className="block text-[11px] text-slate-500">{t("downloadInvoiceDesc")}</span>
               </div>
-              <a
-                href={`/api/v1/orders/${detail?.order_number || order.id}/invoice`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
-              >
-                <FileText size={14} className="text-slate-600" aria-hidden="true" />
-                <span>{t("downloadInvoice")}</span>
-              </a>
+              <InvoiceActions orderNumber={detail?.order_number || order.id} />
             </div>
           )}
 
@@ -229,4 +222,3 @@ export default function TrackingDrawer({ order, onClose }: Props) {
     </Dialog>
   );
 }
-

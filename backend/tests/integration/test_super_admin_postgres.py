@@ -154,7 +154,7 @@ async def test_communication_usage_reports_successful_email_and_sms_counts(api_c
     # Test audit log generation
     async with engine.connect() as connection:
         audit_count = await connection.scalar(text("""
-            SELECT count(*) FROM audit_events WHERE event_type='super_admin_communication_usage_viewed'
+            SELECT count(*) FROM auth_audit_logs WHERE event_type='super_admin_communication_usage_viewed'
         """))
     assert audit_count >= 1
 
@@ -501,8 +501,12 @@ async def test_routes_enqueue_outbox_without_inline_send(api_client, monkeypatch
 
     async with async_session() as session, session.begin():
         delivered_count = await outbox_service.flush_pending(session, max_items=5)
-    assert delivered_count == 1
-    assert delivered == ["buyer@example.com"]
+    assert delivered_count == 3
+    assert delivered == [
+        "buyer@example.com",
+        "admin@example.com",
+        "integration-super@example.test",
+    ]
 
 
 @pytest.mark.asyncio

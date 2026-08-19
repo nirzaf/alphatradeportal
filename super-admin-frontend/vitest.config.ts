@@ -7,6 +7,12 @@ export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
   test: {
     environment: "jsdom",
+    environmentOptions: {
+      jsdom: {
+        url: "http://localhost/",
+      },
+    },
+    setupFiles: ["./src/test/setup.ts"],
     env: { NODE_ENV: "development" },
     coverage: {
       provider: "v8",

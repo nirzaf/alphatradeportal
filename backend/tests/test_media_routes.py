@@ -22,6 +22,16 @@ from app.modules.media.router import (
 from .conftest import FakeResult, FakeSession, make_user
 
 
+class RecordingMediaSession(FakeSession):
+    def __init__(self, results):
+        super().__init__(results)
+        self.statements = []
+
+    async def execute(self, statement, *args, **kwargs):
+        self.statements.append(statement)
+        return await super().execute(statement, *args, **kwargs)
+
+
 def make_valid_png_bytes(width=300, height=300) -> bytes:
     img = Image.new("RGB", (width, height), color="red")
     buf = io.BytesIO()
@@ -101,6 +111,22 @@ def test_format_media_out():
     assert out.publicUrl == "http://localhost:9000/media/1/10.png"
     assert out.usageCount == 3
     assert out.enhancementStatus == "not_started"
+
+
+@pytest.mark.asyncio
+async def test_list_media_assets_queries_images_only():
+    db = RecordingMediaSession([
+        FakeResult(value=1),
+        FakeResult(rows=[make_media_asset(id=10)]),
+        FakeResult(rows=[]),
+    ])
+    admin = make_user(role="admin")
+
+    result = await list_media_assets(db, admin, 1, 24, None, None, "newest")
+
+    assert result.totalCount == 1
+    assert [item.mimeType for item in result.items] == ["image/png"]
+    assert "lower(media_assets.mime_type) LIKE :lower_1" in str(db.statements[0])
 
 
 @pytest.mark.asyncio

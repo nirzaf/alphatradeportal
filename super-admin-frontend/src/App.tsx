@@ -917,7 +917,23 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           triggerRef={navTriggerRef}
           onToggle={() => setMobileNavOpen((value) => !value)}
         />
-        <BrandLogo />
+        <a
+          href="/"
+          aria-label={t("superAdminPortal")}
+          className="flex min-w-0 items-center gap-3 text-ink no-underline"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-white p-1.5 shadow-xs">
+            <BrandLogo />
+          </span>
+          <span className="hidden min-w-0 sm:grid">
+            <strong className="truncate font-display text-xs font-extrabold tracking-[0.08em]">
+              ALPHA TRADE CENTRE
+            </strong>
+            <small className="truncate text-[10px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">
+              {t("superAdminPortal")}
+            </small>
+          </span>
+        </a>
         <div className="flex items-center gap-[18px] ml-auto">
           <span className="hidden md:flex items-center gap-[7px] px-2.5 py-[7px] rounded-full bg-success-soft text-success-text text-[11px] font-extrabold">
             <ShieldCheck size={15} aria-hidden="true" />
@@ -972,7 +988,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             })
           }
         />
-        <main id="super-admin-main" className="min-w-0 px-[clamp(16px,4vw,64px)] py-[42px] pb-[72px]" tabIndex={-1}>
+        <main id="super-admin-main" className="min-w-0 w-full max-w-[1600px] justify-self-center overflow-x-clip px-[clamp(16px,4vw,64px)] py-[clamp(28px,4vw,42px)] pb-[72px]" tabIndex={-1}>
           <div className="flex items-end justify-between gap-4 mb-[26px]">
             <div>
               <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
