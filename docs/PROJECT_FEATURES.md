@@ -857,32 +857,23 @@ Feature-owned modules with a shared platform layer; routers stay thin and delega
 main.py (FastAPI app, router registration, health endpoints)
   ├── dependencies.py          JWT identity lookup and portal-user resolution
   ├── modules/                 feature-owned business logic (one package per domain)
-  │     ├── buyers/            users_router.py, onboarding_router.py, portal_router.py,
-  │     │                      admin_router.py (approve/suspend/reject), schemas
-  │     ├── catalog/           products_router.py (catalog + admin CRUD + categories),
-  │     │                      router.py (legacy bulk sync), uploads_router.py,
-  │     │                      service.py (catalog query/CRUD), uploads.py (staged cleanup)
-  │     ├── orders/            router.py (submit/list/detail/cancel/invoice),
-  │     │                      admin_router.py (approve/reject/alter/status/items/shipment),
-  │     │                      state_machine.py, invoice_generator.py, invoice_tokens.py,
-  │     │                      reservation_expiry.py, override.py
-  │     ├── notifications/     router.py, outbox.py (email + SMS outbox), sms_outbox.py,
-  │     │                      email_outbox.py, worker.py
-  │     ├── media/             router.py (media library CRUD/upload/enhance/sync),
-  │     │                      media_enhancement.py, image_enhancement.py, worker.py
+  │     ├── buyers/            users_router.py, onboarding_router.py, admin_router.py (approve/suspend/reject), schemas
+  │     ├── catalog/           products_router.py (catalog + admin CRUD + categories), router.py (legacy bulk sync), uploads_router.py, image_enhancement.py, service.py, uploads.py, worker.py
+  │     ├── orders/            router.py (submit/list/detail/cancel/invoice), admin_router.py (approve/reject/alter/status/items/shipment), state_machine.py, invoice_generator.py, invoice_tokens.py, reservation_expiry.py, override.py, worker.py
+  │     ├── notifications/     router.py, outbox.py (email + SMS outbox), sms_outbox.py, email_outbox.py, worker.py
+  │     ├── media/             router.py (media library CRUD/upload/enhance/sync), media_enhancement.py, worker.py
   │     ├── inventory/         services.py (feature-flagged stock checks/reservations)
-  │     └── administration/    router.py (super-admin), business_content_router.py,
-  │                            system_logs_router.py, runtime_settings.py,
-  │                            database_inspector.py, auth_service.py, audit.py, retention.py
+  │     ├── reporting/         portal_router.py (read-model aggregator), models.py (RetentionSnapshot), schemas.py, public.py
+  │     └── administration/    router.py (super-admin), business_content_router.py, system_logs_router.py, database_inspector.py
   ├── platform/                cross-cutting infrastructure shared by all modules
-  │     ├── auth/              jwt_verifier.py (EdDSA/JWKS), jwks_cache.py
+  │     ├── auth/              models.py (User), dependencies.py, access.py (roles/guards), admin_client.py (AuthAuditLog/invoke), jwt_verifier.py (EdDSA/JWKS), jwks_cache.py
   │     ├── http/              health.py, middleware.py (incl. /api → /api/v1 rewrite), exceptions.py
   │     ├── database/          database.py, pagination.py
   │     ├── email/             service.py (internal mail client)
   │     ├── sms/               service.py (Text.lk client)
-  │     ├── storage/           object_storage.py (RustFS / S3 operations)
-  │     ├── observability/     observability.py, redaction.py
-  │     └── settings/          config.py (feature flags), secrets.py
+  │     ├── storage/           object_storage.py (RustFS / S3 operations), image_processing.py (Gemini & WebP processing)
+  │     ├── observability/     audit.py (AuditEvent & audit logging), observability.py, redaction.py
+  │     └── settings/          runtime_settings.py (SystemSetting & dynamic settings), config.py (feature flags), secrets.py
   └── migrations/              Alembic head 022_buyer_billing_address
                               (022 buyer billing address; 021 invoices + SMS outbox;
                                014 optimistic locking; 013 staged uploads;

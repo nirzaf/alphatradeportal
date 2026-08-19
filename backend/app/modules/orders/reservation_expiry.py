@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
 from app.platform.database.database import async_session
-from app.modules.administration.public import get_values
+from app.platform.settings.runtime_settings import get_values
 from app.modules.inventory.public import release_reservations_for_items
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id

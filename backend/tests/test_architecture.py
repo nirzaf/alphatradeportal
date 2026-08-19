@@ -12,50 +12,14 @@ from app.platform.database.database import Base
 
 
 ALLOWED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
-    "administration": {"buyers", "catalog", "inventory", "media", "notifications", "orders"},
-    "buyers": {"administration", "catalog", "notifications"},
-    "catalog": {"administration", "buyers", "media"},
+    "administration": {"buyers", "catalog", "inventory", "media", "notifications", "orders", "reporting"},
+    "buyers": {"notifications"},
+    "catalog": set(),
     "inventory": {"catalog"},
-    "media": {"administration", "buyers", "catalog"},
-    "notifications": {"buyers"},
-    "orders": {"administration", "buyers", "inventory", "notifications"},
-}
-
-KNOWN_EXISTING_CYCLES: set[tuple[str, ...]] = {
-    ("administration", "buyers", "administration"),
-    ("administration", "buyers", "catalog", "administration"),
-    ("administration", "buyers", "catalog", "media", "administration"),
-    ("administration", "catalog", "administration"),
-    ("administration", "catalog", "buyers", "administration"),
-    ("administration", "catalog", "media", "administration"),
-    ("administration", "catalog", "media", "buyers", "administration"),
-    ("administration", "inventory", "catalog", "administration"),
-    ("administration", "inventory", "catalog", "buyers", "administration"),
-    ("administration", "inventory", "catalog", "media", "administration"),
-    ("administration", "inventory", "catalog", "media", "buyers", "administration"),
-    ("administration", "media", "administration"),
-    ("administration", "media", "buyers", "administration"),
-    ("administration", "media", "buyers", "catalog", "administration"),
-    ("administration", "media", "catalog", "administration"),
-    ("administration", "media", "catalog", "buyers", "administration"),
-    ("administration", "notifications", "buyers", "administration"),
-    ("administration", "notifications", "buyers", "catalog", "administration"),
-    ("administration", "notifications", "buyers", "catalog", "media", "administration"),
-    ("administration", "orders", "administration"),
-    ("administration", "orders", "buyers", "administration"),
-    ("administration", "orders", "buyers", "catalog", "administration"),
-    ("administration", "orders", "buyers", "catalog", "media", "administration"),
-    ("administration", "orders", "inventory", "catalog", "administration"),
-    ("administration", "orders", "inventory", "catalog", "buyers", "administration"),
-    ("administration", "orders", "inventory", "catalog", "media", "administration"),
-    ("administration", "orders", "inventory", "catalog", "media", "buyers", "administration"),
-    ("administration", "orders", "notifications", "buyers", "administration"),
-    ("administration", "orders", "notifications", "buyers", "catalog", "administration"),
-    ("administration", "orders", "notifications", "buyers", "catalog", "media", "administration"),
-    ("buyers", "catalog", "buyers"),
-    ("buyers", "catalog", "media", "buyers"),
-    ("buyers", "notifications", "buyers"),
-    ("catalog", "media", "catalog"),
+    "media": {"catalog"},
+    "notifications": set(),
+    "orders": {"buyers", "inventory", "notifications"},
+    "reporting": {"buyers", "catalog", "notifications", "orders"},
 }
 
 
@@ -188,7 +152,7 @@ def test_model_registry_contains_all_mapped_tables():
 
 def test_expected_module_routers_are_registered():
     paths = set(app.openapi()["paths"].keys())
-    assert {"/api/v1/notifications", "/api/v1/orders", "/api/v1/catalog"} <= paths
+    assert {"/api/v1/notifications", "/api/v1/orders", "/api/v1/catalog", "/api/v1/portal"} <= paths
 
 
 def test_active_modules_do_not_import_legacy_horizontal_packages():
@@ -271,7 +235,7 @@ def test_feature_dependencies_match_allowlist():
     assert unexpected_edges == [], "Unexpected feature dependency edges detected:\n" + "\n".join(unexpected_edges)
 
 
-def test_no_new_circular_feature_dependencies():
+def test_no_circular_feature_dependencies():
     app_root = Path(__file__).parents[1]
     modules_root = app_root / "app" / "modules"
     actual_dependencies: dict[str, set[str]] = defaultdict(set)
@@ -290,13 +254,11 @@ def test_no_new_circular_feature_dependencies():
                 actual_dependencies[src_module].add(imp.imported_name)
 
     detected_cycles = find_simple_cycles(actual_dependencies)
-    new_cycles = detected_cycles - KNOWN_EXISTING_CYCLES
-    formatted_new_cycles = [" -> ".join(c) for c in sorted(new_cycles)]
+    formatted_cycles = [" -> ".join(c) for c in sorted(detected_cycles)]
 
-    assert formatted_new_cycles == [], (
-        "New circular feature dependencies detected:\n"
-        + "\n".join(formatted_new_cycles)
-        + f"\nTotal detected cycles: {len(detected_cycles)} (known baselined: {len(KNOWN_EXISTING_CYCLES)})"
+    assert formatted_cycles == [], (
+        "Circular feature dependencies detected:\n"
+        + "\n".join(formatted_cycles)
     )
 
 

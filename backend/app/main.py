@@ -15,7 +15,7 @@ from app.modules.administration import router as super_admin
 from app.modules.administration import system_logs_router as system_logs
 from app.modules.buyers import admin_router as buyers
 from app.modules.buyers import onboarding_router as onboarding
-from app.modules.buyers import portal_router as portal
+from app.modules.reporting import portal_router as portal
 from app.modules.buyers import users_router as users
 from app.modules.catalog import products_router as products
 from app.modules.catalog import router as catalog

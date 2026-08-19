@@ -6,12 +6,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
-from app.modules.buyers.public import User, require_role
+from app.platform.auth.access import require_role
+from app.platform.auth.models import User
 from app.modules.catalog.models import Product
 from app.modules.catalog.products_router import BulkProductsRequest, ProductCreate as CanonicalProductCreate, bulk_upsert
 from app.modules.catalog.schemas import BulkMutationResponse, MutationResponse, ProductBulkImport, ProductCreate
 from app.modules.catalog.service import normalized_image_urls, require_active_category, sync_product_images
-from app.modules.media.public import enhancement_status
+from app.modules.catalog.image_enhancement import enhancement_status
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 

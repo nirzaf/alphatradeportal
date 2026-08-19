@@ -17,9 +17,10 @@ from starlette.concurrency import run_in_threadpool
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.catalog.models import StagedProductUpload
-from app.modules.buyers.public import User, require_role
+from app.platform.auth.access import require_role
+from app.platform.auth.models import User
 from app.platform.observability.observability import log_event
-from app.modules.administration.public import record_event as record_audit_event
+from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.storage.object_storage import get_s3_client
 from app.modules.catalog.uploads import delete_object, release_pending_uploads
 

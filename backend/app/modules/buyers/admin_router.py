@@ -8,12 +8,9 @@ from app.platform.database.database import get_db
 from app.modules.buyers.models import User
 from app.modules.buyers.schemas import BuyerListResponse, BuyerStatusUpdate, BuyerOut
 from app.platform.observability.observability import log_event
-from app.modules.buyers.access import require_role
-from app.modules.administration.public import (
-    AuthAuditLog,
-    auth_invoke,
-    record_event as record_audit_event,
-)
+from app.platform.auth.access import require_role
+from app.platform.auth.admin_client import AuthAuditLog, invoke as auth_invoke
+from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.email.service import send_business_mail
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])

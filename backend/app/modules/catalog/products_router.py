@@ -24,9 +24,10 @@ from sqlalchemy.orm import selectinload
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.modules.catalog.models import Product, ProductCategory, ProductImage
-from app.modules.buyers.public import User, require_active_user, require_role
-from app.modules.administration.public import record_event as record_audit_event
-from app.modules.media.public import (
+from app.platform.auth.access import require_active_user, require_role
+from app.platform.auth.models import User
+from app.platform.observability.audit import record_event as record_audit_event
+from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
     delete_derived_asset,
     enqueue_product_images,

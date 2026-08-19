@@ -22,12 +22,13 @@ from app.modules.notifications.public import Notification, queue_email, queue_sm
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
 from app.modules.orders.invoice_tokens import generate_invoice_token
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
-from app.modules.buyers.public import User, require_role
+from app.platform.auth.access import require_role
+from app.platform.auth.models import User
 from app.modules.inventory.public import (
     re_reserve_stock_on_fulfillment_reduction,
     release_reservations_for_items,
 )
-from app.modules.administration.public import record_event as record_audit_event
+from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.storage.object_storage import get_s3_client
 from app.modules.orders.schemas import (
     AdminOrderStatusUpdate,

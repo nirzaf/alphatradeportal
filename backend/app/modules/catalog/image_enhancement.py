@@ -33,9 +33,9 @@ from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
 from app.platform.settings.config import settings
-from app.modules.catalog.public import ProductImage, ProductImageEnhancement, ProductImageJob
+from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
-from app.modules.administration.public import get_gemini_api_key, get_values
+from app.platform.settings.runtime_settings import get_gemini_api_key, get_values
 
 STATUS_QUEUED = "queued"
 STATUS_PROCESSING = "processing"
@@ -321,10 +321,6 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
         return
     enhancement = job.enhancement
     image = enhancement.product_image if enhancement is not None else None
-    # Capture scalar identifiers before any provider call, commit, or rollback.
-    # Async SQLAlchemy expires ORM instances on rollback; reading a relationship
-    # or expired attribute in the failure handler would then attempt implicit IO
-    # outside a greenlet and leave the job stuck in `processing`.
     product_image_id = image.id if image is not None else None
     product_id = image.product_id if image is not None else None
     source_sha256: str | None = None
@@ -396,7 +392,6 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
         if previous_candidate_url and previous_candidate_url != optimized_url:
             await delete_derived_asset(previous_candidate_url)
     except Exception as exc:  # noqa: BLE001 - provider/storage failures are isolated per job
-        # Never leave generated objects behind when the database update fails.
         if uploaded_url:
             await delete_derived_asset(uploaded_url)
         try:
@@ -414,9 +409,6 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                 product_image_id=product_image_id,
                 product_id=product_id,
             )
-        # The claim transaction increments attempts before handing the job to
-        # the provider. Look up fresh instances after rollback: expired ORM
-        # attributes and relationships must never trigger implicit async IO.
         try:
             job = await db.get(ProductImageJob, job_id)
             enhancement_id = job.enhancement_id if job is not None else None

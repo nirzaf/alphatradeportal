@@ -8,9 +8,9 @@ from app.modules.buyers.dependencies import CurrentUser
 from app.modules.buyers.profile_schemas import ProfileUpdate
 from app.modules.buyers.user_schemas import UserOut
 from app.modules.buyers.models import User
-from app.modules.buyers.access import ActiveUser
+from app.platform.auth.access import ActiveUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
-from app.modules.administration.public import record_event as record_audit_event
+from app.platform.observability.audit import record_event as record_audit_event
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 

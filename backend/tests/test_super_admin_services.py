@@ -3,7 +3,7 @@ from fastapi import HTTPException
 
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.administration.router import _require_confirmation
-from app.modules.administration import auth_service as auth_admin_service
+from app.platform.auth import admin_client as auth_admin_service
 from app.modules.notifications import outbox as outbox_service
 
 

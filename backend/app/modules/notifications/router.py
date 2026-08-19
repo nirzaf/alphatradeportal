@@ -6,7 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
-from app.modules.buyers.public import User, require_active_user
+from app.platform.auth.access import require_active_user
+from app.platform.auth.models import User
 from app.platform.database.pagination import page_params
 from app.modules.notifications.models import Notification
 from app.modules.notifications.schemas import NotificationListResponse, NotificationOut

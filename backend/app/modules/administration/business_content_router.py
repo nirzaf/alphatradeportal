@@ -7,11 +7,11 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
-from app.modules.administration.audit import record_event as record_audit_event
+from app.platform.observability.audit import record_event as record_audit_event
 from app.modules.administration.content_schemas import BusinessContentPatch
-from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values
-from app.modules.administration.system_setting import SystemSetting
-from app.modules.buyers.public import Admin, User
+from app.platform.settings.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values, SystemSetting
+from app.platform.auth.access import Admin
+from app.platform.auth.models import User
 from app.modules.notifications.public import queue_email, queue_sms
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
