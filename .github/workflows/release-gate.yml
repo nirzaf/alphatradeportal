@@ -51,6 +51,7 @@ jobs:
           npm install --global pnpm@10.32.1
           python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
           pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
       - name: Run documentation, contract, and build checks
         run: |
           npm run check:docs
@@ -105,6 +106,7 @@ jobs:
         run: |
           npm install --global pnpm@10.32.1
           pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
       - name: Run quarantine suite
         run: npm run test:e2e:quarantine
       - name: Upload quarantine artifacts
