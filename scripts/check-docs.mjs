@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function gitLines(...args) {
+  return execFileSync("git", args, {
+    cwd: repositoryRoot,
+    encoding: "utf8",
+  }).trim().split("\n").filter(Boolean);
+}
+
+function lineNumberAt(text, index) {
+  return text.slice(0, index).split("\n").length;
+}
+
+function normalizeMarkdownTarget(rawTarget) {
+  const unwrapped = rawTarget.trim().replace(/^<|>$/g, "");
+  const withoutTitle = unwrapped.replace(/\s+["'][^"']*["']\s*$/, "");
+  return withoutTitle.split("#", 1)[0];
+}
+
+const markdownFiles = gitLines(
+  "ls-files",
+  "--cached",
+  "--others",
+  "--exclude-standard",
+  "--",
+  "*.md",
+).sort();
+const failures = [];
+const warnings = [];
+
+if (!markdownFiles.includes("docs/README.md")) {
+  failures.push("docs/README.md is missing from the tracked documentation set");
+}
+
+const documentationIndexPath = resolve(repositoryRoot, "docs/README.md");
+const documentationIndex = existsSync(documentationIndexPath)
+  ? readFileSync(documentationIndexPath, "utf8")
+  : "";
+
+for (const relativePath of markdownFiles) {
+  const absolutePath = resolve(repositoryRoot, relativePath);
+  const markdown = readFileSync(absolutePath, "utf8");
+  const h1Count = [...markdown.matchAll(/^#\s+\S.+$/gm)].length;
+
+  if (h1Count !== 1) {
+    failures.push(`${relativePath}: expected exactly one level-one heading, found ${h1Count}`);
+  }
+  const invalidTrailingWhitespace = markdown.split("\n").findIndex((line) => {
+    const trailing = line.match(/[ \t]+$/)?.[0] ?? "";
+    return trailing.length > 0 && trailing !== "  ";
+  });
+  if (invalidTrailingWhitespace !== -1) {
+    failures.push(
+      `${relativePath}:${invalidTrailingWhitespace + 1}: contains invalid trailing whitespace`,
+    );
+  }
+  if (/file:\/\//i.test(markdown)) {
+    failures.push(`${relativePath}: file:// links are not portable`);
+  }
+  if (/\/Users\/[A-Za-z0-9._-]+\//.test(markdown)) {
+    failures.push(`${relativePath}: contains a machine-specific /Users path`);
+  }
+
+  for (const match of markdown.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
+    const rawTarget = match[1];
+    if (/^(?:https?:|mailto:|#)/i.test(rawTarget.trim())) continue;
+
+    const target = normalizeMarkdownTarget(rawTarget);
+    if (!target) continue;
+
+    const resolvedTarget = resolve(dirname(absolutePath), decodeURIComponent(target));
+    if (!existsSync(resolvedTarget)) {
+      failures.push(
+        `${relativePath}:${lineNumberAt(markdown, match.index)}: broken relative link ${rawTarget}`,
+      );
+    }
+  }
+
+  if (relativePath !== "docs/README.md") {
+    const indexTarget = relativePath.startsWith("docs/")
+      ? `./${relativePath.slice("docs/".length)}`
+      : `../${relativePath}`;
+    if (!documentationIndex.includes(`](${indexTarget})`)) {
+      failures.push(`${relativePath}: missing from docs/README.md`);
+    }
+  }
+}
+
+const migrationHead = execFileSync("python3", ["scripts/migration_head.py"], {
+  cwd: repositoryRoot,
+  encoding: "utf8",
+}).trim();
+
+const headOwnedDocuments = [
+  "AGENTS.md",
+  "README.md",
+  "docs/DEPLOYMENT.md",
+  "docs/PRODUCTION_DEPLOYMENT.md",
+  "docs/PROJECT_FEATURES.md",
+  "docs/RELIABILITY.md",
+  "docs/architecture/architecture-understanding.md",
+  "docs/architecture/living-architecture-checks.md",
+  "docs/architecture/system-model.evidence.md",
+  "docs/architecture/system-model.summary.md",
+];
+
+for (const relativePath of headOwnedDocuments) {
+  const markdown = readFileSync(resolve(repositoryRoot, relativePath), "utf8");
+  if (!markdown.includes(`\`${migrationHead}\``)) {
+    failures.push(`${relativePath}: does not name current migration head ${migrationHead}`);
+  }
+}
+
+const packageJson = JSON.parse(readFileSync(resolve(repositoryRoot, "package.json"), "utf8"));
+if (packageJson.scripts?.["check:docs"] !== "node scripts/check-docs.mjs") {
+  failures.push("package.json: check:docs must execute node scripts/check-docs.mjs");
+}
+
+if (warnings.length) {
+  console.warn(`Documentation warnings (${warnings.length}):`);
+  for (const warning of warnings) console.warn(`- ${warning}`);
+}
+
+if (failures.length) {
+  console.error(`Documentation checks failed (${failures.length}):`);
+  for (const failure of failures) console.error(`- ${failure}`);
+  process.exit(1);
+}
+
+console.log(
+  `Documentation checks passed: ${markdownFiles.length} tracked Markdown files, relative links valid, index complete, migration head ${migrationHead}.`,
+);

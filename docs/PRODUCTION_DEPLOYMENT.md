@@ -1,255 +1,241 @@
-# ALPHA TRADE CENTRE production deployment
+# Production configuration reference
 
-The production stack is a single VPS deployment at `/opt/ckc`, published through
-the `ckc-portal` Cloudflare Tunnel:
+> **Status:** Current source-controlled production reference
+> **Last code audit:** 2026-08-20
+> **Backend migration head:** `025_reliability_invariants`
+> **Documentation map:** [Documentation handbook](./README.md)
+> **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
-`Internet → Cloudflare edge → cloudflared → Nginx → Better Auth/FastAPI → PostgreSQL`
+This document describes expected production configuration. It does not prove
+the state of the live VPS. The authoritative configuration is
+[`docker-compose.yml`](../docker-compose.yml),
+[`docker-compose.prod.yml`](../docker-compose.prod.yml),
+[`nginx.conf`](../nginx/nginx.conf), and the production environment validator.
 
-All public names are variable-driven. Set `BASE_DOMAIN` in the protected
-deployment environment; production Compose and the Nginx build derive the
-buyer, `www`, Admin, Super Admin, API, CDN, auth, CORS, and frontend API names
-from it. Do not replace those expressions with a hard-coded production domain.
+## Production topology
 
-The frontend is compiled into the production Nginx image. Better Auth owns authentication migrations; Alembic owns portal and audit tables. Production seeding creates the catalog and one administrator from deployment secrets; it does not create demo buyers or sample orders.
+The Compose project is `ckc`. All application services share PostgreSQL and
+internal Docker networks. Nginx serves the three built SPAs and proxies API
+traffic:
 
-The Nginx image builds three independent SPAs from the pnpm workspace: the buyer portal (`buyers-frontend/`) is served from `/usr/share/nginx/html/`, the Admin Console (`admin-frontend/`) from `/usr/share/nginx/admin/`, and the Super Admin portal (`super-admin-frontend/`) from `/usr/share/nginx/super-admin/`. Route `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}` to `http://127.0.0.1:8081`; Super Admin remains an independent workspace and hostname.
+- `/api/auth/*` → `auth-service:3000`;
+- all other `/api/*` → FastAPI `app:8000`;
+- `/health` → FastAPI compatibility readiness endpoint.
 
-## Production mail delivery
+Canonical FastAPI routes use `/api/v1/*`. `/api/*` remains a compatibility
+rewrite except for auth-service routes.
 
-The auth service is the centralized mail gateway for authentication and
-business messages. Production currently uses `MAIL_PROVIDER=resend`, the
-verified sender `mail@alphatradecentre.com`, and display name `Alpha Trade
-Centre`. `RESEND_API_KEY` is a VPS-only secret and must never be committed,
-returned to a browser, or logged.
+## Services
 
-SMTP remains the rollback provider and can also be configured as the automatic
-fallback with `MAIL_FALLBACK_PROVIDER=smtp`. Set `MAIL_PROVIDER=smtp` to use
-`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and
-`SMTP_DISPLAY_NAME`; TLS verification remains enabled. Runtime validation is
-provider-aware: Resend requires `RESEND_API_KEY`, while SMTP requires
-`SMTP_PASSWORD`. The current `docker-compose.prod.yml` also interpolates
-`SMTP_PASSWORD` as required before container startup, so retain a rotated SMTP
-fallback secret even while Resend is active.
+| Compose service | Runtime name | Production role and health semantics |
+| --- | --- | --- |
+| `db` | `alphatrade-db` | PostgreSQL 18.4; Docker healthcheck enabled |
+| `auth-migrate` | `ckc-auth-migrate-1` | Better Auth one-shot migration |
+| `migrate` | `ckc-migrate-1` | Alembic one-shot migration |
+| `auth-service` | `alphatrade-auth` | Better Auth/Hono; Docker health probes process `/health` |
+| `app` | `alphatrade-app` | FastAPI; Docker health probes dependency readiness |
+| `worker` | `ckc-worker-1` | Dedicated background supervisor; Docker healthcheck intentionally disabled |
+| `rustfs` | `alphatrade-rustfs` | S3-compatible object storage; healthcheck enabled |
+| `nginx` | `alphatrade-nginx` | Static assets and reverse proxy; no Docker healthcheck |
+| `loki` | `alphatrade-loki` | Log store; observability profile |
+| `vector` | `alphatrade-vector` | Selected Docker-log forwarding; observability profile |
+| `grafana` | `alphatrade-grafana` | Operator dashboards; observability profile |
 
-## Gemini product-image enhancement
+The worker must be assessed through process state, restart count, startup logs,
+queue state, and lease progress—not a `healthy` label.
 
-The image enhancement worker is server-side only. Set `GEMINI_API_KEY` in the deployment secret environment after revoking any key shared during development. Do not place it in source control, Vite variables, runtime settings, browser responses, or logs. The safe production defaults are `GEMINI_MODEL=gemini-3.1-flash-image`, `GEMINI_OUTPUT_SIZE=1200`, `GEMINI_OUTPUT_QUALITY=88`, `GEMINI_MAX_ATTEMPTS=3`, and `GEMINI_REQUEST_TIMEOUT_SECONDS=120`. Provider calls are bounded, source/generated bytes are validated before processing, generated objects are cleaned up when persistence fails, and stale leases are surfaced as retryable in the Admin editor. The Super Admin portal can disable processing and adjust approved non-secret settings; it cannot read or change the API key.
+## Ports and ingress
 
-Apply the Alembic migrations before starting the application workers. The current
-backend head is `025_reliability_invariants`; migration 011 adds catalog
-filter/sort and full-text indexes, migration 013 owns staged image uploads,
-migration 014 prevents silent overwrites from concurrent Admin edits,
-migration 021 adds order invoice metadata plus the Text.lk `sms_outbox` queue,
-and migration 022 adds the buyer billing address fields (`province`, `city`,
-`street_address`) captured during onboarding. Product saves and uploads
-never queue Gemini automatically: an Admin or Super Admin must explicitly
-select and queue images. Generated WebP candidates remain separate from
-immutable originals and any previously approved derivative. Buyers use a
-candidate only after an Admin approves it; rejected, failed, queued, and
-processing candidates never affect the catalog.
+| Host binding | Service | Policy |
+| --- | --- | --- |
+| `127.0.0.1:8081→80` | Nginx | Cloudflare Tunnel origin and approved public path |
+| `127.0.0.1:8443→443` TCP/UDP | Nginx | Local HTTPS and SSH-tunnel diagnostics only; not the configured Cloudflare origin |
+| `0.0.0.0:8000→8000` | FastAPI | Inherited from base Compose; known exposure risk, not approved ingress |
+| `127.0.0.1:3001→3000` | Grafana | Loopback only |
+| `127.0.0.1:3100→3100` | Loki | Loopback only |
 
-The Super Admin workspace includes two operational surfaces backed by FastAPI
-rather than direct browser access to infrastructure:
+PostgreSQL, RustFS, auth-service, and worker have no production host ports.
+Until the app port is removed by a production override, host firewall policy
+must prevent public access to 8000.
 
-- **Database Operations** lists an explicit allowlist of portal entities and
-  returns read-only, paginated records. Search, filter, and sort fields are
-  allowlisted per entity; PostgreSQL transactions are read-only with a
-  two-second statement timeout. Sensitive values are redacted and oversized
-  values are truncated.
-- **Live Logs** queries Loki through bounded, audited endpoints, supports source,
-  level, phrase, and time filters, polls new entries every five seconds in live
-  mode, exports bounded CSV/JSON results, and reconstructs a request by
-  correlation ID. Loki and Grafana remain inaccessible from the public network.
+The optional `certificates` profile publishes `80:80` for Certbot. Do not start
+that profile on the production VPS while the unrelated L4L Caddy instance owns
+host ports 80 and 443.
 
-## Prerequisites
+## Environment and secrets policy
 
-- A VPS with Docker Engine and Docker Compose v2.24.4 or newer (`!override` is used in the production override).
-- Cloudflare Tunnel public-hostname routes for `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}`, all routed to the same Nginx container.
-- A valid Cloudflare Origin CA certificate for the apex and wildcard hostnames installed in `nginx/ssl/`; edge DNS stays proxied through Cloudflare.
-- A protected `.env` file created from `.env.example` with `BASE_DOMAIN`, strong database/auth/internal tokens, RustFS and Gemini secrets, seed credentials, `GRAFANA_ADMIN_PASSWORD`, and mail secrets appropriate to `MAIL_PROVIDER`. For current Resend production configure `RESEND_API_KEY` and retain the SMTP fallback secret required by Compose interpolation.
-- `SMS_PROVIDER=textlk`, `TEXTLK_API_TOKEN`, and an approved `TEXTLK_SENDER_ID` enable buyer phone verification and password-recovery OTPs through Text.lk's OAuth API. Keep the token only in the VPS environment. The `console` provider is development-only and is rejected in production; Text.lk's demo sender must not be used for production OTPs.
-- A verified Nginx base image if HTTP/3 and Brotli are mandatory. The default `nginx:1.27.4-alpine` image supports the HTTPS/HTTP2/gzip baseline but does not provide those optional modules.
+`/opt/ckc/.env` is a root-owned, mode-`0600` production secret file. It is not
+tracked, archived, printed, or replaced by deployment. Run validation without
+displaying its contents:
 
-The merged production Compose model publishes only these host ports for the CKC
-stack: FastAPI `0.0.0.0:8000` (inherited from the base file), Nginx
-`127.0.0.1:8081` and `127.0.0.1:8443` TCP plus `8443/udp`, Grafana
-`127.0.0.1:3001`, and Loki `127.0.0.1:3100`. PostgreSQL, Better Auth, and RustFS
-remain Docker-network-only. Public traffic must use Cloudflare Tunnel to Nginx;
-port 8000 is not an approved ingress path and should be blocked by the host
-firewall until the production override removes that inherited publication.
-
-## First deployment
-
-```sh
-cp .env.example .env
-chmod 600 .env
-# Edit .env with BASE_DOMAIN and real secret values.
-
-docker compose -f docker-compose.yml -f docker-compose.prod.yml config >/dev/null
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build
-sh scripts/verify-nginx-features.sh
-# Install a Cloudflare Origin CA certificate for the apex and wildcard names in
-# nginx/ssl/ before starting the stack. The Certbot script is for direct-origin
-# deployments only.
-
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d db rustfs rustfs-init auth-migrate migrate auth-service app worker nginx loki vector grafana
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed build seed-auth seed
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed-auth
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile seed run --rm seed
+```bash
+python3 /opt/ckc/scripts/validate_prod_env.py /opt/ckc/.env
 ```
 
-Confirm the migrated backend revision:
+Core required values include:
 
-```sh
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db \
-  psql -U alphatrade -d alphatrade -Atc 'select version_num from alembic_version'
-# expected: 025_reliability_invariants
+- `DB_PASSWORD`;
+- `BETTER_AUTH_SECRET`;
+- `INTERNAL_MAIL_TOKEN`;
+- `INTERNAL_AUTH_ADMIN_TOKEN`;
+- `INVOICE_SIGNING_SECRET`, dedicated and at least 32 characters;
+- `BASE_DOMAIN`;
+- `AUTH_JWT_ISSUER`; and
+- `AUTH_TRUSTED_ORIGINS`.
+
+Keep all frontend build variables non-secret. Never expose database, auth,
+mail, SMS, object-storage, invoice-signing, or Gemini credentials through
+`VITE_*`, responses, runtime settings, or logs.
+
+### Mail
+
+- `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
+- `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.
+- `MAIL_FALLBACK_PROVIDER=smtp` is useful only when valid SMTP credentials are
+  present. Compose accepts an empty fallback password.
+- Explicitly set and review production TLS settings. Compose currently defaults
+  `SMTP_REQUIRE_TLS` and `SMTP_REJECT_UNAUTHORIZED` to `false` when absent;
+  documentation must not imply verification is guaranteed by default.
+
+### SMS
+
+- `SMS_PROVIDER=textlk` requires its API token and an accepted sender ID.
+- `SMS_PROVIDER=disabled` disables buyer mobile OTP delivery.
+- `SMS_PROVIDER=console` and `OTP_TRACE_ENABLED` are forbidden in production.
+
+### Object storage and image processing
+
+- RustFS credentials and `RUSTFS_PUBLIC_URL` remain server-side.
+- `GEMINI_API_KEY` remains server-side and may be absent when enhancement is
+  disabled.
+- RustFS currently uses `rustfs/rustfs:latest`. Record the resolved digest for
+  each release; the floating tag is a reproducibility risk.
+
+## Migration ownership
+
+Alembic owns portal tables and Better Auth owns auth-service schema changes.
+The current Alembic head is `025_reliability_invariants`.
+
+Verify source and live migration state:
+
+```bash
+cd /opt/ckc
+PYTHONPATH=backend python3 scripts/migration_head.py
+docker compose --env-file .env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  exec -T db psql -U alphatrade -d alphatrade -X -Atc \
+  'SELECT version_num FROM alembic_version;'
 ```
 
-If the feature gate blocks the release, use a pinned custom Nginx image containing both `--with-http_v3_module` and Brotli, set `NGINX_BASE_IMAGE` to that image, rebuild, and rerun the gate. Set `REQUIRE_NGINX_EXTRAS=false` only when an HTTP/2+gzip deployment has been explicitly accepted.
+Both values must be `025_reliability_invariants`.
 
-## Verification
+Production CD starts the migration services through Compose dependency
+conditions. It does not create a database dump or run a downgrade. Every
+production migration must be backward-compatible with the previous
+application release unless a separately approved restore plan exists.
 
-```sh
-BASE_DOMAIN="<production-domain>"
-BUYER_URL="https://${BASE_DOMAIN}"
-ADMIN_URL="https://admin.${BASE_DOMAIN}"
-SUPER_ADMIN_URL="https://superadmin.${BASE_DOMAIN}"
-API_URL="https://api.${BASE_DOMAIN}"
+## Starting the stack manually
 
-docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
-curl -fsS "${BUYER_URL}/health"
-curl -fsS "${API_URL}/api/health/ready"
-curl -fsS "${API_URL}/api/auth/jwks"
-curl -fsS "${ADMIN_URL}/"       # Admin Console SPA
-curl -fsS "${SUPER_ADMIN_URL}/" # Super Admin SPA
+Routine releases must use GitHub CD. This command is for approved incident
+recovery after source and environment validation:
+
+```bash
+cd /opt/ckc
+docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  --profile observability up -d --no-build
 ```
 
-`/api/health` and `/api/health/live` establish process liveness only. Deployment
-gates, Nginx `/health`, and container health checks use `/api/health/ready`,
-which returns HTTP `503` when PostgreSQL or the auth service is unavailable.
+Do not use `down --volumes`. Do not include the `certificates` profile.
 
-Then verify in a browser: buyer mobile registration and SMS OTP verification,
-mobile/password login, optional email verification, SMS password reset, profile
-submission, Admin email/password plus session-bound email OTP **on the Admin
-Console hostname**, Super Admin email/password plus email-OTP elevation, buyer
-approval mail where an email exists, buyer catalog, buyer checkout, buyer order
-history, admin catalog update, session revocation, invalid-session rejection,
-and separation of buyer/admin portal data (a buyer account signed into the
-Admin Console must see the "Admin access only" screen). Restart the stack and
-confirm the database-backed records remain available.
+## Health checks
 
-The production startup workflow always enables the observability profile so the
-Super Admin live-log console remains available. Verify all three services:
+| Route | Meaning |
+| --- | --- |
+| `/api/v1/health` | FastAPI process metadata; no dependency checks |
+| `/api/v1/health/live` | FastAPI process liveness; no dependency checks |
+| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service process-health request |
+| auth-service `/health` | Auth process and release metadata only |
 
-```sh
-curl -sSf http://127.0.0.1:8081/api/health
-curl -sSf http://127.0.0.1:3100/ready
+Set `BASE_DOMAIN` in the shell and use the canonical paths:
+
+```bash
+: "${BASE_DOMAIN:?set BASE_DOMAIN in the shell}"
+curl -fsS "https://api.${BASE_DOMAIN}/api/v1/health/ready"
+curl -fsS \
+  -H "Host: api.${BASE_DOMAIN}" \
+  -H 'X-Forwarded-Proto: https' \
+  http://127.0.0.1:8081/api/v1/health/ready
 ```
 
-Grafana and Loki are bound only to `127.0.0.1`; access them with an SSH tunnel or through the authenticated Super Admin log APIs. Set a non-default `GRAFANA_ADMIN_PASSWORD` before validating or starting the production Compose configuration.
+A direct HTTP request to 8081 without `X-Forwarded-Proto: https` receives an
+HTTPS redirect and does not prove application health.
 
-For incident replay with a Super Admin bearer session:
+Readiness does not prove JWKS retrieval, login, OTP, Admin elevation, object
+storage, provider delivery, worker progress, or frontend behavior. Smoke-test
+those paths when affected by a release.
 
-```sh
-curl -H "Authorization: Bearer <super-admin-jwt>" \
-  "${API_URL}/api/v1/system/logs/<correlation-id>"
-curl -H "Authorization: Bearer <super-admin-jwt>" \
-  "${API_URL}/api/super-admin/logs?service=alphatrade-app&limit=200"
+## Logging and observability
+
+Vector currently ingests only:
+
+- `alphatrade-app`;
+- `alphatrade-auth`;
+- `alphatrade-nginx`;
+- `alphatrade-db`;
+- `alphatrade-loki`; and
+- `alphatrade-vector`.
+
+It does not ingest `ckc-worker-1`, RustFS, or Grafana. Use production Compose
+logs for worker diagnosis:
+
+```bash
+cd /opt/ckc
+docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  logs --no-color --tail=200 worker
 ```
 
-Database inspection endpoints are protected by the active Super Admin role and
-fresh email-OTP elevation. They never provide arbitrary SQL or write access:
+Use canonical authenticated Super Admin log endpoints under
+`/api/v1/super-admin/logs`. Redaction is defense in depth, not permission to
+include secrets or personal data in logs.
 
-```sh
-curl -H "Authorization: Bearer <super-admin-jwt>" \
-  "${API_URL}/api/super-admin/database/entities"
-curl -H "Authorization: Bearer <super-admin-jwt>" \
-  "${API_URL}/api/super-admin/database/entities/products/records?page=1&limit=25&sort=created_at&direction=desc"
+## Backup and recovery boundaries
+
+The deployment source snapshot under `deploy-backups/` is not a database or
+object-storage backup. Automated CD does not run `pg_dump`.
+
+`npm run test:operational` validates an isolated PostgreSQL dump/restore and
+checks the dynamically derived migration head. It does not validate production
+data, Neon, or RustFS.
+
+`scripts/backup-to-neon.sh` is a destructive full logical mirror, not retained
+point-in-time history. Its current shell pipeline lacks `pipefail` and uses
+target `ON_ERROR_STOP=0`; a logged success must be independently verified.
+
+The repository has no off-host RustFS backup job. A production recovery plan
+must cover both PostgreSQL and object storage. See the backup and restore
+procedure in [DEPLOYMENT.md](./DEPLOYMENT.md).
+
+## L4L boundary
+
+The L4L stack is outside this repository and must remain untouched. The only
+permitted routine observation is a before/after identity snapshot:
+
+```bash
+docker ps --format '{{.ID}}\t{{.Names}}\t{{.Status}}' | awk '$2 ~ /^l4l-/'
 ```
 
-The `auth-migrate` job adds Better Auth phone identity fields and backfills valid unique buyer profile numbers as unverified. Review its migrated/skipped summary before enabling SMS. Missing, malformed, or duplicate legacy numbers remain email-only until the buyer verifies a number from profile settings.
+Do not run L4L Compose commands, inspect its logs or files, enter its
+containers, or change host ports 80/443.
 
-## Staging fixtures
+## Known production risks
 
-For an isolated staging environment, create and verify the staging buyer through Better Auth, then set `SEED_INCLUDE_DEMO_DATA=true` and provide `SEED_BUYER_EMAIL`. Never enable this mode in production.
-
-## Backups and restore
-
-Create a compressed PostgreSQL backup before migrations or releases:
-
-```sh
-mkdir -p backups
-docker compose exec -T db pg_dump -U alphatrade -d alphatrade -Fc > "backups/alphatrade-$(date +%Y%m%d-%H%M%S).dump"
-```
-
-Restore into a stopped application stack only after confirming the backup and target database:
-
-```sh
-docker compose stop app nginx
-cat backups/ALPHATRADE_BACKUP.dump | docker compose exec -T db pg_restore -U alphatrade -d alphatrade --clean --if-exists
-docker compose start app nginx
-```
-
-Store backups outside the VPS as well and periodically perform a restore drill.
-
-### PostgreSQL 18.4 production profile
-
-The production override is sized for the current four-vCPU VPS and gives the
-database a 2 GB memory ceiling with 512 MB of shared buffers. PostgreSQL 18's
-asynchronous I/O runs with four worker processes; `io_uring` must not be selected
-because the VPS container security profile rejects queue creation. SSD-aware
-planner and I/O concurrency settings, WAL compression, smoother checkpoints,
-and proactive autovacuum thresholds are enabled without weakening `fsync`,
-`full_page_writes`, `synchronous_commit`, or data checksums.
-
-Migration `012_pg18_performance` enables
-`pg_stat_statements`; I/O and WAL timing are enabled because `pg_test_timing`
-measured approximately 26 ns per timing call on this host. Review slow queries
-using normalized statement statistics and `EXPLAIN (ANALYZE, BUFFERS)` before
-adding indexes or changing memory settings. Re-audit the profile whenever the
-VPS size, database container limit, Uvicorn worker count, or workload changes.
-
-The exact production settings are owned by `docker-compose.prod.yml`: 512 MB
-shared buffers, 1.5 GB effective cache size, 4 MB work memory, 256 MB maintenance
-work memory, 128 MB autovacuum work memory, worker AIO with four workers,
-I/O concurrency 32, SSD `random_page_cost=1.1`, 15-minute checkpoints, 256 MB to
-2 GB WAL bounds with compression, lower autovacuum scale factors and thresholds,
-statement logging at 500 ms, and autovacuum logging at 1000 ms. FastAPI runs
-four workers, each configured for five persistent and five overflow database
-connections, keeping its application pool below PostgreSQL's default
-100-connection ceiling.
-
-### PostgreSQL major-version upgrades
-
-PostgreSQL major versions are not data-directory compatible. For PostgreSQL 18,
-the official container image also changed its persistent mount to
-`/var/lib/postgresql`, with `PGDATA` stored below a version-specific directory.
-Never start PostgreSQL 18 against the former PostgreSQL 16 `pgdata` volume.
-
-For a major upgrade, stop all database writers, create and validate a logical
-backup with the destination version's `pg_dump`/`pg_restore` tools, restore into
-a fresh `pgdata18` volume, and compare schemas and critical row counts before
-reopening traffic. Retain the stopped PostgreSQL 16 container/volume and the
-logical dump until the rollback window closes. Rollback means stopping writers,
-switching the Compose definition back to the prior image and volume, and
-restarting the retained cluster; never attach the newer volume to the older
-server.
-
-## Certificate renewal
-
-Issue or renew the live certificate from the authenticated Cloudflare dashboard
-for `${BASE_DOMAIN}` and `*.${BASE_DOMAIN}`. Copy the matching
-certificate and private key to the VPS-only `nginx/ssl/` mount, validate them,
-then rebuild/restart Nginx. The repository's Certbot script is retained only for
-direct-origin/reference deployments; it is not the current tunnel renewal path.
-
-```sh
-openssl x509 -in nginx/ssl/fullchain.pem -noout -subject -issuer -enddate
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build nginx
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d nginx
-```
-
-## Rollback
-
-Keep the previous image tags and database backup for every release. If an application image fails health checks, stop the new stack, restore the previous Compose/image version, and only restore the database when the release included a non-compatible migration. Never downgrade PostgreSQL schema without a verified backup and rollback migration.
+- FastAPI remains host-published on all interfaces at port 8000.
+- RustFS uses a floating image tag.
+- No repository-controlled off-host RustFS backup exists.
+- Neon mirror success detection is not fully fail-closed.
+- Auth-service health does not check its database or JWKS behavior.
+- Worker has no healthcheck and is absent from centralized Vector/Loki logs.
+- Automatic source rollback cannot reverse database migrations.
+- The certificate profile conflicts with L4L's host-port ownership.

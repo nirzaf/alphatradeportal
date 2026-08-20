@@ -1,5 +1,18 @@
 # Modular Monolith Refactor — Final Report
 
+> **Historical closeout snapshot — retained, not current release evidence.**
+> This report proves the modular-monolith refactor at commit `c226e16b` on
+> **2026-08-19**. Its API count, test totals, “unchanged” claims, rollback
+> notes, and release verdict apply only to that checkout. Current authority is
+> the [documentation handbook](../README.md), [project README](../../README.md),
+> [architecture understanding](architecture-understanding.md),
+> [system-model evidence](system-model.evidence.md), [living checks](living-architecture-checks.md),
+> and [reliability contract](../RELIABILITY.md). The 2026-08-20 source audit
+> confirms the same enforced module DAG, migration head
+> `025_reliability_invariants`, a dedicated worker, and an OpenAPI snapshot of
+> **76 paths / 87 operations**; the latter is a dated generated-contract fact,
+> not a permanent architecture invariant.
+
 > **Date:** 2026-08-19 · **Refactor commits:** `f8941573`, `c226e16b` (and any
 > subsequent enforcement commits) · **Verified at HEAD:** `c226e16b` +
 > enforcement tests described in this report.
@@ -157,15 +170,18 @@ file under `app/modules/` and `app/platform/` is reachable from
 
 - Order submission is idempotency-keyed (24 h replay window); transitions
   write `order_status_history` in the same transaction as the status change.
-- Notifications fan out through `modules/notifications/outbox.py` after commit.
+- Notification rows and email/SMS outbox rows are written inside the owning
+  business transaction; provider I/O occurs only after commit in the dedicated
+  worker.
 - Inventory effects run only when `enable_inventory` is true.
 - Reporting and database inspection run in read-only transactions
   (`SET TRANSACTION READ ONLY`), never writes.
 
 ## 14. Backwards compatibility for consumers
 
-- All API paths, methods, and payloads are unchanged (path set identical
-  between the live export and the committed spec; 74 paths).
+- At commit `c226e16b`, all API paths, methods, and payloads were unchanged and
+  the generated contract contained 74 paths. This is historical evidence; the
+  dated 2026-08-20 generated contract contains 76 paths and 87 operations.
 - `packages/shared/src/api/generated.ts` regenerates with zero diff.
 - Root compatibility aliases (section 10) keep test/script imports working.
 
@@ -218,12 +234,13 @@ npm run build
 
 ## 19. Rollback plan
 
-The additive communication ledger migration advances the schema head to
-(`024_communication_ledger`). Rollback = revert the refactor commits and
-restore deleted files from history (`git revert f8941573 c226e16b` is not
-needed — the deletion happened across both commits; prefer
-`git checkout <old-commit> -- backend/app` plus manual reconciliation of any
-later changes, none exist to date).
+The rollback advice from this closeout is obsolete and must not be executed
+against a later checkout. The schema has advanced beyond the snapshot to
+`025_reliability_invariants`. Current releases use the exact-SHA CD workflow,
+which builds before activation, snapshots the previous source tree, and
+automatically restores and rebuilds that snapshot if post-activation health
+checks fail. Database rollback or downgrade remains an explicit operator
+decision under the current deployment runbook.
 
 ## 20. Definition of Done (DoD) checklist
 

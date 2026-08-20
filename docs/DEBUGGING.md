@@ -1,89 +1,187 @@
-# Debugging AlphaTrade safely
+# Debugging and incident diagnosis
 
-Start with the user-visible/request reference and move through the actual
-request path. Do not begin by changing data or restarting the stack.
+> **Status:** Current read-only diagnosis guide
+> **Last code audit:** 2026-08-20
+> **Documentation map:** [Documentation handbook](./README.md)
+> **Reliability contract:** [Reliability](./RELIABILITY.md)
 
-## Fast path
+Start from one failed request, order, job, release, or health check. Preserve
+the correlation/request ID and gather bounded evidence before changing state.
+
+## Supported diagnostic command
+
+From a developer checkout:
 
 ```bash
-# Local Compose
-npm run diagnose -- --correlation-id corr-a1b2c3d4
-npm run diagnose -- --order-id AT-123456
+npm run diagnose -- --correlation-id corr-example-1234
+npm run diagnose -- --order-id AT-EXAMPLE
 npm run diagnose -- --job-id 42
-
-# /opt/ckc production Compose override
-npm run diagnose -- --production --correlation-id corr-a1b2c3d4
 ```
 
-The command is read-only. It does not read or print `.env`; identifiers are
-strictly validated; focused log output redacts credentials, tokens, email,
-phone, recipient, payload, cookie, IP, and user-agent fields. It reports:
+From `/opt/ckc`:
 
-- deployed release and repository-derived Alembic head;
-- bounded readiness response and dependency checks;
-- Compose service/health state;
-- live database migration;
-- safe order/outbox or job status when requested;
-- at most 200 sanitized matching log events from a bounded tail.
+```bash
+npm run diagnose -- --production --correlation-id corr-example-1234
+```
 
-An unavailable readiness endpoint makes the command exit non-zero. Diagnostic
-output is evidence, not authorization to mutate production.
+The command reports:
 
-## Request path map
+- `.deployed-commit` and the migration head derived from source;
+- canonical readiness data when a supported local endpoint responds;
+- Compose service state;
+- live Alembic version;
+- bounded order plus email/SMS outbox state;
+- product-image and media-asset job state for numeric `--job-id`; and
+- focused, sanitized tails from app, auth-service, worker, and Nginx logs.
+
+`--job-id` is not a generic queue lookup. It checks only
+`product_image_jobs` and `media_asset_jobs`.
+
+## Data-handling limits
+
+The Python diagnostic does not open or print `.env`. Its Docker Compose
+subprocess may load environment files for interpolation. Never enable shell
+tracing around it.
+
+The sanitizer recognizes bearer credentials, URL credentials, common secret
+assignments, email addresses, Sri Lankan mobile numbers, and selected JSON
+keys. It does not guarantee removal of every IP address or personal value from
+arbitrary free text. Nginx structured logs include `remote_addr`. Review output
+before sharing it.
+
+## Request and background flow
 
 ```text
-Browser
-  -> Nginx host/path routing
-    -> /api/auth/* -> auth-service -> PostgreSQL / mail / SMS
-    -> /api/v1/*   -> FastAPI      -> PostgreSQL / RustFS
-                                      -> transactional outbox
-                                          -> worker -> auth-service -> provider
+browser
+  -> Nginx host and path routing
+  -> auth-service for /api/auth/* or FastAPI for /api/v1/*
+  -> PostgreSQL transaction
+       -> business rows, audit, in-app notification, provider outbox
+  -> dedicated worker claim
+  -> auth-service/provider gateway
+  -> provider acceptance or persisted retry state
 ```
 
-At every hop compare `x-correlation-id`, `x-request-id`, action, entity ID,
-attempt, duration, outcome, and status. A changed/missing correlation ID is a
-diagnostic defect; do not infer causality from timestamps alone.
+FastAPI request logs and outbox rows can preserve correlation/entity IDs. A
+worker cycle may use its own correlation ID, so continue through the entity ID,
+outbox ID, or job ID when the original request ID stops appearing.
 
-## Failure workflow
+The worker is not ingested by Vector/Loki in the current configuration. A
+complete browser-to-worker trace therefore requires direct bounded Compose
+worker logs.
 
-1. Record UTC time, portal hostname, operation, safe entity identifier, HTTP
-   status, error code, and request/correlation ID. Never copy OTPs, tokens,
-   signed URLs, cookies, provider keys, full phone numbers, or email bodies.
-2. Run the focused diagnostic command. Confirm `.deployed-commit`, health
-   release metadata, Compose health, and Alembic head agree.
-3. Trace the same ID through Nginx, auth/FastAPI, outbox claim, provider request,
-   and completion/failure event. For a background retry, also follow job ID and
-   entity ID because each worker cycle has its own correlation ID.
-4. Confirm transaction outcome in PostgreSQL using only the diagnostic summary:
-   order state, invoice presence, and email/SMS queue counts/statuses.
-5. Classify the boundary before acting: validation/authorization, database,
-   auth/JWKS, object storage, provider, worker lease, frontend render, or deploy.
-6. Reproduce in an isolated test with the matching fault. Add a deterministic
-   regression test before changing behavior.
-7. Run the verification gates from `AGENTS.md`. For production releases, retain
-   the exact CI SHA and the rollback evidence.
+## Health semantics
 
-## Symptom routing
+Canonical backend health routes:
 
-| Symptom | First evidence | Next check |
+| Route | Meaning |
+| --- | --- |
+| `/api/v1/health` | FastAPI process and release metadata |
+| `/api/v1/health/live` | FastAPI process liveness |
+| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service `/health` request |
+
+Auth-service `/health` proves process availability and release metadata only.
+It does not probe auth database access, session creation, or JWKS behavior.
+
+Production origin check:
+
+```bash
+: "${BASE_DOMAIN:?set BASE_DOMAIN in the shell}"
+curl -fsS \
+  -H "Host: api.${BASE_DOMAIN}" \
+  -H 'X-Forwarded-Proto: https' \
+  http://127.0.0.1:8081/api/v1/health/ready
+```
+
+Omitting `X-Forwarded-Proto: https` causes a redirect and is not a readiness
+test.
+
+## Diagnosis sequence
+
+1. Capture the failing URL, UTC time, safe error code, HTTP status, request ID,
+   and affected entity identifier.
+2. Run the focused diagnostic command.
+3. Confirm `.deployed-commit`, health response release metadata, expected
+   migration, live migration, and Compose state agree.
+4. Identify the owning service and transaction boundary.
+5. Follow correlation ID, then entity/outbox/job IDs through bounded logs and
+   read-only rows.
+6. Classify the failure: routing, authentication, authorization, database,
+   object storage, provider, worker/lease, frontend, or release.
+7. Reproduce locally and add a regression test before remediation where
+   practical.
+
+## Focused triage
+
+| Symptom | First evidence | Distinguishing check |
 | --- | --- | --- |
-| Browser says unexpected error | Error reference plus closest API request ID | Browser console event, then `--correlation-id` |
-| API 500/503 | Response request ID and readiness | Database/auth dependency event and duration |
-| Login/OTP failure | Auth response request ID and stable code | Auth log, SMS/mail acceptance, no retained partial account |
-| Order duplicated/missing | Order number and idempotency key metadata (never the secret/session) | Order/idempotency row count and transaction rollback test |
-| Notification delayed | Order number | Email/SMS pending/processing/failed counts, attempt, next due time |
-| Possible duplicate email/SMS | Outbox ID/delivery key and provider acceptance time | Communication ledger, provider response, crash window; do not resend manually until classified |
-| Image enhancement stalled | Job ID | Status, attempt, lease expiry, safe error code, RustFS/provider event |
-| Deploy unhealthy | Release SHA and readiness metadata | Deployment output; confirm automatic rollback result and `.deployed-commit` |
-| Migration drift | Expected vs live head | Stop deployment; run migration job or restore approved release procedure |
+| Public 502/redirect loop | Public and origin readiness | Confirm tunnel target is `127.0.0.1:8081`; include forwarded-protocol header locally |
+| API ready but login fails | Auth process metadata and request ID | Exercise JWKS/session path; auth `/health` alone is insufficient |
+| Database unavailable | Readiness `checks.database` and DB container state | Run bounded `SELECT 1`; inspect connection/pool errors |
+| Migration mismatch | Expected and live head | Stop release work; do not infer a downgrade |
+| Duplicate/missing order | Order number and idempotency metadata | Check order/idempotency rows and transaction result without exposing session data |
+| Email/SMS delayed | Outbox status, attempt, due time, safe provider code | Distinguish queued, claimed, failed, and provider-accepted states |
+| Image/media job stuck | Job status, attempt, lease timestamps | Check direct worker logs and stale-lease recovery |
+| Worker appears up but no progress | Process state and restart count | Inspect direct worker logs and queue/lease timestamps; no Docker healthcheck exists |
+| Logs missing from Loki | Vector container allowlist | Worker, RustFS, and Grafana require direct Compose logs |
+| Release unhealthy | Deployment stage and `.deployed-commit` | Determine pre- or post-activation failure and automatic rollback result |
+| Data missing after source rollback | Migration and storage evidence | Source rollback does not restore PostgreSQL or RustFS |
 
-## Manual commands after the safe snapshot
+## Bounded worker logs
 
-Use the documented Super Admin trace endpoint or the local Loki `query_range`
-API for broader analysis. Loki/Grafana remain loopback-only. Do not use instant
-`/query` for log ranges and do not paste authorization tokens into tickets.
+From `/opt/ckc`:
 
-For a failed provider row, use the audited Super Admin retry control only after
-the provider acceptance/ledger state is known. For destructive database or
-restore work, follow `docs/DEPLOYMENT.md`; never use `down --volumes`, and never
-touch the co-located `l4l` Compose project.
+```bash
+docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-worker-1
+docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  logs --no-color --since=15m --tail=500 worker
+```
+
+Do not call the worker healthy. Verify process stability, loop startup, claim
+movement, retry timing, and stale-claim recovery.
+
+## Release mismatch
+
+Production release identity is `/opt/ckc/.deployed-commit`, not a Git checkout:
+
+```bash
+cd /opt/ckc
+cat .deployed-commit
+```
+
+The deployment wrapper builds under `/opt/ckc-deploy-staging/<sha>` before live
+activation, then synchronizes source through protected `rsync --delete`.
+Post-activation failure triggers automatic previous-source restoration,
+rebuild, restart, and public readiness verification.
+
+Automatic rollback never creates or restores a database dump, runs a downgrade,
+or restores RustFS. If schema or data is implicated, follow the separately
+approved recovery procedure in [DEPLOYMENT.md](./DEPLOYMENT.md).
+
+## Safe escalation record
+
+Include:
+
+- UTC time and environment;
+- `.deployed-commit` and migration head;
+- safe error code, status, and request/correlation ID;
+- affected service and entity ID;
+- bounded log window and source;
+- whether worker evidence came from direct Compose logs;
+- whether automatic rollback ran and its result; and
+- the next reversible action.
+
+Exclude secrets, cookies, OTPs, provider request bodies, raw personal data, and
+unbounded logs.
+
+## Prohibited shortcuts
+
+- Do not print `.env` or use shell tracing.
+- Do not disable TLS, JWT, role, MFA, or ownership checks to diagnose access.
+- Do not mutate production rows with ad hoc SQL.
+- Do not repeatedly retry ambiguous provider delivery without reviewing
+  idempotency and outbox state.
+- Do not use `docker compose down --volumes` or global Docker prune.
+- Do not inspect or mutate L4L beyond the identity-only `docker ps` comparison.
+- Do not manually overlay source or rewrite `.deployed-commit` to bypass CD.

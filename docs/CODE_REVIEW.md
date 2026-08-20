@@ -1,5 +1,17 @@
 # ALPHA TRADE CENTRE — Full-Project Review
 
+> **Historical snapshot — superseded.** This report records the repository as
+> reviewed on **2026-08-06**, with dated addenda from **2026-08-13**. Its test
+> totals, scores, paths, deployment statements, and release verdict are audit
+> evidence for those snapshots only; they are not current release evidence.
+> The current source of truth is the [documentation handbook](README.md),
+> [project README](../README.md), [architecture understanding](architecture/architecture-understanding.md),
+> [reliability contract](RELIABILITY.md), [API guide](API.md), and
+> [project feature specification](PROJECT_FEATURES.md). As of the source audit
+> on **2026-08-20**, the migration head is `025_reliability_invariants`,
+> background loops run in the dedicated worker, and successful `main` CI
+> releases deploy by exact SHA with automatic source rollback.
+
 **Date:** 2026-08-06
 **Scope:** Entire codebase audited against the authoritative spec (`docs/PROJECT_FEATURES.md`): backend (FastAPI), auth-service (Better Auth), shared package (`@alphatrade/shared`), buyer SPA, admin SPA, nginx, docker-compose, scripts, migrations, and test suites.
 **Note:** The only open PR is a dependabot `nodemailer 7→9` bump; this is a codebase-wide audit, not a single-PR review.
@@ -21,8 +33,9 @@
 > HTTPS API or STARTTLS SMTP fallback. Catalog V2 supplies cursor pagination,
 > SKU, and ordered preferred images; probes use `/api/health/ready`; Grafana
 > and Loki are loopback-only; and Alembic head is
-> `024_communication_ledger` (migration 012 still owns `pg_stat_statements`). Deployment is manual; neither Woodpecker
-> nor GitHub Actions is part of the deployment path.
+> `024_communication_ledger` (migration 012 still owns `pg_stat_statements`).
+> That deployment description has since been superseded by the exact-SHA
+> GitHub Actions CI/CD path documented in the current deployment guides.
 
 > **HEAD `83c366b` addendum (2026-08-13):** PostgreSQL is pinned to 18.4 and
 > production tuning now includes bounded application pools, worker-based async
@@ -45,11 +58,11 @@
 | B2/L3 missing mail-template allowlist entries | **Resolved** — `order-confirmation` and `order-status-update` are accepted templates. |
 | B3/S2/S3 pending/reject UI defects | **Resolved** — both pending statuses are recognized and rejection is a reason-confirmed `rejected` transition. |
 | M1 idempotency CORS mismatch | **Resolved** — auth CORS allows `Idempotency-Key`. |
-| S1 dormant outbox | **Resolved** — FastAPI lifespan starts `_outbox_flush_loop`; failures remain queued up to five attempts. |
+| S1 dormant outbox | **Resolved after this snapshot** — the dedicated `backend/app/worker.py` process supervises `outbox_flush_loop`; failures remain durable with bounded retries. |
 | S5 request correlation | **Resolved** — one request ID is reused in headers and structured logs, with outcome derived from final status. |
 | S6 inaccessible older order history | **Superseded by later list work** — repeating management lists use bounded server pagination; buyer catalog V2 intentionally uses cursor pagination. Verify each screen's current client contract before changing it. |
 | S4 price-warning request data | **Still requires a dedicated current review** — the historical observation is retained below and is not marked fixed by this documentation refresh. |
-| S8/L5 reservation expiry and S9 stock-adjustment writer | **Resolved for reservation expiry** — `backend/app/modules/orders/reservation_expiry.py` implements `SKIP LOCKED` batch cancellation and release of expired unapproved order reservations, executed as a periodic background task in FastAPI lifespan; verified by `backend/tests/test_reservation_expiry.py`. Manual stock adjustments remain planned. |
+| S8/L5 reservation expiry and S9 stock-adjustment writer | **Resolved for reservation expiry** — `backend/app/modules/orders/reservation_expiry.py` implements `SKIP LOCKED` batch cancellation and release of expired unapproved order reservations, supervised by the dedicated worker and verified by `backend/tests/test_reservation_expiry.py`. Manual stock adjustments remained planned in this dated disposition. |
 | Historical observability/admin-tooling coverage | **Superseded** — the current Super Admin portal exposes audited read-only database inspection and sanitized Loki operations; PostgreSQL 18.4 and `pg_stat_statements` are part of the runtime baseline. |
 
 ---
@@ -96,7 +109,7 @@
 - Fix: force dev mode in the vitest script/config (`vitest.config.ts` `test.env.NODE_ENV = "development"` or a `cross-env NODE_ENV=development vitest run`), or pin a react/@testing-library/react pair that exposes `act` in production builds.
 
 **B2 — HIGH: order confirmation and status-update emails silently never send**
-- `backend/app/modules/orders/router.py` dispatches `order-confirmation` via `outbox_service.queue_email()`, and `admin_orders.py` dispatches `order-status-update`. Both flow through `POST /internal/mail/send`.
+- `backend/app/modules/orders/router.py` dispatches `order-confirmation` via the notifications facade, and `backend/app/modules/orders/admin_router.py` dispatches `order-status-update`. Both flow through `POST /internal/mail/send`.
 - However, `auth-service/src/templates.ts` `isMailTemplate()` allowlist **omits** `order-confirmation` and `order-status-update`. The internal mail API returns 422 for these templates.
 - The outbox retries 5 times, then marks as "failed" — so order emails silently never send.
 - Spec §11.1 requires these emails. Fix: add both templates to the `isMailTemplate` allowlist (they already exist in the `MailTemplate` union and `subjects`/`messages` maps).
@@ -158,7 +171,7 @@
   typed confirmation and reason requirements without another OTP in that window.
 - No log-scrubbing test for credentials/tokens/MFA secrets (spec §15 "Planned").
 - Rate limiting: general 30 r/s present; auth-endpoint-specific limits are Planned.
-- No credentials, tokens, or MFA secrets in audit payloads — verified in `audit_service.py` usage.
+- No credentials, tokens, or MFA secrets in audit payloads — verified in the audit service now owned by `backend/app/platform/observability/audit.py`.
 
 Current log/database operations add defense in depth: entity, field, filter,
 and sort allowlists; PostgreSQL read-only transactions with a two-second
@@ -194,7 +207,11 @@ Additional bugs verified after the first report. These are in addition to (and p
 ### HIGH (release-blocking)
 
 **S1 — Outbox emails are enqueued but never delivered**
-`queue_email()` only inserts a row; `try_deliver` / `flush_pending` / `queue_and_try_send` have **zero callers** outside `outbox_service.py` itself — no background task, no lifespan hook, no cron, no on-request flush. Order confirmation, status-update, and (once the allowlist is fixed) buyer-status emails all sit in `email_outbox` as `pending` forever. The spec §11.2 "best-effort immediate with retry (max 5)" machinery is dead code.
+At this snapshot, `queue_email()` only inserted a row and the then-current
+delivery functions had **zero external callers**: no worker, scheduler, or
+on-request flush drained `email_outbox`. This finding is preserved because it
+motivated the later dedicated-worker implementation; it does not describe the
+current `backend/app/modules/notifications/outbox.py` execution path.
 
 **S2 — New applicants are invisible to the admin approval panel**
 Onboarding (`create_profile`) sets new buyers to `status="pending_approval"`, but `AdminDashboard` filters `b.status === "pending"` for the approval queue and the buyers-table approve button. Fresh applicants never appear in the panel, even though the KPI metric counts them (portal SQL uses `IN ('pending','pending_approval')`). The approve/reject workflow is effectively unreachable for new signups.

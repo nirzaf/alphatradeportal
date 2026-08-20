@@ -1,5 +1,13 @@
 # Mobile responsiveness audit
 
+> **Historical snapshot — retained, not current release evidence.** The audit
+> date, source commit, browser versions, and host toolchain versions were not
+> recorded. The pass counts and environment limitations below therefore apply
+> only to the original run. For current ownership and validation policy, use
+> the [documentation handbook](README.md), [project README](../README.md), and
+> [project feature specification](PROJECT_FEATURES.md). Re-run the current
+> Playwright and local release gates before making a release claim.
+
 ## Status
 
 The public responsive shells for the Buyer, Admin, and Super Admin portals
@@ -69,10 +77,15 @@ so the isolated Compose-backed authenticated E2E workflow was not run here.
 ## Authenticated E2E execution recipe
 
 The repository already provides a disposable, deterministic authenticated
-stack. On a Docker-enabled test runner, run `npm run test:e2e:logs-otp` (or
-`E2E_OTP_SOURCE=logs npm run test:e2e`) from the repository root. The runner
+stack. On a Docker-enabled test runner, run `npm run test:e2e:logs-otp` from
+the repository root. The runner
 builds `docker-compose.test.yml`, applies migrations, seeds the E2E identities
 and catalog data, runs the Playwright journeys, and removes the isolated
 volumes afterward. OTP trace retrieval is test-only; it must never be enabled
 in production. The local environment used for this audit had no Docker
 executable, so this recipe was not executed locally.
+
+The current Playwright configuration runs state-mutating journeys once against
+the isolated database and repeats the stateless responsive specification across
+the requested desktop and mobile browser profiles. Use `npm run test:ci` for
+the complete local documentation, build, coverage, integration, and E2E gate.

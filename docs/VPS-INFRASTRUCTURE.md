@@ -1,309 +1,243 @@
-# VPS Infrastructure — 200.141.10.97
+# VPS infrastructure and isolation model
 
-**Host:** `200.141.10.97` (Hostinger VPS)
-**IPv6:** `2a02:4780:63:295e::1/48`
-**Last updated:** 2026-08-18
-**Status:** ALPHA TRADE CENTRE portal deployed alongside the pre-existing L4L stack. Public portal names are derived from `BASE_DOMAIN` in `/opt/ckc/.env`.
+> **Status:** Current source-controlled topology; live state requires observation
+> **Last code audit:** 2026-08-20
+> **Documentation map:** [Documentation handbook](./README.md)
+> **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
----
+This document describes the infrastructure expected from repository
+configuration. Container IDs, uptimes, host resources, firewall state,
+certificate expiry, tunnel IDs, and deployed release values are runtime
+observations and must be captured when needed; they are not made current by this
+file.
 
-## 1. Host
+## Host ownership boundary
 
-| Item | Value |
-|---|---|
-| IP | `200.141.10.97` |
-| OS | Ubuntu 24.04.4 LTS (Noble Numbat) |
-| Kernel | `6.8.0-137-generic` (PREEMPT_DYNAMIC) |
-| Hostname | `srv1873734` |
-| CPU | AMD EPYC 9355P 32-Core (QEMU virtualized) — 4 vCPUs @ 2.0 GHz |
-| RAM | 16 GB + 4 GB swap (`/swapfile`, persisted in fstab) |
-| Disk | 193 GB SSD (`/dev/sda1`), 54 GB used / 139 GB free (28% used) |
-| Architecture | x86_64, KVM hypervisor |
-| Docker Engine | 29.7.1 |
-| Docker Compose | v5.3.1 |
-| Firewall (ufw) | **Inactive** — ports are open by default |
-| Auto-updates | Enabled (unattended-upgrades active) |
-| Access | SSH `root@200.141.10.97` (key-only; password and keyboard-interactive auth disabled) |
+Two production projects share the VPS:
 
----
+| Project | Repository-owned path | Host-port ownership | Operator rule |
+| --- | --- | --- | --- |
+| AlphaTrade / `ckc` | `/opt/ckc` | Nginx loopback 8081/8443; FastAPI currently 8000 | In scope for this repository |
+| `l4l` | Outside `/opt/ckc` | Public 80/443 through its Caddy service | Out of scope; do not mutate or deeply inspect |
 
-## 2. Port Map
+Never use AlphaTrade release commands against the L4L project. Never restart
+L4L, enter its containers, inspect its logs/files/configuration, or alter its
+volumes, networks, routes, or host ports.
 
-| Port | Owner | Purpose |
-|---|---|---|
-| 22 | sshd | SSH |
-| 80 / 443 (+443/udp) | `l4l-caddy-1` | Pre-existing L4L storefront (Caddy) — **do not touch** |
-| 8081 | `alphatrade-nginx` | CKC portal HTTP; target of the Cloudflare Tunnel |
-| 8443 | `alphatrade-nginx` | CKC portal HTTPS (loopback-only; reachable only via SSH tunnel or the Cloudflare Tunnel, not directly by public IP) |
-| 8000 | `alphatrade-app` | FastAPI host port inherited from the base Compose file; currently binds all interfaces and should not be used as public ingress |
-| 3001 | `alphatrade-grafana` | Production observability UI, loopback-only |
-| 3100 | `alphatrade-loki` | Production observability API, loopback-only |
-
-80/443 were already claimed by the `l4l` stack when this portal was deployed,
-so the CKC nginx publishes on 8081/8443 via `docker-compose.prod.yml` port overrides.
-
----
-
-## 3. Public Traffic Path (Cloudflare Tunnel)
-
-Because l4l's Caddy owns 80/443 and must not be disturbed, public traffic
-uses an **outbound-only** Cloudflare Tunnel — nothing inbound was opened:
-
-```
-Browser ─► Cloudflare edge (TLS terminated)
-             └─► cloudflared (systemd, outbound QUIC dial)
-                   └─► http://127.0.0.1:8081 (alphatrade-nginx)
-                         ├─ ${BASE_DOMAIN} / www        → static frontend (buyer portal)
-                         ├─ admin.${BASE_DOMAIN}        → static admin console
-                         ├─ superadmin.${BASE_DOMAIN}   → separate static Super Admin portal
-                         └─ api.${BASE_DOMAIN}          → /api/auth/* (Better Auth)
-                                                     /api/*      (FastAPI)
-```
-
-| Component | Value |
-|---|---|
-| Tunnel | `ckc-portal`, ID `43f8822b-974a-4d86-8cb7-951752e0ea94` |
-| Ingress | `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, `cdn.${BASE_DOMAIN}` → `http://127.0.0.1:8081`; catch-all → 404 |
-| DNS | Proxied CNAMEs for `@`, `www`, `admin`, `superadmin`, `api`, `cdn` → `<tunnel-id>.cfargotunnel.com` |
-| Edge→origin TLS | Cloudflare Origin CA cert (ECC, apex + wildcard, expires **2041-08-05**) at `nginx/ssl/fullchain.pem` + `privkey.pem` |
-| Host service | `cloudflared` (deb, systemd unit `cloudflared.service`, token-based) |
-
----
-
-## 4. Running Projects
-
-### 4.1 CKC Portal (ALPHA TRADE CENTRE)
-
-**Compose project:** `ckc`
-**Location:** `/opt/ckc`
-**Deployed:** 2026-08-06
-
-#### Containers
-
-| Container | Image | Status | Notes |
-|---|---|---|---|
-| `alphatrade-db` | `postgres:18.4-alpine` | Up (healthy) | 2 GB container limit; 512 MB shared buffers; PostgreSQL 18 worker AIO; SSD planner/I/O costs; compressed WAL; tuned checkpoints/autovacuum; I/O timing and `pg_stat_statements`; volume `ckc_pgdata18` mounted at `/var/lib/postgresql`; no production host port. The retired `ckc_pgdata` PostgreSQL 16 volume is retained temporarily for rollback. |
-| `ckc-migrate-1` | `ckc-migrate` | Exited (0) | Alembic `upgrade head`; source head `025_reliability_invariants` (verify live value after deployment) |
-| `ckc-auth-migrate-1` | `ckc-auth-migrate` | Exited (0) | Better Auth schema migration |
-| `alphatrade-auth` | `ckc-auth-service` | Up (healthy) | Better Auth + Hono, internal port 3000 |
-| `alphatrade-app` | `ckc-app` | Up (healthy) | FastAPI, 4 workers; readiness includes PostgreSQL and auth-service checks |
-| `ckc-worker-1` | `ckc-worker` | Up | Background worker: outbox emails, reservation expiry, staged upload cleanup, Gemini image/media jobs |
-| `alphatrade-nginx` | `alphatrade-nginx:production` | Up | Serves built frontend + reverse proxy, 8081/8443 |
-| `alphatrade-rustfs` | `rustfs/rustfs:latest` | Up (healthy) | S3-compatible product image storage; internal ports 9000/9001 |
-| `alphatrade-loki` | `grafana/loki:3.1.0` | Up (healthy, observability profile) | Structured log store; 14-day default retention; loopback `127.0.0.1:3100` only |
-| `alphatrade-vector` | `timberio/vector:0.42.0-alpine` | Up (healthy, observability profile) | Reads Docker logs through a read-only Docker socket and forwards normalized events to Loki |
-| `alphatrade-grafana` | `grafana/grafana:11.2.0` | Up (observability profile) | Provisioned Loki dashboards; loopback `127.0.0.1:3001` only; anonymous access disabled |
-| `ckc-seed-auth-1`, `ckc-seed-run-*` | `ckc-seed-auth` / `ckc-seed` | Exited (0) | One-shot seed jobs |
-
-#### Deployment Layout (`/opt/ckc`)
-
-```
-/opt/ckc/
-├── .env                      # secrets, mode 0600
-├── docker-compose.yml        # base stack (from repo)
-├── docker-compose.prod.yml   # production overrides including port bindings (from repo)
-├── nginx/ssl/                # Cloudflare Origin CA cert (ECC, expires 2041-08-05)
-├── nginx/snippets/           # api.conf / static.conf / admin-static.conf / super-admin-static.conf / security-headers.conf
-├── backend/ buyers-frontend/ admin-frontend/ super-admin-frontend/ packages/ auth-service/ nginx/ scripts/ docs/
-└── build.log, up.log         # last build/up output
-```
-
-The live checkout also contains deployment artifacts and tool caches (for
-example `.git/`, `.next/`, `.pytest_cache/`, `output/`, `tmp/`, and
-`deploy-backups/`). They are not runtime services. Separate host-level paths
-include `/opt/backups`, `/opt/containerd`, and the isolated `/opt/l4l` project.
-
-### Production configuration
-
-The merged production Compose configuration removes host ports from PostgreSQL
-and RustFS and exposes Nginx at `127.0.0.1:8081` and `127.0.0.1:8443`. Better
-Auth remains internal. FastAPI currently inherits `8000:8000` from the base
-Compose file, so port 8000 remains host-published until a production override
-removes it; it is not part of the Cloudflare ingress. Optional Grafana and Loki
-ports are loopback-only. Validate the merged model before every release:
+A narrow identity-only check is allowed before and after AlphaTrade operations:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml config
+docker ps --format '{{.ID}}\t{{.Names}}\t{{.Status}}' | awk '$2 ~ /^l4l-/'
 ```
 
-Key `.env` values for the domain split:
-- `BASE_DOMAIN=<production-domain>` is authoritative.
-- `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` = `https://api.${BASE_DOMAIN}`.
-- `AUTH_TRUSTED_ORIGINS` / `CORS_ORIGINS` include buyer, `www`, Admin, and Super Admin origins derived from `BASE_DOMAIN`.
-- `VITE_API_URL` defaults to same-origin `/api` for browser auth/session calls through Nginx; the public API host remains available for direct health/JWKS checks.
-- `RUSTFS_PUBLIC_URL=https://cdn.${BASE_DOMAIN}`.
+Record and compare only IDs, names, and statuses. A mismatch is a stop condition
+for the AlphaTrade change.
 
-Mail delivery is centralized in `alphatrade-auth`. Production currently uses
-`MAIL_PROVIDER=resend` with sender `mail@alphatradecentre.com`; the Resend API
-key remains only in `/opt/ckc/.env`. SMTP remains the fallback transport.
-Runtime secret requirements are conditional (`RESEND_API_KEY` for Resend,
-`SMTP_PASSWORD` for SMTP), although the present production Compose interpolation
-still requires the SMTP fallback password to be populated for either provider.
+## Network and ports
 
-The Super Admin portal exposes audited operational views without publishing the
-database or Loki. Database Operations is an allowlisted, read-only record
-browser with field-level search/filter/sort controls, pagination, redaction,
-truncation, a read-only PostgreSQL transaction, and a two-second query timeout.
-Live Logs uses bounded FastAPI-to-Loki requests, five-second live polling,
-CSV/JSON export, and correlation-ID traces. Neither surface provides arbitrary
-SQL, raw public LogQL, or infrastructure credentials.
+| Host binding | Owner | Purpose and exposure |
+| --- | --- | --- |
+| `80`, `443`, `443/udp` | L4L Caddy | Existing public L4L ingress; unavailable to AlphaTrade |
+| `127.0.0.1:8081→80` | `alphatrade-nginx` | Cloudflare Tunnel target for AlphaTrade |
+| `127.0.0.1:8443→443` TCP/UDP | `alphatrade-nginx` | Loopback HTTPS and SSH-tunnel diagnostics, not the configured Cloudflare target |
+| `0.0.0.0:8000→8000` | `alphatrade-app` | Inherited base binding; known risk, not approved ingress |
+| `127.0.0.1:3001→3000` | `alphatrade-grafana` | Private operator UI |
+| `127.0.0.1:3100→3100` | `alphatrade-loki` | Private log API |
 
-### PostgreSQL 18.4 profile
+PostgreSQL, auth-service, worker, and RustFS are internal-only in production.
+The app port 8000 should be removed by a future production override; until then
+the host firewall must block public access.
 
-The production override is sized for this four-vCPU host and limits PostgreSQL
-to 2 GB. It configures 512 MB shared buffers, 1.5 GB effective cache size,
-worker asynchronous I/O with four workers, I/O concurrency 32, SSD planner
-costs, WAL compression, smoother checkpoints, and proactive autovacuum. I/O and
-WAL timing plus `pg_stat_statements` support query diagnosis; migration
-`012_pg18_performance` owns extension creation; later migrations add staged
-product uploads and optimistic edit locking. Durability defaults remain
-enabled. Re-tune only after measuring a changed VPS size, container limit,
-worker count, or workload.
+The `certificates` Compose profile publishes host port 80 for Certbot. It must
+not be activated on this VPS while L4L Caddy owns port 80.
 
-#### Compose Invocation
+## Public request path
+
+Expected traffic flow:
+
+```text
+Browser
+  -> Cloudflare edge
+  -> Cloudflare Tunnel to 127.0.0.1:8081
+  -> alphatrade-nginx
+       -> /api/auth/* to auth-service:3000
+       -> other /api/* to app:8000
+       -> static buyer, Admin, and Super Admin assets
+```
+
+The edge sends `X-Forwarded-Proto: https`. Direct local HTTP requests to 8081
+without that header are redirected.
+
+## AlphaTrade containers
+
+| Compose service | Expected container | Lifecycle |
+| --- | --- | --- |
+| `db` | `alphatrade-db` | Long-running, healthcheck enabled |
+| `auth-migrate` | `ckc-auth-migrate-1` | Successful one-shot migration |
+| `migrate` | `ckc-migrate-1` | Successful one-shot migration |
+| `auth-service` | `alphatrade-auth` | Long-running, process healthcheck |
+| `app` | `alphatrade-app` | Long-running, readiness healthcheck |
+| `worker` | `ckc-worker-1` | Long-running, no Docker healthcheck |
+| `rustfs` | `alphatrade-rustfs` | Long-running, healthcheck enabled |
+| `nginx` | `alphatrade-nginx` | Long-running, no Docker healthcheck |
+| `loki-init` | `alphatrade-loki-init` | Successful one-shot ownership setup |
+| `loki` | `alphatrade-loki` | Long-running when observability profile is active |
+| `vector` | `alphatrade-vector` | Long-running when observability profile is active |
+| `grafana` | `alphatrade-grafana` | Long-running when observability profile is active |
+
+Service state is authoritative only when observed:
 
 ```bash
 cd /opt/ckc
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d
+docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  --profile observability ps
 ```
 
-#### Re-seeding (idempotent)
+Worker verification requires process and progress evidence:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  --profile seed build seed-auth seed
-docker compose ... --profile seed run --rm seed-auth   # Better Auth identity
-docker compose ... --profile seed run --rm seed        # catalog + portal_users
+docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-worker-1
+cd /opt/ckc
+docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  logs --no-color --tail=200 worker
 ```
 
-> **Note:** `docker compose run` does **not** rebuild images — always `build` the seed services after changing their source.
+Do not assign a synthetic health status to the worker.
 
-#### Backups (every 2 hours, to Neon Postgres)
+## Production filesystem
 
-A cron job (`0 */2 * * *`, root crontab) runs `/opt/ckc/scripts/backup-to-neon.sh`:
-`pg_dump --clean --if-exists --no-owner --no-privileges` of the `alphatrade`
-database is piped into the external Neon target (`neondb`, us-east-2) in a
-single transaction — each run is a full idempotent restore. Log:
-`/var/log/ckc-backup.log`.
+Expected persistent paths under `/opt/ckc`:
 
-Operational notes:
-- The Neon URL is **not** embedded in the script; it is read from a root-only env file `/etc/ckc-backup.env` (the script sources it and fails if `NEON_URL` is unset)
-- `/etc/ckc-backup.env` additionally carries optional SMTP delivery settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`) and `BACKUP_NOTIFY_EMAIL` (default `quadrate.lk@gmail.com`); when configured, every run emails an HTML audit report with status, duration, source-vs-target table/row counts, and per-table rows
-- Neon's pooler can return an empty `search_path` between sessions — when verifying restored data, qualify tables: `SELECT count(*) FROM public.products`
-- Restore drill: point `psql` at a fresh database and pipe the same dump
+| Path | Purpose | Release behavior |
+| --- | --- | --- |
+| `.env` | Root-only production secrets, mode `0600` | Preserved; never archived or replaced |
+| `.release.env` | Non-secret release SHA/version/time metadata | Written by staged release and activated |
+| `.deployed-commit` | Deployed exact SHA | Written on activation; use instead of `git rev-parse` |
+| `deploy-backups/` | Same-host source rollback snapshots | Preserved; not a DB or RustFS backup |
+| `backups/` | Approved local DB dump staging | Preserved; must also be copied off-host |
+| `nginx/ssl/`, `nginx/acme/`, `nginx/cache/`, `nginx/letsencrypt/` | TLS/runtime material | Preserved |
+| `db-data/`, `rustfs-data/` | Bind-data compatibility paths when present | Preserved |
 
-#### Operational verification
+Production source is delivered from `git archive` and synchronized with
+protected `rsync --delete`. `.git`, build caches, test artifacts, and unrelated
+untracked output are not part of the release contract.
 
-- **`https://${BASE_DOMAIN}`** and **`https://www.${BASE_DOMAIN}`** serve the frontend.
-- **`https://api.${BASE_DOMAIN}/api/health/ready`** returns `{"status":"ready", ...}` only when PostgreSQL and Better Auth are usable; dependency failures return `503`.
-- `/api/health` and `/api/health/live` are process-liveness checks and are not deployment gates.
+Staging uses `/opt/ckc-deploy-staging/<release-sha>` and is removed by the
+deployment wrapper when it exits.
 
-The production Grafana and Loki services bind only to VPS loopback
-(`127.0.0.1:3001` and `127.0.0.1:3100`). Reach them through an SSH tunnel or
-the authenticated Super Admin APIs. Production Compose requires
-`GRAFANA_ADMIN_PASSWORD`; neither observability port belongs on the public
-firewall or Cloudflare Tunnel.
-- CORS preflight from the UI origin → 204 with `access-control-allow-origin`, `allow-credentials: true`
-- Admin login succeeds via `POST https://api.${BASE_DOMAIN}/api/auth/sign-in/email`.
-- Frontend bundles use same-origin `/api` for browser auth/session and FastAPI calls; direct API checks continue to use `https://api.${BASE_DOMAIN}`.
-- `/api/*` → FastAPI (auth-gated, 401 without token), `/api/auth/*` → Better Auth
-- Catalog seeded (8 products); admin portal user linked
+## Volumes and data ownership
 
----
+The Compose model declares persistent volumes for PostgreSQL 18, RustFS data and
+logs, Loki, Grafana, and Vector state. Never remove or reattach these casually.
+PostgreSQL major-version upgrades require logical dump/restore into a compatible
+new volume; do not attach an older major-version data directory directly.
 
-### 4.2 L4L Qatar (E-commerce Platform) — **DO NOT TOUCH**
+The source rollback archive excludes persistent data. It cannot recover:
 
-**Compose project:** `l4l`
-**Location:** `/opt/l4l/releases/4d3de31/`
-**Status:** Live production — must stay untouched.
+- PostgreSQL rows or schema;
+- Better Auth data;
+- RustFS objects;
+- Loki/Grafana state; or
+- secrets and certificates.
 
-#### Services
+## Database configuration
 
-| Container | Image | Status | Memory |
-|-----------|-------|--------|--------|
-| `l4l-caddy-1` | caddy:2-alpine | Up | 13.8 MB |
-| `l4l-storefront-1` | l4l-storefront:4d3de31 | Up (healthy) | 738.6 MB |
-| `l4l-medusa-1` | l4l-medusa:4d3de31 | Up (healthy) | 402.5 MB |
-| `l4l-postgres-1` | postgres:16-bookworm | Up (healthy) | 75.5 MB |
-| `l4l-redis-1` | redis:7-alpine | Up (healthy) | 3.9 MB |
-| `l4l-meilisearch-1` | meilisearch:v1.15.2 | Up (healthy) | 79.7 MB |
+The production override configures PostgreSQL 18 for the current four-vCPU
+profile, including 512 MB shared buffers, worker asynchronous I/O, WAL and
+autovacuum tuning, I/O timing, and `pg_stat_statements`. These values are
+configuration expectations, not proof that the live container is using them.
 
-**Total running memory:** ~1.3 GB
+Verify runtime values only through read-only SQL and record the observation
+time. The current Alembic head is derived from source with:
 
-#### Domains
+```bash
+cd /opt/ckc
+PYTHONPATH=backend python3 scripts/migration_head.py
+```
 
-| Domain | Backend | Purpose |
-|--------|---------|---------|
-| `l4lqatar.com` | storefront:8000 | Next.js storefront |
-| `api.l4lqatar.com` | medusa:9000 | Medusa.js API |
-| `admin.l4lqatar.com` | medusa:9000 | Admin dashboard |
-| `search.l4lqatar.com` | meilisearch:7700 | Search engine |
+## Health model
 
-#### Volumes
+Canonical backend routes are:
 
-- `l4l_postgres_data`, `l4l_redis_data`, `l4l_meilisearch_data`
-- `l4l_caddy_data`, `l4l_caddy_config`
-- `l4l_postgres_backups` — local backup staging
+- `/api/v1/health` — process metadata;
+- `/api/v1/health/live` — process liveness;
+- `/api/v1/health/ready` — PostgreSQL query plus auth-service process health.
 
-> **Warning:** Never route CKC traffic through l4l's Caddy or modify anything under `/opt/l4l`.
+Origin and public checks:
 
----
+```bash
+: "${BASE_DOMAIN:?set BASE_DOMAIN in the shell}"
+curl -fsS \
+  -H "Host: api.${BASE_DOMAIN}" \
+  -H 'X-Forwarded-Proto: https' \
+  http://127.0.0.1:8081/api/v1/health/ready
+curl -fsS "https://api.${BASE_DOMAIN}/api/v1/health/ready"
+```
 
-## 5. Security Assessment
+Auth-service `/health` reports process and release metadata only. It does not
+probe its database, session flow, or JWKS behavior.
 
-### Critical Issues
+## Logging topology
 
-| Issue | Severity | Status |
-|-------|----------|--------|
-| **Root SSH with password** | HIGH | Resolved — key-only SSH; `passwordauthentication no`, `permitrootlogin without-password` |
-| **No firewall** | HIGH | Open — UFW remains inactive and FastAPI port 8000 is inherited from the base Compose file |
+Vector reads the Docker socket read-only and currently selects only:
 
-### Moderate Issues
+- `alphatrade-app`;
+- `alphatrade-auth`;
+- `alphatrade-nginx`;
+- `alphatrade-db`;
+- `alphatrade-loki`; and
+- `alphatrade-vector`.
 
-| Issue | Severity | Status |
-|-------|----------|--------|
-| SSH on default port (22) | MEDIUM | Mitigated by fail2ban (installed 2026-08-05) |
-| IPv6 reverse proxy filtering | LOW | `rp_filter = 2` (loose mode) — acceptable |
+Worker, RustFS, and Grafana logs are not sent to Loki by the current
+configuration. Use bounded Compose logs for those services. Do not claim a
+browser-to-worker Loki trace until the worker is added to Vector and verified.
 
-### Positive Findings
+Loki and Grafana host ports remain loopback-only. Super Admin log routes are
+authenticated and canonical under `/api/v1/super-admin/logs`.
 
-| Control | Status |
-|---------|--------|
-| ASLR | Enabled |
-| SYN cookies | Enabled |
-| Unattended security updates | Active |
-| fail2ban (sshd jail) | Active — bans after 5 failures for 1 hour |
-| Container logging | Configured (20 MB rotation, 5 files) |
+## Backup topology and gaps
 
----
+There are three distinct mechanisms:
 
-## 6. Known Gaps / Pending
+| Mechanism | What it protects | Limitation |
+| --- | --- | --- |
+| `deploy-backups/pre-<sha>.tar.gz` | Previous application source | Same host; excludes DB, RustFS, secrets, and certificates |
+| Approved `pg_dump -Fc` | PostgreSQL and Better Auth tables in the shared database | Must be copied off-host and restore-tested; not automatic in CD |
+| `scripts/backup-to-neon.sh` | Full logical mirror to one Neon target | Destructive mirror, not retained history; current pipeline is not fully fail-closed |
 
-| Gap | Impact | Fix |
-|---|---|---|
-| ufw inactive and FastAPI host binding | FastAPI port 8000 is published on all interfaces; PostgreSQL and RustFS are unpublished by the production override | Add a production app port override in a future config change; meanwhile block port 8000 with the host firewall and keep all public traffic on the tunnel/Nginx path |
-| Cloudflare API-key rotation deferred | DNS/tunnel automation remains dashboard-managed | Owner will rotate the exposed key later; prefer a scoped token afterward |
-| Tunnel token on host (`/etc/cloudflared/`) | Tunnel hijack if host compromised | Rotate via CF dashboard if suspected |
+The Neon script uses `/bin/sh` without `pipefail` and target
+`ON_ERROR_STOP=0`. Its success line is supplementary evidence only; validate
+the target and a restore independently.
 
-**Resolved baseline:** DNS is live, a Cloudflare Origin CA certificate is installed, Resend is the primary production mail provider with SMTP fallback retained, PostgreSQL 18.4 query observability is enabled, and backups every 2 hours target Neon Postgres with email audit reports. The repository now expects Alembic head `025_reliability_invariants`; confirm the live migration job reports that value after the next deployment rather than treating this document as runtime evidence.
+The repository has no off-host RustFS backup job. This is an open recovery gap.
+RustFS also uses `rustfs/rustfs:latest`, so resolved image digests should be
+captured in release evidence.
 
----
+## Read-only operational snapshot
 
-## 7. Operational Notes
+Run from `/opt/ckc` without shell tracing:
 
-- **Restart tunnel:** `systemctl restart cloudflared`
-- **Tunnel config:** edit in Cloudflare Zero Trust dashboard (remote-managed, no local `config.yml`)
-- **Better Auth IP warning:** expected for direct (non-edge) requests; edge traffic carries `CF-Connecting-IP`/`X-Forwarded-For`
-- **Maintainer log loop:** scheduled externally for 08:00 Asia/Colombo; runs non-interactively with pre-provisioned SSH/Git access, prefers local Docker/Loki observation, and stops before mutation if required access or validation is unavailable
-- **Never route CKC traffic through l4l's Caddy or modify `/opt/l4l`**
+```bash
+npm run diagnose -- --production
+cat .deployed-commit
+docker ps --format '{{.ID}}\t{{.Names}}\t{{.Status}}' | awk '$2 ~ /^l4l-/'
+ss -lntup
+```
 
----
+The diagnostic Python code does not open or print `.env`; the Compose commands
+it invokes may load environment files for variable interpolation. Never use
+`set -x` around production diagnostics.
 
-## 8. Redeploy Procedure
+## Current source-level risks
 
-See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the full runbook.
+- FastAPI is host-published on `0.0.0.0:8000`.
+- The Certbot profile conflicts with L4L port 80.
+- RustFS uses a floating image tag and lacks off-host backup automation.
+- Neon mirror success reporting is not fully fail-closed.
+- Worker lacks a Docker healthcheck and centralized log ingestion.
+- Automatic application rollback does not roll back database changes.
 
-1. Build archive of `backend/ buyers-frontend/ admin-frontend/ super-admin-frontend/ packages/ auth-service/ nginx/ scripts/ docs/` + compose files → upload to `/opt/ckc`
-2. On the host: `docker compose ... build`, then `docker compose ... up -d`
-3. Migrations run automatically as one-shot services before `app`/`auth-service` start
+Host firewall state, disk pressure, certificate validity, Cloudflare Tunnel
+state, and L4L identity remain runtime checks and must be dated when reported.

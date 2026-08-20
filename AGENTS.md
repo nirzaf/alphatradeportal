@@ -1,5 +1,9 @@
 # Memory
 
+> **Documentation baseline:** audited against the current codebase on
+> 2026-08-20. Start at [docs/README.md](docs/README.md) for document ownership,
+> authority, historical-snapshot rules, and the required documentation gate.
+
 ## Project Overview
 See @README.md for project overview and @package.json for the root npm scripts. The
 scripts delegate frontend work to the pnpm workspace; use `npm run ...` for the
@@ -7,9 +11,10 @@ documented aggregate workflows.
 
 Pushing to `main` deploys the exact CI-passed commit to production automatically:
 `.github/workflows/cd.yml` runs on the self-hosted `alphatrade-prod` runner and calls
-`infra/github-runners/deploy-commit` against the live VPS. CI itself (`alphatrade-ci`
-runner, `.github/workflows/ci.yml`) runs only the unit/typecheck suites; the
-integration, E2E, and coverage gates run locally via `npm run test:ci` before pushing.
+`infra/github-runners/deploy-commit` against the live VPS. Hosted CI (`alphatrade-ci`,
+`.github/workflows/ci.yml`) runs documentation/API contract checks, unit/typecheck
+suites, builds, and Compose validation. Integration, E2E, coverage, and operational
+restore gates run locally; `npm run test:ci` is required before pushing a release.
 
 ## Architecture Notes
 
@@ -25,24 +30,48 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
 | `auth-service` | TypeScript / Better Auth + Hono | `auth-service/src/server.ts` | Issues EdDSA JWTs; JWKS at `/api/auth/jwks`; buyer mobile, Admin email, and Super Admin email OTP endpoints; centralized mail delivery |
 | `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist` |
 
-- The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile. `/api/admin/**` routes require an active Admin whose current session has completed the Admin **email OTP** gate; the JWT still exposes this compatibility state as `mfa: true` and the backend's legacy failure code remains `ADMIN_MFA_REQUIRED`. Authenticator TOTP is not the current Admin login gate. Endpoint reference: [docs/API.md](docs/API.md).
+- The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile. Canonical `/api/v1/admin/**` routes require an active Admin whose current session has completed the Admin **email OTP** gate; the JWT still exposes this compatibility state as `mfa: true` and the backend's legacy failure code remains `ADMIN_MFA_REQUIRED`. Authenticator TOTP is not the current Admin login gate. Endpoint reference: [docs/API.md](docs/API.md).
 - Backend schema migrations live in `backend/app/migrations` (Alembic, current head `025_reliability_invariants`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
 - Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python3 scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
-- Order lifecycle: `submitted → approved/rejected → processing → dispatched → delivered`. Submission requires an `Idempotency-Key` header (retained 24h); transitions live in `backend/app/modules/orders/state_machine.py`, notifications fan out via `backend/app/modules/notifications/outbox.py`, and admin review is in `backend/app/modules/orders/admin_router.py`.
+- Order lifecycle: `submitted → approved/rejected/cancelled`, then approved orders
+  can move through `processing → dispatched → delivered`; cancellation is also
+  allowed from `approved` and `processing`, but not after dispatch. Submission
+  accepts an optional `Idempotency-Key` header for 24-hour replay protection;
+  transitions live in
+  `backend/app/modules/orders/state_machine.py`, notifications fan out via
+  `backend/app/modules/notifications/outbox.py`, and admin review is in
+  `backend/app/modules/orders/admin_router.py`.
 - Super Admin Overview is the feature-owned cockpit read model at `backend/app/modules/reporting/cockpit_router.py` and `super-admin-frontend/src/components/cockpit/`; it aggregates bounded period-scoped metrics without exposing raw tables. Provider-accepted communication usage is recorded in `communication_delivery_events` at the auth-service delivery boundary with unique outbox delivery keys and no recipient/body/OTP data.
-- Inventory module is feature-flagged: stock checks/reservations only run when `enable_inventory` is true (`backend/app/platform/settings/config.py`).
+- Inventory is feature-flagged: stock checks/reservations run only when the
+  effective `enable_inventory` value is true. Static defaults live in
+  `backend/app/platform/settings/config.py`; runtime overrides are resolved by
+  `backend/app/platform/settings/runtime_values.py` and managed through
+  `backend/app/modules/administration/runtime_settings.py`.
 - All auth and business email is centralized in `auth-service/src/mailer.ts`. FastAPI calls `/internal/mail/send` via `INTERNAL_MAIL_TOKEN` (`backend/app/platform/email/service.py`); the auth service selects `MAIL_PROVIDER=resend` or the supported SMTP fallback. Production currently uses the Resend HTTPS API. Never expose provider credentials to the browser or commit them.
 - Nginx must match `/api/auth/*` before the general `/api/*` location: auth traffic proxies to `auth-service:3000`, all other application API traffic proxies to FastAPI. Frontends derive the API origin from `VITE_API_URL` or `VITE_BASE_DOMAIN`; do not hard-code a base domain in executable source.
 - `docs/PROJECT_FEATURES.md` is the authoritative spec; its §22 (status matrix) and §24 (navigation guide) must be updated in the same merge as any feature change.
+- Every tracked Markdown file must be indexed by `docs/README.md`. Run
+  `npm run check:docs` whenever behavior, commands, routes, migrations,
+  infrastructure, or documentation changes. Historical audit results must stay
+  explicitly labeled and must not be used as current release evidence.
 - Production hostnames are derived from `BASE_DOMAIN`: `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}`; keep local defaults and production values distinct.
 - Production traffic uses the Cloudflare Tunnel to `127.0.0.1:8081`; the co-located `l4l` Compose project is out of scope and must not be restarted or modified.
 
 ## Code Style Guidelines
 
 - Backend: async SQLAlchemy 2.0 + Pydantic v2 throughout; routers stay thin, business logic belongs in the owning `backend/app/modules/<domain>/` package, and cross-cutting infrastructure belongs in `backend/app/platform/`; extract complex conditions into named booleans; descriptive variable names.
-- Frontend: TypeScript everywhere; API calls go through `buyers-frontend/src/api/` (buyer-specific) or `packages/shared/src/api/` (common) client modules, not inline `fetch`; styling uses **Tailwind CSS 4** (via `@tailwindcss/vite`, `@import "tailwindcss"` in `packages/shared/src/styles/app.css`) with modular design-token, base, utility, and component files in `packages/shared/src/styles/`.
-- **i18n is mandatory:** all user-facing strings must be added to `packages/shared/src/i18n.tsx` (en/ta/si) — do not hardcode UI text.
+- Frontend: TypeScript everywhere; API calls go through the owning
+  `buyers-frontend/src/api/`, `admin-frontend/src/api/`,
+  `super-admin-frontend/src/api/`, or `packages/shared/src/api/` client module,
+  not inline `fetch`; styling uses **Tailwind CSS 4** (via `@tailwindcss/vite`,
+  `@import "tailwindcss"` in `packages/shared/src/styles/app.css`) with modular
+  design-token, base, utility, and component files in `packages/shared/src/styles/`.
+- **i18n is mandatory:** buyer/admin user-facing strings belong in
+  `packages/shared/src/i18n.tsx` with English/Tamil/Sinhala parity. Super Admin
+  is currently English-only; do not imply that portal is localized until its
+  provider and dictionaries are implemented. Do not add new hard-coded buyer or
+  admin copy.
 - Shared compact controls use `IconButton` and `Tooltip` from `@alphatrade/shared`; keep 44px touch targets, accessible names, visible labels for high-consequence actions, and reduced-motion behavior.
 - Desktop side panels may persist their collapsed state in local storage; mobile navigation/filter panels must remain drawer-based with keyboard Escape handling and focus-safe controls.
 - Follow existing patterns in the codebase.
@@ -55,12 +84,14 @@ All commands below are declared verbatim in the listed manifests.
 | --- | --- | --- |
 | `npm run dev` | root `package.json` | Frontend dev server (Vite) |
 | `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend + super-admin-frontend, backend (compileall), auth-service, e2e (tsc) |
+| `npm run check:docs` | root `package.json` | Validate all tracked Markdown files, relative links, documentation-index coverage, portable paths, and current migration-head references |
+| `npm run check:api-contract` | root `package.json` | Regenerate shared OpenAPI TypeScript types and fail on contract drift |
 | `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), shared package Vitest (`test:shared`), buyers-frontend typecheck + Vitest (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), super-admin-frontend Vitest (`test:super-admin-frontend`), auth-service typecheck + Vitest (`test:auth`) |
 | `npm run test:integration` | root `package.json` | Run PostgreSQL integration tests |
 | `npm run test:e2e` | root `package.json` | Run Playwright E2E browser journeys via Mailpit |
 | `npm run test:e2e:logs-otp` | root `package.json` | Run Playwright E2E browser journeys reading traced OTPs from logs |
 | `npm run test:coverage` | root `package.json` | Run test suites and verify coverage floors |
-| `npm run test:ci` | root `package.json` | Full CI gate: build, coverage, integration, and E2E |
+| `npm run test:ci` | root `package.json` | Full local release gate: documentation, build, coverage, integration, and E2E |
 | `npm run test:operational` | root `package.json` | Automated PostgreSQL backup and restore verification drill |
 | `npm run diagnose -- [--production] [--correlation-id ID] [--order-id ID] [--job-id ID]` | root `package.json` | Read-only sanitized release, health, Compose, migration, entity, and focused-log diagnostics |
 | `npm run test:otp` | root `package.json` | Query latest test OTP from isolated container logs or file |
@@ -71,7 +102,13 @@ All commands below are declared verbatim in the listed manifests.
 | `npm run build` / `npm run dev` / `npm run start` | `auth-service/package.json` | Auth-service build / dev / run (`typecheck` runs `tsc --noEmit`) |
 | `npm run auth:migrate` / `npm run auth:generate` / `npm run seed:admin` | `auth-service/package.json` | Better Auth schema migrate / generate / admin seed |
 
-Typical local flow: start the compose stack (`docker compose up -d`) for db/auth/backend/nginx, run `npm run dev` for the buyers frontend (or `npm run dev:super-admin-frontend` / `npm run dev:admin-frontend` for the other SPAs), and validate backend changes with `npm run test`. See [README.md](README.md) for the project overview and [docs/API.md](docs/API.md) for the API reference.
+Typical local flow: start the Compose stack (`docker compose up -d`) for the
+database, auth service, backend, worker, storage, and Nginx dependencies; run
+`npm run dev` for the buyer frontend (or
+`npm run dev:super-admin-frontend` / `npm run dev:admin-frontend` for the other
+SPAs); then run the checks proportional to the change. See
+[README.md](README.md) for setup, [docs/README.md](docs/README.md) for the
+documentation map, and [docs/API.md](docs/API.md) for the API reference.
 
 ## AI Reliability Maps
 

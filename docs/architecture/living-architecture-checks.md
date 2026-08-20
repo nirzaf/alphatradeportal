@@ -1,115 +1,233 @@
-# Living Architecture Checks — ALPHA TRADE CENTRE
+# Living architecture checks
 
-Deterministic checks to keep `docs/architecture/` aligned with the codebase.
-Run locally before a manual deployment or as an operator-invoked pre-commit
-check. The repository has no hosted CI workflows; tests run locally via the
-`scripts/run-*-tests.sh` runners and the coverage gate in `scripts/run-coverage.sh`,
-and deployment remains manual — neither GitHub Actions nor Woodpecker is a
-deployment mechanism.
+> **Status:** Current executable-check guide
+>
+> **Last source audit:** 2026-08-20
+>
+> **Expected migration head:** `025_reliability_invariants`
+>
+> **Documentation authority:** [documentation handbook](../README.md) and
+> [project README](../../README.md)
 
-## 1. Diagram syntax gate
+These checks prevent the architecture model from drifting away from executable
+evidence. Run commands from the repository root. Do not replace a failed check
+with a historical test count or a production screenshot.
+
+## 1. Required checks by change type
+
+| Change | Minimum checks | Documents to review |
+| --- | --- | --- |
+| Any tracked Markdown | `npm run check:docs` | [Documentation handbook](../README.md) index and affected current/historical classification |
+| FastAPI route or schema | OpenAPI export, `npm run check:api-contract`, backend tests | [API guide](../API.md), [project features](../PROJECT_FEATURES.md), evidence index |
+| Migration or database invariant | Derived-head check, backend reliability tests, integration tests | Reliability, deployment, architecture understanding/evidence |
+| Module import or ownership | Architecture test file | Architecture understanding, evidence, modular closeout if historical context changes |
+| Order transition or inventory effect | Backend unit plus PostgreSQL integration | Project features, API guide, reliability, architecture model |
+| Worker, queue, retry, lease, or cleanup | Worker/unit plus integration tests | Reliability, debugging, architecture model, deployment |
+| Auth policy, OTP, JWT, provider, or shutdown | Auth typecheck/tests and backend auth tests | API, registration, reliability, architecture evidence |
+| Frontend root or shared API errors | Shared and all affected SPA tests/builds | Project features, reliability, architecture understanding |
+| CI/CD, Compose, Nginx, or rollback | Workflow/config review, build, Compose validation | Deployment, runner operations, reliability, architecture model |
+
+## 2. Documentation and migration baseline
 
 ```bash
-# Requires graphviz
-for f in docs/architecture/*.dot; do
-  dot -Tsvg "$f" -o /dev/null || exit 1
+npm run check:docs
+test "$(python3 scripts/migration_head.py)" = "025_reliability_invariants"
+```
+
+The migration helper derives the single head from revision/down-revision
+relationships. Do not hard-code an older revision in restore drills or release
+scripts. Migration 025 must remain documented in this file,
+`architecture-understanding.md`, `system-model.evidence.md`, and
+`system-model.summary.md` until a later migration becomes the derived head.
+
+Evidence: [migration-head helper](../../scripts/migration_head.py),
+[migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),
+and [diagnostic tests](../../backend/tests/test_diagnostics.py).
+
+## 3. Modular-monolith boundary gate
+
+```bash
+PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
+```
+
+This suite is the executable architecture contract. It verifies:
+
+- the eight-module dependency DAG exactly, not as a permissive subset;
+- no feature cycles;
+- cross-feature imports only through `public.py` or `worker.py`;
+- stable public-facade exports;
+- platform independence from feature modules;
+- thin `app/main.py` and `app/worker.py` composition roots;
+- model ownership and complete registry import;
+- reporting remains read-only;
+- legacy horizontal packages and active imports remain absent.
+
+When this suite changes, update the DAG and ownership tables in the current
+architecture documents in the same change.
+
+## 4. Lifecycle and reliability gate
+
+```bash
+PYTHONPATH=backend python3 -m pytest -q \
+  backend/tests/test_worker.py \
+  backend/tests/test_reliability_invariants.py \
+  backend/tests/test_object_storage.py \
+  backend/tests/test_diagnostics.py
+npm run test:auth
+```
+
+The source invariants behind these checks are:
+
+| Invariant | Controlling source |
+| --- | --- |
+| FastAPI root has no worker loops | [FastAPI composition root](../../backend/app/main.py) |
+| One worker supervises outbox, product image, media, upload cleanup, and reservation expiry | [Worker composition root](../../backend/app/worker.py) |
+| Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable | [Notification outbox](../../backend/app/modules/notifications/outbox.py) |
+| Pool/connect/command/readiness timeouts are explicit | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
+| RustFS requests have bounded SDK timeouts and attempts | [Object storage](../../backend/app/platform/storage/object_storage.py) |
+| FastAPI, worker, and auth service release resources on shutdown | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [auth lifecycle](../../auth-service/src/server-lifecycle.ts) |
+| Production grants 30 seconds for service shutdown | [Production Compose](../../docker-compose.prod.yml) |
+
+## 5. Order and transaction gate
+
+The state-machine source must continue to encode exactly:
+
+```text
+submitted -> approved, rejected, cancelled
+approved  -> processing, cancelled
+processing -> dispatched, cancelled
+dispatched -> delivered
+```
+
+Rejection and cancellation require reasons. Inventory reservation occurs on
+order creation when enabled; dispatch deducts stock; rejection/cancellation
+release outstanding reservations. Do not infer stock timing from UI labels.
+
+Run the full backend and PostgreSQL integration layers after changing these
+rules:
+
+```bash
+npm run test:backend
+npm run test:integration
+```
+
+Evidence: [state machine](../../backend/app/modules/orders/state_machine.py),
+[order router](../../backend/app/modules/orders/router.py), and
+[inventory service](../../backend/app/modules/inventory/services.py).
+
+## 6. Error, frontend, and diagnostics gate
+
+The backend error contract retains compatible `detail` and adds `code`, safe
+`message`, and `request_id`. Correlation headers must remain present.
+All three frontend roots must remain wrapped by the shared localized
+`ErrorBoundary`, and shared request errors must retain server request IDs.
+
+```bash
+npm run test
+npm run build
+npm run diagnose -- --help
+```
+
+`diagnose` is allowed to read release metadata, health, Compose status,
+migration state, bounded order/job fields, and focused logs. It must not read
+or print `.env`, arbitrary SQL results, personal payloads, credentials, OTPs,
+or provider secrets.
+
+Evidence: [exception handlers](../../backend/app/platform/http/exceptions.py),
+[ErrorBoundary](../../packages/shared/src/components/common/ErrorBoundary.tsx),
+[diagnostic script](../../scripts/diagnose.py), and
+[debugging guide](../DEBUGGING.md).
+
+## 7. Generated API contract gate
+
+```bash
+PYTHONPATH=backend python3 scripts/export_openapi.py
+npm run check:api-contract
+```
+
+As a dated baseline only, `docs/openapi.json` contained **76 paths and 87 HTTP
+operations** on 2026-08-20 at commit `b93342edc0ed`. Do not make that count a
+failing invariant; routes legitimately evolve. Recompute it for architecture
+evidence with:
+
+```bash
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+spec = json.loads(Path("docs/openapi.json").read_text())
+methods = {"get", "post", "put", "patch", "delete", "options", "head", "trace"}
+operations = sum(method in methods for item in spec["paths"].values() for method in item)
+print(f"paths={len(spec['paths'])} operations={operations}")
+PY
+```
+
+Record the source date and commit beside any count placed in a report.
+
+## 8. Test-layer and release gate
+
+| Gate | Scope |
+| --- | --- |
+| `npm run test` | Backend non-integration, shared, three SPAs, auth typecheck/tests |
+| `npm run test:coverage` | Backend and package floors; changed-line coverage when `origin/main` is available |
+| `npm run test:integration` | Disposable/current PostgreSQL schema, constraints, concurrency, durable queues |
+| `npm run test:e2e` | Isolated Compose services and stateful browser journeys |
+| `npm run test:operational` | Backup/restore and migrate-to-derived-head drill |
+| `npm run test:ci` | Complete local documentation, build, coverage, integration, and E2E gate |
+
+GitHub CI intentionally runs unit/typecheck/build/documentation/API/Compose
+checks on `alphatrade-ci`. Docker-backed integration, E2E, and full coverage
+remain required local gates before pushing. Production CD is separate: it runs
+only after successful `main` push CI and deploys that exact successful SHA.
+
+Evidence: [root scripts](../../package.json), [CI workflow](../../.github/workflows/ci.yml),
+[CD workflow](../../.github/workflows/cd.yml), and
+[Playwright configuration](../../playwright.config.ts).
+
+## 9. Exact-SHA deployment and rollback audit
+
+Review these invariants whenever workflows or the deploy wrapper change:
+
+1. CI checks out the event SHA detached.
+2. CD consumes `workflow_run.head_sha` from a successful `main` push.
+3. The production runner verifies its checkout equals that SHA.
+4. The remote archive hash is verified.
+5. Production configuration and image builds succeed in staging before live
+   source mutation.
+6. The previous source is snapshotted without secrets, certificates, backups,
+   caches, or persistent data.
+7. Activation uses `rsync` from the staged exact release.
+8. Readiness, container health, and public route gates run after activation.
+9. A failed post-activation gate attempts automatic previous-source restore
+   and rebuild; database downgrade is not automatic.
+
+Controlling source: [deploy wrapper](../../infra/github-runners/deploy-commit)
+and the [deployment runbook](../DEPLOYMENT.md).
+
+## 10. Diagram and model staleness
+
+DOT/SVG files are supporting views, not authority. If diagram edits are in
+scope, compare them with the current evidence index, regenerate the SVGs, and
+validate syntax:
+
+```bash
+for file in docs/architecture/*.dot; do
+  dot -Tsvg "$file" -o "${file%.dot}.svg"
 done
 ```
 
-Fails if a `.dot` diagram no longer parses.
+If diagram edits are not authorized, leave the assets untouched and state that
+they may lag the Markdown model. Never report an old diagram render as current
+architecture evidence.
 
-## 2. Claim-to-code smoke (evidence freshness)
+## 11. Completion record
 
-The highest-drift claims and their controlling sources — re-run when any
-controlling source changes:
+For a release or architecture review, record:
 
-| Model claim | Controlling source | Smoke check |
-|---|---|---|
-| nginx routes `/api/auth/*` → auth-service, `/api/*` → app | `nginx/snippets/api.conf` | `grep -q proxy_pass http://better_auth nginx/snippets/api.conf` and `grep -q proxy_pass http://fastapi nginx/snippets/api.conf` |
-| Auth = Better Auth + JWT/JWKS; Admin and Super Admin use session-bound email OTP | `auth-service/src/auth-factory.ts`, `auth-service/src/app.ts` | `grep -q 'mfaVerifiedAt' auth-service/src/auth-factory.ts` and `grep -q 'superAdminVerifiedAt' auth-service/src/auth-factory.ts` and `grep -q '/api/auth/admin/request-otp' auth-service/src/app.ts` |
-| Order transitions (submitted→approved/rejected→processing→dispatched→delivered) | `backend/app/modules/orders/state_machine.py` | `grep -q '"submitted": {"approved", "rejected"}' backend/app/modules/orders/state_machine.py` |
-| Idempotency-key required | `backend/app/modules/orders/router.py` | `grep -q 'Idempotency' backend/app/modules/orders/router.py` |
-| Buyer status enum | `backend/app/modules/buyers/models.py` | `grep -q 'pending_approval' backend/app/modules/buyers/models.py` |
-| Admin status PATCH with reason | `backend/app/modules/buyers/admin_router.py` | `grep -q 'REASON_REQUIRED_STATUSES' backend/app/modules/buyers/admin_router.py` |
-| App mail via outbox → internal endpoint | `backend/app/platform/email/service.py` | `grep -q '/internal/mail/send' backend/app/platform/email/service.py` |
-| Auth/internal mail selects Resend HTTPS or SMTP | `auth-service/src/config.ts`, `auth-service/src/mailer.ts` | `grep -q 'MAIL_PROVIDER' auth-service/src/config.ts` and `grep -q 'sendWithResend' auth-service/src/mailer.ts` and `grep -q 'sendMail' auth-service/src/mailer.ts` |
-| Outbox flusher background loop | `backend/app/worker.py` | `grep -q '_outbox_flush_loop' backend/app/worker.py` |
-| Inventory optional (default off) | `backend/app/platform/settings/config.py` | `grep -q 'enable_inventory: bool = False' backend/app/platform/settings/config.py` |
-| Catalog V2 returns cursor metadata and preferred images | `backend/app/modules/catalog/products_router.py`, `backend/app/modules/catalog/service.py` | `grep -q 'nextCursor' backend/app/modules/catalog/products_router.py` and `grep -q 'preferred_image_urls' backend/app/modules/catalog/service.py` |
-| Dependency-aware readiness | `backend/app/main.py`, `nginx/snippets/api.conf`, `docker-compose.yml` | `grep -q '/api/health/ready' backend/app/main.py` and `grep -q 'api/health/ready' nginx/snippets/api.conf docker-compose.yml` |
-| Observability is loopback-only; production Grafana password is required | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -q '127.0.0.1:3100:3100' docker-compose.yml` and `grep -q '127.0.0.1:3001:3000' docker-compose.yml` and `grep -q 'GRAFANA_ADMIN_PASSWORD:?' docker-compose.prod.yml` |
-
-Current deployment smoke checks:
-
-| Deployment claim | Controlling source | Smoke check |
-|---|---|---|
-| Six public hosts share the Cloudflare Tunnel origin | `docs/DEPLOYMENT.md`, `docs/VPS-INFRASTRUCTURE.md` | Verify `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}` are present in the tunnel dashboard and route to `http://127.0.0.1:8081` |
-| Current Alembic head follows the provider-accepted communication ledger plus buyer billing address, invoices/SMS outbox, media library, identity normalization, outbox retry scheduling, outbox processing state, correlation, optimistic locking, staged uploads, PostgreSQL performance observability, stock visibility, order-item adjustments, and pg_trgm search | `backend/app/migrations/versions/024_communication_ledger.py` plus the preceding chain | `cd backend && alembic heads`; expect `024_communication_ledger` |
-| Runtime is pinned to PostgreSQL 18.4 with a dedicated volume | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -q 'postgres:18.4-alpine' docker-compose.yml` and `grep -q 'pgdata18:/var/lib/postgresql' docker-compose.yml` |
-| Migration 012 creates `pg_stat_statements` | `backend/app/migrations/versions/012_postgres_performance_observability.py` | `grep -q 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' backend/app/migrations/versions/012_postgres_performance_observability.py` |
-| Super Admin database access is allowlisted, read-only, bounded, redacted, and audited | `backend/app/modules/administration/database_inspector.py`, `backend/app/modules/administration/router.py` | `grep -q 'ENTITY_REGISTRY' backend/app/modules/administration/database_inspector.py` and `grep -q 'SET TRANSACTION READ ONLY' backend/app/modules/administration/database_inspector.py` and `grep -q 'super_admin_database_records_viewed' backend/app/modules/administration/router.py` |
-| Super Admin logs are Loki-backed, filtered, bounded, exported, and audited | `backend/app/modules/administration/router.py`, `super-admin-frontend/src/components/LogsPanel.tsx` | `grep -q '/logs/export' backend/app/modules/administration/router.py` and `grep -q '_enforce_log_window_limit' backend/app/modules/administration/router.py` and `grep -q 'super_admin_logs_query' backend/app/modules/administration/router.py` |
-| Loki/Vector state survives restarts and Loki retention is enabled | `docker-compose.yml`, `observability/loki/loki-config.yaml`, `observability/vector/vector.toml` | `grep -q 'vector-state:/var/lib/vector' docker-compose.yml` and `grep -q 'retention_enabled: true' observability/loki/loki-config.yaml` and `grep -q 'wal:' observability/loki/loki-config.yaml` |
-| Maintenance automation is non-interactive and fail-safe | `docs/MAINTAINER_LOG_OPERATIONS.md` | `grep -q 'This loop is non-interactive' docs/MAINTAINER_LOG_OPERATIONS.md` and `grep -q 'stop before any mutation' docs/MAINTAINER_LOG_OPERATIONS.md` |
-| Production origin certificate is Cloudflare Origin CA | `docs/DEPLOYMENT.md`, VPS `nginx/ssl/fullchain.pem` | `openssl x509 -in /opt/ckc/nginx/ssl/fullchain.pem -noout -issuer -subject -enddate` |
-
-## 3. Git-change staleness detector
-
-When a controlling source changes, the corresponding diagram must change or the
-check fails (run from repo root):
-
-```bash
-#!/usr/bin/env bash
-# architecture-staleness.sh — fails if a controlling source changed but the
-# diagram/report that cites it was not updated in the same change set.
-set -euo pipefail
-BASE="${1:-origin/main}"
-map_source_to_artifact() {
-  case "$1" in
-    nginx/*|docker-compose*.yml)          echo docs/architecture/system-containers.dot ;;
-    auth-service/src/auth-factory.ts|auth-service/src/auth.ts|auth-service/src/server.ts|auth-service/src/mailer.ts)
-                                          echo docs/architecture/system-containers.dot docs/architecture/business-flow.dot ;;
-    backend/app/modules/orders/state_machine.py)  echo docs/architecture/business-flow.dot docs/architecture/system-model.evidence.md ;;
-    backend/app/modules/orders/router.py|backend/app/modules/buyers/admin_router.py|backend/app/modules/buyers/onboarding_router.py)
-                                          echo docs/architecture/business-flow.dot docs/architecture/architecture-understanding.md ;;
-    backend/app/modules/*/models.py|backend/app/migrations/versions/*.py)
-                                          echo docs/architecture/system-containers.dot docs/architecture/system-model.evidence.md ;;
-    backend/app/platform/settings/config.py)                echo docs/architecture/system-model.evidence.md ;;
-    backend/app/worker.py|backend/app/modules/notifications/outbox.py|backend/app/platform/email/service.py)
-                                          echo docs/architecture/business-flow.dot docs/architecture/system-model.evidence.md ;;
-  esac
-}
-changed=$(git diff --name-only "$BASE"...HEAD)
-for src in $changed; do
-  artifacts=$(map_source_to_artifact "$src")
-  [ -z "$artifacts" ] && continue
-  for artifact in $artifacts; do
-    if ! echo "$changed" | grep -q "^$artifact$"; then
-      echo "STALE: $src changed but $artifact was not updated" >&2
-      exit 1
-    fi
-  done
-done
-echo "architecture artifacts up to date"
-```
-
-## 4. Unknowns checklist (manual review every 30 days)
-
-- [ ] U3: VPS `.env` `enable_inventory` value recorded in the evidence index
-- [ ] U4: notification delivery surface (which events mail vs in-app) resolved
-- [ ] U5: suspended/disabled side effects resolved
-- [ ] U6: retention snapshot writer/cadence identified (producer not found yet)
-- [ ] U7: PostgreSQL 18.4 tuning reviewed against production
-      `pg_stat_statements`, I/O timing, and connection-pressure evidence
-- [ ] Diagrams regenerated: `dot -Tsvg docs/architecture/*.dot`
-- [ ] `system-model.evidence.md` claims re-verified against current code
-
-## 5. Manual release gate
-
-Before the existing manual deployment procedure, run the diagram syntax gate,
-the claim-to-code checks above, `npm run test`, `npm run build`, Compose
-configuration validation, and `git diff --check`. After deployment, verify
-`/api/health/ready`, all portal hostnames, the selected mail provider, and that
-ports 3001/3100 are reachable only through loopback/SSH tunnelling. Do not add a
-GitHub Actions or Woodpecker deployment workflow unless the deployment policy
-changes. Existing GitHub workflows remain validation-only.
+- source commit and branch;
+- migration head derived by the helper;
+- generated-contract date and count, if quoted;
+- commands actually run and their environment;
+- skipped gates with the reason;
+- whether production state was inspected separately;
+- the exact documentation and generated artifacts changed.

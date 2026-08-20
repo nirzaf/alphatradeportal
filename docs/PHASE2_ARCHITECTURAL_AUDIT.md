@@ -1,5 +1,15 @@
 # Phase 2 Architectural Audit
 
+> **Historical snapshot — superseded.** The original audit did not record its
+> capture date, source commit, or toolchain versions. Its test totals and
+> “refactor in progress” language are retained as Phase 2 evidence, not as a
+> description of the current repository. The modular-monolith refactor was
+> subsequently completed and is now enforced by architecture tests. Use the
+> [documentation handbook](README.md), [project README](../README.md),
+> [current architecture understanding](architecture/architecture-understanding.md),
+> [system-model evidence](architecture/system-model.evidence.md), and
+> [reliability contract](RELIABILITY.md) for current decisions.
+
 ## Audit
 
 The repository already had a shared PostgreSQL boundary, centralized Better Auth mail delivery, explicit FastAPI schemas for many core resources, SPA history fallbacks in Nginx, and hardened shared request transport. The main architectural gaps were browser-owned identity reconciliation, inconsistent `/api` routing, handwritten wire DTOs, and manual URL state in the portals.
@@ -28,10 +38,17 @@ Passing checks include `npm run build`, `npm run test`, backend non-integration 
 
 ## Backend modularization progress
 
-The backend refactor is proceeding as a modular monolith. Notifications now own notification HTTP, schemas, models, and outbox processing; Orders own lifecycle/state, overrides, reservation expiry, and order models; Catalog owns catalog queries and staged uploads; Media owns enhancement services; Buyers own the portal-user model; and Administration owns audit, auth-admin, runtime-settings, database-inspection, retention, and system-setting concerns. Platform packages own database/session infrastructure, pagination, observability/redaction, object storage, email transport, and secret cryptography. `app/model_registry.py` is the explicit SQLAlchemy/Alembic model-discovery composition point.
+At the audited snapshot, the backend refactor was still described as
+“proceeding.” The durable conclusion was the intended direction: feature-owned
+business behavior, platform-owned cross-cutting infrastructure, an explicit
+model-discovery composition point, and thin application/worker roots.
 
-The legacy horizontal packages have been removed. The tightly coupled mapped model unit now lives in `app/modules/catalog/models.py`; it retains media and inventory records because their SQLAlchemy relationships are inseparable without a schema/API change. Inventory has an explicit ownership boundary: Catalog owns stock quantities and Orders owns reservation mutations/expiry, all gated by `enable_inventory` (disabled by default).
-
-Authorization policy now lives in `app/modules/administration/permissions.py`, including the intentional buyer-identity dependency required to enforce Admin and Super Admin session elevation. The legacy `app/security/` package has been fully removed; authorization policy is not part of platform infrastructure.
-
-The dependency direction is `modules -> platform`; platform packages do not import business modules. Main and worker are composition roots, while each feature module owns its routes, schemas, models, and domain jobs.
+The current implementation completes that direction. Media assets and jobs
+are owned by `backend/app/modules/media/models.py`; stock adjustments and
+inventory operations are owned by `backend/app/modules/inventory/`; the
+catalog owns product and product-image records. Authorization policy is now
+owned by `backend/app/platform/auth/access.py`, while buyer identity remains in
+the buyers module. Cross-feature imports use reviewed `public.py` or
+`worker.py` facades, and `backend/tests/test_architecture.py` enforces the exact
+acyclic dependency graph, composition roots, model ownership, and removal of
+legacy horizontal packages.
