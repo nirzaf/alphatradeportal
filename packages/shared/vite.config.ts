@@ -18,6 +18,7 @@ export default defineConfig({
         "src/components/common/ErrorBoundary.tsx",
       ],
       reporter: ["text", "cobertura"],
+      thresholds: { lines: 50, branches: 45 },
     },
   },
 });

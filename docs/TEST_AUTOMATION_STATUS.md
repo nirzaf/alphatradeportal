@@ -1,0 +1,56 @@
+# Test Automation Status
+
+> **Status:** Current implementation record
+> **Last updated:** 2026-08-20
+
+This document records the executable test gates and the remaining operational
+boundary. The two supplied pre-change planning documents remain historical
+discovery artifacts; they are not release evidence.
+
+## Blocking gates
+
+| Gate | Command/workflow | Purpose |
+| --- | --- | --- |
+| Fast CI | `CI` | Unit tests, typechecks, builds, docs, API contract, and Compose validation |
+| Full release | `Release Gate` / `npm run test:ci` | Coverage, disposable PostgreSQL integration, and blocking Playwright E2E |
+| Changed-line coverage | `npm run test:coverage` | Per-service floors plus 80% changed executable-line coverage |
+| Browser smoke/regression | `npm run test:e2e:blocking` | Isolated Chromium journeys excluding quarantine-tagged tests |
+
+Production CD consumes only a successful `Release Gate` run for the exact
+`main` push SHA. The repository still requires GitHub branch protection to mark
+the workflow checks as required; workflow files alone cannot enable that setting.
+
+## Playwright suites
+
+- `@smoke` covers the shortest high-value authentication, authorization, and
+  order journeys.
+- `@regression` covers broader cross-portal, media, responsive, and stateful
+  journeys.
+- `@quarantine` is reserved for tests with a documented owner, failure reason,
+  and expiry date. Quarantine runs are warn-only and always publish artifacts.
+- No test is currently quarantined.
+
+## Coverage policy
+
+The 2026-08-20 local baseline and enforced floors are:
+
+| Package | Baseline lines / branches | Enforced floor lines / branches |
+| --- | ---: | ---: |
+| Backend | 69.63% / 47.48% | 55% / 45% |
+| Buyer SPA | 57.55% / 75.79% | 50% / 50% |
+| Admin SPA | 55.67% / 67.94% | 50% / 50% |
+| Super Admin SPA | 87.57% / 74.54% | 80% / 60% |
+| Shared package | 94.70% / 65.54% | 50% / 45% |
+| Auth service | 81.15% / 75.77% | 65% / 55% |
+
+Coverage floors are intentionally conservative and must never be raised above
+the measured baseline in the same change. New or changed executable lines must
+maintain at least 80% diff coverage. Floors are ratcheted upward only after a
+successful release-gate baseline is recorded.
+
+## Operational boundary
+
+`npm run test:operational` remains a manual, warn-only backup/restore drill
+against an explicitly isolated target. It is not part of production CD and
+must never be pointed at the live database or media store without separate
+authorization.

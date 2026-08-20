@@ -123,11 +123,11 @@ reporting -> buyers, catalog, notifications, orders
 
 | Claim | Confidence | Evidence |
 | --- | --- | --- |
-| Root scripts separate unit, coverage, PostgreSQL integration, E2E, operational restore, and full local release gates | Source-confirmed | [Root scripts](../../package.json), [integration runner](../../scripts/run-integration-tests.sh), [E2E runner](../../scripts/run-e2e-tests.sh), [coverage runner](../../scripts/run-coverage.sh), [restore drill](../../scripts/test-backup-restore.sh) |
+| Root scripts separate unit, coverage, PostgreSQL integration, E2E, operational restore, and full release gates | Source-confirmed | [Root scripts](../../package.json), [integration runner](../../scripts/run-integration-tests.sh), [E2E runner](../../scripts/run-e2e-tests.sh), [coverage runner](../../scripts/run-coverage.sh), [restore drill](../../scripts/test-backup-restore.sh), [Release Gate](../../.github/workflows/release-gate.yml) |
 | Stateful E2E journeys run once; responsive tests can repeat across requested browser/device projects | Source-confirmed | [Playwright configuration](../../playwright.config.ts) |
 | GitHub CI fetches the exact event SHA and runs unit/typecheck/build/docs/API/Compose checks on `alphatrade-ci` | Source-confirmed | [CI workflow](../../.github/workflows/ci.yml) |
-| Integration, E2E, and full coverage remain local pre-push gates | Source-confirmed | [Root scripts](../../package.json), [CI workflow](../../.github/workflows/ci.yml), [documentation handbook](../README.md) |
-| CD deploys only the exact successful `main` CI SHA on `alphatrade-prod` | Source-confirmed | [CD workflow](../../.github/workflows/cd.yml) |
+| Release Gate runs integration, E2E, and full coverage before deployment | Source-confirmed | [Release Gate workflow](../../.github/workflows/release-gate.yml), [documentation handbook](../README.md) |
+| CD deploys only the exact successful `main` Release Gate SHA on `alphatrade-prod` | Source-confirmed | [CD workflow](../../.github/workflows/cd.yml) |
 | Deployment builds in staging before live mutation and automatically restores the previous source snapshot after a failed post-activation gate | Source-confirmed | [Deploy wrapper](../../infra/github-runners/deploy-commit), [reliability contract](../RELIABILITY.md) |
 | Automatic rollback covers source and rebuild; database downgrade is not automatic | Source-confirmed | [Deploy wrapper](../../infra/github-runners/deploy-commit), [deployment runbook](../DEPLOYMENT.md) |
 

@@ -15,7 +15,7 @@ verified in GitHub and on the runner host.
 | Runner | Exact labels | Purpose | Production capability |
 | --- | --- | --- | --- |
 | CI | `self-hosted,linux,alphatrade-ci` | Unit/typecheck, documentation/API contract, builds, Compose validation | None |
-| Production | `self-hosted,linux,alphatrade-prod` | Deploy one successful CI push SHA | Root SSH deployment through read-only-mounted key and known-hosts files |
+| Production | `self-hosted,linux,alphatrade-prod` | Deploy one successful Release Gate push SHA | Root SSH deployment through read-only-mounted key and known-hosts files |
 
 The production key file is mounted read-only inside the runner container. The
 credential itself is not read-only: it authorizes root-level deployment on the
@@ -82,8 +82,10 @@ Current GitHub CI scope:
 - backend, three frontend, auth-service, and E2E TypeScript builds; and
 - test and production Compose configuration validation.
 
-GitHub CI does not run coverage, PostgreSQL integration tests, Playwright E2E,
-or the operational restore drill.
+The fast `CI` workflow does not run coverage, PostgreSQL integration tests, or
+Playwright E2E. The separate `Release Gate` workflow runs the Docker-backed
+coverage, integration, and blocking Playwright stages before CD. The
+operational restore drill remains manual and warn-only.
 
 ## Required local gates
 
@@ -101,14 +103,15 @@ for migration, database, backup, or restore changes:
 npm run test:operational
 ```
 
-There is no source-controlled GitHub E2E workflow and no supported claim that
-an E2E job runs on `alphatrade-ci`.
+The source-controlled `Release Gate` workflow runs Docker-backed coverage,
+integration, and blocking Chromium E2E on `alphatrade-ci`. Quarantine E2E is
+warn-only and cannot authorize deployment.
 
 ## Production CD trigger
 
 [`cd.yml`](../.github/workflows/cd.yml) uses `workflow_run`:
 
-- upstream workflow name: `CI`;
+- upstream workflow name: `Release Gate`;
 - type: `completed`;
 - branch: `main`;
 - required conclusion: `success`;

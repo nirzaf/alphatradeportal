@@ -1,0 +1,10 @@
+[Unit]
+Description=Run nightly AlphaTrade backup verification
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 UTC
+Persistent=true
+Unit=alphatrade-backup-verify.service
+
+[Install]
+WantedBy=timers.target

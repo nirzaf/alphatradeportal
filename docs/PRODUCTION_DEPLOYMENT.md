@@ -89,6 +89,8 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 
 ### Mail
 
+- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY` and a valid `USESEND_FROM` mailbox or alias.
+- `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.
 - `MAIL_FALLBACK_PROVIDER=smtp` is useful only when valid SMTP credentials are
@@ -206,16 +208,28 @@ The deployment source snapshot under `deploy-backups/` is not a database or
 object-storage backup. Automated CD does not run `pg_dump`.
 
 `npm run test:operational` validates an isolated PostgreSQL dump/restore and
-checks the dynamically derived migration head. It does not validate production
-data, Neon, or RustFS.
+checks the dynamically derived migration head. It also exercises the test
+RustFS bucket when Docker is available, including original and optimized media
+objects plus database-to-object reference checks. It does not validate
+production data, Neon, or SharePoint credentials.
 
-`scripts/backup-to-neon.sh` is a destructive full logical mirror, not retained
-point-in-time history. Its current shell pipeline lacks `pipefail` and uses
-target `ON_ERROR_STOP=0`; a logged success must be independently verified.
+`scripts/backup-to-neon.sh` remains a destructive warm recovery mirror, not
+retained point-in-time history. It is fail-closed (`pipefail` and
+`ON_ERROR_STOP=1`); historical recovery comes from
+`scripts/backup-postgres-archive.sh`, which creates encrypted custom-format
+archives and uploads them to a restricted off-host destination.
 
-The repository has no off-host RustFS backup job. A production recovery plan
-must cover both PostgreSQL and object storage. See the backup and restore
-procedure in [DEPLOYMENT.md](./DEPLOYMENT.md).
+Production media backup is append-preserving: `rclone copy` transfers the
+entire `products` bucket, including `products/staged/` originals and
+`products/optimized/` derivatives, to the configured SharePoint destination.
+The 15-minute recent job uses `--max-age 48h --no-traverse`; the nightly
+reconciliation has no age filter. Routine `sync` is intentionally prohibited.
+`scripts/verify-rustfs-backup.sh` runs one-way checks, and
+`scripts/verify-media-references.py` confirms database image references still
+resolve through RustFS. Configure `/etc/ckc-backup.env` and install the
+templates under `infra/systemd/`; credentials and `rclone.conf` remain
+root-only and outside Git. See the backup and restore procedure in
+[DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## L4L boundary
 
@@ -233,7 +247,8 @@ containers, or change host ports 80/443.
 
 - FastAPI remains host-published on all interfaces at port 8000.
 - RustFS uses a floating image tag.
-- No repository-controlled off-host RustFS backup exists.
+- SharePoint/rclone tenant provisioning and version-history policy must still
+  be completed and verified on the production tenant.
 - Neon mirror success detection is not fully fail-closed.
 - Auth-service health does not check its database or JWKS behavior.
 - Worker has no healthcheck and is absent from centralized Vector/Loki logs.

@@ -7,6 +7,7 @@ const requestedBrowsers = (process.env.E2E_BROWSERS ?? "chromium")
 
 const forceViteDeps = process.env.E2E_FORCE_VITE_DEPS?.trim().toLowerCase() === "true" ? "--force" : "";
 const includeMobile = process.env.E2E_MOBILE?.trim().toLowerCase() !== "false";
+const suite = process.env.E2E_SUITE?.trim().toLowerCase() ?? "all";
 const apiProxyTarget = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
 const authProxyTarget = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
 const viteProxyEnvironment = `API_PROXY_TARGET=${apiProxyTarget} AUTH_PROXY_TARGET=${authProxyTarget}`;
@@ -86,6 +87,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
   outputDir: "test-results",
+  grepInvert: suite === "blocking" ? /@quarantine/ : undefined,
+  grep: suite === "quarantine" ? /@quarantine/ : undefined,
   use: {
     trace: "on-first-retry",
     screenshot: "only-on-failure",

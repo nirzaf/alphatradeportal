@@ -199,21 +199,24 @@ authenticated and canonical under `/api/v1/super-admin/logs`.
 
 ## Backup topology and gaps
 
-There are three distinct mechanisms:
+There are four distinct mechanisms:
 
 | Mechanism | What it protects | Limitation |
 | --- | --- | --- |
 | `deploy-backups/pre-<sha>.tar.gz` | Previous application source | Same host; excludes DB, RustFS, secrets, and certificates |
 | Approved `pg_dump -Fc` | PostgreSQL and Better Auth tables in the shared database | Must be copied off-host and restore-tested; not automatic in CD |
-| `scripts/backup-to-neon.sh` | Full logical mirror to one Neon target | Destructive mirror, not retained history; current pipeline is not fully fail-closed |
+| `scripts/backup-to-neon.sh` | Fail-closed destructive logical mirror to one Neon target | Not retained history; historical recovery comes from the encrypted archive |
+| `scripts/backup-rustfs-to-sharepoint.sh` + `scripts/backup-postgres-archive.sh` | Append-preserving media copy (15-min recent with `--max-age 48h --no-traverse` + nightly full reconcile) and encrypted historical DB archives (`age` + SHA-256, hourly/daily/weekly/monthly promotion via `rclone copy`) | Requires `/etc/ckc-backup.env`, `rclone.conf` (root-only), and `AGE_RECIPIENT`/`RCLONE_*_DEST`; SharePoint version history and tenant provisioning remain operator-owned |
 
-The Neon script uses `/bin/sh` without `pipefail` and target
-`ON_ERROR_STOP=0`. Its success line is supplementary evidence only; validate
-the target and a restore independently.
-
-The repository has no off-host RustFS backup job. This is an open recovery gap.
-RustFS also uses `rustfs/rustfs:latest`, so resolved image digests should be
-captured in release evidence.
+The Neon script is now fail-closed (`set -Eeuo pipefail`, target
+`ON_ERROR_STOP=1`), so every `pg_dump`/`psql` failure fails the job. Validate
+the target and a restore independently and use the encrypted archive for
+point-in-time recovery. Media backups use `rclone copy` (not `sync`) so
+destination-only historical objects survive source deletion; verify with
+`scripts/verify-rustfs-backup.sh` and `scripts/verify-media-references.py` using
+the systemd templates in `infra/systemd/`. RustFS also uses
+`rustfs/rustfs:latest`, so resolved image digests should be captured in release
+evidence.
 
 ## Read-only operational snapshot
 
@@ -234,8 +237,8 @@ it invokes may load environment files for variable interpolation. Never use
 
 - FastAPI is host-published on `0.0.0.0:8000`.
 - The Certbot profile conflicts with L4L port 80.
-- RustFS uses a floating image tag and lacks off-host backup automation.
-- Neon mirror success reporting is not fully fail-closed.
+- RustFS uses a floating image tag; media recovery depends on the operator-provisioned SharePoint/rclone path and version-history policy.
+- Neon mirror remains a destructive warm copy; retained recovery depends on the encrypted archive workflow.
 - Worker lacks a Docker healthcheck and centralized log ingestion.
 - Automatic application rollback does not roll back database changes.
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Verify AlphaTrade RustFS SharePoint backup and database media references
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ckc/scripts/verify-rustfs-backup.sh size
+ExecStart=/bin/bash -lc 'cd /opt/ckc && DATABASE_URL="$DATABASE_URL" RUSTFS_ENDPOINT="$RUSTFS_ENDPOINT" RUSTFS_ACCESS_KEY="$RUSTFS_ACCESS_KEY" RUSTFS_SECRET_KEY="$RUSTFS_SECRET_KEY" RUSTFS_BUCKET="$RUSTFS_BUCKET" python3 scripts/verify-media-references.py'
+EnvironmentFile=/etc/ckc-backup.env
+User=root

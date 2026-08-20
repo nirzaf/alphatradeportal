@@ -12,7 +12,7 @@ import {
   signTestJwt,
 } from "./helpers";
 
-test("cookie session issues a JWT accepted by FastAPI", async () => {
+test("@smoke cookie session issues a JWT accepted by FastAPI", async () => {
   const session = await playwrightRequest.newContext();
   await apiSignIn(session, "buyer@e2e.example.com");
   const token = await accessToken(session);
@@ -25,7 +25,7 @@ test("cookie session issues a JWT accepted by FastAPI", async () => {
   await session.dispose();
 });
 
-test("unfamiliar signing keys refresh JWKS and invalid claims remain rejected", async () => {
+test("@regression unfamiliar signing keys refresh JWKS and invalid claims remain rejected", async () => {
   const session = await playwrightRequest.newContext();
   await apiSignIn(session, "buyer@e2e.example.com");
   const originalToken = await accessToken(session);
@@ -59,7 +59,7 @@ test("unfamiliar signing keys refresh JWKS and invalid claims remain rejected", 
 });
 
 for (const status of ["suspended", "disabled"] as const) {
-  test(`${status} buyer is rejected despite a valid JWT`, async () => {
+  test(`@regression ${status} buyer is rejected despite a valid JWT`, async () => {
     const session = await playwrightRequest.newContext();
     await apiSignIn(session, `${status}@e2e.example.com`);
     const token = await accessToken(session);
@@ -71,7 +71,7 @@ for (const status of ["suspended", "disabled"] as const) {
   });
 }
 
-test("admin email OTP elevates the session and JWT", async () => {
+test("@smoke admin email OTP elevates the session and JWT", async () => {
   const session = await playwrightRequest.newContext({ extraHTTPHeaders: { Origin: ADMIN_URL } });
   await apiSignIn(session, "admin@e2e.example.com");
 

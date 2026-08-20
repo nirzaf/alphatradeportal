@@ -5,6 +5,13 @@ import type { components } from "@alphatrade/shared";
 type OrderListWire = components["schemas"]["OrderListResponse"];
 type OrderDetailWire = components["schemas"]["OrderDetailOut"];
 
+function createIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `buyer-order-${crypto.randomUUID()}`;
+  }
+  return `buyer-order-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 function toOrderDetail(order: OrderDetailWire): OrderDetail {
   return {
     ...order,
@@ -40,9 +47,13 @@ function toOrderDetail(order: OrderDetailWire): OrderDetail {
   };
 }
 
-export function submitOrder(items: Array<{ product_id: number; quantity: number }>) {
+export function submitOrder(
+  items: Array<{ product_id: number; quantity: number }>,
+  idempotencyKey = createIdempotencyKey(),
+) {
   return request<{ ok: boolean; order_number: string; total: number; items: number }>("/orders", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ items }),
   });
 }

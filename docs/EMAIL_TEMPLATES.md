@@ -384,11 +384,11 @@ All 19 email templates share a responsive HTML email shell designed to render cl
    - Backend business actions write to `email_outbox` in the same database transaction.
    - Background worker processes rows asynchronously via `outbox_service.py` with automatic retries, exponential backoff, and scheduled retry timestamps (`next_attempt_at`).
 
-2. **Primary Provider (Resend HTTPS API)**:
+2. **Primary Provider (UseSend HTTPS API)**:
    - Centralized sender: `mail@alphatradecentre.com`
    - Display Name: `Alpha Trade Centre`
    - High priority headers applied for authentication/OTP messages (`X-Priority: 1`).
 
-3. **Secondary Provider (SMTP Fallback)**:
-   - If Resend returns an error or times out, the auth service mailer automatically falls back to SMTP (`MAIL_FALLBACK_PROVIDER=smtp`) with strict TLS verification.
-   - Zero lost messages during third-party provider outages.
+3. **Secondary Provider (Resend Fallback)**:
+   - If UseSend returns an error or times out, the auth service mailer automatically falls back to Resend (`MAIL_FALLBACK_PROVIDER=resend`) using the same durable idempotency key; SMTP remains available as `MAIL_FALLBACK_PROVIDER=smtp` for development/rollback.
+   - Zero lost messages during third-party provider outages when a fallback is configured.

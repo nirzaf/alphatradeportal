@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Verify database image references resolve to objects in RustFS.
+
+This is intentionally read-only. It checks direct object keys first, then
+derives keys from the public URL format used by the application.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+from pathlib import Path
+from urllib.parse import urlparse
+
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+
+def key_from_url(value: str, bucket: str) -> str | None:
+    parsed = urlparse(value)
+    path = parsed.path.lstrip("/")
+    if not path:
+        return None
+    if path == bucket:
+        return None
+    if path.startswith(bucket + "/"):
+        return path[len(bucket) + 1 :]
+    if path.startswith(("products/", "media/")):
+        return path
+    marker = bucket + "/"
+    if marker in path:
+        return path.split(marker, 1)[1]
+    return None
+
+
+async def collect_references(session: AsyncSession) -> list[dict[str, str]]:
+    queries = {
+        "media_asset": "SELECT object_key AS value FROM media_assets WHERE status <> 'deleted'",
+        "staged_upload": "SELECT object_key AS value FROM staged_product_uploads WHERE status <> 'deleted'",
+        "product_image": "SELECT url AS value FROM product_images WHERE url IS NOT NULL",
+        "product_image_url": "SELECT image_url AS value FROM products WHERE image_url IS NOT NULL",
+        "optimized_url": "SELECT optimized_url AS value FROM product_image_enhancements WHERE optimized_url IS NOT NULL",
+        "candidate_url": "SELECT candidate_url AS value FROM product_image_enhancements WHERE candidate_url IS NOT NULL",
+        "media_enhanced_url": "SELECT enhanced_url AS value FROM media_assets WHERE enhanced_url IS NOT NULL AND status <> 'deleted'",
+    }
+    references: list[dict[str, str]] = []
+    for source, query in queries.items():
+        for row in (await session.execute(text(query))).mappings():
+            value = str(row["value"]).strip()
+            if value:
+                references.append({"source": source, "value": value})
+    return references
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--status-file", default=os.getenv("BACKUP_STATUS_DIR", "/var/lib/ckc-backup") + "/media-reference-last-success.json")
+    args = parser.parse_args()
+    database_url = os.environ["DATABASE_URL"]
+    bucket = os.getenv("RUSTFS_BUCKET", "products")
+    client = boto3.client(
+        "s3",
+        endpoint_url=os.getenv("RUSTFS_ENDPOINT", "http://rustfs:9000"),
+        aws_access_key_id=os.environ["RUSTFS_ACCESS_KEY"],
+        aws_secret_access_key=os.environ["RUSTFS_SECRET_KEY"],
+    )
+    engine = create_async_engine(database_url)
+    try:
+        async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as session:
+            references = await collect_references(session)
+    finally:
+        await engine.dispose()
+
+    seen: set[str] = set()
+    missing: list[dict[str, str]] = []
+    unresolved: list[dict[str, str]] = []
+    for reference in references:
+        value = reference["value"]
+        key = value if "://" not in value else key_from_url(value, bucket)
+        if not key:
+            unresolved.append(reference)
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            client.head_object(Bucket=bucket, Key=key)
+        except (BotoCoreError, ClientError) as exc:
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "unknown")
+            missing.append({**reference, "key": key, "error": str(code)})
+
+    report = {
+        "status": "success" if not missing and not unresolved else "failed",
+        "databaseReferences": len(references),
+        "rustfsReferencedObjects": len(seen),
+        "missing": missing,
+        "unresolved": unresolved,
+    }
+    status_path = Path(args.status_file)
+    status_path.parent.mkdir(parents=True, exist_ok=True)
+    status_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    return 0 if report["status"] == "success" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

@@ -35,7 +35,7 @@ The production path is automatic and exact-commit based:
 
 1. `CI` runs for pull requests to `main` and pushes to `main` on
    `[self-hosted, linux, alphatrade-ci]`.
-2. `Production CD` listens for a completed `workflow_run` named `CI` on
+2. `Production CD` listens for a completed `workflow_run` named `Release Gate` on
    `main`.
 3. CD proceeds only when the upstream conclusion is `success`, the upstream
    branch is `main`, and the upstream event was `push`.
@@ -51,12 +51,13 @@ There is no production `workflow_dispatch`. Pull-request CI never deploys.
 | Gate | Current scope |
 | --- | --- |
 | GitHub CI | Unit tests and typechecks for backend, shared, buyer, Admin, Super Admin, and auth; documentation and API-contract checks; all builds; test and production Compose configuration validation |
-| Local release gate | `npm run test:ci`: documentation, build, coverage, PostgreSQL integration, and Playwright E2E |
+| Release gate | Hosted `Release Gate` workflow or local `npm run test:ci`: documentation, build, coverage, PostgreSQL integration, and blocking Playwright E2E |
 | Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci` |
 | Production CD | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
-GitHub CI does not run coverage, PostgreSQL integration, E2E, or the restore
-drill. Run the local gate before pushing a release candidate:
+The fast `CI` workflow does not run the Docker-backed coverage, PostgreSQL
+integration, or E2E stages. The hosted `Release Gate` workflow runs those stages
+before Production CD. Run the local gate before pushing a release candidate:
 
 ```bash
 npm run check:docs
@@ -315,22 +316,30 @@ test -s "$BACKUP_FILE"
 Re-run migration, readiness, authentication, order, invoice, worker, and
 provider smoke checks before reopening the incident.
 
-`npm run test:operational` is an isolated test-data restore drill. It does not
-validate a production dump, the Neon target, or RustFS recovery.
+`npm run test:operational` is an isolated test-data restore drill. It validates
+the PostgreSQL records and, when the test RustFS service is available, the
+original/optimized media objects and their database references. It does not
+validate a production dump, the Neon target, or SharePoint credentials.
 
 ## Neon mirror and object-storage recovery
 
 `scripts/backup-to-neon.sh` streams a destructive full logical mirror to a Neon
-target. It is not a retained point-in-time backup. The current shell pipeline
-does not use `pipefail`, and target `psql` uses `ON_ERROR_STOP=0`; therefore a
-logged `SUCCESS` is not sufficient proof that every dump or restore statement
-succeeded. Treat the job as supplementary until it is made fail-closed and a
-restore is independently verified.
+target. It is not a retained point-in-time backup. The pipeline is now
+fail-closed with Bash strict mode, `pipefail`, and target `ON_ERROR_STOP=1`.
+Use `scripts/backup-postgres-archive.sh` for encrypted historical custom-format
+archives and independently verify every restore.
 
-The repository currently has no off-host RustFS backup job. Product and media
-objects remain a recovery gap even when PostgreSQL is recoverable. RustFS also
-uses the floating `rustfs/rustfs:latest` image tag, so record the resolved image
-digest for releases and incident evidence.
+Production media uses `scripts/backup-rustfs-to-sharepoint.sh`: a 15-minute
+recent `rclone copy` with `--max-age 48h --no-traverse` and a nightly full
+reconciliation. It backs up the entire `products` bucket, including staged
+originals and optimized derivatives; routine `sync` is prohibited so
+destination-only historical objects survive source deletion. Install the
+systemd templates in `infra/systemd/`, configure root-only
+`/etc/ckc-backup.env` and `rclone.conf`, and run the one-way checks plus
+`scripts/verify-media-references.py`. SharePoint version history and tenant
+provisioning remain operator-owned. RustFS also uses the floating
+`rustfs/rustfs:latest` image tag, so record the resolved image digest for
+releases and incident evidence.
 
 ## Secrets and persistent files
 
@@ -348,6 +357,8 @@ release archives. The validator requires non-placeholder values for:
 
 Provider requirements are conditional:
 
+- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY` and a valid `USESEND_FROM` mailbox or alias.
+- `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.
 - An SMTP fallback is operational only when its credentials are configured;

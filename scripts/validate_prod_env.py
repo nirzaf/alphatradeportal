@@ -140,12 +140,25 @@ def validate_production_env(env_path: Path) -> list[str]:
         resend_key = env.get("RESEND_API_KEY", "").strip()
         if is_placeholder(resend_key):
             errors.append("RESEND_API_KEY is required when MAIL_PROVIDER=resend.")
+    elif mail_provider == "usesend":
+        usesend_key = env.get("USESEND_API_KEY", "").strip()
+        if is_placeholder(usesend_key):
+            errors.append("USESEND_API_KEY is required when MAIL_PROVIDER=usesend.")
+        usesend_from = env.get("USESEND_FROM", "mail@alphatradecentre.com").strip()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", usesend_from):
+            errors.append("USESEND_FROM must be a valid mailbox or alias when MAIL_PROVIDER=usesend.")
     elif mail_provider == "smtp":
         smtp_password = env.get("SMTP_PASSWORD", "").strip()
         if is_placeholder(smtp_password):
             errors.append("SMTP_PASSWORD is required when MAIL_PROVIDER=smtp.")
     else:
-        errors.append(f"Unsupported MAIL_PROVIDER '{mail_provider}'. Must be 'resend' or 'smtp' in production.")
+        errors.append(f"Unsupported MAIL_PROVIDER '{mail_provider}'. Must be 'usesend', 'resend', or 'smtp' in production.")
+
+    fallback_provider = env.get("MAIL_FALLBACK_PROVIDER", "smtp").lower().strip()
+    if fallback_provider not in ("disabled", "smtp", "resend"):
+        errors.append("MAIL_FALLBACK_PROVIDER must be 'disabled', 'smtp', or 'resend' in production.")
+    elif fallback_provider == "resend" and is_placeholder(env.get("RESEND_API_KEY", "").strip()):
+        errors.append("RESEND_API_KEY is required when MAIL_FALLBACK_PROVIDER=resend.")
 
     return errors
 

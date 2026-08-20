@@ -126,6 +126,9 @@ services:
       MAIL_FALLBACK_PROVIDER: ${MAIL_FALLBACK_PROVIDER:-smtp}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_API_BASE_URL: ${RESEND_API_BASE_URL:-https://api.resend.com}
+      USESEND_API_KEY: ${USESEND_API_KEY:-}
+      USESEND_API_BASE_URL: ${USESEND_API_BASE_URL:-https://mailserver.quadrate.lk/api/v1}
+      USESEND_FROM: ${USESEND_FROM:-mail@alphatradecentre.com}
       MAIL_REQUEST_TIMEOUT_MS: ${MAIL_REQUEST_TIMEOUT_MS:-10000}
 
   app:

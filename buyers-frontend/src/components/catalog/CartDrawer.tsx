@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Product } from "@alphatrade/shared";
 import { useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -17,6 +17,13 @@ type Props = {
   showToast: (msg: string) => void;
   paymentDisclaimer?: string;
 };
+
+function createSubmissionKey(): string {
+  const randomUuid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `buyer-order-${randomUuid}`;
+}
 
 export default function CartDrawer({
   products,
@@ -38,6 +45,7 @@ export default function CartDrawer({
     paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   const [reviewOpen, setReviewOpen] = useState(false);
+  const submissionRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const productCount = Object.keys(cart).length;
 
@@ -47,9 +55,17 @@ export default function CartDrawer({
       product_id: Number(id),
       quantity: qty,
     }));
+    const fingerprint = JSON.stringify(orderItems);
+    if (submissionRef.current?.fingerprint !== fingerprint) {
+      submissionRef.current = {
+        fingerprint,
+        key: createSubmissionKey(),
+      };
+    }
     try {
-      const res = await submitAction.run(() => submitOrder(orderItems));
+      const res = await submitAction.run(() => submitOrder(orderItems, submissionRef.current?.key));
       if (!res) return;
+      submissionRef.current = null;
       clear();
       onClose();
       showToast(t("orderSubmitted", { id: res.order_number }));

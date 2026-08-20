@@ -51,7 +51,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Super Admin Portal | React 19 + Vite 6 | Super Admin cockpit plus user management, bulk actions, order overrides, curated database inspection, live logs, settings, audit, communications, and health; email-OTP elevation required |
 | Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
 | Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
-| Email delivery | Resend HTTPS API (production); SMTP fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
+| Email delivery | UseSend HTTPS API (production); Resend fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
 | SMS delivery | Text.lk via `sms_outbox` queue | Mandatory buyer registration OTP, invoice download links, promotional campaign broadcasts |
 | Background worker | Python async supervisor | Processes email/SMS outboxes, reservation expiry, staged-upload cleanup, product-image enhancement, and media enhancement jobs with recoverable claims |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
@@ -121,7 +121,7 @@ AlphaTradeBuyersPortal/
 │   │   ├── auth-factory.ts         # Better Auth factory: JWT, sessions, mobile auth, compatibility 2FA plugin, elevation claims
 │   │   ├── auth.ts                 # Better Auth config (delegates to factory)
 │   │   ├── config.ts               # Env-based config (required vars, production assertions)
-│   │   ├── mailer.ts               # Central mailer: Resend HTTPS API with SMTP fallback
+│   │   ├── mailer.ts               # Central mailer: UseSend HTTPS API with Resend/SMTP fallback
 │   │   ├── delivery-ledger.ts      # Provider-accepted replay protection
 │   │   ├── communication-metrics.ts # Metadata-only delivery accounting
 │   │   ├── templates.ts            # Email template definitions
@@ -224,7 +224,10 @@ AlphaTradeBuyersPortal/
 │   ├── diagnose.py                 # Read-only sanitized diagnostic snapshot
 │   ├── migration_head.py           # Derive the single Alembic head from source
 │   ├── check-docs.mjs              # Documentation link/index/freshness gate
-│   └── backup-to-neon.sh           # Automated backup every 2 hours to Neon Postgres with email audit report
+│   ├── backup-to-neon.sh           # Fail-closed warm Neon mirror
+│   ├── backup-rustfs-to-sharepoint.sh # Append-preserving media backup
+│   ├── backup-postgres-archive.sh  # Encrypted historical DB archive
+│   └── verify-media-references.py  # DB-to-RustFS reference verification
 ├── products/                       # Product catalog assets and reference images
 ├── docs/README.md                   # Documentation ownership, authority, and maintenance map
 ├── docker-compose.yml              # Local development stack
@@ -384,8 +387,11 @@ Edit `.env` and set all required values. At minimum you need:
 - `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` – Public `https://api.${BASE_DOMAIN}` URL used by auth links and JWT validation in production
 - `AUTH_JWKS_URL` – Internal Better Auth JWKS endpoint in local Compose; public API hostname in production
 - `INTERNAL_MAIL_TOKEN` – FastAPI-to-auth-service mail token
-- `MAIL_PROVIDER` – Selects the centralized mail transport; production currently uses `resend`
+- `MAIL_PROVIDER` – Selects the centralized mail transport (`usesend`, `resend`, or `smtp`); production uses `usesend`
 - `RESEND_API_KEY` – Resend HTTPS API credential, stored only in deployment secrets when `MAIL_PROVIDER=resend`
+- `USESEND_API_KEY` – UseSend gateway API credential, stored only in deployment secrets when `MAIL_PROVIDER=usesend`
+- `USESEND_API_BASE_URL` – UseSend gateway API origin, defaulting to `https://mailserver.quadrate.lk/api/v1`
+- `USESEND_FROM` – Approved Microsoft 365 mailbox or alias, defaulting to `mail@alphatradecentre.com`
 - `SMTP_PASSWORD` – Fallback SMTP credential, required only by the SMTP transport (the current production Compose interpolation still expects it)
 - `CORS_ORIGINS` – Comma-separated allowed origins
 - `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` – Initial admin account
@@ -492,9 +498,11 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run check:docs` | Validate every tracked Markdown file, links, documentation-index coverage, portable paths, and migration-head references |
 | `npm run check:api-contract` | Regenerate the shared OpenAPI client and fail if committed types drift |
 | `npm run test:integration` | Build an isolated PostgreSQL test stack, apply every Alembic migration, and run transactional/concurrency tests |
-| `npm run test:e2e` | Start PostgreSQL, Mailpit, Better Auth, and FastAPI test services and run the critical Chromium Playwright journeys |
+| `npm run test:e2e` | Start PostgreSQL, Mailpit, Better Auth, and FastAPI test services and run all Playwright journeys |
+| `npm run test:e2e:blocking` | Run blocking smoke/regression Playwright journeys, excluding quarantine-tagged tests |
+| `npm run test:e2e:quarantine` | Run quarantine-tagged Playwright tests as a warn-only diagnostic suite |
 | `npm run test:coverage` | Enforce global service floors plus 80% executable changed-line coverage against `origin/main` |
-| `npm run test:ci` | Run documentation checks, build, coverage, PostgreSQL integration, and the Chromium browser gate |
+| `npm run test:ci` | Run documentation checks, build, coverage, PostgreSQL integration, and the blocking Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 | `npm run diagnose -- --correlation-id <id>` | Print a read-only sanitized health, Compose, migration, entity, and focused-log diagnostic snapshot |
 
@@ -618,7 +626,7 @@ endpoint-specific typed confirmation phrase. JWTs carry
 SPA reopens OTP verification. Super Admin passwords can be recovered through
 the verified-email, one-time reset-link flow, which revokes existing sessions.
 
-Email verification, password reset, Admin OTP, Super Admin OTP, account notices, and business outbox mail all use the centralized auth-service mail endpoint. Production currently selects the Resend HTTPS API with `MAIL_PROVIDER=resend`; SMTP remains a configurable fallback for development or rollback. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit any provider secret or expose it to the browser.
+Email verification, password reset, Admin OTP, Super Admin OTP, account notices, and business outbox mail all use the centralized auth-service mail endpoint. Production selects the UseSend HTTPS gateway with `MAIL_PROVIDER=usesend` and retries through Resend when `MAIL_FALLBACK_PROVIDER=resend`; SMTP remains a configurable development/rollback transport. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit any provider secret or expose it to the browser.
 
 Desktop side panels are collapsible: the Buyer catalog filter rail, Admin
 navigation rail, and Super Admin navigation rail persist their compact/expanded
@@ -628,7 +636,7 @@ page overflow. Compact repeated actions use shared Lucide icons with tooltips;
 save, submit, approval, rejection, archive, restore, and security actions keep
 visible text labels.
 
-Transactional mail uses 19 branded English templates with an embedded official ATC logo, responsive email-safe HTML, matching plain text, safe CTA fallbacks, and available account/order context such as reason, order reference, and status. Both Resend and SMTP use the same rendering pipeline. The set includes admin alerts (`admin-order-submitted`, `admin-order-cancelled`) and promotional campaign templates (`promo-new-products`, `promo-promotional-offers`). Business SMS (invoice download links, promo broadcasts) is delivered through Text.lk via the durable `sms_outbox` queue.
+Transactional mail uses 19 branded English templates with an embedded official ATC logo, responsive email-safe HTML, matching plain text, safe CTA fallbacks, and available account/order context such as reason, order reference, and status. UseSend, Resend, and SMTP use the same rendering pipeline. The set includes admin alerts (`admin-order-submitted`, `admin-order-cancelled`) and promotional campaign templates (`promo-new-products`, `promo-promotional-offers`). Business SMS (invoice download links, promo broadcasts) is delivered through Text.lk via the durable `sms_outbox` queue.
 
 The current Buyer UI adds segmented six-digit OTP entry, responsive catalog skeletons and row sizing, a profile/account menu, explicit cart removal and order-review confirmation, accessible spend-chart data, and actionable empty states. The Admin UI uses a shared branded authentication shell, a clearer responsive header, localized retention labels, and an explicit dashboard refresh action. These refinements are scoped so the Super Admin control-plane styling and established red/black/white theme remain intact.
 
@@ -646,10 +654,18 @@ Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERAT
 | `npm run check:api-contract` | Verify generated TypeScript API types match `docs/openapi.json` |
 | `npm run test` | Run backend pytest, buyer/admin/super-admin frontend checks, and auth checks |
 | `npm run test:integration` | Run real-PostgreSQL migration, race, rollback, import, and Unicode tests |
-| `npm run test:e2e` | Run isolated cross-service authentication and critical Playwright journeys |
+| `npm run test:e2e` | Run isolated cross-service authentication and Playwright journeys |
+| `npm run test:e2e:blocking` | Run blocking smoke/regression Playwright journeys |
+| `npm run test:e2e:quarantine` | Run warn-only quarantine-tagged Playwright tests |
 | `npm run test:coverage` | Enforce service and changed-line coverage floors |
 | `npm run test:ci` | Run the complete local release gate, including documentation checks |
-| `npm run test:operational` | Execute the PostgreSQL backup/restore drill |
+| `npm run test:operational` | Execute the PostgreSQL backup/restore drill; exercises the test RustFS bucket and reference checks when Docker is available |
+| `npm run backup:postgres` | Create an encrypted historical PostgreSQL archive and `rclone copy` it off-host (`scripts/backup-postgres-archive.sh`) |
+| `npm run backup:media` | Recent append-preserving RustFS → SharePoint copy (`--max-age 48h --no-traverse`) |
+| `npm run backup:media:reconcile` | Full append-preserving RustFS → SharePoint reconcile without an age filter |
+| `npm run backup:verify` | One-way `rclone check --one-way --size-only` for the media bucket |
+| `npm run backup:verify:media-references` | Verify database image references resolve to objects in RustFS (`scripts/verify-media-references.py`) |
+| `npm run backup:health` | Fail when required backup status files are stale (`scripts/check-backup-health.py`) |
 | `npm run build:buyers-frontend` | Build the buyer SPA through the pnpm workspace |
 | `npm run build:admin-frontend` | Build the Admin Console SPA through the pnpm workspace |
 | `npm run build:super-admin-frontend` | Build the Super Admin SPA through the pnpm workspace |
@@ -679,9 +695,13 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `AUTH_SERVICE_URL` | Internal auth-service URL | `http://auth-service:3000` |
 | `INTERNAL_MAIL_TOKEN` | Internal mail API token | – |
 | `INTERNAL_AUTH_ADMIN_TOKEN` | Internal auth-service admin token (session revocation, MFA reset, password reset) | – |
-| `MAIL_PROVIDER` | Centralized auth-service mail transport (`resend` or `smtp`) | `smtp` in source defaults; production currently sets `resend` |
+| `MAIL_PROVIDER` | Centralized auth-service mail transport (`usesend`, `resend`, or `smtp`) | `smtp` in source defaults; production sets `usesend` |
 | `RESEND_API_KEY` | Resend HTTPS API secret, required when `MAIL_PROVIDER=resend` | – |
 | `RESEND_API_BASE_URL` | Resend API origin | `https://api.resend.com` |
+| `USESEND_API_KEY` | UseSend API secret, required when `MAIL_PROVIDER=usesend` | – |
+| `USESEND_API_BASE_URL` | UseSend API origin | `https://mailserver.quadrate.lk/api/v1` |
+| `USESEND_FROM` | Approved Microsoft 365 mailbox or alias | `mail@alphatradecentre.com` |
+| `MAIL_FALLBACK_PROVIDER` | Fallback transport (`disabled`, `smtp`, or `resend`) | `smtp` |
 | `MAIL_REQUEST_TIMEOUT_MS` | Outbound mail API timeout | `10000` |
 | `SMTP_PASSWORD` | SMTP fallback secret, used only when `MAIL_PROVIDER=smtp` | – |
 | `SMS_PROVIDER` | SMS transport (`textlk` or `disabled`) | `disabled` |

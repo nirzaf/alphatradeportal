@@ -7,7 +7,7 @@ process.env.AUTH_JWT_ISSUER = "http://localhost:3000";
 process.env.SMTP_REQUIRE_TLS = "false";
 process.env.SMTP_REJECT_UNAUTHORIZED = "false";
 
-const { mailTransportOptions, resendMessagePayload, resetMailerForTests, sendTemplateMail } = await import("../src/mailer.js");
+const { mailTransportOptions, resendMessagePayload, usesendMessagePayload, resetMailerForTests, sendTemplateMail, verifyMailer } = await import("../src/mailer.js");
 const { config } = await import("../src/config.js");
 const { MAIL_LOGO_CID } = await import("../src/templates.js");
 
@@ -47,6 +47,208 @@ test("Resend payload uses the centralized sender and high-priority headers", () 
     filename: "alpha-trade-centre-logo.png",
     content_id: MAIL_LOGO_CID,
   }]);
+});
+
+test("UseSend payload uses the approved mailbox and Base64 inline logo attachment", () => {
+  const payload = usesendMessagePayload("buyer@example.com", "OTP", "Code: 123456", "<p>Code: 123456</p>", Buffer.from("official-logo"));
+
+  assert.equal(payload.from, "mail@alphatradecentre.com");
+  assert.deepEqual(payload.to, ["buyer@example.com"]);
+  assert.equal(payload.attachments[0].content, Buffer.from("official-logo").toString("base64"));
+  assert.equal(payload.attachments[0].filename, "alpha-trade-centre-logo.png");
+});
+
+test("UseSend delivery sends the durable idempotency key", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalKey = config.mail.usesendApiKey;
+  config.mail.provider = "usesend";
+  config.mail.fallbackProvider = "disabled";
+  config.mail.usesendApiKey = "test-usesend-key";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(JSON.stringify({ id: "email-id" }), { status: 200 }));
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.usesendApiKey = originalKey;
+  });
+
+  await sendTemplateMail("order-confirmation", "buyer@example.com", { orderNumber: "AT-123" }, { deliveryKey: "email-outbox:usesend-42" });
+  const request = (globalThis.fetch as any).mock.calls[0]?.arguments[1] as RequestInit;
+  assert.equal((request.headers as Record<string, string>)["Authorization"], "Bearer test-usesend-key");
+  assert.equal((request.headers as Record<string, string>)["Idempotency-Key"], "email-outbox:usesend-42");
+  assert.equal(JSON.parse(String(request.body)).from, "mail@alphatradecentre.com");
+});
+
+test("UseSend delivery falls back to Resend", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalUseSendKey = config.mail.usesendApiKey;
+  const originalResendKey = config.mail.resendApiKey;
+  config.mail.provider = "usesend";
+  config.mail.fallbackProvider = "resend";
+  config.mail.usesendApiKey = "test-usesend-key";
+  config.mail.resendApiKey = "test-resend-key";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    return url.includes("mailserver.quadrate.lk")
+      ? new Response(JSON.stringify({ message: "primary unavailable" }), { status: 503 })
+      : new Response(JSON.stringify({ id: "resend-id" }), { status: 200 });
+  });
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.usesendApiKey = originalUseSendKey;
+    config.mail.resendApiKey = originalResendKey;
+  });
+
+  await sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" }, { deliveryKey: "email-outbox:fallback-42" });
+  assert.equal((globalThis.fetch as any).mock.calls.length, 2);
+  const resendRequest = (globalThis.fetch as any).mock.calls[1]?.arguments[1] as RequestInit;
+  assert.equal((resendRequest.headers as Record<string, string>)["Idempotency-Key"], "email-outbox:fallback-42");
+});
+
+test("UseSend classifies provider rate limits", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalKey = config.mail.usesendApiKey;
+  config.mail.provider = "usesend";
+  config.mail.fallbackProvider = "disabled";
+  config.mail.usesendApiKey = "test-usesend-key";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(JSON.stringify({ message: "private" }), { status: 429 }));
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.usesendApiKey = originalKey;
+  });
+
+  await assert.rejects(
+    sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" }),
+    (error: unknown) => error instanceof Error && error.message === "MAIL_PROVIDER_RATE_LIMITED",
+  );
+});
+
+test("UseSend fallback failures are reported safely", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalUseSendKey = config.mail.usesendApiKey;
+  const originalResendKey = config.mail.resendApiKey;
+  config.mail.provider = "usesend";
+  config.mail.fallbackProvider = "resend";
+  config.mail.usesendApiKey = "test-usesend-key";
+  config.mail.resendApiKey = "test-resend-key";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(JSON.stringify({ message: "private" }), { status: 503 }));
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.usesendApiKey = originalUseSendKey;
+    config.mail.resendApiKey = originalResendKey;
+  });
+
+  await assert.rejects(
+    sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" }),
+    (error: unknown) => error instanceof Error && error.message === "MAIL_DELIVERY_UNAVAILABLE",
+  );
+});
+
+test("UseSend can fall back to SMTP", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalKey = config.mail.usesendApiKey;
+  config.mail.provider = "usesend";
+  config.mail.fallbackProvider = "smtp";
+  config.mail.usesendApiKey = "test-usesend-key";
+  resetMailerForTests();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(JSON.stringify({ message: "private" }), { status: 503 }));
+  const smtpSend = mock.fn(async () => ({ accepted: ["admin@example.com"] }));
+  const createTransport = mock.method((await import("nodemailer")).default, "createTransport", () => ({ sendMail: smtpSend }) as never);
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    createTransport.mock.restore();
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.usesendApiKey = originalKey;
+    resetMailerForTests();
+  });
+
+  await sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" });
+  assert.equal(smtpSend.mock.calls.length, 1);
+});
+
+test("UseSend reports SMTP fallback failure safely", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalKey = config.mail.usesendApiKey;
+  config.mail.provider = "usesend";
+  config.mail.fallbackProvider = "smtp";
+  config.mail.usesendApiKey = "test-usesend-key";
+  resetMailerForTests();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(JSON.stringify({ message: "private" }), { status: 503 }));
+  const createTransport = mock.method((await import("nodemailer")).default, "createTransport", () => ({
+    sendMail: mock.fn(async () => { throw new Error("smtp unavailable"); }),
+  }) as never);
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    createTransport.mock.restore();
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.usesendApiKey = originalKey;
+    resetMailerForTests();
+  });
+
+  await assert.rejects(
+    sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" }),
+    (error: unknown) => error instanceof Error && error.message === "MAIL_DELIVERY_UNAVAILABLE",
+  );
+});
+
+test("UseSend disabled fallback preserves the primary error", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalFallback = config.mail.fallbackProvider;
+  const originalKey = config.mail.usesendApiKey;
+  config.mail.provider = "usesend";
+  config.mail.fallbackProvider = "disabled";
+  config.mail.usesendApiKey = "test-usesend-key";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock.fn(async () => new Response(JSON.stringify({ message: "private" }), { status: 400 }));
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    config.mail.provider = originalProvider;
+    config.mail.fallbackProvider = originalFallback;
+    config.mail.usesendApiKey = originalKey;
+  });
+
+  await assert.rejects(
+    sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" }),
+    (error: unknown) => error instanceof Error && error.message === "MAIL_DELIVERY_REJECTED",
+  );
+});
+
+test("verifyMailer validates UseSend without sending mail", async (t) => {
+  const originalProvider = config.mail.provider;
+  const originalKey = config.mail.usesendApiKey;
+  const originalFrom = config.mail.usesendFrom;
+  config.mail.provider = "usesend";
+  config.mail.usesendApiKey = "test-usesend-key";
+  config.mail.usesendFrom = "invalid-mailbox";
+  t.after(() => {
+    config.mail.provider = originalProvider;
+    config.mail.usesendApiKey = originalKey;
+    config.mail.usesendFrom = originalFrom;
+  });
+
+  await assert.rejects(verifyMailer(), /USESEND_FROM must be a valid mailbox/);
+  config.mail.usesendFrom = "mail@alphatradecentre.com";
+  await verifyMailer();
 });
 
 test("Resend delivery failure falls back to SMTP without losing the message", async (t) => {

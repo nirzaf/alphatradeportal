@@ -63,6 +63,7 @@ state as proof of the current checkout.
 | [Sinhala/Tamil glossary](./localization/SINHALA_TAMIL_GLOSSARY.md) | Approved Sinhala and Tamil terminology | Translation keys, terminology, or critical wording changes |
 | [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md) | Manual localization acceptance journey | Buyer/Admin localization or locale propagation changes |
 | [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md) | Cross-domain resilience behavior | Ordering, inventory, uploads, messaging, or concurrency semantics change |
+| [Test automation status](./TEST_AUTOMATION_STATUS.md) | Current blocking gates, coverage policy, and quarantine handling | Test workflows, thresholds, E2E suites, or release-gate behavior changes |
 
 ## Architecture documents
 

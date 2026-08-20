@@ -1,0 +1,11 @@
+[Unit]
+Description=Reconcile all AlphaTrade RustFS media to SharePoint
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ckc/scripts/backup-rustfs-to-sharepoint.sh full
+User=root
+Nice=10
+IOSchedulingClass=best-effort

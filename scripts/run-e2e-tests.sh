@@ -34,4 +34,8 @@ trap cleanup EXIT
 "${compose[@]}" up -d --no-deps --wait test-auth test-app
 
 cd "$repo_dir"
-pnpm exec playwright test
+playwright_args=()
+if [ "${E2E_SUITE:-all}" = "quarantine" ]; then
+  playwright_args+=(--pass-with-no-tests)
+fi
+pnpm exec playwright test "${playwright_args[@]}"

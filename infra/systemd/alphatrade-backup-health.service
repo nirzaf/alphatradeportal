@@ -1,0 +1,8 @@
+[Unit]
+Description=Check AlphaTrade backup freshness and verification status
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/ckc/scripts/check-backup-health.py
+EnvironmentFile=/etc/ckc-backup.env
+User=root
