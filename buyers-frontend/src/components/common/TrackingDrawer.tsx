@@ -32,7 +32,10 @@ export default function TrackingDrawer({ order, onClose }: Props) {
     return () => { active = false; };
   }, [order.id]);
 
-  const status = detail?.status ?? order.status;
+  // Notifications open the drawer with only an order number. Keep the first
+  // render safe while the authenticated detail request is in flight; the
+  // resolved order status replaces this placeholder as soon as it arrives.
+  const status = detail?.status ?? order.status ?? "submitted";
   const shipment = [detail?.carrier, detail?.tracking_reference].filter(Boolean).join(" · ");
   const invoiceAvailable = Boolean(detail?.invoice_url && detail?.invoice_generated_at);
   const isCancellable = ["submitted", "approved", "processing"].includes(status);
