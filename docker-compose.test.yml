@@ -219,3 +219,53 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # Run browser tests inside the same Docker network as the disposable
+  # services. Some self-hosted runners execute Docker through a separate
+  # namespace, so published host ports are not reliably reachable from the
+  # runner process even when the containers are healthy.
+  test-e2e:
+    image: mcr.microsoft.com/playwright:v1.55.0-noble
+    working_dir: /workspace
+    environment:
+      CI: "true"
+      E2E_BROWSERS: ${E2E_BROWSERS:-chromium}
+      E2E_SUITE: ${E2E_SUITE:-all}
+      TEST_AUTH_URL: http://test-auth:3000
+      TEST_APP_URL: http://test-app:8000
+      TEST_MAILPIT_URL: http://test-mailpit:8025
+      TEST_RUSTFS_URL: http://test-rustfs:9000
+      TEST_RUSTFS_PUBLIC_URL: http://test-rustfs:9000
+      BUYER_URL: http://127.0.0.1:5173
+      ADMIN_URL: http://127.0.0.1:5174
+      SUPER_ADMIN_URL: http://127.0.0.1:5175
+    volumes:
+      - .:/workspace
+      - e2e-root-node-modules:/workspace/node_modules
+      - e2e-buyers-node-modules:/workspace/buyers-frontend/node_modules
+      - e2e-admin-node-modules:/workspace/admin-frontend/node_modules
+      - e2e-super-admin-node-modules:/workspace/super-admin-frontend/node_modules
+      - e2e-shared-node-modules:/workspace/packages/shared/node_modules
+      - e2e-auth-node-modules:/workspace/auth-service/node_modules
+    command:
+      - bash
+      - -lc
+      - |
+        npm install --global pnpm@10.32.1
+        pnpm install --frozen-lockfile
+        if [ "${E2E_SUITE:-all}" = "quarantine" ]; then
+          pnpm exec playwright test --pass-with-no-tests
+        else
+          pnpm exec playwright test
+        fi
+    depends_on:
+      test-app:
+        condition: service_healthy
+
+volumes:
+  e2e-root-node-modules:
+  e2e-buyers-node-modules:
+  e2e-admin-node-modules:
+  e2e-super-admin-node-modules:
+  e2e-shared-node-modules:
+  e2e-auth-node-modules:
