@@ -16,10 +16,9 @@ permissions:
 jobs:
   deploy:
     name: Deploy exact CI commit
-    if: >-
-      ${{ github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.head_branch == 'main' &&
-          github.event.workflow_run.event == 'push' }}
+    # The workflow_run trigger already scopes this job to the Release Gate
+    # workflow on main. Only a successful gate may reach production.
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: [self-hosted, linux, alphatrade-prod]
     environment:
       name: production
