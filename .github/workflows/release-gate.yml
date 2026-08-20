@@ -36,7 +36,8 @@ jobs:
           else
             git remote set-url origin "https://github.com/${{ github.repository }}.git"
           fi
-          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
+          git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --no-tags origin main "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
       - name: Create isolated Python environment
         run: |
