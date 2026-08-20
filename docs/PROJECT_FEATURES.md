@@ -6,6 +6,8 @@ A B2B wholesale ordering platform for the Sri Lankan market, built on a **React 
 > use the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
 > authentication exceptions.
 
+> **Current backend migration head:** `028_localized_sms_outbox`
+
 This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
 
 | Status | Meaning |
@@ -484,7 +486,7 @@ contextual details where available. Provider secrets remain deployment-only.
 
 ## 12. Localization & Accessibility
 
-### 12.1 Localization (Partial)
+### 12.1 Localization (Implemented for Buyer/Admin)
 
 - The shared dictionary has exact English/Sinhala/Tamil key and placeholder
   parity, and the Buyer and Admin portals support locale selection plus Sri
@@ -492,11 +494,12 @@ contextual details where available. Provider secrets remain deployment-only.
 - The Super Admin root intentionally mounts `LanguageProvider` with
   `fixedLanguage="en"`; translated dictionary entries exist but the operator UI
   does not currently expose locale selection.
-- Some Buyer onboarding validation messages and placeholders remain hard-coded
-  English in `ProfileSetupScreen.tsx`. Therefore “all user-facing strings are
-  localized” is not a current implementation claim.
-- Sinhala/Tamil product names/descriptions and transactional email templates
-  remain planned. Missing dictionary translations fall back to English.
+- Buyer/Admin dynamic business content, catalog fields, in-app notifications,
+  transactional email labels, and localized SMS helpers are implemented with
+  field-level English fallback. Native UAT remains a release gate; see the
+  [translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md).
+- Super Admin remains intentionally English-only. Buyer onboarding and any
+  unsupported dynamic content still use the documented English fallback.
 
 ### 12.2 Accessibility (Implemented)
 
@@ -846,8 +849,8 @@ intentionally bounded previews.
 | Configurable product categories | Implemented | `product_categories`; active public list plus admin create/rename/reorder/enable/disable APIs and UI |
 | Buyer stock-count privacy & optional stock | Implemented | Product-level `show_stock_to_buyers` is persisted by migration `023_feature_improvements`; Catalog V2, catalog detail, portal bootstrap, legacy admin compatibility writes, and buyer UI contracts keep hidden quantities nullable while exposing `inStock`/`availability`; Admin responses retain exact stock and forms default the visibility toggle off |
 | Extended product model (barcode, MOQ increment, si/ta content) | Partial | `order_increment`, `max_quantity`, `low_stock_threshold` done; barcode + si/ta fields planned (§7.1) |
-| Localization shell | Partial | Shared en/si/ta dictionaries and Buyer/Admin locale selection are implemented; Super Admin is fixed to English and Buyer onboarding retains some hard-coded English validation/placeholder copy (§12.1) |
-| si/ta product content & emails | Planned | §12.1 |
+| Localization shell | Implemented | Shared en/si/ta dictionaries, Buyer/Admin locale selection, runtime normalization, critical wording fixtures, and English fallback; Super Admin remains fixed to English (§12.1) |
+| si/ta product content & emails | Implemented | Catalog localized JSON fields, Admin translation editors, Buyer field-level fallback, locale-aware outbox payloads, and all 19 auth-service mail templates (§12.1) |
 | In-app notifications (API-backed) | Implemented | `backend/app/modules/notifications/router.py` + unread count in `/api/v1/portal`; order submission and buyer cancellation create individual active-admin/super-admin rows in the same transaction. Shared menus fetch, mark read, refresh the portal badge, route staff to the order workspace, and deep-link buyers to the exact order details drawer. |
 | Transactional email transport (Resend production, SMTP fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; provider chosen by `MAIL_PROVIDER`, with automatic fallback selected by `MAIL_FALLBACK_PROVIDER` |
 | Professional branded transactional templates | Implemented | 19 English templates in `auth-service/src/templates.ts` (incl. `admin-order-submitted`, `admin-order-cancelled`, `promo-new-products`, `promo-promotional-offers`); official CID logo for SMTP/Resend, responsive HTML/plain-text parity, secure CTA fallbacks, and account/order context; covered by auth template/mailer and backend context tests |
@@ -1081,7 +1084,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Business audit trail | §16 | `backend/app/platform/observability/audit.py` (`AuditEvent`, `record_audit_event`) | auth audit: Better Auth `auth_audit_logs` (§14) |
 | KPI dashboard & retention analytics | §10.1 | `backend/app/modules/reporting/portal_router.py`, `backend/app/modules/reporting/models.py` | `admin-frontend/src/components/dashboard/OverviewSection.tsx`, `packages/shared/src/hooks/usePortalData.ts` |
 | Pagination contract | §13.4 | `backend/app/platform/database/pagination.py` plus Catalog V2 cursor helpers in `backend/app/modules/catalog/service.py` | fixed 10-row buyer order/Admin list requests, endpoint-specific Super Admin/database/log limits, and cursor state in buyer `CatalogView.tsx`; shared `Pagination.tsx` provides accessible numbered controls |
-| Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx` (single trilingual dictionary for all three SPAs); tests: `packages/shared/test/i18n.test.ts` (parity and formatting snapshots) |
+| Localization (en/si/ta) | §12.1 | — | `packages/shared/src/i18n.tsx`, catalog/business-content/notification locale resolvers, `auth-service/src/templates.ts`; tests: `packages/shared/test/i18n.test.ts`, backend locale/outbox tests, and `docs/localization/TRANSLATION_UAT_CHECKLIST.md` |
 | Password visibility across auth flows | §5, §12.2 | — | `packages/shared/src/components/common/PasswordField.tsx` and shared `packages/shared/src/styles/`; consumed by Buyer, Admin, and Super Admin sign-in, registration, recovery, and MFA password inputs; component coverage in `packages/shared/test/PasswordField.test.tsx` and cross-portal coverage in `e2e/critical-journeys.spec.ts` |
 | Responsive portal navigation and accessible list patterns | Implemented | — | `AdminDashboard.tsx`, `CatalogView.tsx`, `BuyerDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `packages/shared/src/components/common/Dialog.tsx`, `ResponsiveTable.tsx`, and shared `packages/shared/src/styles/`; mobile navigation uses drawers, tables become labeled cards, action targets are at least 44px, search remains in document flow, and migrated sections/filters use React Router URL APIs |
 | Icon-led responsive controls and tooltips | Implemented | — | Shared `IconButton` and `Tooltip` primitives use Lucide icons, 44px touch targets, keyboard-focus tooltips, accessible names, loading/disabled states, contextual action copy, and reduced-motion behavior across buyer, Admin, and Super Admin controls; primary and destructive actions retain visible labels |

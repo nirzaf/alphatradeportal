@@ -7,7 +7,7 @@ import json
 from typing import Any, Literal
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, literal_column, or_, select, text
+from sqlalchemy import String, and_, cast, func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -131,7 +131,7 @@ def _build_search_condition(search: str | None) -> Any | None:
                 coalesce(name, '') || ' ' ||
                 coalesce(sku, '') || ' ' ||
                 coalesce(category, '') || ' ' ||
-                coalesce(badge, '')
+                coalesce(badge, '') || ' ' || coalesce(localized::text, '')
             ) @@ to_tsquery('simple', :prefix_query)
             OR to_tsvector('simple',
                 coalesce(name, '') || ' ' ||
@@ -144,7 +144,7 @@ def _build_search_condition(search: str | None) -> Any | None:
                 coalesce(sku, '') || ' ' ||
                 coalesce(category, '') || ' ' ||
                 coalesce(badge, '') || ' ' ||
-                coalesce(pack, '')
+                coalesce(pack, '') || ' ' || coalesce(localized::text, '')
             ) ILIKE :pattern
         )"""
     ).bindparams(prefix_query=tsquery_str, search=cleaned, pattern=pattern)
@@ -161,7 +161,11 @@ def _build_filter_conditions(
     conditions: list[Any] = [Product.active.is_(True)]
     search_condition = _build_search_condition(search)
     if search_condition is not None:
-        conditions.append(search_condition)
+        category_search = select(ProductCategory.id).where(
+            ProductCategory.name == Product.category,
+            cast(ProductCategory.localized, String).ilike(f"%{search.strip()}%"),
+        ).exists()
+        conditions.append(or_(search_condition, category_search))
     if category:
         conditions.append(Product.category == category)
     if on_offer:
@@ -190,7 +194,11 @@ def _apply_sort(query, sort_field: SortField, descending: bool):
     return query.order_by(sort_column.asc(), Product.id.asc())
 
 
-def catalog_product_row(product: Product, include_inventory: bool) -> dict[str, Any]:
+def catalog_product_row(
+    product: Product,
+    include_inventory: bool,
+    category_localized: dict[str, dict[str, str]] | None = None,
+) -> dict[str, Any]:
     preferred_images = product.preferred_image_urls
     show_stock = getattr(product, "show_stock_to_buyers", False)
     is_in_stock = (product.available_stock > 0) if include_inventory else (product.stock > 0 if product.stock is not None else True)
@@ -198,7 +206,10 @@ def catalog_product_row(product: Product, include_inventory: bool) -> dict[str, 
         "id": product.id,
         "sku": product.sku,
         "name": product.name,
+        "description": product.description or "",
+        "localized": product.localized,
         "category": product.category,
+        "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
         "price": product.price,
         "oldPrice": product.old_price,
@@ -319,5 +330,12 @@ async def list_catalog_products(
     }
 
     include_inventory = settings.enable_inventory
-    items = [catalog_product_row(product, include_inventory=include_inventory) for product in records]
+    category_records = (await db.execute(
+        select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
+    )).all()
+    category_localized = {name: localized for name, localized in category_records if localized}
+    items = [
+        catalog_product_row(product, include_inventory=include_inventory, category_localized=category_localized)
+        for product in records
+    ]
     return items, next_cursor, total, metadata

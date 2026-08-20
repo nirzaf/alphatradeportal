@@ -43,6 +43,7 @@ vi.mock("@alphatrade/shared", async () => {
           : template;
       },
     }),
+    localizeErrorCode: () => null,
   };
 });
 

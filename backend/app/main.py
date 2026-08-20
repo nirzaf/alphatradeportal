@@ -29,6 +29,8 @@ from app.modules.catalog import router as catalog
 from app.modules.catalog import uploads_router as uploads
 from app.modules.media import router as media
 from app.modules.notifications import router as notifications
+from app.modules.notifications.public import create_notification
+from app.platform.notification_hooks import register_notification_writer
 from app.modules.orders import admin_router as admin_orders
 from app.modules.orders import router as orders
 
@@ -51,6 +53,7 @@ except Exception as exc:
 # Register domain providers with platform infrastructure
 register_user_loader(load_user_for_auth)
 register_settings_provider(admin_get_values)
+register_notification_writer(create_notification)
 
 
 @asynccontextmanager

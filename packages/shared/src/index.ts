@@ -6,6 +6,7 @@ export {
   LanguageSwitcher,
   localizeCategory,
   localizeStatus,
+  localizeErrorCode,
   useLanguage,
   type Language,
   type TranslationKey,

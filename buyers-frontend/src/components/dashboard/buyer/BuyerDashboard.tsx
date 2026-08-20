@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { BusinessContent, PortalData, Product } from "@alphatrade/shared";
-import { localizeStatus, ResponsiveTable, useLanguage } from "@alphatrade/shared";
+import { localizeStatus, ResponsiveTable, resolveLocalizedText, useLanguage } from "@alphatrade/shared";
 import {
   Check, CircleDollarSign, Clock3,
   ChevronRight, Heart, LayoutDashboard, PackageCheck, Plus,
@@ -150,7 +150,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                 <Metric icon={<CircleDollarSign size={20} />} label={t("recordedSpend")} value={formatCurrency(totalSpend)} foot={t("submittedOrders")} />
                 <Metric icon={<ShoppingBag size={20} />} label={t("ordersOnRecord")} value={formatNumber(liveOrders.length)} foot={t("submittedOrders")} />
                 <Metric icon={<Truck size={20} />} label={t("inTransit")} value={formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)} foot={t("estimatedArrival")} />
-                <Metric icon={<Clock3 size={20} />} label={t("accountStatus")} value={t("active")} foot={businessContent.finance_contact_message} />
+                <Metric icon={<Clock3 size={20} />} label={t("accountStatus")} value={t("active")} foot={resolveLocalizedText(businessContent.localized?.finance_contact_message ?? businessContent.finance_contact_message, language)} />
               </div>
             )}
 

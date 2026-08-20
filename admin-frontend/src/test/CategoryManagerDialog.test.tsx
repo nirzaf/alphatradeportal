@@ -75,6 +75,7 @@ describe("CategoryManagerDialog", () => {
       expect(onRename).toHaveBeenCalledWith(
         expect.objectContaining({ id: 1, name: "Beverages" }),
         "Cold Beverages",
+        {},
       );
     });
   });

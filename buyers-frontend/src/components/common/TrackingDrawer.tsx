@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, PackageCheck, XCircle } from "lucide-react";
-import { Dialog, localizeStatus, useLanguage } from "@alphatrade/shared";
+import { Dialog, localizeErrorCode, localizeStatus, useLanguage } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import { cancelMyOrder, getOrderDetail } from "@/api/orders";
 import type { OrderDetail } from "@alphatrade/shared";
 import InvoiceActions from "./InvoiceActions";
@@ -53,7 +54,8 @@ export default function TrackingDrawer({ order, onClose }: Props) {
         setDetail(prev => prev ? { ...prev, status: "cancelled", cancel_reason: cancelReason.trim() || "Cancelled by buyer" } : prev);
       }
     } catch (err: any) {
-      setCancelError(err?.message || t("generalError"));
+      const localized = err instanceof RequestError ? localizeErrorCode(language, err.code, err.requestId) : null;
+      setCancelError(localized || (err instanceof RequestError && err.requestId ? `${t("generalError")} (${err.requestId})` : err?.message || t("generalError")));
     } finally {
       setCancelling(false);
     }

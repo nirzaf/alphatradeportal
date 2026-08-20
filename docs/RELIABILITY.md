@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-20
-> **Backend migration head:** `025_reliability_invariants`
+> **Backend migration head:** `028_localized_sms_outbox`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -29,7 +29,7 @@ authoritative.
 | --- | --- | --- |
 | Request identity | Nginx, FastAPI, and auth-service propagate `x-correlation-id` and `x-request-id` | Worker may continue under a new cycle ID; use entity/outbox/job IDs |
 | Business transactions | Request-scoped commit/rollback, row locks, ordered locking, idempotency uniqueness, and atomic business/audit/notification/outbox writes | Provider I/O is deliberately outside the transaction |
-| Database constraints | `025_reliability_invariants` adds state and non-negative/positive value checks | Constraints do not replace service authorization or state-machine rules |
+| Database constraints | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028 | Constraints do not replace service authorization or state-machine rules |
 | Durable background work | PostgreSQL claims/leases, attempt counts, due times, terminal states, and stale-claim recovery | Worker has no Docker healthcheck |
 | Provider failure | Bounded calls, safe error classification, persisted retry state | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it |
 | Graceful shutdown | FastAPI lifespan shutdown, auth HTTP/pool drain, worker signal handling, and 30-second Compose grace periods | A terminated claim relies on persisted lease recovery |
@@ -47,7 +47,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `025_reliability_invariants`.
+The expected result is `028_localized_sms_outbox`.
 
 Database writes follow this order:
 

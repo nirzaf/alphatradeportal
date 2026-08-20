@@ -1,10 +1,40 @@
 import type { Language } from "../i18n";
 
+export type LocalizedProductFields = {
+  name?: string;
+  description?: string;
+  pack?: string;
+};
+
+export type LocalizedProductValues = Partial<Record<Language, LocalizedProductFields>>;
+
+export type LocalizedCategoryValues = Partial<Record<Language, string>>;
+
+export function resolveLocalizedProductField(
+  value: LocalizedProductValues | null | undefined,
+  language: Language,
+  field: keyof LocalizedProductFields,
+  fallback: string,
+): string {
+  return value?.[language]?.[field] || value?.en?.[field] || fallback;
+}
+
+export function resolveLocalizedCategory(
+  value: LocalizedCategoryValues | null | undefined,
+  language: Language,
+  fallback: string,
+): string {
+  return value?.[language] || value?.en || fallback;
+}
+
 export type Product = {
   id: number;
   sku: string;
   name: string;
+  description?: string;
+  localized?: LocalizedProductValues | null;
   category: string;
+  categoryLocalized?: LocalizedCategoryValues | null;
   pack: string;
   price: number;
   oldPrice?: number;
@@ -156,6 +186,7 @@ export type UserRetentionRow = {
 export type PortalData = {
   products: Product[];
   categories: string[];
+  categoryLocalized?: Record<string, LocalizedCategoryValues>;
   retention: RetentionRow[];
   userRetention: UserRetentionRow[];
   orders: OrderRow[];
@@ -188,6 +219,9 @@ export type NotificationItem = {
   type: string;
   title: string;
   body: string | null;
+  title_key?: string | null;
+  body_key?: string | null;
+  variables?: Record<string, string | number | null> | null;
   entity_type: string | null;
   entity_id: string | null;
   read: boolean;

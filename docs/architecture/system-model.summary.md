@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `025_reliability_invariants`
+> **Backend migration head:** `028_localized_sms_outbox`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)

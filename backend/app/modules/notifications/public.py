@@ -10,6 +10,8 @@ from app.modules.notifications.outbox import (
     try_deliver,
     try_deliver_sms,
 )
+from app.modules.notifications.localization import campaign_sms, normalize_locale, order_approval_sms
+from app.modules.notifications.service import create_notification
 
 __all__ = [
     "EmailOutbox",
@@ -22,4 +24,5 @@ __all__ = [
     "queue_sms",
     "try_deliver",
     "try_deliver_sms",
+    "create_notification",
 ]

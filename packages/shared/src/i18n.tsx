@@ -155,6 +155,18 @@ const translations = {
       "Enter a valid Sri Lankan mobile number such as 0771234567.",
     authenticationFailed:
       "Authentication failed. Check your details and try again.",
+    errorInvalidCredentials: "The email, mobile number, or password is incorrect.",
+    errorPriceChanged: "One or more prices changed. Review the current prices before submitting.",
+    errorMaintenanceMode: "Buyer ordering is temporarily unavailable for maintenance.",
+    errorIdempotencyConflict: "This order request conflicts with an earlier request. Review your order and try again.",
+    errorOrderNotCancellable: "This order can no longer be cancelled.",
+    errorInsufficientStock: "There is not enough stock for the requested quantity.",
+    errorProductNotFound: "This product is no longer available.",
+    errorAccountSuspended: "Your account access is suspended. Contact an administrator for help.",
+    errorAccountPending: "Your account is awaiting administrator approval.",
+    errorOtpInvalid: "The verification code is invalid.",
+    errorOtpExpired: "The verification code has expired. Request a new code.",
+    errorGeneric: "Something went wrong. Please try again. Reference: {requestId}",
     sessionEstablishmentFailed:
       "Sign-in succeeded, but we couldn’t establish your browser session. Please try again.",
     accountAlreadyExistsSignIn:
@@ -389,6 +401,36 @@ const translations = {
     recentActivity: "Activity",
     reviewNow: "Review",
     noUnreadNotifications: "No unread notifications",
+    notificationOrderReceivedTitle: "Order {orderNumber} received",
+    notificationOrderReceivedBody: "Your order is awaiting administrative review.",
+    notificationNewOrderTitle: "New order #{orderNumber}",
+    notificationNewOrderBody: "{businessName} submitted an order for review.",
+    notificationOrderApprovedTitle: "Order {orderNumber} approved",
+    notificationOrderApprovedBody: "Your order has been approved and will move to processing.",
+    notificationOrderRejectedTitle: "Order {orderNumber} rejected",
+    notificationOrderRejectedBody: "Your order was not approved. Reason: {reason}",
+    notificationOrderProcessingTitle: "Order {orderNumber} processing",
+    notificationOrderProcessingBody: "Your order is being prepared.",
+    notificationOrderDispatchedTitle: "Order {orderNumber} dispatched",
+    notificationOrderDispatchedBody: "Your order has been dispatched for delivery.",
+    notificationOrderDeliveredTitle: "Order {orderNumber} delivered",
+    notificationOrderDeliveredBody: "Your order has been delivered.",
+    notificationOrderCancelledTitle: "Order {orderNumber} cancelled",
+    notificationOrderCancelledBody: "Your order was cancelled and the reserved stock was released.",
+    notificationCampaignTitle: "{campaignType}",
+    notificationCampaignBody: "Open the catalog to view the latest wholesale update.",
+    notificationCampaignNewProductsTitle: "New products available",
+    notificationCampaignOffersTitle: "New promotional offers",
+    notificationBuyerApplicationTitle: "New buyer application",
+    notificationBuyerApplicationBody: "{businessName} submitted a buyer application for review.",
+    notificationBuyerApprovedTitle: "Buyer approved",
+    notificationBuyerApprovedBody: "{businessName} is approved and can use the portal.",
+    notificationBuyerRejectedTitle: "Buyer application rejected",
+    notificationBuyerRejectedBody: "{businessName}'s application was rejected. Reason: {reason}",
+    notificationBuyerSuspendedTitle: "Buyer account suspended",
+    notificationBuyerSuspendedBody: "{businessName}'s account is unavailable. Reason: {reason}",
+    notificationBuyerReactivatedTitle: "Buyer account reactivated",
+    notificationBuyerReactivatedBody: "{businessName}'s account is active again.",
     allCaughtUpDesc:
       "You have read all recent notifications and order updates.",
     adminConsole: "ADMIN CONSOLE",
@@ -1095,6 +1137,8 @@ const translations = {
     adminManualBackToOverview: "Back to overview",
     businessContent: "Business content",
     businessContentDescription: "Manage customer-facing delivery, payment, and quality information shown in the Buyer portal.",
+    businessContentTranslations: "Business content translations",
+    businessContentTranslationsHint: "Edit each language separately. Empty fields fall back to English.",
     deliveryEnabled: "Delivery service enabled",
     freeDeliveryEnabled: "Free delivery enabled",
     pickupEnabled: "Self-pickup enabled",
@@ -1381,6 +1425,18 @@ const translations = {
       "0771234567 போன்ற சரியான இலங்கை கைபேசி எண்ணை உள்ளிடவும்.",
     authenticationFailed:
       "அங்கீகரிப்பு தோல்வியடைந்தது. விவரங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    errorInvalidCredentials: "மின்னஞ்சல், கைபேசி எண் அல்லது கடவுச்சொல் சரியாக இல்லை.",
+    errorPriceChanged: "ஒன்று அல்லது அதற்கு மேற்பட்ட விலைகள் மாறியுள்ளன. சமர்ப்பிப்பதற்கு முன் தற்போதைய விலைகளைப் பார்க்கவும்.",
+    errorMaintenanceMode: "பராமரிப்பு காரணமாக வாங்குபவர் ஆர்டர் செய்வது தற்காலிகமாகக் கிடைக்காது.",
+    errorIdempotencyConflict: "இந்த ஆர்டர் கோரிக்கை முந்தைய கோரிக்கையுடன் முரண்படுகிறது. ஆர்டரைப் பார்த்து மீண்டும் முயற்சிக்கவும்.",
+    errorOrderNotCancellable: "இந்த ஆர்டரை இனி ரத்து செய்ய முடியாது.",
+    errorInsufficientStock: "கோரிய அளவிற்கு போதுமான கையிருப்பு இல்லை.",
+    errorProductNotFound: "இந்தப் பொருள் இனி கிடைக்காது.",
+    errorAccountSuspended: "உங்கள் கணக்கு அணுகல் இடைநிறுத்தப்பட்டுள்ளது. உதவிக்கு நிர்வாகியைத் தொடர்புகொள்ளவும்.",
+    errorAccountPending: "உங்கள் கணக்கு நிர்வாக அனுமதிக்காக காத்திருக்கிறது.",
+    errorOtpInvalid: "சரிபார்ப்புக் குறியீடு தவறானது.",
+    errorOtpExpired: "சரிபார்ப்புக் குறியீடு காலாவதியாகிவிட்டது. புதிய குறியீட்டைக் கோரவும்.",
+    errorGeneric: "ஏதோ தவறு ஏற்பட்டது. மீண்டும் முயற்சிக்கவும். குறிப்பு: {requestId}",
     sessionEstablishmentFailed:
       "உள்நுழைவு வெற்றியடைந்தது, ஆனால் உங்கள் உலாவி அமர்வை உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     accountAlreadyExistsSignIn:
@@ -1620,6 +1676,36 @@ const translations = {
     recentActivity: "செயல்பாடு",
     reviewNow: "மதிப்பாய்வு",
     noUnreadNotifications: "படிக்காத அறிவிப்புகள் இல்லை",
+    notificationOrderReceivedTitle: "ஆர்டர் {orderNumber} பெறப்பட்டது",
+    notificationOrderReceivedBody: "உங்கள் ஆர்டர் நிர்வாகப் பரிசீலனைக்காக காத்திருக்கிறது.",
+    notificationNewOrderTitle: "புதிய ஆர்டர் #{orderNumber}",
+    notificationNewOrderBody: "{businessName} பரிசீலனைக்காக ஆர்டர் சமர்ப்பித்துள்ளார்.",
+    notificationOrderApprovedTitle: "ஆர்டர் {orderNumber} அனுமதிக்கப்பட்டது",
+    notificationOrderApprovedBody: "உங்கள் ஆர்டர் அனுமதிக்கப்பட்டு செயலாக்கத்திற்குச் செல்லும்.",
+    notificationOrderRejectedTitle: "ஆர்டர் {orderNumber} நிராகரிக்கப்பட்டது",
+    notificationOrderRejectedBody: "உங்கள் ஆர்டர் அனுமதிக்கப்படவில்லை. காரணம்: {reason}",
+    notificationOrderProcessingTitle: "ஆர்டர் {orderNumber} செயலாக்கத்தில் உள்ளது",
+    notificationOrderProcessingBody: "உங்கள் ஆர்டர் தயாராகிக் கொண்டிருக்கிறது.",
+    notificationOrderDispatchedTitle: "ஆர்டர் {orderNumber} அனுப்பப்பட்டது",
+    notificationOrderDispatchedBody: "உங்கள் ஆர்டர் விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது.",
+    notificationOrderDeliveredTitle: "ஆர்டர் {orderNumber} வழங்கப்பட்டது",
+    notificationOrderDeliveredBody: "உங்கள் ஆர்டர் வழங்கப்பட்டுள்ளது.",
+    notificationOrderCancelledTitle: "ஆர்டர் {orderNumber} ரத்து செய்யப்பட்டது",
+    notificationOrderCancelledBody: "உங்கள் ஆர்டர் ரத்து செய்யப்பட்டு ஒதுக்கப்பட்ட கையிருப்பு விடுவிக்கப்பட்டது.",
+    notificationCampaignTitle: "{campaignType}",
+    notificationCampaignBody: "சமீபத்திய மொத்த விற்பனைப் புதுப்பிப்பைப் பார்க்க பட்டியலைத் திறக்கவும்.",
+    notificationCampaignNewProductsTitle: "புதிய தயாரிப்புகள் கிடைக்கின்றன",
+    notificationCampaignOffersTitle: "புதிய விளம்பரச் சலுகைகள்",
+    notificationBuyerApplicationTitle: "புதிய வாங்குபவர் விண்ணப்பம்",
+    notificationBuyerApplicationBody: "{businessName} வாங்குபவர் விண்ணப்பத்தைப் பரிசீலனைக்காகச் சமர்ப்பித்துள்ளார்.",
+    notificationBuyerApprovedTitle: "வாங்குபவர் அனுமதிக்கப்பட்டார்",
+    notificationBuyerApprovedBody: "{businessName} அனுமதிக்கப்பட்டுள்ளார்; போர்டலைப் பயன்படுத்தலாம்.",
+    notificationBuyerRejectedTitle: "வாங்குபவர் விண்ணப்பம் நிராகரிக்கப்பட்டது",
+    notificationBuyerRejectedBody: "{businessName} அவர்களின் விண்ணப்பம் நிராகரிக்கப்பட்டது. காரணம்: {reason}",
+    notificationBuyerSuspendedTitle: "வாங்குபவர் கணக்கு இடைநிறுத்தப்பட்டது",
+    notificationBuyerSuspendedBody: "{businessName} அவர்களின் கணக்கு தற்போது கிடைக்கவில்லை. காரணம்: {reason}",
+    notificationBuyerReactivatedTitle: "வாங்குபவர் கணக்கு மீண்டும் செயல்படுத்தப்பட்டது",
+    notificationBuyerReactivatedBody: "{businessName} அவர்களின் கணக்கு மீண்டும் செயல்பாட்டில் உள்ளது.",
     allCaughtUpDesc: "அனைத்து சமீபத்திய அறிவிப்புகளையும் படித்துவிட்டீர்கள்.",
     adminConsole: "நிர்வாக கன்சோல்",
     brandName: "ALPHA TRADE CENTRE",
@@ -2337,6 +2423,8 @@ const translations = {
     adminManualBackToOverview: "கண்ணோட்டத்திற்குத் திரும்பவும்",
     businessContent: "வணிக உள்ளடக்கம்",
     businessContentDescription: "Buyer போர்ட்டலில் காட்டப்படும் விநியோகம், கட்டணம் மற்றும் தரத் தகவல்களை நிர்வகிக்கவும்.",
+    businessContentTranslations: "வணிக உள்ளடக்க மொழிபெயர்ப்புகள்",
+    businessContentTranslationsHint: "ஒவ்வொரு மொழியையும் தனித்தனியாகத் திருத்தவும். காலியான புலங்கள் ஆங்கிலத்திற்குத் திரும்பும்.",
     deliveryEnabled: "விநியோக சேவை இயக்கப்பட்டது",
     freeDeliveryEnabled: "இலவச விநியோகம் இயக்கப்பட்டது",
     pickupEnabled: "சுயமாகப் பெறுதல் இயக்கப்பட்டது",
@@ -2623,6 +2711,18 @@ const translations = {
       "0771234567 වැනි වලංගු ශ්රී ලංකා ජංගම අංකයක් ඇතුළත් කරන්න.",
     authenticationFailed:
       "සත්යාපනය අසාර්ථකයි. විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    errorInvalidCredentials: "ඊමේල් ලිපිනය, ජංගම අංකය හෝ මුරපදය නිවැරදි නොවේ.",
+    errorPriceChanged: "මිල එකක් හෝ කිහිපයක් වෙනස් වී ඇත. ඉදිරිපත් කිරීමට පෙර වත්මන් මිල පරීක්ෂා කරන්න.",
+    errorMaintenanceMode: "නඩත්තු කටයුතු නිසා ගැනුම්කරුවන්ට ඇණවුම් කිරීම තාවකාලිකව ලබාගත නොහැක.",
+    errorIdempotencyConflict: "මෙම ඇණවුම් ඉල්ලීම පෙර ඉල්ලීමක් සමඟ ගැටේ. ඇණවුම පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    errorOrderNotCancellable: "මෙම ඇණවුම තවදුරටත් අවලංගු කළ නොහැක.",
+    errorInsufficientStock: "ඉල්ලූ ප්‍රමාණයට ප්‍රමාණවත් තොගයක් නැත.",
+    errorProductNotFound: "මෙම භාණ්ඩය තවදුරටත් ලබාගත නොහැක.",
+    errorAccountSuspended: "ඔබගේ ගිණුම් ප්‍රවේශය අත්හිටුවා ඇත. උදව් සඳහා පරිපාලකයෙකු අමතන්න.",
+    errorAccountPending: "ඔබගේ ගිණුම පරිපාලක අනුමැතිය සඳහා බලා සිටී.",
+    errorOtpInvalid: "සත්‍යාපන කේතය වලංගු නොවේ.",
+    errorOtpExpired: "සත්‍යාපන කේතය කල් ඉකුත් වී ඇත. නව කේතයක් ඉල්ලන්න.",
+    errorGeneric: "යම් දෝෂයක් සිදු විය. නැවත උත්සාහ කරන්න. යොමු අංකය: {requestId}",
     sessionEstablishmentFailed:
       "පිවිසුම සාර්ථක වූ නමුත් ඔබගේ බ්‍රවුසර සැසිය පිහිටුවීමට නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
     accountAlreadyExistsSignIn:
@@ -2854,6 +2954,36 @@ const translations = {
     recentActivity: "ක්‍රියාකාරකම්",
     reviewNow: "සමාලෝචනය",
     noUnreadNotifications: "නොකියවූ දැනුම්දීම් නැත",
+    notificationOrderReceivedTitle: "{orderNumber} ඇණවුම ලැබී ඇත",
+    notificationOrderReceivedBody: "ඔබගේ ඇණවුම පරිපාලන සමාලෝචනය සඳහා බලා සිටී.",
+    notificationNewOrderTitle: "නව ඇණවුම #{orderNumber}",
+    notificationNewOrderBody: "{businessName} සමාලෝචනය සඳහා ඇණවුමක් ඉදිරිපත් කර ඇත.",
+    notificationOrderApprovedTitle: "{orderNumber} ඇණවුම අනුමත කර ඇත",
+    notificationOrderApprovedBody: "ඔබගේ ඇණවුම අනුමත කර ඇති අතර දැන් සකස් කිරීමට යයි.",
+    notificationOrderRejectedTitle: "{orderNumber} ඇණවුම ප්‍රතික්ෂේප කර ඇත",
+    notificationOrderRejectedBody: "ඔබගේ ඇණවුම අනුමත නොවීය. හේතුව: {reason}",
+    notificationOrderProcessingTitle: "{orderNumber} ඇණවුම සකස් කරමින් පවතී",
+    notificationOrderProcessingBody: "ඔබගේ ඇණවුම සූදානම් කරමින් පවතී.",
+    notificationOrderDispatchedTitle: "{orderNumber} ඇණවුම බෙදාහැරීමට පිටත් කර ඇත",
+    notificationOrderDispatchedBody: "ඔබගේ ඇණවුම බෙදාහැරීම සඳහා පිටත් කර ඇත.",
+    notificationOrderDeliveredTitle: "{orderNumber} ඇණවුම භාර දී ඇත",
+    notificationOrderDeliveredBody: "ඔබගේ ඇණවුම භාර දී ඇත.",
+    notificationOrderCancelledTitle: "{orderNumber} ඇණවුම අවලංගු කර ඇත",
+    notificationOrderCancelledBody: "ඔබගේ ඇණවුම අවලංගු කර ඇති අතර වෙන් කළ තොගය නිදහස් කර ඇත.",
+    notificationCampaignTitle: "{campaignType}",
+    notificationCampaignBody: "නවතම තොග යාවත්කාලීනය බැලීමට නාමාවලිය විවෘත කරන්න.",
+    notificationCampaignNewProductsTitle: "නව නිෂ්පාදන ලබා ගත හැකිය",
+    notificationCampaignOffersTitle: "නව ප්‍රචාරණ දීමනා",
+    notificationBuyerApplicationTitle: "නව ගැනුම්කරු අයදුම්පතක්",
+    notificationBuyerApplicationBody: "{businessName} ගැනුම්කරු අයදුම්පතක් සමාලෝචනය සඳහා ඉදිරිපත් කර ඇත.",
+    notificationBuyerApprovedTitle: "ගැනුම්කරු අනුමත කර ඇත",
+    notificationBuyerApprovedBody: "{businessName} අනුමත කර ඇති අතර පෝර්ටලය භාවිත කළ හැකිය.",
+    notificationBuyerRejectedTitle: "ගැනුම්කරු අයදුම්පත ප්‍රතික්ෂේප කර ඇත",
+    notificationBuyerRejectedBody: "{businessName}ගේ අයදුම්පත ප්‍රතික්ෂේප කර ඇත. හේතුව: {reason}",
+    notificationBuyerSuspendedTitle: "ගැනුම්කරු ගිණුම අත්හිටුවා ඇත",
+    notificationBuyerSuspendedBody: "{businessName}ගේ ගිණුම දැනට භාවිත කළ නොහැක. හේතුව: {reason}",
+    notificationBuyerReactivatedTitle: "ගැනුම්කරු ගිණුම නැවත සක්‍රීය කර ඇත",
+    notificationBuyerReactivatedBody: "{businessName}ගේ ගිණුම නැවත සක්‍රීය කර ඇත.",
     allCaughtUpDesc: "ඔබ සියලුම මෑත දැනුම්දීම් කියවා ඇත.",
     adminConsole: "පරිපාලන කොන්සෝලය",
     brandName: "ALPHA TRADE CENTRE",
@@ -3562,6 +3692,8 @@ const translations = {
     adminManualBackToOverview: "දළ විශ්ලේෂණයට ආපසු",
     businessContent: "ව්‍යාපාර අන්තර්ගතය",
     businessContentDescription: "Buyer පෝර්ටලයේ පෙන්වන බෙදාහැරීම, ගෙවීම් සහ තත්ත්ව තොරතුරු කළමනාකරණය කරන්න.",
+    businessContentTranslations: "ව්‍යාපාරික අන්තර්ගත පරිවර්තන",
+    businessContentTranslationsHint: "සෑම භාෂාවක්ම වෙන වෙනම සංස්කරණය කරන්න. හිස් ක්ෂේත්‍ර ඉංග්‍රීසි වෙත ආපසු යයි.",
     deliveryEnabled: "බෙදාහැරීමේ සේවාව සක්‍රීයයි",
     freeDeliveryEnabled: "නොමිලේ බෙදාහැරීම සක්‍රීයයි",
     pickupEnabled: "ස්වයං ලබාගැනීම සක්‍රීයයි",
@@ -3721,6 +3853,112 @@ const translations = {
 export type TranslationKey = keyof typeof translations.en;
 type TranslationValues = Record<string, string | number>;
 
+const SINHALA_ORTHOGRAPHY_REPLACEMENTS: ReadonlyArray<readonly [string, string]> = [
+  ["ප්ර", "ප්‍ර"],
+  ["ක්ර", "ක්‍ර"],
+  ["ව්යා", "ව්‍යා"],
+  ["විද්ය", "විද්‍ය"],
+  ["සත්යා", "සත්‍යා"],
+  ["ශ්රී", "ශ්‍රී"],
+  ["මූල්ය", "මූල්‍ය"],
+  ["ද්ර", "ද්‍ර"],
+  ["අවශ්ය", "අවශ්‍ය"],
+  ["ශුන්ය", "ශුන්‍ය"],
+  ["සක්රීය", "සක්‍රීය"],
+  ["ක්රියා", "ක්‍රියා"],
+  ["ප්රති", "ප්‍රති"],
+  ["ප්රව", "ප්‍රව"],
+  ["ප්රධාන", "ප්‍රධාන"],
+  ["අත්යවශ්ය", "අත්‍යවශ්‍ය"],
+];
+
+export function normalizeSinhalaText(value: string): string {
+  return SINHALA_ORTHOGRAPHY_REPLACEMENTS.reduce(
+    (text, [malformed, corrected]) => text.replaceAll(malformed, corrected),
+    value,
+  );
+}
+
+const LOCALIZED_CRITICAL_OVERRIDES: Readonly<
+  Partial<Record<Language, Partial<Record<TranslationKey, string>>>>
+> = {
+  si: {
+    signOut: "ගිණුමෙන් පිටවන්න",
+    addToCart: "කාට් එකට එක් කරන්න",
+    removeCartItemAction: "කාට් එකෙන් ඉවත් කරන්න: {name}",
+    shoppingCart: "කාට් එක",
+    cart: "කාට් එක",
+    removeFromCart: "කාට් එකෙන් ඉවත් කරන්න",
+    cartEmpty: "ඔබේ කාට් එක හිස්ය",
+    submitOrder: "ඇණවුම ඉදිරිපත් කරන්න",
+    discountPercentage: "{percent}% වට්ටම",
+    shipment: "බෙදාහැරීමේ පිටත් කිරීම",
+    cockpitViewed: "මෙහෙයුම් පුවරුව බැලුවා",
+    campaignType: "ප්‍රචාරණ වර්ගය",
+    broadcastToAllBuyers: "සියලු ගැනුම්කරුවන්ට දැනුම්දීම යවන්න",
+    paymentDisclaimer: "ගෙවීම් පිළිබඳ දැනුම්දීම",
+    emailOutbox: "යැවීමට නියමිත ඊමේල් පෝලිම",
+    databaseEmailOutbox: "යැවීමට නියමිත ඊමේල් පෝලිම",
+    registrationOtpSent:
+      "ඔබගේ ජංගම අංකයට සහ ලබා දී ඇති ඊමේල් ලිපිනයට (තිබේ නම්) සත්‍යාපන කේතයක් යවා ඇත.",
+    accountAlreadyExistsSignIn:
+      "මෙම ගිණුම දැනටමත් ලියාපදිංචි කර ඇත. පිවිසෙන්න හෝ මුරපදය නැවත සකසන්න.",
+    accessUnavailableDesc:
+      "ඔබගේ පෝර්ටල් ප්‍රවේශය දැනට ලබාගත නොහැක. මෙය වැරදි යැයි සිතන්නේ නම් පරිපාලකයෙකු අමතන්න.",
+    confirmCancelOrderDesc:
+      "#{id} ඇණවුම අවලංගු කිරීමට ඔබට විශ්වාසද? මෙම ක්‍රියාවෙන් අදාළ තොගය නිදහස් වන අතර එය නැවත හැරවිය නොහැක.",
+    secureSessionNotice: "සංකේතනය කළ, මෙම සැසියට පමණක් සම්බන්ධ සත්‍යාපනය",
+    resetLinkInvalid: "මෙම මුරපද නැවත සැකසුම් සබැඳිය වලංගු නැත හෝ කල් ඉකුත් වී ඇත.",
+    allCaughtUp: "නව දැනුම්දීම් නොමැත",
+    broadcastConfirmTitle: "ප්‍රචාරණ දැනුම්දීම තහවුරු කරන්න",
+    broadcastSuccess: "දැනුම්දීම යවා ඇත: යෙදුම් දැනුම්දීම් {notifications}ක් සාදා, SMS {sms}ක් සහ ඊමේල් පණිවිඩ {email}ක් පෝලිමට එක් කර ඇත.",
+    broadcastInactiveBanner: "දැනුම්දීම යැවීමට පෙර බැනරය සක්‍රිය කරන්න.",
+  },
+  ta: {
+    signOut: "கணக்கிலிருந்து வெளியேறவும்",
+    addToCart: "கார்ட்டில் சேர்க்கவும்",
+    removeCartItemAction: "கார்ட்டிலிருந்து அகற்றவும்: {name}",
+    shoppingCart: "கார்ட்",
+    cart: "கார்ட்",
+    removeFromCart: "கார்ட்டிலிருந்து அகற்றவும்",
+    cartEmpty: "உங்கள் கார்ட் காலியாக உள்ளது",
+    submitOrder: "ஆர்டரை சமர்ப்பிக்கவும்",
+    discountPercentage: "{percent}% தள்ளுபடி",
+    shipment: "விநியோகத்திற்காக அனுப்புதல்",
+    emailOutbox: "அனுப்ப வேண்டிய மின்னஞ்சல் வரிசை",
+    databaseEmailOutbox: "அனுப்ப வேண்டிய மின்னஞ்சல் வரிசை",
+    campaignType: "பிரச்சார வகை",
+    broadcastToAllBuyers: "அனைத்து வாங்குபவர்களுக்கும் அறிவிப்பை அனுப்பவும்",
+    paymentDisclaimer: "கட்டணம் தொடர்பான அறிவிப்பு",
+    registrationOtpSent:
+      "உங்கள் கைபேசி எண்ணுக்கும் (மின்னஞ்சல் வழங்கப்பட்டிருந்தால்) அந்த மின்னஞ்சலுக்கும் சரிபார்ப்புக் குறியீடு அனுப்பப்பட்டுள்ளது.",
+    accountAlreadyExistsSignIn:
+      "இந்தக் கணக்கு ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையவும் அல்லது கடவுச்சொல்லை மீட்டமைக்கவும்.",
+    accessUnavailableDesc:
+      "உங்கள் போர்டல் அணுகல் தற்போது கிடைக்கவில்லை. இது தவறு என நினைத்தால் நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
+    confirmCancelOrderDesc:
+      "ஆர்டர் #{id} ஐ ரத்து செய்ய உறுதியாக உள்ளீர்களா? இந்தச் செயல் தொடர்புடைய கையிருப்பை விடுவிக்கும்; இதை மாற்ற முடியாது.",
+    secureSessionNotice: "குறியாக்கப்பட்ட, இந்த அமர்வுக்கே உரிய சரிபார்ப்பு",
+    resetLinkInvalid: "இந்தக் கடவுச்சொல் மீட்டமைப்பு இணைப்பு செல்லுபடியாகாது அல்லது காலாவதியாகிவிட்டது.",
+    allCaughtUp: "புதிய அறிவிப்புகள் எதுவும் இல்லை",
+    broadcastConfirmTitle: "பிரச்சார அறிவிப்பை உறுதிப்படுத்தவும்",
+    broadcastSuccess: "அறிவிப்பு அனுப்பப்பட்டது: {notifications} செயலி அறிவிப்புகள் உருவாக்கப்பட்டன; {sms} SMS மற்றும் {email} மின்னஞ்சல்கள் வரிசைப்படுத்தப்பட்டன.",
+    broadcastInactiveBanner: "அறிவிப்பை அனுப்புவதற்கு முன் பேனரைச் செயல்படுத்தவும்.",
+  },
+};
+
+function resolvedDictionary(language: Language): Record<string, string> {
+  const source = translations[language] as Record<string, string>;
+  const overrides = LOCALIZED_CRITICAL_OVERRIDES[language] ?? {};
+  const resolved = Object.fromEntries(
+    Object.entries(source).map(([key, value]) => [
+      key,
+      language === "si" ? normalizeSinhalaText(overrides[key as TranslationKey] ?? value) : overrides[key as TranslationKey] ?? value,
+    ]),
+  );
+  return resolved;
+}
+
 type LanguageContextValue = {
   language: Language;
   setLanguage: (language: Language) => void;
@@ -3739,8 +3977,8 @@ export const translationDictionaries: Readonly<
   Record<Language, TranslationDictionary>
 > = {
   en: Object.freeze(translations.en) as TranslationDictionary,
-  ta: Object.freeze(translations.ta) as TranslationDictionary,
-  si: Object.freeze(translations.si) as TranslationDictionary,
+  ta: Object.freeze(resolvedDictionary("ta")) as TranslationDictionary,
+  si: Object.freeze(resolvedDictionary("si")) as TranslationDictionary,
 };
 
 const missingTranslationWarnings = new Set<string>();
@@ -3768,6 +4006,33 @@ export function translate(
       )
     : source;
   return normalizeBrandName(rendered);
+}
+
+const ERROR_TRANSLATION_KEYS: Readonly<Record<string, TranslationKey>> = {
+  INVALID_CREDENTIALS: "errorInvalidCredentials",
+  PRICE_CHANGED: "errorPriceChanged",
+  BUYER_MAINTENANCE_MODE: "errorMaintenanceMode",
+  IDEMPOTENCY_KEY_CONFLICT: "errorIdempotencyConflict",
+  ORDER_NOT_CANCELLABLE: "errorOrderNotCancellable",
+  INSUFFICIENT_STOCK: "errorInsufficientStock",
+  INSUFFICIENT_STOCK_FOR_OVERRIDE: "errorInsufficientStock",
+  PRODUCT_NOT_FOUND: "errorProductNotFound",
+  ACCOUNT_SUSPENDED: "errorAccountSuspended",
+  ACCOUNT_PENDING: "errorAccountPending",
+  ACCOUNT_PENDING_APPROVAL: "errorAccountPending",
+  OTP_INVALID: "errorOtpInvalid",
+  OTP_EXPIRED: "errorOtpExpired",
+  SESSION_ESTABLISHMENT_FAILED: "sessionEstablishmentFailed",
+};
+
+export function localizeErrorCode(
+  language: Language,
+  code: string | null | undefined,
+  requestId?: string | null,
+): string | null {
+  const key = code ? ERROR_TRANSLATION_KEYS[code] : undefined;
+  if (!key) return null;
+  return translate(language, key, { requestId: requestId || "—" });
 }
 
 export function formatCurrencyForLanguage(
@@ -3941,16 +4206,16 @@ export const categoryNames: Readonly<
     Favourites: "ප්‍රියතමයන්",
     Favorites: "ප්‍රියතමයන්",
     Beverages: "පාන වර්ග",
-    "Cooking Essentials": "ඉවුම් පිහුම් අත්යවශ්ය ද්රව්ය",
+    "Cooking Essentials": "ඉවුම් පිහුම් අත්‍යවශ්‍ය ද්‍රව්‍ය",
     Dairy: "කිරි නිෂ්පාදන",
     Pantry: "වියළි ආහාර / පැන්ට්රි",
-    "Rice & Grains": "සහල් සහ ධාන්ය",
+    "Rice & Grains": "සහල් සහ ධාන්‍ය",
     Snacks: "කෙටි ආහාර",
   },
 };
 
-export function localizeCategory(category: string, language: Language) {
-  return categoryNames[language][category] ?? category;
+export function localizeCategory(category: string, language: Language, localized?: Partial<Record<Language, string>> | null) {
+  return localized?.[language] || localized?.en || categoryNames[language][category] || category;
 }
 
 export const statusNames: Readonly<
@@ -3983,16 +4248,16 @@ export const statusNames: Readonly<
     cancelled: "ரத்து செய்யப்பட்டது",
   },
   si: {
-    active: "සක්රීය",
+    active: "සක්‍රීය",
     pending: "පොරොත්තුවේ",
     suspended: "අත්හිටුවා ඇත",
     processing: "සැකසෙමින්",
-    shipped: "නැව්ගත කර ඇත",
+    shipped: "බෙදාහැරීමට පිටත් කර ඇත",
     delivered: "භාර දෙන ලදී",
-    submitted: "ඉදිරිපත් කළා",
+    submitted: "ඉදිරිපත් කර ඇත",
     approved: "අනුමතයි",
     dispatched: "යවා ඇත",
-    rejected: "ප්රතික්ෂේපිතයි",
+    rejected: "ප්‍රතික්ෂේප කර ඇත",
     cancelled: "අවලංගුයි",
   },
 };

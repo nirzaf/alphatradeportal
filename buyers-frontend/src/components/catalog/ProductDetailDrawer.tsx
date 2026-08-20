@@ -4,6 +4,7 @@ import {
   Dialog,
   IconButton,
   localizeCategory,
+  resolveLocalizedProductField,
   useLanguage,
 } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -24,6 +25,9 @@ type Props = {
 export default function ProductDetailDrawer({ product: p, onClose }: Props) {
   const { add, decrease, getProductQty } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
+  const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
+  const displayPack = resolveLocalizedProductField(p.localized, language, "pack", p.pack);
+  const displayDescription = resolveLocalizedProductField(p.localized, language, "description", "");
   const images = useMemo(() => {
     const candidates = [...(p.images ?? []), ...(p.image ? [p.image] : [])];
     return Array.from(new Set(candidates.filter(Boolean)));
@@ -59,7 +63,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
     <Dialog
       variant="drawer"
       kicker={t("productDetails")}
-      title={p.name}
+      title={displayName}
       closeLabel={t("close")}
       onClose={onClose}
     >
@@ -69,7 +73,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
             <img
               className="size-full object-contain"
               src={currentImage}
-              alt={`${p.name} ${selectedImage + 1}`}
+              alt={`${displayName} ${selectedImage + 1}`}
               width={720}
               height={520}
             />
@@ -98,7 +102,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
           {currentImage && (
             <IconButton
               className="absolute bottom-2.5 right-2.5 size-11 rounded-lg bg-white/90 hover:bg-white shadow-xs text-slate-700 grid place-items-center cursor-pointer transition-colors"
-              label={`${t("viewFullScreen")}: ${p.name}`}
+              label={`${t("viewFullScreen")}: ${displayName}`}
               icon={<Maximize2 size={15} />}
               onClick={() => setFullScreenOpen(true)}
             />
@@ -134,13 +138,13 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
         <div className="space-y-4">
           <div>
             <span className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
-              {localizeCategory(p.category, language)}
+              {localizeCategory(p.category, language, p.categoryLocalized)}
             </span>
             <h3 className="font-display font-extrabold text-xl text-ink tracking-tight">
-              {p.name}
+              {displayName}
             </h3>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              {p.pack}
+              {displayPack}
             </p>
           </div>
           <div
@@ -183,7 +187,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
               {t("productDescription")}
             </h4>
             <p className="text-xs text-slate-600 leading-relaxed">
-              {t("productDescriptionText")}
+              {displayDescription || t("productDescriptionText")}
             </p>
           </div>
         </div>
@@ -193,7 +197,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
           <div className="flex items-center justify-between gap-4 p-2 rounded-xl border border-slate-200 bg-slate-50">
             <IconButton
               className="size-11 rounded-lg bg-white hover:bg-slate-100 text-slate-700 grid place-items-center shadow-2xs cursor-pointer"
-              label={t("decreaseProductAction", { name: p.name })}
+              label={t("decreaseProductAction", { name: displayName })}
               icon={<Minus size={16} />}
               onClick={() => decrease(p.id)}
             />
@@ -202,7 +206,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
             </b>
             <IconButton
               className="size-11 rounded-lg bg-white hover:bg-slate-100 text-slate-700 grid place-items-center shadow-2xs cursor-pointer"
-              label={t("increaseProductAction", { name: p.name })}
+              label={t("increaseProductAction", { name: displayName })}
               icon={<Plus size={16} />}
               onClick={() => add(p.id)}
             />
@@ -218,7 +222,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
       </div>
       {fullScreenOpen && (
         <Dialog
-          title={p.name}
+          title={displayName}
           kicker={t("productImage")}
           closeLabel={t("closeFullScreen")}
           onClose={() => setFullScreenOpen(false)}
@@ -228,7 +232,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
               {currentImage ? (
                 <img
                   src={currentImage}
-                  alt={`${p.name} ${selectedImage + 1}`}
+                  alt={`${displayName} ${selectedImage + 1}`}
                   className="size-full object-contain"
                   width={1400}
                   height={1400}

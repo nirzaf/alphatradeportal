@@ -1,4 +1,5 @@
 import { request } from "@alphatrade/shared/api";
+import type { BusinessContentLocalizedKey, LocalizedText } from "@alphatrade/shared";
 
 export type BusinessContentValues = {
   delivery_enabled: boolean;
@@ -16,6 +17,7 @@ export type BusinessContentValues = {
   batch_traceability_description: string;
   payment_disclaimer: string;
   finance_contact_message: string;
+  localized?: Partial<Record<BusinessContentLocalizedKey, LocalizedText>>;
   support_mobile_enabled: boolean;
   support_mobile_number: string;
   promo_banner_url?: string;

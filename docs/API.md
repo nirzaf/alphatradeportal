@@ -370,7 +370,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `025_reliability_invariants`. Migration 013 adds
+- The backend schema head is `028_localized_sms_outbox`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -385,7 +385,7 @@ in the Super Admin audit trail.
   onboarding; migration 023 adds buyer stock visibility, append-only order-item
   adjustment audit records, and the PostgreSQL pg_trgm catalog search index;
   migration 024 adds the unique provider-accepted
-  `communication_delivery_events` ledger; migration 025 is the current head
+  `communication_delivery_events` ledger; migrations 026-028 add localized catalog, notification, and SMS fields and 028 is the current head
   and adds database check constraints for catalog, order, order-item, and
   email/SMS outbox invariants.
 - Admin products use strict `POST /api/v1/admin/products`, paginated

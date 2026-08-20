@@ -23,8 +23,9 @@ export const MAIL_TEMPLATE_NAMES = [
 ] as const;
 
 export type MailTemplate = typeof MAIL_TEMPLATE_NAMES[number];
+export type SupportedMailLocale = "en" | "si" | "ta";
 
-type TemplateData = Record<string, string | number | undefined>;
+type TemplateData = Record<string, string | number | undefined> & { language?: SupportedMailLocale };
 
 export type MailBrandContext = {
   websiteUrl?: string;
@@ -199,6 +200,58 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
   },
 };
 
+type LocalizedTemplateDefinition = Partial<Record<MailTemplate, TemplateDefinition>>;
+
+const LOCALIZED_TEMPLATE_DEFINITIONS: Record<Exclude<SupportedMailLocale, "en">, LocalizedTemplateDefinition> = {
+  si: {
+    "verify-email": { subject: "ඔබගේ ALPHA TRADE CENTRE ඊමේල් ලිපිනය සත්‍යාපනය කරන්න", title: "ඔබගේ ඊමේල් ලිපිනය සත්‍යාපනය කරන්න", preheader: "ඔබගේ ගිණුම ආරක්ෂා කිරීමට ඊමේල් ලිපිනය තහවුරු කරන්න.", message: "පිවිසීමට පෙර මෙම ඊමේල් ලිපිනය ඔබට අයත් බව තහවුරු කරන්න.", actionLabel: "ඊමේල් ලිපිනය සත්‍යාපනය කරන්න", securityNote: "ඔබ මෙම ගිණුම සාදා නොමැති නම්, මෙම පණිවිඩය නොසලකා හරින්න." },
+    "buyer-verification-otp": { subject: "ඔබගේ ALPHA TRADE CENTRE ගැනුම්කරු සත්‍යාපන කේතය", title: "ගැනුම්කරු ලියාපදිංචිය සම්පූර්ණ කරන්න", preheader: "ඔබගේ ඉලක්කම් හයේ සත්‍යාපන කේතය මිනිත්තු පහක් ඇතුළත භාවිත කරන්න.", message: "ජංගම දුරකථනයෙන් ආරම්භ කළ ගැනුම්කරු ලියාපදිංචිය සම්පූර්ණ කිරීමට පහත සත්‍යාපන කේතය භාවිත කරන්න. මෙම කේතය මිනිත්තු පහකින් කල් ඉකුත් වේ. වෙනම ඊමේල් සත්‍යාපන සබැඳිය භාවිත කරන තුරු ඊමේල් පිවිසුම ලබාගත නොහැක.", securityNote: "මෙම කේතය කිසිවෙකුට ලබා නොදෙන්න. ALPHA TRADE CENTRE කිසිවිටෙකත් දුරකථනයෙන් හෝ පණිවිඩයකින් කේතය ඉල්ලන්නේ නැත." },
+    "reset-password": { subject: "ඔබගේ ALPHA TRADE CENTRE මුරපදය නැවත සකසන්න", title: "මුරපදය නැවත සකසන්න", preheader: "මෙම ඊමේලයේ ඇති ආරක්ෂිත සබැඳිය භාවිත කර නව මුරපදයක් තෝරන්න.", message: "ඔබගේ මුරපදය නැවත සැකසීමට ඉල්ලීමක් ලැබී ඇත. නව මුරපදයක් තෝරා ගැනීමට පහත ආරක්ෂිත බොත්තම භාවිත කරන්න.", actionLabel: "මුරපදය නැවත සකසන්න", securityNote: "ඔබ මෙම ඉල්ලීම කර නොමැති නම්, මෙම පණිවිඩය නොසලකා හරින්න. ඔබගේ මුරපදය වෙනස් නොවේ." },
+    "password-changed": { subject: "ඔබගේ ALPHA TRADE CENTRE මුරපදය වෙනස් කර ඇත", title: "මුරපදය සාර්ථකව වෙනස් කර ඇත", preheader: "ඔබගේ ගිණුමේ මුරපදය යාවත්කාලීන කර ඇත.", message: "ඔබගේ මුරපදය සාර්ථකව වෙනස් කර ඇත.", securityNote: "ඔබ මෙම වෙනස සිදු නොකළේ නම්, වහාම ALPHA TRADE CENTRE අමතා ගිණුම ආරක්ෂා කරන්න." },
+    "new-session": { subject: "නව ALPHA TRADE CENTRE පිවිසුමක්", title: "නව ගිණුම් පිවිසුමක්", preheader: "ඔබගේ ගිණුම සඳහා නව සැසියක් සාදා ඇත.", message: "ඔබගේ ගිණුම සඳහා නව සැසියක් සාදා ඇත.", securityNote: "මෙය ඔබ නොවේ නම්, වහාම මුරපදය වෙනස් කර ALPHA TRADE CENTRE අමතන්න." },
+    "application-received": { subject: "ඔබගේ ALPHA TRADE CENTRE අයදුම්පත ලැබී ඇත", title: "අයදුම්පත ලැබී ඇත", preheader: "ඔබගේ ගැනුම්කරු අයදුම්පත දැන් සමාලෝචනය සඳහා බලා සිටී.", message: "ALPHA TRADE CENTRE ගැනුම්කරු ගිණුමක් සඳහා අයදුම් කිරීම ගැන ස්තුතියි. ඔබගේ අයදුම්පත දැන් පරිපාලක අනුමැතිය සඳහා බලා සිටී." },
+    "application-approved": { subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම අනුමත කර ඇත", title: "ඔබගේ ගැනුම්කරු ගිණුම අනුමත කර ඇත", preheader: "ඔබගේ ගැනුම්කරු ගිණුම භාවිත කිරීමට සූදානම්ය.", message: "ඔබගේ ගැනුම්කරු ගිණුම අනුමත කර ඇත. දැන් පිවිස තොග නාමාවලිය බලමින් ඇණවුම් ඉදිරිපත් කළ හැක.", actionLabel: "ගැනුම්කරු පෝර්ටලය විවෘත කරන්න", defaultAction: "buyer-portal" },
+    "application-rejected": { subject: "ඔබගේ ALPHA TRADE CENTRE අයදුම්පත පිළිබඳ යාවත්කාලීනයක්", title: "අයදුම්පතේ තත්ත්ව යාවත්කාලීනය", preheader: "ඔබගේ ගැනුම්කරු අයදුම්පත පිළිබඳ නව තොරතුරක් ඇත.", message: "මෙවර ඔබගේ ගැනුම්කරු අයදුම්පත අනුමත කර නොමැත. ලබා දී ඇති තීරණ විස්තර පහතින් දැක්වේ." },
+    "account-suspended": { subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම අත්හිටුවා ඇත", title: "ගිණුම් ප්‍රවේශය අත්හිටුවා ඇත", preheader: "ඔබගේ පෝර්ටල ප්‍රවේශය අත්හිටුවා ඇත.", message: "ඔබගේ පෝර්ටල ප්‍රවේශය අත්හිටුවා ඇත. පහත විස්තර බලන්න; සහාය අවශ්‍ය නම් ALPHA TRADE CENTRE අමතන්න.", securityNote: "පරිපාලකයෙකු ගිණුම නැවත සක්‍රීය කරන තුරු ප්‍රවේශය ලබාගත නොහැක." },
+    "account-reactivated": { subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම නැවත සක්‍රීය කර ඇත", title: "ගිණුම් ප්‍රවේශය නැවත ලබා දී ඇත", preheader: "ඔබගේ ගැනුම්කරු ගිණුම නැවත සක්‍රීය කර ඇත.", message: "ඔබගේ පෝර්ටල ප්‍රවේශය නැවත සක්‍රීය කර ඇත. දැන් පිවිස ගැනුම්කරු ගිණුම භාවිත කළ හැක.", actionLabel: "ගැනුම්කරු පෝර්ටලය විවෘත කරන්න", defaultAction: "buyer-portal" },
+    "order-confirmation": { subject: "ඔබගේ ALPHA TRADE CENTRE ඇණවුම ලැබී ඇත", title: "ඇණවුම ලැබී ඇත", preheader: "ඔබගේ තොග ඇණවුම සමාලෝචනය සඳහා ඉදිරිපත් කර ඇත.", message: "ඔබගේ ඇණවුම සඳහා ස්තුතියි. අපගේ කණ්ඩායම එය ලබාගෙන ඉක්මනින් සමාලෝචනය කර තහවුරු කරනු ඇත.", actionLabel: "ඇණවුම් ඉතිහාසය බලන්න", defaultAction: "order-history" },
+    "order-status-update": { subject: "ඔබගේ ALPHA TRADE CENTRE ඇණවුමේ තත්ත්වය වෙනස් වී ඇත", title: "ඇණවුමේ තත්ත්වය යාවත්කාලීන කර ඇත", preheader: "ඔබගේ තොග ඇණවුම පිළිබඳ නව යාවත්කාලීනයක් ඇත.", message: "ඔබගේ ඇණවුමේ තත්ත්වය වෙනස් වී ඇත. ලබා ගත හැකි නවතම විස්තර පහතින් දැක්වේ.", actionLabel: "ඇණවුම් ඉතිහාසය බලන්න", defaultAction: "order-history" },
+    "admin-order-submitted": { subject: "සමාලෝචනය සඳහා නව තොග ඇණවුමක් ඉදිරිපත් කර ඇත", title: "නව ඇණවුමක් ලැබී ඇත", preheader: "ගැනුම්කරුවෙකු නව තොග ඇණවුමක් ඉදිරිපත් කර ඇති අතර එය සමාලෝචනය කළ යුතුය.", message: "ගැනුම්කරුවෙකු පරිපාලන අනුමැතිය සහ සැකසීම සඳහා නව තොග ඇණවුමක් ඉදිරිපත් කර ඇත.", actionLabel: "පරිපාලක කොන්සෝලය විවෘත කරන්න" },
+    "admin-order-cancelled": { subject: "ගැනුම්කරු තොග ඇණවුමක් අවලංගු කර ඇත", title: "ගැනුම්කරු ඇණවුම අවලංගු කර ඇත", preheader: "අනුමැතියට පෙර ගැනුම්කරුවෙකු ඇණවුමක් අවලංගු කර ඇත.", message: "ගැනුම්කරු තම ඉදිරිපත් කළ ඇණවුම අවලංගු කර ඇත. වෙන් කළ තොගය නිදහස් කර ඇත.", actionLabel: "පරිපාලක කොන්සෝලය විවෘත කරන්න" },
+    "super-admin-otp": { subject: "ඔබගේ ALPHA TRADE CENTRE Super Admin සත්‍යාපන කේතය", title: "Super Admin සත්‍යාපනය", preheader: "ඔබගේ ඉලක්කම් හයේ Super Admin සත්‍යාපන කේතය මිනිත්තු පහක් ඇතුළත භාවිත කරන්න.", message: "Super Admin පෝර්ටලයට යාමට පහත සත්‍යාපන කේතය භාවිත කරන්න. මෙම කේතය මිනිත්තු පහකින් කල් ඉකුත් වේ.", securityNote: "මෙම කේතය කිසිවෙකුට ලබා නොදෙන්න." },
+    "admin-otp": { subject: "ඔබගේ ALPHA TRADE CENTRE Admin සත්‍යාපන කේතය", title: "Admin සත්‍යාපනය", preheader: "ඔබගේ ඉලක්කම් හයේ Admin සත්‍යාපන කේතය මිනිත්තු පහක් ඇතුළත භාවිත කරන්න.", message: "Admin කොන්සෝලයට යාමට පහත සත්‍යාපන කේතය භාවිත කරන්න. මෙම කේතය මිනිත්තු පහකින් කල් ඉකුත් වේ.", securityNote: "මෙම කේතය කිසිවෙකුට ලබා නොදෙන්න." },
+    "mfa-reset": { subject: "ඔබගේ ALPHA TRADE CENTRE MFA නැවත සකසා ඇත", title: "බහු-සාධක සත්‍යාපනය නැවත සකසා ඇත", preheader: "ඔබගේ ගිණුමේ MFA ක්‍රම නැවත සකසා ඇත.", message: "Super Administrator කෙනෙකු ඔබගේ සත්‍යාපකය සහ උපස්ථ කේත නැවත සකසා ඇත. පරිපාලක විශේෂාංග භාවිත කිරීමට පෙර නැවත පිවිස MFA සකසන්න.", securityNote: "මෙම වෙනස අනපේක්ෂිත නම්, වහාම ALPHA TRADE CENTRE අමතන්න." },
+    "promo-new-products": { subject: "ALPHA TRADE CENTRE වෙත නව නිෂ්පාදන පැමිණ ඇත", title: "නව නිෂ්පාදන පැමිණ ඇත", preheader: "නව තොග දැන් පෝර්ටලයේ ඇත.", message: "නව නිෂ්පාදන පැමිණ ඇති අතර දැන් තොග ඇණවුම් සඳහා ලබා ගත හැකි බව සතුටින් දන්වමු. නව එකතු කිරීම් බලන්න.", actionLabel: "නව නිෂ්පාදන බලන්න", defaultAction: "buyer-portal" },
+    "promo-promotional-offers": { subject: "ALPHA TRADE CENTRE හි විශේෂ ප්‍රචාරණ දීමනා", title: "විශේෂ දීමනා දැන් ඇත", preheader: "විශේෂ ප්‍රචාරණ දීමනා පෝර්ටලයේ දැන් ලබා ගත හැක.", message: "තොග ගැනුම්කරුවන් සඳහා සකස් කළ නවතම විශේෂ දීමනා දැන් ලබා ගත හැක. පෝර්ටලයට පිවිස දීමනා බලන්න.", actionLabel: "දීමනා බලන්න", defaultAction: "buyer-portal" },
+  },
+  ta: {
+    "verify-email": { subject: "உங்கள் ALPHA TRADE CENTRE மின்னஞ்சலைச் சரிபார்க்கவும்", title: "மின்னஞ்சல் முகவரியைச் சரிபார்க்கவும்", preheader: "உங்கள் கணக்கைப் பாதுகாக்க மின்னஞ்சல் முகவரியை உறுதிப்படுத்தவும்.", message: "உள்நுழைவதற்கு முன் இந்த மின்னஞ்சல் முகவரி உங்களுடையது என்பதை உறுதிப்படுத்தவும்.", actionLabel: "மின்னஞ்சலைச் சரிபார்க்கவும்", securityNote: "இந்தக் கணக்கை நீங்கள் உருவாக்கவில்லை என்றால், இந்த மின்னஞ்சலைப் புறக்கணிக்கலாம்." },
+    "buyer-verification-otp": { subject: "உங்கள் ALPHA TRADE CENTRE வாங்குபவர் சரிபார்ப்புக் குறியீடு", title: "வாங்குபவர் பதிவை முடிக்கவும்", preheader: "ஆறு இலக்க சரிபார்ப்புக் குறியீட்டை ஐந்து நிமிடங்களுக்குள் பயன்படுத்தவும்.", message: "கைபேசி மூலம் தொடங்கிய வாங்குபவர் பதிவை முடிக்க கீழுள்ள சரிபார்ப்புக் குறியீட்டைப் பயன்படுத்தவும். இந்தக் குறியீடு ஐந்து நிமிடங்களில் காலாவதியாகும். தனி மின்னஞ்சல் சரிபார்ப்பு இணைப்பைப் பயன்படுத்தும் வரை மின்னஞ்சல் உள்நுழைவு கிடைக்காது.", securityNote: "இந்தக் குறியீட்டை யாரிடமும் பகிர வேண்டாம். ALPHA TRADE CENTRE தொலைபேசி அல்லது செய்தி மூலம் குறியீட்டை ஒருபோதும் கேட்காது." },
+    "reset-password": { subject: "உங்கள் ALPHA TRADE CENTRE கடவுச்சொல்லை மீட்டமைக்கவும்", title: "கடவுச்சொல்லை மீட்டமைக்கவும்", preheader: "இந்த மின்னஞ்சலில் உள்ள பாதுகாப்பான இணைப்பைப் பயன்படுத்தி புதிய கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்.", message: "உங்கள் கடவுச்சொல்லை மீட்டமைக்கக் கோரிக்கை வந்துள்ளது. புதிய கடவுச்சொல்லைத் தேர்ந்தெடுக்க கீழுள்ள பாதுகாப்பான பொத்தானைப் பயன்படுத்தவும்.", actionLabel: "கடவுச்சொல்லை மீட்டமைக்கவும்", securityNote: "இந்தக் கோரிக்கையை நீங்கள் செய்யவில்லை என்றால், இந்த மின்னஞ்சலைப் புறக்கணிக்கவும்; உங்கள் கடவுச்சொல் மாற்றப்படாது." },
+    "password-changed": { subject: "உங்கள் ALPHA TRADE CENTRE கடவுச்சொல் மாற்றப்பட்டது", title: "கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது", preheader: "உங்கள் கணக்கின் கடவுச்சொல் புதுப்பிக்கப்பட்டுள்ளது.", message: "உங்கள் கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது.", securityNote: "இந்த மாற்றத்தை நீங்கள் செய்யவில்லை என்றால், உடனடியாக ALPHA TRADE CENTRE-ஐத் தொடர்புகொண்டு கணக்கைப் பாதுகாக்கவும்." },
+    "new-session": { subject: "புதிய ALPHA TRADE CENTRE உள்நுழைவு", title: "புதிய கணக்கு உள்நுழைவு", preheader: "உங்கள் கணக்கிற்கு புதிய அமர்வு உருவாக்கப்பட்டது.", message: "உங்கள் கணக்கிற்கு புதிய அமர்வு உருவாக்கப்பட்டது.", securityNote: "இது நீங்கள் இல்லையெனில், உடனடியாக கடவுச்சொல்லை மாற்றி ALPHA TRADE CENTRE-ஐத் தொடர்புகொள்ளவும்." },
+    "application-received": { subject: "உங்கள் ALPHA TRADE CENTRE விண்ணப்பம் பெறப்பட்டது", title: "விண்ணப்பம் பெறப்பட்டது", preheader: "உங்கள் வாங்குபவர் விண்ணப்பம் இப்போது பரிசீலனைக்காக காத்திருக்கிறது.", message: "ALPHA TRADE CENTRE வாங்குபவர் கணக்கிற்கு விண்ணப்பித்ததற்கு நன்றி. உங்கள் விண்ணப்பம் நிர்வாக அனுமதிக்காக காத்திருக்கிறது." },
+    "application-approved": { subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு அனுமதிக்கப்பட்டது", title: "உங்கள் வாங்குபவர் கணக்கு அனுமதிக்கப்பட்டது", preheader: "உங்கள் வாங்குபவர் கணக்கு பயன்படுத்தத் தயாராக உள்ளது.", message: "உங்கள் வாங்குபவர் கணக்கு அனுமதிக்கப்பட்டது. இப்போது உள்நுழைந்து மொத்த விற்பனைப் பட்டியலைப் பார்த்து ஆர்டர்களைச் சமர்ப்பிக்கலாம்.", actionLabel: "வாங்குபவர் போர்டலைத் திறக்கவும்", defaultAction: "buyer-portal" },
+    "application-rejected": { subject: "உங்கள் ALPHA TRADE CENTRE விண்ணப்பம் குறித்த புதுப்பிப்பு", title: "விண்ணப்ப நிலை புதுப்பிப்பு", preheader: "உங்கள் வாங்குபவர் விண்ணப்பம் குறித்த புதிய தகவல் உள்ளது.", message: "இந்த நேரத்தில் உங்கள் வாங்குபவர் விண்ணப்பம் அனுமதிக்கப்படவில்லை. கிடைக்கும் முடிவு விவரங்கள் கீழே காட்டப்பட்டுள்ளன." },
+    "account-suspended": { subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு இடைநிறுத்தப்பட்டுள்ளது", title: "கணக்கு அணுகல் இடைநிறுத்தப்பட்டது", preheader: "உங்கள் போர்டல் அணுகல் இடைநிறுத்தப்பட்டுள்ளது.", message: "உங்கள் போர்டல் அணுகல் இடைநிறுத்தப்பட்டுள்ளது. கீழே உள்ள விவரங்களைப் பார்த்து, உதவி தேவைப்பட்டால் ALPHA TRADE CENTRE-ஐத் தொடர்புகொள்ளவும்.", securityNote: "நிர்வாகி கணக்கை மீண்டும் செயல்படுத்தும் வரை அணுகல் கிடைக்காது." },
+    "account-reactivated": { subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு மீண்டும் செயல்படுத்தப்பட்டது", title: "கணக்கு அணுகல் மீட்டமைக்கப்பட்டது", preheader: "உங்கள் வாங்குபவர் கணக்கு மீண்டும் செயல்படுத்தப்பட்டது.", message: "உங்கள் போர்டல் அணுகல் மீண்டும் செயல்படுத்தப்பட்டது. உள்நுழைந்து வாங்குபவர் கணக்கைத் தொடரலாம்.", actionLabel: "வாங்குபவர் போர்டலைத் திறக்கவும்", defaultAction: "buyer-portal" },
+    "order-confirmation": { subject: "உங்கள் ALPHA TRADE CENTRE ஆர்டர் பெறப்பட்டது", title: "ஆர்டர் பெறப்பட்டது", preheader: "உங்கள் மொத்த விற்பனை ஆர்டர் பரிசீலனைக்காக சமர்ப்பிக்கப்பட்டுள்ளது.", message: "உங்கள் ஆர்டருக்கு நன்றி. எங்கள் குழு அதை பெற்றுள்ளது; விரைவில் பரிசீலித்து உறுதிப்படுத்தும்.", actionLabel: "ஆர்டர் வரலாற்றைப் பார்க்கவும்", defaultAction: "order-history" },
+    "order-status-update": { subject: "உங்கள் ALPHA TRADE CENTRE ஆர்டர் நிலை மாறியுள்ளது", title: "ஆர்டர் நிலை புதுப்பிக்கப்பட்டது", preheader: "உங்கள் மொத்த விற்பனை ஆர்டர் குறித்த புதிய புதுப்பிப்பு உள்ளது.", message: "உங்கள் ஆர்டரின் நிலை மாறியுள்ளது. கிடைக்கும் சமீபத்திய விவரங்கள் கீழே காட்டப்பட்டுள்ளன.", actionLabel: "ஆர்டர் வரலாற்றைப் பார்க்கவும்", defaultAction: "order-history" },
+    "admin-order-submitted": { subject: "பரிசீலனைக்காக புதிய மொத்த விற்பனை ஆர்டர் சமர்ப்பிக்கப்பட்டது", title: "புதிய ஆர்டர் பெறப்பட்டது", preheader: "ஒரு வாங்குபவர் பரிசீலனை தேவைப்படும் புதிய ஆர்டரைச் சமர்ப்பித்துள்ளார்.", message: "ஒரு வாங்குபவர் நிர்வாக அனுமதி மற்றும் செயலாக்கத்திற்காக புதிய மொத்த விற்பனை ஆர்டரைச் சமர்ப்பித்துள்ளார்.", actionLabel: "நிர்வாகக் கன்சோலைத் திறக்கவும்" },
+    "admin-order-cancelled": { subject: "வாங்குபவர் மொத்த விற்பனை ஆர்டரை ரத்து செய்துள்ளார்", title: "வாங்குபவரால் ஆர்டர் ரத்து செய்யப்பட்டது", preheader: "அனுமதிக்கு முன் வாங்குபவர் ஒரு ஆர்டரை ரத்து செய்துள்ளார்.", message: "வாங்குபவர் சமர்ப்பித்த ஆர்டரை ரத்து செய்துள்ளார். ஒதுக்கப்பட்ட கையிருப்பு விடுவிக்கப்பட்டது.", actionLabel: "நிர்வாகக் கன்சோலைத் திறக்கவும்" },
+    "super-admin-otp": { subject: "உங்கள் ALPHA TRADE CENTRE Super Admin சரிபார்ப்புக் குறியீடு", title: "Super Admin சரிபார்ப்பு", preheader: "ஆறு இலக்க Super Admin சரிபார்ப்புக் குறியீட்டை ஐந்து நிமிடங்களுக்குள் பயன்படுத்தவும்.", message: "Super Admin போர்டலுக்குத் தொடர கீழுள்ள சரிபார்ப்புக் குறியீட்டைப் பயன்படுத்தவும். இந்தக் குறியீடு ஐந்து நிமிடங்களில் காலாவதியாகும்.", securityNote: "இந்தக் குறியீட்டை யாரிடமும் பகிர வேண்டாம்." },
+    "admin-otp": { subject: "உங்கள் ALPHA TRADE CENTRE Admin சரிபார்ப்புக் குறியீடு", title: "Admin சரிபார்ப்பு", preheader: "ஆறு இலக்க Admin சரிபார்ப்புக் குறியீட்டை ஐந்து நிமிடங்களுக்குள் பயன்படுத்தவும்.", message: "Admin கன்சோலுக்குத் தொடர கீழுள்ள சரிபார்ப்புக் குறியீட்டைப் பயன்படுத்தவும். இந்தக் குறியீடு ஐந்து நிமிடங்களில் காலாவதியாகும்.", securityNote: "இந்தக் குறியீட்டை யாரிடமும் பகிர வேண்டாம்." },
+    "mfa-reset": { subject: "உங்கள் ALPHA TRADE CENTRE MFA மீட்டமைக்கப்பட்டது", title: "பல காரணி சரிபார்ப்பு மீட்டமைக்கப்பட்டது", preheader: "உங்கள் கணக்கிலுள்ள MFA முறைகள் மீட்டமைக்கப்பட்டன.", message: "Super Administrator ஒருவர் உங்கள் authenticator மற்றும் backup codes-ஐ மீட்டமைத்துள்ளார். நிர்வாக அம்சங்களைப் பயன்படுத்துவதற்கு முன் உள்நுழைந்து MFA-ஐ மீண்டும் அமைக்கவும்.", securityNote: "இந்த மாற்றத்தை நீங்கள் எதிர்பார்க்கவில்லை என்றால், உடனடியாக ALPHA TRADE CENTRE-ஐத் தொடர்புகொள்ளவும்." },
+    "promo-new-products": { subject: "ALPHA TRADE CENTRE-க்கு புதிய தயாரிப்புகள் வந்துள்ளன", title: "புதிய தயாரிப்புகள் வந்துள்ளன", preheader: "புதிய மொத்த விற்பனை கையிருப்பு இப்போது போர்டலில் கிடைக்கிறது.", message: "புதிய தயாரிப்புகள் இப்போது மொத்த விற்பனை ஆர்டர்களுக்குக் கிடைக்கின்றன. சமீபத்திய சேர்த்தல்களைப் பார்க்கவும்.", actionLabel: "புதிய தயாரிப்புகளைப் பார்க்கவும்", defaultAction: "buyer-portal" },
+    "promo-promotional-offers": { subject: "ALPHA TRADE CENTRE-இல் சிறப்பு பிரச்சார சலுகைகள்", title: "சிறப்பு சலுகைகள் இப்போது உள்ளன", preheader: "சிறப்பு பிரச்சார சலுகைகள் இப்போது போர்டலில் கிடைக்கின்றன.", message: "மொத்த வாங்குபவர்களுக்காகத் தேர்ந்தெடுக்கப்பட்ட சமீபத்திய சலுகைகள் இப்போது கிடைக்கின்றன. போர்டலில் உள்நுழைந்து சலுகைகளைப் பார்க்கவும்.", actionLabel: "சலுகைகளைப் பார்க்கவும்", defaultAction: "buyer-portal" },
+  },
+};
+
+function definitionForLocale(template: MailTemplate, language: SupportedMailLocale): TemplateDefinition {
+  if (language === "en") return TEMPLATE_DEFINITIONS[template];
+  return LOCALIZED_TEMPLATE_DEFINITIONS[language][template] ?? TEMPLATE_DEFINITIONS[template];
+}
+
 const escapeHtml = (value: string): string => value
   .replaceAll("&", "&amp;")
   .replaceAll("<", "&lt;")
@@ -239,7 +292,35 @@ function readableStatus(value: string): string {
     .replaceAll(/\b\w/g, character => character.toUpperCase());
 }
 
-function templateDetails(template: MailTemplate, data: TemplateData): Array<[string, string]> {
+function localizedStatus(value: string, language: SupportedMailLocale): string {
+  const labels: Record<string, Record<SupportedMailLocale, string>> = {
+    submitted: { en: "submitted", si: "ඉදිරිපත් කර ඇත", ta: "சமர்ப்பிக்கப்பட்டது" },
+    approved: { en: "approved", si: "අනුමත කර ඇත", ta: "அங்கீகரிக்கப்பட்டது" },
+    rejected: { en: "rejected", si: "ප්‍රතික්ෂේප කර ඇත", ta: "நிராகரிக்கப்பட்டது" },
+    processing: { en: "processing", si: "සකස් කරමින් පවතී", ta: "செயலாக்கத்தில் உள்ளது" },
+    dispatched: { en: "dispatched", si: "බෙදාහැරීමට පිටත් කර ඇත", ta: "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது" },
+    delivered: { en: "delivered", si: "භාර දී ඇත", ta: "வழங்கப்பட்டுள்ளது" },
+    cancelled: { en: "cancelled", si: "අවලංගු කර ඇත", ta: "ரத்து செய்யப்பட்டது" },
+  };
+  return labels[value]?.[language] ?? readableStatus(value);
+}
+
+type MailUiLabels = {
+  businessAccount: string; orderReference: string; currentStatus: string; reasonUpdate: string;
+  orderTotal: string; itemsCount: string; contactPerson: string; deliveryAddress: string;
+  cancellationReason: string; campaign: string; forAccount: string; greeting: string; regards: string;
+  securityNotice: string; verificationCode: string; officialNotification: string; secureTradePortal: string;
+  automatedFooter: string; logoAlt: string; promotionalBanner: string;
+};
+
+const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
+  en: { businessAccount: "Business account", orderReference: "Order reference", currentStatus: "Current status", reasonUpdate: "Reason / update", orderTotal: "Order total", itemsCount: "Items count", contactPerson: "Contact person", deliveryAddress: "Delivery address", cancellationReason: "Cancellation reason", campaign: "Campaign", forAccount: "For account", greeting: "Hello", regards: "Regards", securityNotice: "Security notice", verificationCode: "Verification code", officialNotification: "Official notification", secureTradePortal: "Secure trade portal", automatedFooter: "This is an automated transactional email sent about your account or order.", logoAlt: "Alpha Trade Centre official logo", promotionalBanner: "Promotional banner" },
+  si: { businessAccount: "ව්‍යාපාර ගිණුම", orderReference: "ඇණවුම් යොමුව", currentStatus: "වත්මන් තත්ත්වය", reasonUpdate: "හේතුව / යාවත්කාලීනය", orderTotal: "ඇණවුම් එකතුව", itemsCount: "අයිතම ගණන", contactPerson: "සම්බන්ධතා පුද්ගලයා", deliveryAddress: "බෙදාහැරීමේ ලිපිනය", cancellationReason: "අවලංගු කිරීමේ හේතුව", campaign: "ප්‍රචාරණය", forAccount: "ගිණුම සඳහා", greeting: "ආයුබෝවන්", regards: "ස්තුතියි", securityNotice: "ආරක්ෂක දැනුම්දීම", verificationCode: "සත්‍යාපන කේතය", officialNotification: "නිල දැනුම්දීම", secureTradePortal: "ආරක්ෂිත වෙළඳ ද්වාරය", automatedFooter: "මෙය ඔබගේ ගිණුම හෝ ඇණවුම පිළිබඳ ස්වයංක්‍රීය ගනුදෙනු ඊමේල් පණිවිඩයකි.", logoAlt: "Alpha Trade Centre නිල ලාංඡනය", promotionalBanner: "ප්‍රචාරණ බැනරය" },
+  ta: { businessAccount: "வணிகக் கணக்கு", orderReference: "ஆர்டர் குறிப்பு", currentStatus: "தற்போதைய நிலை", reasonUpdate: "காரணம் / புதுப்பிப்பு", orderTotal: "ஆர்டர் மொத்தம்", itemsCount: "பொருட்களின் எண்ணிக்கை", contactPerson: "தொடர்பு நபர்", deliveryAddress: "விநியோக முகவரி", cancellationReason: "ரத்து காரணம்", campaign: "பிரச்சாரம்", forAccount: "கணக்கிற்காக", greeting: "வணக்கம்", regards: "நன்றி", securityNotice: "பாதுகாப்பு அறிவிப்பு", verificationCode: "சரிபார்ப்புக் குறியீடு", officialNotification: "அதிகாரப்பூர்வ அறிவிப்பு", secureTradePortal: "பாதுகாப்பான வர்த்தகத் தளம்", automatedFooter: "இது உங்கள் கணக்கு அல்லது ஆர்டர் தொடர்பான தானியங்கி பரிவர்த்தனை மின்னஞ்சல்.", logoAlt: "Alpha Trade Centre அதிகாரப்பூர்வ சின்னம்", promotionalBanner: "விளம்பர பேனர்" },
+};
+
+function templateDetails(template: MailTemplate, data: TemplateData, language: SupportedMailLocale): Array<[string, string]> {
+  const labels = MAIL_UI_LABELS[language];
   const businessName = stringValue(data.businessName);
   const orderNumber = stringValue(data.orderNumber);
   const status = stringValue(data.status);
@@ -255,39 +336,41 @@ function templateDetails(template: MailTemplate, data: TemplateData): Array<[str
   ]);
   const details: Array<[string, string]> = [];
 
-  if (businessName && businessTemplates.has(template)) details.push(["Business account", businessName]);
+  if (businessName && businessTemplates.has(template)) details.push([labels.businessAccount, businessName]);
   if (orderNumber && (template === "order-confirmation" || template === "order-status-update")) {
-    details.push(["Order reference", orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
+    details.push([labels.orderReference, orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
   }
-  if (status && template === "order-status-update") details.push(["Current status", readableStatus(status)]);
+  if (status && template === "order-status-update") details.push([labels.currentStatus, readableStatus(status)]);
   if (reason && ["application-rejected", "account-suspended", "order-status-update"].includes(template)) {
-    details.push(["Reason / update", reason]);
+    details.push([labels.reasonUpdate, reason]);
   }
   if (template === "admin-order-submitted") {
-    if (businessName) details.push(["Business account", businessName]);
-    if (orderNumber) details.push(["Order reference", orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
+    if (businessName) details.push([labels.businessAccount, businessName]);
+    if (orderNumber) details.push([labels.orderReference, orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
     const totalAmount = stringValue(data.totalAmount);
     const currency = stringValue(data.currency) || "LKR";
-    if (totalAmount) details.push(["Order total", `${currency} ${totalAmount}`]);
+    if (totalAmount) details.push([labels.orderTotal, `${currency} ${totalAmount}`]);
     const itemCount = stringValue(data.itemCount);
-    if (itemCount) details.push(["Items count", itemCount]);
+    if (itemCount) details.push([labels.itemsCount, itemCount]);
     const contactName = stringValue(data.contactName);
-    if (contactName) details.push(["Contact person", contactName]);
+    if (contactName) details.push([labels.contactPerson, contactName]);
     const deliveryAddress = stringValue(data.deliveryAddress);
-    if (deliveryAddress) details.push(["Delivery address", deliveryAddress]);
+    if (deliveryAddress) details.push([labels.deliveryAddress, deliveryAddress]);
   }
   if (template === "admin-order-cancelled") {
-    if (businessName) details.push(["Business account", businessName]);
-    if (orderNumber) details.push(["Order reference", orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
+    if (businessName) details.push([labels.businessAccount, businessName]);
+    if (orderNumber) details.push([labels.orderReference, orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
     const totalAmount = stringValue(data.totalAmount);
     const currency = stringValue(data.currency) || "LKR";
-    if (totalAmount) details.push(["Order total", `${currency} ${totalAmount}`]);
-    if (reason) details.push(["Cancellation reason", reason]);
+    if (totalAmount) details.push([labels.orderTotal, `${currency} ${totalAmount}`]);
+    if (reason) details.push([labels.cancellationReason, reason]);
   }
   if (template === "promo-new-products" || template === "promo-promotional-offers") {
-    const campaignLabel = template === "promo-new-products" ? "New Products Arrived" : "Promotional Offers";
-    details.push(["Campaign", campaignLabel]);
-    if (businessName) details.push(["For account", businessName]);
+    const campaignLabel = template === "promo-new-products"
+      ? language === "si" ? "නව නිෂ්පාදන" : language === "ta" ? "புதிய தயாரிப்புகள்" : "New Products Arrived"
+      : language === "si" ? "ප්‍රචාරණ දීමනා" : language === "ta" ? "விளம்பரச் சலுகைகள்" : "Promotional Offers";
+    details.push([labels.campaign, campaignLabel]);
+    if (businessName) details.push([labels.forAccount, businessName]);
   }
   return details;
 }
@@ -304,20 +387,25 @@ function actionUrlForTemplate(
   return "";
 }
 
-function dynamicSubject(template: MailTemplate, definition: TemplateDefinition, data: TemplateData): string {
+function dynamicSubject(template: MailTemplate, definition: TemplateDefinition, data: TemplateData, language: SupportedMailLocale): string {
   const orderNumber = safeHeaderValue(stringValue(data.orderNumber));
   const status = safeHeaderValue(stringValue(data.status));
   if (template === "order-confirmation" && orderNumber) {
-    return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} received | ALPHA TRADE CENTRE`;
+    const received = language === "si" ? "ලැබී ඇත" : language === "ta" ? "பெறப்பட்டது" : "received";
+    return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${received} | ALPHA TRADE CENTRE`;
   }
   if (template === "order-status-update" && orderNumber && status) {
-    return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${readableStatus(status)} | ALPHA TRADE CENTRE`;
+    return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${localizedStatus(status, language)} | ALPHA TRADE CENTRE`;
   }
   if (template === "admin-order-submitted" && orderNumber) {
-    return `[New Order Alert] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} submitted | ALPHA TRADE CENTRE`;
+    const alert = language === "si" ? "නව ඇණවුම් දැනුම්දීම" : language === "ta" ? "புதிய ஆர்டர் அறிவிப்பு" : "New Order Alert";
+    const submitted = localizedStatus("submitted", language);
+    return `[${alert}] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${submitted} | ALPHA TRADE CENTRE`;
   }
   if (template === "admin-order-cancelled" && orderNumber) {
-    return `[Order Cancelled] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} cancelled by buyer | ALPHA TRADE CENTRE`;
+    const heading = language === "si" ? "ඇණවුම අවලංගුයි" : language === "ta" ? "ஆர்டர் ரத்து" : "Order Cancelled";
+    const cancelled = language === "si" ? "ගැනුම්කරු විසින් අවලංගු කර ඇත" : language === "ta" ? "வாங்குபவரால் ரத்து செய்யப்பட்டது" : "cancelled by buyer";
+    return `[${heading}] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${cancelled} | ALPHA TRADE CENTRE`;
   }
   return definition.subject;
 }
@@ -335,13 +423,13 @@ function detailsHtml(details: Array<[string, string]>): string {
     </table>`;
 }
 
-function codeHtml(code: string): string {
+function codeHtml(code: string, label: string): string {
   if (!code) return "";
   return `
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:26px 0;">
       <tr>
         <td align="center" style="padding:20px;background:${BRAND_RED_SOFT};border:1px solid #f4c6c8;border-radius:8px;">
-          <div style="margin-bottom:8px;color:${BRAND_RED_DARK};font-size:11px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;">Verification code</div>
+          <div style="margin-bottom:8px;color:${BRAND_RED_DARK};font-size:11px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;">${escapeHtml(label)}</div>
           <div style="color:${BRAND_BLACK};font-family:'Courier New',Courier,monospace;font-size:32px;font-weight:700;letter-spacing:8px;line-height:40px;">${escapeHtml(code)}</div>
         </td>
       </tr>
@@ -368,23 +456,25 @@ export function renderTemplate(
   data: TemplateData,
   context: MailBrandContext = {},
 ): RenderedMail {
-  const definition = TEMPLATE_DEFINITIONS[template];
+  const language = data.language === "si" || data.language === "ta" ? data.language : "en";
+  const definition = definitionForLocale(template, language);
   const name = stringValue(data.name) || "there";
   const code = stringValue(data.code);
   const websiteUrl = safeWebUrl(context.websiteUrl) || DEFAULT_WEBSITE_URL;
   const buyerPortalUrl = safeWebUrl(context.buyerPortalUrl) || websiteUrl;
   const supportEmail = stringValue(context.supportEmail) || DEFAULT_SUPPORT_EMAIL;
   const currentYear = context.currentYear ?? new Date().getUTCFullYear();
-  const details = templateDetails(template, data);
+  const labels = MAIL_UI_LABELS[language];
+  const details = templateDetails(template, data, language);
   const actionUrl = actionUrlForTemplate(definition, data, buyerPortalUrl);
   const detailText = details.map(([label, value]) => `${label}: ${value}`).join("\n");
-  const codeText = code ? `\n\nVerification code: ${code}` : "";
+  const codeText = code ? `\n\n${labels.verificationCode}: ${code}` : "";
   const actionText = definition.actionLabel && actionUrl ? `\n\n${definition.actionLabel}: ${actionUrl}` : "";
-  const securityText = definition.securityNote ? `\n\nSecurity notice: ${definition.securityNote}` : "";
+  const securityText = definition.securityNote ? `\n\n${labels.securityNotice}: ${definition.securityNote}` : "";
   const text = [
     definition.title,
     "",
-    `Hello ${name},`,
+    `${labels.greeting} ${name},`,
     "",
     definition.message,
     detailText ? `\n${detailText}` : "",
@@ -392,22 +482,22 @@ export function renderTemplate(
     actionText,
     securityText,
     "",
-    "Regards,",
+    `${labels.regards},`,
     "Alpha Trade Centre",
     "",
     `${websiteUrl} | ${supportEmail}`,
     `© ${currentYear} Alpha Trade Centre. All rights reserved.`,
-    "This is an automated transactional email sent about your account or order.",
+    labels.automatedFooter,
   ].join("\n").replaceAll(/\n{3,}/g, "\n\n");
 
   const isPromo = template === "promo-new-products" || template === "promo-promotional-offers";
   const bannerUrl = isPromo ? safeWebUrl(stringValue(data.bannerUrl)) : "";
   const promoBannerHtml = bannerUrl
-    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;"><tr><td style="border-radius:8px;overflow:hidden;"><a href="${escapeHtml(safeWebUrl(stringValue(data.linkUrl)) || buyerPortalUrl)}" target="_blank" style="display:block;line-height:0;"><img src="${escapeHtml(bannerUrl)}" width="100%" alt="Promotional banner" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:8px;"></a></td></tr></table>`
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;"><tr><td style="border-radius:8px;overflow:hidden;"><a href="${escapeHtml(safeWebUrl(stringValue(data.linkUrl)) || buyerPortalUrl)}" target="_blank" style="display:block;line-height:0;"><img src="${escapeHtml(bannerUrl)}" width="100%" alt="${escapeHtml(labels.promotionalBanner)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:8px;"></a></td></tr></table>`
     : "";
 
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${language}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -424,30 +514,30 @@ export function renderTemplate(
         <table role="presentation" width="620" cellspacing="0" cellpadding="0" border="0" class="email-shell" style="width:100%;max-width:620px;background:${BRAND_WHITE};border-top:6px solid ${BRAND_RED};box-shadow:0 8px 24px rgba(0,0,0,.08);">
           <tr>
             <td align="center" style="padding:26px 28px 22px;border-bottom:1px solid #e4e8ef;">
-              <img src="cid:${MAIL_LOGO_CID}" width="96" height="93" alt="Alpha Trade Centre official logo" style="display:block;width:96px;max-width:96px;height:auto;border:0;outline:none;text-decoration:none;">
+              <img src="cid:${MAIL_LOGO_CID}" width="96" height="93" alt="${escapeHtml(labels.logoAlt)}" style="display:block;width:96px;max-width:96px;height:auto;border:0;outline:none;text-decoration:none;">
               <div style="margin-top:10px;color:${BRAND_BLACK};font-size:12px;font-weight:700;letter-spacing:2px;line-height:18px;">ALPHA TRADE CENTRE</div>
-              <div style="margin-top:3px;color:${BRAND_RED_DARK};font-size:10px;font-weight:700;letter-spacing:1.2px;line-height:15px;text-transform:uppercase;">Secure trade portal</div>
+              <div style="margin-top:3px;color:${BRAND_RED_DARK};font-size:10px;font-weight:700;letter-spacing:1.2px;line-height:15px;text-transform:uppercase;">${escapeHtml(labels.secureTradePortal)}</div>
             </td>
           </tr>
           <tr>
             <td class="email-pad" style="padding:36px 42px 34px;">
-              <div style="margin-bottom:10px;color:${BRAND_RED_DARK};font-size:11px;font-weight:700;letter-spacing:1.5px;line-height:16px;text-transform:uppercase;">Official notification</div>
+              <div style="margin-bottom:10px;color:${BRAND_RED_DARK};font-size:11px;font-weight:700;letter-spacing:1.5px;line-height:16px;text-transform:uppercase;">${escapeHtml(labels.officialNotification)}</div>
               <h1 class="email-title" style="margin:0 0 22px;color:${BRAND_BLACK};font-size:29px;font-weight:700;line-height:36px;">${escapeHtml(definition.title)}</h1>
-              <p style="margin:0 0 16px;color:#171717;font-size:15px;line-height:24px;">Hello ${escapeHtml(name)},</p>
+              <p style="margin:0 0 16px;color:#171717;font-size:15px;line-height:24px;">${escapeHtml(labels.greeting)} ${escapeHtml(name)},</p>
               <p style="margin:0;color:#3d4654;font-size:15px;line-height:24px;">${escapeHtml(definition.message)}</p>
               ${promoBannerHtml}
               ${detailsHtml(details)}
-              ${codeHtml(code)}
+              ${codeHtml(code, labels.verificationCode)}
               ${actionHtml(definition.actionLabel, actionUrl)}
-              ${definition.securityNote ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 0;"><tr><td style="padding:14px 16px;background:${BRAND_RED_SOFT};color:#651015;font-size:12px;line-height:19px;border-left:3px solid ${BRAND_RED_DARK};"><strong>Security notice:</strong> ${escapeHtml(definition.securityNote)}</td></tr></table>` : ""}
-              <p style="margin:28px 0 0;color:#3d4654;font-size:14px;line-height:22px;">Regards,<br><strong style="color:${BRAND_BLACK};">Alpha Trade Centre</strong></p>
+              ${definition.securityNote ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 0;"><tr><td style="padding:14px 16px;background:${BRAND_RED_SOFT};color:#651015;font-size:12px;line-height:19px;border-left:3px solid ${BRAND_RED_DARK};"><strong>${escapeHtml(labels.securityNotice)}:</strong> ${escapeHtml(definition.securityNote)}</td></tr></table>` : ""}
+              <p style="margin:28px 0 0;color:#3d4654;font-size:14px;line-height:22px;">${escapeHtml(labels.regards)},<br><strong style="color:${BRAND_BLACK};">Alpha Trade Centre</strong></p>
             </td>
           </tr>
           <tr>
             <td align="center" style="padding:24px 28px;background:${BRAND_BLACK};color:#d7d9dd;">
               <p style="margin:0 0 8px;font-size:12px;line-height:18px;overflow-wrap:anywhere;"><a href="${escapeHtml(websiteUrl)}" style="color:${BRAND_WHITE};font-weight:700;text-decoration:none;">alphatradecentre.com</a> • <a href="mailto:${escapeHtml(supportEmail)}" style="color:${BRAND_WHITE};font-weight:700;text-decoration:none;">${escapeHtml(supportEmail)}</a></p>
               <p style="margin:0 0 6px;color:#b8bdc5;font-size:10px;line-height:16px;">© ${currentYear} Alpha Trade Centre. All rights reserved.</p>
-              <p style="margin:0;color:#8f959e;font-size:10px;line-height:16px;">This is an automated transactional email sent about your account or order.</p>
+              <p style="margin:0;color:#8f959e;font-size:10px;line-height:16px;">${escapeHtml(labels.automatedFooter)}</p>
             </td>
           </tr>
         </table>
@@ -458,7 +548,7 @@ export function renderTemplate(
 </html>`;
 
   return {
-    subject: dynamicSubject(template, definition, data),
+    subject: dynamicSubject(template, definition, data, language),
     text,
     html,
   };

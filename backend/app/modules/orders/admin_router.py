@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.platform.settings.config import settings
 from app.platform.database.database import get_db
-from app.modules.notifications.public import Notification, queue_email, queue_sms
+from app.modules.notifications.public import Notification, order_approval_sms, queue_email, queue_sms
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
 from app.modules.orders.invoice_tokens import generate_invoice_token
 from app.modules.orders.models import Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
@@ -364,6 +364,23 @@ async def _apply_status_update(
             type="order_status",
             title=f"Order {order.order_number} is now {to_status.replace('_', ' ')}",
             body=reason,
+            title_key={
+                "approved": "notificationOrderApprovedTitle",
+                "rejected": "notificationOrderRejectedTitle",
+                "processing": "notificationOrderProcessingTitle",
+                "dispatched": "notificationOrderDispatchedTitle",
+                "delivered": "notificationOrderDeliveredTitle",
+                "cancelled": "notificationOrderCancelledTitle",
+            }.get(to_status),
+            body_key={
+                "approved": "notificationOrderApprovedBody",
+                "rejected": "notificationOrderRejectedBody",
+                "processing": "notificationOrderProcessingBody",
+                "dispatched": "notificationOrderDispatchedBody",
+                "delivered": "notificationOrderDeliveredBody",
+                "cancelled": "notificationOrderCancelledBody",
+            }.get(to_status),
+            variables_json={"orderNumber": order.order_number, "reason": reason or ""},
             entity_type="order",
             entity_id=order.order_number,
         )
@@ -392,6 +409,7 @@ async def _apply_status_update(
         },
         entity_type="order",
         entity_id=order.order_number,
+        language=buyer_user.language_preference if buyer_user else "en",
     )
     if to_status == "approved":
         await _process_order_approval_invoice_and_sms(db, order, admin, request, buyer=buyer_user)
@@ -473,16 +491,13 @@ async def _process_order_approval_invoice_and_sms(
         buyer_phone = user_row.phone if user_row else None
 
     if buyer_phone:
-        sms_msg = (
-            f"Alpha Trade: Your order #{order.order_number} has been approved! "
-            f"Download invoice (valid 7 days): {download_link} "
-            f"View order: {base_url}"
-        )
+        sms_msg = order_approval_sms(order.order_number, download_link, base_url, buyer.language_preference if buyer else "en")
         await queue_sms(
             db,
             recipient=buyer_phone,
             message=sms_msg,
             purpose="order-approval",
+            language=buyer.language_preference if buyer else "en",
             entity_type="order",
             entity_id=order.order_number,
         )
@@ -822,12 +837,16 @@ async def alter_order(
     )
 
     # Queue in-app notification & email for buyer
+    modified_buyer = await _buyer_user(db, order)
     db.add(
         Notification(
             user_id=order.buyer_id,
             type="order_status",
             title=f"Order {order.order_number} modified by administration",
             body=history_reason,
+            title_key="notificationOrderProcessingTitle",
+            body_key="notificationOrderProcessingBody",
+            variables_json={"orderNumber": order.order_number},
             entity_type="order",
             entity_id=order.order_number,
         )
@@ -836,7 +855,7 @@ async def alter_order(
     await queue_email(
         db,
         "order-status-update",
-        await _buyer_email(db, order),
+        await _buyer_email(db, order, buyer=modified_buyer),
         {
             "name": order.contact_name or "",
             "businessName": order.business_name or "",
@@ -846,6 +865,7 @@ async def alter_order(
         },
         entity_type="order",
         entity_id=order.order_number,
+        language=modified_buyer.language_preference if modified_buyer else "en",
     )
 
     return {

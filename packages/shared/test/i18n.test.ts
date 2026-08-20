@@ -8,9 +8,11 @@ import {
   statusNames,
   translate,
   translationDictionaries,
+  normalizeSinhalaText,
   type Language,
   type TranslationKey,
 } from "../src/i18n";
+import { resolveLocalizedText } from "../src/types/businessContent";
 
 const languages: Language[] = ["en", "ta", "si"];
 
@@ -33,6 +35,40 @@ describe("translation contract", () => {
         expect(placeholders(translationDictionaries[language][key]), `${language}:${key}`).toEqual(expected);
       }
     }
+  });
+
+  it("keeps runtime dictionaries Unicode-safe and free of known literal terminology", () => {
+    const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "අවශ්ය", "මූල්ය", "ද්ර"];
+    const forbidden = ["කරත්තය", "සාප්පු කරත්තය", "නැව්ගත කර ඇත", "ප්‍රවාහන නැව්ගත කිරීම", "විකාශය කරන්න", "විද්‍යුත් තැපැල් පිටත පෙට්ටිය", "කපාහැරීමක්", "வெளிப்பெட்டி", "ஒளிபரப்பு"];
+    for (const language of ["ta", "si"] as const) {
+      for (const [key, value] of Object.entries(translationDictionaries[language])) {
+        expect(value, `${language}:${key}`).toBe(value.normalize("NFC"));
+        expect(value, `${language}:${key}`).not.toContain("�");
+        expect(value, `${language}:${key}`).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/);
+        if (language === "si") {
+          for (const sequence of malformed) expect(value, `${language}:${key}`).not.toContain(sequence);
+        }
+        for (const phrase of forbidden) expect(value, `${language}:${key}`).not.toContain(phrase);
+      }
+    }
+  });
+
+  it("preserves approved wording for high-risk journeys", () => {
+    expect(translate("si", "signOut")).toBe("ගිණුමෙන් පිටවන්න");
+    expect(translate("si", "addToCart")).toBe("කාට් එකට එක් කරන්න");
+    expect(translate("ta", "addToCart")).toBe("கார்ட்டில் சேர்க்கவும்");
+    expect(translate("si", "discountPercentage", { percent: 10 })).toBe("10% වට්ටම");
+    expect(translate("si", "shipment")).toBe("බෙදාහැරීමේ පිටත් කිරීම");
+    expect(translate("ta", "campaignType")).toBe("பிரச்சார வகை");
+    expect(translate("si", "confirmCancelOrderDesc", { id: "AT-1" })).toContain("තොගය නිදහස්");
+    expect(translate("ta", "allCaughtUp")).toBe("புதிய அறிவிப்புகள் எதுவும் இல்லை");
+    expect(normalizeSinhalaText("අවශ්ය ප්රවෘත්තිය")).toBe("අවශ්‍ය ප්‍රවෘත්තිය");
+  });
+
+  it("resolves dynamic localized content with an English fallback", () => {
+    const content = { en: "English", si: "සිංහල", ta: "" };
+    expect(resolveLocalizedText(content, "si")).toBe("සිංහල");
+    expect(resolveLocalizedText(content, "ta")).toBe("English");
   });
 
   it("renders the announcement threshold supplied by business content", () => {

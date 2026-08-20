@@ -2,7 +2,7 @@
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-08-20
-> **Backend migration head:** `025_reliability_invariants`
+> **Backend migration head:** `028_localized_sms_outbox`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -114,7 +114,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `025_reliability_invariants`.
+The current Alembic head is `028_localized_sms_outbox`.
 
 Verify source and live migration state:
 
@@ -127,7 +127,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-Both values must be `025_reliability_invariants`.
+Both values must be `028_localized_sms_outbox`.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every

@@ -92,7 +92,7 @@ def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypa
 async def test_catalog_filters_sorting_pagination_and_empty_page(monkeypatch):
     product = make_product()
     monkeypatch.setattr(settings, "enable_inventory", True)
-    filtered = FakeSession([FakeResult(value=3), FakeResult(rows=[product])])
+    filtered = FakeSession([FakeResult(value=3), FakeResult(rows=[product]), FakeResult(rows=[])])
     result = await list_catalog(
         filtered, make_user(), page=1, limit=2, search="tea", category="Beverages",
         on_offer=True, in_stock=True, sort="-price",
@@ -111,7 +111,7 @@ async def test_catalog_filters_sorting_pagination_and_empty_page(monkeypatch):
 @pytest.mark.asyncio
 async def test_catalog_detail_returns_product_or_not_found():
     product = make_product()
-    detail = await catalog_detail(1, FakeSession([FakeResult(product)]), make_user())
+    detail = await catalog_detail(1, FakeSession([FakeResult(product), FakeResult(rows=[])]), make_user())
     assert detail["name"] == product.name
     assert detail["sku"] == product.sku
     with pytest.raises(HTTPException, match="Product not found"):

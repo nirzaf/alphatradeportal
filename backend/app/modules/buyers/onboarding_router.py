@@ -11,6 +11,7 @@ from app.modules.buyers.locations import validate_sri_lankan_location
 from app.modules.buyers.models import User
 from app.modules.buyers.user_schemas import OnboardingProfile, OnboardingStatus
 from app.platform.auth.jwt_verifier import CurrentIdentity
+from app.platform.notification_hooks import publish_notification
 
 router = APIRouter(prefix="/api/v1/onboarding", tags=["onboarding"])
 
@@ -96,4 +97,18 @@ async def create_profile(
         event_type="buyer_application_received",
         outcome="success",
     ))
+    admin_result = await db.execute(select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active"))
+    for recipient in admin_result.scalars().all():
+        await publish_notification(
+            db,
+            user_id=recipient.id,
+            notification_type="buyer_application",
+            title="New buyer application",
+            body="A buyer application is awaiting review.",
+            title_key="notificationBuyerApplicationTitle",
+            body_key="notificationBuyerApplicationBody",
+            variables={"businessName": user.business_name or "Buyer"},
+            entity_type="buyer",
+            entity_id=str(user.id),
+        )
     return OnboardingStatus(status="pending_approval", profile_required=False)

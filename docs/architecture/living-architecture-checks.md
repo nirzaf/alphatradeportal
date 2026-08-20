@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-20
 >
-> **Expected migration head:** `025_reliability_invariants`
+> **Expected migration head:** `028_localized_sms_outbox`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "025_reliability_invariants"
+test "$(python3 scripts/migration_head.py)" = "028_localized_sms_outbox"
 ```
 
 The migration helper derives the single head from revision/down-revision

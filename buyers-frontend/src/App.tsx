@@ -3,7 +3,7 @@ import { BrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
-import { Toast, useLanguage, useToast, type Product } from "@alphatrade/shared";
+import { Toast, resolveLocalizedText, useLanguage, useToast, type Product } from "@alphatrade/shared";
 import { ProfileModal } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
@@ -22,7 +22,7 @@ import TrackingDrawer from "@/components/common/TrackingDrawer";
 import MobileTabBar from "@/components/layout/MobileTabBar";
 
 function AppContent() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user, loading: authLoading, logout, refreshUser } = useAuth();
   const { products, portalData, isFetching, error, refetch } =
     usePortalData(!!user);
@@ -199,7 +199,7 @@ function AppContent() {
               products={catalogProductCache}
               onClose={() => setCartOpen(false)}
               showToast={showToast}
-              paymentDisclaimer={businessContent.payment_disclaimer}
+              paymentDisclaimer={resolveLocalizedText(businessContent.localized?.payment_disclaimer ?? businessContent.payment_disclaimer, language)}
             />
           )}
           {selectedProduct && (

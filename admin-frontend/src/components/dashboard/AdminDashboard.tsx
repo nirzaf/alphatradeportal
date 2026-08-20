@@ -5,10 +5,12 @@ import {
   Dialog,
   IconButton,
   isAbortError,
+  localizeErrorCode,
 } from "@alphatrade/shared";
 import type {
   AdminOrderRow,
   BuyerRow,
+  Language,
   PortalData,
   ProductImageAsset,
 } from "@alphatrade/shared";
@@ -135,7 +137,7 @@ function AdminDashboardContent({
   navCollapsed,
   onToggleNavCollapsed,
 }: Props) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const queryState = useMemo(readAdminQuery, []);
@@ -182,6 +184,7 @@ function AdminDashboardContent({
     stock: "",
     show_stock_to_buyers: false,
     image_urls: [],
+    localized: {},
   });
   const [productFormErrors, setProductFormErrors] = useState<ProductFormErrors>(
     {},
@@ -201,6 +204,7 @@ function AdminDashboardContent({
   const categoriesRequestId = useRef(0);
   const [showCategories, setShowCategories] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryLocalized, setNewCategoryLocalized] = useState<Record<Language, string>>({ en: "", si: "", ta: "" });
   const [buyers, setBuyers] = useState<BuyerRow[]>([]);
   const [buyersLoading, setBuyersLoading] = useState(false);
   const [buyerPage, setBuyerPageState] = useState(queryState.buyerPage);
@@ -304,6 +308,9 @@ function AdminDashboardContent({
       };
       if (error.code && localizedByCode[error.code])
         return localizedByCode[error.code];
+      const localizedStableError = localizeErrorCode(language, error.code, error.requestId);
+      if (localizedStableError) return localizedStableError;
+      return t("errorGeneric", { requestId: error.requestId || "—" });
     }
     return error instanceof Error ? error.message : fallback;
   }
@@ -690,6 +697,7 @@ function AdminDashboardContent({
         stock: newProduct.stock.trim() ? Number(newProduct.stock) : 0,
         image_urls: newProduct.image_urls,
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
+        localized: newProduct.localized ?? undefined,
       });
       setStagedUploads([]);
       setNewProductId(response.product.id);
@@ -795,6 +803,7 @@ function AdminDashboardContent({
       stock: "",
       show_stock_to_buyers: false,
       image_urls: [],
+      localized: {},
     });
     if (shouldRefreshCatalog) void loadCatalog(1);
   }
@@ -879,8 +888,9 @@ function AdminDashboardContent({
     if (categorySaving) return;
     setCategorySaving(true);
     try {
-      await createCategory(name);
+      await createCategory(name, Object.fromEntries(Object.entries(newCategoryLocalized).filter(([, value]) => value.trim())) as Record<Language, string>);
       setNewCategoryName("");
+      setNewCategoryLocalized({ en: "", si: "", ta: "" });
       await loadCategories();
     } catch (error) {
       setCatalogError(
@@ -1410,6 +1420,7 @@ function AdminDashboardContent({
         image_urls: editingProduct.images.filter((url) => !stagedUrls.has(url)),
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
         expected_updated_at: editingProduct.updatedAt,
+        localized: editingProduct.localized ?? undefined,
       });
       setStagedUploads([]);
       setEditingProduct(null);
@@ -1547,13 +1558,14 @@ function AdminDashboardContent({
   async function handleRenameCategory(
     category: ProductCategory,
     newName: string,
+    localized: Partial<Record<Language, string>>,
   ) {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === category.name || categoryActionId !== null)
       return;
     setCategoryActionId(category.id);
     try {
-      await updateCategory(category.id, { name: trimmed });
+      await updateCategory(category.id, { name: trimmed, localized });
       await loadCategories();
       await loadCatalog(catalogPage);
     } catch (error) {
@@ -1907,6 +1919,15 @@ function AdminDashboardContent({
                         [field]: undefined,
                       }));
                     }}
+                    onLocalizedFieldChange={(language: Language, field, value) => {
+                      setNewProduct(product => ({
+                        ...product,
+                        localized: {
+                          ...product.localized,
+                          [language]: { ...product.localized?.[language], [field]: value },
+                        },
+                      }));
+                    }}
                     onToggleShowStock={(show) =>
                       setNewProduct((product) => ({
                         ...product,
@@ -1988,6 +2009,15 @@ function AdminDashboardContent({
                         [field]: undefined,
                       }));
                     }}
+                    onLocalizedFieldChange={(language: Language, field, value) => {
+                      setEditingProduct(product => product ? {
+                        ...product,
+                        localized: {
+                          ...product.localized,
+                          [language]: { ...product.localized?.[language], [field]: value },
+                        },
+                      } : null);
+                    }}
                     onToggleShowStock={(show) =>
                       setEditingProduct((product) =>
                         product
@@ -2042,6 +2072,8 @@ function AdminDashboardContent({
                 actionId={categoryActionId}
                 newCategoryName={newCategoryName}
                 onNameChange={setNewCategoryName}
+                localized={newCategoryLocalized}
+                onLocalizedChange={(language, value) => setNewCategoryLocalized(current => ({ ...current, [language]: value }))}
                 onCreate={handleCreateCategory}
                 onToggle={(category) => void toggleCategory(category)}
                 onRename={handleRenameCategory}
