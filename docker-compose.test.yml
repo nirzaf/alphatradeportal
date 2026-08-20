@@ -225,7 +225,9 @@ services:
   # namespace, so published host ports are not reliably reachable from the
   # runner process even when the containers are healthy.
   test-e2e:
-    image: mcr.microsoft.com/playwright:v1.55.0-noble
+    build:
+      context: .
+      dockerfile: e2e/Dockerfile
     working_dir: /workspace
     environment:
       CI: "true"
@@ -239,14 +241,6 @@ services:
       BUYER_URL: http://127.0.0.1:5173
       ADMIN_URL: http://127.0.0.1:5174
       SUPER_ADMIN_URL: http://127.0.0.1:5175
-    volumes:
-      - .:/workspace
-      - e2e-root-node-modules:/workspace/node_modules
-      - e2e-buyers-node-modules:/workspace/buyers-frontend/node_modules
-      - e2e-admin-node-modules:/workspace/admin-frontend/node_modules
-      - e2e-super-admin-node-modules:/workspace/super-admin-frontend/node_modules
-      - e2e-shared-node-modules:/workspace/packages/shared/node_modules
-      - e2e-auth-node-modules:/workspace/auth-service/node_modules
     command:
       - bash
       - -lc
@@ -261,11 +255,3 @@ services:
     depends_on:
       test-app:
         condition: service_healthy
-
-volumes:
-  e2e-root-node-modules:
-  e2e-buyers-node-modules:
-  e2e-admin-node-modules:
-  e2e-super-admin-node-modules:
-  e2e-shared-node-modules:
-  e2e-auth-node-modules:
