@@ -54,3 +54,5 @@ scratch/
 super-admin-frontend/dist
 super-admin-frontend/.vite
 
+.runner-cache/
+

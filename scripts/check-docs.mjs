@@ -26,6 +26,9 @@ function normalizeMarkdownTarget(rawTarget) {
 
 const markdownFiles = gitLines(
   "ls-files",
+  "--cached",
+  "--others",
+  "--exclude-standard",
   "--",
   "*.md",
 ).sort();
