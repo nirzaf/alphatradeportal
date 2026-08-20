@@ -1,0 +1,18 @@
+FROM mcr.microsoft.com/playwright:v1.55.0-noble
+
+WORKDIR /workspace
+
+RUN npm install --global pnpm@10.32.1
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY buyers-frontend/package.json buyers-frontend/package.json
+COPY admin-frontend/package.json admin-frontend/package.json
+COPY super-admin-frontend/package.json super-admin-frontend/package.json
+COPY packages/shared/package.json packages/shared/package.json
+COPY auth-service/package.json auth-service/package.json
+
+RUN pnpm install --frozen-lockfile
+
+COPY . .
+
+CMD ["pnpm", "exec", "playwright", "test"]
