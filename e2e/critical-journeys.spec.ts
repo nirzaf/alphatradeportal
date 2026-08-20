@@ -300,7 +300,7 @@ test("@regression admin uploads a staged product image that is visible in the bu
     "Freshly packed test product created by the catalog image browser journey.",
   );
   await productDialog.getByLabel("Category").selectOption({ index: 1 });
-  await productDialog.getByLabel("Pack size").fill("1 unit");
+  await productDialog.getByRole("textbox", { name: "Pack size (Optional)", exact: true }).fill("1 unit");
   await productDialog.getByLabel("Price (Rs.)").fill("1250");
   await productDialog.getByRole("spinbutton", { name: "Stock (Optional)", exact: true }).fill("10");
   await productDialog.locator('input[name="product-images"]').setInputFiles(imageFixture);

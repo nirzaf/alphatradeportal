@@ -2,6 +2,10 @@ FROM mcr.microsoft.com/playwright:v1.62.1-noble
 
 WORKDIR /workspace
 
+RUN apt-get update \
+  && apt-get install --no-install-recommends --yes postgresql-client \
+  && rm -rf /var/lib/apt/lists/*
+
 RUN npm install --global pnpm@10.32.1
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

@@ -238,6 +238,7 @@ services:
       TEST_MAILPIT_URL: http://test-mailpit:8025
       TEST_RUSTFS_URL: http://test-rustfs:9000
       TEST_RUSTFS_PUBLIC_URL: http://test-rustfs:9000
+      TEST_DATABASE_PSQL_URL: postgresql://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test
       BUYER_URL: http://127.0.0.1:5173
       ADMIN_URL: http://127.0.0.1:5174
       SUPER_ADMIN_URL: http://127.0.0.1:5175
