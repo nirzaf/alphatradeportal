@@ -1,166 +1,233 @@
-# Self-hosted CI/CD runners
+# Self-hosted CI and production runners
 
-For the operator-facing GitHub trigger, release, verification, and recovery
-procedure, see [`GITHUB_CI_CD_OPERATIONS.md`](./GITHUB_CI_CD_OPERATIONS.md).
+> **Status:** Current runner trust and workflow reference
+> **Last code audit:** 2026-08-20
+> **Documentation map:** [Documentation handbook](./README.md)
+> **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
-This repository uses two separate GitHub Actions runner trust boundaries:
+This guide is authoritative only for the source-controlled runner model in
+[`infra/github-runners`](../infra/github-runners/) and its two workflows.
+Registration state, runner version, online status, and host credentials must be
+verified in GitHub and on the runner host.
 
-| Runner label | Workloads | Production access |
-|---|---|---|
-| `alphatrade-ci` | tests, builds, isolated Docker Compose, Playwright | none |
-| `alphatrade-prod` | trusted `main` deployment only | SSH to `/opt/ckc` through a read-only key |
+## Runner separation
 
-The runners may live on the same VPS only inside separate containers. The CI
-runner connects to a dedicated Docker-in-Docker daemon (`ci-dind`) and never
-mounts `/var/run/docker.sock`, `/opt/ckc`, production volumes, `.env`, or a
-production key. The production runner has no Docker socket and can only reach
-the host through its explicitly mounted deployment key and reviewed SSH
-known-hosts file. This is a practical same-host boundary, not equivalent to a
-separate physical CI host or a VM with a separate kernel; a compromised VPS
-kernel or Docker daemon remains a residual risk. A separate CI VM is preferred
-when available.
+| Runner | Exact labels | Purpose | Production capability |
+| --- | --- | --- | --- |
+| CI | `self-hosted,linux,alphatrade-ci` | Unit/typecheck, documentation/API contract, builds, Compose validation | None |
+| Production | `self-hosted,linux,alphatrade-prod` | Deploy one successful CI push SHA | Root SSH deployment through read-only-mounted key and known-hosts files |
 
-The self-hosted workflows use shell-based exact-SHA fetching with the runner's
-`github.token` (tokenized `git fetch --no-tags --depth=1` URL) and the runner's
-pre-provisioned toolchains, so they do not depend on GitHub action archive
-downloads for checkout or runtime setup. If artifact upload is added later,
-review and pin the action to an approved immutable commit SHA.
+The production key file is mounted read-only inside the runner container. The
+credential itself is not read-only: it authorizes root-level deployment on the
+VPS. Treat compromise of the production runner as production compromise.
 
-## One-time VPS setup
+## Runner architecture
 
-Perform these steps as root on the production VPS. Do not put registration
-tokens, private keys, or production environment values in the repository.
+The runner Compose project defines:
 
-1. Create a root-owned runner directory and a non-root runner container. Keep
-   the runner process as the image's `runner` user; do not use `--privileged`
-   for `ci-runner` or `prod-runner`.
-2. Obtain the current runner version and short-lived registration tokens from
-   GitHub Repository → Settings → Actions → Runners → New self-hosted runner.
-   Do not assume an old runner version. Use the version GitHub currently shows.
-3. Create a root-only environment file outside the repository, for example
-   `/etc/alphatrade-runners/runners.env`, mode `0600`:
+- `ci-dind`: isolated privileged Docker-in-Docker daemon;
+- `ci-runner`: no production SSH key, connected to the isolated CI daemon;
+- `prod-runner`: no Docker socket, connected to the VPS through reviewed SSH
+  host keys and the mounted deploy credential; and
+- separate CI and production Docker networks.
 
-   ```dotenv
-   RUNNER_VERSION=<version shown by GitHub>
-   RUNNER_URL=https://github.com/nirzaf/AlphaTradeBuyersPortal
-   CI_RUNNER_TOKEN=<short-lived CI registration token>
-   PROD_RUNNER_TOKEN=<short-lived production registration token>
-   PROD_DEPLOY_KEY=/etc/alphatrade-runners/alphatrade-vps-deploy
-   PROD_KNOWN_HOSTS=/etc/alphatrade-runners/known_hosts
-   ```
+The registration entrypoint applies `RUNNER_LABELS` exactly and registers
+unattended with `--replace`. Registration tokens must be short-lived and
+injected at runtime; never commit them.
 
-4. Install the deployment public key in the host account's
-   `/root/.ssh/authorized_keys` by appending one reviewed line. Preserve all
-   existing lines and keep the file mode restrictive. The corresponding
-   private key must be mode `0600` and root-readable only.
-5. Populate `known_hosts` with a reviewed fingerprint for the host SSH target.
-   Never use `StrictHostKeyChecking=no`.
-6. Copy this directory to the runner build context and start the runner stack:
+## Expected runner configuration
 
-   ```bash
-   install -d -m 0700 /opt/alphatrade-runners
-   cd /opt/alphatrade-runners/infra/github-runners
-   set -a; . /etc/alphatrade-runners/runners.env; set +a
-   docker compose -f docker-compose.runners.yml build --pull
-   docker compose -f docker-compose.runners.yml up -d ci-dind ci-runner prod-runner
-   ```
+The source-controlled runner Compose file requires:
 
-   `ci-dind` is the only privileged service. Its named volume is
-   `alphatrade_ci_docker_data`; it must never be connected to the production
-   Docker daemon. Do not add `/var/run/docker.sock` to either runner service.
+- repository URL;
+- current GitHub Actions runner version;
+- short-lived CI and production registration tokens;
+- an absolute deploy-key path on the runner host;
+- an absolute reviewed `known_hosts` path; and
+- restrictive host permissions on both production credential files.
 
-7. In GitHub, place the runners in a restricted repository runner group. Allow
-   the `alphatrade-ci` label for CI and allow `alphatrade-prod` only for this
-   repository and trusted deployment workflows. Configure the `production`
-   Environment to permit only the `main` branch and require the organization's
-   normal approval rules.
-8. Set the `BASE_DOMAIN` variable on the `production` Environment to the
-   approved public domain. No production `.env` is copied into Actions.
-
-## Operations
+Start or reconcile runners from the runner-infrastructure directory, not from
+`/opt/ckc`:
 
 ```bash
-cd /opt/alphatrade-runners/infra/github-runners
+cd infra/github-runners
+docker compose -f docker-compose.runners.yml config --quiet
+docker compose -f docker-compose.runners.yml up -d --build
 docker compose -f docker-compose.runners.yml ps
-docker compose -f docker-compose.runners.yml logs --tail=100 ci-runner prod-runner
-docker compose -f docker-compose.runners.yml restart ci-runner prod-runner
 ```
 
-Runner tokens are needed only when a container is first registered or its
-container filesystem is recreated. Registration state is retained while the
-container remains intact. On removal, unregister it from GitHub and remove the
-container; never reuse a token in logs or source files. Upgrade by selecting
-the current GitHub-provided runner version, rebuilding the image, and
-re-registering one runner at a time while keeping the other trust boundary
-available.
+Do not print the runner environment or registration tokens. Do not mount the
+production deploy credential into the CI runner.
 
-## CI flow
+## CI workflow
 
-`CI` runs on pull requests and pushes to `main`. Each isolated job fetches the
-exact workflow SHA with a shallow tokenized HTTPS Git fetch (`x-access-token:${{ github.token }}`); this avoids
-depending on the GitHub Actions checkout archive endpoint or runner-host
-credentials. The quality job runs all
-existing backend, auth, shared, frontend, build, and Compose checks. The E2E
-suite remains available through the repository's explicit E2E scripts, but is
-not run by the push/PR workflow or used as the production release gate.
+[`ci.yml`](../.github/workflows/ci.yml) runs on:
 
-The CI Docker daemon is isolated in `ci-dind`. Because a self-hosted runner
-workspace persists, each job cleans Git state before checkout and removes
-generated state after completion. CI must not run arbitrary fork code on the
-production runner.
+- pull requests targeting `main`; and
+- pushes to `main`.
 
-## Production flow and rollback
+The job is `Repository checks`, runs on
+`[self-hosted, linux, alphatrade-ci]`, and has a 45-minute timeout. It cleans the
+workspace, fetches the exact `GITHUB_SHA`, and checks it out detached.
 
-`Production CD` is triggered by a successful `CI` `workflow_run` for a push to
-exactly `main`. It checks out `workflow_run.head_sha`, verifies that exact SHA,
-and uses `infra/github-runners/deploy-commit` to archive and transfer only that
-commit. The host wrapper:
+Current GitHub CI scope:
 
-1. verifies `/opt/ckc/.env` exists with mode `0600`;
-2. creates a backup excluding `.env`, TLS material, and database/RustFS data;
-3. runs the production environment pre-flight validator (`python3 scripts/validate_prod_env.py /opt/ckc/.env`);
-4. validates Compose configuration;
-5. builds the exact source archive;
-6. runs migrations before serving the new containers;
-7. starts only the `ckc` Compose project and performs bounded health checks.
+- backend non-integration tests;
+- shared package tests;
+- buyer typecheck and tests;
+- Admin typecheck and tests;
+- Super Admin tests;
+- auth-service typecheck and tests;
+- documentation and generated API-contract checks;
+- backend, three frontend, auth-service, and E2E TypeScript builds; and
+- test and production Compose configuration validation.
 
-It does not use `down --volumes`, global Docker prune, `latest` image tags, or
-any command against `l4l`. The deployed SHA is recorded in
-`/opt/ckc/.deployed-commit`. If health checks fail, the workflow fails and the
-previous backup/release SHA is used with the documented rollback procedure in
-[`DEPLOYMENT.md`](DEPLOYMENT.md); database downgrades are never automated.
+GitHub CI does not run coverage, PostgreSQL integration tests, Playwright E2E,
+or the operational restore drill.
 
-## Required secrets and variables
+## Required local gates
 
-Only these external values are required for runner infrastructure:
+Before pushing a production candidate:
 
-- `CI_RUNNER_TOKEN`: short-lived registration token for `alphatrade-ci`.
-- `PROD_RUNNER_TOKEN`: short-lived registration token for `alphatrade-prod`.
-- `PROD_DEPLOY_KEY`: host path to the root deployment private key, not its
-  contents in GitHub or the repository.
-- `PROD_KNOWN_HOSTS`: host path to reviewed SSH host keys.
-- `BASE_DOMAIN`: GitHub production Environment variable used for post-deploy
-  public health verification.
+```bash
+npm run test:ci
+```
 
-The deployment workflow pins `DEPLOY_HOST` to the reviewed VPS address whose
-host key is mounted in `PROD_KNOWN_HOSTS`; it does not rely on Docker's host
-alias for SSH identity verification.
+This runs documentation validation, builds, coverage, PostgreSQL integration,
+and Playwright E2E. It does not include the restore drill. Run that separately
+for migration, database, backup, or restore changes:
 
-Production runtime secrets remain in `/opt/ckc/.env` and are never exposed to
-PR CI or written by the workflow. No super-admin password, database password,
-JWT secret, Cloudflare credential, or API token is required by these workflows.
+```bash
+npm run test:operational
+```
 
-## Validation checklist
+There is no source-controlled GitHub E2E workflow and no supported claim that
+an E2E job runs on `alphatrade-ci`.
 
-- [ ] Both runners are online with the correct labels and restricted group.
-- [ ] CI runner has no host Docker socket, production mounts, or production
-      environment variables.
-- [ ] Production runner cannot receive PR jobs and its deployment key is
-      read-only inside the container.
-- [ ] `docker compose -f docker-compose.runners.yml config` succeeds using the
-      root-only environment file.
-- [ ] An explicit E2E run reaches `alphatrade-ci` and completes isolated cleanup.
-- [ ] A successful `main` CI run deploys its exact SHA through the `production`
-      Environment and records health evidence.
-- [ ] A deliberately failed health check exercises the documented rollback
-      path in a non-production test or staging environment.
+## Production CD trigger
+
+[`cd.yml`](../.github/workflows/cd.yml) uses `workflow_run`:
+
+- upstream workflow name: `CI`;
+- type: `completed`;
+- branch: `main`;
+- required conclusion: `success`;
+- required upstream event: `push`; and
+- required upstream head branch: `main`.
+
+The job runs on `[self-hosted, linux, alphatrade-prod]` in the GitHub
+`production` environment. It fetches and verifies
+`github.event.workflow_run.head_sha`, then calls:
+
+```bash
+bash infra/github-runners/deploy-commit "$RELEASE_SHA"
+```
+
+There is no `workflow_dispatch` production path. Pull-request CI cannot deploy.
+Re-running the upstream or deployment job must continue to use the same
+reviewed SHA.
+
+## Exact production release behavior
+
+The wrapper:
+
+1. Archives, hashes, uploads, and re-verifies the exact SHA.
+2. Extracts to `/opt/ckc-deploy-staging/<sha>`.
+3. Validates the live root-only `.env` with staged code.
+4. Writes staged release metadata and validates staged Compose.
+5. Builds staged source before live mutation.
+6. Creates a previous-source snapshot under `/opt/ckc/deploy-backups/`.
+7. Activates with protected `rsync -a --delete`, preserving secrets,
+   certificates, backups, and data paths.
+8. Writes `/opt/ckc/.deployed-commit`.
+9. Starts the `ckc` project with observability and no build; Compose runs its
+   migration dependencies.
+10. Gates public API readiness, app health, auth health, and buyer HTTP 200.
+
+The source snapshot is not a PostgreSQL or RustFS backup. CD does not run
+`pg_dump`, Alembic downgrade, or database restore.
+
+## Failure and rollback semantics
+
+- Failure before activation leaves the live tree unchanged.
+- Failure after activation triggers automatic restoration of the previous
+  source snapshot, rebuild, stack restart, and public readiness check.
+- The workflow remains failed even when rollback succeeds.
+- If automatic rollback fails, the wrapper identifies the source archive for
+  incident recovery.
+- Database schema and data are never automatically rolled back.
+
+Do not describe the process as retaining or switching image tags. Current
+rollback rebuilds the previous source snapshot.
+
+## Automated versus manual verification
+
+Automated CD checks only:
+
+- public compatibility readiness;
+- `alphatrade-app` Docker health;
+- `alphatrade-auth` Docker health; and
+- buyer portal HTTP 200.
+
+Operators must separately verify when relevant:
+
+- `.deployed-commit` and live Alembic head;
+- Admin and Super Admin routing;
+- login, OTP, JWKS, invoice, and provider behavior;
+- worker process, restart count, queue state, and logs;
+- PostgreSQL, RustFS, Loki, Vector, and Grafana;
+- Nginx configuration;
+- FastAPI host-port exposure; and
+- unchanged L4L identities.
+
+The worker has no Docker healthcheck and is not present in Vector/Loki. Check it
+through Compose and Docker directly.
+
+## L4L isolation
+
+The release wrapper uses only project `ckc`, files under `/opt/ckc`, and the
+AlphaTrade Compose files. It contains no L4L operation.
+
+The only permitted verification is an operator-captured identity snapshot:
+
+```bash
+docker ps --format '{{.ID}}\t{{.Names}}\t{{.Status}}' | awk '$2 ~ /^l4l-/'
+```
+
+Do not grant either runner access to L4L configuration or data merely to
+automate this evidence.
+
+## Runner security requirements
+
+- Pin and review the runner and base-image versions during upgrades.
+- Protect GitHub `production` with the required environment policy.
+- Keep workflow permissions at `contents: read` unless a reviewed change needs
+  more.
+- Keep production key and `known_hosts` mounts read-only and host files
+  permission-restricted.
+- Review the SSH server-side authorization separately; a read-only mount does
+  not constrain what the key can do remotely.
+- Rotate runner registration and deploy credentials after suspected exposure.
+- Never expose the Docker-in-Docker daemon outside the isolated CI network.
+- Never mount the VPS Docker socket or `/opt/ckc/.env` into either runner.
+- Do not use global Docker cleanup on the shared production VPS.
+
+## Reproducibility caveat
+
+The application images are built from the exact staged commit, but the base
+Compose model currently references `rustfs/rustfs:latest`. A release may
+therefore resolve a different RustFS image without source changes. Capture its
+resolved digest and replace the floating tag in a future infrastructure change.
+
+## Verification checklist
+
+- CI runner appears online with label `alphatrade-ci` only.
+- Production runner appears online with label `alphatrade-prod` only.
+- A pull request runs CI and cannot start production CD.
+- A failed `main` CI run cannot start deployment.
+- A successful `main` push deploys `workflow_run.head_sha` exactly.
+- `/opt/ckc/.deployed-commit` equals that SHA after successful gates.
+- A controlled post-activation failure exercises automatic source rollback in
+  an approved non-production or maintenance test.
+- No procedure claims automatic database rollback or backup.
+- L4L identities remain unchanged.

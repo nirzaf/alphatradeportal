@@ -1,5 +1,18 @@
 # Architecture Health Report — ALPHA TRADE CENTRE Model
 
+> **Historical snapshot — superseded.** This report preserves the
+> architecture-health review captured on **2026-08-09** and its dated
+> **2026-08-14** and **2026-08-19** addenda. Statements such as “trusted now,”
+> migration heads, file locations, deployment mechanisms, and generated
+> artifacts refer to those snapshots only. Current authority is the
+> [documentation handbook](../README.md), [project README](../../README.md),
+> [architecture understanding](architecture-understanding.md),
+> [system-model evidence](system-model.evidence.md), [living checks](living-architecture-checks.md),
+> and [reliability contract](../RELIABILITY.md). As of the 2026-08-20 source
+> audit, the migration head is `025_reliability_invariants`, background work is
+> worker-owned, and exact-SHA GitHub CI/CD performs automatic source rollback
+> after a failed activation health gate.
+
 **Date:** 2026-08-09 · **Skill:** `architecture-health` (architecture-visualization plugin)
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`
 **Controlling evidence:** backend modules/platform, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md, VPS-INFRASTRUCTURE.md), git history
@@ -13,8 +26,8 @@
 > V2, dependency-aware readiness, loopback-only observability ports, and
 > migration 015 are now part of the trusted baseline.
 
-> **2026-08-19 refresh:** PostgreSQL 18.4 remains the runtime baseline;
-> Alembic head `024_communication_ledger` now follows the invoices/SMS outbox,
+> **2026-08-19 refresh:** PostgreSQL 18.4 was the runtime baseline;
+> Alembic head `024_communication_ledger` then followed the invoices/SMS outbox,
 > media library, identity normalization, outbox retry scheduling, outbox
 > processing state, staged product uploads, and product optimistic locking
 > and the `012_postgres_performance_observability` observability extension migration.
@@ -44,15 +57,15 @@ routing, outbox, audit, retention, and deployment topology. See
 | S1 | "auth-signup writes email_outbox row" (`business-flow.dot` edge) | **STALE — corrected** | auth-service sends verification/reset mail directly through the selected provider; it has no `email_outbox` access. Only FastAPI writes the outbox. |
 | S2 | "verification email (outbox → flusher → SMTP)" node label | **STALE — corrected** | verification mail bypasses the app outbox and uses Resend HTTPS or SMTP according to `MAIL_PROVIDER` |
 | S3 | "Outbox flusher drains `email_outbox` → SMTP" (summary/understanding) | **STALE — corrected again** | flusher → `send_business_mail` → authenticated `/internal/mail/send` → auth-service provider selector → Resend HTTPS or SMTP fallback |
-| S4 | Buyer approval mail path missing | **GAP — added** | `buyers.py` calls `send_business_mail` **directly** on status change (templates `application-approved`/`application-rejected`) — a third mail path, not outbox-queued |
+| S4 | Buyer approval mail path missing | **GAP — added** | `backend/app/modules/buyers/admin_router.py` calls `send_business_mail` **directly** on status change (templates `application-approved`/`application-rejected`) — a third mail path, not outbox-queued |
 | S5 | "Exact admin approval flow unknown (U1)" | **RESOLVED (partially)** | `PATCH /api/buyers/{id}/status` confirmed with `VALID_BUYER_STATUSES` + `REASON_REQUIRED_STATUSES`; mail templates confirmed; only the exact admin UI interaction remains unverified |
-| S6 | "Outbox retry/backoff unknown (U2)" | **RESOLVED (partially)** | `MAX_ATTEMPTS`, `retry_count`, `status=pending/failed` in `outbox_service.py`; 15s flush interval, batch 20 in `config.py` |
-| S7 | "enable_inventory unknown (U3)" | **RESOLVED (partially)** | code default is `enable_inventory: bool = False` (`config.py:17`); only the VPS `.env` override remains unverified |
-| S8 | Retention: "writer/cadence" | **NEW GAP** | `portal.py` **reads** `RetentionSnapshot` for KPIs, but **no producer/scheduler** was found in modules/main — snapshot writer unknown |
+| S6 | "Outbox retry/backoff unknown (U2)" | **RESOLVED (partially)** | `MAX_ATTEMPTS`, retry state, and scheduling were confirmed in the notifications outbox; the current implementation additionally has bounded exponential backoff and stale-claim recovery |
+| S7 | "enable_inventory unknown (U3)" | **RESOLVED (partially)** | the code default was confirmed as disabled; only a deployed environment override remained unverified |
+| S8 | Retention: "writer/cadence" | **NEW GAP** | `backend/app/modules/reporting/portal_router.py` reads `RetentionSnapshot` for KPIs, but no runtime producer/scheduler was found — snapshot writer unknown |
 | S9 | PostgreSQL runtime/migration baseline | **SUPERSEDED** | Runtime is PostgreSQL 18.4; migration 012 enables `pg_stat_statements`; production Compose defines explicit memory, I/O, WAL, autovacuum, and statement-observability settings |
 | S10 | Super Admin database/log access absent from model | **RESOLVED — added** | database inspection is entity/field allowlisted, read-only, timeout-bounded, redacted, paginated, and audited; Loki queries are bounded, sanitized, auditable, and exportable without exposing raw LogQL |
 
-## 3. What can be trusted now (high confidence)
+## 3. What the 2026-08-19 refresh treated as trusted
 
 - **Container topology & routing** — nginx server blocks, `api.conf` upstreams (`/api/auth/*` → auth-service :3000, `/api/*` → FastAPI :8000), compose services, prod port overrides.
 - **Auth trust chain** — Better Auth identity/session tables, JWT EdDSA/JWKS
@@ -73,8 +86,9 @@ routing, outbox, audit, retention, and deployment topology. See
 - **Observability durability** — `loki-init` fixes volume ownership before
   startup, Loki WAL and retention are enabled, and Vector stores checkpoints in
   a named volume while consuming only the ALPHA TRADE CENTRE containers.
-- **Deployment topology** — tunnel, variable-derived hostnames, selectable
-   Resend/SMTP mail, Neon backup, migration head 024_communication_ledger, and l4l isolation.
+- **Deployment topology at that refresh** — tunnel, variable-derived
+  hostnames, selectable Resend/SMTP mail, Neon backup, then-current migration
+  head `024_communication_ledger`, and l4l isolation.
 
 ## 4. Corrections applied in the 2026-08-09 snapshot
 
@@ -100,7 +114,8 @@ outside this audit's allowed file list and therefore were not regenerated.
 
 ## 6. Trust level
 
-**Trust now:** container/routing/auth/order/buyer-lifecycle claims (all re-verified).
+**Trusted at the final dated refresh:** container, routing, auth, order, and
+buyer-lifecycle claims were re-verified for that snapshot.
 **Update before next use:** the Graphviz files were not changed by the
 Markdown-only audit, so provider/auth, PostgreSQL 18.4, Super Admin operations,
 and observability-storage labels in diagrams may remain historical until the

@@ -2,6 +2,30 @@
 
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
+> **Documentation status:** audited against the current codebase on 2026-08-20.  
+> **Backend migration head:** `025_reliability_invariants`  
+> **Documentation map:** [`docs/README.md`](docs/README.md)
+
+## Documentation
+
+Use [`docs/README.md`](docs/README.md) to choose the authoritative current
+document and distinguish it from dated audit evidence. The primary references
+are:
+
+- [`docs/PROJECT_FEATURES.md`](docs/PROJECT_FEATURES.md) — canonical product
+  specification, status matrix, and feature-to-code map.
+- [`docs/API.md`](docs/API.md) and `docs/openapi.json` — API guide and generated
+  FastAPI contract.
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — exact-commit production release,
+  verification, preservation, and rollback runbook.
+- [`docs/RELIABILITY.md`](docs/RELIABILITY.md) and
+  [`docs/DEBUGGING.md`](docs/DEBUGGING.md) — invariants, failure recovery, and
+  safe diagnosis.
+
+Run `npm run check:docs` after changing routes, behavior, migrations, commands,
+or documentation. Historical test counts are evidence for their dated audit,
+not a substitute for the current release gates.
+
 ## Architecture
 
 ```
@@ -29,7 +53,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
 | Email delivery | Resend HTTPS API (production); SMTP fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
 | SMS delivery | Text.lk via `sms_outbox` queue | Mandatory buyer registration OTP, invoice download links, promotional campaign broadcasts |
-| Background worker | FastAPI + Python | Processes outbox emails and SMS, reservation expiry, Gemini image enhancement, and media enhancement jobs |
+| Background worker | Python async supervisor | Processes email/SMS outboxes, reservation expiry, staged-upload cleanup, product-image enhancement, and media enhancement jobs with recoverable claims |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
 | Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
 | Database | PostgreSQL 18.4 | Primary data store |
@@ -59,7 +83,8 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 - **Docker Compose** for local dev and production
 - **Nginx** with separate dev and production configs
 - Multi-stage Docker builds (backend, nginx/frontend)
-- Health checks on all services
+- Dependency-aware health checks on HTTP/database/storage services; the
+  non-HTTP worker is verified through its process/import contract and logs
 - Non-root container execution
 
 ## Project Structure
@@ -91,11 +116,14 @@ AlphaTradeBuyersPortal/
 ├── auth-service/                   # Authentication authority
 │   ├── src/
 │   │   ├── server.ts               # Production entrypoint composing the Hono app and Better Auth service
+│   │   ├── server-lifecycle.ts     # Bounded graceful shutdown and pool cleanup
 │   │   ├── app.ts                  # Testable Hono app factory: CORS, route handlers, /health, internal endpoints
 │   │   ├── auth-factory.ts         # Better Auth factory: JWT, sessions, mobile auth, compatibility 2FA plugin, elevation claims
 │   │   ├── auth.ts                 # Better Auth config (delegates to factory)
 │   │   ├── config.ts               # Env-based config (required vars, production assertions)
-│   │   ├── mailer.ts               # Central mailer: Resend HTTPS API or SMTP fallback
+│   │   ├── mailer.ts               # Central mailer: Resend HTTPS API with SMTP fallback
+│   │   ├── delivery-ledger.ts      # Provider-accepted replay protection
+│   │   ├── communication-metrics.ts # Metadata-only delivery accounting
 │   │   ├── templates.ts            # Email template definitions
 │   │   ├── otp-delivery.ts         # Mandatory SMS + supplemental-email buyer OTP policy
 │   │   ├── otp-trace.ts            # Test-only structured OTP logging and file sinks for automated test environments
@@ -110,25 +138,25 @@ AlphaTradeBuyersPortal/
 │   ├── app/
 │   │   ├── main.py                 # FastAPI application, CORS, lifespan, router registration, health endpoints
 │   │   ├── worker.py               # Background worker: email/SMS outbox flush, reservation expiry, Gemini jobs
-│   │   ├── dependencies.py         # get_current_portal_user, CurrentUser type
+│   │   ├── dependencies.py         # Compatibility facade for platform auth dependencies
 │   │   ├── modules/                # Feature-owned business logic (one package per domain)
-│   │   │   ├── buyers/             # users_router, onboarding_router, portal_router, admin_router (approve/suspend), models, schemas
+│   │   │   ├── buyers/             # users, onboarding, profile/location validation, admin status operations, models, schemas
 │   │   │   ├── catalog/            # products_router (catalog + admin CRUD + categories + image enhancement), router (legacy sync), uploads_router, service, uploads
 │   │   │   ├── orders/             # router (submit/list/detail/cancel/invoice), admin_router (approve/reject/alter/status/items/shipment), state_machine, invoice_generator, invoice_tokens, reservation_expiry, override
 │   │   │   ├── notifications/      # router, outbox (email + SMS), provider-accepted delivery ledger, email_outbox, sms_outbox, worker
-│   │   │   ├── media/              # router (media library CRUD/upload/enhance/sync), media_enhancement, image_enhancement, worker
+│   │   │   ├── media/              # media library CRUD/upload/enhance/sync, durable enhancement worker
 │   │   │   ├── inventory/          # services (feature-flagged stock checks/reservations)
 │   │   │   ├── reporting/          # portal/admin read models plus protected Super Admin cockpit summary
-│   │   │   └── administration/     # router (super-admin), business_content_router (incl. promo broadcast), system_logs_router, runtime_settings, database_inspector, auth_service, audit, retention
+│   │   │   └── administration/     # Super Admin, business content/broadcast, system logs, runtime settings, safe database inspection
 │   │   ├── platform/               # Cross-cutting infrastructure shared by all modules
-│   │   │   ├── auth/               # jwt_verifier (EdDSA/JWKS), jwks_cache
+│   │   │   ├── auth/               # JWT/JWKS verification, identity mapping, role/elevation gates, auth-service admin client
 │   │   │   ├── http/               # health, middleware (incl. /api → /api/v1 rewrite), exceptions
 │   │   │   ├── database/           # database.py, pagination.py
 │   │   │   ├── email/              # service.py (internal mail client to auth-service)
 │   │   │   ├── sms/                # service.py (Text.lk client)
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
-│   │   │   ├── observability/      # observability.py, redaction.py
-│   │   │   └── settings/           # config.py (feature flags), secrets.py
+│   │   │   ├── observability/      # structured events, audit helpers, context propagation, redaction
+│   │   │   └── settings/           # validated config, runtime values, secret helpers
 │   │   └── migrations/versions/    # Alembic through revision 025_reliability_invariants
 │   ├── Dockerfile
 │   ├── alembic.ini
@@ -169,8 +197,8 @@ AlphaTradeBuyersPortal/
 │       │   ├── useAsyncAction.ts   # Async action state management hook
 │       │   ├── usePortalData.ts    # Portal data fetching hook
 │       │   └── useToast.ts         # Toast notification hook
-│       ├── components/common/      # BrandLogo, Dialog, ResponsiveTable, Toast, NotificationMenu, ProfileModal, AsyncButton, AsyncState, Pagination, PasswordField, IconButton, Tooltip
-│       ├── components/ui/          # Tailwind CSS 4 UI primitives: Button, TextInput, Select, StatusBadge, Badge, FilterChip, QuantityStepper, Skeleton, EmptyState
+│       ├── components/common/      # Shared async states, dialogs, error boundary, navigation, notifications, profile, responsive table, toast, tooltip
+│       ├── components/ui/          # Tailwind CSS 4 UI primitives: Button, TextInput, Select, StatusBadge, FilterChip, QuantityStepper, Skeleton, EmptyState
 │       ├── types/index.ts          # Product, User, PortalStats, OrderRow, BuyerRow, Notification, AdminOrder
 │       └── styles/                 # Tailwind CSS 4 modular styles (app.css, theme.css, base.css)
 ├── nginx/
@@ -193,9 +221,12 @@ AlphaTradeBuyersPortal/
 │   ├── renew-cert.sh               # TLS certificate renewal
 │   ├── verify-nginx-features.sh    # Nginx feature gate check
 │   ├── validate_prod_env.py        # Production environment pre-flight validator
+│   ├── diagnose.py                 # Read-only sanitized diagnostic snapshot
+│   ├── migration_head.py           # Derive the single Alembic head from source
+│   ├── check-docs.mjs              # Documentation link/index/freshness gate
 │   └── backup-to-neon.sh           # Automated backup every 2 hours to Neon Postgres with email audit report
 ├── products/                       # Product catalog assets and reference images
-├── docs/MAINTAINER_LOG_OPERATIONS.md # Non-interactive daily production observation/remediation runbook
+├── docs/README.md                   # Documentation ownership, authority, and maintenance map
 ├── docker-compose.yml              # Local development stack
 ├── docker-compose.prod.yml         # Production overrides
 ├── pnpm-workspace.yaml             # Monorepo: three frontends, packages/shared, auth-service
@@ -213,85 +244,85 @@ application flows.
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | ANY | `/api/auth/*` | Public/session | Better Auth email/mobile sign-in, buyer registration/recovery, email verification, Admin/Super Admin email OTP, JWT and sessions; Nginx routes this prefix to auth-service before `/api/*` |
-| GET | `/api/health` | Public | Compatibility process-liveness check |
-| GET | `/api/health/live` | Public | Process liveness only |
-| GET | `/api/health/ready` | Public | PostgreSQL + auth-service dependency check |
-| GET | `/api/users/me` | Session | Current portal profile and status |
-| GET | `/api/users/active` | Session | Whether the current account is active |
-| PATCH | `/api/users/me/profile` | Session | Update own profile fields |
-| GET | `/api/onboarding/status` | Session | Buyer onboarding state |
+| GET | `/api/v1/health` | Public | Compatibility process-liveness check |
+| GET | `/api/v1/health/live` | Public | Process liveness only |
+| GET | `/api/v1/health/ready` | Public | Bounded PostgreSQL + auth-service dependency check and release identity |
+| GET | `/api/v1/users/me` | Session | Current portal profile and status |
+| GET | `/api/v1/users/active` | Session | Whether the current account is active |
+| PATCH | `/api/v1/users/me/profile` | Session | Update own profile fields |
+| GET | `/api/v1/onboarding/status` | Session | Buyer onboarding state |
 | POST | `/api/v1/onboarding/profile` | Verified session | Submit buyer profile for approval with server-side location validation |
 | GET | `/api/v1/portal` | Active session | Aggregated portal data (products, stats, retention, orders, unread notifications) |
-| GET | `/api/catalog` | Session | Active product list (paginated) |
+| GET | `/api/v1/catalog` | Session | Active product list (paginated) |
 | GET | `/api/v1/catalog/v2` | Session | Cursor-paginated catalog with SKU, facets, substring search, and preferred images |
-| GET | `/api/catalog/{product_id}` | Session | Single product |
-| POST | `/api/orders` | Buyer | Submit an order from cart (idempotency-key aware) |
-| GET | `/api/orders` | Buyer | Current user's order history |
-| GET | `/api/orders/{order_number}` | Buyer | Single order detail |
-| POST | `/api/orders/{order_number}/cancel` | Buyer | Cancel own submitted order before admin approval (reason, stock release, admin alert) |
-| GET | `/api/orders/{order_number}/invoice` | Buyer | Download the post-approval PDF invoice (session or 7-day `?token=`) |
-| GET | `/api/invoices/{token}` | Public (token) | Time-limited (7-day) invoice download from SMS/email links |
-| GET | `/api/admin/buyers` | Admin | List buyers with spend metrics |
-| PATCH | `/api/admin/buyers/{id}/status` | Admin + email OTP | Update buyer status (approve/suspend/disable/reject) |
-| POST / PUT | `/api/admin/catalog` | Admin | Catalog sync (legacy bulk upsert) |
-| GET | `/api/admin/orders` | Admin | All orders with search/filters |
-| GET | `/api/admin/orders/{order_id}` | Admin | Order detail with timeline |
-| POST | `/api/admin/orders/{order_id}/approve` | Admin | Approve a pending order (generates PDF invoice + queues Text.lk SMS) |
-| POST | `/api/admin/orders/{order_id}/reject` | Admin | Reject with structured reason code + custom reason |
-| POST | `/api/admin/orders/{order_id}/alter` | Admin | Alter order items (quantity reduction/removal) with structured reason |
-| PATCH | `/api/admin/orders/{order_id}/status` | Admin | Advance fulfilment state |
-| PUT | `/api/admin/orders/{order_id}/items` | Admin | Replace order line items |
-| POST | `/api/admin/orders/{order_id}/shipment` | Admin | Record shipment |
-| POST | `/api/admin/products` | Admin | Create product |
-| PATCH | `/api/admin/products/{product_id}` | Admin | Partial product update |
-| PUT | `/api/admin/products/{product_id}` | Admin | Full idempotent replace |
-| POST | `/api/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import (validate-then-execute) |
-| GET | `/api/admin/products` | Admin | Server-paginated product list with search/category/stock/activity filters (10 rows) |
-| GET | `/api/admin/products/{product_id}` | Admin | Product detail with ordered original/enhanced image metadata |
-| PATCH | `/api/admin/products/{product_id}/status` | Admin | Reversible archive/restore with confirmation and reason |
-| POST | `/api/admin/upload/product-image` | Admin + email OTP | Compatibility upload for one product image to RustFS (5MB, JPEG/PNG/WebP); new clients use `/product-images` |
-| POST | `/api/admin/upload/product-images/release` | Admin + email OTP | Release abandoned staged image uploads |
+| GET | `/api/v1/catalog/{product_id}` | Session | Single product |
+| POST | `/api/v1/orders` | Buyer | Submit an order; an optional `Idempotency-Key` enables 24-hour replay protection |
+| GET | `/api/v1/orders` | Buyer | Current user's order history, including invoice availability metadata |
+| GET | `/api/v1/orders/{order_number}` | Buyer | Single owned order detail |
+| POST | `/api/v1/orders/{order_number}/cancel` | Buyer | Cancel an owned submitted, approved, or processing order before dispatch, with reason and admin notification |
+| GET | `/api/v1/orders/{order_number}/invoice` | Buyer | Indefinite authenticated access to an already-generated owned PDF invoice |
+| GET | `/api/v1/invoices/{token}` | Public (token) | Time-limited seven-day invoice download used by SMS/email links |
+| GET | `/api/v1/admin/buyers` | Admin | List buyers with spend metrics |
+| PATCH | `/api/v1/admin/buyers/{id}/status` | Admin + email OTP | Update buyer status (approve/suspend/disable/reject) |
+| POST / PUT | `/api/v1/admin/catalog` | Admin | Catalog sync (legacy bulk upsert) |
+| GET | `/api/v1/admin/orders` | Admin | All orders with search/filters |
+| GET | `/api/v1/admin/orders/{order_id}` | Admin | Order detail with timeline |
+| POST | `/api/v1/admin/orders/{order_id}/approve` | Admin | Approve a pending order, store invoice metadata/asset, and queue a signed Text.lk invoice link; download routes render a PDF from persisted order data |
+| POST | `/api/v1/admin/orders/{order_id}/reject` | Admin | Reject with structured reason code + custom reason |
+| POST | `/api/v1/admin/orders/{order_id}/alter` | Admin | Alter order items (quantity reduction/removal) with structured reason and append-only adjustment history |
+| PATCH | `/api/v1/admin/orders/{order_id}/status` | Admin | Advance fulfilment state |
+| PUT | `/api/v1/admin/orders/{order_id}/items` | Admin | Update line fulfilment quantities |
+| POST | `/api/v1/admin/orders/{order_id}/shipment` | Admin | Record shipment |
+| POST | `/api/v1/admin/products` | Admin | Create product; stock is optional and defaults to zero |
+| PATCH | `/api/v1/admin/products/{product_id}` | Admin | Partial product update |
+| PUT | `/api/v1/admin/products/{product_id}` | Admin | Full idempotent replace |
+| POST | `/api/v1/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import (validate-then-execute) |
+| GET | `/api/v1/admin/products` | Admin | Server-paginated product list with search/category/stock/activity filters |
+| GET | `/api/v1/admin/products/{product_id}` | Admin | Product detail with ordered original/enhanced image metadata |
+| PATCH | `/api/v1/admin/products/{product_id}/status` | Admin | Reversible archive/restore with confirmation and reason |
+| POST | `/api/v1/admin/upload/product-image` | Admin + email OTP | Compatibility upload for one product image to RustFS (5 MB, JPEG/PNG/WebP/AVIF); new clients use `/product-images` |
+| POST | `/api/v1/admin/upload/product-images/release` | Admin + email OTP | Release abandoned staged image uploads |
 | GET | `/api/v1/notifications` | Session | Notifications for the current user, including unread count |
 | PATCH | `/api/v1/notifications/{notification_id}/read` | Session | Mark one as read |
 | POST | `/api/auth/admin/request-otp` | Session (Admin) | Request the Admin Console email OTP |
 | POST | `/api/auth/admin/verify-otp` | Session (Admin) | Verify the Admin email OTP and stamp the current session |
 | POST | `/api/auth/super-admin/request-otp` | Session (Super Admin) | Request OTP email for elevation |
-| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin) | Verify OTP, grant 15-min elevation |
-| GET | `/api/super-admin/users` | Super Admin (elevated) | List users with search/filter/pagination |
-| PATCH | `/api/super-admin/users/{user_id}/status` | Super Admin (elevated) | Change user status |
-| POST | `/api/super-admin/users/{user_id}/mfa-reset` | Super Admin (elevated) | Reset a user's MFA |
-| POST | `/api/super-admin/users/{user_id}/password-reset` | Super Admin (elevated) | Emergency password reset |
-| POST | `/api/super-admin/users/{user_id}/sessions/revoke` | Super Admin (elevated) | Revoke all sessions |
-| PATCH | `/api/super-admin/users/{user_id}/role` | Super Admin (elevated) | Change user role |
-| POST | `/api/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change |
-| GET | `/api/super-admin/orders` | Super Admin (elevated) | List approved/rejected orders eligible for override |
-| POST | `/api/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order |
-| GET | `/api/super-admin/database/entities` | Super Admin (elevated) | List the fixed registry of safely inspectable entities and capabilities |
-| GET | `/api/super-admin/database/entities/{entity}/records` | Super Admin (elevated) | Read a bounded, filtered, sorted, redacted record page |
-| GET | `/api/super-admin/logs` | Super Admin (elevated) | Query Loki logs by service/level/query |
-| GET | `/api/super-admin/logs/sources` | Super Admin (elevated) | List indexed service labels from Loki |
-| GET | `/api/super-admin/logs/export` | Super Admin (elevated) | Export log query results as JSON/CSV |
-| GET | `/api/super-admin/settings` | Super Admin (elevated) | Get runtime system settings |
-| PATCH | `/api/super-admin/settings` | Super Admin (elevated) | Update runtime system settings |
-| GET | `/api/super-admin/audit-logs` | Super Admin (elevated) | Combined audit logs |
-| GET | `/api/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV |
-| GET | `/api/super-admin/system/health` | Super Admin (elevated) | System health checks |
+| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin) | Verify OTP and grant seven-day elevated session access |
+| GET | `/api/v1/super-admin/users` | Super Admin (elevated) | List users with search/filter/pagination |
+| PATCH | `/api/v1/super-admin/users/{user_id}/status` | Super Admin (elevated) | Change user status |
+| POST | `/api/v1/super-admin/users/{user_id}/mfa-reset` | Super Admin (elevated) | Reset a user's MFA |
+| POST | `/api/v1/super-admin/users/{user_id}/password-reset` | Super Admin (elevated) | Emergency password reset |
+| POST | `/api/v1/super-admin/users/{user_id}/sessions/revoke` | Super Admin (elevated) | Revoke all sessions |
+| PATCH | `/api/v1/super-admin/users/{user_id}/role` | Super Admin (elevated) | Change user role |
+| POST | `/api/v1/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change |
+| GET | `/api/v1/super-admin/orders` | Super Admin (elevated) | List approved/rejected orders eligible for override |
+| POST | `/api/v1/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order |
+| GET | `/api/v1/super-admin/database/entities` | Super Admin (elevated) | List the fixed registry of safely inspectable entities and capabilities |
+| GET | `/api/v1/super-admin/database/entities/{entity}/records` | Super Admin (elevated) | Read a bounded, filtered, sorted, redacted record page |
+| GET | `/api/v1/super-admin/logs` | Super Admin (elevated) | Query Loki logs by service/level/query |
+| GET | `/api/v1/super-admin/logs/sources` | Super Admin (elevated) | List indexed service labels from Loki |
+| GET | `/api/v1/super-admin/logs/export` | Super Admin (elevated) | Export log query results as JSON/CSV |
+| GET | `/api/v1/super-admin/settings` | Super Admin (elevated) | Get runtime system settings |
+| PATCH | `/api/v1/super-admin/settings` | Super Admin (elevated) | Update runtime system settings |
+| GET | `/api/v1/super-admin/audit-logs` | Super Admin (elevated) | Combined audit logs |
+| GET | `/api/v1/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV |
+| GET | `/api/v1/super-admin/system/health` | Super Admin (elevated) | Independent bounded dependency checks |
 | GET | `/api/v1/super-admin/cockpit/summary` | Super Admin (elevated) | Bounded UTC-period cockpit summary for business, order flow, inventory, communications, operations, health, security, and recent activity; commercial averages are selected-period scoped |
-| POST | `/api/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry failed outbox entries |
-| GET | `/api/admin/media` | Admin | Paginated media library with search, MIME filtering, and sorting |
-| POST | `/api/admin/media/upload` | Admin | Upload up to 20 validated JPEG, PNG, WebP, or AVIF assets |
-| GET | `/api/admin/media/{id}` | Admin | Read media asset metadata, enhancement state, and catalog usage |
-| PATCH | `/api/admin/media/{id}` | Admin | Update media asset title and alt text |
-| DELETE | `/api/admin/media/{id}` | Admin | Delete an unused media asset and purge stored objects |
-| POST | `/api/admin/media/{id}/enhance` | Admin | Queue a durable Gemini enhancement job for a media asset |
-| POST | `/api/admin/media/{id}/enhance/apply` | Admin | Approve a ready enhancement candidate or revert to original |
-| GET | `/api/admin/categories` | Admin | List configurable product categories |
-| POST | `/api/admin/categories` | Admin | Create a configurable product category |
-| PATCH | `/api/admin/categories/{category_id}` | Admin | Rename, reorder, enable, or disable a category |
-| GET | `/api/admin/products/sku-availability` | Admin | Debounced SKU uniqueness check |
-| GET | `/api/admin/business-content` | Admin | Read audited customer-facing business content (incl. promotional banner settings) |
-| PATCH | `/api/admin/business-content` | Admin | Update business content and promotional banner settings (audited reason required) |
-| POST | `/api/admin/business-content/broadcast` | Admin | Broadcast the active promo campaign: SMS mandatory (Text.lk), email supplemental |
+| POST | `/api/v1/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Audited retry of terminal email and SMS outbox entries |
+| GET | `/api/v1/admin/media` | Admin | Paginated image-only media library; invoice PDFs and other non-images are excluded |
+| POST | `/api/v1/admin/media/upload` | Admin | Upload up to 20 validated JPEG, PNG, WebP, or AVIF assets |
+| GET | `/api/v1/admin/media/{id}` | Admin | Read media asset metadata, enhancement state, and catalog usage |
+| PATCH | `/api/v1/admin/media/{id}` | Admin | Update media asset title and alt text |
+| DELETE | `/api/v1/admin/media/{id}` | Admin | Delete an unused media asset and purge stored objects |
+| POST | `/api/v1/admin/media/{id}/enhance` | Admin | Queue a durable Gemini enhancement job for a media asset |
+| POST | `/api/v1/admin/media/{id}/enhance/apply` | Admin | Approve a ready enhancement candidate or revert to original |
+| GET | `/api/v1/admin/categories` | Admin | List configurable product categories |
+| POST | `/api/v1/admin/categories` | Admin | Create a configurable product category |
+| PATCH | `/api/v1/admin/categories/{category_id}` | Admin | Rename, reorder, enable, or disable a category |
+| GET | `/api/v1/admin/products/sku-availability` | Admin | Debounced SKU uniqueness check |
+| GET | `/api/v1/admin/business-content` | Admin | Read audited customer-facing business content, including promotional banner settings |
+| PATCH | `/api/v1/admin/business-content` | Admin | Update business content and promotional banner settings with an audited reason |
+| POST | `/api/v1/admin/business-content/broadcast` | Admin | Create in-app notifications for all active buyers and enqueue the selected campaign channels |
 | GET | `/api/v1/system/logs/{correlation_id}` | Super Admin (elevated) | Reconstruct one request by correlation ID |
 
 ## Database Schema
@@ -301,8 +332,10 @@ application flows.
 - **portal_users** – Buyer and admin business profiles linked to Better Auth identities, incl. business name and province/district/city/street billing address (migration 022)
 - **products** – Catalog items with SKU, category, price, stock, `show_stock_to_buyers`, images
 - **order_item_adjustments** – Append-only per-line alteration snapshots, reasons, actors, and timestamps (migration 023)
-- **orders** – Purchase orders with status tracking (submitted → approved/rejected → processing → dispatched → delivered, plus buyer cancel before approval)
-- **order_items** – Line items linking orders to products with immutable snapshots
+- **orders** – Purchase orders with the enforced transition graph:
+  `submitted → approved/rejected/cancelled`, `approved → processing/cancelled`,
+  `processing → dispatched/cancelled`, and `dispatched → delivered`
+- **order_items** – Line items with product/price snapshots; approved adjustments update quantity under append-only adjustment audit
 - **order_status_history** – Append-only timeline of state transitions
 - **idempotency_keys** – Order submission idempotency (24h TTL)
 - **notifications** – In-app notifications per user
@@ -318,6 +351,8 @@ application flows.
 - **product_categories** – Configurable product categories (ordering, visibility)
 - **media_assets** – Centralized media library: uploaded images with metadata, alt text, enhancement state, and catalog usage tracking
 - **media_asset_jobs** – Durable Gemini enhancement queue for media library assets (status, retry, approval)
+- **communication_delivery_events** – Metadata-only, unique-key record of
+  provider-accepted email/SMS delivery used for retry-safe communication totals
 
 ### Auth tables (managed by Better Auth):
 
@@ -402,7 +437,7 @@ To search wider ranges from Super Admin, prefer the log proxy endpoints:
 
 ```bash
 curl -H "Authorization: Bearer <super-admin-jwt>" \
-  "http://localhost:8000/api/super-admin/logs?service=alphatrade-app&level=error&q=correlation_id&limit=200"
+  "http://localhost:8000/api/v1/super-admin/logs?service=alphatrade-app&level=error&q=correlation_id&limit=200"
 ```
 
 AI agents can query Grafana/Loki directly when scripted:
@@ -415,7 +450,7 @@ curl "http://127.0.0.1:3100/loki/api/v1/query_range?query=%7Bservice%3D~%22alpha
 ```bash
 # Export matching rows for handoff
 curl -H "Authorization: Bearer <super-admin-jwt>" \
-  "http://localhost:8000/api/super-admin/logs/export?service=alphatrade-app&format=csv" \
+  "http://localhost:8000/api/v1/super-admin/logs/export?service=alphatrade-app&format=csv" \
   -o system-logs.csv
 ```
 
@@ -429,13 +464,13 @@ For faster iteration, run the Vite dev servers separately from the pnpm workspac
 pnpm install
 
 # Buyer portal (port 5173)
-pnpm run dev:buyers-frontend   # → http://localhost:5173 (proxies /api to :8000)
+npm run dev:buyers-frontend   # → http://localhost:5173 (proxies /api to :8000)
 
 # Admin console (port 5174)
-pnpm run dev:admin-frontend    # → http://localhost:5174 (proxies /api to :8000)
+npm run dev:admin-frontend    # → http://localhost:5174 (proxies /api to :8000)
 
 # Super Admin portal (port 5175)
-pnpm run dev:super-admin-frontend  # → http://localhost:5175 (proxies /api to :8000)
+npm run dev:super-admin-frontend  # → http://localhost:5175 (proxies /api to :8000)
 ```
 
 ## Testing
@@ -454,14 +489,22 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 
 | Command | Purpose |
 |---------|---------|
+| `npm run check:docs` | Validate every tracked Markdown file, links, documentation-index coverage, portable paths, and migration-head references |
+| `npm run check:api-contract` | Regenerate the shared OpenAPI client and fail if committed types drift |
 | `npm run test:integration` | Build an isolated PostgreSQL test stack, apply every Alembic migration, and run transactional/concurrency tests |
 | `npm run test:e2e` | Start PostgreSQL, Mailpit, Better Auth, and FastAPI test services and run the critical Chromium Playwright journeys |
 | `npm run test:coverage` | Enforce global service floors plus 80% executable changed-line coverage against `origin/main` |
-| `npm run test:ci` | Run the complete build, coverage, PostgreSQL integration, and Chromium browser gate |
+| `npm run test:ci` | Run documentation checks, build, coverage, PostgreSQL integration, and the Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
 | `npm run diagnose -- --correlation-id <id>` | Print a read-only sanitized health, Compose, migration, entity, and focused-log diagnostic snapshot |
 
-Super Admin release checks are part of the same local gate. They cover the five-minute mutation step-up, typed confirmations, last-operator concurrency protection, atomic order overrides, batch session revocation, read-only/redacted database inspection, filtered log and audit exports, password recovery, and the Super Admin browser journey. Run `npm run test:ci` locally before pushing to conserve hosted Actions usage; deploy only the exact commit that passed. Apply Alembic through the current head, `025_reliability_invariants`, before recreating the API service.
+Super Admin release checks are part of the same local gate. They cover the
+seven-day elevated session, typed confirmations, last-operator concurrency
+protection, atomic order overrides, batch session revocation, read-only and
+redacted database inspection, filtered log/audit exports, password recovery,
+and the Super Admin browser journey. Run `npm run test:ci` locally before
+pushing; deploy only the exact commit that passed. Apply Alembic through the
+current head, `025_reliability_invariants`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 
@@ -566,7 +609,14 @@ Buyer registration requires a successful Text.lk SMS delivery before the account
 
 Admin access uses email/password followed by a required 6-digit **email OTP** bound to the current session. Successful verification stamps `mfaVerifiedAt`; the JWT represents that compatibility field as `mfa: true`, which satisfies FastAPI's existing Admin permission gate. Authenticator TOTP is not required by the current Admin Console flow.
 
-Super Admin access uses email/password followed by a required 6-digit email OTP, granting a 15-minute read elevation. Every privileged mutation additionally requires an OTP verified within the last five minutes, a 10–500 character reason, and the endpoint-specific typed confirmation phrase. JWTs carry `super_admin_elevated`, `super_admin_elevated_at`, and `super_admin_elevated_until`. Expired mutation elevation returns `SUPER_ADMIN_STEP_UP_REQUIRED`; the SPA reopens OTP verification and requires confirmation again. Super Admin passwords can be recovered through the verified-email, one-time reset-link flow, which revokes existing sessions.
+Super Admin access uses email/password followed by a required six-digit email
+OTP. Successful verification grants a seven-day elevated session for reads and
+mutations. Privileged mutations still require a 10–500 character reason and the
+endpoint-specific typed confirmation phrase. JWTs carry
+`super_admin_elevated`, `super_admin_elevated_at`, and
+`super_admin_elevated_until`; absent or expired elevation fails closed and the
+SPA reopens OTP verification. Super Admin passwords can be recovered through
+the verified-email, one-time reset-link flow, which revokes existing sessions.
 
 Email verification, password reset, Admin OTP, Super Admin OTP, account notices, and business outbox mail all use the centralized auth-service mail endpoint. Production currently selects the Resend HTTPS API with `MAIL_PROVIDER=resend`; SMTP remains a configurable fallback for development or rollback. Buyer mobile verification, phone changes, and mobile password recovery use Text.lk SMS. Never commit any provider secret or expose it to the browser.
 
@@ -592,18 +642,20 @@ Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERAT
 | `docker compose exec app alembic upgrade head` | Run pending database migrations |
 | `docker compose exec app alembic downgrade -1` | Roll back the last migration |
 | `npm run build` | Build all services (three frontends, backend, auth-service) |
+| `npm run check:docs` | Validate the complete tracked Markdown set and current migration-head ownership |
+| `npm run check:api-contract` | Verify generated TypeScript API types match `docs/openapi.json` |
 | `npm run test` | Run backend pytest, buyer/admin/super-admin frontend checks, and auth checks |
 | `npm run test:integration` | Run real-PostgreSQL migration, race, rollback, import, and Unicode tests |
 | `npm run test:e2e` | Run isolated cross-service authentication and critical Playwright journeys |
 | `npm run test:coverage` | Enforce service and changed-line coverage floors |
-| `npm run test:ci` | Run the complete pull-request testing gate |
+| `npm run test:ci` | Run the complete local release gate, including documentation checks |
 | `npm run test:operational` | Execute the PostgreSQL backup/restore drill |
 | `npm run build:buyers-frontend` | Build the buyer SPA through the pnpm workspace |
 | `npm run build:admin-frontend` | Build the Admin Console SPA through the pnpm workspace |
 | `npm run build:super-admin-frontend` | Build the Super Admin SPA through the pnpm workspace |
 | `npm run db:seed` | Seed PostgreSQL via `scripts/seed-db.py` |
-| `PYTHONPATH=backend python scripts/export_openapi.py` | Regenerate OpenAPI spec |
-| `python scripts/sync_media_assets.py` | Synchronize media library assets with RustFS storage |
+| `PYTHONPATH=backend python3 scripts/export_openapi.py` | Regenerate OpenAPI spec |
+| `python3 scripts/sync_media_assets.py` | Synchronize media library assets with RustFS storage |
 
 ## Environment Variables
 
@@ -616,6 +668,8 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `PORTAL_DOMAIN` | Primary portal domain | `${BASE_DOMAIN}` |
 | `DB_PASSWORD` | PostgreSQL password | `alphatrade` (dev) |
 | `DATABASE_URL` | Async connection string | Auto-constructed |
+| `DATABASE_POOL_TIMEOUT_SECONDS` / `DATABASE_CONNECT_TIMEOUT_SECONDS` / `DATABASE_COMMAND_TIMEOUT_SECONDS` | Bounded database acquisition, connection, and command deadlines | `10` / `10` / `30` |
+| `HEALTH_DATABASE_TIMEOUT_SECONDS` / `HEALTH_AUTH_TIMEOUT_SECONDS` | Readiness-probe dependency deadlines | `3` / `3` |
 | `BETTER_AUTH_SECRET` | Better Auth secret | – |
 | `AUTH_BASE_URL` | Public auth/link URL | – |
 | `AUTH_JWKS_URL` | JWKS URL used by FastAPI | Internal `http://auth-service:3000/api/auth/jwks` in local Compose; public `https://api.${BASE_DOMAIN}/api/auth/jwks` in production |
@@ -630,6 +684,9 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `RESEND_API_BASE_URL` | Resend API origin | `https://api.resend.com` |
 | `MAIL_REQUEST_TIMEOUT_MS` | Outbound mail API timeout | `10000` |
 | `SMTP_PASSWORD` | SMTP fallback secret, used only when `MAIL_PROVIDER=smtp` | – |
+| `SMS_PROVIDER` | SMS transport (`textlk` or `disabled`) | `disabled` |
+| `TEXTLK_API_TOKEN` / `TEXTLK_SENDER_ID` | Server-only Text.lk credential and approved sender ID | – |
+| `SMS_REQUEST_TIMEOUT_MS` | Text.lk request deadline | `10000` |
 | `CORS_ORIGINS` | Allowed CORS origins | `http://localhost:5173,http://localhost:8080` |
 | `SEED_ADMIN_EMAIL` | Initial admin email | – |
 | `SEED_ADMIN_PASSWORD` | Initial admin password | – |
@@ -645,3 +702,8 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `RUSTFS_BUCKET` | Object storage bucket name | `products` |
 | `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` |
 | `RUSTFS_PUBLIC_URL` | Public CDN base URL | `http://localhost:9000` |
+| `OBJECT_STORAGE_CONNECT_TIMEOUT_SECONDS` / `OBJECT_STORAGE_READ_TIMEOUT_SECONDS` | RustFS/S3 connection and response deadlines | `5` / `15` |
+| `OBJECT_STORAGE_MAX_ATTEMPTS` | Bounded storage SDK attempts | `2` |
+| `INVOICE_SIGNING_SECRET` | Dedicated secret for seven-day public invoice tokens; production requires at least 32 characters | – |
+| `GEMINI_API_KEY` | Server-only image enhancement credential | – |
+| `RELEASE_SHA` / `DEPLOYED_AT` | Immutable release identity written by deployment automation | `unknown` outside deployment |

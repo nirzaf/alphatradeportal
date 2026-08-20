@@ -64,6 +64,7 @@ jobs:
           pnpm --filter alpha-trade-auth-service run test
       - name: Build all artifacts
         run: |
+          npm run check:docs
           npm run check:api-contract
           python -m compileall -q backend/app scripts/seed-db.py
           pnpm --filter alpha-trade-portal run build

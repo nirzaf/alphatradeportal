@@ -1,0 +1,143 @@
+# Documentation handbook
+
+> **Status:** Current documentation map and maintenance contract  
+> **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
+> **Last code audit:** 2026-08-20  
+> **Current backend migration head:** `025_reliability_invariants`
+
+This directory explains the ALPHA TRADE CENTRE system as implemented. It is
+not a second source of business logic: executable code, migrations, generated
+OpenAPI, manifests, Compose configuration, and tests remain authoritative.
+When documentation and executable evidence disagree, stop, verify the current
+checkout, and correct the documentation in the same change.
+
+## Start here
+
+| Need | Primary document | Authority |
+| --- | --- | --- |
+| Product and repository overview | [Root README](../README.md) | Current |
+| Coding-agent rules and ownership boundaries | [AGENTS.md](../AGENTS.md) | Current |
+| Feature status and code navigation | [Project features](./PROJECT_FEATURES.md) | Canonical current specification |
+| Business API | [API guide](./API.md) and `openapi.json` | Generated spec is route authority |
+| Production release | [Deployment runbook](./DEPLOYMENT.md) | Canonical operator procedure |
+| Reliability guarantees | [Reliability contract](./RELIABILITY.md) | Current |
+| Incident diagnosis | [Debugging guide](./DEBUGGING.md) | Current |
+| Architecture | [Architecture understanding](./architecture/architecture-understanding.md) | Current model |
+
+## Source-of-truth order
+
+Use this order when resolving conflicting claims:
+
+1. Database migrations and constraints in `backend/app/migrations/versions/`.
+2. Runtime code and route composition in `backend/app/`, `auth-service/src/`,
+   the three frontend `src/` trees, and `packages/shared/src/`.
+3. Generated contracts: `docs/openapi.json` and
+   `packages/shared/src/api/generated.ts`.
+4. Manifests, workflows, Compose files, Nginx configuration, and executable
+   scripts.
+5. Automated tests that exercise the exact behavior being described.
+6. Current-state documents in the tables below.
+7. Historical audits and snapshots, which explain past decisions but are not
+   release authority.
+
+Production observations prove only the inspected release and time. Never use a
+historical screenshot, test count, deployed SHA, provider result, or migration
+state as proof of the current checkout.
+
+## Current-state documents
+
+| Document | Purpose | Update when |
+| --- | --- | --- |
+| [API](./API.md) | Human-readable business and auth endpoint guide | Routes, auth requirements, status/error contracts, pagination, or generated OpenAPI change |
+| [Project features](./PROJECT_FEATURES.md) | Product contract, status matrix, and feature-to-file map | Any user-visible feature or ownership path changes |
+| [Deployment](./DEPLOYMENT.md) | Full tunnel-aware production release, verification, and rollback procedure | Workflow, Compose, host, secrets, migration, health, backup, or rollback behavior changes |
+| [Production deployment](./PRODUCTION_DEPLOYMENT.md) | Compact production configuration reference | Production variables, providers, database profile, or certificate strategy changes |
+| [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md) | Runner trust boundaries and setup | Runner images, labels, mounts, credentials, or workflow behavior changes |
+| [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md) | Normal GitHub-triggered release operations | CI/CD trigger or recovery process changes |
+| [VPS infrastructure](./VPS-INFRASTRUCTURE.md) | Host topology, ports, projects, and preservation boundaries | VPS services, ports, tunnel, storage, or security posture changes |
+| [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md) | Daily health/log observation and escalation loop | Logging, Loki, diagnostics, or maintenance procedures change |
+| [Debugging](./DEBUGGING.md) | Safe request-to-provider troubleshooting workflow | Error contracts, diagnostics, health checks, or service boundaries change |
+| [Reliability](./RELIABILITY.md) | Invariants, failure matrix, retry policy, and residual risks | Transactions, timeouts, retries, shutdown, constraints, or recovery behavior changes |
+| [Email templates](./EMAIL_TEMPLATES.md) | Message catalog and delivery ownership | Template keys, fields, subjects, channels, or provider routing change |
+| [Registration edge cases](./REGISTRATION_EDGE_CASES.md) | Buyer identity and duplicate-account guarantees | Registration, normalization, OTP, onboarding, or profile linking changes |
+| [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md) | Cross-domain resilience behavior | Ordering, inventory, uploads, messaging, or concurrency semantics change |
+
+## Architecture documents
+
+| Document | Classification | Purpose |
+| --- | --- | --- |
+| [Architecture understanding](./architecture/architecture-understanding.md) | Current | System context, containers, modules, flows, and data topology |
+| [System model summary](./architecture/system-model.summary.md) | Current | Compact architecture model and confidence summary |
+| [System model evidence](./architecture/system-model.evidence.md) | Current | Claim-to-source evidence index |
+| [Living architecture checks](./architecture/living-architecture-checks.md) | Current | Repeatable model and staleness checks |
+| [Regeneration summary](./architecture/regeneration-summary.md) | Current procedure | How and when to refresh architecture artifacts |
+| [Architecture health report](./architecture/architecture-health-report.md) | Historical audit with current addendum | Original model-quality review and subsequent corrections |
+| [Modular-monolith final report](./architecture/modular-monolith-final-report.md) | Historical closeout with current addendum | Refactor rationale, final boundaries, and enforcement evidence |
+
+## Review and historical records
+
+These documents preserve the scope and evidence of a specific audit. Their
+dated test results and scores are historical; use the current commands below
+for release decisions.
+
+| Document | Classification | Purpose |
+| --- | --- | --- |
+| [Code review](./CODE_REVIEW.md) | Historical review | Findings, dispositions, and remediation history |
+| [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md) | Historical audit | Ordering-phase architecture outcome |
+| [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md) | Historical audit with reusable checks | Viewport findings and authenticated browser recipe |
+
+## Provider submission artifacts
+
+The [Text.lk sender-ID package README](../output/textlk-sender-id-package/README.md)
+describes a provider application evidence bundle. It is not runtime
+configuration, does not contain credentials, and does not prove sender-ID
+approval or live delivery.
+
+## Change-impact map
+
+| Code/config change | Documentation that must be reviewed |
+| --- | --- |
+| FastAPI routes or schemas | `API.md`, generated OpenAPI, `PROJECT_FEATURES.md`, architecture evidence |
+| Better Auth/Hono routes or policy | `API.md`, `PROJECT_FEATURES.md`, registration docs, email templates, architecture evidence |
+| Migration or database constraint | `PROJECT_FEATURES.md`, deployment docs, reliability contract, architecture model |
+| Buyer/Admin/Super Admin UX | `PROJECT_FEATURES.md`, root README, relevant audit or operator guide |
+| Email/SMS template or provider | `EMAIL_TEMPLATES.md`, API/feature docs, reliability and deployment docs |
+| Worker, retry, timeout, or shutdown behavior | `RELIABILITY.md`, `DEBUGGING.md`, deployment and architecture docs |
+| Compose, Nginx, tunnel, runner, or backup behavior | Deployment, production, VPS, runner, CI/CD, and maintenance docs |
+| Test or root command | Root README, `AGENTS.md`, affected runbook, and this handbook |
+
+## Validation
+
+Run the documentation gate before committing documentation or code that
+changes documented behavior:
+
+```bash
+npm run check:docs
+npm run check:api-contract
+```
+
+`check:docs` validates every tracked Markdown file, its single top-level title,
+relative links, index coverage, portable paths, and current migration-head
+references. `check:api-contract` regenerates the shared TypeScript client from
+the checked-in OpenAPI contract and fails on drift. Route changes additionally
+require:
+
+```bash
+PYTHONPATH=backend python3 scripts/export_openapi.py
+npm run generate:api
+```
+
+Use `npm run test:ci` for the complete local release gate. Do not replace that
+gate with stale test counts recorded in an audit document.
+
+## Documentation writing rules
+
+- Describe observed or implemented behavior, not planned behavior, as current.
+- Label historical snapshots and production observations with a date and scope.
+- Prefer stable symbols, routes, and paths over brittle source line numbers.
+- Keep commands executable from the directory stated immediately above them.
+- Use placeholders for secrets and never paste provider tokens, passwords,
+  private keys, OTP values, personal contact data, or production `.env` output.
+- Link to the owning document instead of duplicating long operational steps.
+- Update the feature status matrix and code navigation map with every feature.
+- Preserve the separate `l4l` stack boundary in every production procedure.

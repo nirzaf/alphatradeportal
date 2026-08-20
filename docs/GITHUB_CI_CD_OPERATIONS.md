@@ -1,182 +1,233 @@
-# GitHub CI/CD operations
+# GitHub CI and production CD operations
 
-This document is the operator guide for the Alpha Trade Centre GitHub Actions
-pipeline. It describes the supported release path, evidence to collect, and
-safe recovery actions. Production deployments are intentionally driven by a
-successful `main` release and are never started from an unreviewed pull
-request.
+> **Status:** Current GitHub release-operations guide
+> **Last code audit:** 2026-08-20
+> **Documentation map:** [Documentation handbook](./README.md)
+> **Detailed release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
-Related references:
+This guide explains the normal GitHub-triggered release and operator response.
+Workflow files and
+[`deploy-commit`](../infra/github-runners/deploy-commit) remain executable
+authority.
 
-- [`CI_CD_SELF_HOSTED_RUNNERS.md`](./CI_CD_SELF_HOSTED_RUNNERS.md) — runner
-  isolation and one-time infrastructure setup.
-- [`DEPLOYMENT.md`](./DEPLOYMENT.md) — VPS preservation rules, preflight,
-  rollback, and post-deployment checks.
-- [`PRODUCTION_DEPLOYMENT.md`](./PRODUCTION_DEPLOYMENT.md) — production
-  topology and service-specific verification.
+## Release model
 
-## Pipeline policy
+Production deploys an exact successful CI commit; it does not deploy a branch
+tip selected later and does not promote prebuilt CI images.
 
-| Event | Workflow | Result |
-|---|---|---|
-| Pull request targeting `main` | `CI` | Tests, builds, and Compose validation; never deploys |
-| Push to `main` | `CI` | Same quality gate for the exact pushed SHA |
-| Successful `CI` for a `main` push | `Production CD` | Deploys that exact SHA through the production environment |
-
-The E2E suite is deliberately excluded from CI/CD by project policy. It remains
-available for an explicit, isolated run (`npm run test:e2e` or the documented
-OTP-log variant), but it is not a release gate. Treat this as a known risk and
-run it before high-risk browser or authentication releases.
-
-## GitHub prerequisites
-
-Verify these settings before relying on an automated release:
-
-1. The repository has online self-hosted runners with labels
-   `alphatrade-ci` and `alphatrade-prod`.
-2. The `production` Environment allows only the `main` branch and applies the
-   organization’s required approval rules.
-3. The `production` Environment variable `BASE_DOMAIN` is set to the approved
-   public domain. Runtime secrets remain on the VPS; do not add `.env`, database
-   passwords, JWT secrets, Cloudflare credentials, or deployment private keys
-   to GitHub Actions.
-4. The production runner has only the reviewed SSH key and `known_hosts` mount
-   described in [`CI_CD_SELF_HOSTED_RUNNERS.md`](./CI_CD_SELF_HOSTED_RUNNERS.md).
-5. Branch protection requires the CI check before merging to `main`.
-
-Use GitHub’s Settings → Actions → Runners page to verify runner status. A
-registration token is short-lived and is needed only to recreate a runner; it
-must never be committed or printed.
-
-## Normal release: trigger through GitHub
-
-### 1. Open and review a pull request
-
-Push a feature branch and open a pull request targeting `main`. GitHub starts
-`CI / Repository checks` on the pull request. Review the changed-file scope,
-test output, security-sensitive changes, and the generated deployment artifact
-set. Do not manually invoke production SSH from a pull-request job.
-
-### 2. Merge to `main`
-
-After review and a green pull-request check, merge the approved pull request.
-The push to `main` automatically starts a second `CI` run for the merge commit.
-The workflow fetches and tests the exact `GITHUB_SHA`; it does not test a moving
-branch tip.
-
-### 3. Wait for Production CD
-
-When the `main` CI run completes successfully, GitHub emits the `workflow_run`
-event that starts `Production CD`. CD verifies the source SHA and branch, waits
-for the `production` Environment controls, then runs
-`infra/github-runners/deploy-commit` on the `alphatrade-prod` runner.
-
-The deployment wrapper creates a pre-release backup, preserves `/opt/ckc/.env`,
-database and RustFS volumes, runs the production environment pre-flight
-validator (`scripts/validate_prod_env.py` — env presence/parse, required
-secrets, domain format, `OTP_TRACE_ENABLED` forbidden, SMS and mail provider
-rules), validates Compose, runs the configured migration services, starts only
-the CKC stack, and performs bounded health checks. The deployed commit is
-recorded at `/opt/ckc/.deployed-commit`. The unrelated `l4l` Compose project is
-never touched.
-
-### 4. Observe the result in GitHub
-
-In the repository’s Actions tab:
-
-1. Open the `CI` run for the merge SHA and confirm every required job step is
-   green.
-2. Open the corresponding `Production CD` run and confirm the displayed
-   `head_sha` matches the merge SHA.
-3. Confirm the `production` Environment approval and deployment record.
-4. Open the deploy step logs and check only non-secret evidence: source SHA,
-   Compose validation, migration result, readiness checks, and final health.
-
-There is no `workflow_dispatch` production deploy entry point. If GitHub marks
-a transient job failure as retryable, use **Re-run failed jobs** on the same
-workflow run after identifying the failure. Do not re-run a deployment after a
-partial release without checking the VPS state and rollback evidence first.
-
-## Optional manual checks
-
-Run these from a trusted workstation or the isolated CI runner when the change
-is browser-sensitive. They do not change production:
-
-```bash
-npm run test:e2e
-npm run test:e2e:logs-otp
+```text
+push to main
+  -> CI on alphatrade-ci for the push SHA
+  -> successful completed CI workflow_run
+  -> Production CD on alphatrade-prod
+  -> fetch and verify workflow_run.head_sha
+  -> deploy-commit exact-SHA staged release
 ```
 
-The autonomous E2E mode must use an isolated test stack and test-only OTP
-tracing. Never enable OTP tracing in production and never copy OTPs, cookies,
-JWTs, or provider credentials into an issue or workflow log.
+Pull-request CI never deploys. Production CD has no `workflow_dispatch` entry.
 
-## Post-deployment verification
+## Gate ownership
 
-Complete the checklist in [`DEPLOYMENT.md`](./DEPLOYMENT.md), including the
-following evidence:
+| Layer | What it proves | What it does not prove |
+| --- | --- | --- |
+| GitHub CI | Unit/typecheck suites, docs/API contract, builds, Compose configuration | Coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
+| Local `npm run test:ci` | Documentation, build, coverage, integration, E2E | Production state and restore drill |
+| Local `npm run test:operational` | Isolated PostgreSQL dump/restore and current migration head | Production backup, Neon, RustFS, provider recovery |
+| Production CD | Exact source, production env validation, staged build, activation, migrations/startup, four health gates | Automatic DB backup/downgrade, worker/Loki/Grafana/L4L proof, complete business smoke test |
+
+Run the local release gate before pushing:
 
 ```bash
-ssh -o IdentitiesOnly=yes -i "$DEPLOY_KEY" root@<vps> \
-  'cd /opt/ckc && cat .deployed-commit && \
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml ps && \
-   docker ps --format "{{.Names}} {{.Status}}" | sort'
+npm run test:ci
 ```
 
-Do not print `.env` or any secret-bearing container environment. Also verify:
+Run the operational drill separately when database or recovery behavior
+changes:
 
-- API readiness and the buyer, Admin, and Super Admin SPA responses through
-  their public HTTPS hostnames.
-- Auth JWKS and the relevant health endpoints.
-- Nginx configuration and local Host-based routing when the release changes
-  proxy behavior.
-- Loki, Vector, and Grafana health; observability ports remain loopback-only.
-- PostgreSQL and RustFS health, expected volume identity, and preservation of
-  critical records.
-- The `l4l` container IDs and uptimes are unchanged from the preflight record.
-- Recent Docker/Loki logs contain no new startup, migration, readiness, or
-  error pattern. Use the authenticated Super Admin log APIs for application
-  correlation tracing; never expose raw LogQL or secret payloads.
+```bash
+npm run test:operational
+```
 
-Record the exact SHA, UTC timestamps, health results, correlation IDs for any
-incident, and rollback decision in the protected release record—not in source
-control.
+## Starting a release
 
-## Failure and recovery matrix
+1. Confirm the intended changes and local gates.
+2. Confirm migrations are backward-compatible or obtain an approved database
+   backup and recovery plan.
+3. Record the current production `.deployed-commit` and narrow L4L identity
+   snapshot.
+4. Push the reviewed commit to `main`.
+5. Observe `CI` for that exact SHA.
+6. After CI succeeds, observe the `Production CD` workflow created by
+   `workflow_run`.
 
-| Symptom | Action | Release decision |
-|---|---|---|
-| CI fails | Fix the branch, push a new commit, and wait for a new exact-SHA CI run | No deploy |
-| CI runner offline | Stop; restore the isolated runner using the runner operations guide | No deploy |
-| CD is skipped | Confirm CI conclusion, event type, `main` branch, and Environment rules | Do not bypass the gate |
-| SSH/host-key failure | Stop and repair the protected runner key or reviewed `known_hosts` | No deploy |
-| Compose/migration failure | Preserve logs and VPS state; do not retry blindly | Roll back or remediate through the release procedure |
-| Readiness/health failure | Stop public verification, inspect bounded logs and correlation IDs | Roll back to the recorded previous release |
-| Partial release or repeated failure | Follow the rollback section in `DEPLOYMENT.md`; never downgrade PostgreSQL without a verified plan | Escalate as an incident |
+Do not manually copy source to `/opt/ckc` for a routine release.
 
-Rollback must use a known release/backup and must not use `docker compose down
--v`, volume deletion, global Docker prune, or changes to `/opt/ckc/.env`.
-Database schema rollback is never inferred from an application rollback; use a
-tested backward migration or restore procedure only after confirming the backup.
+## CI workflow details
 
-## Enterprise release acceptance checklist
+`CI` runs on `[self-hosted, linux, alphatrade-ci]` for pull requests and pushes
+to `main`. It cleans its workspace, fetches `GITHUB_SHA`, and checks it out
+detached.
 
-Before declaring a release complete, the operator or automation must be able
-to answer “yes” to every applicable item:
+The workflow currently runs:
 
-- [ ] The tested commit and deployed commit are identical.
-- [ ] CI passed on the exact SHA; no unreviewed workspace files were shipped.
-- [ ] Production Environment restrictions and approvals were satisfied.
-- [ ] The deployment key and host identity came from the protected store; no
-      secret was printed or persisted in the repository.
-- [ ] `/opt/ckc/.env` was preserved with its expected owner and mode.
-- [ ] PostgreSQL, RustFS, and application data volumes were preserved.
-- [ ] Migrations and service health checks completed successfully.
-- [ ] Public host routing, auth readiness, and frontend bundles were verified.
-- [ ] Loki/Vector/Grafana are healthy and remain private.
-- [ ] `l4l` was proven untouched.
-- [ ] Release evidence and rollback target were recorded.
+- backend non-integration tests;
+- shared, buyer, Admin, Super Admin, and auth-service checks;
+- `npm run check:docs` and `npm run check:api-contract`;
+- all application builds; and
+- test and production Compose configuration validation.
 
-If any mandatory item is unknown, the release is not complete. Stop, preserve
-evidence, and investigate before committing another change or retrying a
-production deployment.
+It does not call `npm run test:ci` and therefore does not execute coverage,
+integration, E2E, or the restore drill.
+
+## CD selection and environment
+
+`Production CD` starts only when all of these are true:
+
+- the completed upstream workflow is named `CI`;
+- the upstream conclusion is `success`;
+- `head_branch` is `main`;
+- the upstream event is `push`; and
+- the workflow run matches the configured `main` branch filter.
+
+The deployment job:
+
+- uses `[self-hosted, linux, alphatrade-prod]`;
+- uses GitHub environment `production`;
+- fetches `github.event.workflow_run.head_sha` with a depth-one exact-SHA fetch;
+- verifies the detached checkout equals that SHA; and
+- invokes the deployment wrapper with that SHA.
+
+## Staged release and activation
+
+The wrapper performs the following order:
+
+1. Create, hash, upload, and verify the exact Git archive.
+2. Extract to `/opt/ckc-deploy-staging/<sha>`.
+3. Validate live `.env` with staged code.
+4. Write staged `.release.env` and validate staged Compose.
+5. Build staged source before any live mutation.
+6. Snapshot the previous source to
+   `/opt/ckc/deploy-backups/pre-<sha>.tar.gz`.
+7. Activate through protected `rsync -a --delete`, excluding production
+   secrets, backups, certificates, caches, and local data paths.
+8. Write `/opt/ckc/.deployed-commit`.
+9. Start project `ckc` with observability and `--no-build`; migration services
+   execute through dependency conditions.
+10. Run the automated health gates.
+
+CD rebuilds the exact source on the production host. It does not promote an
+image artifact built by CI.
+
+## Automated health gates
+
+The wrapper accepts the release only when:
+
+- public compatibility `/api/health/ready` succeeds;
+- `alphatrade-app` Docker health is `healthy`;
+- `alphatrade-auth` Docker health is `healthy`; and
+- the public buyer root returns HTTP 200.
+
+Canonical operator paths are under `/api/v1`, especially
+`/api/v1/health/ready`.
+
+The worker has no Docker healthcheck and is not an automated deployment gate.
+Migration-head SQL, Admin/Super Admin behavior, JWKS, providers, RustFS,
+observability, and L4L identities also require operator verification when
+relevant.
+
+## Successful release verification
+
+On the VPS:
+
+```bash
+cd /opt/ckc
+cat .deployed-commit
+npm run diagnose -- --production
+docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-worker-1
+docker ps --format '{{.ID}}\t{{.Names}}\t{{.Status}}' | awk '$2 ~ /^l4l-/'
+```
+
+Set `BASE_DOMAIN` in the shell and verify the canonical route:
+
+```bash
+: "${BASE_DOMAIN:?set BASE_DOMAIN in the shell}"
+curl -fsS "https://api.${BASE_DOMAIN}/api/v1/health/ready"
+```
+
+Confirm `.deployed-commit` equals the workflow's exact
+`workflow_run.head_sha`. Do not use `git rev-parse` as production evidence.
+
+## Failure handling
+
+| Failure point | Current behavior | Operator action |
+| --- | --- | --- |
+| Local gate | Nothing pushed or deployed | Fix locally; rerun the failed gate |
+| CI | CD condition is false | Inspect CI; do not bypass with manual copying |
+| CD before activation | Live source is unchanged | Fix the cause; rerun the same reviewed SHA or a corrective SHA |
+| CD after activation | Automatic previous-source restore, rebuild, restart, and public readiness check | Preserve job output; verify rollback and production state |
+| Automatic rollback failure | Wrapper prints source-backup path; job fails | Treat as incident and follow manual source recovery in `DEPLOYMENT.md` |
+| Migration incompatibility | Source rollback may leave old code against new schema | Stop writers/traffic as required and use the approved DB recovery plan |
+
+Do not retry repeatedly without identifying whether the failure occurred before
+or after activation.
+
+## Rollback boundaries
+
+Automatic rollback is source-level only. It does not:
+
+- create or restore PostgreSQL backups;
+- downgrade Alembic or Better Auth schema;
+- restore RustFS;
+- select previous image tags; or
+- reverse provider side effects.
+
+The source snapshot excludes secrets, certificates, database data, RustFS data,
+and backup directories. Database rollback must be a separately approved restore
+or compatible migration operation.
+
+## Database and storage precautions
+
+Production CD does not run `pg_dump`. A database-risk release requires a
+verified, encrypted, off-host dump created before pushing. The isolated
+`npm run test:operational` drill is not a production backup.
+
+The Neon job is a destructive logical mirror rather than retained history, and
+its current pipeline is not fully fail-closed. RustFS has no repository-managed
+off-host backup and uses a floating image tag. Record these gaps in release
+risk acceptance.
+
+## L4L proof
+
+Before and after release, capture only:
+
+```bash
+docker ps --format '{{.ID}}\t{{.Names}}\t{{.Status}}' | awk '$2 ~ /^l4l-/'
+```
+
+Do not inspect L4L logs, files, container internals, Compose configuration, or
+data. Any changed identity or status is an incident stop condition.
+
+## Reruns and corrective releases
+
+- A GitHub rerun must retain the same reviewed event SHA.
+- If source changes are required, create a new commit, rerun the full local
+  gate, and push that commit to `main`.
+- Never alter the live source to make a failed workflow appear successful.
+- Never rewrite `.deployed-commit` manually except as part of reviewed incident
+  recovery that also restores the matching source.
+
+## Release record
+
+Record without secrets:
+
+- commit SHA and upstream CI run;
+- local gate results;
+- CD run and GitHub environment outcome;
+- staged build/config result;
+- source-backup path;
+- automatic rollback outcome, if any;
+- `.deployed-commit` and migration head;
+- health and focused smoke results;
+- worker status/restarts;
+- database and object-storage recovery coverage; and
+- L4L identity comparison.

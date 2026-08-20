@@ -1,114 +1,161 @@
-# System Model — Summary
+# System model summary
 
-**Scope:** ALPHA TRADE CENTRE Buyer, Admin, and Super Admin portals — current
-state, monorepo at `/Users/qts/Repos/AlphaTradeBuyersPortal`, live on VPS
-`DEPLOYMENT_HOST_REDACTED` behind Cloudflare Tunnel.
-**Skills:** `explore` → `system-modeler` (primary) + `graphviz` (foundation);
-Business Application Fitness applied.
-**Date:** 2026-08-09 · **Current-state refresh:** 2026-08-19, current worktree
+> **Status:** Current compact source model
+>
+> **Source audit:** 2026-08-20 at commit `b93342edc0ed`
+>
+> **Backend migration head:** `025_reliability_invariants`
+>
+> **Documentation authority:** [documentation handbook](../README.md) and
+> [project README](../../README.md)
 
-## The model in one paragraph
+## Model in one paragraph
 
-A B2B wholesale ordering platform served as three React SPAs (buyer, admin,
-and super admin)
-through a single nginx reverse proxy, with Better Auth (Node) handling
-identity/sessions/JWTs and FastAPI (Python) handling commerce and portal
-business logic, both backed by one PostgreSQL database. All inbound traffic
-arrives via an outbound-only Cloudflare Tunnel; TLS terminates at the edge.
-Mail uses two call paths but one provider selector: auth-service sends
-verification/reset/staff-OTP mail directly, while the app queues order mail in
-`email_outbox` and drains it through authenticated `POST /internal/mail/send`.
-Both terminate in `sendTemplateMail`, configured for Resend HTTPS API or
-STARTTLS SMTP fallback. Buyer approval/rejection mail uses the internal path
-without queueing. Orders are idempotency-keyed with a strict state machine.
-Admin access requires a session-bound email OTP; Super Admin access requires a
-separate email OTP that grants a seven-day elevation.
-The datastore is PostgreSQL 18.4 with migration 012 enabling
-`pg_stat_statements`; the current Alembic head is `024_communication_ledger`. Super Admin adds audited, allowlisted, read-only database
-inspection and bounded/redacted Loki operations; no SQL console or arbitrary
-infrastructure control is exposed.
+ALPHA TRADE CENTRE is a modular B2B ordering platform delivered as Buyer,
+Admin, and Super Admin React/Vite SPAs behind Nginx. Nginx sends
+`/api/auth/*` to the Better Auth/Hono service and other `/api/*` traffic to the
+FastAPI modular monolith. Both use PostgreSQL 18.4; RustFS stores media; a
+dedicated FastAPI worker drains durable email/SMS and image/media jobs and runs
+cleanup/expiry work. Better Auth issues EdDSA JWTs and owns OTP/provider
+delivery, while FastAPI verifies tokens against live portal profiles and owns
+commerce. The current database baseline is migration
+`025_reliability_invariants`, which adds state and numeric checks to existing
+transaction, locking, idempotency, audit, notification, and outbox guarantees.
 
-## Key relationships (evidence-backed)
+## Boundary map
 
-1. **nginx → auth-service** for `/api/auth/*`; **nginx → FastAPI** for
-   `/api/*` — two distinct upstreams, one API subdomain.
-2. **auth-service ↔ FastAPI trust chain**: JWKS-fetched JWT verification,
-   `sub` mapped to `portal_users.auth_user_id`; admin endpoints add live role,
-   status, and session-bound email-OTP checks.
-3. **Request handlers → email_outbox → flusher → internal mail endpoint →
-   Resend/SMTP selector**: retrying business-mail delivery is decoupled from
-   HTTP request time.
-4. **Order state machine + order_status_history + idempotency_keys**: every
-   transition recorded with actor/reason/request_id; submission replay-safe
-   for 24h.
-5. **Co-located l4l stack is outside the model** — hard-isolated per the
-   deployment contract.
-6. **Catalog V2** uses cursor pagination and returns SKU plus ordered preferred
-   images, selecting approved enhancements with original/legacy fallback;
-   migration 011 supplies aligned catalog indexes.
-7. **Readiness and observability**: dependency-aware readiness gates Nginx and
-   the app healthcheck; Grafana and Loki are loopback-only, with a required
-   production Grafana password.
-8. **PostgreSQL 18 operations**: migration 012 enables statement statistics;
-   production Compose applies VPS-specific memory/I/O/WAL/autovacuum tuning
-   and bounds FastAPI's aggregate connection pool.
-9. **Privileged inspection**: the Super Admin database console uses a fixed
-   entity/field registry, read-only transactions, pagination, redaction,
-   timeout limits, and audit events; the log console provides filtered live
-   Loki views, trace lookup, and bounded CSV/JSON export.
-10. **Operational persistence**: `loki-init` prepares the log volume, Loki WAL
-    and retention are enabled, Vector persists checkpoints, and a
-    non-interactive fail-safe maintenance runbook governs daily review.
-11. **Responsive interaction**: shared Lucide icon controls and tooltips keep
-    compact actions named and touch-safe; Buyer filters, Admin navigation, and
-    Super Admin navigation support persisted desktop collapse/expand state and
-    mobile drawer behavior without changing portal ownership boundaries.
+```text
+Browser -> Cloudflare tunnel -> Nginx
+  Nginx -> three static SPAs
+  Nginx -> auth-service for /api/auth/*
+  Nginx -> FastAPI app for /api/*
+  Nginx -> RustFS for CDN objects
 
-## Confidence
+FastAPI app -> PostgreSQL request transactions
+FastAPI worker -> PostgreSQL durable claims -> auth-service -> provider
+auth-service -> PostgreSQL identity/session and delivery-ledger data
+Vector -> Loki -> Grafana operator views
+```
 
-- **High:** containers, routing, email-OTP auth chain, provider-selectable mail,
-  Catalog V2, readiness, loopback observability, order lifecycle, idempotency,
-  outbox, PostgreSQL 18.4/migration 012, read-only database inspection,
-  sanitized log operations, data model, and deployment topology.
-- **Medium:** admin approval UI specifics, buyer-facing approval emails,
-  production `enable_inventory` flag.
-- **Low/unknown:** outbox retry semantics, suspension lifecycle triggers,
-  notification delivery surface, retention cadence (U1–U6 in the
-  evidence index).
+Production domains derive from `BASE_DOMAIN`. The co-located `l4l` project is
+outside this boundary and is not part of portal release operations.
 
-## Next actions (validation tasks)
+## Modular-monolith contract
 
-1. Check VPS `.env` for `enable_inventory` (U3).
-2. Inventory notification routes/templates (U4); suspension paths (U5);
-   retention scheduler (U6).
-3. Exercise both mail-provider modes in isolation and verify provider failures
-   remain secret-safe.
-4. Verify readiness failure behavior and loopback port exposure after each
-   manual deployment.
-5. Review PostgreSQL query/I/O/connection evidence after representative load;
-   source configuration alone does not prove the tuning outcome.
+Eight feature modules own business behavior: administration, buyers, catalog,
+inventory, media, notifications, orders, and reporting. Cross-cutting auth,
+database, HTTP, observability, settings, provider, and storage infrastructure
+lives in `backend/app/platform`.
 
-## Artifacts
+Cross-module imports use reviewed public/worker facades. The platform does not
+import feature modules. `backend/tests/test_architecture.py` enforces the exact
+acyclic DAG, facade exports, model ownership, read-only reporting, removal of
+legacy horizontal packages, and clean FastAPI/worker roots.
 
-| File | Purpose |
-|---|---|
-| `docs/architecture/architecture-understanding.md` | Business-oriented report (primary deliverable) |
-| `docs/architecture/system-context.dot` | L1 system context diagram (Graphviz) |
-| `docs/architecture/system-containers.dot` | L2 container diagram (Graphviz) |
-| `docs/architecture/business-flow.dot` | Buyer journey + order lifecycle (Graphviz) |
-| `docs/architecture/system-model.evidence.md` | Evidence index with confidence labels |
-| `docs/architecture/system-model.summary.md` | This summary |
+```text
+administration -> buyers, catalog, inventory, media, notifications, orders, reporting
+inventory -> catalog
+media -> catalog
+orders -> buyers, inventory, notifications
+reporting -> buyers, catalog, notifications, orders
+buyers, catalog, notifications -> none
+```
 
-Regenerate SVGs: `dot -Tsvg <file>.dot -o <file>.svg` (graphviz CLI).
+## Auth and order guarantees
 
-## Maintenance note
+- Better Auth owns identities, sessions, buyer mobile OTP, staff email OTP,
+  EdDSA JWT issuance, and JWKS.
+- FastAPI verifies signature, key, issuer, audience, expiry, live profile
+  status, role, Admin verification, and Super Admin elevation. Uncertainty
+  fails closed.
+- Admin verification is bound to the current session; Super Admin has a
+  separate seven-day elevation.
+- Order submission requires a 24-hour `Idempotency-Key`, ordered product locks,
+  immutable line snapshots, and atomic history/audit/notification effects.
 
-This model is a **current-state snapshot** (refreshed 2026-08-19). Re-run the architecture
-graph workflow after any architecture-affecting change
-(new container, routing change, auth change, schema migration) to keep it
-fresh.
+Normal order transitions are:
 
-The 2026-08-19 Markdown refresh updates current facts without regenerating the
-Graphviz assets. Their PostgreSQL/Super Admin/observability labels may therefore
-lag this text. Deployment is manual; Woodpecker was removed and GitHub Actions
-is not the deployment mechanism.
+```text
+submitted -> approved, rejected, cancelled
+approved -> processing, cancelled
+processing -> dispatched, cancelled
+dispatched -> delivered
+```
+
+Rejected, cancelled, and delivered orders are terminal. Rejection and
+cancellation require reasons. When inventory is enabled, submission reserves
+stock, dispatch deducts stock, and rejection/cancellation release outstanding
+reservations. Dispatch cannot be cancelled through the normal state machine.
+
+## Reliability and lifecycle
+
+- Migration `025_reliability_invariants` constrains order/outbox states and
+  non-negative or positive price, stock, quantity, fulfilment, and retry data.
+- Database pool acquisition/connect/command and readiness checks have explicit
+  time limits; object storage has bounded SDK timeouts and attempts.
+- FastAPI errors preserve compatible `detail` and add `code`, safe `message`,
+  and `request_id`; correlation headers are returned to clients.
+- Liveness is process-only. Readiness performs bounded PostgreSQL and auth
+  checks and includes safe release metadata.
+- The dedicated worker supervises outbox, product-image, media, staged-upload,
+  and reservation-expiry loops. Email/SMS use lock-safe claims, ten-minute stale
+  recovery, 15–300 second exponential delays, and a five-attempt terminal state.
+- Provider delivery keys are checked at the auth boundary; accepted-delivery
+  metrics exclude recipient, body, and OTP content.
+- FastAPI disposes its engine, the worker cancels supervised tasks, and the auth
+  service closes HTTP and drains its pool with a bounded forced-exit fallback.
+- Every SPA root uses the shared localized ErrorBoundary with a safe client
+  reference and reload action; shared API errors retain server request IDs.
+- `npm run diagnose --` provides constrained, read-only, redacted release,
+  health, migration, order/job, and focused-log diagnostics without reading
+  `.env`.
+
+## API model
+
+The generated [OpenAPI document](../openapi.json) is route authority and
+`packages/shared/src/api/generated.ts` is its generated TypeScript consumer.
+The [API guide](../API.md) is the human companion.
+
+As a dated generated-contract fact, the 2026-08-20 OpenAPI file at commit
+`b93342edc0ed` contains **76 paths and 87 HTTP operations**. It includes the
+bounded Super Admin cockpit summary and provider-accepted communication usage
+endpoints. Recompute these counts after route changes; do not treat them as a
+fixed architecture invariant.
+
+## Test and release model
+
+`npm run test` covers backend non-integration, shared, the three SPAs, and auth.
+Separate gates cover coverage, PostgreSQL integration, isolated Playwright E2E,
+and backup/restore. `npm run test:ci` is the complete local release gate.
+State-mutating E2E journeys run once against the isolated database; responsive
+checks repeat across requested browser/device profiles.
+
+GitHub CI checks out the exact event SHA on `alphatrade-ci` and runs
+unit/typecheck/build/documentation/API/Compose checks. After a successful
+`main` push CI run, CD checks out that exact successful SHA on
+`alphatrade-prod`. The deploy wrapper validates and builds in staging before
+live mutation, snapshots the previous source, activates with `rsync`, verifies
+health/public routes, and automatically restores/rebuilds the prior source
+snapshot after a failed post-activation gate. Database downgrade is not
+automatic.
+
+## Confidence and unresolved facts
+
+Source-confirmed: routing, modular boundaries, auth policy, order lifecycle,
+inventory timing, migration head/constraints, worker/retry behavior, stable
+errors, readiness, ErrorBoundary roots, auth shutdown, safe diagnostics,
+generated contract at the dated snapshot, test topology, and exact-SHA CI/CD
+with automatic source rollback.
+
+Runtime-only or unresolved:
+
+- the deployed `enable_inventory` value;
+- external provider delivery after acceptance;
+- a runtime writer/cadence for `retention_snapshots` beyond seed data;
+- fidelity of DOT/SVG labels until those assets receive a separately authorized
+  regeneration.
+
+For detail, use the [architecture understanding](architecture-understanding.md),
+[evidence index](system-model.evidence.md), [living checks](living-architecture-checks.md),
+[regeneration procedure](regeneration-summary.md), and
+[reliability contract](../RELIABILITY.md).

@@ -1,114 +1,146 @@
-# System Model — Evidence Index
+# System model evidence index
 
-Current-state architecture model for ALPHA TRADE CENTRE. Each claim maps to
-code, config, docs, or runtime evidence. Confidence: high / medium / low /
-unknown (per `architecture-evidence-model.md`).
+> **Status:** Current claim-to-source index
+>
+> **Source audit:** 2026-08-20 at commit `b93342edc0ed`
+>
+> **Backend migration head:** `025_reliability_invariants`
+>
+> **Documentation authority:** [documentation handbook](../README.md) and
+> [project README](../../README.md)
 
-**Evidence refresh:** 2026-08-19. Historical TOTP/SMTP-only
-and PostgreSQL 16/migration 011-head descriptions are
-superseded by the rows below. The Better Auth two-factor plugin and table still
-exist, but current staff authorization uses session-bound email OTP.
+This index supports the [architecture understanding](architecture-understanding.md).
+“Source-confirmed” means the checked-in implementation or executable test
+directly supports the claim. “Generated-contract” means the checked-in OpenAPI
+supports it at the stated date/commit. “Runtime-only” requires deployed-state
+evidence and is not inferred from defaults.
 
-## A. Containers & routing
-
-| Claim | Confidence | Evidence |
-|---|---|---|
-| nginx serves buyer SPA at `${BASE_DOMAIN}` + `www.${BASE_DOMAIN}` | high | `nginx/nginx.conf` server_name blocks; `nginx/snippets/static.conf` |
-| nginx serves admin SPA at `admin.${BASE_DOMAIN}` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/admin-static.conf` |
-| nginx serves super-admin SPA at `superadmin.${BASE_DOMAIN}` | high | `nginx/nginx.conf` server_name block; `nginx/snippets/super-admin-static.conf` |
-| `/api/auth/*` → auth-service :3000 | high | `nginx/snippets/api.conf` (`proxy_pass http://better_auth`) |
-| `/api/*` → FastAPI :8000; `/health` → :8000/api/health/ready | high | `nginx/snippets/api.conf` |
-| Rate limiting on `/api/` + `/api/auth/` | high | `nginx/snippets/api.conf` (`limit_req zone=api_limit`) |
-| nginx listens on host 127.0.0.1:8081/8443 in production | high | `docker-compose.prod.yml` nginx ports override, DEPLOYMENT.md §1 |
-| Auth-service: Better Auth 1.6 + Hono on :3000 | high | `auth-service/package.json`, `auth-service/src/server.ts`, `auth-service/src/auth-factory.ts` |
-| App: FastAPI + Uvicorn :8000, SQLAlchemy async | high | `backend/Dockerfile`, `backend/app/main.py`, `backend/app/platform/database/database.py` |
-| PostgreSQL 18.4 `alphatrade` single store on the dedicated `pgdata18` volume | high | `docker-compose.yml` db image/volume; `docker-compose.prod.yml` production override |
-| Migrations run as one-shots before app/auth | high | `docker-compose.yml` migrate + auth-migrate services; DEPLOYMENT.md §5.1 |
-| Frontends built **inside** nginx image | high | `nginx/Dockerfile` (apps-build stage) — buyer, admin, and super-admin builds |
-| Production PostgreSQL profile is sized for the current 4-vCPU VPS and uses worker-based async I/O, a 2 GB limit, tuned WAL/autovacuum, statement timing, and `pg_stat_statements` preload | high | `docker-compose.prod.yml` db command/resources |
-| FastAPI production connection budget is four workers × (5 pool + 5 overflow) | high | `docker-compose.prod.yml` app environment/command |
-
-## B. Auth trust chain
+## A. System context and routing
 
 | Claim | Confidence | Evidence |
-|---|---|---|
-| Better Auth owns identity tables (`auth_users`, `auth_sessions`, `auth_accounts`, `auth_jwks`, `auth_two_factor`) | high | `auth-service/src/auth-factory.ts` modelName/fields; migration `002_production_auth.py` |
-| JWT EdDSA + JWKS, issuer/audience, 10-min expiry | high | `auth-service/src/auth-factory.ts` jwt plugin config |
-| Better Auth TOTP plugin/schema remains available but is not the current staff gate | high | `auth-service/src/auth-factory.ts` plugin list; active OTP routes in `auth-service/src/app.ts` |
-| Backend verifies JWTs, maps `sub` → `portal_users.auth_user_id` | high | AGENTS.md; migration `002_production_auth.py` (unique `auth_user_id`); `backend/app/dependencies.py` auth deps |
-| Admin email OTP is bound to the current session and stamps `mfaVerifiedAt`; admin routes require the resulting JWT `mfa` claim | high | `auth-service/src/app.ts` admin OTP routes; `auth-factory.ts`; `backend/app/modules/administration/permissions.py` |
-| Super Admin email OTP stamps `superAdminVerifiedAt` and grants seven-day elevation for reads and mutations | high | `auth-service/src/app.ts`; `auth-factory.ts`; `backend/app/platform/auth/access.py` |
-| Outbox email queue: app writes `email_outbox`, worker drains → internal mail endpoint | high | `backend/app/modules/notifications/outbox.py`; `backend/app/worker.py`; `backend/app/modules/orders/router.py` (`queue_email`) |
-| Auth-service sends verification/reset/staff OTP mail directly through `sendTemplateMail` (not the app outbox) | high | `auth-service/src/auth.ts`, `app.ts`, `mailer.ts` |
-| Mail provider is selectable: Resend HTTPS API or STARTTLS SMTP fallback | high | `auth-service/src/config.ts` `MAIL_PROVIDER`; `mailer.ts` provider branches; Compose environment |
-| App mail path: `email_outbox` → flusher → authenticated `/internal/mail/send` → selected Resend/SMTP provider | high | `backend/app/platform/email/service.py`; `auth-service/src/app.ts`; `auth-service/src/mailer.ts` |
-| Buyer approve/reject mail: `send_business_mail` called **directly** from buyers router (not outbox-queued) | high | `backend/app/modules/buyers/admin_router.py` (`send_business_mail` + status templates) |
+| --- | --- | --- |
+| Three React/Vite SPAs are built and served through Nginx | Source-confirmed | [Nginx Dockerfile](../../nginx/Dockerfile), [Nginx configuration](../../nginx/nginx.conf), frontend manifests |
+| `/api/auth/*` reaches auth-service before general `/api/*` reaches FastAPI | Source-confirmed | [API routing](../../nginx/snippets/api.conf) |
+| Nginx propagates request/correlation identifiers and applies route-specific rate limits | Source-confirmed | [API routing](../../nginx/snippets/api.conf), [Nginx configuration](../../nginx/nginx.conf) |
+| PostgreSQL 18.4 is the shared database; FastAPI and Better Auth use separate migration mechanisms | Source-confirmed | [Base Compose](../../docker-compose.yml), [Alembic config](../../backend/alembic.ini), [auth manifest](../../auth-service/package.json) |
+| Production hostnames derive from `BASE_DOMAIN`; database and object-storage ports are unpublished | Source-confirmed | [Production Compose](../../docker-compose.prod.yml), [Nginx configuration](../../nginx/nginx.conf) |
+| The Cloudflare tunnel and `l4l` preservation boundary are release constraints | Source-confirmed documentation | [Deployment runbook](../DEPLOYMENT.md), [VPS infrastructure](../VPS-INFRASTRUCTURE.md) |
 
-## C. Business domain
+## B. Modular-monolith boundaries
 
 | Claim | Confidence | Evidence |
-|---|---|---|
-| Buyer lifecycle statuses: `email_unverified`, `pending_approval`, `pending`, `active`, `suspended`, `disabled` | high | `backend/app/modules/buyers/models.py` UserStatus |
-| Roles: `buyer`, `admin`, `super_admin` | high | `backend/app/modules/buyers/models.py` UserRole |
-| Order transitions: submitted → approved/rejected; approved → processing/cancelled; processing → dispatched/cancelled; dispatched → delivered/cancelled | high | `backend/app/modules/orders/state_machine.py` ORDER_TRANSITIONS |
-| Reason required for reject/cancel | high | `order_state.py` REASON_REQUIRED + validate_transition |
-| Order submission requires Idempotency-Key, 24h replay | high | AGENTS.md; `backend/app/modules/orders/models.py` IdempotencyKey; `backend/app/modules/orders/router.py` |
-| Order history rows per transition | high | `OrderStatusHistory` model + `transition_order` |
-| Stock reservation/deduction gated by `enable_inventory` | high | `order_state.py` `_apply_stock_effects` |
-| Stock effects are optional in production; default is `enable_inventory=False` | medium | `backend/app/platform/settings/config.py` (default False); live VPS `.env` value not inspected |
-| Notifications fan-out via outbox (order events) | high | `backend/app/modules/notifications/models.py`; `outbox_service.py` |
-| Audit: `audit_events` + `auth_audit_logs` | high | models + `audit_service.py` |
-| Admin approve/reject buyer via `PATCH /api/buyers/{id}/status` with reason | high | `backend/app/modules/buyers/admin_router.py` (VALID_BUYER_STATUSES, REASON_REQUIRED_STATUSES) |
-| Buyer approval/rejection mail sent directly (not queued) | high | `buyers.py` `send_business_mail` + status templates |
-| Retention snapshots are **read** by portal KPIs but no writer/scheduler was found in inspected code | medium | `portal.py` reads `RetentionSnapshot`; no producer in modules/main inspected |
-| Catalog V2 uses cursor pagination and returns SKU plus ordered preferred image URLs | high | `backend/app/modules/catalog/products_router.py`; `backend/app/modules/catalog/service.py` |
-| Preferred catalog images choose approved enhancements and preserve original/legacy fallbacks | high | `backend/app/modules/catalog/models.py` `preferred_image_urls`; `product_catalog.py` |
-| Catalog search/sort indexes are defined by migration 011 and match the current query expression | high | `backend/app/migrations/versions/011_catalog_performance_indexes.py`; `product_catalog.py` |
-| Migration 015 adds outbox correlation fields after product optimistic locking; migration 014 owns optimistic edits, migration 013 owns staged uploads, migration 012 enables `pg_stat_statements`, migration 011 remains the catalog-index migration, migrations 016–022 add editable description, outbox processing state, retry scheduling, identity normalization, media library, invoices/SMS outbox, and buyer billing address, migration 023 adds buyer stock visibility, order-item adjustment auditing, and pg_trgm search, and migration 024 adds the provider-accepted communication ledger; the chain now ends at `024_communication_ledger` | high | `backend/app/migrations/versions/024_communication_ledger.py` plus the preceding migration chain |
-| Super Admin cockpit is a protected bounded reporting read model; provider-accepted communication totals use a unique-key metadata-only ledger | high | `backend/app/modules/reporting/cockpit_router.py`, `cockpit_service.py`, `backend/app/modules/notifications/models.py`, `auth-service/src/communication-metrics.ts` |
-| Super Admin database inspection exposes only registered entities/fields and allowed search/filter/sort operations | high | `backend/app/modules/administration/database_inspector.py` `ENTITY_REGISTRY`; `backend/app/modules/administration/router.py` database endpoints |
-| Database inspection is read-only, statement-timeout bounded, paginated, redacted/truncated, and audited | high | `database_inspector.py` transaction/value handling; `super_admin.py` validation and `super_admin_database_*` audit events |
-| Super Admin database actions route to existing authorized workflows rather than editing records directly | high | `EntityDefinition.actions`; `super-admin-frontend/src/components/DatabasePanel.tsx` |
+| --- | --- | --- |
+| Business ownership is split across administration, buyers, catalog, inventory, media, notifications, orders, and reporting | Source-confirmed | [Feature module tree](../../backend/app/modules), [architecture tests](../../backend/tests/test_architecture.py) |
+| Cross-cutting auth, database, HTTP, observability, provider, settings, and storage code lives under platform | Source-confirmed | [Platform tree](../../backend/app/platform), [architecture tests](../../backend/tests/test_architecture.py) |
+| Cross-feature imports must use `public.py` or `worker.py` facades | Source-confirmed and enforced | [Architecture tests](../../backend/tests/test_architecture.py) |
+| Platform cannot import feature modules | Source-confirmed and enforced | [Architecture tests](../../backend/tests/test_architecture.py) |
+| FastAPI and worker roots are composition-only and have separate responsibilities | Source-confirmed and enforced | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [architecture tests](../../backend/tests/test_architecture.py) |
+| The exact feature dependency DAG is acyclic and asserted as equality | Source-confirmed and enforced | [Architecture tests](../../backend/tests/test_architecture.py) |
+| Reporting is read-only; business writes remain with the owning feature | Source-confirmed and enforced | [Reporting module](../../backend/app/modules/reporting), [architecture tests](../../backend/tests/test_architecture.py) |
+| SQLAlchemy model discovery is explicit and does not make platform depend on feature modules | Source-confirmed | [Model registry](../../backend/app/model_registry.py), [architecture tests](../../backend/tests/test_architecture.py) |
 
-## D. Runtime & deployment
+The enforced DAG is:
+
+```text
+administration -> buyers, catalog, inventory, media, notifications, orders, reporting
+buyers -> none
+catalog -> none
+inventory -> catalog
+media -> catalog
+notifications -> none
+orders -> buyers, inventory, notifications
+reporting -> buyers, catalog, notifications, orders
+```
+
+## C. Authentication and authorization
 
 | Claim | Confidence | Evidence |
-|---|---|---|
-| Outbound-only Cloudflare Tunnel `ckc-portal` → 127.0.0.1:8081 | high | DEPLOYMENT.md; VPS-INFRASTRUCTURE.md |
-| 6 public hostnames proxied (buyer, www, admin, superadmin, api, cdn) | high | DEPLOYMENT.md §1; VPS-INFRASTRUCTURE.md §3; Cloudflare zone records |
-| Outbound email is provider-selectable (`resend` HTTPS or `smtp` STARTTLS); credentials remain deployment secrets | high | `auth-service/src/config.ts`, `mailer.ts`; `docker-compose*.yml`; `.env.example` |
-| pg_dump every 2 hours → Neon (email audit report per run) | high | DEPLOYMENT.md §8; `scripts/backup-to-neon.sh` |
-| l4l stack isolated (never routed/restarted) | high | DEPLOYMENT.md hard constraint |
-| Origin cert covers the apex and wildcard production hosts | high | VPS `nginx/ssl/fullchain.pem`; Cloudflare Origin CA certificate verified in deployment checks |
-| `/api/health` and `/api/health/live` are liveness; `/api/health/ready` checks PostgreSQL and auth-service and returns 503 when unavailable | high | `backend/app/main.py` |
-| Nginx `/health` and the app healthcheck use readiness | high | `nginx/snippets/api.conf`; `docker-compose.yml` |
-| Loki and Grafana bind to `127.0.0.1:3100` and `127.0.0.1:3001`; production requires `GRAFANA_ADMIN_PASSWORD` | high | `docker-compose.yml`; `docker-compose.prod.yml` |
-| Loki startup initializes persistent volume ownership, enables WAL and configurable 14-day retention; Vector stores checkpoints in `vector-state` | high | `docker-compose.yml` `loki-init`/volumes; `observability/loki/loki-config.yaml`; `observability/vector/vector.toml` |
-| Vector ingests only app/auth/nginx/database container logs and enriches JSON with service, level, stream, and correlation metadata | high | `observability/vector/vector.toml` |
-| Super Admin logs discover sources and provide bounded/redacted service/level/text/time queries, cursor polling, correlation traces, and CSV/JSON export without accepting raw LogQL | high | `backend/app/modules/administration/router.py`; `super-admin-frontend/src/components/LogsPanel.tsx` |
-| Operator-initiated database/log queries and exports write audit records; five-second cursor polls do not recursively audit every refresh | high | `backend/app/modules/administration/router.py` `_audit_endpoint_query`, database/log endpoints |
-| Daily maintenance is specified as a non-interactive, fail-safe runbook; no repository-hosted deployment scheduler is introduced | high | `docs/MAINTAINER_LOG_OPERATIONS.md`; current deployment policy |
-| Production unpublishes PostgreSQL and RustFS, but FastAPI currently inherits host port `8000:8000` from the base Compose file | high | `docker-compose.yml`; `docker-compose.prod.yml` (`db`/`rustfs` use `ports: !override []`, while `app` has no ports override) |
-| Production deployment is manual; Woodpecker was removed and GitHub Actions is not the deployment mechanism | high | Current repository deployment configuration and operator policy |
+| --- | --- | --- |
+| Better Auth owns identity/session behavior and issues EdDSA JWTs with JWKS | Source-confirmed | [Auth factory](../../auth-service/src/auth-factory.ts), [auth application](../../auth-service/src/app.ts) |
+| FastAPI validates algorithm, key, issuer, audience, expiry, then loads the live portal profile | Source-confirmed | [JWT verifier](../../backend/app/platform/auth/jwt_verifier.py), [auth dependencies](../../backend/app/platform/auth/dependencies.py) |
+| Admin authorization requires session-bound email OTP compatibility state (`mfa: true`) | Source-confirmed | [Auth application](../../auth-service/src/app.ts), [auth policy](../../backend/app/platform/auth/access.py) |
+| Super Admin uses separate email OTP elevation with a seven-day window | Source-confirmed | [Auth application](../../auth-service/src/app.ts), [auth factory](../../auth-service/src/auth-factory.ts), [auth policy](../../backend/app/platform/auth/access.py) |
+| Authorization uncertainty fails closed for invalid tokens, unavailable required keys, inactive profiles, role mismatch, or missing elevation | Source-confirmed | [Auth policy](../../backend/app/platform/auth/access.py), [JWT verifier](../../backend/app/platform/auth/jwt_verifier.py) |
+| Auth-service handles SIGTERM/SIGINT once, closes HTTP, drains the database pool, and has a bounded forced exit | Source-confirmed and tested | [Server](../../auth-service/src/server.ts), [lifecycle module](../../auth-service/src/server-lifecycle.ts), [lifecycle tests](../../auth-service/test/server-lifecycle.test.ts) |
 
-## E. Assumptions (low confidence)
+## D. Orders, invoices, and inventory
 
-| Assumption | Why low | Validation |
-|---|---|---|
-| "Verification email → buyer returns → profile form" sequence | UI-flow inference; exact routing between auth and onboarding screens not traced end-to-end | Trace `AccountStatusScreen`/`ProfileSetupScreen` flows |
-| Buyer notification surface (which events email vs in-app) | Only table + outbox evidence | Notifications router + templates |
-| Suspension/disable triggers | Status enum only | users/buyers routers + tests |
-| Retention snapshot cadence | Table + service exist; scheduler evidence not checked | retention service + cron |
-| Production tuning benefit | Configuration and instrumentation exist, but workload improvement is a runtime claim | Review `pg_stat_statements`, I/O timing, connections, WAL/checkpoint, and slow-query evidence |
+| Claim | Confidence | Evidence |
+| --- | --- | --- |
+| Order submission requires a 24-hour idempotency key and uses ordered product row locks | Source-confirmed | [Order router](../../backend/app/modules/orders/router.py), [inventory service](../../backend/app/modules/inventory/services.py), [settings](../../backend/app/platform/settings/config.py) |
+| Allowed transitions are submitted → approved/rejected/cancelled; approved → processing/cancelled; processing → dispatched/cancelled; dispatched → delivered | Source-confirmed | [State machine](../../backend/app/modules/orders/state_machine.py) |
+| Rejected, cancelled, and delivered are terminal; rejection/cancellation require reasons | Source-confirmed | [State machine](../../backend/app/modules/orders/state_machine.py) |
+| With inventory enabled, stock is reserved on order creation, released on reject/cancel, and deducted on dispatch | Source-confirmed | [Order router](../../backend/app/modules/orders/router.py), [inventory service](../../backend/app/modules/inventory/services.py) |
+| Reservation expiry is a worker-owned bounded job | Source-confirmed | [Reservation expiry](../../backend/app/modules/orders/reservation_expiry.py), [orders worker facade](../../backend/app/modules/orders/worker.py), [worker root](../../backend/app/worker.py) |
+| Generated invoice metadata remains on the order and authenticated buyers retrieve PDFs through the order API | Source-confirmed | [Order models](../../backend/app/modules/orders/models.py), [order router](../../backend/app/modules/orders/router.py), [invoice generator](../../backend/app/modules/orders/invoice_generator.py) |
+| Admin order-item alterations are append-only audited records rather than silent mutation | Source-confirmed | [Order models](../../backend/app/modules/orders/models.py), [admin order router](../../backend/app/modules/orders/admin_router.py), migration 023 |
+| The source default is inventory disabled; the deployed override is not a repository fact | Source-confirmed default / runtime-only override | [Settings](../../backend/app/platform/settings/config.py), [production Compose](../../docker-compose.prod.yml) |
 
-## F. Known unknowns
+## E. Database and transaction reliability
 
-- U1 buyer approval UI flow details (endpoint + mail confirmed; exact admin UI interaction still unverified) — validate admin-frontend buyer screens
-- U2 outbox retry/backoff: partially resolved — `MAX_ATTEMPTS`, `retry_count`, `status=pending/failed` confirmed in `outbox_service.py`; delivery timing (15s interval, batch 20) in `config.py`
-- U3 production `enable_inventory` value — default `False` in code; VPS `.env` not inspected
-- U4 notification delivery surface (which events email vs in-app)
-- U5 suspended/disabled buyer semantics (PATCH status exists with reason; side effects unverified)
-- U6 retention snapshot **writer/cadence unknown** — `portal.py` reads `RetentionSnapshot` for KPIs, but no producer or scheduler was found in the inspected modules/main code
-- U7 PostgreSQL 18.4 tuning effectiveness — runtime settings and
-  `pg_stat_statements` are present; representative production measurements have
-  not been captured in this source-only refresh
+| Claim | Confidence | Evidence |
+| --- | --- | --- |
+| The current single Alembic head is `025_reliability_invariants` | Source-confirmed | [Migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py), [migration-head helper](../../scripts/migration_head.py) |
+| Migration 025 constrains order/outbox states and price, stock, quantity, fulfilment, and retry values | Source-confirmed | [Migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py), [reliability tests](../../backend/tests/test_reliability_invariants.py) |
+| Request-scoped database sessions commit on success and roll back on exceptions | Source-confirmed | [Database module](../../backend/app/platform/database/database.py) |
+| Pool acquisition, connection, command, readiness, and object-storage waits are bounded | Source-confirmed | [Settings](../../backend/app/platform/settings/config.py), [database module](../../backend/app/platform/database/database.py), [health routes](../../backend/app/platform/http/health.py), [object storage](../../backend/app/platform/storage/object_storage.py) |
+| Slow-query telemetry records operation/table/duration without SQL values | Source-confirmed | [Database module](../../backend/app/platform/database/database.py) |
+| Order-side effects and provider outbox records are transactionally persisted before provider I/O | Source-confirmed | [Order router](../../backend/app/modules/orders/router.py), [admin order router](../../backend/app/modules/orders/admin_router.py), [notification outbox](../../backend/app/modules/notifications/outbox.py) |
+
+## F. Durable worker and provider delivery
+
+| Claim | Confidence | Evidence |
+| --- | --- | --- |
+| FastAPI does not start background loops; the dedicated worker supervises five loops | Source-confirmed | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [worker tests](../../backend/tests/test_worker.py) |
+| Email and SMS use pending/processing/sent/failed durable states, lock-safe claims, and stale-processing recovery | Source-confirmed | [Notification outbox](../../backend/app/modules/notifications/outbox.py), [email model](../../backend/app/modules/notifications/email_outbox.py), [SMS model](../../backend/app/modules/notifications/sms_outbox.py) |
+| Retry delay is exponential from 15 to 300 seconds; terminal failure occurs at five attempts; stale processing is recovered after ten minutes | Source-confirmed | [Notification outbox](../../backend/app/modules/notifications/outbox.py) |
+| Super Admin manual retry resets failed email and SMS rows and writes an audit event | Source-confirmed and integration-tested | [Administration router](../../backend/app/modules/administration/router.py), [PostgreSQL integration tests](../../backend/tests/integration/test_super_admin_postgres.py) |
+| Auth checks the provider delivery key before replay and records provider-accepted metadata with a unique key | Source-confirmed | [Delivery ledger](../../auth-service/src/delivery-ledger.ts), [communication metrics](../../auth-service/src/communication-metrics.ts), migration 024 |
+| The delivery ledger excludes recipients, bodies, and OTP values | Source-confirmed | [Communication metrics](../../auth-service/src/communication-metrics.ts), migration 024 |
+
+## G. Errors, health, diagnostics, and frontend containment
+
+| Claim | Confidence | Evidence |
+| --- | --- | --- |
+| FastAPI keeps compatible `detail` and adds `code`, safe `message`, and `request_id` | Source-confirmed and tested | [Exception handlers](../../backend/app/platform/http/exceptions.py), [API tests](../../backend/tests/test_api.py) |
+| Error responses propagate `x-correlation-id` and `x-request-id`; unhandled details remain server-side | Source-confirmed | [Exception handlers](../../backend/app/platform/http/exceptions.py), [HTTP middleware](../../backend/app/platform/http/middleware.py) |
+| Liveness is process-only; readiness performs bounded PostgreSQL and auth checks | Source-confirmed and tested | [Health routes](../../backend/app/platform/http/health.py), [API tests](../../backend/tests/test_api.py) |
+| All three SPA roots use the shared localized ErrorBoundary | Source-confirmed and tested | [Shared ErrorBoundary](../../packages/shared/src/components/common/ErrorBoundary.tsx), [Buyer root](../../buyers-frontend/src/main.tsx), [Admin root](../../admin-frontend/src/main.tsx), [Super Admin root](../../super-admin-frontend/src/main.tsx), [shared coverage test](../../packages/shared/test/coverage.test.tsx) |
+| The diagnostic command is read-only, constrains identifiers, redacts personal/secret data, and does not read `.env` | Source-confirmed and tested | [Diagnostic script](../../scripts/diagnose.py), [diagnostic tests](../../backend/tests/test_diagnostics.py), [debugging guide](../DEBUGGING.md) |
+| Migration-head discovery follows the revision graph instead of a stale constant | Source-confirmed and tested | [Migration-head helper](../../scripts/migration_head.py), [diagnostic tests](../../backend/tests/test_diagnostics.py) |
+
+## H. API and reporting changes
+
+| Claim | Confidence | Evidence |
+| --- | --- | --- |
+| `docs/openapi.json` is route authority and shared TypeScript API types are generated from it | Source-confirmed | [OpenAPI document](../openapi.json), [generated types](../../packages/shared/src/api/generated.ts), [root scripts](../../package.json) |
+| On 2026-08-20 at `b93342edc0ed`, the generated contract contained 76 paths and 87 HTTP operations | Dated generated-contract fact | [OpenAPI document](../openapi.json); count recomputed during the source audit |
+| `/api/v1/super-admin/cockpit/summary` is a protected bounded reporting read model | Source-confirmed | [Cockpit router](../../backend/app/modules/reporting/cockpit_router.py), [cockpit service](../../backend/app/modules/reporting/cockpit_service.py) |
+| `/api/v1/super-admin/communications/usage` reports provider-accepted communication usage without recipient/body data | Source-confirmed | [Administration router](../../backend/app/modules/administration/router.py), [communication metrics](../../auth-service/src/communication-metrics.ts) |
+| Generated-contract counts are observations, not fixed architecture tests | Process rule | [Living architecture checks](living-architecture-checks.md), [regeneration procedure](regeneration-summary.md) |
+
+## I. Test and release architecture
+
+| Claim | Confidence | Evidence |
+| --- | --- | --- |
+| Root scripts separate unit, coverage, PostgreSQL integration, E2E, operational restore, and full local release gates | Source-confirmed | [Root scripts](../../package.json), [integration runner](../../scripts/run-integration-tests.sh), [E2E runner](../../scripts/run-e2e-tests.sh), [coverage runner](../../scripts/run-coverage.sh), [restore drill](../../scripts/test-backup-restore.sh) |
+| Stateful E2E journeys run once; responsive tests can repeat across requested browser/device projects | Source-confirmed | [Playwright configuration](../../playwright.config.ts) |
+| GitHub CI fetches the exact event SHA and runs unit/typecheck/build/docs/API/Compose checks on `alphatrade-ci` | Source-confirmed | [CI workflow](../../.github/workflows/ci.yml) |
+| Integration, E2E, and full coverage remain local pre-push gates | Source-confirmed | [Root scripts](../../package.json), [CI workflow](../../.github/workflows/ci.yml), [documentation handbook](../README.md) |
+| CD deploys only the exact successful `main` CI SHA on `alphatrade-prod` | Source-confirmed | [CD workflow](../../.github/workflows/cd.yml) |
+| Deployment builds in staging before live mutation and automatically restores the previous source snapshot after a failed post-activation gate | Source-confirmed | [Deploy wrapper](../../infra/github-runners/deploy-commit), [reliability contract](../RELIABILITY.md) |
+| Automatic rollback covers source and rebuild; database downgrade is not automatic | Source-confirmed | [Deploy wrapper](../../infra/github-runners/deploy-commit), [deployment runbook](../DEPLOYMENT.md) |
+
+## J. Unresolved or runtime-only facts
+
+| ID | Fact | Classification | Required evidence |
+| --- | --- | --- | --- |
+| U1 | Deployed `enable_inventory` value | Runtime-only | Sanitized production configuration check; do not print `.env` |
+| U2 | External email/SMS delivery after provider acceptance | Runtime-only | Provider-safe delivery evidence correlated by delivery/request key |
+| U3 | Runtime writer and cadence for `retention_snapshots` | Unresolved in source | Owning service/job and test; seed insertion alone is insufficient |
+| U4 | Current fidelity of DOT/SVG labels | Known lag risk | Authorized diagram review and regeneration from this evidence index |
+
+Outbox retry timing, dedicated-worker ownership, migration-head derivation,
+ErrorBoundary coverage, auth graceful shutdown, diagnostics safety, API count at
+the dated snapshot, exact-SHA CI/CD, and automatic source rollback are no longer
+unknowns; each has direct evidence above.

@@ -1,116 +1,240 @@
-# Reliability and recoverability contract
+# Reliability contract and failure model
 
-This document defines the failure behavior of the existing AlphaTrade modular
-monolith. It does not introduce new distributed infrastructure. PostgreSQL is
-the transaction boundary, the auth service remains the identity and provider
-gateway, and the dedicated worker owns durable background work.
+> **Status:** Current implemented guarantees and known gaps
+> **Last code audit:** 2026-08-20
+> **Backend migration head:** `025_reliability_invariants`
+> **Documentation map:** [Documentation handbook](./README.md)
+> **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
-## Audit classification
+This document separates implemented guarantees from operational assumptions and
+known gaps. Code, migrations, tests, Compose, and release scripts remain
+authoritative.
 
-| Area | Baseline classification | Current evidence and disposition |
+## System boundaries
+
+- Nginx owns public routing and preserves request/correlation headers.
+- Auth-service owns identity, sessions, OTP, JWT/JWKS issuance, and provider
+  mail/SMS delivery boundaries.
+- FastAPI owns business authorization, transactions, read models, and durable
+  outbox creation.
+- PostgreSQL is the shared durable store and queue-coordination mechanism.
+- The dedicated worker owns provider outboxes, reservation expiry, staged
+  upload cleanup, and product/media enhancement loops.
+- RustFS owns product and media object bytes.
+- Production CD owns exact-source activation and source-level rollback.
+
+## Implemented reliability guarantees
+
+| Area | Implemented behavior | Boundary |
 | --- | --- | --- |
-| Feature-oriented modular monolith | EXISTING | `backend/app/modules/*` owns domain behavior; `backend/app/platform/*` owns cross-cutting infrastructure. No service split is justified. |
-| Structured backend/auth logs | EXISTING | JSON events carry service, environment, component, action, outcome, status, duration, IDs, and safe error classification. Dynamic values are not Loki labels. |
-| Browser-to-worker correlation | EXISTING | Nginx preserves request headers; FastAPI and auth return `x-correlation-id`/`x-request-id`; outbox rows persist correlation and entity IDs; provider gateway calls propagate them. |
-| Stable error contract | PARTIAL → HARDENED | Existing `detail` values remain compatible; `code`, safe `message`, and `request_id` are now consistently additive for validation and unhandled failures. Auth unhandled errors report the actual 500 status. |
-| Database transaction boundaries | EXISTING | Request-scoped commit/rollback, row locks, ordered product locking, idempotency uniqueness, atomic audit/notification/outbox writes, and PostgreSQL concurrency tests already existed. |
-| Database invariants | PARTIAL → HARDENED | Migration `025_reliability_invariants` adds checks for valid order/outbox states and non-negative/positive pricing, stock, order, fulfilment, and retry values. |
-| Database failure bounds | PARTIAL → HARDENED | Pool acquisition, connect, command, and readiness checks now have explicit configurable limits. Slow queries remain operation/table-only diagnostics. |
-| External provider bounds | PARTIAL → HARDENED | Auth, mail, SMS, Gemini, Loki, source-image downloads, and object storage use explicit timeouts. RustFS uses a bounded standard SDK retry budget. |
-| Unsafe blind retries | INCORRECT → HARDENED | Outbox delivery keys are checked at the auth boundary; accepted replays return success without sending. Resend receives the same provider `Idempotency-Key`. Text.lk remains documented at-least-once because no provider idempotency contract is assumed. |
-| Durable background jobs | EXISTING | Email, SMS, product-image, media, upload-cleanup, and reservation-expiry work use persisted status, bounded claims/batches, stale recovery or leases, and isolated failure handling. |
-| Operator retry | PARTIAL → HARDENED | The audited Super Admin outbox action now resets terminal email and SMS rows; image/media reprocessing remains separately controlled. |
-| Backlog health signals | PARTIAL → HARDENED | Backlog snapshots now cover pending, processing, and failed counts for email and SMS. Cockpit/Grafana remain bounded operator views. |
-| Frontend unexpected failures | PARTIAL → HARDENED | Shared API errors retain server request IDs; all three SPAs have a localized root error boundary, safe client reference, and reload recovery action. |
-| Liveness/readiness | PARTIAL → HARDENED | Liveness is process-only; readiness has bounded PostgreSQL and auth checks and includes service/version/release metadata without topology or secrets. |
-| Graceful shutdown | PARTIAL → HARDENED | FastAPI logs lifespan shutdown, auth drains its HTTP server and pool, worker traps SIGTERM/SIGINT and cancels supervised loops, and Compose grants 30 seconds. Persisted leases recover interrupted jobs. |
-| Release safety | INCORRECT → HARDENED | CI still selects the exact commit. Production now validates and builds in staging before live mutation, snapshots the old release, activates with `rsync`, and automatically restores/rebuilds the previous snapshot if health gates fail. |
-| Restore drill migration check | INCORRECT → HARDENED | The operational drill derives the single Alembic head from the migration graph rather than comparing with stale revision `014`. |
-| Focused diagnostics | MISSING → IMPLEMENTED | `npm run diagnose` reports sanitized health, Compose, migration, order/job state, and focused logs without reading `.env`. |
-| New broker, service mesh, Kubernetes, or tracing platform | NOT JUSTIFIED | Current volume and topology are served by PostgreSQL durable queues, JSON/Loki correlation, and Compose recovery. These additions would increase failure modes without evidence of a bottleneck. |
-| Generic circuit-breaker framework | NOT JUSTIFIED | Low-volume provider work already sheds load through persisted exponential backoff and terminal states. Internal auth/readiness failures fail closed. Add a circuit breaker only if measured provider saturation demonstrates a need. |
+| Request identity | Nginx, FastAPI, and auth-service propagate `x-correlation-id` and `x-request-id` | Worker may continue under a new cycle ID; use entity/outbox/job IDs |
+| Business transactions | Request-scoped commit/rollback, row locks, ordered locking, idempotency uniqueness, and atomic business/audit/notification/outbox writes | Provider I/O is deliberately outside the transaction |
+| Database constraints | `025_reliability_invariants` adds state and non-negative/positive value checks | Constraints do not replace service authorization or state-machine rules |
+| Durable background work | PostgreSQL claims/leases, attempt counts, due times, terminal states, and stale-claim recovery | Worker has no Docker healthcheck |
+| Provider failure | Bounded calls, safe error classification, persisted retry state | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it |
+| Graceful shutdown | FastAPI lifespan shutdown, auth HTTP/pool drain, worker signal handling, and 30-second Compose grace periods | A terminated claim relies on persisted lease recovery |
+| Release identity | Exact successful CI SHA, `.release.env` metadata, and `.deployed-commit` | CI-built images are not promoted; production rebuilds staged source |
+| Release activation | Staged validation/build before live mutation and protected `rsync --delete` | Production-only exclusions must remain aligned with the wrapper |
+| Release recovery | Automatic previous-source restore/rebuild after post-activation failure | No automatic DB downgrade, dump restore, or RustFS restore |
+| Restore drill | Isolated dump/restore verifies data invariants and derives current migration head | Not production, Neon, or RustFS proof |
+| Diagnostics | Bounded release, readiness, Compose, migration, entity, and focused-log snapshot | Sanitization cannot guarantee arbitrary free text contains no personal data |
 
-## Critical invariants
+## Database invariants
 
-1. An order state is one of `submitted`, `approved`, `rejected`, `processing`,
-   `dispatched`, `delivered`, or `cancelled`; normal transitions follow the
-   state machine and rejected/cancelled transitions require a reason.
-2. Product price and stock counters never become negative. Order increments,
-   minimum quantities, and submitted line quantities are positive.
-3. Fulfilled quantity remains between zero and the ordered quantity.
-4. Idempotency keys uniquely identify an order-submission payload. A replay of
-   the same buyer/payload returns the winner; a conflicting payload is rejected.
-5. Order, history, inventory effects, audit records, in-app notifications, and
-   provider outbox entries commit or roll back together.
-6. Email/SMS outbox state is `pending`, `processing`, `sent`, or `failed`; retry
-   counts are non-negative; only a claimed row is sent.
-7. A provider-accepted delivery key is never intentionally sent again. Resend
-   also deduplicates the request for its documented 24-hour key window.
-8. Image/media originals remain immutable. Generated candidates become buyer
-   visible only after approval; leases make abandoned work reclaimable.
-9. Authorization fails closed: invalid/expired JWT, unavailable signing keys,
-   inactive profiles, missing MFA/elevation, and wrong roles never grant access.
-10. Readiness is false when PostgreSQL or auth cannot respond inside their
-    configured bound. Liveness does not depend on external services.
-11. A failed deployment either remains pre-activation or attempts an automatic
-    restore of the previous source snapshot; persistent secrets, certificates,
-    backups, and data volumes are excluded from release synchronization.
+The migration graph must have one head:
+
+```bash
+PYTHONPATH=backend python3 scripts/migration_head.py
+```
+
+The expected result is `025_reliability_invariants`.
+
+Database writes follow this order:
+
+1. Validate request and authorization.
+2. Begin the request-scoped transaction.
+3. Acquire domain locks in stable order where required.
+4. Apply the state machine and business mutation.
+5. Add audit, in-app notification, and provider outbox rows.
+6. Commit all durable effects together or roll them back together.
+7. Let the dedicated worker perform external provider I/O after commit.
+
+Order submission also requires an idempotency key retained for the documented
+24-hour application window. Database uniqueness prevents concurrent duplicate
+acceptance for the same scoped key.
+
+Production CD starts migration services through Compose dependencies. It does
+not create a pre-migration dump or run a downgrade. Production migrations must
+remain compatible with the previous release until source rollback is no longer
+needed, or a separately approved database recovery plan must exist.
+
+## Outbox and worker semantics
+
+Email and SMS outbox states are `pending`, `processing`, `sent`, or `failed`.
+Claims are short and detached from provider network I/O. Completion/failure is
+persisted afterward; stale `processing` claims are recoverable.
+
+Product-image and media jobs use persisted attempts and leases. Original media
+remains active until an enhanced candidate is approved.
+
+The worker supervises its loops and handles SIGTERM/SIGINT, but Docker health is
+disabled because it is not an HTTP process. Reliability evidence for the worker
+requires:
+
+- container process state;
+- restart count;
+- successful loop startup logs;
+- queue counts and due times;
+- advancing claim/lease timestamps; and
+- successful stale-claim recovery.
+
+A running worker container is not sufficient proof of queue progress.
+
+## Timeouts and retry policy
+
+| Boundary | Default behavior | Retry owner |
+| --- | --- | --- |
+| Database pool/connect | 10-second bounded acquisition/connect | Caller or later request; no hidden infinite retry |
+| Database command | 30-second command timeout | Domain operation fails and transaction rolls back |
+| Readiness database/auth | 3 seconds per dependency | Health caller retries later |
+| Backend to auth mail/SMS | 10-second request boundary | Durable outbox schedules later attempt |
+| Resend | Bounded request; optional SMTP fallback once | Durable email outbox |
+| Text.lk | Bounded request and response validation | OTP fails clearly; business SMS outbox retries |
+| Object storage | Bounded connect/read with limited attempts | Owning upload/job state |
+| Gemini | Bounded request with persisted attempt/lease | Product/media worker policy |
+| Loki query | Bounded timeout, window, result count, and response size | Operator narrows or retries query |
+
+Do not document a provider idempotency retention duration as a local guarantee.
+The application supplies stable delivery keys where implemented, but provider
+retention and duplicate behavior require provider-specific evidence.
+
+## Health model
+
+| Check | What it proves | What it does not prove |
+| --- | --- | --- |
+| `/api/v1/health` | FastAPI process and release metadata | Dependencies or business paths |
+| `/api/v1/health/live` | FastAPI process is responsive | PostgreSQL, auth, providers, worker |
+| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service process health | Auth DB/session/JWKS, object storage, providers, worker, frontend |
+| Auth `/health` | Auth process and release metadata | Auth DB, session writes, JWT/JWKS correctness |
+| App Docker health | Compatibility readiness route succeeds | Full business flow |
+| Auth Docker health | Auth process route succeeds | Full auth flow |
+| Worker process state | Supervisor process is running | Queue progress or provider acceptance |
+
+The production deployment wrapper gates:
+
+- public compatibility API readiness;
+- app Docker health;
+- auth Docker health; and
+- buyer portal HTTP 200.
+
+It does not gate migration SQL output, Admin/Super Admin flows, worker progress,
+JWKS, providers, RustFS, Loki, Vector, Grafana, or L4L identity. Operators must
+verify affected paths separately.
+
+## Release safety
+
+Production release sequence:
+
+1. Successful push CI selects an exact SHA.
+2. CD fetches and verifies `workflow_run.head_sha`.
+3. The wrapper verifies the archive hash and extracts to
+   `/opt/ckc-deploy-staging/<sha>`.
+4. Production environment and staged Compose are validated.
+5. Staged source is built before live mutation.
+6. Previous source is snapshotted.
+7. Protected `rsync -a --delete` activates the exact staged tree while
+   preserving secrets, backups, certificates, caches, and local data paths.
+8. `.deployed-commit` is written and the production stack starts with
+   observability.
+9. Automated gates accept or reject the release.
+
+Failure before activation leaves live source unchanged. Failure after activation
+triggers previous-source restoration, rebuild, stack restart, and public
+readiness check. The workflow still fails so the event remains visible.
+
+Automatic rollback cannot reverse a destructive or incompatible migration and
+cannot restore provider side effects or RustFS objects.
+
+## Backup and restore guarantees
+
+| Mechanism | Guarantee | Limitation |
+| --- | --- | --- |
+| Source snapshot | Previous tracked application source is available on the same host | Excludes DB, RustFS, secrets, and certificates |
+| Approved PostgreSQL dump | Logical database recovery artifact when explicitly created and verified | Not automatic in CD; same-host copy is insufficient |
+| `npm run test:operational` | Isolated test-data dump/restore and migration-head verification | Does not validate production, Neon, or RustFS |
+| Neon mirror script | Attempts a destructive full logical mirror to one target | Not retained history; current pipeline is not fully fail-closed |
+| RustFS | Persistent local volume | No repository-managed off-host backup |
+
+The Neon script runs under `/bin/sh` without `pipefail`, pipes `pg_dump` into
+target `psql`, and uses `ON_ERROR_STOP=0`. A logged `SUCCESS` is not conclusive
+restore evidence. Validate target state and a restore independently.
+
+Database restore requires every writer—including app, worker, and auth-service—to
+be stopped. Schema migrations must then run before reopening traffic. See
+[DEPLOYMENT.md](./DEPLOYMENT.md) for the executable incident procedure.
+
+## Observability guarantees
+
+Structured application events use bounded, low-cardinality labels. Request,
+entity, outbox, and job identifiers remain fields rather than Loki labels.
+
+Vector currently ingests only app, auth, Nginx, PostgreSQL, Loki, and Vector
+containers. It excludes the dedicated worker, RustFS, and Grafana. Therefore:
+
+- browser-to-FastAPI/auth correlation is centrally queryable;
+- worker continuation requires direct Compose logs and durable row state; and
+- absence from Loki is not proof that a worker/storage event did not occur.
+
+Super Admin log APIs enforce authentication, bounded windows and result sizes,
+auditing, and recognized sensitive-key redaction. They do not guarantee that
+arbitrary message text or every IP address is safe to export.
 
 ## Failure matrix
 
-| Failure | Detection | User/operator behavior | Recovery and correctness |
+| Failure | Detection | Preserved state | Recovery |
 | --- | --- | --- | --- |
-| PostgreSQL unavailable or pool exhausted | Bounded connect/pool/command timeout; readiness 503; structured DB error | API returns safe 500/503 with request ID; deployment gate fails | Request transaction rolls back; no partial order side effects; restart/reconnect after DB recovery |
-| Slow database query | Command timeout; slow-query event identifies operation/table and duration | Request fails safely or completes with a warning event | Optimize from `pg_stat_statements`; no SQL values are logged |
-| Auth/JWKS unavailable | Bounded HTTP timeout; readiness 503; JWT verification fails closed | New authentication/unknown-key validation fails; no authorization bypass | Retry after auth recovery; cached known JWKS remains usable until refresh is required |
-| Resend 429/5xx/timeout | Safe provider code and outbox failed attempt | Business request remains committed; notification is delayed | Persisted exponential backoff, five-attempt terminal state, audited manual retry; provider idempotency key prevents duplicate email in its key window |
-| SMTP failure | Bounded connection/socket timeouts; safe `MAIL_DELIVERY_UNAVAILABLE` | Same as mail failure above | Outbox retry; SMTP has at-least-once semantics if acceptance is ambiguous |
-| Text.lk rejection, 429, malformed response, or timeout | HTTP/provider acceptance check and safe transport classification | OTP request fails clearly; business SMS remains queued | Auth OTP does not create/retain an unusable account; business SMS retries from durable outbox. Ambiguous provider acceptance is at-least-once. |
-| RustFS timeout/failure | Bounded SDK attempts and structured dependency event | Upload fails with stable code; failed cleanup is visible | Staged upload compensation/expiry cleanup retries later; database rows are not deleted before storage success |
-| Gemini timeout/429/5xx/malformed image | Safe error code, persisted attempt/lease, worker event | Original image remains live | Retryable errors back off; terminal errors expose reprocess action; stale leases are reclaimed |
-| Worker crash/restart during claim | Container restart plus stale claim/lease query | No request is blocked | Email/SMS processing rows reset after stale window; image/media leases reclaim; stable delivery keys reduce duplicate effects |
-| Duplicate order submission | Unique idempotency key and request hash | Winner response is replayed | PostgreSQL race test proves one order and one reservation |
-| Concurrent stock/cancel/update | Ordered row locks, state validation, optimistic product timestamp | One request wins; stale/invalid request gets 409 | No oversell, double release, or silent overwrite |
-| Expired session/stale Super Admin elevation | JWT/session checks and explicit MFA/elevation codes | Frontend redirects or asks for step-up; privileged mutation is denied | Re-authenticate; no mutation occurs before denial |
-| React render failure | Shared root boundary and client reference | Localized recovery screen with reload action | Reload; combine client reference/time with server request ID when reporting |
-| Release build/config/health failure | Pre-activation build and post-activation health gates | Deployment fails closed | Before activation: live tree unchanged. After activation: prior snapshot is restored and restarted; manual path is printed if rollback itself fails. |
-
-## Retry and dependency policy
-
-| Boundary | Limit | Retry policy |
-| --- | --- | --- |
-| PostgreSQL pool/connect/command | 10 s / 10 s / 30 s defaults | Driver reconnect/pre-ping only; application does not replay mutations |
-| Readiness PostgreSQL/auth | 3 s each | No retry inside one probe |
-| Backend → auth mail/SMS | 10 s | One call per claimed row; durable outbox schedules later attempts |
-| Resend API | 10 s default | No inline retry; optional SMTP fallback once; durable outbox retries with the same delivery key |
-| Text.lk | 10 s default | No inline retry; OTP fails; business outbox retries later |
-| RustFS | connect 5 s/read 15 s | SDK standard mode, at most two total attempts; unique object keys make PUT replay safe |
-| Gemini | 120 s default | Persisted exponential backoff, bounded configured attempts; auth/invalid-source failures are terminal |
-| Loki | 4 s | No blind retry; operator can repeat a bounded query |
-
-## Operational signals
-
-Keep dimensions low-cardinality: service, environment, component, action,
-outcome, and status class. IDs remain JSON fields, not labels.
-
-- Request rate, error rate, and latency; slow request/query counts.
-- Auth failures, OTP failures, and privileged denials.
-- Email/SMS pending, processing, failed, accepted, retry count, and oldest age
-  when available from operator queries.
-- Image/media queued, processing, completed, failed, attempt count, and lease age.
-- Database readiness, pool/connect timeout events, restore-drill result, current
-  migration, deployed release, and automatic rollback result.
+| PostgreSQL unavailable | Readiness 503 and DB errors | Uncommitted request rolls back | Restore DB; verify migration and transactions |
+| Auth process unavailable | Readiness 503 | Existing committed business state | Restore auth process; separately test DB/session/JWKS |
+| JWKS unavailable or unknown key | JWT verification fails closed | No authorization bypass | Restore JWKS path; known cached keys may continue until refresh is needed |
+| Provider timeout/rejection | Safe error plus persisted outbox attempt | Business transaction remains committed | Backoff/retry or audited operator retry according to channel policy |
+| Ambiguous provider acceptance | Timeout/transport failure after send may be ambiguous | Durable delivery key and attempt history | Treat as at-least-once; verify provider evidence before retry |
+| Worker interrupted | Process/restart/lease evidence | Queue rows and leases persist | Restart worker; reclaim stale claims; verify progress |
+| Object-store failure | Bounded storage error | Database transaction/job state follows owner policy | Restore storage; retry only through owning workflow |
+| Gemini failure | Persisted safe job error and attempts | Original media remains active | Backoff or reviewed reprocess action |
+| Loki unavailable | Log API/Grafana query fails | Application traffic continues; Docker logs remain | Use bounded Compose logs; restore Loki/Vector |
+| Build/config failure | Staged command fails | Live source unchanged | Correct source/config and release a reviewed SHA |
+| Post-activation health failure | Automated gate fails | Previous source snapshot and persistent data remain | Automatic source rollback; incident if rollback fails |
+| Incompatible migration | Old source fails against new schema | Depends on migration compatibility and backup | Stop writers; use approved DB recovery plan; never infer downgrade |
 
 ## Known residual risks
 
-- Text.lk and generic SMTP have no assumed end-to-end idempotency guarantee. An
-  ambiguous provider timeout can produce an at-least-once duplicate. The
-  stable internal delivery ledger suppresses later known-success replays.
-- This is a single-VPS deployment. Host, disk, or tunnel loss affects all
-  services; off-host backups and the documented restore process remain required.
-- Frontend root-boundary references are local browser references. API errors
-  provide the server-searchable request ID; a future client telemetry endpoint
-  should be added only with an approved privacy/retention design.
-- Automatic code rollback cannot reverse a destructive database migration.
-  Production migrations must remain backward-compatible or use an approved
-  backup/restore incident procedure.
+- FastAPI is still host-published on `0.0.0.0:8000`; it must be blocked from
+  public ingress until Compose removes the binding.
+- Worker has no Docker healthcheck and is absent from Vector/Loki.
+- Auth health does not verify auth database, session, or JWKS behavior.
+- Automated CD creates no pre-migration database dump.
+- Source rollback does not roll back database schema or data.
+- Neon mirror success detection is not fully fail-closed and provides no
+  retained point-in-time history.
+- RustFS has no repository-managed off-host backup.
+- RustFS uses `rustfs/rustfs:latest`, reducing release reproducibility.
+- The optional Certbot profile publishes port 80 and conflicts with L4L Caddy.
+- Sanitization cannot guarantee arbitrary free-text logs contain no personal
+  information.
+
+These risks must be included in release and incident decisions; documentation
+must not present them as completed guarantees.
+
+## Verification commands
+
+```bash
+npm run test:ci
+npm run test:operational
+npm run diagnose -- --production
+PYTHONPATH=backend python3 scripts/migration_head.py
+```
+
+Run `test:operational` when database or recovery behavior changes. Production
+success additionally requires exact `.deployed-commit`, live migration,
+canonical readiness, worker progress, affected business smoke tests, and L4L
+identity-only comparison.

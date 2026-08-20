@@ -1,98 +1,189 @@
-# Regeneration Summary — ALPHA TRADE CENTRE Architecture Model
+# Architecture model regeneration procedure
 
-**Current baseline:** three frontends, six Cloudflare public hostnames, and
-Alembic head `024_communication_ledger` (updated 2026-08-19).
+> **Status:** Current procedure
+>
+> **Last source audit:** 2026-08-20
+>
+> **Current migration baseline:** `025_reliability_invariants`
+>
+> **Documentation authority:** [documentation handbook](../README.md) and
+> [project README](../../README.md)
 
-**Current transport/auth baseline (2026-08-13):** `MAIL_PROVIDER` selects
-Resend HTTPS API or STARTTLS SMTP; Admin verification is session-bound email
-OTP; Super Admin email OTP grants a separate seven-day elevation. Catalog V2,
-dependency-aware readiness, and loopback-only Grafana/Loki must be represented
-when diagrams are next regenerated. Deployment checks are manual; do not
-introduce GitHub Actions or Woodpecker assumptions.
+Use this procedure after architecture-affecting changes. It refreshes the
+evidence first and derives summaries and diagrams from that evidence. It does
+not turn generated diagrams or historical audits into sources of truth.
 
-**Current hardening delta:** retain migration `012_pg18_performance` as the
-`pg_stat_statements` owner, then represent migration 013 staged product uploads,
-migration 014 optimistic product locking, and migration 015 outbox correlation
-fields; the tuned production database/connection profile;
-`loki-init`, Loki WAL/retention, and persistent Vector checkpoints; the audited
-read-only Super Admin database console; the sanitized Loki live/export/trace
-console; the non-interactive maintenance runbook; and the scoped Admin/Buyer UI
-refreshes. Preserve earlier review statements as historical notes instead of
-silently rewriting their dates or scores.
+## 1. Regeneration triggers
 
-How to safely refresh `docs/architecture/` after architecture-affecting changes.
+Regenerate the current architecture documents when any of these boundaries
+change:
 
-## Trigger conditions
+| Boundary | Controlling sources |
+| --- | --- |
+| Feature ownership or dependency direction | `backend/app/modules/`, `backend/app/platform/`, `backend/tests/test_architecture.py` |
+| HTTP composition or route ownership | `backend/app/main.py`, feature routers, `docs/openapi.json` |
+| Worker topology, queue, lease, or cleanup | `backend/app/worker.py`, module `worker.py` facades, notification outbox |
+| Order state, idempotency, invoice, or inventory effects | order state machine/router/models, inventory service, migrations |
+| Database constraints, pools, timeouts, or readiness | migrations, platform settings/database/health |
+| Error envelope or correlation | platform HTTP middleware/exceptions and shared API client |
+| Browser failure containment | shared `ErrorBoundary` and each SPA `main.tsx` |
+| Auth/JWT/OTP/provider/shutdown | auth-service app/factory/lifecycle and platform auth policy |
+| Diagnostics or migration discovery | `scripts/diagnose.py`, `scripts/migration_head.py`, their tests |
+| CI, CD, activation, or rollback | GitHub workflows, deploy wrapper, Compose, Nginx |
+| Test architecture | root scripts, test runners, Playwright configuration, coverage and restore scripts |
 
-Re-run the `system-modeler` workflow (via `/plugin:architecture-visualization`)
-when any of these change:
+Documentation-only wording changes do not require diagram regeneration unless
+they alter a relationship represented by a diagram.
 
-1. **Routing/containers** — `nginx/*.conf`, `nginx/snippets/*`, `docker-compose*.yml`, new service/container.
-2. **Auth chain** — `auth-service/src/auth-factory.ts`, `auth.ts`, `app.ts`,
-   `server.ts`, `mailer.ts`, `config.ts`; backend `security/`. Distinguish the
-   retained Better Auth two-factor plugin/schema from active staff email OTP.
-3. **Business rules** — `backend/app/modules/orders/state_machine.py`, routers (`orders`, `buyers`, `onboarding`, `products`, `admin_orders`, `notifications`), models, migrations.
-4. **Mail topology** — `outbox_service.py`, `mail_service.py`, `main.py`
-   lifespan, auth mailer/config, and both provider branches.
-5. **Deployment** — six tunnel hostnames, proxied DNS, Cloudflare Origin CA
-   certificate, backup scripts, VPS layout, readiness probes, loopback-only
-   observability, key-only SSH access, and manual release procedure.
-6. **Privileged operations** — `database_inspector.py`, Super Admin database
-   and log endpoints/schemas/clients, Loki query limits and redaction, exported
-   formats, and audit events. Keep read-only inspection distinct from existing
-   management APIs.
-7. **Operational persistence/maintenance** — PostgreSQL 18 volume/tuning,
-   migrations 012–015, `loki-init`, Loki WAL/retention, Vector state, and the
-   non-interactive daily maintenance runbook. Do not infer an in-repository
-   scheduler when only the runbook is present.
+## 2. Establish the source snapshot
 
-## Required evidence before regenerating
+From the repository root, record the current commit and derive the migration
+head:
 
-- The final change set (git diff) and which claims it touches.
-- The controlling sources above, read at the current revision.
-- For business claims: the route/model/service that proves the behavior — do not
-  infer from folder names or UI alone.
+```bash
+git rev-parse HEAD
+git status --short
+python3 scripts/migration_head.py
+```
 
-## Regeneration steps
+The expected head for this 2026-08-20 baseline is
+`025_reliability_invariants`. If the helper reports another head, update all
+current architecture and reliability documents from the new migration before
+continuing. Preserve unrelated worktree changes; do not clean or reset them.
 
-1. `git status` clean of uncommitted architecture changes (or consciously include them).
-2. Re-run claim verification (grep smoke in `living-architecture-checks.md` §2).
-3. Update the three `.dot` diagrams: nodes/edges that changed, confidence labels preserved.
-4. Update `system-model.evidence.md`: changed rows, resolved unknowns, new gaps.
-5. Update `architecture-understanding.md` business flow sections.
-6. Regenerate SVGs: `dot -Tsvg <file>.dot -o <file>.svg`.
-7. Re-run the staleness gate and diagram syntax checks.
+## 3. Rebuild the claim-to-source evidence
 
-## Manual review points (do not automate blindly)
+Update [system-model.evidence.md](system-model.evidence.md) first. For every
+changed claim:
 
-- **Mail topology** — three call paths exist (auth direct, app
-  outbox→internal endpoint, buyers direct), but all terminate in the same
-  configurable Resend/SMTP selector. Any new call site must be classified.
-- **Catalog V2** — preserve cursor semantics, ordered preferred images, SKU,
-  enhanced-image approval/fallback, and migration 011's indexed expression.
-- **Operations** — keep liveness separate from readiness and never describe
-  loopback Grafana/Loki as publicly exposed services.
-- **Database console** — never model it as SQL or shell access. It is a fixed
-  entity/field registry with read-only transactions, two-second statement
-  timeout, pagination, redaction/truncation, audit events, and links to
-  separately authorized management workflows.
-- **Log console** — model service/level/text/time filtering, cursor live polls,
-  trace lookup, and bounded CSV/JSON exports; raw LogQL and public Loki access
-  remain prohibited.
-- **PostgreSQL profile** — distinguish the portable 18.4 runtime pin and
-  `pg_stat_statements` migration from the VPS-specific memory/I/O/pool tuning.
-- **Inventory module** — `enable_inventory` gates stock effects; model both states.
-- **Retention snapshots** — reader exists in `portal.py`; the writer/cadence (U6)
-  is still unidentified — do not draw the producer until found.
-- **Admin approval UI** — endpoint and mail are confirmed; the admin-frontend
-  interaction (U1) is not — label as unverified in diagrams.
+1. cite the owning current file or executable command;
+2. state confidence as source-confirmed, generated-contract, runtime-only, or
+   unresolved;
+3. avoid line-number links and machine-specific absolute paths;
+4. separate repository facts from deployed environment observations;
+5. retain unresolved facts explicitly instead of filling gaps by inference.
 
-## Known gaps to close
+At minimum, re-check:
 
-| Gap | Evidence needed | Where to record |
-|---|---|---|
-| U3 production `enable_inventory` | VPS `/opt/ckc/.env` | `system-model.evidence.md` |
-| U6 retention writer | grep for `RetentionSnapshot` producer; cron/CI | `system-model.evidence.md` |
-| U7 PostgreSQL tuning effectiveness | production `pg_stat_statements`, I/O timing, connection and slow-query evidence | `system-model.evidence.md` |
-| U4 notification surface | notifications router + templates | `architecture-understanding.md` |
-| U5 suspend/disable side effects | users/buyers routers + tests | `system-model.evidence.md` |
+- Nginx path precedence and Compose services;
+- exact feature DAG and facade enforcement;
+- FastAPI and worker composition roots;
+- auth trust/elevation and lifecycle shutdown;
+- order transitions and inventory timing;
+- transaction/outbox semantics and retries;
+- migration constraints and dependency timeouts;
+- stable errors, request IDs, readiness, and frontend error boundaries;
+- diagnostics safety;
+- API contract and test topology;
+- exact-SHA CI/CD and automatic source rollback.
+
+## 4. Refresh generated API facts
+
+For route or schema changes:
+
+```bash
+PYTHONPATH=backend python3 scripts/export_openapi.py
+npm run check:api-contract
+```
+
+If a document quotes contract size, compute it from `docs/openapi.json` and
+record the date and source commit. The 2026-08-20 file at `b93342edc0ed`
+contained 76 paths and 87 HTTP operations; that number is a dated observation,
+not a fixed gate.
+
+Update the [API guide](../API.md) and `PROJECT_FEATURES.md` sections 22 and 24
+with the same change when behavior or navigation changes.
+
+## 5. Refresh the current documents in dependency order
+
+Use this order so summaries never lead evidence:
+
+1. [System-model evidence](system-model.evidence.md)
+2. [Architecture understanding](architecture-understanding.md)
+3. [Living architecture checks](living-architecture-checks.md)
+4. This regeneration procedure
+5. DOT/SVG assets, only when their edits are authorized
+6. [System-model summary](system-model.summary.md)
+
+Keep each current document focused:
+
+- evidence index: claim-to-source traceability;
+- architecture understanding: complete current model and flows;
+- living checks: executable anti-drift gates;
+- regeneration procedure: maintenance workflow;
+- summary: compact orientation and residual unknowns.
+
+Do not copy old test totals or deployed SHAs forward. A fresh result needs its
+own date, commit, command, and environment.
+
+## 6. Historical-report policy
+
+The code review, mobile audit, Phase 2 audit, architecture health report, and
+modular-monolith final report are immutable historical evidence except for
+prominent metadata or corrections that prevent unsafe current use.
+
+Each historical report must state:
+
+- snapshot date and commit when known;
+- when metadata was not recorded;
+- that scores, counts, paths, and release statements are historical;
+- which current documents supersede it;
+- that obsolete rollback or deployment instructions must not be executed.
+
+Never rewrite a dated test result to look current.
+
+## 7. Diagram regeneration
+
+When DOT/SVG changes are authorized, reconcile all labels against the updated
+evidence index before rendering. Current diagrams must show the dedicated
+worker, auth-service provider boundary, correct order transitions, and current
+service ownership.
+
+```bash
+for file in docs/architecture/*.dot; do
+  dot -Tsvg "$file" -o "${file%.dot}.svg"
+done
+```
+
+Open the rendered SVGs and check clipped labels, edge direction, legend text,
+and stale migration/provider/deployment terms. If assets are outside the
+change scope, leave them untouched and add a lag notice to the Markdown model.
+
+## 8. Validation
+
+Run the targeted architecture and documentation gates:
+
+```bash
+npm run check:docs
+test "$(python3 scripts/migration_head.py)" = "025_reliability_invariants"
+PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
+npm run check:api-contract
+git diff --check
+```
+
+Add proportional behavior checks when code changed:
+
+```bash
+npm run test
+npm run build
+npm run test:integration
+npm run test:e2e
+```
+
+Use `npm run test:ci` for the complete local release gate and
+`npm run test:operational` for backup/restore verification. GitHub CI covers
+unit/typecheck/build/documentation/API/Compose checks; it does not replace the
+local Docker-backed integration, E2E, and full coverage gates.
+
+## 9. Current unresolved items
+
+Carry these as unknowns until direct evidence resolves them:
+
+- deployed `enable_inventory` value;
+- external provider delivery after acceptance;
+- a runtime writer/cadence for `retention_snapshots` beyond seed data;
+- any DOT/SVG lag when diagram edits were not part of the refresh.
+
+Do not list outbox retry timing, worker ownership, migration-head derivation,
+frontend render containment, auth shutdown, diagnostics redaction, or GitHub
+deployment as unknown: those now have direct current source and test evidence.
