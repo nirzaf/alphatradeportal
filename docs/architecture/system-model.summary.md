@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `028_localized_sms_outbox`
+> **Backend migration head:** `029_localized_search_indexes`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)

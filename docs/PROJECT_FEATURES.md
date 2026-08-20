@@ -6,7 +6,7 @@ A B2B wholesale ordering platform for the Sri Lankan market, built on a **React 
 > use the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
 > authentication exceptions.
 
-> **Current backend migration head:** `028_localized_sms_outbox`
+> **Current backend migration head:** `029_localized_search_indexes`
 
 This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
 
@@ -60,7 +60,7 @@ the present checkout.
 | 3.7 | 2026-08-18 | — | Historical onboarding-and-catalog milestone: buyer onboarding added business and billing-location capture (the current API field contract is in §6); product creation defaults stock to 0; catalog full-text search executes the migration-011 GIN index expression verbatim via raw SQL for index-backed search |
 | 3.8 | 2026-08-19 | — | Requirement-gap completion: server-side Sri Lankan location integrity, authoritative cancellation-history refetch, buyer stock visibility, staff in-app order notifications, append-only order-item adjustment auditing, PostgreSQL `pg_trgm` substring search, and dedicated invoice-secret enforcement are implemented; migration `023_feature_improvements` carries the additive schema/index changes |
 | 3.9 | 2026-08-19 | — | Super Admin cockpit read model, strict UTC period presets, provider-accepted communication delivery ledger with idempotent outbox keys, localized modular cockpit panels, generated API contracts, and migration `024_communication_ledger` |
-| 4.0 | 2026-08-20 | — | Enterprise reliability hardening: database invariants and bounded pool/connect/command timeouts, cross-service release metadata, symmetric email/SMS recovery, accepted-delivery replay suppression plus Resend idempotency, frontend error isolation, graceful shutdown, staged deployment with automatic rollback, sanitized diagnostics, debugging/failure runbooks, and migration `025_reliability_invariants` |
+| 4.0 | 2026-08-20 | — | Enterprise reliability hardening: database invariants and bounded pool/connect/command timeouts, cross-service release metadata, symmetric email/SMS recovery, accepted-delivery replay suppression plus Resend idempotency, frontend error isolation, graceful shutdown, staged deployment with automatic rollback, sanitized diagnostics, debugging/failure runbooks, and migration `029_localized_search_indexes` |
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
@@ -839,7 +839,7 @@ intentionally bounded previews.
 | **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
 | **Abandoned reservation expiry** *(optional inventory module)* | Implemented | PostgreSQL worker locks stale submitted orders with `SKIP LOCKED`, releases outstanding reservations exactly once, cancels the order, and appends history; configured by `RESERVATION_EXPIRY_*` |
 | **Optional idempotent order creation** | Implemented | When supplied, `Idempotency-Key` + SHA-256 payload hash provide TTL-bound replay/conflict protection; the buyer SPA sends `buyer-order-<uuid>` per cart fingerprint, deduplicating concurrent clicks and retaining the key for retries (§8.2); test_orders.py |
-| **Reliability, diagnostics, and recoverability contract** | Implemented | `docs/RELIABILITY.md` classifies existing/partial/missing/incorrect/not-justified mechanisms and defines invariants/failure matrix; migration `025_reliability_invariants`; `npm run diagnose`; bounded DB/storage/provider boundaries; symmetric outbox recovery; graceful shutdown; staged automatic deployment rollback; deterministic unit/integration coverage |
+| **Reliability, diagnostics, and recoverability contract** | Implemented | `docs/RELIABILITY.md` classifies existing/partial/missing/incorrect/not-justified mechanisms and defines invariants/failure matrix; migration `029_localized_search_indexes`; `npm run diagnose`; bounded DB/storage/provider boundaries; symmetric outbox recovery; graceful shutdown; staged automatic deployment rollback; deterministic unit/integration coverage |
 | **Immutable order snapshots** | Implemented | Buyer + product snapshots on Order/OrderItem at submission (§8.3); test_orders.py |
 | **Order state machine + history** | Implemented | `submitted → approved/rejected/cancelled`, `approved → processing/cancelled`, `processing → dispatched/cancelled`, `dispatched → delivered`; buyer cancellation is allowed through processing and blocked after dispatch; `backend/app/modules/orders/state_machine.py` + `order_status_history` (§9); test_orders.py |
 | **Admin order processing suite** | Implemented | `backend/app/modules/orders/admin_router.py`: list/detail, approve, reject, alter, fulfilment, and shipment. Alteration supports reduction/removal on submitted or approved orders; custom text is required for reason code `other`; full removal rejects submitted or cancels approved (§10.2) |
@@ -1023,7 +1023,7 @@ provider outages do not break ordering.
   `communication_delivery_events`, `media_assets`, `media_asset_jobs`,
   `audit_events`, `retention_snapshots`, `stock_adjustments`, and
   `system_settings` (managed by Alembic; current head
-  `025_reliability_invariants`).
+  `029_localized_search_indexes`).
 - Cross-service joins are by `portal_users.auth_user_id → user.id`; the FastAPI app never writes to Better Auth tables.
 
 ---
@@ -1104,7 +1104,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | `GET /api/v1/admin/buyers` | `BuyersSection.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/platform/auth/admin_client.py`, `backend/app/modules/administration/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `025_reliability_invariants`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py`; core order/catalog/outbox checks in migration 025 |
+| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `029_localized_search_indexes`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py`; core order/catalog/outbox checks in migration 025 |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Hosted `.github/workflows/ci.yml` runs fast checks; `.github/workflows/release-gate.yml` runs coverage, integration, and blocking E2E; restore drills remain manual, with `npm run test:ci` as the complete local release gate |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Reliability and debugging | §17–§20 | `backend/app/platform/http/`, `database/`, `observability/`, `storage/`; durable feature jobs under `backend/app/modules/*`; `scripts/diagnose.py`; `infra/github-runners/deploy-commit` | Shared `ErrorBoundary`, request-ID-aware `RequestError`, `docs/RELIABILITY.md`, `docs/DEBUGGING.md`, and AI maps in `AGENTS.md` |

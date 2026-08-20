@@ -45,3 +45,19 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 
 # Default command (overridden in docker-compose)
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+
+# Integration-test image: keep the production target lean while providing the
+# test runner with the backend test dependencies and fixtures. The Compose
+# test service runs this target inside the disposable database network.
+FROM runtime AS test
+
+USER root
+COPY backend/requirements.txt ./requirements.txt
+COPY backend/requirements-test.txt ./requirements-test.txt
+RUN pip install --no-cache-dir -r requirements-test.txt
+COPY pytest.ini .
+COPY backend/tests/ ./backend/tests/
+RUN chown -R appuser:appgroup /code
+
+USER appuser
+CMD ["python", "-m", "pytest", "-m", "integration", "backend/tests/integration"]

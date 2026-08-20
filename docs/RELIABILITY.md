@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-20
-> **Backend migration head:** `028_localized_sms_outbox`
+> **Backend migration head:** `029_localized_search_indexes`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -47,7 +47,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `028_localized_sms_outbox`.
+The expected result is `029_localized_search_indexes`.
 
 Database writes follow this order:
 
