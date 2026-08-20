@@ -8,6 +8,7 @@ class ProductOut(BaseModel):
     sku: str
     name: str
     description: str = ""
+    localized: dict[str, dict[str, str]] | None = None
     category: str
     pack: str
     price: Decimal
@@ -32,6 +33,7 @@ class ProductCreate(BaseModel):
     show_stock_to_buyers: bool = False
     image_url: str | None = None
     image_urls: list[str] = Field(default_factory=list, max_length=12)
+    localized: dict[str, dict[str, str]] | None = None
 
     @field_validator("sku", "name", "description", "category", "pack", mode="before")
     @classmethod

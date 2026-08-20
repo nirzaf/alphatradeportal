@@ -41,6 +41,14 @@ async def get_portal_data(
             .limit(1000)
         )
     ).scalars().all()
+    category_records = list((await db.execute(
+        select(ProductCategory).where(ProductCategory.active.is_(True))
+    )).scalars().all())
+    category_localized = {
+        category.name: category.localized
+        for category in category_records
+        if hasattr(category, "name") and getattr(category, "localized", None)
+    }
     products = []
     for product in product_records:
         images = product.preferred_image_urls
@@ -50,7 +58,10 @@ async def get_portal_data(
             "id": product.id,
             "sku": product.sku,
             "name": product.name,
+            "description": product.description or "",
+            "localized": product.localized,
             "category": product.category,
+            "categoryLocalized": category_localized.get(product.category),
             "pack": product.pack,
             "price": product.price,
             "oldPrice": product.old_price,
@@ -68,11 +79,7 @@ async def get_portal_data(
         values["images"] = images
         products.append(ProductRow(**values))
 
-    categories = list((await db.execute(
-        select(ProductCategory.name)
-        .where(ProductCategory.active.is_(True))
-        .order_by(ProductCategory.sort_order, ProductCategory.name)
-    )).scalars().all())
+    categories = [category.name if hasattr(category, "name") else category for category in category_records]
 
     unread_result = await db.execute(
         select(func.count())
@@ -193,6 +200,7 @@ async def get_portal_data(
     return PortalResponse(
         products=products,
         categories=categories,
+        categoryLocalized=category_localized,
         retention=retention,
         userRetention=user_retention,
         orders=orders,

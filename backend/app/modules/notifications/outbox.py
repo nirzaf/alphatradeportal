@@ -122,6 +122,7 @@ async def queue_email(
     recipient: str | None,
     data: dict[str, Any],
     *,
+    language: str | None = None,
     entity_type: str | None = None,
     entity_id: str | int | None = None,
     job_id: str | None = None,
@@ -133,10 +134,13 @@ async def queue_email(
 
     trace_start = time.perf_counter()
     context = get_context()
+    payload = dict(data)
+    if language in {"en", "si", "ta"}:
+        payload.setdefault("language", language)
     entry = EmailOutbox(
         template=template,
         recipient=recipient,
-        data_json=data,
+        data_json=payload,
         status="pending",
         retry_count=0,
         correlation_id=job_id or context.correlation_id,
@@ -169,6 +173,7 @@ async def queue_sms(
     message: str,
     purpose: str = "order-approval",
     *,
+    language: str | None = None,
     entity_type: str | None = None,
     entity_id: str | int | None = None,
     job_id: str | None = None,
@@ -184,6 +189,7 @@ async def queue_sms(
         recipient=recipient.strip(),
         message=message.strip(),
         purpose=purpose,
+        language=language if language in {"en", "si", "ta"} else None,
         status="pending",
         retry_count=0,
         correlation_id=job_id or context.correlation_id,

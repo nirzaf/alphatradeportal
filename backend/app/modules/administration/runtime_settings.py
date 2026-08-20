@@ -29,6 +29,34 @@ catalog image with no props, added text, decorative elements, reflections, or
 dramatic shadows. If any requested change would alter the product, preserve the
 product and leave that detail unchanged."""
 
+LOCALIZED_CONTENT_KEYS = (
+    "delivery_headline",
+    "delivery_coverage",
+    "delivery_metro_dispatch",
+    "delivery_outstation_dispatch",
+    "delivery_self_pickup",
+    "warehouse_quality_message",
+    "supplier_assurance_description",
+    "damaged_replacement_description",
+    "batch_traceability_description",
+    "payment_disclaimer",
+    "finance_contact_message",
+)
+
+DEFAULT_LOCALIZED_CONTENT: dict[str, dict[str, str]] = {
+    "delivery_headline": {"en": "Islandwide wholesale delivery", "si": "දිවයින පුරා තොග බෙදාහැරීම", "ta": "இலங்கை முழுவதும் மொத்த விநியோகம்"},
+    "delivery_coverage": {"en": "We deliver to all 25 districts in Sri Lanka with reliable wholesale delivery service.", "si": "ශ්‍රී ලංකාවේ දිස්ත්‍රික්ක 25ටම විශ්වාසදායී තොග බෙදාහැරීමේ සේවාවක් ලබා දෙමු.", "ta": "இலங்கையின் 25 மாவட்டங்களுக்கும் நம்பகமான மொத்த விநியோக சேவை வழங்கப்படுகிறது."},
+    "delivery_metro_dispatch": {"en": "Metro dispatch: 24 to 48 hours for Western and Central provinces.", "si": "ප්‍රධාන නගර සඳහා පිටත් කිරීම: බස්නාහිර සහ මධ්‍යම පළාත්වලට පැය 24–48ක්.", "ta": "முக்கிய நகரங்களுக்கு அனுப்புதல்: மேல் மற்றும் மத்திய மாகாணங்களுக்கு 24–48 மணி நேரம்."},
+    "delivery_outstation_dispatch": {"en": "Outstation dispatch: 48 to 72 hours for Northern, Eastern and Southern provinces.", "si": "පිටස්තර ප්‍රදේශ සඳහා පිටත් කිරීම: උතුරු, නැගෙනහිර සහ දකුණු පළාත්වලට පැය 48–72ක්.", "ta": "வெளிமாவட்டங்களுக்கு அனுப்புதல்: வடக்கு, கிழக்கு மற்றும் தென் மாகாணங்களுக்கு 48–72 மணி நேரம்."},
+    "delivery_self_pickup": {"en": "Self-pickup: Central Warehouse pickup is available on weekdays.", "si": "ස්වයං ලබාගැනීම: මධ්‍යම ගබඩාවෙන් සතියේ වැඩ කරන දිනවලදී භාණ්ඩ ලබාගත හැක.", "ta": "சுயமாகப் பெறுதல்: மத்திய கிடங்கிலிருந்து வேலை நாட்களில் பொருட்களைப் பெறலாம்."},
+    "warehouse_quality_message": {"en": "Every batch undergoes a shelf-life check before dispatch.", "si": "සෑම කාණ්ඩයක්ම පිටත් කිරීමට පෙර කල් ඉකුත් වීමේ දිනය පරීක්ෂා කරයි.", "ta": "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் காலாவதி நாளுக்காகச் சரிபார்க்கப்படுகிறது."},
+    "supplier_assurance_description": {"en": "We source from verified suppliers and prepare every wholesale order for dependable business purchasing.", "si": "තහවුරු කළ සැපයුම්කරුවන්ගෙන් භාණ්ඩ ලබාගෙන, සෑම තොග ඇණවුමක්ම විශ්වාසයෙන් මිලදී ගත හැකි ලෙස සූදානම් කරමු.", "ta": "சரிபார்க்கப்பட்ட விநியோகஸ்தர்களிடமிருந்து பொருட்களைப் பெற்று, ஒவ்வொரு மொத்த ஆர்டரையும் நம்பிக்கையுடன் வாங்கக்கூடிய வகையில் தயார் செய்கிறோம்."},
+    "damaged_replacement_description": {"en": "Report damaged goods promptly so our operations team can review a replacement request.", "si": "හානි වූ භාණ්ඩ ඉක්මනින් දැනුම් දෙන්න; අපගේ මෙහෙයුම් කණ්ඩායම ප්‍රතිස්ථාපන ඉල්ලීම සමාලෝචනය කරනු ඇත.", "ta": "சேதமடைந்த பொருட்களை உடனடியாகத் தெரிவிக்கவும்; எங்கள் செயல்பாட்டுக் குழு மாற்றுக் கோரிக்கையைப் பரிசீலிக்கும்."},
+    "batch_traceability_description": {"en": "Batch details are retained to support consistent quality follow-up after delivery.", "si": "බෙදාහැරීමෙන් පසුවත් තත්ත්වය නිසි ලෙස පසු විපරම් කිරීමට කාණ්ඩ විස්තර සුරැකේ.", "ta": "விநியோகத்திற்குப் பிறகும் தரத்தைத் தொடர்ந்து கண்காணிக்க தொகுதி விவரங்கள் சேமிக்கப்படுகின்றன."},
+    "payment_disclaimer": {"en": "Payment will be arranged separately after order submission.", "si": "ඇණවුම ඉදිරිපත් කළ පසු ගෙවීම වෙනම සකස් කරනු ලැබේ.", "ta": "ஆர்டரை சமர்ப்பித்த பிறகு கட்டணம் தனியாக ஏற்பாடு செய்யப்படும்."},
+    "finance_contact_message": {"en": "Contact finance for payment terms.", "si": "ගෙවීම් කොන්දේසි සඳහා මූල්‍ය අංශය අමතන්න.", "ta": "கட்டண நிபந்தனைகளுக்காக நிதிப் பிரிவைத் தொடர்புகொள்ளவும்."},
+}
+
 
 def default_values() -> dict[str, Any]:
     """Return defaults from the current application configuration.
@@ -41,7 +69,7 @@ def default_values() -> dict[str, Any]:
         "delivery_enabled": True,
         "free_delivery_enabled": True,
         "pickup_enabled": True,
-        "delivery_headline": "Islandwide wholesale logistics",
+        "delivery_headline": "Islandwide wholesale delivery",
         "delivery_free_threshold": 50000,
         "delivery_coverage": "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
         "delivery_metro_dispatch": "Metro dispatch: 24 to 48 hours for Western & Central provinces.",
@@ -53,6 +81,7 @@ def default_values() -> dict[str, Any]:
         "batch_traceability_description": "Batch details are retained to support consistent quality follow-up after delivery.",
         "payment_disclaimer": "Payment will be arranged separately after order submission.",
         "finance_contact_message": "Contact finance for payment terms",
+        "localized": DEFAULT_LOCALIZED_CONTENT,
         "support_mobile_enabled": True,
         "support_mobile_number": "+94 77 123 4567",
         "promo_banner_url": "",
@@ -95,6 +124,7 @@ SETTING_VALIDATORS = {
     "batch_traceability_description": lambda value: isinstance(value, str) and 10 <= len(value) <= 500,
     "payment_disclaimer": lambda value: isinstance(value, str) and 5 <= len(value) <= 500,
     "finance_contact_message": lambda value: isinstance(value, str) and 5 <= len(value) <= 300,
+    "localized": lambda value: _valid_localized_content(value),
     "support_mobile_enabled": lambda value: isinstance(value, bool),
     "support_mobile_number": lambda value: isinstance(value, str) and 7 <= len(value) <= 32 and all(character.isdigit() or character in "+ -()" for character in value),
     "promo_banner_url": lambda value: isinstance(value, str) and (value == "" or value.startswith("http://") or value.startswith("https://") or value.startswith("/")),
@@ -116,10 +146,30 @@ SETTING_VALIDATORS = {
 }
 
 
+def _valid_localized_content(value: Any) -> bool:
+    if not isinstance(value, dict):
+        return False
+    for key in LOCALIZED_CONTENT_KEYS:
+        entry = value.get(key)
+        if not isinstance(entry, dict):
+            return False
+        for locale in ("en", "si", "ta"):
+            text = entry.get(locale, "")
+            if not isinstance(text, str) or len(text) > 500:
+                return False
+    return True
+
+
 async def get_values(db: AsyncSession) -> dict[str, Any]:
     rows = (await db.execute(select(SystemSetting))).scalars().all()
     values = default_values()
     values.update({row.key: row.value_json for row in rows if row.key in values})
+    localized_row = next((row for row in rows if row.key == "localized"), None)
+    if localized_row is None and any(row.key in LOCALIZED_CONTENT_KEYS for row in rows):
+        values["localized"] = {
+            key: {"en": str(values[key]), "si": "", "ta": ""}
+            for key in LOCALIZED_CONTENT_KEYS
+        }
     secret_row = next((row for row in rows if row.key == "image_enhancement_api_key"), None)
     values["image_enhancement_api_key_configured"] = bool(
         settings.gemini_api_key or (secret_row and decrypt_secret(str(secret_row.value_json)))

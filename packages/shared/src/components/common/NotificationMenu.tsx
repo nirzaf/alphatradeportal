@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { NotificationItem, PortalData, User } from "../../types";
-import { useLanguage } from "../../i18n";
+import { useLanguage, type TranslationKey } from "../../i18n";
 import { getNotifications, markNotificationRead } from "../../api/notifications";
 import {
   Activity,
@@ -46,6 +46,24 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
   const [notificationError, setNotificationError] = useState(false);
   const [markingId, setMarkingId] = useState<number | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+
+  function localizedNotificationText(notification: NotificationItem, field: "title" | "body") {
+    const key = field === "title" ? notification.title_key : notification.body_key;
+    const fallback = field === "title" ? notification.title : notification.body ?? "";
+    if (!key) return fallback;
+    if (field === "title" && key === "notificationCampaignTitle") {
+      const campaignKey = notification.variables?.campaignType === "new_products"
+        ? "notificationCampaignNewProductsTitle"
+        : notification.variables?.campaignType === "promotional_offers"
+          ? "notificationCampaignOffersTitle"
+          : null;
+      if (campaignKey) return t(campaignKey);
+    }
+    const values = notification.variables
+      ? Object.fromEntries(Object.entries(notification.variables).map(([name, value]) => [name, value ?? ""]))
+      : undefined;
+    return t(key as TranslationKey, values);
+  }
 
   // Close on Escape or click outside
   useEffect(() => {
@@ -170,10 +188,10 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between gap-2">
-            <b className="text-xs font-bold text-slate-900 truncate">{notification.title}</b>
+            <b className="text-xs font-bold text-slate-900 truncate">{localizedNotificationText(notification, "title")}</b>
             {!notification.read && <span className="size-2 rounded-full bg-brand shrink-0" aria-label="Unread" />}
           </span>
-          <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">{notification.body ?? ""}</span>
+          <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">{localizedNotificationText(notification, "body")}</span>
           <span className="block text-[10px] text-slate-400 mt-1">{formatDate(notification.created_at)}</span>
         </span>
         {notification.entity_type === "order" && <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0 mt-2" aria-hidden="true" />}
@@ -467,7 +485,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
             {displayedNotifications.map(notification => {
               const isDelivered =
                 notification.type === "order_status" &&
-                (notification.title.toLowerCase().includes("delivered") || notification.body?.toLowerCase().includes("delivered"));
+                (localizedNotificationText(notification, "title").toLowerCase().includes("delivered") || localizedNotificationText(notification, "body").toLowerCase().includes("delivered"));
 
               return (
                 <div
@@ -502,14 +520,14 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                           notification.read ? "text-slate-800 group-hover:text-brand" : "text-slate-950 font-extrabold text-brand-dark"
                         }`}
                       >
-                        {notification.title}
+                        {localizedNotificationText(notification, "title")}
                       </b>
                       {!notification.read && (
                         <span className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0" aria-label="Unread" />
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
-                      {notification.body ?? formatDate(notification.created_at)}
+                      {localizedNotificationText(notification, "body") || formatDate(notification.created_at)}
                     </p>
                     <div className="flex items-center justify-between mt-1.5 pt-1 border-t border-slate-100/60">
                       <span className="flex items-center gap-1 text-[10px] text-slate-400 font-medium">

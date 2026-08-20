@@ -7,7 +7,10 @@ class ProductRow(BaseModel):
     id: int
     sku: str
     name: str
+    description: str = ""
+    localized: dict[str, dict[str, str]] | None = None
     category: str
+    categoryLocalized: dict[str, str] | None = None
     pack: str
     price: Decimal
     oldPrice: Decimal | None = None
@@ -62,6 +65,7 @@ class PortalStats(BaseModel):
 class PortalResponse(BaseModel):
     products: list[ProductRow]
     categories: list[str] = Field(default_factory=list)
+    categoryLocalized: dict[str, dict[str, str]] = Field(default_factory=dict)
     retention: list[RetentionRow]
     userRetention: list[UserRetentionRow]
     orders: list[OrderRow]

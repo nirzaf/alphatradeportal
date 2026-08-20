@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Image as ImageIcon, Radio, Save, Trash2, Truck } from "lucide-react";
-import { AsyncButton, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, useLanguage, type BusinessContentLocalizedKey, type Language } from "@alphatrade/shared";
 import { broadcastPromo, getBusinessContent, saveBusinessContent, type BusinessContentValues } from "@/api/businessContent";
 import MediaPickerModal from "./MediaPickerModal";
 
@@ -19,6 +19,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
   const [broadcasting, setBroadcasting] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState<{ sms_queued: number; emails_queued: number; notifications_created: number } | null>(null);
   const [broadcastError, setBroadcastError] = useState("");
+  const [editorLanguage, setEditorLanguage] = useState<Language>("en");
 
   useEffect(() => {
     let active = true;
@@ -31,6 +32,28 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
   function update(key: keyof BusinessContentValues, value: string | boolean) {
     setValues((current) => current ? { ...current, [key]: key === "delivery_free_threshold" ? Number(value) : value } : current);
+    setSaved(false);
+    setBroadcastResult(null);
+  }
+
+  function localizedValue(key: BusinessContentLocalizedKey): string {
+    if (!values) return "";
+    return values.localized?.[key]?.[editorLanguage] ?? (editorLanguage === "en" ? String(values[key] ?? "") : "");
+  }
+
+  function updateLocalized(key: BusinessContentLocalizedKey, value: string) {
+    setValues((current) => {
+      if (!current) return current;
+      const existing = current.localized?.[key] ?? { en: String(current[key] ?? ""), si: "", ta: "" };
+      return {
+        ...current,
+        ...(editorLanguage === "en" ? { [key]: value } : {}),
+        localized: {
+          ...current.localized,
+          [key]: { ...existing, [editorLanguage]: value },
+        },
+      };
+    });
     setSaved(false);
     setBroadcastResult(null);
   }
@@ -86,6 +109,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
   const bannerUrl = values.promo_banner_url ?? "";
   const isBannerActive = Boolean(values.promo_banner_active);
+  const languageTabs: Array<[Language, string]> = [["en", "English"], ["si", "සිංහල"], ["ta", "தமிழ்"]];
 
   return (
     <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="business-content-title">
@@ -97,6 +121,22 @@ export default function BusinessContentSection({ onSaved }: Props) {
         </div>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
+        <div className="md:col-span-2 rounded-xl border border-brand/20 bg-brand-soft/30 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-ink">{t("businessContentTranslations")}</p>
+              <p className="text-xs text-slate-600">{t("businessContentTranslationsHint")}</p>
+            </div>
+            <div className="flex rounded-lg border border-slate-200 bg-white p-1" role="tablist" aria-label={t("businessContentTranslations")}>
+              {languageTabs.map(([language, label]) => {
+                const missingCount = fields.filter(([key]) => !localizedValue(key as BusinessContentLocalizedKey) && language !== "en").length;
+                return <button key={language} type="button" role="tab" aria-selected={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-9 rounded-md px-3 text-xs font-bold transition ${editorLanguage === language ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+                  {label}{language !== "en" && missingCount > 0 ? ` · ${missingCount}` : ""}
+                </button>;
+              })}
+            </div>
+          </div>
+        </div>
         {/* Promotional Hero Banner Control */}
         <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -238,7 +278,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
         ))}
         <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("deliveryHeadline")}</span>
-          <input value={values.delivery_headline} onChange={(event) => update("delivery_headline", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
+          <input value={localizedValue("delivery_headline")} onChange={(event) => updateLocalized("delivery_headline", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
         </label>
         <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("supportMobileEnabled")}</span>
@@ -256,7 +296,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
         {fields.map(([key, label]) => (
           <label key={key} className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
             <span>{label}</span>
-            <textarea rows={key === "delivery_coverage" ? 3 : 2} value={String(values[key])} onChange={(event) => update(key, event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal leading-6 text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
+            <textarea rows={key === "delivery_coverage" ? 3 : 2} value={localizedValue(key as BusinessContentLocalizedKey)} onChange={(event) => updateLocalized(key as BusinessContentLocalizedKey, event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal leading-6 text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
           </label>
         ))}
       </div>

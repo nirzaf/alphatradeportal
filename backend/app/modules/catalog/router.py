@@ -31,6 +31,7 @@ async def upsert_product(
     product = Product(
         sku=body.sku, name=body.name, category=category.name, pack=body.pack,
         price=body.price, stock=body.stock,
+        localized=body.localized,
         show_stock_to_buyers=body.show_stock_to_buyers,
         image_url=image_urls[0] if image_urls else None,
         active=True,
@@ -56,11 +57,13 @@ async def bulk_upsert_products(
         CanonicalProductCreate(
             sku=product.sku,
             name=product.name,
+            description=product.description,
             category=product.category,
             pack=product.pack,
             price=product.price,
             stock=product.stock,
             show_stock_to_buyers=product.show_stock_to_buyers,
+            localized=product.localized,
             image_url=product.image_url,
             image_urls=product.image_urls,
         )

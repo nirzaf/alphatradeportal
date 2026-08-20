@@ -85,6 +85,9 @@ async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: 
                 type="new_order",
                 title=f"New Order #{order.order_number}",
                 body=f"Buyer {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) placed order #{order.order_number} ({total_items} items, LKR {order.total_amount:.2f}).",
+                title_key="notificationNewOrderTitle",
+                body_key="notificationNewOrderBody",
+                variables_json={"orderNumber": order.order_number, "businessName": order.business_name or "Buyer"},
                 entity_type="order",
                 entity_id=order.order_number,
             )
@@ -106,6 +109,7 @@ async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: 
                 },
                 entity_type="order",
                 entity_id=order.order_number,
+                language=admin.language_preference,
             )
 
 
@@ -121,6 +125,9 @@ async def _notify_admins_cancelled_order(db: AsyncSession, order: Order, reason:
                 type="order_cancelled",
                 title=f"Order #{order.order_number} Cancelled",
                 body=f"Order #{order.order_number} by {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) was cancelled: {reason or 'Cancelled by buyer'}.",
+                title_key="notificationOrderCancelledTitle",
+                body_key="notificationOrderCancelledBody",
+                variables_json={"orderNumber": order.order_number},
                 entity_type="order",
                 entity_id=order.order_number,
             )
@@ -308,6 +315,9 @@ async def create_order(
             type="order_created",
             title=f"Order {order_number} received",
             body="Your order is awaiting administrative review.",
+            title_key="notificationOrderReceivedTitle",
+            body_key="notificationOrderReceivedBody",
+            variables_json={"orderNumber": order_number},
             entity_type="order",
             entity_id=order_number,
         )
@@ -334,6 +344,7 @@ async def create_order(
         },
         entity_type="order",
         entity_id=order_number,
+        language=buyer.language_preference,
     )
     await _notify_admins_new_order(db, order, total_items)
     log_event(
@@ -536,6 +547,9 @@ async def cancel_order(
             type="order_cancelled",
             title=f"Order {order_number} cancelled",
             body="You have cancelled your order.",
+            title_key="notificationOrderCancelledTitle",
+            body_key="notificationOrderCancelledBody",
+            variables_json={"orderNumber": order_number},
             entity_type="order",
             entity_id=order_number,
         )

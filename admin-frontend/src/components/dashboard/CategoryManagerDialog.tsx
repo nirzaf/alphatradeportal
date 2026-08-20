@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Dialog, useLanguage } from "@alphatrade/shared";
+import type { Language, LocalizedCategoryValues } from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
 import { Check, Loader2, Lock, LockOpen, Pencil, Plus, X } from "lucide-react";
 
@@ -10,9 +11,11 @@ type Props = {
   actionId: number | null;
   newCategoryName: string;
   onNameChange: (value: string) => void;
+  localized?: LocalizedCategoryValues;
+  onLocalizedChange?: (language: Language, value: string) => void;
   onCreate: (event: React.FormEvent) => void;
   onToggle: (category: ProductCategory) => void;
-  onRename?: (category: ProductCategory, newName: string) => Promise<void> | void;
+  onRename?: (category: ProductCategory, newName: string, localized: LocalizedCategoryValues) => Promise<void> | void;
   onClose: () => void;
 };
 
@@ -23,6 +26,8 @@ export default function CategoryManagerDialog({
   actionId,
   newCategoryName,
   onNameChange,
+  localized,
+  onLocalizedChange,
   onCreate,
   onToggle,
   onRename,
@@ -33,6 +38,8 @@ export default function CategoryManagerDialog({
   const [editingName, setEditingName] = useState("");
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
+  const [editorLanguage, setEditorLanguage] = useState<Language>("en");
+  const categoryLocalized = localized ?? {};
 
   function startEditing(category: ProductCategory) {
     setEditingId(category.id);
@@ -60,7 +67,7 @@ export default function CategoryManagerDialog({
     setRenameError(null);
     try {
       if (onRename) {
-        await onRename(category, trimmed);
+        await onRename(category, trimmed, category.localized ?? {});
       }
       setEditingId(null);
       setEditingName("");
@@ -104,6 +111,15 @@ export default function CategoryManagerDialog({
             )}
           </button>
         </form>
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("language")}>
+            {(["en", "si", "ta"] as Language[]).map(language => <button key={language} type="button" role="tab" aria-selected={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${editorLanguage === language ? "bg-brand text-white" : "bg-white border border-slate-200 text-slate-600"}`}>{t(language === "en" ? "english" : language === "si" ? "sinhala" : "tamil")}</button>)}
+          </div>
+          <label className="block text-xs font-bold text-slate-700 space-y-1">
+            <span>{t("category")}</span>
+            <input value={editorLanguage === "en" ? newCategoryName : categoryLocalized[editorLanguage] ?? ""} onChange={event => editorLanguage === "en" ? onNameChange(event.target.value) : onLocalizedChange?.(editorLanguage, event.target.value)} className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink" />
+          </label>
+        </div>
 
         {loading && (
           <div className="py-6 text-center text-xs text-slate-500 animate-pulse" role="status" aria-live="polite">

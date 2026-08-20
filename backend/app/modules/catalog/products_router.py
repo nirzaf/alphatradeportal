@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from pydantic import field_validator, model_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -58,7 +58,10 @@ class CatalogPageResponse(BaseModel):
         id: int
         sku: str
         name: str
+        description: str = ""
+        localized: dict[str, dict[str, str]] | None = None
         category: str
+        categoryLocalized: dict[str, str] | None = None
         pack: str
         price: Decimal
         oldPrice: Decimal | None = None
@@ -82,14 +85,17 @@ class CatalogPageResponse(BaseModel):
     facets: dict[str, Any]
 
 
-def _product_row(product: Product) -> dict[str, Any]:
+def _product_row(product: Product, category_localized: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
     show_stock = bool(getattr(product, "show_stock_to_buyers", False))
     is_in_stock = (product.available_stock > 0) if settings.enable_inventory else (product.stock > 0 if product.stock is not None else True)
     row: dict[str, Any] = {
         "id": product.id,
         "sku": product.sku,
         "name": product.name,
+        "description": product.description or "",
+        "localized": product.localized,
         "category": product.category,
+        "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
         "price": product.price,
         "oldPrice": product.old_price,
@@ -130,7 +136,16 @@ async def list_catalog(
 
     conditions = []
     if search:
-        conditions.append(or_(Product.name.ilike(f"%{search}%"), Product.sku.ilike(f"%{search}%")))
+        category_search = select(ProductCategory.id).where(
+            ProductCategory.name == Product.category,
+            cast(ProductCategory.localized, String).ilike(f"%{search.strip()}%"),
+        ).exists()
+        conditions.append(or_(
+            Product.name.ilike(f"%{search}%"),
+            Product.sku.ilike(f"%{search}%"),
+            cast(Product.localized, String).ilike(f"%{search}%"),
+            category_search,
+        ))
     if category:
         conditions.append(Product.category == category)
     if on_offer is True:
@@ -150,7 +165,14 @@ async def list_catalog(
 
     total = (await db.execute(count_query)).scalar_one()
     result = await db.execute(query.offset(offset).limit(limit))
-    items = [_product_row(product) for product in result.scalars().all()]
+    records = result.scalars().all()
+    category_localized: dict[str, dict[str, str]] = {}
+    if records:
+        category_records = (await db.execute(
+            select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
+        )).all()
+        category_localized = {name: localized for name, localized in category_records if localized}
+    items = [_product_row(product, category_localized) for product in records]
     has_more = page * limit < total
     return {
         "products": items,
@@ -207,12 +229,13 @@ async def list_catalog_categories(
             .order_by(ProductCategory.sort_order, ProductCategory.name)
         )
     ).scalars().all()
-    return [{"id": category.id, "name": category.name, "sortOrder": category.sort_order} for category in categories]
+    return [{"id": category.id, "name": category.name, "localized": category.localized, "sortOrder": category.sort_order} for category in categories]
 
 
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     sort_order: int = Field(default=100, ge=0, le=10000)
+    localized: dict[str, str] | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -224,6 +247,7 @@ class CategoryPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     sort_order: int | None = Field(default=None, ge=0, le=10000)
     active: bool | None = None
+    localized: dict[str, str] | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -239,7 +263,7 @@ async def list_admin_categories(
     categories = (
         await db.execute(select(ProductCategory).order_by(ProductCategory.sort_order, ProductCategory.name))
     ).scalars().all()
-    return [{"id": category.id, "name": category.name, "sortOrder": category.sort_order, "active": category.active} for category in categories]
+    return [{"id": category.id, "name": category.name, "localized": category.localized, "sortOrder": category.sort_order, "active": category.active} for category in categories]
 
 
 @admin_categories_router.post("", status_code=status.HTTP_201_CREATED)
@@ -254,10 +278,10 @@ async def create_category(
     ).scalar_one_or_none()
     if existing is not None:
         raise HTTPException(status_code=409, detail="CATEGORY_ALREADY_EXISTS")
-    category = ProductCategory(name=name, sort_order=body.sort_order, active=True)
+    category = ProductCategory(name=name, localized=body.localized, sort_order=body.sort_order, active=True)
     db.add(category)
     await db.flush()
-    return {"ok": True, "category": {"id": category.id, "name": category.name, "sortOrder": category.sort_order, "active": True}}
+    return {"ok": True, "category": {"id": category.id, "name": category.name, "localized": category.localized, "sortOrder": category.sort_order, "active": True}}
 
 
 @admin_categories_router.patch("/{category_id}")
@@ -292,6 +316,8 @@ async def patch_category(
         category.sort_order = updates["sort_order"]
     if "active" in updates:
         category.active = updates["active"]
+    if "localized" in updates:
+        category.localized = updates["localized"]
     return {"ok": True}
 
 
@@ -306,7 +332,11 @@ async def catalog_detail(
     ).scalar_one_or_none()
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    return _product_row(product)
+    category_records = (await db.execute(
+        select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
+    )).all()
+    category_localized = {name: localized for name, localized in category_records if localized}
+    return _product_row(product, category_localized)
 
 
 class ProductCreate(BaseModel):
@@ -328,6 +358,7 @@ class ProductCreate(BaseModel):
     featured_rank: int = Field(default=100, ge=0)
     show_stock_to_buyers: bool = False
     active: bool = True
+    localized: dict[str, dict[str, str]] | None = None
 
     @field_validator("sku", "name", "description", "category", "pack", mode="before")
     @classmethod
@@ -362,6 +393,7 @@ class ProductPatch(BaseModel):
     stock: int | None = Field(default=None, ge=0)
     featured_rank: int | None = Field(default=None, ge=0)
     show_stock_to_buyers: bool | None = None
+    localized: dict[str, dict[str, str]] | None = None
 
     @field_validator("name", "description", "category", "pack", mode="before")
     @classmethod
@@ -396,6 +428,7 @@ def _product_out(product: Product) -> dict[str, Any]:
         "sku": product.sku,
         "name": product.name,
         "description": getattr(product, "description", "") or "",
+        "localized": product.localized,
         "category": product.category,
         "pack": product.pack,
         "price": product.price,
@@ -558,6 +591,7 @@ async def create_product(
         featured_rank=body.featured_rank,
         show_stock_to_buyers=body.show_stock_to_buyers,
         active=body.active,
+        localized=body.localized,
     )
     db.add(product)
     try:
@@ -1059,6 +1093,7 @@ async def bulk_upsert(
                 featured_rank=row.featured_rank,
                 show_stock_to_buyers=row.show_stock_to_buyers,
                 active=row.active,
+                localized=row.localized,
             )
             db.add(product)
             await db.flush()
@@ -1075,6 +1110,7 @@ async def bulk_upsert(
             product.name = row.name
             product.category = category.name
             product.pack = row.pack
+            product.localized = row.localized
             product.price = row.price
             product.old_price = row.old_price
             product.image_url = row.image_url

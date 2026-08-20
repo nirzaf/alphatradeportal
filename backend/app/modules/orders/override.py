@@ -72,6 +72,9 @@ async def override_decision(
             type="order_status",
             title=f"Order {order.order_number} decision was updated",
             body=reason,
+            title_key="notificationOrderApprovedTitle" if order.status == "approved" else "notificationOrderRejectedTitle",
+            body_key="notificationOrderApprovedBody" if order.status == "approved" else "notificationOrderRejectedBody",
+            variables_json={"orderNumber": order.order_number, "reason": reason or ""},
             entity_type="order",
             entity_id=order.order_number,
         )
@@ -92,6 +95,7 @@ async def override_decision(
         },
         entity_type="order",
         entity_id=order.order_number,
+        language=buyer.language_preference if buyer else "en",
     )
     await record_audit_event(
         db,

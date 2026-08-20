@@ -13,7 +13,7 @@ from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTIN
 from app.platform.auth.access import Admin
 from app.platform.auth.identity import AuthenticatedUser
 from app.modules.buyers.public import User
-from app.modules.notifications.public import Notification, queue_email, queue_sms
+from app.modules.notifications.public import Notification, campaign_sms, queue_email, queue_sms
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
 
@@ -33,6 +33,7 @@ PUBLIC_CONTENT_KEYS = (
     "batch_traceability_description",
     "payment_disclaimer",
     "finance_contact_message",
+    "localized",
     "support_mobile_enabled",
     "support_mobile_number",
     "promo_banner_url",
@@ -148,7 +149,6 @@ async def broadcast_promo_banner(
 
     campaign = _CAMPAIGN_TEMPLATES.get(campaign_type, _CAMPAIGN_TEMPLATES["promotional_offers"])
     email_template = campaign["email_template"]
-    sms_text = campaign["sms_message"].format(portal_url=link_url or _PORTAL_URL)
 
     # Fetch all active buyers
     result = await db.execute(
@@ -170,6 +170,9 @@ async def broadcast_promo_banner(
                 type="campaign",
                 title=campaign["notification_title"],
                 body=campaign["notification_body"],
+                title_key="notificationCampaignTitle",
+                body_key="notificationCampaignBody",
+                variables_json={"campaignType": campaign_type},
                 entity_type="campaign",
                 entity_id=campaign_type,
             )
@@ -181,8 +184,9 @@ async def broadcast_promo_banner(
             await queue_sms(
                 db,
                 recipient=buyer.phone,
-                message=sms_text,
+                message=campaign_sms(campaign_type, link_url or _PORTAL_URL, buyer.language_preference),
                 purpose="promo-broadcast",
+                language=buyer.language_preference,
                 entity_type="campaign",
                 entity_id=campaign_type,
             )
@@ -204,6 +208,7 @@ async def broadcast_promo_banner(
                 },
                 entity_type="campaign",
                 entity_id=campaign_type,
+                language=buyer.language_preference,
             )
             emails_queued += 1
 

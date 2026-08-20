@@ -1,3 +1,21 @@
+import type { Language } from "../i18n";
+
+export type LocalizedText = {
+  en: string;
+  si: string;
+  ta: string;
+};
+
+export function resolveLocalizedText(
+  value: string | LocalizedText | null | undefined,
+  language: Language,
+  fallbackLanguage: Language = "en",
+): string {
+  if (typeof value === "string") return value;
+  if (!value) return "";
+  return value[language] || value[fallbackLanguage] || value.en || "";
+}
+
 export type BusinessContent = {
   delivery_enabled: boolean;
   free_delivery_enabled: boolean;
@@ -14,6 +32,7 @@ export type BusinessContent = {
   batch_traceability_description: string;
   payment_disclaimer: string;
   finance_contact_message: string;
+  localized?: Partial<Record<BusinessContentLocalizedKey, LocalizedText>>;
   support_mobile_enabled: boolean;
   support_mobile_number: string;
   promo_banner_url?: string;
@@ -23,3 +42,15 @@ export type BusinessContent = {
   promo_banner_active?: boolean;
 };
 
+export type BusinessContentLocalizedKey =
+  | "delivery_headline"
+  | "delivery_coverage"
+  | "delivery_metro_dispatch"
+  | "delivery_outstation_dispatch"
+  | "delivery_self_pickup"
+  | "warehouse_quality_message"
+  | "supplier_assurance_description"
+  | "damaged_replacement_description"
+  | "batch_traceability_description"
+  | "payment_disclaimer"
+  | "finance_contact_message";

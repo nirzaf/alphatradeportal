@@ -8,6 +8,7 @@ from app.modules.administration.runtime_settings import SETTING_VALIDATORS
 
 def test_business_content_registry_is_explicit_and_policy_focused():
     assert set(PUBLIC_CONTENT_KEYS) == {
+        "localized",
         "delivery_enabled",
         "free_delivery_enabled",
         "pickup_enabled",

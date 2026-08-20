@@ -11,6 +11,7 @@ from app.platform.auth.identity import AuthenticatedUser
 from app.platform.email.service import send_business_mail
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
+from app.platform.notification_hooks import publish_notification
 from app.modules.buyers.models import User
 from app.modules.buyers.schemas import BuyerStatusUpdate
 
@@ -62,6 +63,36 @@ async def update_buyer_status(
         new={"status": body.status},
         reason=body.reason,
     )
+    status_notification = {
+        "active": (
+            "Buyer approved",
+            "The buyer application was approved.",
+            "notificationBuyerApprovedTitle",
+            "notificationBuyerApprovedBody",
+        ) if is_initial_approval else (
+            "Buyer account reactivated",
+            "The buyer account is active again.",
+            "notificationBuyerReactivatedTitle",
+            "notificationBuyerReactivatedBody",
+        ),
+        "rejected": ("Buyer application rejected", "The buyer application was rejected.", "notificationBuyerRejectedTitle", "notificationBuyerRejectedBody"),
+        "suspended": ("Buyer account suspended", "The buyer account has been suspended.", "notificationBuyerSuspendedTitle", "notificationBuyerSuspendedBody"),
+        "disabled": ("Buyer account suspended", "The buyer account is unavailable.", "notificationBuyerSuspendedTitle", "notificationBuyerSuspendedBody"),
+    }[body.status]
+    admin_result = await db.execute(select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active"))
+    for recipient in admin_result.scalars().all():
+        await publish_notification(
+            db,
+            user_id=recipient.id,
+            notification_type="buyer_status",
+            title=status_notification[0],
+            body=status_notification[1],
+            title_key=status_notification[2],
+            body_key=status_notification[3],
+            variables={"businessName": buyer.business_name or "Buyer", "reason": body.reason or ""},
+            entity_type="buyer",
+            entity_id=str(buyer.id),
+        )
     await db.commit()
     log_event(
         action="admin.buyer_status.updated",
@@ -86,6 +117,8 @@ async def update_buyer_status(
                 "businessName": buyer.business_name,
                 "reason": body.reason,
             }
+            if buyer.language_preference in {"en", "si", "ta"}:
+                mail_data["language"] = buyer.language_preference
             delivery_key = f"buyer-status:{buyer.id}:{body.status}:{request.headers.get('x-request-id') or previous_status}"
             try:
                 await send_business_mail(template, buyer.email, mail_data, delivery_key=delivery_key)

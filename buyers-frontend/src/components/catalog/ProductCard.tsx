@@ -5,6 +5,7 @@ import {
   StatusBadge,
   useLanguage,
   localizeCategory,
+  resolveLocalizedProductField,
   cn,
 } from "@alphatrade/shared";
 import { Heart, Plus, Minus, Check } from "lucide-react";
@@ -27,6 +28,8 @@ export function ProductCard({
   inCartQty = 0,
 }: ProductCardProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
+  const displayName = resolveLocalizedProductField(product.localized, language, "name", product.name);
+  const displayPack = resolveLocalizedProductField(product.localized, language, "pack", product.pack);
   const minQty = Math.max(product.min || 1, 1);
   const isOutOfStock = product.inStock === false || (product.stock != null && product.stock <= 0);
   const maxQty = product.stock != null
@@ -103,7 +106,7 @@ export function ProductCard({
     <article
       tabIndex={0}
       role="group"
-      aria-label={product.name}
+      aria-label={displayName}
       onClick={() => onProductClick(product)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -129,7 +132,7 @@ export function ProductCard({
         {imgSrc ? (
           <img
             src={imgSrc}
-            alt={product.name}
+            alt={displayName}
             width={640}
             height={480}
             loading="lazy"
@@ -160,7 +163,7 @@ export function ProductCard({
           onClick={(e) => e.stopPropagation()}
         >
           <IconButton
-            label={`${t("favorite")}: ${product.name}`}
+            label={`${t("favorite")}: ${displayName}`}
             icon={
               <Heart
                 size={18}
@@ -182,14 +185,14 @@ export function ProductCard({
       {/* Product Info */}
       <div className="flex flex-col flex-1 p-4 min-w-0">
         <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1 truncate">
-          {localizeCategory(product.category, language)}
+          {localizeCategory(product.category, language, product.categoryLocalized)}
         </span>
 
         <h3 className="font-display font-bold text-base text-slate-900 line-clamp-2 leading-snug mb-1">
-          {product.name}
+          {displayName}
         </h3>
 
-        <p className="text-xs text-slate-500 mb-3 truncate">{product.pack}</p>
+        <p className="text-xs text-slate-500 mb-3 truncate">{displayPack}</p>
 
         {/* Stock Status Pill */}
         <div className="mb-4">
@@ -244,14 +247,14 @@ export function ProductCard({
 
             <div
               role="group"
-              aria-label={`${t("quantityLabel")}: ${product.name}`}
+              aria-label={`${t("quantityLabel")}: ${displayName}`}
               className="inline-flex items-center border border-border rounded-xl overflow-hidden bg-white shadow-2xs"
             >
               <button
                 type="button"
                 disabled={isOutOfStock || quantity <= minQty}
                 onClick={handleDecrease}
-                aria-label={t("decreaseProductAction", { name: product.name })}
+                aria-label={t("decreaseProductAction", { name: displayName })}
                 className="size-11 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
               >
                 <Minus className="size-3.5" aria-hidden="true" />
@@ -262,7 +265,7 @@ export function ProductCard({
                 inputMode="numeric"
                 pattern="[0-9]*"
                 disabled={isOutOfStock}
-                aria-label={`${t("quantityLabel")}: ${product.name}`}
+              aria-label={`${t("quantityLabel")}: ${displayName}`}
                 value={typedQty}
                 onChange={handleInputChange}
                 onBlur={handleInputBlur}
@@ -273,7 +276,7 @@ export function ProductCard({
                 type="button"
                 disabled={isOutOfStock || quantity >= maxQty}
                 onClick={handleIncrease}
-                aria-label={t("increaseProductAction", { name: product.name })}
+              aria-label={t("increaseProductAction", { name: displayName })}
                 className="size-11 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
               >
                 <Plus className="size-3.5" aria-hidden="true" />

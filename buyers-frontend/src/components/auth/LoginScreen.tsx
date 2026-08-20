@@ -3,6 +3,7 @@ import {
   BrandLogo,
   LanguageSwitcher,
   PasswordField,
+  localizeErrorCode,
   useLanguage,
 } from "@alphatrade/shared";
 import {
@@ -31,7 +32,7 @@ function maskMobileNumber(value: string): string {
 }
 
 export default function LoginScreen() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { login, loading, refreshUser } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
   const [identifier, setIdentifier] = useState("");
@@ -162,6 +163,11 @@ export default function LoginScreen() {
       } else {
         const detail =
           caught instanceof Error ? caught.message : "AUTHENTICATION_FAILED";
+        const localizedStableError = localizeErrorCode(language, registrationError.code || detail);
+        if (localizedStableError && !isExistingRegistration) {
+          setError(localizedStableError);
+          return;
+        }
         const key =
           detail === "INVALID_PHONE_NUMBER"
             ? "invalidMobileNumber"

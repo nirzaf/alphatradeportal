@@ -1,10 +1,11 @@
 import { request, requestFormData } from "@alphatrade/shared/api";
-import type { ProductImageAsset } from "@alphatrade/shared";
+import type { LocalizedProductValues, ProductImageAsset, LocalizedCategoryValues } from "@alphatrade/shared";
 
 export type AdminProductDetail = {
   id: number;
   sku: string;
   name: string;
+  localized?: LocalizedProductValues | null;
   description?: string;
   category: string;
   pack: string;
@@ -36,6 +37,7 @@ export function upsertProduct(product: {
   pack: string; price: number; stock: number; show_stock_to_buyers?: boolean;
   image_url?: string;
   image_urls?: string[]; staged_upload_ids?: string[]; expected_updated_at?: string;
+  localized?: LocalizedProductValues;
 }) {
   return request<{ ok: boolean; product: { id: number; imageAssets: ProductImageAsset[] } }>("/admin/products", {
     method: "POST",
@@ -92,6 +94,7 @@ export function patchProduct(productId: number, updates: {
   price?: number; stock?: number; show_stock_to_buyers?: boolean; image_url?: string;
   image_urls?: string[]; staged_upload_ids?: string[];
   expected_updated_at?: string;
+  localized?: LocalizedProductValues;
 }) {
   return request<{ ok: boolean; product: AdminProductDetail }>(`/admin/products/${productId}`, {
     method: "PATCH",
@@ -121,12 +124,12 @@ export function reviewImageEnhancements(productId: number, imageIds: number[], d
   });
 }
 
-export type ProductCategory = { id: number; name: string; sortOrder: number; active: boolean };
+export type ProductCategory = { id: number; name: string; localized?: LocalizedCategoryValues | null; sortOrder: number; active: boolean };
 
 export const listCategories = () => request<ProductCategory[]>("/admin/categories");
-export const createCategory = (name: string) => request<{ ok: boolean; category: ProductCategory }>("/admin/categories", {
-  method: "POST", body: JSON.stringify({ name }),
+export const createCategory = (name: string, localized?: LocalizedCategoryValues) => request<{ ok: boolean; category: ProductCategory }>("/admin/categories", {
+  method: "POST", body: JSON.stringify({ name, localized }),
 });
-export const updateCategory = (id: number, updates: { name?: string; sort_order?: number; active?: boolean }) => request<{ ok: boolean }>(`/admin/categories/${id}`, {
+export const updateCategory = (id: number, updates: { name?: string; sort_order?: number; active?: boolean; localized?: LocalizedCategoryValues }) => request<{ ok: boolean }>(`/admin/categories/${id}`, {
   method: "PATCH", body: JSON.stringify(updates),
 });

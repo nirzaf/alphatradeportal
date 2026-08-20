@@ -1,11 +1,12 @@
+import { useState } from "react";
 import { IconButton, useLanguage } from "@alphatrade/shared";
-import type { ProductImageAsset } from "@alphatrade/shared";
+import type { Language, LocalizedProductValues, ProductImageAsset } from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
 import { Image as ImageIcon, Upload, X } from "lucide-react";
 
-export type ProductFormState = { sku: string; name: string; description: string; category: string; pack: string; price: string; stock: string; show_stock_to_buyers: boolean; image_urls: string[] };
+export type ProductFormState = { sku: string; name: string; description: string; category: string; pack: string; price: string; stock: string; show_stock_to_buyers: boolean; image_urls: string[]; localized?: LocalizedProductValues | null };
 export type ProductFormErrors = Partial<Record<"sku" | "name" | "category" | "pack" | "price" | "stock" | "images", string>>;
-export type ProductFormField = Exclude<keyof ProductFormState, "image_urls" | "show_stock_to_buyers">;
+export type ProductFormField = Exclude<keyof ProductFormState, "image_urls" | "show_stock_to_buyers" | "localized">;
 
 type Props = {
   value: ProductFormState;
@@ -19,6 +20,7 @@ type Props = {
   pendingPreviews: string[];
   imageAssets?: ProductImageAsset[];
   onFieldChange: (field: ProductFormField, value: string) => void;
+  onLocalizedFieldChange?: (language: Language, field: "name" | "description" | "pack", value: string) => void;
   onToggleShowStock?: (show: boolean) => void;
   onImageUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveImage: (url: string) => void;
@@ -37,13 +39,27 @@ export default function ProductFormFields({
   pendingPreviews,
   imageAssets = [],
   onFieldChange,
+  onLocalizedFieldChange,
   onToggleShowStock,
   onImageUpload,
   onRemoveImage,
   onOpenMediaPicker,
 }: Props) {
   const { t } = useLanguage();
+  const [editorLanguage, setEditorLanguage] = useState<Language>("en");
   const currentCategoryIsInactive = categories.some(category => category.name === value.category && !category.active);
+  const localizedValues = value.localized?.[editorLanguage];
+  const localizedMissing = (["name", "description", "pack"] as const).filter(field => !value.localized?.[editorLanguage]?.[field]).length;
+
+  function localizedField(field: "name" | "description" | "pack") {
+    if (editorLanguage === "en") return value[field];
+    return localizedValues?.[field] ?? "";
+  }
+
+  function updateLocalized(field: "name" | "description" | "pack", next: string) {
+    if (editorLanguage === "en") onFieldChange(field, next);
+    else onLocalizedFieldChange?.(editorLanguage, field, next);
+  }
 
   return (
     <fieldset className="space-y-4" disabled={disabled}>
@@ -65,31 +81,48 @@ export default function ProductFormFields({
         {skuEditable && skuAvailable === true && <small className="block text-xs font-semibold text-emerald-600 mt-1">{t("skuAvailable")}</small>}
       </label>
 
+      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold text-slate-700">{t("productName")} / {t("productDescription")}</span>
+          <span className="text-[11px] font-semibold text-slate-500">{editorLanguage !== "en" && localizedMissing > 0 ? t("businessContentTranslationsHint") : ""}</span>
+        </div>
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("language")}>
+          {(["en", "si", "ta"] as Language[]).map(language => (
+            <button key={language} type="button" role="tab" aria-selected={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-10 rounded-lg px-3 text-xs font-bold ${editorLanguage === language ? "bg-brand text-white" : "bg-white text-slate-600 border border-slate-200"}`}>
+              {t(language === "en" ? "english" : language === "si" ? "sinhala" : "tamil")}
+            </button>
+          ))}
+        </div>
       <label className="block text-xs font-bold text-slate-700 space-y-1.5">
         <span>{t("productName")}</span>
         <input
           name="product-name"
-          value={value.name}
-          onChange={event => onFieldChange("name", event.target.value)}
+          value={localizedField("name")}
+          onChange={event => updateLocalized("name", event.target.value)}
           aria-invalid={Boolean(errors.name)}
           required
           className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
         />
-        {errors.name && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.name}</small>}
+        {editorLanguage === "en" && errors.name && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.name}</small>}
       </label>
 
       <label className="block text-xs font-bold text-slate-700 space-y-1.5">
         <span>{t("productDescription")}</span>
         <textarea
           name="product-description"
-          value={value.description}
-          onChange={event => onFieldChange("description", event.target.value)}
+          value={localizedField("description")}
+          onChange={event => updateLocalized("description", event.target.value)}
           rows={3}
           aria-describedby="product-description-hint"
           className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors resize-y"
         />
         <small id="product-description-hint" className="block text-[11px] font-medium text-slate-500 mt-1">{t("productDescriptionHint")}</small>
       </label>
+      <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+        <span>{t("packSize")}</span>
+        <input name="localized-pack" value={localizedField("pack")} onChange={event => updateLocalized("pack", event.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink" />
+      </label>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">
