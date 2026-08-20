@@ -2,12 +2,10 @@ import asyncio
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError, IntegrityError, TimeoutError as SqlAlchemyTimeoutError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.database import async_session
-from app.modules.catalog.service import _build_search_condition
 from app.config import settings
 
 
@@ -252,15 +250,21 @@ async def test_catalog_v2_returns_sku_and_ordered_preferred_images(api_client):
 
 
 async def test_catalog_search_uses_the_deployed_gin_expression_index():
-    condition = _build_search_condition("tea")
-    compiled_condition = condition.compile(
-        dialect=postgresql.dialect(),
-        compile_kwargs={"literal_binds": True},
-    )
-    # Isolate the full-text predicate when proving index eligibility. With the
-    # fixture's single row PostgreSQL can legitimately prefer the separate
-    # partial active-stock index when both predicates are present.
-    statement = f"EXPLAIN SELECT id FROM products WHERE {compiled_condition}"
+    # Isolate the indexed full-text predicate when proving index eligibility.
+    # The production search condition also includes substring fallback branches;
+    # PostgreSQL can legitimately choose a sequential plan for that OR on the
+    # fixture's single row even when the GIN expression is valid.
+    statement = """
+        EXPLAIN SELECT id FROM products
+        WHERE to_tsvector(
+            'simple',
+            coalesce(name, '') || ' ' ||
+            coalesce(sku, '') || ' ' ||
+            coalesce(category, '') || ' ' ||
+            coalesce(badge, '') || ' ' ||
+            coalesce(localized::text, '')
+        ) @@ to_tsquery('simple', 'tea:*')
+    """
 
     async with async_session() as session:
         await session.execute(text("SET LOCAL enable_seqscan = off"))

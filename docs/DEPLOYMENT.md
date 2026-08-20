@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-20
-> **Backend migration head:** `028_localized_sms_outbox`
+> **Backend migration head:** `029_localized_search_indexes`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -83,7 +83,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `028_localized_sms_outbox`.
+The result must be `029_localized_search_indexes`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -178,7 +178,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `028_localized_sms_outbox`.
+The migration query must return `029_localized_search_indexes`.
 
 Verify Nginx and canonical readiness through the loopback Cloudflare origin.
 Set `BASE_DOMAIN` in the shell without printing `.env`:

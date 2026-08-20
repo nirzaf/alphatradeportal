@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-20
 >
-> **Expected migration head:** `028_localized_sms_outbox`
+> **Expected migration head:** `029_localized_search_indexes`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "028_localized_sms_outbox"
+test "$(python3 scripts/migration_head.py)" = "029_localized_search_indexes"
 ```
 
 The migration helper derives the single head from revision/down-revision
