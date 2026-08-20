@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # ALPHA TRADE CENTRE: automated backup every 2 hours to Neon Postgres.
 # Idempotent full restore: drops and recreates every dumped object on each run.
 # Sends email notification to superadmin@example.com with backup audit report.
@@ -14,7 +14,7 @@
 #
 # Schedule on the VPS (root crontab):
 #   0 */2 * * * /opt/ckc/scripts/backup-to-neon.sh
-set -eu
+set -Eeuo pipefail
 
 LOG=/var/log/ckc-backup.log
 ENV_FILE=/etc/ckc-backup.env
@@ -47,12 +47,12 @@ $(docker exec alphatrade-db psql -U alphatrade -d alphatrade -tAc \
   "SELECT tablename, n_live_tup FROM pg_stat_user_tables ORDER BY tablename;" 2>>"$LOG" || true)
 EOF
 
-# Perform backup
-BACKUP_EXIT=0
+# Perform backup. pipefail plus ON_ERROR_STOP=1 makes every pg_dump/restore
+# failure fail the job; a successful-looking partial restore is never reported.
 docker exec alphatrade-db pg_dump -U alphatrade -d alphatrade \
   --clean --if-exists --no-owner --no-privileges \
-  | docker exec -i alphatrade-db psql "$NEON_URL" -v ON_ERROR_STOP=0 \
-      --quiet --single-transaction >> "$LOG" 2>&1 || BACKUP_EXIT=$?
+  | docker exec -i alphatrade-db psql "$NEON_URL" -v ON_ERROR_STOP=1 \
+      --quiet --single-transaction >> "$LOG" 2>&1
 
 # Collect target database stats
 TARGET_TABLES=$(docker exec alphatrade-db psql "$NEON_URL" -tAc \
@@ -75,13 +75,8 @@ DURATION=$((END_TIME - START_TIME))
 MINUTES=$((DURATION / 60))
 SECONDS=$((DURATION % 60))
 
-if [ $BACKUP_EXIT -eq 0 ]; then
-  STATUS="SUCCESS"
-  STATUS_COLOR="#10b981"
-else
-  STATUS="FAILED"
-  STATUS_COLOR="#ef4444"
-fi
+STATUS="SUCCESS"
+STATUS_COLOR="#10b981"
 
 echo "[$(date -u +'%Y-%m-%dT%H:%M:%SZ')] ckc backup $STATUS, source tables: $SOURCE_TABLES, target tables: $TARGET_TABLES, duration: ${MINUTES}m ${SECONDS}s" >> "$LOG"
 

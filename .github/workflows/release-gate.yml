@@ -1,0 +1,122 @@
+name: Release Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: release-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  E2E_BROWSERS: chromium
+
+jobs:
+  blocking:
+    name: Full release gate
+    runs-on: [self-hosted, linux, alphatrade-ci]
+    timeout-minutes: 90
+    steps:
+      - name: Clean workspace
+        run: |
+          if [ -d .git ]; then
+            git reset --hard HEAD
+            git clean -ffdx -e .runner-cache/
+          fi
+      - name: Fetch exact source commit
+        run: |
+          if [ ! -d .git ]; then
+            git init
+            git remote add origin "https://github.com/${{ github.repository }}.git"
+          else
+            git remote set-url origin "https://github.com/${{ github.repository }}.git"
+          fi
+          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
+          git checkout --detach FETCH_HEAD
+      - name: Create isolated Python environment
+        run: |
+          python -m venv .runner-cache/release-venv
+          echo "$PWD/.runner-cache/release-venv/bin" >> "$GITHUB_PATH"
+      - name: Install toolchains and dependencies
+        run: |
+          python --version
+          node --version
+          npm --version
+          npm install --global pnpm@10.32.1
+          python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
+          pnpm install --frozen-lockfile
+      - name: Run documentation, contract, and build checks
+        run: |
+          npm run check:docs
+          npm run check:i18n
+          npm run check:api-contract
+          npm run build
+      - name: Run coverage and changed-line gate
+        run: npm run test:coverage
+      - name: Run disposable PostgreSQL integration gate
+        run: npm run test:integration
+      - name: Run blocking Playwright gate
+        run: npm run test:e2e:blocking
+      - name: Upload blocking artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-gate-${{ github.sha }}
+          if-no-files-found: ignore
+          path: |
+            backend/coverage.xml
+            backend/coverage.json
+            **/coverage/cobertura-coverage.xml
+            playwright-report/
+            test-results/
+            test-artifacts/
+      - name: Remove workspace state
+        if: always()
+        run: |
+          rm -f .env .env.ci .env.test || true
+          if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi
+
+  quarantine:
+    name: Quarantine Playwright (warn-only)
+    runs-on: [self-hosted, linux, alphatrade-ci]
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: Clean workspace
+        run: |
+          if [ -d .git ]; then
+            git reset --hard HEAD
+            git clean -ffdx -e .runner-cache/
+          fi
+      - name: Fetch exact source commit
+        run: |
+          git init 2>/dev/null || true
+          git remote remove origin 2>/dev/null || true
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
+          git checkout --detach FETCH_HEAD
+      - name: Install browser-test dependencies
+        run: |
+          npm install --global pnpm@10.32.1
+          pnpm install --frozen-lockfile
+      - name: Run quarantine suite
+        run: npm run test:e2e:quarantine
+      - name: Upload quarantine artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-${{ github.sha }}
+          if-no-files-found: ignore
+          path: |
+            playwright-report/
+            test-results/
+            test-artifacts/
+      - name: Remove workspace state
+        if: always()
+        run: |
+          if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi

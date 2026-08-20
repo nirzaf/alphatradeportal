@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+mode="${1:-size}"
+case "$mode" in size|download) ;; *) echo "usage: $0 [size|download]" >&2; exit 2 ;; esac
+env_file="${BACKUP_ENV_FILE:-/etc/ckc-backup.env}"
+test -r "$env_file" || { echo "missing $env_file" >&2; exit 1; }
+# shellcheck disable=SC1090
+source "$env_file"
+: "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
+: "${RCLONE_SOURCE:?RCLONE_SOURCE must be set}"
+: "${RCLONE_DEST:?RCLONE_DEST must be set}"
+
+status_dir="${BACKUP_STATUS_DIR:-/var/lib/ckc-backup}"
+log_dir="${BACKUP_LOG_DIR:-/var/log/ckc-backup}"
+mkdir -p "$status_dir" "$log_dir"
+log_file="$log_dir/rustfs-verify.log"
+args=(--config "$RCLONE_CONFIG" --one-way --size-only --log-level INFO --log-file "$log_file")
+if [[ "$mode" == download ]]; then args+=(--download); fi
+rclone check "${args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
+now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+python3 - "$status_dir/verification-last-success.json" "$now" "$mode" <<'PY'
+import json, pathlib, sys
+path, completed, mode = sys.argv[1:]
+pathlib.Path(path).write_text(json.dumps({"status":"success","mode":mode,"completedAt":completed,"missing":0}, indent=2) + "\n", encoding="utf-8")
+PY
+echo "[$now] RustFS SharePoint $mode verification succeeded" >> "$log_file"

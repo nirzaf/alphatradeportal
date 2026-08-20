@@ -74,6 +74,9 @@ export const config = {
     fallbackProvider: (process.env.MAIL_FALLBACK_PROVIDER ?? "smtp").trim().toLowerCase(),
     resendApiKey: process.env.RESEND_API_KEY?.trim() || "",
     resendApiBaseUrl: process.env.RESEND_API_BASE_URL?.trim() || "https://api.resend.com",
+    usesendApiKey: process.env.USESEND_API_KEY?.trim() || "",
+    usesendApiBaseUrl: process.env.USESEND_API_BASE_URL?.trim() || "https://mailserver.quadrate.lk/api/v1",
+    usesendFrom: process.env.USESEND_FROM?.trim() || process.env.SMTP_FROM?.trim() || "mail@alphatradecentre.com",
     requestTimeoutMs: Number(process.env.MAIL_REQUEST_TIMEOUT_MS ?? 10_000),
   },
   trustedOrigins: (process.env.AUTH_TRUSTED_ORIGINS ?? process.env.AUTH_BASE_URL ?? "")
@@ -110,17 +113,26 @@ export function assertProductionSecrets(): void {
   }
   if (otpTraceRequested) throw new Error("OTP_TRACE_ENABLED is forbidden in production");
   if (!authRateLimitRequested) throw new Error("AUTH_RATE_LIMIT_ENABLED cannot be disabled in production");
-  if (!new Set(["smtp", "resend"]).has(config.mail.provider)) {
-    throw new Error("MAIL_PROVIDER must be smtp or resend in production");
+  if (!new Set(["smtp", "resend", "usesend"]).has(config.mail.provider)) {
+    throw new Error("MAIL_PROVIDER must be smtp, resend, or usesend in production");
   }
-  if (!new Set(["disabled", "smtp"]).has(config.mail.fallbackProvider)) {
-    throw new Error("MAIL_FALLBACK_PROVIDER must be disabled or smtp in production");
+  if (!new Set(["disabled", "smtp", "resend"]).has(config.mail.fallbackProvider)) {
+    throw new Error("MAIL_FALLBACK_PROVIDER must be disabled, smtp, or resend in production");
   }
   if (config.mail.provider === "smtp" && !config.smtp.password) {
     throw new Error("SMTP_PASSWORD is required when MAIL_PROVIDER=smtp");
   }
   if (config.mail.provider === "resend" && !config.mail.resendApiKey) {
     throw new Error("RESEND_API_KEY is required when MAIL_PROVIDER=resend");
+  }
+  if (config.mail.fallbackProvider === "resend" && !config.mail.resendApiKey) {
+    throw new Error("RESEND_API_KEY is required when MAIL_FALLBACK_PROVIDER=resend");
+  }
+  if (config.mail.provider === "usesend" && !config.mail.usesendApiKey) {
+    throw new Error("USESEND_API_KEY is required when MAIL_PROVIDER=usesend");
+  }
+  if (config.mail.provider === "usesend" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(config.mail.usesendFrom)) {
+    throw new Error("USESEND_FROM must be a valid mailbox or alias when MAIL_PROVIDER=usesend");
   }
   if (config.secret === "local-only-change-me") throw new Error("BETTER_AUTH_SECRET must be changed in production");
   if (config.sms.provider === "console") throw new Error("SMS_PROVIDER=console is not allowed in production");

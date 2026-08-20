@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Append-preserving RustFS -> SharePoint backup.
+# Required root-only configuration in /etc/ckc-backup.env:
+#   RCLONE_CONFIG=/etc/ckc/rclone.conf
+#   RCLONE_SOURCE=rustfs:products
+#   RCLONE_DEST=alphatrade-sharepoint:RustFS-Backup/products
+# Optional: BACKUP_STATUS_DIR, BACKUP_LOCK_FILE, RCLONE_BWLIMIT, RCLONE_TRANSFERS,
+#           RCLONE_CHECKERS, RCLONE_MAX_AGE (defaults to 48h for recent mode).
+
+mode="${1:-recent}"
+case "$mode" in recent|full) ;; *) echo "usage: $0 [recent|full]" >&2; exit 2 ;; esac
+
+env_file="${BACKUP_ENV_FILE:-/etc/ckc-backup.env}"
+test -r "$env_file" || { echo "missing $env_file" >&2; exit 1; }
+# shellcheck disable=SC1090
+source "$env_file"
+: "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
+: "${RCLONE_SOURCE:?RCLONE_SOURCE must be set}"
+: "${RCLONE_DEST:?RCLONE_DEST must be set}"
+
+status_dir="${BACKUP_STATUS_DIR:-/var/lib/ckc-backup}"
+log_dir="${BACKUP_LOG_DIR:-/var/log/ckc-backup}"
+lock_file="${BACKUP_LOCK_FILE:-/run/lock/alphatrade-media-backup.lock}"
+mkdir -p "$status_dir" "$log_dir" "$(dirname "$lock_file")"
+exec 9>"$lock_file"
+flock -n 9 || { echo "another media backup is already running" >&2; exit 75; }
+
+started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+started_epoch="$(date +%s)"
+log_file="$log_dir/rustfs-sharepoint-${mode}.log"
+status_file="$status_dir/rustfs-last-success.json"
+
+common_args=(--config "$RCLONE_CONFIG" --transfers "${RCLONE_TRANSFERS:-4}" --checkers "${RCLONE_CHECKERS:-8}" --retries "${RCLONE_RETRIES:-10}" --low-level-retries "${RCLONE_LOW_LEVEL_RETRIES:-20}" --stats 1m --log-level INFO --log-file "$log_file")
+if [[ -n "${RCLONE_BWLIMIT:-10M}" ]]; then common_args+=(--bwlimit "$RCLONE_BWLIMIT"); fi
+
+if [[ "$mode" == recent ]]; then
+  rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_SOURCE" "$RCLONE_DEST"
+else
+  rclone copy "${common_args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
+fi
+
+source_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_SOURCE")"
+destination_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_DEST")"
+completed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+completed_epoch="$(date +%s)"
+python3 - "$status_file" "$started_at" "$completed_at" "$mode" "$source_json" "$destination_json" <<'PY'
+import json, pathlib, sys
+
+path, started, completed, mode, source_raw, destination_raw = sys.argv[1:]
+source = json.loads(source_raw)
+destination = json.loads(destination_raw)
+payload = {
+    "status": "success",
+    "mode": mode,
+    "startedAt": started,
+    "completedAt": completed,
+    "sourceObjects": source.get("count", 0),
+    "sourceBytes": source.get("bytes", 0),
+    "destinationObjects": destination.get("count", 0),
+    "destinationBytes": destination.get("bytes", 0),
+    "appendPreserving": True,
+}
+pathlib.Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+PY
+echo "[$completed_at] RustFS SharePoint $mode backup succeeded in $((completed_epoch - started_epoch))s" >> "$log_file"

@@ -33,10 +33,10 @@ authoritative.
 | Durable background work | PostgreSQL claims/leases, attempt counts, due times, terminal states, and stale-claim recovery | Worker has no Docker healthcheck |
 | Provider failure | Bounded calls, safe error classification, persisted retry state | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it |
 | Graceful shutdown | FastAPI lifespan shutdown, auth HTTP/pool drain, worker signal handling, and 30-second Compose grace periods | A terminated claim relies on persisted lease recovery |
-| Release identity | Exact successful CI SHA, `.release.env` metadata, and `.deployed-commit` | CI-built images are not promoted; production rebuilds staged source |
+| Release identity | Exact successful Release Gate SHA, `.release.env` metadata, and `.deployed-commit` | Release-gate-built images are not promoted; production rebuilds staged source |
 | Release activation | Staged validation/build before live mutation and protected `rsync --delete` | Production-only exclusions must remain aligned with the wrapper |
 | Release recovery | Automatic previous-source restore/rebuild after post-activation failure | No automatic DB downgrade, dump restore, or RustFS restore |
-| Restore drill | Isolated dump/restore verifies data invariants and derives current migration head | Not production, Neon, or RustFS proof |
+| Restore drill | Isolated dump/restore verifies data invariants and derives current migration head; exercises the test RustFS bucket when Docker is available, including original/optimized objects and database reference checks | Not production, Neon, or SharePoint credential proof |
 | Diagnostics | Bounded release, readiness, Compose, migration, entity, and focused-log snapshot | Sanitization cannot guarantee arbitrary free text contains no personal data |
 
 ## Database invariants
@@ -98,7 +98,7 @@ A running worker container is not sufficient proof of queue progress.
 | Database command | 30-second command timeout | Domain operation fails and transaction rolls back |
 | Readiness database/auth | 3 seconds per dependency | Health caller retries later |
 | Backend to auth mail/SMS | 10-second request boundary | Durable outbox schedules later attempt |
-| Resend | Bounded request; optional SMTP fallback once | Durable email outbox |
+| UseSend | Bounded request; Resend fallback once | Durable email outbox |
 | Text.lk | Bounded request and response validation | OTP fails clearly; business SMS outbox retries |
 | Object storage | Bounded connect/read with limited attempts | Owning upload/job state |
 | Gemini | Bounded request with persisted attempt/lease | Product/media worker policy |
@@ -161,13 +161,15 @@ cannot restore provider side effects or RustFS objects.
 | --- | --- | --- |
 | Source snapshot | Previous tracked application source is available on the same host | Excludes DB, RustFS, secrets, and certificates |
 | Approved PostgreSQL dump | Logical database recovery artifact when explicitly created and verified | Not automatic in CD; same-host copy is insufficient |
-| `npm run test:operational` | Isolated test-data dump/restore and migration-head verification | Does not validate production, Neon, or RustFS |
-| Neon mirror script | Attempts a destructive full logical mirror to one target | Not retained history; current pipeline is not fully fail-closed |
-| RustFS | Persistent local volume | No repository-managed off-host backup |
+| `npm run test:operational` | Isolated test-data dump/restore and migration-head verification; when Docker is available, also exercises original/optimized RustFS objects plus database-to-object reference checks | Does not validate production, Neon, or SharePoint credentials |
+| Neon mirror script | Fail-closed (`pipefail` and `ON_ERROR_STOP=1`) destructive full logical mirror to one target | Not retained history; historical recovery comes from `scripts/backup-postgres-archive.sh` |
+| Encrypted archive | `scripts/backup-postgres-archive.sh` creates encrypted custom-format archives (`age`) with per-file SHA-256 and hourly/daily/weekly/monthly promotion plus off-host `rclone copy` | Requires operator-provisioned `AGE_RECIPIENT`, `RCLONE_CONFIG`, and `RCLONE_DB_DEST` |
+| RustFS | Persistent local volume plus append-preserving off-host copy via `scripts/backup-rustfs-to-sharepoint.sh` | Routine `sync` is prohibited; SharePoint version history and tenant provisioning remain operator-owned |
 
-The Neon script runs under `/bin/sh` without `pipefail`, pipes `pg_dump` into
-target `psql`, and uses `ON_ERROR_STOP=0`. A logged `SUCCESS` is not conclusive
-restore evidence. Validate target state and a restore independently.
+The Neon script is now fail-closed with Bash `set -Eeuo pipefail` and target
+`ON_ERROR_STOP=1`, so every `pg_dump`/`psql` failure fails the job. Historical
+point-in-time recovery comes from the encrypted archive script and must be
+restored and verified independently.
 
 Database restore requires every writer—including app, worker, and auth-service—to
 be stopped. Schema migrations must then run before reopening traffic. See
@@ -214,10 +216,12 @@ arbitrary message text or every IP address is safe to export.
 - Auth health does not verify auth database, session, or JWKS behavior.
 - Automated CD creates no pre-migration database dump.
 - Source rollback does not roll back database schema or data.
-- Neon mirror success detection is not fully fail-closed and provides no
-  retained point-in-time history.
-- RustFS has no repository-managed off-host backup.
-- RustFS uses `rustfs/rustfs:latest`, reducing release reproducibility.
+- Neon mirror remains a destructive warm copy, not retained point-in-time
+  history; retained recovery requires the encrypted archive workflow and
+  independent restore verification.
+- RustFS uses `rustfs/rustfs:latest`, reducing release reproducibility;
+  SharePoint/rclone tenant provisioning and version-history policy must still
+  be completed and verified on the production tenant.
 - The optional Certbot profile publishes port 80 and conflicts with L4L Caddy.
 - Sanitization cannot guarantee arbitrary free-text logs contain no personal
   information.

@@ -238,7 +238,7 @@ Once the cause is established:
 3. Run checks proportional to the change; use `npm run test:ci` for a release
    candidate and `npm run test:operational` for database/recovery changes.
 4. Push the reviewed commit to `main`.
-5. Let successful `CI` trigger `Production CD` through `workflow_run`.
+5. Let successful `Release Gate` trigger `Production CD` through `workflow_run`.
 6. Verify `.deployed-commit`, canonical readiness, migration, worker state,
    relevant business flow, and L4L identities.
 

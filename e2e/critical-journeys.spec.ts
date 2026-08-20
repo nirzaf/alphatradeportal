@@ -11,7 +11,7 @@ let criticalJourneyOrderNumber: string | undefined;
 
 test.describe.configure({ mode: "serial" });
 
-test("password visibility is accessible and consistent across all portals", async ({ page }) => {
+test("@smoke password visibility is accessible and consistent across all portals", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
 
   for (const portalUrl of [BUYER_URL, ADMIN_URL, SUPER_ADMIN_URL]) {
@@ -51,7 +51,7 @@ test("password visibility is accessible and consistent across all portals", asyn
   }
 });
 
-test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ page }, testInfo) => {
+test("@regression buyer verifies a mandatory SMS OTP before mobile-number login", async ({ page }, testInfo) => {
   // Projects and retries share the same seeded database. Derive a stable,
   // project-specific identity so the browser matrix is repeatable without
   // weakening duplicate-account behavior.
@@ -106,7 +106,7 @@ test("buyer verifies a mandatory SMS OTP before mobile-number login", async ({ p
   await expect(page.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
 });
 
-test("buyer completes a keyboard-operable order journey", async ({ page }) => {
+test("@smoke buyer completes a keyboard-operable order journey", async ({ page }) => {
   await page.goto(BUYER_URL);
   const identifier = page.getByLabel(/Email or mobile number/i);
   await identifier.focus();
@@ -158,7 +158,7 @@ test("buyer completes a keyboard-operable order journey", async ({ page }) => {
   await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
 });
 
-test("admin completes OTP, rejects a buyer with a reason, and advances an order", async ({ browser, page }) => {
+test("@regression admin completes OTP, rejects a buyer with a reason, and advances an order", async ({ browser, page }) => {
   await browserSignIn(page, ADMIN_URL, "admin@e2e.example.com");
   const adminOtpRequestedAfter = Date.now() - 1_000;
   const sendAdminVerificationCode = page.getByRole("button", { name: /Send verification code/i });
@@ -274,7 +274,7 @@ test("admin completes OTP, rejects a buyer with a reason, and advances an order"
   }
 });
 
-test("admin uploads a staged product image that is visible in the buyer catalog", async ({ browser, page }) => {
+test("@regression admin uploads a staged product image that is visible in the buyer catalog", async ({ browser, page }) => {
   const productSuffix = Date.now().toString(36).toUpperCase();
   const productName = `E2E Image Product ${productSuffix}`;
   const productSku = `E2E-IMG-${productSuffix}`;
@@ -330,12 +330,12 @@ test("admin uploads a staged product image that is visible in the buyer catalog"
   }
 });
 
-test("buyer identity cannot enter the admin console", async ({ page }) => {
+test("@smoke buyer identity cannot enter the admin console", async ({ page }) => {
   await browserSignIn(page, ADMIN_URL, "buyer@e2e.example.com");
   await expect(page.getByRole("heading", { name: "Admin access required" })).toBeVisible();
 });
 
-test("super admin completes the hardened control-plane and password-recovery journey", async ({ page }) => {
+test("@regression super admin completes the hardened control-plane and password-recovery journey", async ({ page }) => {
   const superAdminEmail = "superadmin@e2e.example.com";
   await page.route("**/api/v1/super-admin/cockpit/summary*", route => route.fulfill({ json: {
     generatedAt: "2026-08-19T11:00:00Z",

@@ -146,7 +146,7 @@ responses retain exact stock regardless of buyer visibility.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/api/v1/orders` | Place an order. `Idempotency-Key` is optional; when supplied, identical payloads replay the stored response for the configured TTL and conflicting payloads are rejected |
+| POST | `/api/v1/orders` | Place an order. `Idempotency-Key` is optional; when supplied, identical payloads replay the stored response for the configured TTL and conflicting payloads are rejected. The buyer SPA (`buyers-frontend/src/api/orders.ts`, `buyers-frontend/src/components/catalog/CartDrawer.tsx`) generates `buyer-order-<uuid>` per cart fingerprint, deduplicates concurrent clicks, and retries ambiguous submissions with the same key |
 | GET | `/api/v1/orders` | Own order history; each row includes `invoice_available: boolean` and `invoice_generated_at: string \| null` |
 | GET | `/api/v1/orders/{order_number}` | Single order detail |
 | POST | `/api/v1/orders/{order_number}/cancel` | Cancel an owned `submitted`, `approved`, or `processing` order before dispatch; buyer reason is optional and defaults to `Cancelled by buyer`; reserved stock is released when inventory is enabled and Admins are notified |
@@ -365,8 +365,8 @@ in the Super Admin audit trail.
 ## Notes
 
 - Authentication and business emails are rendered and sent by the auth
-  service. Production currently uses the Resend HTTPS API; SMTP is a supported
-  fallback selected with `MAIL_PROVIDER`. The same 19 branded English
+  service. Production uses the UseSend HTTPS API; Resend is the supported
+  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 19 branded English
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.

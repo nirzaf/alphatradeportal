@@ -1,0 +1,11 @@
+[Unit]
+Description=Check AlphaTrade backup health every 15 minutes
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=15min
+Persistent=true
+Unit=alphatrade-backup-health.service
+
+[Install]
+WantedBy=timers.target

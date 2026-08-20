@@ -20,7 +20,7 @@ export default defineConfig({
       reportsDirectory: "coverage",
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/main.tsx", "src/**/*.d.ts", "src/test/**"],
-      thresholds: { lines: 25, branches: 20 },
+      thresholds: { lines: 80, branches: 60 },
     },
   },
 });

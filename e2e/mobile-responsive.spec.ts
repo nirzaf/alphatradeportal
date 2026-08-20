@@ -14,7 +14,7 @@ const widths = [320, 360, 375, 390, 412, 430, 480, 768, 1024];
 for (const portal of portals) {
   test.describe(`${portal.name} public responsive shell`, () => {
     for (const width of widths) {
-      test(`fits ${width}px without horizontal overflow`, async ({ page }) => {
+      test(`@regression fits ${width}px without horizontal overflow`, async ({ page }) => {
         await page.setViewportSize({ width, height: 844 });
         await page.goto(portal.url);
         await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(

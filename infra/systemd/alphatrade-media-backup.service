@@ -1,0 +1,11 @@
+[Unit]
+Description=AlphaTrade RustFS media backup to SharePoint
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ckc/scripts/backup-rustfs-to-sharepoint.sh recent
+User=root
+Nice=10
+IOSchedulingClass=best-effort

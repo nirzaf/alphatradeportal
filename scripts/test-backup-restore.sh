@@ -26,7 +26,7 @@ finish() {
   if [ "$exit_code" -ne 0 ]; then
     docker compose -f "$compose_file" logs --no-color > "$artifact_dir/compose.log" 2>&1 || true
     if [ ! -f "$report_file" ]; then
-      printf 'restore=failed\nexit_code=%s\n' "$exit_code" > "$report_file"
+  printf 'restore=failed\nexit_code=%s\n' "$exit_code" > "$report_file"
     fi
   fi
   cleanup
@@ -69,14 +69,15 @@ if [ -n "${TEST_DATABASE_PSQL_URL:-}" ]; then
   test "$history" -ge 1
   test "$audits" -ge 1
   test "$migration" = "$expected_migration"
-  printf 'restore=passed\nauth_users=%s\nportal_users=%s\nproducts=%s\norders=%s\norder_history=%s\naudit_events=%s\nalembic_head=%s\n' \
+  printf 'restore=passed\nauth_users=%s\nportal_users=%s\nproducts=%s\norders=%s\norder_history=%s\naudit_events=%s\nalembic_head=%s\nmedia=skipped\n' \
     "$identities" "$users" "$products" "$orders" "$history" "$audits" "$migration" > "$report_file"
   exit 0
 fi
 
 docker compose -f "$compose_file" down --volumes --remove-orphans >/dev/null 2>&1 || true
 docker compose -f "$compose_file" build test-migrate test-auth-migrate test-seed
-docker compose -f "$compose_file" up -d --wait test-db
+docker compose -f "$compose_file" up -d --wait test-db test-rustfs
+docker compose -f "$compose_file" run --rm --no-deps test-rustfs-init
 docker compose -f "$compose_file" run --rm --no-deps test-migrate
 docker compose -f "$compose_file" run --rm --no-deps test-auth-migrate
 docker compose -f "$compose_file" run --rm --no-deps test-seed
@@ -102,5 +103,11 @@ test "$orders" -eq 1
 test "$history" -ge 1
 test "$audits" -ge 1
 test "$migration" = "$expected_migration"
+TEST_RUSTFS_ENDPOINT="http://127.0.0.1:${TEST_RUSTFS_PORT:-59000}" \
+TEST_RUSTFS_ACCESS_KEY=local-test-rustfs \
+TEST_RUSTFS_SECRET_KEY=local-test-rustfs-secret \
+TEST_RUSTFS_BUCKET=products \
+python3 "$repo_dir/scripts/test-rustfs-roundtrip.py" > "$artifact_dir/media.txt"
 printf 'restore=passed\nauth_users=%s\nportal_users=%s\nproducts=%s\norders=%s\norder_history=%s\naudit_events=%s\nalembic_head=%s\n' \
   "$identities" "$users" "$products" "$orders" "$history" "$audits" "$migration" > "$report_file"
+cat "$artifact_dir/media.txt" >> "$report_file"

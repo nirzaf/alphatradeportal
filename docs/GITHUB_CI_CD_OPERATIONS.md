@@ -12,13 +12,13 @@ authority.
 
 ## Release model
 
-Production deploys an exact successful CI commit; it does not deploy a branch
+Production deploys an exact successful Release Gate commit; it does not deploy a branch
 tip selected later and does not promote prebuilt CI images.
 
 ```text
 push to main
   -> CI on alphatrade-ci for the push SHA
-  -> successful completed CI workflow_run
+  -> successful completed Release Gate workflow_run
   -> Production CD on alphatrade-prod
   -> fetch and verify workflow_run.head_sha
   -> deploy-commit exact-SHA staged release
@@ -30,9 +30,9 @@ Pull-request CI never deploys. Production CD has no `workflow_dispatch` entry.
 
 | Layer | What it proves | What it does not prove |
 | --- | --- | --- |
-| GitHub CI | Unit/typecheck suites, docs/API contract, builds, Compose configuration | Coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
-| Local `npm run test:ci` | Documentation, build, coverage, integration, E2E | Production state and restore drill |
-| Local `npm run test:operational` | Isolated PostgreSQL dump/restore and current migration head | Production backup, Neon, RustFS, provider recovery |
+| Fast GitHub CI | Unit/typecheck suites, docs/API contract, builds, Compose configuration | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
+| `Release Gate` / local `npm run test:ci` | Documentation, build, coverage, integration, blocking E2E | Production state and restore drill |
+| Local `npm run test:operational` | Isolated PostgreSQL dump/restore and current migration head; exercises the test RustFS bucket and database reference checks when Docker is available | Production backup, Neon, SharePoint credentials, provider recovery |
 | Production CD | Exact source, production env validation, staged build, activation, migrations/startup, four health gates | Automatic DB backup/downgrade, worker/Loki/Grafana/L4L proof, complete business smoke test |
 
 Run the local release gate before pushing:
@@ -56,8 +56,8 @@ npm run test:operational
 3. Record the current production `.deployed-commit` and narrow L4L identity
    snapshot.
 4. Push the reviewed commit to `main`.
-5. Observe `CI` for that exact SHA.
-6. After CI succeeds, observe the `Production CD` workflow created by
+5. Observe `Release Gate` for that exact SHA.
+6. After Release Gate succeeds, observe the `Production CD` workflow created by
    `workflow_run`.
 
 Do not manually copy source to `/opt/ckc` for a routine release.
@@ -68,7 +68,7 @@ Do not manually copy source to `/opt/ckc` for a routine release.
 to `main`. It cleans its workspace, fetches `GITHUB_SHA`, and checks it out
 detached.
 
-The workflow currently runs:
+The fast workflow currently runs:
 
 - backend non-integration tests;
 - shared, buyer, Admin, Super Admin, and auth-service checks;
@@ -76,14 +76,14 @@ The workflow currently runs:
 - all application builds; and
 - test and production Compose configuration validation.
 
-It does not call `npm run test:ci` and therefore does not execute coverage,
-integration, E2E, or the restore drill.
+It does not call `npm run test:ci`; the separate `Release Gate` workflow executes
+coverage, PostgreSQL integration, and blocking E2E before CD.
 
 ## CD selection and environment
 
 `Production CD` starts only when all of these are true:
 
-- the completed upstream workflow is named `CI`;
+- the completed upstream workflow is named `Release Gate`;
 - the upstream conclusion is `success`;
 - `head_branch` is `main`;
 - the upstream event is `push`; and
@@ -189,12 +189,17 @@ or compatible migration operation.
 
 Production CD does not run `pg_dump`. A database-risk release requires a
 verified, encrypted, off-host dump created before pushing. The isolated
-`npm run test:operational` drill is not a production backup.
+`npm run test:operational` drill is not a production backup but does exercise
+the test RustFS bucket and reference checks when Docker is available.
 
-The Neon job is a destructive logical mirror rather than retained history, and
-its current pipeline is not fully fail-closed. RustFS has no repository-managed
-off-host backup and uses a floating image tag. Record these gaps in release
-risk acceptance.
+The Neon job is a fail-closed (`pipefail` + `ON_ERROR_STOP=1`) destructive
+logical mirror rather than retained history; retained point-in-time recovery
+comes from `scripts/backup-postgres-archive.sh`. Media objects are covered by
+the append-preserving `scripts/backup-rustfs-to-sharepoint.sh` workflow
+(15-minute recent + nightly full reconcile via `rclone copy`, verified by
+`scripts/verify-rustfs-backup.sh` and `scripts/verify-media-references.py`);
+RustFS still uses a floating image tag. Record these operational dependencies
+and tenant-provisioning gaps in release risk acceptance.
 
 ## L4L proof
 

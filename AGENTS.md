@@ -9,12 +9,14 @@ See @README.md for project overview and @package.json for the root npm scripts. 
 scripts delegate frontend work to the pnpm workspace; use `npm run ...` for the
 documented aggregate workflows.
 
-Pushing to `main` deploys the exact CI-passed commit to production automatically:
+Pushing to `main` deploys the exact Release-Gate-passed commit to production automatically:
+`.github/workflows/release-gate.yml` runs on the self-hosted `alphatrade-ci` runner;
 `.github/workflows/cd.yml` runs on the self-hosted `alphatrade-prod` runner and calls
 `infra/github-runners/deploy-commit` against the live VPS. Hosted CI (`alphatrade-ci`,
 `.github/workflows/ci.yml`) runs documentation/API contract checks, unit/typecheck
-suites, builds, and Compose validation. Integration, E2E, coverage, and operational
-restore gates run locally; `npm run test:ci` is required before pushing a release.
+suites, builds, and Compose validation. Release Gate runs coverage, PostgreSQL
+integration, and blocking Playwright E2E; operational restore remains manual and
+warn-only. `npm run test:ci` remains required before pushing a release.
 
 ## Architecture Notes
 

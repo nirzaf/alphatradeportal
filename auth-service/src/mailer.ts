@@ -18,13 +18,23 @@ function loadLogoContent(): Promise<Buffer> {
   return logoContentPromise;
 }
 
-export function resendMessagePayload(to: string, subject: string, text: string, html: string, logoContent: Buffer) {
+function messagePayload(from: string, to: string, subject: string, text: string, html: string, logoContent: Buffer) {
   return {
-    from: `${config.smtp.displayName} <${config.smtp.from}>`,
+    from,
     to: [to],
     subject,
     text,
     html,
+    attachments: [{
+      content: logoContent.toString("base64"),
+      filename: MAIL_LOGO_FILENAME,
+    }],
+  };
+}
+
+export function resendMessagePayload(to: string, subject: string, text: string, html: string, logoContent: Buffer) {
+  return {
+    ...messagePayload(`${config.smtp.displayName} <${config.smtp.from}>`, to, subject, text, html, logoContent),
     headers: {
       "X-Priority": "1",
       Importance: "high",
@@ -35,6 +45,10 @@ export function resendMessagePayload(to: string, subject: string, text: string, 
       content_id: MAIL_LOGO_CID,
     }],
   };
+}
+
+export function usesendMessagePayload(to: string, subject: string, text: string, html: string, logoContent: Buffer) {
+  return messagePayload(config.mail.usesendFrom, to, subject, text, html, logoContent);
 }
 
 export function mailTransportOptions() {
@@ -97,6 +111,41 @@ async function sendWithResend(
   }
 }
 
+async function sendWithUseSend(
+  to: string,
+  subject: string,
+  text: string,
+  html: string,
+  deliveryKey?: string,
+): Promise<void> {
+  const logoContent = await loadLogoContent();
+  const abortController = new AbortController();
+  const timeout = setTimeout(() => abortController.abort(), config.mail.requestTimeoutMs);
+
+  try {
+    const response = await fetch(`${config.mail.usesendApiBaseUrl.replace(/\/$/, "")}/emails`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.mail.usesendApiKey}`,
+        "Content-Type": "application/json",
+        "User-Agent": "alpha-trade-auth-service/1.0",
+        ...(deliveryKey ? { "Idempotency-Key": deliveryKey } : {}),
+      },
+      body: JSON.stringify(usesendMessagePayload(to, subject, text, html, logoContent)),
+      signal: abortController.signal,
+    });
+
+    if (!response.ok) {
+      const errorCode = response.status === 429
+        ? "MAIL_PROVIDER_RATE_LIMITED"
+        : response.status >= 500 ? "MAIL_PROVIDER_UNAVAILABLE" : "MAIL_DELIVERY_REJECTED";
+      throw new Error(errorCode);
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function sendWithSmtp(to: string, subject: string, text: string, html: string): Promise<void> {
   const logoContent = await loadLogoContent();
   await getTransporter().sendMail({
@@ -144,6 +193,28 @@ export async function sendTemplateMail(
     }
     return;
   }
+  if (config.mail.provider === "usesend") {
+    try {
+      await sendWithUseSend(to, rendered.subject, rendered.text, rendered.html, context.deliveryKey);
+    } catch (primaryError) {
+      if (config.mail.fallbackProvider === "resend") {
+        try {
+          await sendWithResend(to, rendered.subject, rendered.text, rendered.html, context.deliveryKey);
+        } catch {
+          throw new Error("MAIL_DELIVERY_UNAVAILABLE");
+        }
+      } else if (config.mail.fallbackProvider === "smtp") {
+        try {
+          await sendWithSmtp(to, rendered.subject, rendered.text, rendered.html);
+        } catch {
+          throw new Error("MAIL_DELIVERY_UNAVAILABLE");
+        }
+      } else {
+        throw primaryError;
+      }
+    }
+    return;
+  }
   try {
     await sendWithSmtp(to, rendered.subject, rendered.text, rendered.html);
   } catch {
@@ -155,6 +226,13 @@ export async function verifyMailer(): Promise<void> {
   await loadLogoContent();
   if (config.mail.provider === "resend") {
     if (!config.mail.resendApiKey) throw new Error("RESEND_API_KEY is required when MAIL_PROVIDER=resend");
+    return;
+  }
+  if (config.mail.provider === "usesend") {
+    if (!config.mail.usesendApiKey) throw new Error("USESEND_API_KEY is required when MAIL_PROVIDER=usesend");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(config.mail.usesendFrom)) {
+      throw new Error("USESEND_FROM must be a valid mailbox or alias when MAIL_PROVIDER=usesend");
+    }
     return;
   }
   if (config.environment.toLowerCase() !== "production" && !config.smtp.password) return;

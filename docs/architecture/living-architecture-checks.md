@@ -175,10 +175,11 @@ Record the source date and commit beside any count placed in a report.
 | `npm run test:operational` | Backup/restore and migrate-to-derived-head drill |
 | `npm run test:ci` | Complete local documentation, build, coverage, integration, and E2E gate |
 
-GitHub CI intentionally runs unit/typecheck/build/documentation/API/Compose
-checks on `alphatrade-ci`. Docker-backed integration, E2E, and full coverage
-remain required local gates before pushing. Production CD is separate: it runs
-only after successful `main` push CI and deploys that exact successful SHA.
+Fast GitHub CI intentionally runs unit/typecheck/build/documentation/API/Compose
+checks on `alphatrade-ci`. The separate `Release Gate` runs Docker-backed
+integration, E2E, and full coverage before deployment. Production CD is
+separate: it runs only after a successful `main` push Release Gate and deploys
+that exact successful SHA.
 
 Evidence: [root scripts](../../package.json), [CI workflow](../../.github/workflows/ci.yml),
 [CD workflow](../../.github/workflows/cd.yml), and

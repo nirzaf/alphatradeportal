@@ -342,9 +342,11 @@ Implemented today:
 `POST /api/v1/orders` accepts an optional `Idempotency-Key` header. When a
 client supplies it, identical payloads replay the stored response during the
 configured TTL, a changed payload returns a conflict, and concurrent reuse is
-resolved through the unique key record. The current buyer client does not send
-this header, so replay protection is available but is not mandatory for every
-submission.
+resolved through the unique key record. The buyer SPA now sends a generated
+`buyer-order-<uuid>` key per cart fingerprint (`buyers-frontend/src/api/orders.ts`,
+`buyers-frontend/src/components/catalog/CartDrawer.tsx`): it deduplicates
+concurrent Confirm clicks and retries ambiguous submissions with the same key
+while the cart contents are unchanged; a changed cart generates a fresh key.
 
 Contract:
 
@@ -455,8 +457,9 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 
 Both groups use `auth-service/src/mailer.ts`: auth routes call it directly and
 FastAPI calls the authenticated `/internal/mail/send` endpoint. Production
-currently uses the Resend HTTPS API (`MAIL_PROVIDER=resend`); with
-`MAIL_FALLBACK_PROVIDER=smtp`, failed Resend delivery is retried through SMTP.
+uses the UseSend HTTPS gateway (`MAIL_PROVIDER=usesend`) with the approved
+`USESEND_FROM` mailbox; with `MAIL_FALLBACK_PROVIDER=resend`, failed UseSend
+delivery is retried through Resend using the same durable idempotency key.
 All 19 English templates use the official embedded ATC
 logo, brand palette, responsive email-safe HTML, matching plain text, and
 contextual details where available. Provider secrets remain deployment-only.
@@ -746,8 +749,10 @@ Runbook note:
 
 | Item | Current | Target |
 |------|---------|--------|
-| Database backup | Implemented | Automated `pg_dump` every 2 hours (`0 */2 * * *`, `scripts/backup-to-neon.sh`) to Neon with per-run email audit report; 14-day retention, off-server copy |
-| Restore testing | Local/manual `npm run test:operational` drill | Scheduled staging/production-media drill with retained result |
+| Database warm copy | Implemented | Fail-closed `pg_dump` every 2 hours (`0 */2 * * *`, `scripts/backup-to-neon.sh` with `set -Eeuo pipefail` and `ON_ERROR_STOP=1`) to Neon; not retained history |
+| Historical DB archive | Implemented | Hourly encrypted custom-format archive (`scripts/backup-postgres-archive.sh`: `age` + SHA-256, `rclone copy` to `RCLONE_DB_DEST`, hourly/daily/weekly/monthly promotion and tiered retention) |
+| Object-storage backup | Implemented | Append-preserving RustFS → SharePoint `rclone copy` (`scripts/backup-rustfs-to-sharepoint.sh`: 15-min recent with `--max-age 48h --no-traverse` + nightly full reconcile; verified by `scripts/verify-rustfs-backup.sh` and `scripts/verify-media-references.py`; systemd timers in `infra/systemd/`) |
+| Restore testing | Partial | Local `npm run test:operational` now exercises both the PostgreSQL restore and the test RustFS bucket with reference checks when Docker is available; production media/Neon recovery still requires separate operator verification |
 | RPO / RTO | Undefined | ≤ 24 h / ≤ 4 h (§17) |
 | Migration rollback | Alembic downgrades available per migration | Rollback runbook per release |
 | Config/secrets recovery | `.env` in deployment docs | Encrypted off-server copy of deployment env |
@@ -794,9 +799,10 @@ The release is production-ready when:
 
 1. All **Planned (high priority)** items — idempotency, order state machine with history, admin order processing — are Implemented and covered by tests 9 and 12; where the deployment enables the inventory module, stock reservation (test 8) and cancellation stock release (test 10) additionally pass.
 2. Hosted CI passes its unit/typecheck, documentation/API-contract, build, and
-   Compose-validation jobs. Before release, the local `npm run test:ci` gate
-   separately runs coverage, migrated PostgreSQL integration, and E2E suites;
-   a status row must not imply that those local gates ran in hosted CI.
+   Compose-validation jobs. Before release, the hosted `Release Gate` or local
+   `npm run test:ci` separately runs coverage, migrated PostgreSQL integration,
+   and blocking E2E suites; a status row must not imply that quarantine or
+   operational restore checks authorize deployment.
 3. §17 NFR targets signed off by stakeholders and measured in staging.
 4. One successful backup-restore drill documented.
 5. Security checklist §15 has no open items; VPS hardening (fail2ban, firewall, key-only SSH) closed per the infrastructure report.
@@ -832,7 +838,7 @@ intentionally bounded previews.
 | Cart & order submission with locking | Implemented | `backend/app/modules/orders/router.py`; row locking ordered by product id (§7.2) |
 | **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
 | **Abandoned reservation expiry** *(optional inventory module)* | Implemented | PostgreSQL worker locks stale submitted orders with `SKIP LOCKED`, releases outstanding reservations exactly once, cancels the order, and appends history; configured by `RESERVATION_EXPIRY_*` |
-| **Optional idempotent order creation** | Implemented | When supplied, `Idempotency-Key` + SHA-256 payload hash provide TTL-bound replay/conflict protection; the header is optional and the current buyer client omits it (§8.2); test_orders.py |
+| **Optional idempotent order creation** | Implemented | When supplied, `Idempotency-Key` + SHA-256 payload hash provide TTL-bound replay/conflict protection; the buyer SPA sends `buyer-order-<uuid>` per cart fingerprint, deduplicating concurrent clicks and retaining the key for retries (§8.2); test_orders.py |
 | **Reliability, diagnostics, and recoverability contract** | Implemented | `docs/RELIABILITY.md` classifies existing/partial/missing/incorrect/not-justified mechanisms and defines invariants/failure matrix; migration `025_reliability_invariants`; `npm run diagnose`; bounded DB/storage/provider boundaries; symmetric outbox recovery; graceful shutdown; staged automatic deployment rollback; deterministic unit/integration coverage |
 | **Immutable order snapshots** | Implemented | Buyer + product snapshots on Order/OrderItem at submission (§8.3); test_orders.py |
 | **Order state machine + history** | Implemented | `submitted → approved/rejected/cancelled`, `approved → processing/cancelled`, `processing → dispatched/cancelled`, `dispatched → delivered`; buyer cancellation is allowed through processing and blocked after dispatch; `backend/app/modules/orders/state_machine.py` + `order_status_history` (§9); test_orders.py |
@@ -852,7 +858,7 @@ intentionally bounded previews.
 | Localization shell | Implemented | Shared en/si/ta dictionaries, Buyer/Admin locale selection, runtime normalization, critical wording fixtures, and English fallback; Super Admin remains fixed to English (§12.1) |
 | si/ta product content & emails | Implemented | Catalog localized JSON fields, Admin translation editors, Buyer field-level fallback, locale-aware outbox payloads, and all 19 auth-service mail templates (§12.1) |
 | In-app notifications (API-backed) | Implemented | `backend/app/modules/notifications/router.py` + unread count in `/api/v1/portal`; order submission and buyer cancellation create individual active-admin/super-admin rows in the same transaction. Shared menus fetch, mark read, refresh the portal badge, route staff to the order workspace, and deep-link buyers to the exact order details drawer. |
-| Transactional email transport (Resend production, SMTP fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; provider chosen by `MAIL_PROVIDER`, with automatic fallback selected by `MAIL_FALLBACK_PROVIDER` |
+| Transactional email transport (UseSend production, Resend fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; UseSend JSON/Base64 delivery, approved sender enforcement, durable idempotency, and automatic Resend fallback selected by `MAIL_FALLBACK_PROVIDER` |
 | Professional branded transactional templates | Implemented | 19 English templates in `auth-service/src/templates.ts` (incl. `admin-order-submitted`, `admin-order-cancelled`, `promo-new-products`, `promo-promotional-offers`); official CID logo for SMTP/Resend, responsive HTML/plain-text parity, secure CTA fallbacks, and account/order context; covered by auth template/mailer and backend context tests |
 | Email outbox for reliability | Implemented | `backend/app/modules/notifications/outbox.py`; retry tracking, max 5 attempts (§11.2) |
 | SMS outbox for Text.lk delivery | Implemented | `backend/app/modules/notifications/sms_outbox.py`; durable queue with status/next-attempt/correlation tracking, flushed by the outbox worker (`modules/notifications/worker.py`); used by invoice links and promo broadcasts |
@@ -867,10 +873,10 @@ intentionally bounded previews.
 | End-to-end correlation and job lifecycle logging | Implemented | Nginx/auth-service/backend correlation propagation across HTTP hops plus standardized `job_started`/`job_completed`/`job_failed`/`job_retrying` observability in background workflows (workers, reservation expiry, image enhancement) |
 | Pagination contract | Implemented | Endpoint-specific offset limits plus cursor-based Catalog V2; portal list pages cap buyer/Admin rows at 10 (§13.4) |
 | CSRF + cookie hardening | Implemented | State-changing Better Auth browser requests validate trusted origins; production cookies are `HttpOnly`, `Secure`, `SameSite=Lax`, and base-domain scoped (§5.3); auth responses record only safe path/status/correlation diagnostics |
-| Automated backups + restore drills | Partial | Local/manual restore drill is implemented by `scripts/test-backup-restore.sh` and `npm run test:operational`; no scheduled hosted restore workflow is checked in, and production scheduling/retention require separate operational evidence (§19) |
+| Automated backups + restore drills | Partial | `scripts/test-backup-restore.sh` / `npm run test:operational` now exercises both the PostgreSQL restore and the test RustFS bucket with database reference checks when Docker is available; automated host scheduling now exists for Neon (`backup-to-neon.sh` every 2 h), media (`infra/systemd/alphatrade-*-backup.*` every 15 min + nightly reconcile), and historical DB archives (`backup-postgres-archive.sh`); production restore still requires separate operator verification and no scheduled hosted restore workflow is checked in (§19) |
 | PostgreSQL 18.4 runtime and major-upgrade safety | Implemented | Runtime/CI images are pinned to `postgres:18.4-alpine`; PostgreSQL 18's `/var/lib/postgresql` mount is used; §18 and `docs/PRODUCTION_DEPLOYMENT.md` require a verified logical restore into a fresh volume while retaining the PostgreSQL 16 rollback volume |
 | PostgreSQL 18 production performance profile | Implemented | Four-worker AIO (the VPS blocks `io_uring`), 512 MB shared buffers within a 2 GB limit, SSD planner/I/O concurrency, compressed WAL, smoother checkpoints, lower autovacuum thresholds, data/WAL I/O timing, `pg_stat_statements`, and bounded per-worker FastAPI pools; fsync, full-page writes, synchronous commit, and checksums remain enabled |
-| Release testing gates | Implemented with evidence split | Hosted CI runs unit/typecheck, documentation/API-contract, builds, and Compose validation. `npm run test:ci` is the local release gate for documentation, build, coverage, PostgreSQL integration, and E2E; restore verification remains a separate local/manual gate |
+| Release testing gates | Implemented with evidence split | Fast hosted CI runs unit/typecheck, documentation/API-contract, builds, and Compose validation. Hosted `Release Gate` and local `npm run test:ci` run documentation, build, coverage, PostgreSQL integration, and blocking E2E; quarantine and restore verification remain warn-only/manual gates |
 | Shared `BrandLogo` component | Implemented | `packages/shared/src/components/common/BrandLogo.tsx`; SVG logo with `variant` prop ("white" or default); used across all auth screens and headers |
 | Shared `Dialog` component | Implemented | `packages/shared/src/components/common/Dialog.tsx`; accessible modal with kicker/title/close label; replaces ad-hoc product modal and buyer status `window.prompt` |
 | Shared `ResponsiveTable` component | Implemented | `packages/shared/src/components/common/ResponsiveTable.tsx`; type-safe columns, mobile card layout via `data-label`, empty/loading states |
@@ -1003,7 +1009,7 @@ authenticated auth-service mail endpoint; Text.lk SMS messages are queued in
 auth-service tracker writes the metadata-only `communication_delivery_events`
 ledger using a unique outbox delivery key (native auth sends use a generated
 key). The centralized mailer selects the
-Resend HTTPS API in production or the supported STARTTLS SMTP fallback;
+UseSend HTTPS API in production or the supported Resend fallback;
 embeds the official logo by CID, and renders the shared professional HTML and
 plain-text templates. Failures stay `pending` and retry up to five attempts, so
 provider outages do not break ordering.
@@ -1041,7 +1047,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `packages/shared/src/components/common/` | Shared accessible UI primitives including `PasswordField`, `Dialog`, `ResponsiveTable`, `BrandLogo`, profile/session UI, and localized feedback patterns |
 | `auth-service/src/server.ts` | Production entrypoint composing the injected Hono app and Better Auth service |
 | `auth-service/src/app.ts`, `auth-service/src/auth-factory.ts` | Testable Hono and Better Auth factories; buyer registration rollback, mandatory mobile verification, auth routes, and internal admin endpoints |
-| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts`, `auth-service/src/mailer.ts`, `auth-service/src/otp-trace.ts` | Mandatory SMS plus supplemental-email buyer OTP policy; 19 professional mail definitions, shared official branding, contextual rendering, SMTP/Resend CID-logo delivery, and test-only OTP tracing |
+| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts`, `auth-service/src/mailer.ts`, `auth-service/src/otp-trace.ts` | Mandatory SMS plus supplemental-email buyer OTP policy; 19 professional mail definitions, shared official branding, contextual rendering, UseSend/Resend/SMTP delivery, and test-only OTP tracing |
 | `docker-compose.prod.yml` | Production topology: PostgreSQL 18.4 → migrate/auth-migrate → app/auth-service → nginx; persistent observability profile (Loki/Vector/Grafana) starts with `npm start`; Super Admin frontend is served via nginx |
 | `docker-compose.test.yml` | Isolated ephemeral PostgreSQL and Mailpit topology used by integration, browser, and restore tests; production services are not contacted |
 | `nginx/nginx.conf` | Routing rules for buyer, Admin, and Super Admin static roots plus auth-service and FastAPI API proxies |
@@ -1099,7 +1105,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Super Admin control plane | §5.4, §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/platform/auth/admin_client.py`, `backend/app/modules/administration/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
 | Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `025_reliability_invariants`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py`; core order/catalog/outbox checks in migration 025 |
-| Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Hosted `.github/workflows/ci.yml` runs unit/typecheck, docs/API-contract, builds, and Compose validation; integration, coverage, E2E, and restore drills are local commands, with `npm run test:ci` as the local release gate |
+| Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Hosted `.github/workflows/ci.yml` runs fast checks; `.github/workflows/release-gate.yml` runs coverage, integration, and blocking E2E; restore drills remain manual, with `npm run test:ci` as the complete local release gate |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Reliability and debugging | §17–§20 | `backend/app/platform/http/`, `database/`, `observability/`, `storage/`; durable feature jobs under `backend/app/modules/*`; `scripts/diagnose.py`; `infra/github-runners/deploy-commit` | Shared `ErrorBoundary`, request-ID-aware `RequestError`, `docs/RELIABILITY.md`, `docs/DEBUGGING.md`, and AI maps in `AGENTS.md` |
 | Daily production maintenance loop | §19 | — | `docs/MAINTAINER_LOG_OPERATIONS.md`: non-interactive credential policy, loopback Loki/Grafana observation, authenticated redacted API fallback, correlation tracing, validation/deployment gates, and post-deployment checks |

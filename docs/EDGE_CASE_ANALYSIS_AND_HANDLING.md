@@ -71,8 +71,11 @@ and [`backend/app/modules/buyers/locations.py`](../backend/app/modules/buyers/lo
 
 - `Idempotency-Key` is optional on `POST /api/v1/orders`. When supplied, the
   server stores a payload hash and supports TTL-bound replay/conflict handling.
-  The current buyer client does not send this header, so ordinary submissions
-  are not deduplicated by an idempotency key.
+  The buyer SPA generates `buyer-order-<uuid>` per cart fingerprint
+  (`buyers-frontend/src/api/orders.ts`, `buyers-frontend/src/components/catalog/CartDrawer.tsx`),
+  deduplicates concurrent Confirm clicks, and retries ambiguous submissions with
+  the same key while the cart is unchanged; a change to the cart generates a
+  fresh key.
 - The buyer may cancel an owned order while it is `submitted`, `approved`, or
   `processing`. Cancellation is rejected once the order is `dispatched` or
   `delivered`.
@@ -186,7 +189,7 @@ Authoritative sources:
 | Registration | SMS unavailable during account creation | `503 OTP_DELIVERY_UNAVAILABLE` plus cleanup attempt | `auth-service/src/app.ts`, `auth-service/src/otp-delivery.ts` |
 | Onboarding | Forged identity fields | Identity comes from verified JWT claims | `backend/app/modules/buyers/onboarding_router.py` |
 | Onboarding | Concurrent profile submission | Unique collision rolls back and returns the same identity's existing profile | `backend/app/modules/buyers/onboarding_router.py` |
-| Orders | Duplicate submit without a key | No idempotency guarantee; the header is optional | `backend/app/modules/orders/router.py` |
+| Orders | Duplicate submit without a key (raw API) | No idempotency guarantee; the buyer SPA generates `buyer-order-<uuid>` per cart fingerprint, so ordinary buyer submissions are deduplicated | `buyers-frontend/src/api/orders.ts`, `buyers-frontend/src/components/catalog/CartDrawer.tsx`, `backend/app/modules/orders/router.py` |
 | Orders | Duplicate submit with the same key and payload | Existing order is replayed within the configured TTL | `backend/app/modules/orders/router.py` |
 | Orders | Buyer cancellation during processing | Allowed; history/notifications are recorded and reservation release is applied when enabled | `backend/app/modules/orders/router.py`, `state_machine.py` |
 | Orders | Buyer cancellation after dispatch | Rejected by the state machine | `backend/app/modules/orders/state_machine.py` |
@@ -201,11 +204,10 @@ Authoritative sources:
 ## 4. Evidence boundaries
 
 Source inspection and automated tests establish repository behavior, not live
-provider or production behavior. The hosted CI workflow currently covers the
+provider or production behavior. The fast hosted CI workflow covers the
 unit/typecheck, documentation/API-contract, build, and Compose checks configured
-there. PostgreSQL integration, coverage, E2E, and the aggregate
-`npm run test:ci` release gate are local commands unless a specific run provides
-separate hosted evidence. Backup/restore verification is the separate
+there. The separate `Release Gate` workflow covers PostgreSQL integration,
+coverage, and blocking E2E before CD. Backup/restore verification is the separate
 local/manual `npm run test:operational` gate.
 
 Production claims require independent evidence for the deployed commit,

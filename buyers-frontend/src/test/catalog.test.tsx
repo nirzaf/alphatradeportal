@@ -258,8 +258,41 @@ describe("buyer catalog and cart", () => {
     expect(submitOrder).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
 
-    await waitFor(() => expect(submitOrder).toHaveBeenCalledWith([{ product_id: 1, quantity: 1 }]));
+    await waitFor(() => expect(submitOrder).toHaveBeenCalledWith(
+      [{ product_id: 1, quantity: 1 },
+      ],
+      expect.stringMatching(/^buyer-order-/),
+    ));
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-TEST"));
+  });
+
+  it("uses one idempotency key for duplicate clicks and a network-ambiguous retry", async () => {
+    let rejectSubmission: ((error: Error) => void) | undefined;
+    vi.mocked(submitOrder).mockImplementation((_items, _key) => new Promise((_resolve, reject) => {
+      rejectSubmission = reject;
+    }));
+    const showToast = vi.fn();
+
+    function RetryHarness() {
+      const cart = useCart();
+      return <><button onClick={() => cart.add(1)}>Seed cart</button><CartDrawer products={products} onClose={vi.fn()} showToast={showToast} /></>;
+    }
+
+    render(<RetryHarness />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    const confirmButton = screen.getByRole("button", { name: /Confirm and submit order/i });
+    fireEvent.click(confirmButton);
+    fireEvent.click(confirmButton);
+    await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+    const firstKey = vi.mocked(submitOrder).mock.calls[0]?.[1];
+    expect(firstKey).toMatch(/^buyer-order-/);
+
+    rejectSubmission?.(new Error("network timeout"));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/failed to submit/i)));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+    await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
   });
 
   it("reports order submission failures and keeps the cart", async () => {
