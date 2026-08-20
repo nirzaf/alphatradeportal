@@ -26,9 +26,6 @@ function normalizeMarkdownTarget(rawTarget) {
 
 const markdownFiles = gitLines(
   "ls-files",
-  "--cached",
-  "--others",
-  "--exclude-standard",
   "--",
   "*.md",
 ).sort();
@@ -47,7 +44,15 @@ const documentationIndex = existsSync(documentationIndexPath)
 for (const relativePath of markdownFiles) {
   const absolutePath = resolve(repositoryRoot, relativePath);
   const markdown = readFileSync(absolutePath, "utf8");
-  const h1Count = [...markdown.matchAll(/^#\s+\S.+$/gm)].length;
+  let insideFence = false;
+  const h1Count = markdown.split("\n").reduce((count, line) => {
+    const normalizedLine = line.replace(/\r$/, "");
+    if (/^\s*(```|~~~)/.test(normalizedLine)) {
+      insideFence = !insideFence;
+      return count;
+    }
+    return count + (!insideFence && /^#\s+\S.+$/.test(normalizedLine) ? 1 : 0);
+  }, 0);
 
   if (h1Count !== 1) {
     failures.push(`${relativePath}: expected exactly one level-one heading, found ${h1Count}`);
@@ -93,7 +98,11 @@ for (const relativePath of markdownFiles) {
   }
 }
 
-const migrationHead = execFileSync("python3", ["scripts/migration_head.py"], {
+const pythonCommand = process.platform === "win32" ? "py" : "python3";
+const pythonArguments = process.platform === "win32"
+  ? ["-3", "scripts/migration_head.py"]
+  : ["scripts/migration_head.py"];
+const migrationHead = execFileSync(pythonCommand, pythonArguments, {
   cwd: repositoryRoot,
   encoding: "utf8",
 }).trim();
