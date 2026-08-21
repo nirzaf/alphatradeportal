@@ -70,6 +70,9 @@ detached, and verifies that `HEAD` equals `GITHUB_SHA` before any checks run.
 The blocking and quarantine `Release Gate` jobs enforce the same identity
 invariant, so a pull-request gate cannot accidentally validate the current
 `main` checkout instead of the pull-request SHA.
+For changed-line coverage, the full gate points `origin/main` at the verified
+candidate's first parent; this supplies a deterministic merge base while the
+worktree remains on `GITHUB_SHA`.
 
 The fast workflow currently runs:
 
