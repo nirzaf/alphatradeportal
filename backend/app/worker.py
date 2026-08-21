@@ -10,6 +10,7 @@ from app.modules.notifications.worker import outbox_flush_loop
 from app.modules.orders.worker import invoice_cleanup_worker_loop, reservation_expiry_worker_loop
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import register_settings_provider
 
 
 def _worker_loops():
@@ -26,6 +27,7 @@ def _worker_loops():
 
 async def main() -> None:
     """Run all background worker loops supervised under an asyncio.TaskGroup."""
+    register_settings_provider(get_values)
     stop_requested = asyncio.Event()
     loop = asyncio.get_running_loop()
     for shutdown_signal in (signal.SIGTERM, signal.SIGINT):
