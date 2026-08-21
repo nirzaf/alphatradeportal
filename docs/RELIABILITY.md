@@ -81,6 +81,9 @@ persisted afterward; stale `processing` claims are recoverable.
 
 Product-image and media jobs use persisted attempts and leases. Original media
 remains active until an enhanced candidate is approved.
+The standalone worker registers the administration-owned runtime-settings
+provider before starting any loop, so worker feature flags and defaults match
+the API process.
 
 Archived invoice assets form a durable cleanup queue. The invoice cleanup loop
 uses `SKIP LOCKED`; successful object deletion marks the asset deleted, while a
