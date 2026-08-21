@@ -138,6 +138,8 @@ export default function LogsPanel() {
         <label className="grid gap-[5px] text-ink-muted text-[9px] font-black uppercase">
           <span>{t("logService")}</span>
           <select
+            name="log-service"
+            autoComplete="off"
             value={filters.service}
             onChange={(event) =>
               setFilters((current) => ({
@@ -156,6 +158,8 @@ export default function LogsPanel() {
         <label className="grid gap-[5px] text-ink-muted text-[9px] font-black uppercase">
           <span>{t("logLevel")}</span>
           <select
+            name="log-level"
+            autoComplete="off"
             value={filters.level}
             onChange={(event) =>
               setFilters((current) => ({
@@ -176,6 +180,9 @@ export default function LogsPanel() {
           <div className="flex items-center gap-[7px] px-2.5 h-10 rounded-md border border-border focus-within:border-brand">
             <Search size={16} />
             <input
+              name="log-search"
+              autoComplete="off"
+              spellCheck={false}
               value={filters.q}
               onChange={(event) =>
                 setFilters((current) => ({ ...current, q: event.target.value }))
@@ -188,6 +195,8 @@ export default function LogsPanel() {
         <label className="grid gap-[5px] text-ink-muted text-[9px] font-black uppercase">
           <span>{t("fromDate")}</span>
           <input
+            name="logs-from"
+            autoComplete="off"
             type="datetime-local"
             value={filters.from}
             onChange={(event) =>
@@ -202,6 +211,8 @@ export default function LogsPanel() {
         <label className="grid gap-[5px] text-ink-muted text-[9px] font-black uppercase">
           <span>{t("toDate")}</span>
           <input
+            name="logs-to"
+            autoComplete="off"
             type="datetime-local"
             value={filters.to}
             onChange={(event) =>
@@ -317,6 +328,9 @@ export default function LogsPanel() {
         <label className="grid gap-[5px] flex-1 text-[10px] font-extrabold">
           {t("correlationTrace")}
           <input
+            name="correlation-trace"
+            autoComplete="off"
+            spellCheck={false}
             value={traceId}
             onChange={(event) => setTraceId(event.target.value)}
             placeholder={t("correlationId")}

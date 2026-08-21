@@ -204,12 +204,37 @@ docker inspect -f '{{.State.Health.Status}}' alphatrade-db
 docker inspect -f '{{.State.Health.Status}}' alphatrade-rustfs
 docker inspect -f '{{.State.Health.Status}}' alphatrade-loki
 docker inspect -f '{{.State.Health.Status}}' alphatrade-vector
+docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' alphatrade-health-monitor
+docker logs --tail=20 alphatrade-health-monitor
 curl -fsS -o /dev/null http://127.0.0.1:3001/api/health
 docker ps --format '{{.ID}}\t{{.Names}}\t{{.Status}}' | awk '$2 ~ /^l4l-/'
 ```
 
 The L4L IDs and statuses must match the pre-release identity snapshot. Do not
 perform deeper L4L inspection.
+
+If the optional AWS monitor is provisioned, verify it independently of the
+VPS release:
+
+```bash
+aws lambda get-function \
+  --function-name alphatrade-external-health-check \
+  --region us-east-1 \
+  --query 'Configuration.{state:State,lastUpdate:LastUpdateStatus}'
+aws scheduler get-schedule \
+  --name alphatrade-health-check \
+  --group-name default \
+  --region us-east-1 \
+  --query '{state:State,expression:ScheduleExpression}'
+aws cloudwatch describe-alarms \
+  --alarm-names AlphaTrade-External-Health-Errors \
+  --region us-east-1 \
+  --query 'MetricAlarms[].{state:StateValue,actions:AlarmActions}'
+```
+
+These checks prove AWS resource configuration only; they do not prove the
+SNS email endpoint has been confirmed or that the optional Vector sink is
+enabled on the VPS.
 
 ## Service and port expectations
 

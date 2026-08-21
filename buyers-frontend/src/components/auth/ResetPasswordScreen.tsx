@@ -112,15 +112,9 @@ export default function ResetPasswordScreen() {
             </AsyncButton>
           </form>
           <div className="flex justify-center mt-6 pt-4 border-t border-slate-100 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                window.location.href = "/";
-              }}
-              className="border-0 bg-transparent text-brand font-bold cursor-pointer hover:underline"
-            >
+            <a href="/" className="text-brand font-bold hover:underline">
               {t("backToSignIn")}
-            </button>
+            </a>
           </div>
         </div>
       </section>

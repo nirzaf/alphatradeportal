@@ -392,6 +392,7 @@ const translations = {
     noOrderUpdatesDesc:
       "You will receive updates when your orders change status or are dispatched.",
     markAllAsRead: "Mark all as read",
+    markAsRead: "Mark as read",
     pendingReview: "Pending review",
     requestedAccess: "Requested access",
     viewAllNotifications: "View all notifications",
@@ -1667,6 +1668,7 @@ const translations = {
     noOrderUpdatesDesc:
       "உங்கள் ஆர்டர்கள் நிலை மாறும் போது அல்லது அனுப்பப்படும் போது அறிவிப்புகள் இங்கே தோன்றும்.",
     markAllAsRead: "அனைத்தையும் படித்ததாகக் குறிக்கவும்",
+    markAsRead: "படித்ததாகக் குறிக்கவும்",
     pendingReview: "மதிப்பாய்வு நிலுவையில் உள்ளது",
     requestedAccess: "அணுகல் கோரப்பட்டது",
     viewAllNotifications: "அனைத்து அறிவிப்புகளையும் காண்க",
@@ -2945,6 +2947,7 @@ const translations = {
     noOrderUpdatesDesc:
       "ඔබගේ ඇණවුම්වල තත්ත්වය වෙනස් වන විට හෝ පිටත් කරන විට ඔබට මෙහි දැනුම්දීම් ලැබෙනු ඇත.",
     markAllAsRead: "සියල්ල කියවූ ලෙස සලකුණු කරන්න",
+    markAsRead: "කියවූ ලෙස සලකුණු කරන්න",
     pendingReview: "සමාලෝචනය වෙමින් පවතී",
     requestedAccess: "ප්‍රවේශය ඉල්ලා ඇත",
     viewAllNotifications: "සියලු දැනුම්දීම් බලන්න",

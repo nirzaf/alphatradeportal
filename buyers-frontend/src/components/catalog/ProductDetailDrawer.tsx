@@ -119,7 +119,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
                 key={image}
                 type="button"
                 role="listitem"
-                className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
+                className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-[border-color,box-shadow,opacity] ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
                 aria-label={t("productImageNumber", { number: index + 1 })}
                 aria-current={selectedImage === index ? "true" : undefined}
                 onClick={() => setSelectedImage(index)}
@@ -282,7 +282,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
                     key={image}
                     type="button"
                     role="listitem"
-                    className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
+                    className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-[border-color,box-shadow,opacity] ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
                     aria-label={t("productImageNumber", { number: index + 1 })}
                     aria-current={selectedImage === index ? "true" : undefined}
                     onClick={() => setSelectedImage(index)}

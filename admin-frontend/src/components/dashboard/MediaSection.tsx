@@ -151,8 +151,7 @@ export default function MediaSection() {
     setSelectedAsset(null);
   }
 
-  function toggleMultiSelect(id: number, e: React.MouseEvent) {
-    e.stopPropagation();
+  function toggleMultiSelect(id: number) {
     setSelectedIds(curr =>
       curr.includes(id) ? curr.filter(item => item !== id) : [...curr, id]
     );
@@ -364,12 +363,17 @@ export default function MediaSection() {
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
         <div className="relative flex-1 min-w-[200px] flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
           <Search size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+          <label htmlFor="media-gallery-search" className="sr-only">{t("mediaSearchPlaceholder")}</label>
           <input
+            id="media-gallery-search"
+            name="media-gallery-search"
+            autoComplete="off"
+            aria-label={t("mediaSearchPlaceholder")}
             type="search"
             placeholder={t("mediaSearchPlaceholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2"
+            className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2 focus-visible:outline-none"
           />
         </div>
 
@@ -378,7 +382,7 @@ export default function MediaSection() {
             value={mimeType}
             onChange={(e) => setMimeType(e.target.value)}
             aria-label={t("allFormats")}
-            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none"
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none"
           >
             <option value="">{t("allFormats")}</option>
             <option value="image/jpeg">JPEG</option>
@@ -391,7 +395,7 @@ export default function MediaSection() {
             value={sort}
             onChange={(e) => setSort(e.target.value as any)}
             aria-label={t("sortField")}
-            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none"
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none"
           >
             <option value="newest">{t("newestFirst")}</option>
             <option value="oldest">{t("oldestFirst")}</option>
@@ -469,48 +473,50 @@ export default function MediaSection() {
                 return (
                   <article
                     key={asset.id}
-                    className={`group relative rounded-2xl border bg-white overflow-hidden shadow-xs hover:shadow-sm transition-all cursor-pointer ${isSelected ? "border-brand ring-2 ring-brand/30" : isMultiSelected ? "border-brand bg-brand-soft/20" : "border-slate-200 hover:border-slate-300"}`}
-                    onClick={() => handleSelectAsset(asset)}
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleSelectAsset(asset);
-                    }}
+                    className={`group relative rounded-2xl border bg-white overflow-hidden shadow-xs hover:shadow-sm transition-[border-color,box-shadow,background-color] ${isSelected ? "border-brand ring-2 ring-brand/30" : isMultiSelected ? "border-brand bg-brand-soft/20" : "border-slate-200 hover:border-slate-300"}`}
                   >
-                    <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
-                      <img src={displayUrl} alt={asset.altText || asset.title || asset.filename} className="size-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" />
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAsset(asset)}
+                      aria-label={asset.title || asset.filename}
+                      className="block w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+                    >
+                      <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
+                        <img src={displayUrl} alt={asset.altText || asset.title || asset.filename} className="size-full object-cover group-hover:scale-105 transition-transform duration-300" width={800} height={800} loading="lazy" />
 
-                      <button
-                        type="button"
-                        className={`absolute top-2 left-2 size-5 rounded-md border grid place-items-center cursor-pointer transition-all ${isMultiSelected ? "bg-brand border-brand text-white" : "bg-white/80 border-slate-300 text-transparent opacity-0 group-hover:opacity-100"}`}
-                        onClick={(e) => toggleMultiSelect(asset.id, e)}
-                        aria-label={t("selectMediaAsset")}
-                      >
-                        {isMultiSelected && <Check size={12} aria-hidden="true" />}
-                      </button>
+                        {asset.enhancedUrl && (
+                          <span className="absolute top-2 right-2 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center shadow-2xs" title={t("enhancedBadge")}>
+                            <Sparkles size={11} aria-hidden="true" />
+                            <span className="sr-only">{t("enhancedBadge")}</span>
+                          </span>
+                        )}
 
-                      {asset.enhancedUrl && (
-                        <span className="absolute top-2 right-2 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center shadow-2xs" title={t("enhancedBadge")}>
-                          <Sparkles size={11} aria-hidden="true" />
-                          <span className="sr-only">{t("enhancedBadge")}</span>
+                        {asset.usageCount > 0 && (
+                          <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold" title={t("usedInProducts", { count: asset.usageCount })}>
+                            {t("usedInProducts", { count: asset.usageCount })}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="p-2.5 bg-white border-t border-slate-100">
+                        <strong className="block text-xs font-bold text-ink truncate" title={asset.filename}>
+                          {asset.title || asset.filename}
+                        </strong>
+                        <span className="block text-[10px] text-slate-400 font-medium truncate mt-0.5">
+                          {asset.width && asset.height ? `${asset.width}×${asset.height} • ` : ""}
+                          {formatBytes(asset.sizeBytes)}
                         </span>
-                      )}
-
-                      {asset.usageCount > 0 && (
-                        <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold" title={t("usedInProducts", { count: asset.usageCount })}>
-                          {t("usedInProducts", { count: asset.usageCount })}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="p-2.5 bg-white border-t border-slate-100">
-                      <strong className="block text-xs font-bold text-ink truncate" title={asset.filename}>
-                        {asset.title || asset.filename}
-                      </strong>
-                      <span className="block text-[10px] text-slate-400 font-medium truncate mt-0.5">
-                        {asset.width && asset.height ? `${asset.width}×${asset.height} • ` : ""}
-                        {formatBytes(asset.sizeBytes)}
-                      </span>
-                    </div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      className={`absolute top-2 left-2 z-10 size-11 rounded-md border grid place-items-center cursor-pointer transition-[background-color,border-color,color,opacity] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${isMultiSelected ? "bg-brand border-brand text-white" : "bg-white/80 border-slate-300 text-transparent opacity-0 group-hover:opacity-100"}`}
+                      onClick={() => toggleMultiSelect(asset.id)}
+                      aria-label={t("selectMediaAsset")}
+                      aria-pressed={isMultiSelected}
+                    >
+                      {isMultiSelected && <Check size={12} aria-hidden="true" />}
+                    </button>
                   </article>
                 );
               })}
@@ -541,22 +547,37 @@ export default function MediaSection() {
                     return (
                       <tr
                         key={asset.id}
-                        className={`hover:bg-slate-50/50 cursor-pointer ${isSelected ? "bg-brand-soft/20" : isMultiSelected ? "bg-slate-50" : ""}`}
+                        tabIndex={0}
+                        aria-label={asset.title || asset.filename}
+                        className={`hover:bg-slate-50/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${isSelected ? "bg-brand-soft/20" : isMultiSelected ? "bg-slate-50" : ""}`}
                         onClick={() => handleSelectAsset(asset)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            handleSelectAsset(asset);
+                          }
+                        }}
                       >
-                        <td className="p-3" onClick={(e) => toggleMultiSelect(asset.id, e)}>
-                          <input
-                            type="checkbox"
-                            checked={isMultiSelected}
-                            onChange={() => {}}
-                            className="rounded text-brand focus:ring-brand cursor-pointer"
-                          />
+                        <td className="p-3">
+                          <label className="inline-flex size-11 items-center justify-center rounded-lg cursor-pointer focus-within:ring-2 focus-within:ring-brand" onClick={(event) => event.stopPropagation()}>
+                            <span className="sr-only">{t("selectMediaAsset")}</span>
+                            <input
+                              type="checkbox"
+                              checked={isMultiSelected}
+                              onChange={() => toggleMultiSelect(asset.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="rounded text-brand focus:ring-brand cursor-pointer"
+                              aria-label={t("selectMediaAsset")}
+                            />
+                          </label>
                         </td>
                         <td className="p-3">
                           <img
                             src={displayUrl}
                             alt=""
                             className="size-10 rounded-lg object-cover bg-slate-100"
+                            width={40}
+                            height={40}
                             loading="lazy"
                           />
                         </td>
@@ -644,6 +665,8 @@ export default function MediaSection() {
                       src={selectedAsset.publicUrl}
                       alt={selectedAsset.altText || selectedAsset.filename}
                       className="aspect-square rounded-lg object-cover bg-white w-full"
+                      width={800}
+                      height={800}
                     />
                     <figcaption className="text-[10px] font-bold text-center text-slate-400 uppercase">{t("originalImage")}</figcaption>
                   </figure>
@@ -653,6 +676,8 @@ export default function MediaSection() {
                         src={selectedAsset.enhancedUrl}
                         alt={selectedAsset.altText || selectedAsset.filename}
                         className="aspect-square rounded-lg object-cover bg-white w-full border border-purple-200"
+                        width={800}
+                        height={800}
                       />
                       <figcaption className="text-[10px] font-bold text-center text-purple-700 uppercase">{t("enhancedCandidate")}</figcaption>
                     </figure>
@@ -728,27 +753,37 @@ export default function MediaSection() {
               {/* Metadata list */}
               <dl className="space-y-3 text-xs">
                 <div className="space-y-1">
-                  <dt className="font-bold text-slate-700">{t("imageTitle")}</dt>
+                  <dt className="font-bold text-slate-700">
+                    <label htmlFor="media-asset-title">{t("imageTitle")}</label>
+                  </dt>
                   <dd>
                     <input
                       type="text"
+                      id="media-asset-title"
+                      name="media-asset-title"
+                      autoComplete="off"
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
                       placeholder={t("titlePlaceholder")}
-                      className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-ink focus:border-brand focus:outline-none"
+                      className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
                     />
                   </dd>
                 </div>
 
                 <div className="space-y-1">
-                  <dt className="font-bold text-slate-700">{t("altText")}</dt>
+                  <dt className="font-bold text-slate-700">
+                    <label htmlFor="media-asset-alt">{t("altText")}</label>
+                  </dt>
                   <dd>
                     <input
                       type="text"
+                      id="media-asset-alt"
+                      name="media-asset-alt"
+                      autoComplete="off"
                       value={editAlt}
                       onChange={(e) => setEditAlt(e.target.value)}
                       placeholder={t("altTextPlaceholder")}
-                      className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-ink focus:border-brand focus:outline-none"
+                      className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
                     />
                   </dd>
                 </div>

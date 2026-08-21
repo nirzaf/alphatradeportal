@@ -40,7 +40,7 @@ export function PromoBanner({
     <div
       role="region"
       aria-label={effectiveTitle}
-      className="promoBanner relative w-full mb-6 overflow-hidden rounded-2xl border border-border bg-surface-subtle shadow-card transition-all duration-300 hover:shadow-card-hover group"
+      className="promoBanner relative w-full mb-6 overflow-hidden rounded-2xl border border-border bg-surface-subtle shadow-card transition-[box-shadow] duration-300 hover:shadow-card-hover group"
     >
       <ContentWrapper
         {...linkProps}
@@ -51,7 +51,9 @@ export function PromoBanner({
           src={imageUrl}
           alt={effectiveTitle}
           role="img"
-          loading="lazy"
+          fetchPriority="high"
+          width={1600}
+          height={600}
           decoding="async"
           className="size-full max-h-[360px] w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]"
         />
@@ -87,7 +89,7 @@ export function PromoBanner({
                         onCtaClick();
                       }
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-ink hover:bg-slate-100 active:scale-95 text-xs font-bold transition-all shadow-md cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-ink hover:bg-slate-100 active:scale-95 text-xs font-bold transition-[background-color,color,box-shadow,transform] shadow-md cursor-pointer"
                   >
                     <span>{effectiveCta}</span>
                     <ArrowRight size={14} aria-hidden="true" />

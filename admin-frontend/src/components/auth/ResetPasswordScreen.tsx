@@ -36,7 +36,7 @@ export default function ResetPasswordScreen() {
         <AsyncButton className="w-full min-h-[48px] rounded-xl font-bold text-sm cursor-pointer" type="submit" pending={saving} pendingLabel={t("saving")}>{t("updatePassword")}</AsyncButton>
       </form>
       <div className="flex justify-center mt-6 pt-4 border-t border-slate-100 text-xs">
-        <button className="border-0 bg-transparent text-brand font-bold cursor-pointer hover:underline" type="button" onClick={() => { window.location.href = "/"; }}>{t("backToSignIn")}</button>
+        <a className="text-brand font-bold hover:underline" href="/">{t("backToSignIn")}</a>
       </div>
     </AdminAuthShell>
   );

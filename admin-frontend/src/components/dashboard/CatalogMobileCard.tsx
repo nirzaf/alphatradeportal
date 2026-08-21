@@ -19,7 +19,7 @@ export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus }:
     <article className="rounded-xl border border-border bg-white p-3 shadow-sm">
       <button type="button" className="flex w-full min-w-0 items-center gap-3 text-left focus-visible:outline focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:outline-offset-2" onClick={() => onOpen(product)} aria-label={t("openProductDetailsAction", { name: product.name })}>
         <span className="relative flex size-[clamp(5rem,26vw,7rem)] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-          {images[0] ? <img src={images[0]} alt={product.name} className="size-full object-contain" loading="lazy" decoding="async" /> : <Package size={28} className="text-slate-400" aria-hidden="true" />}
+          {images[0] ? <img src={images[0]} alt={product.name} className="size-full object-contain" width={160} height={160} loading="lazy" decoding="async" /> : <Package size={28} className="text-slate-400" aria-hidden="true" />}
           {images.length > 1 && <span className="absolute bottom-1 right-1 rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white">+{images.length - 1}</span>}
         </span>
         <span className="min-w-0 flex-1">

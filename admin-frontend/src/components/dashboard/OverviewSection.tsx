@@ -106,7 +106,7 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
                     <b className="text-ink">{value.toFixed(1)}%</b>
                   </div>
                   <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${value}%` }} />
+                    <div className="h-full rounded-full bg-brand transition-[width,background-color] duration-500" style={{ width: `${value}%` }} />
                   </div>
                 </div>
               );

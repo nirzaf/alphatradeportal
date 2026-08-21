@@ -261,7 +261,7 @@ export default function LoginScreen() {
           <div className="flex items-center justify-between gap-5 mb-[25px]">
             <a
               className="flex items-center gap-2.5 no-underline text-ink min-w-0"
-              href="#"
+              href="/"
               aria-label="ALPHA TRADE CENTRE"
             >
               <BrandLogo />

@@ -25,8 +25,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             id={selectId}
             aria-invalid={Boolean(error)}
             className={cn(
-              "w-full min-h-[44px] pl-3.5 pr-10 py-2 text-sm text-ink bg-surface border border-border rounded-xl appearance-none transition-all duration-200 cursor-pointer",
-              "focus:outline-none focus:border-brand focus:ring-3 focus:ring-brand-soft",
+              "w-full min-h-[44px] pl-3.5 pr-10 py-2 text-sm text-ink bg-surface border border-border rounded-xl appearance-none transition-[background-color,border-color,color,box-shadow] duration-200 cursor-pointer",
+              "focus-visible:outline-none focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand-soft",
               "disabled:bg-surface-muted disabled:text-ink-subtle disabled:cursor-not-allowed",
               error && "border-error focus:border-error focus:ring-error-soft",
               className

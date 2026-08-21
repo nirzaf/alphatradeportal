@@ -91,7 +91,7 @@ async def override_decision(
             "businessName": order.business_name or "",
             "orderNumber": order.order_number,
             "status": decision,
-            "reason": reason,
+            "reason": reason or "",
         },
         entity_type="order",
         entity_id=order.order_number,

@@ -93,6 +93,17 @@ describe("super-admin portal", () => {
     expect(window.localStorage.getItem("atc.superadmin.sidebarCollapsed")).toBe("1");
   });
 
+  it("supports date-range reporting controls in the overview", async () => {
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
+    expect(screen.getByLabelText("From date")).toBeTruthy();
+    expect(screen.getByLabelText("To date")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply period" }));
+    await waitFor(() => expect(api.cockpitSummary).toHaveBeenCalled());
+  });
+
   it("filters communication usage by date range and month and renders metric cards", async () => {
     render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Communication Usage" }));

@@ -1174,7 +1174,7 @@ function AdminDashboardContent({
           {[1, 2, 3].map((step) => (
             <span
               key={step}
-              className={`size-2 rounded-full transition-all duration-350 ${
+              className={`size-2 rounded-full transition-[transform,box-shadow,opacity] duration-350 ${
                 step <= progress.step
                   ? "bg-brand scale-130 shadow-[0_0_8px_rgba(237,28,36,0.4)] animate-enhancement-step-pulse"
                   : "bg-border-dark"
@@ -1282,6 +1282,8 @@ function AdminDashboardContent({
                         src={item.originalUrl}
                         alt={t("originalImage")}
                         className="aspect-square rounded-lg object-cover bg-slate-50 w-full border border-slate-200"
+                        width={800}
+                        height={800}
                       />
                       <figcaption className="text-[10px] font-bold text-center text-slate-400 uppercase">
                         {t("originalImage")}
@@ -1294,12 +1296,16 @@ function AdminDashboardContent({
                           src={item.candidateUrl}
                           alt={t("enhancedCandidate")}
                           className="aspect-square rounded-lg object-cover bg-slate-50 w-full border border-purple-200"
+                          width={800}
+                          height={800}
                         />
                       ) : item.status === "approved" && item.optimizedUrl ? (
                         <img
                           src={item.optimizedUrl}
                           alt={t("enhancedCandidate")}
                           className="aspect-square rounded-lg object-cover bg-slate-50 w-full border border-purple-200"
+                          width={800}
+                          height={800}
                         />
                       ) : (
                         (renderEnhancementProgress(item) ?? (
@@ -1594,7 +1600,7 @@ function AdminDashboardContent({
       {/* Sidebar Navigation */}
       <aside
         id="admin-dashboard-navigation"
-        className={`fixed lg:sticky top-0 left-0 h-dvh lg:h-[calc(100dvh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+                        className={`fixed lg:sticky top-0 left-0 h-dvh lg:h-[calc(100dvh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-[width,transform] duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         aria-label={t("adminConsole")}
       >
         <div
@@ -1625,7 +1631,7 @@ function AdminDashboardContent({
           </div>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
               navCollapsed
                 ? "size-10 mx-auto justify-center"
                 : "w-full gap-3 px-3 py-2.5"
@@ -1642,7 +1648,7 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
               navCollapsed
                 ? "size-10 mx-auto justify-center"
                 : "w-full gap-3 px-3 py-2.5"
@@ -1659,7 +1665,7 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
               navCollapsed
                 ? "size-10 mx-auto justify-center"
                 : "w-full gap-3 px-3 py-2.5"
@@ -1676,7 +1682,7 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
               navCollapsed
                 ? "size-10 mx-auto justify-center"
                 : "w-full gap-3 px-3 py-2.5"
@@ -1693,7 +1699,7 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
               navCollapsed
                 ? "size-10 mx-auto justify-center"
                 : "w-full gap-3 px-3 py-2.5"
@@ -1710,7 +1716,7 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
               navCollapsed
                 ? "size-10 mx-auto justify-center"
                 : "w-full gap-3 px-3 py-2.5"
@@ -1728,7 +1734,7 @@ function AdminDashboardContent({
 
           <button
             data-testid="admin-manual-nav"
-            className={`flex items-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
               navCollapsed
                 ? "size-10 mx-auto justify-center"
                 : "w-full gap-3 px-3 py-2.5"

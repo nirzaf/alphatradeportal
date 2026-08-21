@@ -73,7 +73,7 @@ export function CatalogHero({
             <button
               type="button"
               onClick={onSupplierAssurance}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/25 hover:border-white/50 rounded-xl transition-all cursor-pointer backdrop-blur-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/25 hover:border-white/50 rounded-xl transition-[background-color,border-color,color] cursor-pointer backdrop-blur-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <PackageCheck size={16} aria-hidden="true" />
               <span>{t("verifiedSuppliers")}</span>

@@ -110,13 +110,13 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
       <aside className="hidden md:flex flex-col justify-between bg-white border-r border-slate-200 p-5">
         <div className="space-y-1">
           <span className="block px-3 py-2 text-[10px] font-black tracking-widest text-slate-400 uppercase">{t("buyerPortal")}</span>
-          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${section === "overview" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "overview" ? "page" : undefined} onClick={() => setSection("overview")}><LayoutDashboard size={17} aria-hidden="true" /> {t("overview")}</button>
-          <button type="button" className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${section === "orders" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "orders" ? "page" : undefined} onClick={() => setSection("orders")}>
+          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-[background-color,color,box-shadow] ${section === "overview" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "overview" ? "page" : undefined} onClick={() => setSection("overview")}><LayoutDashboard size={17} aria-hidden="true" /> {t("overview")}</button>
+          <button type="button" className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-[background-color,color,box-shadow] ${section === "orders" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "orders" ? "page" : undefined} onClick={() => setSection("orders")}>
             <span className="flex items-center gap-2.5"><ShoppingBag size={17} aria-hidden="true" /> {t("myOrders")}</span>
             <em className="not-italic size-5 rounded-full bg-brand text-white text-[10px] font-extrabold flex items-center justify-center">{formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)}</em>
           </button>
-          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${section === "saved" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "saved" ? "page" : undefined} onClick={() => setSection("saved")}><Heart size={17} aria-hidden="true" /> {t("savedProducts")}</button>
-          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${section === "reorders" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "reorders" ? "page" : undefined} onClick={() => setSection("reorders")}><RefreshCw size={17} aria-hidden="true" /> {t("reorderLists")}</button>
+          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-[background-color,color,box-shadow] ${section === "saved" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "saved" ? "page" : undefined} onClick={() => setSection("saved")}><Heart size={17} aria-hidden="true" /> {t("savedProducts")}</button>
+          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-[background-color,color,box-shadow] ${section === "reorders" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "reorders" ? "page" : undefined} onClick={() => setSection("reorders")}><RefreshCw size={17} aria-hidden="true" /> {t("reorderLists")}</button>
         </div>
         <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center gap-2.5 text-emerald-800">
           <UserCheck size={20} className="shrink-0 text-emerald-600" aria-hidden="true" />
@@ -170,7 +170,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                         <span
                           title={`${month.label}: ${formatCurrency(month.total)}`}
                           style={{ height: `${month.height}%` }}
-                          className={`w-full max-w-[36px] rounded-t-lg transition-all ${i === monthlySpend.length - 1 ? "bg-brand" : "bg-slate-200 hover:bg-slate-300"}`}
+                          className={`w-full max-w-[36px] rounded-t-lg transition-[height,background-color] ${i === monthlySpend.length - 1 ? "bg-brand" : "bg-slate-200 hover:bg-slate-300"}`}
                         />
                         <small className="text-[10px] font-bold text-slate-400 uppercase">{month.label}</small>
                       </div>

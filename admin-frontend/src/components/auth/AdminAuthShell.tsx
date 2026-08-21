@@ -17,11 +17,11 @@ export default function AdminAuthShell({ eyebrow, title, description, children, 
 
   return (
     <main className="min-h-dvh flex items-center justify-center p-4 sm:p-6 bg-slate-100">
-      <section className="w-full max-w-[460px] rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden" aria-labelledby={titleId}>
-        <header className="flex items-center justify-between gap-4 p-5 sm:p-6 border-b border-slate-100 bg-slate-50/50">
-          <a className="flex items-center gap-3 no-underline text-ink" href="/" aria-label={t("secureTradePortal")}>
+      <section className="min-w-0 w-full max-w-[460px] rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden" aria-labelledby={titleId}>
+        <header className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6 border-b border-slate-100 bg-slate-50/50">
+          <a className="flex min-w-0 flex-1 items-center gap-3 no-underline text-ink" href="/" aria-label={t("secureTradePortal")}>
             <span className="size-10 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center p-1.5"><BrandLogo /></span>
-            <span className="flex flex-col text-left">
+            <span className="min-w-0 flex flex-col text-left">
               <strong className="font-display font-extrabold text-sm text-ink leading-none">{t("brandName")}</strong>
               <small className="text-[11px] text-ink-muted mt-1 leading-none">{t("adminConsole")}</small>
             </span>
@@ -40,8 +40,8 @@ export default function AdminAuthShell({ eyebrow, title, description, children, 
           {children}
         </div>
 
-        <footer className="flex items-center justify-between gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5"><LockKeyhole size={14} aria-hidden="true" /> {t("adminSecurityNotice")}</span>
+        <footer className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50 text-xs text-slate-500">
+          <span className="min-w-0 flex flex-1 items-center gap-1.5 break-words"><LockKeyhole size={14} aria-hidden="true" /> {t("adminSecurityNotice")}</span>
           {footer}
         </footer>
       </section>

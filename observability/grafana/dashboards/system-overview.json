@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Cross-service request latency, error, and log traffic dashboard for AlphaTrade services.",
+  "description": "Free self-hosted AlphaTrade monitoring: cross-service request health, worker/outbox failures, backlog signals, and edge health checks.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "gnetId": null,
@@ -192,6 +192,66 @@
       ],
       "gridPos": { "h": 10, "w": 24, "x": 0, "y": 34 },
       "id": 9
+    },
+    {
+      "type": "timeseries",
+      "title": "Worker Supervision Failures",
+      "description": "A non-zero value means the dedicated worker supervisor failed and requires operator review.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service=\"ckc-worker-1\"} | json | action=\"worker.supervision_failed\" [5m]))",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 7, "w": 6, "x": 0, "y": 44 },
+      "id": 10
+    },
+    {
+      "type": "timeseries",
+      "title": "Outbox Flush Failures",
+      "description": "Background email/SMS outbox flush failures from the dedicated worker.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service=\"ckc-worker-1\"} | json | action=\"background.outbox.flush_failed\" [5m]))",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 7, "w": 6, "x": 6, "y": 44 },
+      "id": 11
+    },
+    {
+      "type": "timeseries",
+      "title": "Outbox Backlog Warnings",
+      "description": "Backlog snapshots above the configured pending or failed threshold.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service=\"alphatrade-app\"} | json | action=\"email.outbox.backlog\" | warning=\"true\" [5m]))",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 7, "w": 6, "x": 12, "y": 44 },
+      "id": 12
+    },
+    {
+      "type": "timeseries",
+      "title": "Health Monitor Failures",
+      "description": "Five-minute checks of buyer, Admin, Super Admin, readiness, and JWKS surfaces.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service=\"alphatrade-health-monitor\"} | json | action=\"monitor.health_check\" | outcome=\"failure\" [5m]))",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "gridPos": { "h": 7, "w": 6, "x": 18, "y": 44 },
+      "id": 13
     }
   ],
   "schemaVersion": 39,

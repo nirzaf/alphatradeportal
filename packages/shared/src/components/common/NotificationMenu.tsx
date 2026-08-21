@@ -295,7 +295,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               <button
                 type="button"
                 onClick={() => setAdminTab("approvals")}
-                className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   adminTab === "approvals"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
                     : "text-slate-600 hover:text-slate-900"
@@ -312,7 +312,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               <button
                 type="button"
                 onClick={() => setAdminTab("activity")}
-                className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   adminTab === "activity"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
                     : "text-slate-600 hover:text-slate-900"
@@ -327,7 +327,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               <button
                 type="button"
                 onClick={() => setBuyerTab("all")}
-                className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   buyerTab === "all"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
                     : "text-slate-600 hover:text-slate-900"
@@ -343,7 +343,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               <button
                 type="button"
                 onClick={() => setBuyerTab("unread")}
-                className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   buyerTab === "unread"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
                     : "text-slate-600 hover:text-slate-900"
@@ -378,7 +378,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                 return (
                   <div
                     key={buyer.id}
-                    className="p-3 mx-2 my-1 rounded-xl bg-white hover:bg-slate-50 border border-transparent hover:border-slate-200/60 transition-all flex items-start gap-3 group"
+                    className="p-3 mx-2 my-1 rounded-xl bg-white hover:bg-slate-50 border border-transparent hover:border-slate-200/60 transition-[background-color,border-color,box-shadow] flex items-start gap-3 group"
                   >
                     <span className="size-10 rounded-xl bg-gradient-to-br from-brand to-rose-600 text-white font-display font-extrabold text-xs grid place-items-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
                       {initials}
@@ -488,67 +488,65 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                 (localizedNotificationText(notification, "title").toLowerCase().includes("delivered") || localizedNotificationText(notification, "body").toLowerCase().includes("delivered"));
 
               return (
-                <div
+                <article
                   key={notification.id}
-                  role={notification.entity_type === "order" && notification.entity_id ? "button" : undefined}
-                  tabIndex={notification.entity_type === "order" && notification.entity_id ? 0 : undefined}
-                  onClick={() => void handleBuyerNotificationClick(notification)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      void handleBuyerNotificationClick(notification);
-                    }
-                  }}
-                  className={`mx-2 my-1 p-3 rounded-xl transition-all flex items-start gap-3 cursor-pointer group ${
+                  className={`mx-2 my-1 rounded-xl transition-[background-color,border-color,box-shadow] overflow-hidden group ${
                     notification.read
                       ? "bg-white hover:bg-slate-50 border border-transparent hover:border-slate-200/60"
                       : "bg-brand/5 hover:bg-brand/10 border border-brand/15 shadow-2xs"
                   }`}
                 >
-                  <span
-                    className={`size-9 rounded-xl grid place-items-center shrink-0 shadow-2xs transition-transform group-hover:scale-105 ${
-                      isDelivered ? "bg-emerald-50 text-emerald-600 border border-emerald-200/50" : "bg-brand-soft text-brand border border-brand/20"
-                    }`}
+                  <button
+                    type="button"
+                    onClick={() => void handleBuyerNotificationClick(notification)}
+                    aria-label={localizedNotificationText(notification, "title")}
+                    className="flex w-full items-start gap-3 p-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
                   >
-                    {isDelivered ? <PackageCheck size={16} aria-hidden="true" /> : <Truck size={16} aria-hidden="true" />}
-                  </span>
+                    <span
+                      className={`size-9 rounded-xl grid place-items-center shrink-0 shadow-2xs transition-transform group-hover:scale-105 ${
+                        isDelivered ? "bg-emerald-50 text-emerald-600 border border-emerald-200/50" : "bg-brand-soft text-brand border border-brand/20"
+                      }`}
+                    >
+                      {isDelivered ? <PackageCheck size={16} aria-hidden="true" /> : <Truck size={16} aria-hidden="true" />}
+                    </span>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <b
-                        className={`text-xs truncate transition-colors ${
-                          notification.read ? "text-slate-800 group-hover:text-brand" : "text-slate-950 font-extrabold text-brand-dark"
-                        }`}
-                      >
-                        {localizedNotificationText(notification, "title")}
-                      </b>
-                      {!notification.read && (
-                        <span className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0" aria-label="Unread" />
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
-                      {localizedNotificationText(notification, "body") || formatDate(notification.created_at)}
-                    </p>
-                    <div className="flex items-center justify-between mt-1.5 pt-1 border-t border-slate-100/60">
-                      <span className="flex items-center gap-1 text-[10px] text-slate-400 font-medium">
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-1.5">
+                        <b
+                          className={`text-xs truncate transition-colors ${
+                            notification.read ? "text-slate-800 group-hover:text-brand" : "text-slate-950 font-extrabold text-brand-dark"
+                          }`}
+                        >
+                          {localizedNotificationText(notification, "title")}
+                        </b>
+                        {!notification.read && (
+                          <span className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0" aria-label="Unread" />
+                        )}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
+                        {localizedNotificationText(notification, "body") || formatDate(notification.created_at)}
+                      </span>
+                      <span className="flex items-center gap-1 text-[10px] text-slate-400 font-medium mt-1.5 pt-1 border-t border-slate-100/60">
                         <Clock size={10} aria-hidden="true" />
                         {formatDate(notification.created_at)}
                       </span>
-                      {!notification.read && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void markRead(notification);
-                          }}
-                          className="text-[10px] font-bold text-brand hover:underline"
-                        >
-                          {t("markAllAsRead")}
-                        </button>
-                      )}
+                    </span>
+                    {notification.entity_type === "order" && notification.entity_id && (
+                      <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0 mt-2" aria-hidden="true" />
+                    )}
+                  </button>
+                  {!notification.read && (
+                    <div className="flex justify-end px-3 pb-2">
+                      <button
+                        type="button"
+                        onClick={() => void markRead(notification)}
+                        className="min-h-11 px-2 text-[10px] font-bold text-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md"
+                      >
+                        {t("markAsRead")}
+                      </button>
                     </div>
-                  </div>
-                </div>
+                  )}
+                </article>
               );
             })}
           </>

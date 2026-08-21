@@ -202,7 +202,7 @@ export default function ProfileModal({ user, onClose }: Props) {
               value={form.business_name}
               onChange={setField("business_name")}
               maxLength={160}
-              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus:border-brand focus:ring-3 focus:ring-brand/15"
+              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
             />
           </label>
           <label className="block font-bold text-ink-muted text-xs mb-3.5">
@@ -213,7 +213,7 @@ export default function ProfileModal({ user, onClose }: Props) {
               value={form.contact_name}
               onChange={setField("contact_name")}
               maxLength={120}
-              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus:border-brand focus:ring-3 focus:ring-brand/15"
+              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
             />
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -225,7 +225,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                 value={form.district}
                 onChange={setField("district")}
                 maxLength={80}
-                className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus:border-brand focus:ring-3 focus:ring-brand/15"
+              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
               />
             </label>
             <label className="block font-bold text-ink-muted text-xs mb-3.5">
@@ -236,7 +236,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                 value={form.business_type}
                 onChange={setField("business_type")}
                 maxLength={80}
-                className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus:border-brand focus:ring-3 focus:ring-brand/15"
+              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
               />
             </label>
           </div>
@@ -276,7 +276,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                   value={emailDraft}
                   onChange={(event) => setEmailDraft(event.target.value)}
                   disabled={emailSaving}
-                  className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus:border-brand focus:ring-3 focus:ring-brand/15 disabled:opacity-60"
+                  className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15 disabled:opacity-60"
                 />
               </label>
               {emailPending && (
@@ -317,7 +317,7 @@ export default function ProfileModal({ user, onClose }: Props) {
               value={phoneDraft}
               onChange={(event) => setPhoneDraft(event.target.value)}
               disabled={phoneSaving || phoneStep === "verify"}
-              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus:border-brand focus:ring-3 focus:ring-brand/15 disabled:opacity-60"
+              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15 disabled:opacity-60"
             />
           </label>
           {phoneStep === "verify" && (
@@ -331,7 +331,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                 onChange={(event) =>
                   setPhoneOtp(event.target.value.replace(/\D/g, ""))
                 }
-                className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus:border-brand focus:ring-3 focus:ring-brand/15"
+              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
               />
             </label>
           )}

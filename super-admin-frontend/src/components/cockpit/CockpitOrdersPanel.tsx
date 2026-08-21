@@ -7,7 +7,8 @@ const statusKeys: Record<string, string> = {
   submitted: "cockpitStatusSubmitted", approved: "cockpitStatusApproved", rejected: "cockpitStatusRejected",
   processing: "cockpitStatusProcessing", dispatched: "cockpitStatusDispatched", delivered: "cockpitStatusDelivered", cancelled: "cockpitStatusCancelled",
 };
-const amount = (value: string | number) => Number(value || 0).toLocaleString("en-LK", { maximumFractionDigits: 2 });
+const amountFormatter = new Intl.NumberFormat("en-LK", { maximumFractionDigits: 2 });
+const amount = (value: string | number) => amountFormatter.format(Number(value || 0));
 
 export default function CockpitOrdersPanel({ summary, onNavigate }: Props) {
   const { t, formatDate } = useLanguage();

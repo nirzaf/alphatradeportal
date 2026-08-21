@@ -55,6 +55,34 @@ test("all mail templates use the complete official branded shell", () => {
     assert.match(rendered.text, /© 2026 Alpha Trade Centre/, template);
     assert.doesNotMatch(rendered.html, /\bundefined\b/, template);
     assert.doesNotMatch(rendered.text, /\bundefined\b/, template);
+    assert.doesNotMatch(rendered.html, /\bnull\b/, template);
+    assert.doesNotMatch(rendered.text, /\bnull\b/, template);
+  }
+});
+
+test("null-like mail data is normalized without leaking literal values", () => {
+  for (const template of MAIL_TEMPLATE_NAMES) {
+    const rendered = renderTemplate(template, "recipient@example.com", {
+      name: null,
+      buyerName: null,
+      businessName: null,
+      orderNumber: null,
+      status: null,
+      reason: null,
+      totalAmount: null,
+      itemCount: null,
+      contactName: null,
+      deliveryAddress: null,
+      code: null,
+      url: null,
+      bannerUrl: null,
+      linkUrl: null,
+      portalUrl: null,
+    }, brandContext);
+
+    for (const output of [rendered.subject, rendered.html, rendered.text]) {
+      assert.doesNotMatch(output, /\b(?:null|undefined)\b/i, `${template} leaked a null-like value`);
+    }
   }
 });
 
@@ -125,4 +153,52 @@ test("dynamic HTML is escaped and unsafe action URLs are omitted", () => {
   assert.match(rendered.html, /&lt;script&gt;/);
   assert.doesNotMatch(rendered.html, /javascript:/i);
   assert.doesNotMatch(rendered.html, /Reset password<\/a>/);
+});
+
+test("contextual fallbacks preserve useful order and account updates", () => {
+  const order = renderTemplate("order-status-update", "buyer@example.com", {
+    name: "Buyer",
+    orderNumber: "AT-100",
+    status: null,
+    reason: "",
+  }, brandContext);
+  assert.match(order.subject, /Status update available/);
+  assert.match(order.text, /Current status: Status Update Available/);
+  assert.match(order.text, /Reason \/ update: No additional update was provided\./);
+
+  const rejected = renderTemplate("application-rejected", "buyer@example.com", {
+    name: "Buyer",
+    businessName: null,
+    reason: null,
+  }, brandContext);
+  assert.match(rejected.text, /Business account: Your business account/);
+  assert.match(rejected.text, /Reason \/ update: Please contact Alpha Trade Centre for more information\./);
+
+  const cancelled = renderTemplate("admin-order-cancelled", "admin@example.com", {
+    name: "Admin",
+    orderNumber: "AT-100",
+    reason: null,
+  }, brandContext);
+  assert.match(cancelled.text, /Buyer account/);
+  assert.match(cancelled.text, /Cancellation reason: Cancelled by buyer/);
+});
+
+test("missing promotional and security values fail safely", () => {
+  const promo = renderTemplate("promo-new-products", "buyer@example.com", {
+    buyerName: null,
+    businessName: null,
+    bannerUrl: null,
+    linkUrl: null,
+  }, brandContext);
+  assert.match(promo.text, /Hello there,/);
+  assert.match(promo.text, /https:\/\/alphatradecentre\.com/);
+  assert.doesNotMatch(promo.html, /banner\.jpg/);
+
+  const otp = renderTemplate("admin-otp", "admin@example.com", { name: "Admin", code: null }, brandContext);
+  assert.match(otp.text, /verification code is unavailable/i);
+  assert.doesNotMatch(otp.html, />0{6}</);
+
+  const reset = renderTemplate("reset-password", "admin@example.com", { name: "Admin", url: null }, brandContext);
+  assert.match(reset.text, /secure link is unavailable/i);
+  assert.doesNotMatch(reset.html, /Reset password<\/a>/);
 });

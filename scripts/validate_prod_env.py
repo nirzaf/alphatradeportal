@@ -108,7 +108,43 @@ def validate_production_env(env_path: Path) -> list[str]:
     if env.get("OTP_TRACE_ENABLED", "").lower() in ("true", "1", "yes"):
         errors.append("OTP_TRACE_ENABLED is forbidden in production environments.")
 
-    # 4. SMS Provider Validation
+    # 4. Local monitoring plus optional off-host CloudWatch validation.
+    health_monitor_public = env.get("HEALTH_MONITOR_PUBLIC", "false").lower().strip()
+    if health_monitor_public not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+        errors.append("HEALTH_MONITOR_PUBLIC must be a boolean value.")
+
+    for key, minimum, maximum in (
+        ("HEALTH_MONITOR_INTERVAL_SECONDS", 30, 86400),
+        ("HEALTH_MONITOR_TIMEOUT_SECONDS", 1, 30),
+        ("HEALTH_MONITOR_MAX_ATTEMPTS", 1, 5),
+    ):
+        raw_value = env.get(key, "")
+        if not raw_value:
+            continue
+        try:
+            numeric_value = float(raw_value) if key != "HEALTH_MONITOR_MAX_ATTEMPTS" else int(raw_value)
+        except ValueError:
+            errors.append(f"{key} must be numeric.")
+            continue
+        if numeric_value < minimum or numeric_value > maximum:
+            errors.append(f"{key} must be between {minimum} and {maximum}.")
+
+    aws_cloudwatch_enabled = env.get("AWS_CLOUDWATCH_ENABLED", "false").lower().strip()
+    valid_boolean_values = {"true", "false", "1", "0", "yes", "no", "on", "off"}
+    if aws_cloudwatch_enabled not in valid_boolean_values:
+        errors.append("AWS_CLOUDWATCH_ENABLED must be a boolean value.")
+    elif aws_cloudwatch_enabled in {"true", "1", "yes", "on"}:
+        aws_region = env.get("AWS_DEFAULT_REGION", "").strip()
+        if not re.match(r"^[a-z]{2}-[a-z]+-[0-9]+$", aws_region):
+            errors.append("AWS_DEFAULT_REGION must be a valid AWS region when CloudWatch forwarding is enabled.")
+        log_group = env.get("AWS_CLOUDWATCH_LOG_GROUP", "").strip()
+        if not log_group.startswith("/"):
+            errors.append("AWS_CLOUDWATCH_LOG_GROUP must be an absolute CloudWatch log-group name.")
+        for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+            if is_placeholder(env.get(key, "")):
+                errors.append(f"{key} is required when AWS_CLOUDWATCH_ENABLED=true.")
+
+    # 5. SMS Provider Validation
     sms_provider = env.get("SMS_PROVIDER", "disabled").lower().strip()
     if sms_provider == "console":
         errors.append("SMS_PROVIDER=console is strictly forbidden in production.")
@@ -134,7 +170,7 @@ def validate_production_env(env_path: Path) -> list[str]:
     else:
         errors.append(f"Unsupported SMS_PROVIDER '{sms_provider}'. Must be 'textlk' or 'disabled' in production.")
 
-    # 5. Mail Provider Validation
+    # 6. Mail Provider Validation
     mail_provider = env.get("MAIL_PROVIDER", "smtp").lower().strip()
     if mail_provider == "resend":
         resend_key = env.get("RESEND_API_KEY", "").strip()

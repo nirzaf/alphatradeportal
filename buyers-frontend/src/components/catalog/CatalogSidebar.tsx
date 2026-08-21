@@ -82,7 +82,7 @@ export function CatalogSidebar({
       {/* Aside Container */}
       <aside
         className={cn(
-          "bg-surface rounded-2xl border border-border transition-all duration-300",
+          "bg-surface rounded-2xl border border-border transition-[width,transform,padding,box-shadow] duration-300",
           // Mobile Sheet styling
           "fixed top-0 bottom-0 left-0 z-50 w-[min(340px,88vw)] p-5 overflow-y-auto shadow-2xl lg:shadow-none",
           "lg:static lg:w-auto lg:p-4 lg:z-auto",
@@ -133,7 +133,7 @@ export function CatalogSidebar({
               label={t("allProducts")}
               icon={<Store size={18} />}
               className={cn(
-                "size-10 rounded-xl transition-all",
+                "size-10 rounded-xl transition-[background-color,color,box-shadow]",
                 selectedCategory === "All products"
                   ? "bg-brand text-white shadow-xs"
                   : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
@@ -153,7 +153,7 @@ export function CatalogSidebar({
                 />
               }
               className={cn(
-                "size-10 rounded-xl transition-all relative",
+                "size-10 rounded-xl transition-[background-color,color,box-shadow] relative",
                 selectedCategory === "Favourites"
                   ? "bg-brand text-white shadow-xs"
                   : "text-brand hover:bg-brand-soft",
@@ -187,7 +187,7 @@ export function CatalogSidebar({
                       onCloseMobile();
                     }}
                     className={cn(
-                      "flex min-h-11 items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-all text-left cursor-pointer group",
+                      "flex min-h-11 items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-[background-color,color,border-color] text-left cursor-pointer group",
                       isSelected
                         ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
                         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",

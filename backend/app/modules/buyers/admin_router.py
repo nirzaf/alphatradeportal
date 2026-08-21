@@ -113,9 +113,9 @@ async def update_buyer_status(
         }[body.status]
         if buyer.email:
             mail_data = {
-                "name": buyer.contact_name,
-                "businessName": buyer.business_name,
-                "reason": body.reason,
+                "name": buyer.contact_name or "",
+                "businessName": buyer.business_name or "",
+                "reason": body.reason or "",
             }
             if buyer.language_preference in {"en", "si", "ta"}:
                 mail_data["language"] = buyer.language_preference

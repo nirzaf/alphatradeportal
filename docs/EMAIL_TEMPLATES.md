@@ -4,6 +4,20 @@ All authentication and business notification emails in Alpha Trade Centre are ce
 
 FastAPI and backend background workers dispatch emails asynchronously through the Transactional Outbox pattern by calling `POST /internal/mail/send` on the auth service with `template`, `to`, and `data` JSON payloads.
 
+### Null-safe rendering contract
+
+The renderer treats `null`, `undefined`, empty strings, whitespace-only strings, non-finite numbers, and unsupported runtime values as missing. Literal `null` and `undefined` values must never appear in an email subject, HTML body, or plain-text body.
+
+- Recipient names fall back to the buyer name, business name, or a neutral greeting.
+- Business details use contextual copy such as `Your business account` or `Buyer account` when the business name is unavailable.
+- Missing order status, order updates, rejection/suspension explanations, and cancellation reasons use localized contextual copy.
+- Optional totals, item counts, contact names, addresses, order references, and campaign metadata are omitted when unavailable.
+- Promotional links fall back to the configured buyer portal, while missing promotional images are omitted.
+- Missing OTPs never produce a fabricated code. The code block is omitted and the recipient is instructed to request a new code.
+- Missing verification or password-reset URLs never produce a fabricated link. The action is omitted and the recipient is instructed to start a new request.
+
+These fallbacks are maintained for English, Sinhala, and Tamil. Backend producers should pass empty values instead of nullable optional values when the context is already known; the auth-service renderer remains the final safety boundary.
+
 ---
 
 ## 1. Global Email Design System & Branding Shell
