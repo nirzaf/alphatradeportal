@@ -65,8 +65,11 @@ Do not manually copy source to `/opt/ckc` for a routine release.
 ## CI workflow details
 
 `CI` runs on `[self-hosted, linux, alphatrade-ci]` for pull requests and pushes
-to `main`. It cleans its workspace, fetches `GITHUB_SHA`, and checks it out
-detached.
+to `main`. It cleans its workspace, fetches only `GITHUB_SHA`, checks it out
+detached, and verifies that `HEAD` equals `GITHUB_SHA` before any checks run.
+The blocking and quarantine `Release Gate` jobs enforce the same identity
+invariant, so a pull-request gate cannot accidentally validate the current
+`main` checkout instead of the pull-request SHA.
 
 The fast workflow currently runs:
 

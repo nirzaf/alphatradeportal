@@ -36,9 +36,9 @@ jobs:
           else
             git remote set-url origin "https://github.com/${{ github.repository }}.git"
           fi
-          git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git fetch --no-tags origin main "${GITHUB_SHA}"
-          git checkout --detach FETCH_HEAD
+          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
+          git checkout --detach "${GITHUB_SHA}"
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
       - name: Create isolated Python environment
         run: |
           python -m venv .runner-cache/release-venv
@@ -101,7 +101,8 @@ jobs:
           git remote remove origin 2>/dev/null || true
           git remote add origin "https://github.com/${{ github.repository }}.git"
           git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
-          git checkout --detach FETCH_HEAD
+          git checkout --detach "${GITHUB_SHA}"
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
       - name: Install browser-test dependencies
         run: |
           npm install --global pnpm@10.32.1
