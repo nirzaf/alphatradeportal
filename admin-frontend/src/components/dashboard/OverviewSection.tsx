@@ -3,7 +3,8 @@ import type { PortalData } from "@alphatrade/shared";
 import { localizeStatus, useLanguage } from "@alphatrade/shared";
 import { Boxes, Check, Clock3, PackageCheck, RefreshCw, Users, X } from "lucide-react";
 
-const isPendingApproval = (status: string) => status === "pending" || status === "pending_approval";
+const isPendingApproval = (status: string) =>
+  status === "email_unverified" || status === "pending" || status === "pending_approval";
 
 function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode; highlight?: boolean }) {
   return (

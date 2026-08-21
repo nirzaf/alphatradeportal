@@ -205,7 +205,9 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
 
   const pendingApprovals = useMemo(() => {
     if (!isStaff) return [];
-    return portalData.userRetention.filter(b => b.status === "pending" || b.status === "pending_approval");
+    return portalData.userRetention.filter(
+      b => b.status === "email_unverified" || b.status === "pending" || b.status === "pending_approval",
+    );
   }, [isStaff, portalData.userRetention]);
 
   const recentOrders = useMemo(() => {

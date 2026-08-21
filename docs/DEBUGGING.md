@@ -131,6 +131,29 @@ test.
 | Release unhealthy | Deployment stage and `.deployed-commit` | Determine pre- or post-activation failure and automatic rollback result |
 | Data missing after source rollback | Migration and storage evidence | Source rollback does not restore PostgreSQL or RustFS |
 
+### Legacy reservation-marker review
+
+Migration 030 intentionally preserved unknown historical reservation state as
+NULL. Use this read-only query when the worker logs
+`inventory.reservations.legacy_unknown_detected`:
+
+```sql
+SELECT
+    id,
+    order_number,
+    status,
+    inventory_reservation_active
+FROM orders
+WHERE inventory_reservation_active IS NULL
+  AND status IN ('submitted', 'approved', 'processing')
+ORDER BY id;
+```
+
+If it returns zero rows, no manual compatibility action is needed. If rows
+exist, operations must review each one against the historical inventory
+configuration before changing reservation state. Do not infer state from the
+current `enable_inventory` value and do not run an automatic data migration.
+
 ## Bounded worker logs
 
 From `/opt/ckc`:

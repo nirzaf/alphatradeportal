@@ -145,7 +145,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   }
 
   const status = detail.status;
-  const modifiable = status === "submitted" || status === "approved";
+  const modifiable = status === "submitted";
   const fulfillmentEditable = status === "approved" || status === "processing";
   const fulfillmentVisible = fulfillmentEditable || status === "dispatched" || status === "delivered";
   const options = STATUS_OPTIONS[status] ?? [];

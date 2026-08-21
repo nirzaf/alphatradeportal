@@ -83,13 +83,15 @@ and [`backend/app/modules/buyers/locations.py`](../backend/app/modules/buyers/lo
   supplied, the server uses its default buyer-cancellation reason.
   Inventory reservations are released exactly once when inventory is enabled,
   history is appended, and staff notifications are created.
-- `POST /api/v1/admin/orders/{order_id}/alter` is limited to `submitted` and
-  `approved` orders. It permits quantity reduction or line removal, not quantity
-  increases or new lines. The request needs a meaningful overall reason.
+- `POST /api/v1/admin/orders/{order_id}/alter` is limited to `submitted`
+  orders. It permits quantity reduction or line removal, not quantity increases
+  or new lines. Approval freezes quantities, prices, and totals; later actual
+  shipment variance belongs in `fulfilled_quantity`. A non-submitted alteration
+  returns `409 ORDER_ITEMS_FROZEN_AFTER_APPROVAL`. The request needs a meaningful overall reason.
   `custom_reason` is required only when `reason_code` is `other`; each line may
   override the overall reason.
-- Removing every line preserves adjustment audit rows and transitions a
-  `submitted` order to `rejected` or an `approved` order to `cancelled`.
+- Removing every line preserves adjustment audit rows and transitions the
+  submitted order to `rejected`.
 
 Authoritative sources:
 [`backend/app/modules/orders/router.py`](../backend/app/modules/orders/router.py),

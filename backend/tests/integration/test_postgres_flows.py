@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import text
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.database import async_session
 from app.config import settings
+from app.modules.orders.reservation_expiry import release_expired_reservations
 
 
 pytestmark = pytest.mark.integration
@@ -233,6 +235,83 @@ async def test_concurrent_cancellation_releases_reservation_exactly_once(api_cli
     assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
 
 
+async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(api_client):
+    owned = await submit(api_client, quantity=2, key="expiry-marker-true")
+    assert owned.status_code == 200
+    owned_number = owned.json()["order_number"]
+
+    async with async_session.begin() as session:
+        await session.execute(
+            text("UPDATE system_settings SET value='false'::jsonb WHERE key='enable_inventory'")
+        )
+
+    no_reservation = await submit(api_client, quantity=1, key="expiry-marker-false")
+    legacy_unknown = await submit(api_client, quantity=1, key="expiry-marker-null")
+    assert no_reservation.status_code == legacy_unknown.status_code == 200
+    no_reservation_number = no_reservation.json()["order_number"]
+    legacy_number = legacy_unknown.json()["order_number"]
+
+    async with async_session.begin() as session:
+        await session.execute(
+            text(
+                "UPDATE orders SET created_at=NOW() - INTERVAL '10 days' "
+                "WHERE order_number IN (:owned, :disabled, :legacy)"
+            ),
+            {
+                "owned": owned_number,
+                "disabled": no_reservation_number,
+                "legacy": legacy_number,
+            },
+        )
+        await session.execute(
+            text(
+                "UPDATE orders SET inventory_reservation_active=NULL "
+                "WHERE order_number=:legacy"
+            ),
+            {"legacy": legacy_number},
+        )
+
+    async with async_session.begin() as session:
+        released = await release_expired_reservations(
+            session,
+            now=datetime.now(timezone.utc),
+            job_id="integration-expiry-sweep",
+        )
+
+    assert released == 1
+    assert await scalar(
+        f"SELECT status FROM orders WHERE order_number='{owned_number}'"
+    ) == "cancelled"
+    assert await scalar(
+        f"SELECT inventory_reservation_active FROM orders WHERE order_number='{owned_number}'"
+    ) is False
+    assert await scalar(
+        f"SELECT status FROM orders WHERE order_number='{no_reservation_number}'"
+    ) == "submitted"
+    assert await scalar(
+        f"SELECT inventory_reservation_active FROM orders WHERE order_number='{no_reservation_number}'"
+    ) is False
+    assert await scalar(
+        f"SELECT status FROM orders WHERE order_number='{legacy_number}'"
+    ) == "submitted"
+    assert await scalar(
+        f"SELECT inventory_reservation_active IS NULL FROM orders WHERE order_number='{legacy_number}'"
+    ) is True
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
+    assert await scalar(
+        f"SELECT count(*) FROM order_status_history WHERE order_id=(SELECT id FROM orders WHERE order_number='{owned_number}') AND to_status='cancelled'"
+    ) == 1
+    assert await scalar(
+        f"SELECT count(*) FROM audit_events WHERE target_id='{owned_number}' AND event_type='order_status_changed'"
+    ) == 1
+    assert await scalar(
+        f"SELECT count(*) FROM notifications WHERE entity_id='{owned_number}' AND type='order_status'"
+    ) == 1
+    assert await scalar(
+        f"SELECT count(*) FROM email_outbox WHERE entity_id='{owned_number}' AND template='order-status-update'"
+    ) == 1
+
+
 @pytest.mark.parametrize(
     ("fulfilled_quantity", "expected_stock", "expected_fulfilled"),
     [(0, 6, 4), (3, 7, 3)],
@@ -284,6 +363,90 @@ async def test_dispatch_persists_actual_quantity_and_clears_full_reservation(
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
     assert await scalar("SELECT fulfilled_quantity FROM order_items WHERE id=(SELECT id FROM order_items LIMIT 1)") == expected_fulfilled
     assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='dispatched'") == 1
+
+
+async def test_fulfillment_update_serializes_with_dispatch(api_client):
+    created = await submit(api_client, quantity=4, key="fulfillment-dispatch-race")
+    assert created.status_code == 200
+    order_id = await scalar("SELECT id FROM orders")
+    item_id = await scalar("SELECT id FROM order_items WHERE order_id=(SELECT id FROM orders)")
+
+    approved = await api_client.post(
+        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
+    )
+    assert approved.status_code == 200
+    processing = await api_client.patch(
+        f"/api/admin/orders/{order_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"status": "processing"},
+    )
+    assert processing.status_code == 200
+
+    fulfillment, dispatched = await asyncio.gather(
+        api_client.put(
+            f"/api/admin/orders/{order_id}/items",
+            headers=ADMIN_HEADERS,
+            json={"items": [{"item_id": item_id, "fulfilled_quantity": 2}]},
+        ),
+        api_client.patch(
+            f"/api/admin/orders/{order_id}/status",
+            headers=ADMIN_HEADERS,
+            json={"status": "dispatched"},
+        ),
+    )
+
+    assert dispatched.status_code == 200
+    assert fulfillment.status_code in {200, 422}
+    final_quantity = await scalar(
+        f"SELECT fulfilled_quantity FROM order_items WHERE id={item_id}"
+    )
+    final_stock = await scalar("SELECT stock FROM products WHERE sku='INT-TEA'")
+    assert (fulfillment.status_code, final_quantity, final_stock) in {
+        (200, 2, 8),
+        (422, 4, 6),
+    }
+    assert await scalar("SELECT status FROM orders WHERE id=(SELECT id FROM orders)") == "dispatched"
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
+
+
+async def test_approved_order_alteration_conflicts_without_commercial_or_invoice_changes(api_client):
+    created = await submit(api_client, quantity=4, key="approved-commercial-freeze")
+    assert created.status_code == 200
+    order_id = await scalar("SELECT id FROM orders")
+    item_id = await scalar("SELECT id FROM order_items WHERE order_id=(SELECT id FROM orders)")
+    approved = await api_client.post(
+        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
+    )
+    assert approved.status_code == 200
+
+    before = (
+        await scalar(f"SELECT total_amount FROM orders WHERE id={order_id}"),
+        await scalar(f"SELECT quantity FROM order_items WHERE id={item_id}"),
+        await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'"),
+        await scalar(f"SELECT invoice_version FROM orders WHERE id={order_id}"),
+        await scalar(f"SELECT invoice_asset_id FROM orders WHERE id={order_id}"),
+        await scalar(f"SELECT invoice_revoked_at FROM orders WHERE id={order_id}"),
+    )
+    response = await api_client.post(
+        f"/api/admin/orders/{order_id}/alter",
+        headers=ADMIN_HEADERS,
+        json={
+            "items": [{"item_id": item_id, "quantity": 2}],
+            "reason_code": "out_of_stock",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "ORDER_ITEMS_FROZEN_AFTER_APPROVAL"
+    after = (
+        await scalar(f"SELECT total_amount FROM orders WHERE id={order_id}"),
+        await scalar(f"SELECT quantity FROM order_items WHERE id={item_id}"),
+        await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'"),
+        await scalar(f"SELECT invoice_version FROM orders WHERE id={order_id}"),
+        await scalar(f"SELECT invoice_asset_id FROM orders WHERE id={order_id}"),
+        await scalar(f"SELECT invoice_revoked_at FROM orders WHERE id={order_id}"),
+    )
+    assert after == before
 
 
 async def test_bulk_import_rejects_duplicate_skus_without_writes(api_client):

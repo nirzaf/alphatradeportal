@@ -18,6 +18,8 @@ const submittedOrder = {
   history: [{ from_status: null, to_status: "submitted", created_at: "2026-08-21T00:00:00Z", actor_role: "buyer", reason: "New order" }],
 };
 
+const approvedOrder = { ...submittedOrder, status: "approved" };
+
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("admin order detail", () => {
@@ -49,5 +51,16 @@ describe("admin order detail", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /Notes/i }), { target: { value: "Inventory is unavailable" } });
     fireEvent.click(screen.getByRole("button", { name: /^Reject$/i }));
     expect(screen.getByRole("dialog", { name: /^Reject$/i })).toBeTruthy();
+  });
+
+  it("freezes commercial quantities after approval while keeping fulfillment editable", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(approvedOrder);
+    render(<LanguageProvider><AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} /></LanguageProvider>);
+
+    await screen.findByText("Ceylon Tea");
+    expect(screen.queryByRole("spinbutton", { name: /Quantity Ceylon Tea/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /apply modifications/i })).toBeNull();
+    expect(screen.getByRole("spinbutton", { name: /Fulfilled Ceylon Tea/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /save fulfillment/i })).toBeTruthy();
   });
 });

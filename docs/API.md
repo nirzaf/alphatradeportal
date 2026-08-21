@@ -177,9 +177,9 @@ orders without both generation metadata and an asset ID remain unavailable.
 | GET | `/api/v1/admin/orders/{order_id}` | Order detail with adjustment audit records |
 | POST | `/api/v1/admin/orders/{order_id}/approve` | Approve a pending order; issues versioned invoice metadata/token, queues retryable PDF caching, and queues a Text.lk SMS with a 7-day download link |
 | POST | `/api/v1/admin/orders/{order_id}/reject` | Reject a pending order with a structured `reason_code` (`out_of_stock`, `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`, `other`) plus optional `custom_reason` |
-| POST | `/api/v1/admin/orders/{order_id}/alter` | Modify `submitted` or `approved` order items by quantity reduction/removal only. A meaningful overall reason is required; `custom_reason` is specifically required when `reason_code` is `other`, and optional per-item reasons override the request reason. Full removal changes `submitted → rejected` or `approved → cancelled` and preserves append-only adjustment/audit snapshots |
+| POST | `/api/v1/admin/orders/{order_id}/alter` | Reduce/remove `submitted` order items only. A meaningful overall reason is required; `custom_reason` is required when `reason_code` is `other`, and optional per-item reasons override it. Full removal changes `submitted → rejected`; any non-submitted alteration returns `409 ORDER_ITEMS_FROZEN_AFTER_APPROVAL` without changing commercial or invoice state |
 | PATCH | `/api/v1/admin/orders/{order_id}/status` | Advance fulfilment state |
-| PUT | `/api/v1/admin/orders/{order_id}/items` | Replace order line items |
+| PUT | `/api/v1/admin/orders/{order_id}/items` | Update fulfilment quantities on approved/processing orders; locks the Order and ordered OrderItem rows so edits serialize with dispatch |
 | POST | `/api/v1/admin/orders/{order_id}/shipment` | Record shipment |
 | POST | `/api/v1/admin/products` | Create product; pack size and stock are optional (stock defaults to 0) |
 | GET | `/api/v1/admin/products` | Paginated products with search, category, stock, and active/archive filters (fixed maximum 10 rows) |

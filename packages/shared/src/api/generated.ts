@@ -287,7 +287,7 @@ export interface paths {
         put?: never;
         /**
          * Alter Order
-         * @description Modify submitted or approved order items (partial quantity reduction / complete removal).
+         * @description Modify submitted order items (partial quantity reduction / complete removal).
          */
         post: operations["alter_order_api_v1_admin_orders__order_id__alter_post"];
         delete?: never;

@@ -397,16 +397,20 @@ async def alter_order(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
-    """Modify submitted or approved order items (partial quantity reduction / complete removal)."""
+    """Modify submitted order items (partial quantity reduction / complete removal)."""
     result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
 
-    if order.status not in {"submitted", "approved"}:
+    if order.status != "submitted":
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Order in '{order.status}' status cannot be modified",
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "ORDER_ITEMS_FROZEN_AFTER_APPROVAL",
+                "detail": "ORDER_ITEMS_FROZEN_AFTER_APPROVAL",
+                "message": "Commercial order quantities are frozen after approval",
+            },
         )
 
     _validate_reason(body.reason_code, body.custom_reason or body.reason, label="Modification reason")
@@ -421,7 +425,10 @@ async def alter_order(
         )
 
     items_result = await db.execute(
-        select(OrderItem).where(OrderItem.order_id == order.id).with_for_update()
+        select(OrderItem)
+        .where(OrderItem.order_id == order.id)
+        .order_by(OrderItem.product_id, OrderItem.id)
+        .with_for_update()
     )
     current_items = items_result.scalars().all()
     items_by_id = {item.id: item for item in current_items}
@@ -473,24 +480,13 @@ async def alter_order(
     released_items: list[dict[str, Any]] = []
 
     for alt in body.items:
-        item = items_by_id.get(alt.item_id)
-        if item is None:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Unknown item {alt.item_id}")
-
-        if alt.quantity > item.quantity:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Quantity cannot be increased for item {item.product_name or item.id} (max {item.quantity})",
-            )
-
+        item = items_by_id[alt.item_id]
         if alt.quantity == item.quantity:
             continue
 
         item_code, item_custom = _resolve_item_reason(
             alt.reason_code, alt.custom_reason, body.reason_code, body.custom_reason or body.reason
         )
-        _validate_reason(item_code, item_custom, label=f"Item '{item.product_name or item.sku}'")
-
         prev_qty = item.quantity
         diff = prev_qty - alt.quantity
 
@@ -561,16 +557,12 @@ async def alter_order(
     # Recalculate remaining items
     remaining_items = list(items_by_id.values())
     if not remaining_items:
-        # Full removal follows the canonical state machine: a submitted order
-        # is rejected, while an already approved order is cancelled.
+        # Alterations are submitted-only, so full removal follows the canonical
+        # submitted -> rejected terminal transition.
         from decimal import Decimal
-        terminal_status = "rejected" if order.status == "submitted" else "cancelled"
         order.total_amount = Decimal("0.00")
         order.item_count = 0
-        if terminal_status == "rejected":
-            order.rejection_reason = formatted_reason
-        else:
-            order.cancel_reason = formatted_reason
+        order.rejection_reason = formatted_reason
         modifications_summary = "; ".join(changes_made)
         history_reason = f"{formatted_reason} — {modifications_summary}"
         await record_audit_event(
@@ -596,7 +588,7 @@ async def alter_order(
             reason=history_reason,
             request_id=request.headers.get("x-request-id"),
         )
-        return await _apply_status_update(db, order, terminal_status, admin, request, reason=formatted_reason)
+        return await _apply_status_update(db, order, "rejected", admin, request, reason=formatted_reason)
 
     from decimal import Decimal
     order.item_count = sum(item.quantity for item in remaining_items)
@@ -711,7 +703,12 @@ async def update_fulfillment(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Edit fulfillment quantities before dispatch (spec §10.2)."""
-    result = await db.execute(select(Order).where(Order.id == order_id))
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -721,9 +718,22 @@ async def update_fulfillment(
             detail="Fulfillment can only be edited on approved or processing orders",
         )
 
-    items_result = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
+    items_result = await db.execute(
+        select(OrderItem)
+        .where(OrderItem.order_id == order.id)
+        .order_by(OrderItem.product_id, OrderItem.id)
+        .with_for_update()
+    )
     items_by_id = {item.id: item for item in items_result.scalars().all()}
 
+    if len({item.item_id for item in body.items}) != len(body.items):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Each order item may be updated only once per request",
+        )
+
+    # Validate the complete request while holding the order and item locks so
+    # no item is partially mutated if a later line is invalid.
     for update in body.items:
         item = items_by_id.get(update.item_id)
         if item is None:
@@ -733,6 +743,9 @@ async def update_fulfillment(
                 status_code=422,
                 detail=f"Fulfilled quantity cannot exceed ordered quantity for item {update.item_id}",
             )
+
+    for update in body.items:
+        item = items_by_id[update.item_id]
         item.fulfilled_quantity = update.fulfilled_quantity
 
     await record_audit_event(

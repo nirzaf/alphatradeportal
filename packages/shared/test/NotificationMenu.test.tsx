@@ -190,6 +190,31 @@ describe("NotificationMenu", () => {
     );
   });
 
+  it("includes email-unverified buyers in staff pending approvals", () => {
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={{
+            ...mockPortalDataEmpty,
+            userRetention: [
+              {
+                ...mockPortalDataWithPending.userRetention[0],
+                id: 102,
+                business: "Email Verification Buyer",
+                status: "email_unverified",
+              },
+            ],
+          }}
+          onClose={vi.fn()}
+        />
+      </LanguageProvider>
+    );
+
+    expect(screen.getByText("Email Verification Buyer")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Approvals 1/i })).toBeTruthy();
+  });
+
   it("switches to activity tab in staff mode", () => {
     const handleClose = vi.fn();
     const handleNavigate = vi.fn();

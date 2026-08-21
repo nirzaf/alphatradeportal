@@ -4,12 +4,11 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 import time
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
 from app.platform.database.database import async_session
-from app.platform.settings.runtime_values import get_runtime_values as get_values
 from app.modules.orders.lifecycle import transition_order_lifecycle
 from app.modules.orders.models import Order
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
@@ -26,17 +25,43 @@ async def release_expired_reservations(
     now: datetime | None = None,
     batch_size: int | None = None,
 ) -> int:
-    runtime_values = await get_values(db)
-    if not runtime_values.get("enable_inventory", True):
-        return 0
-
     effective_now = now or datetime.now(timezone.utc)
     cutoff = effective_now - timedelta(days=settings.reservation_expiry_days)
     limit = batch_size or settings.reservation_expiry_batch_size
+    legacy_unknown_count = (
+        await db.execute(
+            select(func.count())
+            .select_from(Order)
+            .where(
+                Order.status == "submitted",
+                Order.created_at <= cutoff,
+                Order.inventory_reservation_active.is_(None),
+            )
+        )
+    ).scalar_one()
+    if legacy_unknown_count:
+        log_event(
+            action="inventory.reservations.legacy_unknown_detected",
+            status=200,
+            level="WARN",
+            status_code=200,
+            message="Legacy submitted orders require manual reservation review",
+            component="reservation_expiry",
+            job_id=job_id,
+            job_type=job_type,
+            attempt=attempt,
+            count=legacy_unknown_count,
+            cutoff=cutoff.isoformat(),
+        )
+
     orders = (
         await db.execute(
             select(Order)
-            .where(Order.status == "submitted", Order.created_at <= cutoff)
+            .where(
+                Order.status == "submitted",
+                Order.created_at <= cutoff,
+                Order.inventory_reservation_active.is_(True),
+            )
             .order_by(Order.id)
             .limit(limit)
             .with_for_update(skip_locked=True)
@@ -66,7 +91,6 @@ async def release_expired_reservations(
             actor_role="system",
             reason=EXPIRY_REASON,
             request_id=job_id,
-            runtime_values=runtime_values,
             job_id=job_id,
             job_type=job_type,
             attempt=attempt,
