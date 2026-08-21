@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -16,6 +16,7 @@ class Order(Base):
         ),
         CheckConstraint("total_amount >= 0", name="total_nonnegative"),
         CheckConstraint("item_count >= 0", name="item_count_nonnegative"),
+        CheckConstraint("invoice_version >= 0", name="invoice_version_nonnegative"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -24,6 +25,11 @@ class Order(Base):
     total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="submitted")
     item_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Nullable only for pre-migration orders whose historical reservation mode
+    # cannot be inferred safely. New orders always persist a concrete value.
+    inventory_reservation_active: Mapped[bool | None] = mapped_column(
+        Boolean, nullable=True
+    )
     cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -49,6 +55,8 @@ class Order(Base):
         BigInteger, ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True
     )
     invoice_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    invoice_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    invoice_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Idempotency linkage (spec §8.2)
     idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)

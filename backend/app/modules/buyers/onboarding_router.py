@@ -24,7 +24,12 @@ async def onboarding_status(
     result = await db.execute(select(User).where(User.auth_user_id == identity["sub"]))
     user = result.scalar_one_or_none()
     if user is not None:
-        return OnboardingStatus(status=user.status, profile_required=False)
+        return OnboardingStatus(
+            status=user.status,
+            profile_required=False,
+            status_reason=user.status_reason,
+            status_changed_at=user.status_changed_at,
+        )
     phone_verified = identity.get("phone_number_verified") is True
     return OnboardingStatus(
         status="profile_required" if phone_verified else "phone_verification_required",
@@ -62,7 +67,12 @@ async def create_profile(
         if user.auth_user_id not in (None, auth_user_id):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Profile already linked")
         user.auth_user_id = auth_user_id
-        return OnboardingStatus(status=user.status, profile_required=False)
+        return OnboardingStatus(
+            status=user.status,
+            profile_required=False,
+            status_reason=user.status_reason,
+            status_changed_at=user.status_changed_at,
+        )
     user = User(
         auth_user_id=auth_user_id,
         business_name=body.business_name,
@@ -88,7 +98,12 @@ async def create_profile(
         if existing_user is not None:
             if existing_user.auth_user_id not in (None, auth_user_id):
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Profile already linked")
-            return OnboardingStatus(status=existing_user.status, profile_required=False)
+            return OnboardingStatus(
+                status=existing_user.status,
+                profile_required=False,
+                status_reason=existing_user.status_reason,
+                status_changed_at=existing_user.status_changed_at,
+            )
         raise
 
     db.add(AuthAuditLog(
@@ -111,4 +126,9 @@ async def create_profile(
             entity_type="buyer",
             entity_id=str(user.id),
         )
-    return OnboardingStatus(status="pending_approval", profile_required=False)
+    return OnboardingStatus(
+        status="pending_approval",
+        profile_required=False,
+        status_reason=user.status_reason,
+        status_changed_at=user.status_changed_at,
+    )

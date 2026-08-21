@@ -7,6 +7,7 @@ export {
   localizeCategory,
   localizeStatus,
   localizeErrorCode,
+  localeForLanguage,
   useLanguage,
   type Language,
   type TranslationKey,

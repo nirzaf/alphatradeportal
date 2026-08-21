@@ -18,6 +18,10 @@ const languageLocales: Record<Language, string> = {
   si: "si-LK",
 };
 
+export function localeForLanguage(language: Language): string {
+  return languageLocales[language];
+}
+
 const languageLabels: Record<Language, string> = {
   en: "English",
   ta: "தமிழ்",
@@ -164,6 +168,8 @@ const translations = {
     errorProductNotFound: "This product is no longer available.",
     errorAccountSuspended: "Your account access is suspended. Contact an administrator for help.",
     errorAccountPending: "Your account is awaiting administrator approval.",
+    errorAccountRejected: "Your buyer application was rejected. Contact support if you need help.",
+    errorAccountDisabled: "Your account is unavailable. Contact an administrator for help.",
     errorOtpInvalid: "The verification code is invalid.",
     errorOtpExpired: "The verification code has expired. Request a new code.",
     errorGeneric: "Something went wrong. Please try again. Reference: {requestId}",
@@ -200,6 +206,15 @@ const translations = {
       "Your buyer registration and business profile are complete. An ALPHA TRADE CENTRE administrator is reviewing your application; you will be notified when access is approved.",
     accessUnavailableDesc:
       "Your portal account is currently unavailable. Contact an administrator if you believe this is incorrect.",
+    applicationRejectedTitle: "Application not approved",
+    applicationRejectedDesc: "Your buyer application was not approved at this time.",
+    accountSuspendedTitle: "Account suspended",
+    accountSuspendedDesc: "Your buyer account access has been temporarily suspended.",
+    accountDisabledTitle: "Account disabled",
+    accountDisabledDesc: "Your buyer account is currently unavailable.",
+    accountStatusReasonLabel: "Reason",
+    accountStatusChangedLabel: "Status changed",
+    accountStatusSupportGuidance: "Contact ALPHA TRADE CENTRE support if you need clarification or want the account decision reviewed.",
     passwordRecovery: "PASSWORD RECOVERY",
     chooseNewPassword: "Choose a new password",
     chooseNewPasswordDesc:
@@ -375,9 +390,9 @@ const translations = {
     warehouseInspection: "Warehouse quality inspection",
     warehouseInspectionDesc:
       "Every batch undergoes a shelf-life check before dispatch.",
-    damagedReplacement: "Damaged item replacement",
+    damagedReplacement: "Damaged goods support",
     damagedReplacementDesc:
-      "Seven-day replacement or credit note for damaged goods.",
+      "Report damaged goods promptly through support. Our operations team reviews replacement requests outside the portal order lifecycle.",
     batchTraceability: "Batch traceability",
     batchTraceabilityDesc:
       "Certified quality and compliance records are maintained.",
@@ -432,6 +447,8 @@ const translations = {
     notificationBuyerRejectedBody: "{businessName}'s application was rejected. Reason: {reason}",
     notificationBuyerSuspendedTitle: "Buyer account suspended",
     notificationBuyerSuspendedBody: "{businessName}'s account is unavailable. Reason: {reason}",
+    notificationBuyerDisabledTitle: "Buyer account disabled",
+    notificationBuyerDisabledBody: "{businessName}'s account was disabled. Reason: {reason}",
     notificationBuyerReactivatedTitle: "Buyer account reactivated",
     notificationBuyerReactivatedBody: "{businessName}'s account is active again.",
     allCaughtUpDesc:
@@ -660,6 +677,7 @@ const translations = {
     reject: "Reject",
     rejectReason: "Reason",
     fulfilled: "Fulfilled",
+    fulfillmentQuantityHelp: "Enter the quantity that will actually ship. Leave 0 to ship the full ordered quantity by default.",
     saveFulfillment: "Save fulfillment",
     updateStatus: "Update status",
     shipment: "Shipment",
@@ -1459,6 +1477,8 @@ const translations = {
     errorProductNotFound: "இந்தப் பொருள் இனி கிடைக்காது.",
     errorAccountSuspended: "உங்கள் கணக்கு அணுகல் இடைநிறுத்தப்பட்டுள்ளது. உதவிக்கு நிர்வாகியைத் தொடர்புகொள்ளவும்.",
     errorAccountPending: "உங்கள் கணக்கு நிர்வாக அனுமதிக்காக காத்திருக்கிறது.",
+    errorAccountRejected: "உங்கள் வாங்குநர் விண்ணப்பம் நிராகரிக்கப்பட்டது. உதவி தேவைப்பட்டால் ஆதரவைத் தொடர்புகொள்ளவும்.",
+    errorAccountDisabled: "உங்கள் கணக்கு தற்போது கிடைக்கவில்லை. உதவிக்கு நிர்வாகியைத் தொடர்புகொள்ளவும்.",
     errorOtpInvalid: "சரிபார்ப்புக் குறியீடு தவறானது.",
     errorOtpExpired: "சரிபார்ப்புக் குறியீடு காலாவதியாகிவிட்டது. புதிய குறியீட்டைக் கோரவும்.",
     errorGeneric: "ஏதோ தவறு ஏற்பட்டது. மீண்டும் முயற்சிக்கவும். குறிப்பு: {requestId}",
@@ -1496,6 +1516,15 @@ const translations = {
       "உங்கள் வாங்குபவர் பதிவும் வணிகச் சுயவிவரமும் முடிந்துவிட்டன. ALPHA TRADE CENTRE நிர்வாகி உங்கள் விண்ணப்பத்தை மதிப்பாய்வு செய்கிறார்; அணுகல் அங்கீகரிக்கப்பட்டதும் உங்களுக்கு அறிவிக்கப்படும்.",
     accessUnavailableDesc:
       "உங்கள் கணக்கு தற்போது முடக்கப்பட்டுள்ளது. இது தவறெனக் கருதினால் நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
+    applicationRejectedTitle: "விண்ணப்பம் அனுமதிக்கப்படவில்லை",
+    applicationRejectedDesc: "உங்கள் வாங்குபவர் விண்ணப்பம் இப்போது அனுமதிக்கப்படவில்லை.",
+    accountSuspendedTitle: "கணக்கு இடைநிறுத்தப்பட்டுள்ளது",
+    accountSuspendedDesc: "உங்கள் வாங்குபவர் கணக்கு அணுகல் தற்காலிகமாக இடைநிறுத்தப்பட்டுள்ளது.",
+    accountDisabledTitle: "கணக்கு முடக்கப்பட்டுள்ளது",
+    accountDisabledDesc: "உங்கள் வாங்குபவர் கணக்கு தற்போது பயன்படுத்த முடியாது.",
+    accountStatusReasonLabel: "காரணம்",
+    accountStatusChangedLabel: "நிலை மாற்றப்பட்ட நேரம்",
+    accountStatusSupportGuidance: "விளக்கம் தேவைப்பட்டால் அல்லது கணக்கு முடிவை மறுபரிசீலனை செய்ய விரும்பினால் ALPHA TRADE CENTRE உதவியைத் தொடர்புகொள்ளவும்.",
     passwordRecovery: "கடவுச்சொல் மீட்பு",
     chooseNewPassword: "புதிய கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்",
     chooseNewPasswordDesc:
@@ -1675,9 +1704,9 @@ const translations = {
     warehouseInspection: "கிடங்கு தரப் பரிசோதனை",
     warehouseInspectionDesc:
       "ஒவ்வொரு தொகுதியும் விநியோகத்திற்கு முன் பரிசோதிக்கப்படுகிறது.",
-    damagedReplacement: "சேதமடைந்த பொருட்களுக்கான மாற்றீடு",
+    damagedReplacement: "சேதமடைந்த பொருட்களுக்கான ஆதரவு",
     damagedReplacementDesc:
-      "சேதமடைந்த பொருட்களுக்கு 7 நாட்களுக்குள் மாற்றுப் பொருள் அல்லது கிரெடிட் நோட் வழங்கப்படும்.",
+      "சேதமடைந்த பொருட்களை உடனடியாக ஆதரவிடம் தெரிவிக்கவும். மாற்றுக் கோரிக்கையை எங்கள் செயல்பாட்டுக் குழு போர்டல் ஆர்டர் செயல்முறைக்கு வெளியே பரிசீலிக்கும்.",
     batchTraceability: "தொகுதி மூலமறிதல் (Batch Traceability)",
     batchTraceabilityDesc:
       "சான்றளிக்கப்பட்ட தரம் மற்றும் இணக்கப் பதிவுகள் பராமரிக்கப்படுகின்றன.",
@@ -1732,6 +1761,8 @@ const translations = {
     notificationBuyerRejectedBody: "{businessName} அவர்களின் விண்ணப்பம் நிராகரிக்கப்பட்டது. காரணம்: {reason}",
     notificationBuyerSuspendedTitle: "வாங்குபவர் கணக்கு இடைநிறுத்தப்பட்டது",
     notificationBuyerSuspendedBody: "{businessName} அவர்களின் கணக்கு தற்போது கிடைக்கவில்லை. காரணம்: {reason}",
+    notificationBuyerDisabledTitle: "வாங்குபவர் கணக்கு முடக்கப்பட்டது",
+    notificationBuyerDisabledBody: "{businessName} அவர்களின் கணக்கு முடக்கப்பட்டது. காரணம்: {reason}",
     notificationBuyerReactivatedTitle: "வாங்குபவர் கணக்கு மீண்டும் செயல்படுத்தப்பட்டது",
     notificationBuyerReactivatedBody: "{businessName} அவர்களின் கணக்கு மீண்டும் செயல்பாட்டில் உள்ளது.",
     allCaughtUpDesc: "அனைத்து சமீபத்திய அறிவிப்புகளையும் படித்துவிட்டீர்கள்.",
@@ -1962,6 +1993,7 @@ const translations = {
     reject: "நிராகரி",
     rejectReason: "காரணம்",
     fulfilled: "விநியோகிக்கப்பட்டது",
+    fulfillmentQuantityHelp: "உண்மையில் அனுப்பப்படும் அளவை உள்ளிடவும். முழு ஆர்டர் அளவையும் அனுப்ப இயல்புநிலையாக 0-ஐ விடவும்.",
     saveFulfillment: "விநியோக விவரங்களைச் சேமிக்கவும்",
     updateStatus: "நிலையைப் புதுப்பி",
     shipment: "விநியோக சரக்கு",
@@ -2770,6 +2802,8 @@ const translations = {
     errorProductNotFound: "මෙම භාණ්ඩය තවදුරටත් ලබාගත නොහැක.",
     errorAccountSuspended: "ඔබගේ ගිණුම් ප්‍රවේශය අත්හිටුවා ඇත. උදව් සඳහා පරිපාලකයෙකු අමතන්න.",
     errorAccountPending: "ඔබගේ ගිණුම පරිපාලක අනුමැතිය සඳහා බලා සිටී.",
+    errorAccountRejected: "ඔබගේ ගැනුම්කරු අයදුම්පත ප්‍රතික්ෂේප කර ඇත. උදව් අවශ්‍ය නම් සහාය අමතන්න.",
+    errorAccountDisabled: "ඔබගේ ගිණුම දැනට ලබා ගත නොහැක. උදව් සඳහා පරිපාලකයෙකු අමතන්න.",
     errorOtpInvalid: "සත්‍යාපන කේතය වලංගු නොවේ.",
     errorOtpExpired: "සත්‍යාපන කේතය කල් ඉකුත් වී ඇත. නව කේතයක් ඉල්ලන්න.",
     errorGeneric: "යම් දෝෂයක් සිදු විය. නැවත උත්සාහ කරන්න. යොමු අංකය: {requestId}",
@@ -2805,6 +2839,15 @@ const translations = {
       "ඔබගේ ගැනුම්කරු ලියාපදිංචිය සහ ව්‍යාපාරික පැතිකඩ සම්පූර්ණයි. ALPHA TRADE CENTRE පරිපාලකයෙකු ඔබගේ අයදුම්පත සමාලෝචනය කරමින් සිටී; ප්‍රවේශය අනුමත වූ විට ඔබට දැනුම් දෙනු ලැබේ.",
     accessUnavailableDesc:
       "ඔබගේ පෝර්ටල් ගිණුම දැනට අක්රිය කර ඇත. මෙය වැරදි යැයි හැඟේ නම් පරිපාලකයෙකු අමතන්න.",
+    applicationRejectedTitle: "අයදුම්පත අනුමත කර නොමැත",
+    applicationRejectedDesc: "මෙම අවස්ථාවේ ඔබගේ ගැනුම්කරු අයදුම්පත අනුමත කර නොමැත.",
+    accountSuspendedTitle: "ගිණුම අත්හිටුවා ඇත",
+    accountSuspendedDesc: "ඔබගේ ගැනුම්කරු ගිණුම් ප්‍රවේශය තාවකාලිකව අත්හිටුවා ඇත.",
+    accountDisabledTitle: "ගිණුම අක්‍රීය කර ඇත",
+    accountDisabledDesc: "ඔබගේ ගැනුම්කරු ගිණුම දැනට භාවිත කළ නොහැක.",
+    accountStatusReasonLabel: "හේතුව",
+    accountStatusChangedLabel: "තත්ත්වය වෙනස් කළ වේලාව",
+    accountStatusSupportGuidance: "පැහැදිලි කිරීමක් අවශ්‍ය නම් හෝ ගිණුම් තීරණය නැවත සලකා බැලීමට අවශ්‍ය නම් ALPHA TRADE CENTRE සහාය අමතන්න.",
     passwordRecovery: "මුරපදය නැවත ලබාගැනීම",
     chooseNewPassword: "නව මුරපදයක් තෝරන්න",
     chooseNewPasswordDesc:
@@ -2978,9 +3021,9 @@ const translations = {
     warehouseInspection: "ගබඩා තත්ත්ව පරීක්ෂාව",
     warehouseInspectionDesc:
       "සෑම තොගයක්ම යැවීමට පෙර කල් ඉකුත්වීමේ සහ තත්ත්ව පරීක්ෂාවකට ලක් කෙරේ.",
-    damagedReplacement: "හානි වූ භාණ්ඩ ප්රතිස්ථාපනය",
+    damagedReplacement: "හානි වූ භාණ්ඩ සඳහා සහාය",
     damagedReplacementDesc:
-      "හානි වූ භාණ්ඩ සඳහා දින 7ක් ඇතුළත ප්රතිස්ථාපනයක් හෝ ණය සටහනක් (Credit Note) ලබා දේ.",
+      "හානි වූ භාණ්ඩ ඉක්මනින් සහාය වෙත දැනුම් දෙන්න. අපගේ මෙහෙයුම් කණ්ඩායම පෝර්ටල් ඇණවුම් ක්‍රියාවලියෙන් පිටත ප්‍රතිස්ථාපන ඉල්ලීම සමාලෝචනය කරයි.",
     batchTraceability: "කාණ්ඩ සොයාගැනීමේ හැකියාව (Batch Traceability)",
     batchTraceabilityDesc:
       "සහතික කළ ගුණාත්මකභාවය සහ නියාමන වාර්තා පවත්වාගෙන යනු ලැබේ.",
@@ -3035,6 +3078,8 @@ const translations = {
     notificationBuyerRejectedBody: "{businessName}ගේ අයදුම්පත ප්‍රතික්ෂේප කර ඇත. හේතුව: {reason}",
     notificationBuyerSuspendedTitle: "ගැනුම්කරු ගිණුම අත්හිටුවා ඇත",
     notificationBuyerSuspendedBody: "{businessName}ගේ ගිණුම දැනට භාවිත කළ නොහැක. හේතුව: {reason}",
+    notificationBuyerDisabledTitle: "ගැනුම්කරු ගිණුම අක්‍රීය කර ඇත",
+    notificationBuyerDisabledBody: "{businessName}ගේ ගිණුම අක්‍රීය කර ඇත. හේතුව: {reason}",
     notificationBuyerReactivatedTitle: "ගැනුම්කරු ගිණුම නැවත සක්‍රීය කර ඇත",
     notificationBuyerReactivatedBody: "{businessName}ගේ ගිණුම නැවත සක්‍රීය කර ඇත.",
     allCaughtUpDesc: "ඔබ සියලුම මෑත දැනුම්දීම් කියවා ඇත.",
@@ -3260,6 +3305,7 @@ const translations = {
     reject: "ප්රතික්ෂේප කරන්න",
     rejectReason: "හේතුව",
     fulfilled: "ඉටු කරන ලදී",
+    fulfillmentQuantityHelp: "සැබවින්ම යැවීමට නියමිත ප්‍රමාණය ඇතුළත් කරන්න. සම්පූර්ණ ඇණවුම් ප්‍රමාණය යැවීමට පෙරනිමිය ලෙස 0 තබන්න.",
     saveFulfillment: "බෙදාහැරීමේ තොරතුරු සුරකින්න",
     updateStatus: "තත්ත්වය යාවත්කාලීන කරන්න",
     shipment: "ප්රවාහන නැව්ගත කිරීම",
@@ -4093,6 +4139,8 @@ const ERROR_TRANSLATION_KEYS: Readonly<Record<string, TranslationKey>> = {
   INSUFFICIENT_STOCK_FOR_OVERRIDE: "errorInsufficientStock",
   PRODUCT_NOT_FOUND: "errorProductNotFound",
   ACCOUNT_SUSPENDED: "errorAccountSuspended",
+  ACCOUNT_DISABLED: "errorAccountDisabled",
+  ACCOUNT_REJECTED: "errorAccountRejected",
   ACCOUNT_PENDING: "errorAccountPending",
   ACCOUNT_PENDING_APPROVAL: "errorAccountPending",
   OTP_INVALID: "errorOtpInvalid",
@@ -4299,6 +4347,9 @@ export const statusNames: Readonly<
   en: {
     active: "Active",
     pending: "Pending",
+    pending_approval: "Pending approval",
+    email_unverified: "Pending approval",
+    disabled: "Disabled",
     suspended: "Suspended",
     processing: "Processing",
     shipped: "Shipped",
@@ -4312,6 +4363,9 @@ export const statusNames: Readonly<
   ta: {
     active: "செயலில்",
     pending: "நிலுவையில்",
+    pending_approval: "அனுமதிக்காக காத்திருக்கிறது",
+    email_unverified: "அனுமதிக்காக காத்திருக்கிறது",
+    disabled: "முடக்கப்பட்டது",
     suspended: "இடைநிறுத்தப்பட்டது",
     processing: "செயலாக்கத்தில்",
     shipped: "அனுப்பப்பட்டது",
@@ -4325,6 +4379,9 @@ export const statusNames: Readonly<
   si: {
     active: "සක්‍රීය",
     pending: "පොරොත්තුවේ",
+    pending_approval: "අනුමැතිය බලාපොරොත්තුවෙන්",
+    email_unverified: "අනුමැතිය බලාපොරොත්තුවෙන්",
+    disabled: "අක්‍රිය කර ඇත",
     suspended: "අත්හිටුවා ඇත",
     processing: "සැකසෙමින්",
     shipped: "බෙදාහැරීමට පිටත් කර ඇත",

@@ -103,9 +103,10 @@ and [`backend/app/modules/orders/schemas.py`](../backend/app/modules/orders/sche
   `invoice_generated_at`, and associates `invoice_asset_id`. It also queues the
   signed-link communication workflow.
 - Buyer order responses expose `invoice_available` and
-  `invoice_generated_at`. Availability is derived from stored invoice metadata,
-  not the current order status, so a generated invoice remains available after
-  cancellation.
+  `invoice_generated_at`. Availability requires stored invoice metadata, a
+  current invoice-valid order status, a matching positive invoice version, and
+  no revocation timestamp. Cancellation or rejection therefore makes every
+  invoice download path unavailable.
 - The authenticated-owner route
   `GET /api/v1/orders/{order_number}/invoice` and the signed-token route
   `GET /api/v1/invoices/{token}` currently validate stored
@@ -165,7 +166,7 @@ Authoritative sources:
 - Migration `024_communication_ledger` adds the metadata-only
   `communication_delivery_events` ledger with a unique delivery key for
   provider-accepted communication accounting and replay suppression.
-- The current Alembic head is `025_reliability_invariants`. It adds database
+- The current Alembic head is `030_business_lifecycle`. Migration 025 adds database
   invariants for catalog, order, adjustment, and outbox state while preserving
   the earlier feature migrations.
 - Email/SMS and media/image work run through durable queues handled by the
@@ -177,6 +178,7 @@ Authoritative sources:
 
 Authoritative sources:
 [`backend/app/migrations/versions/024_communication_ledger.py`](../backend/app/migrations/versions/024_communication_ledger.py),
+[`backend/app/migrations/versions/030_business_lifecycle_hardening.py`](../backend/app/migrations/versions/030_business_lifecycle_hardening.py),
 [`backend/app/migrations/versions/025_reliability_invariants.py`](../backend/app/migrations/versions/025_reliability_invariants.py),
 [`backend/app/worker.py`](../backend/app/worker.py), and
 [`packages/shared/src/i18n.tsx`](../packages/shared/src/i18n.tsx).
@@ -194,7 +196,10 @@ Authoritative sources:
 | Orders | Buyer cancellation during processing | Allowed; history/notifications are recorded and reservation release is applied when enabled | `backend/app/modules/orders/router.py`, `state_machine.py` |
 | Orders | Buyer cancellation after dispatch | Rejected by the state machine | `backend/app/modules/orders/state_machine.py` |
 | Orders | Admin removes every line | Submitted becomes rejected; approved becomes cancelled; adjustment history remains | `backend/app/modules/orders/admin_router.py` |
-| Invoices | Generated order later cancelled | Availability remains true because it is metadata-based | `backend/app/modules/orders/router.py` |
+| Invoices | Generated order later cancelled/rejected | Current invoice is revoked, stale URL cleared, cached asset archived for retryable cleanup, and all download paths return unavailable | `backend/app/modules/orders/lifecycle.py`, `invoice_cleanup.py`, `router.py` |
+| Invoices | Rejected order is reapproved | A new version/token is issued; the old signed token cannot revive | `backend/app/modules/orders/invoice_tokens.py`, `lifecycle.py` |
+| Accounts | Business approval with unverified optional email | Buyer may become active; approval does not change Better Auth email verification | `backend/app/modules/buyers/lifecycle.py` |
+| Categories | Deactivation with active products | Rejected with `CATEGORY_HAS_ACTIVE_PRODUCTS`; Buyer catalog also hides legacy active products under inactive categories | `backend/app/modules/catalog/products_router.py`, `service.py` |
 | Invoices | Historical order without invoice metadata | No view/download action and no automatic generation | `backend/app/modules/orders/router.py` |
 | Inventory | Buyer cannot see an exact hidden quantity | Nullable stock plus safe availability | `backend/app/modules/catalog/products_router.py` |
 | Media | Invoice PDF stored as a media asset | Excluded from the image-only Media Gallery list | `backend/app/modules/media/router.py` |

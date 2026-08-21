@@ -14,10 +14,12 @@ from sqlalchemy.exc import IntegrityError
 from app.config import settings
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
+from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
 from app.modules.catalog.models import Product
 from app.modules.orders.router import _payload_hash
 from app.modules.orders.schemas import OrderCreate
+from app.platform.observability.audit import AuditEvent
 
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -106,6 +108,7 @@ def test_create_order_starts_submitted_with_snapshots(client, buyer_identity):
     assert body["total"] == "1250.00"
     order = next(item for item in session_products.added if isinstance(item, Order))
     assert order.status == "submitted"
+    assert order.inventory_reservation_active is False
     assert order.business_name == "Test Business"
     line = next(item for item in session_products.added if isinstance(item, OrderItem))
     assert line.sku == "SKU-10"
@@ -163,13 +166,16 @@ def test_create_order_reserves_stock_when_inventory_enabled(client, buyer_identi
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user()
     product = make_product(stock=10)
-    queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
+    order_session = FakeSession([FakeResult(rows=[product])])
+    queue(client, FakeSession([FakeResult(buyer)]), order_session)
 
     response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 4}]})
 
     assert response.status_code == 200
     assert product.reserved_stock == 4
     assert product.stock == 10  # on-hand untouched until shipment
+    order = next(item for item in order_session.added if isinstance(item, Order))
+    assert order.inventory_reservation_active is True
 
 
 def test_create_order_enforces_order_increment(client, buyer_identity):
@@ -462,7 +468,7 @@ def test_admin_reject_records_reason_visible_to_buyer(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(status="submitted", buyer_id=1)
     buyer_row = make_user(user_id=1)
-    order_session = FakeSession([FakeResult(order), FakeResult(buyer_row)])
+    order_session = FakeSession([FakeResult(order), FakeResult(rows=[]), FakeResult(buyer_row)])
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
     response = client.post(
@@ -484,19 +490,20 @@ def test_admin_reject_records_reason_visible_to_buyer(client, admin_identity):
         "orderNumber": order.order_number,
         "status": "rejected",
         "reason": "Items out of season",
+        "language": "en",
     }
 
 
-def test_admin_approve_records_history(client, admin_identity, monkeypatch):
-    class MockS3:
-        def put_object(self, **kwargs):
-            return {}
-
-    monkeypatch.setattr("app.modules.orders.admin_router._get_s3_client", lambda: MockS3())
+def test_admin_approve_records_history(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(status="submitted", buyer_id=1)
     buyer_row = make_user(user_id=1)
-    order_session = FakeSession([FakeResult(order), FakeResult(buyer_row), FakeResult(rows=[]), FakeResult(value=1)])
+    order_session = FakeSession([
+        FakeResult(order),
+        FakeResult(rows=[]),
+        FakeResult(buyer_row),
+        FakeResult(value=1),
+    ])
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
     response = client.post(
@@ -513,10 +520,11 @@ def test_admin_approve_records_history(client, admin_identity, monkeypatch):
 # ------------------------------------------------- cancellation & dispatch
 
 
-def test_admin_cancel_approved_order_releases_reserved_stock(client, admin_identity, monkeypatch):
-    monkeypatch.setattr(settings, "enable_inventory", True)
+def test_admin_cancel_releases_persisted_reservation_after_runtime_flag_is_disabled(client, admin_identity, monkeypatch):
+    monkeypatch.setattr(settings, "enable_inventory", False)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(buyer_id=1, status="approved")
+    order.inventory_reservation_active = True
     item = OrderItem(
         id=1, order_id=1, product_id=10, quantity=5, unit_price=Decimal("250.00"), fulfilled_quantity=0
     )
@@ -538,6 +546,7 @@ def test_admin_cancel_approved_order_releases_reserved_stock(client, admin_ident
     assert order.cancel_reason == "Buyer requested"
     assert product.reserved_stock == 0
     assert product.stock == 10  # on-hand stock is untouched by cancellation
+    assert order.inventory_reservation_active is False
 
 
 def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_identity, monkeypatch):
@@ -564,6 +573,7 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
     assert order.status == "dispatched"
     assert product.stock == 5
     assert product.reserved_stock == 0
+    assert order.inventory_reservation_active is False
 
 
 def test_admin_alter_order_reduces_quantity_and_releases_inventory(client, admin_identity, monkeypatch):
@@ -599,9 +609,7 @@ def test_admin_alter_order_reduces_quantity_and_releases_inventory(client, admin
     assert order.item_count == 4
     assert product.reserved_stock == 4  # 10 - (10 - 4) = 4
     history = [h for h in order_session.added if isinstance(h, OrderStatusHistory)]
-    assert history
-    assert history[0].actor_id == 9
-    assert "[Quality Issue] Damaged pack during inspection" in history[0].reason
+    assert history == []  # quantity adjustments are audited, not fake status transitions
 
 
 def test_admin_alter_order_removes_item(client, admin_identity, monkeypatch):
@@ -674,6 +682,7 @@ def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(cli
             FakeResult(order),                  # _get_owned_order
             FakeResult(rows=[item]),            # transition_order -> order_items
             FakeResult(rows=[product]),         # apply_transition_stock_effects -> product lookup
+            FakeResult(buyer),                  # lifecycle communication preferences
             FakeResult(rows=[admin]),           # _notify_admins_cancelled_order
         ]
     )
@@ -716,7 +725,11 @@ def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(cli
 def test_buyer_can_cancel_approved_or_processing_order(client, buyer_identity):
     buyer = make_user(user_id=1, role="buyer")
     order = make_order(order_id=11, buyer_id=1, status="approved")
-    order_session = FakeSession([FakeResult(order)])
+    order_session = FakeSession([
+        FakeResult(order),
+        FakeResult(rows=[]),
+        FakeResult(buyer),
+    ])
     queue(client, FakeSession([FakeResult(buyer)]), order_session)
 
     response = client.post(
@@ -779,4 +792,56 @@ def test_record_shipment_success(client, admin_identity):
     assert order.tracking_reference == "HGAHJS121212"
 
 
+def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
+    client, admin_identity, monkeypatch
+):
+    monkeypatch.setattr(settings, "enable_inventory", True)
+    admin = make_user(user_id=9, role="admin")
+    order = make_order(order_id=43, buyer_id=1, status="processing")
+    order.phone = "+94770000001"
+    order_item = OrderItem(
+        id=1,
+        order_id=order.id,
+        product_id=10,
+        quantity=5,
+        fulfilled_quantity=3,
+        unit_price=Decimal("250.00"),
+    )
+    product = make_product(stock=10, reserved=5)
+    buyer = make_user(user_id=1)
+    buyer.phone = order.phone
+    order_session = FakeSession(
+        [
+            FakeResult(order),
+            FakeResult(rows=[order_item]),
+            FakeResult(rows=[product]),
+            FakeResult(buyer),
+        ]
+    )
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
 
+    response = client.post(
+        f"/api/v1/admin/orders/{order.id}/shipment",
+        headers={"Authorization": "Bearer admin-token"},
+        json={
+            "carrier": "DHL",
+            "tracking_reference": "SHIP-43",
+            "status": "dispatched",
+        },
+    )
+
+    assert response.status_code == 200
+    assert order.status == "dispatched"
+    assert order_item.fulfilled_quantity == 3
+    assert product.stock == 7
+    assert product.reserved_stock == 0
+    assert len([item for item in order_session.added if isinstance(item, OrderStatusHistory)]) == 1
+    assert len([item for item in order_session.added if isinstance(item, Notification)]) == 1
+    assert len([item for item in order_session.added if isinstance(item, EmailOutbox)]) == 1
+    assert len([item for item in order_session.added if isinstance(item, SmsOutbox)]) == 1
+    transition_audits = [
+        item
+        for item in order_session.added
+        if isinstance(item, AuditEvent) and item.event_type == "order_status_changed"
+    ]
+    assert len(transition_audits) == 1

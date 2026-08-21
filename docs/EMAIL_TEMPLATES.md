@@ -22,7 +22,7 @@ These fallbacks are maintained for English, Sinhala, and Tamil. Backend producer
 
 ## 1. Global Email Design System & Branding Shell
 
-All 19 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
+All 20 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
 
 ### Brand Tokens & Colors
 - **Primary Brand Red (`BRAND_RED`)**: `#ed1c24` (Top border accent, CTA buttons, highlight badges)
@@ -69,7 +69,7 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
-## 2. Full Catalog of Email Templates (19 Templates)
+## 2. Full Catalog of Email Templates (20 Templates)
 
 ---
 
@@ -245,7 +245,17 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
-#### 13. `account-reactivated`
+#### 13. `account-disabled`
+* **Purpose:** Sent when an Admin or Super Admin disables a buyer account.
+* **Subject:** `Your ALPHA TRADE CENTRE account is unavailable`
+* **Message:** `Your buyer account is currently unavailable. Review the details below and contact Alpha Trade Centre support if you need the decision reviewed.`
+* **Structured Details Box:** Business account and mandatory reason.
+* **Security Notice:** Access remains unavailable until an administrator reactivates the account.
+* **Data Fields:** `name`, `businessName`, `reason`
+
+---
+
+#### 14. `account-reactivated`
 * **Purpose:** Sent when a suspended account is restored to `active` status.
 * **Subject:** `Your ALPHA TRADE CENTRE account is active again`
 * **Preheader:** `Your Alpha Trade Centre buyer account has been reactivated.`
@@ -262,7 +272,7 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 
 ### Category C: Wholesale Orders & Fulfillment
 
-#### 14. `order-confirmation`
+#### 15. `order-confirmation`
 * **Purpose:** Sent to the buyer immediately after a wholesale order is submitted.
 * **Dynamic Subject:** `Order #AT-XXXXXXXXXX received | ALPHA TRADE CENTRE`
 * **Preheader:** `Your wholesale order has been submitted for review.`
@@ -279,7 +289,7 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
-#### 15. `order-status-update`
+#### 16. `order-status-update`
 * **Purpose:** Sent whenever an order transitions in fulfillment (`approved`, `processing`, `dispatched`, `delivered`, `rejected`, `cancelled`).
 * **Dynamic Subject:** `Order #AT-XXXXXXXXXX: {Status} | ALPHA TRADE CENTRE` (e.g. `Order #AT-9B48E12F0A: Dispatched | ALPHA TRADE CENTRE`)
 * **Preheader:** `There is a new update for your wholesale order.`
@@ -302,7 +312,7 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 
 ### Category D: Admin Alerts
 
-#### 16. `admin-order-submitted`
+#### 17. `admin-order-submitted`
 * **Purpose:** Instant alert sent to administrators when a buyer submits a new wholesale order.
 * **Dynamic Subject:** `[New Order Alert] Order #AT-XXXXXXXXXX submitted | ALPHA TRADE CENTRE`
 * **Preheader:** `A new wholesale order has been submitted by a buyer and requires review.`
@@ -320,7 +330,7 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
-#### 17. `admin-order-cancelled`
+#### 18. `admin-order-cancelled`
 * **Purpose:** Instant alert sent to administrators when a buyer cancels their submitted order before approval.
 * **Dynamic Subject:** `[Order Cancelled] Order #AT-XXXXXXXXXX cancelled by buyer | ALPHA TRADE CENTRE`
 * **Preheader:** `An order has been cancelled by the buyer before approval.`
@@ -338,7 +348,7 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 
 ### Category E: Promotional Campaigns
 
-#### 18. `promo-new-products`
+#### 19. `promo-new-products`
 * **Purpose:** Broadcast sent to buyers as the email channel of a `new_products` promotional campaign.
 * **Subject:** `New products have arrived at ALPHA TRADE CENTRE`
 * **Preheader:** `Fresh wholesale inventory is now available on the Alpha Trade Centre portal.`
@@ -352,7 +362,7 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
-#### 19. `promo-promotional-offers`
+#### 20. `promo-promotional-offers`
 * **Purpose:** Broadcast sent to buyers as the email channel of a `promotional_offers` campaign.
 * **Subject:** `Exclusive promotional offers are live at ALPHA TRADE CENTRE`
 * **Preheader:** `Special promotional deals are now live on the Alpha Trade Centre portal.`
@@ -382,6 +392,7 @@ All 19 email templates share a responsive HTML email shell designed to render cl
 | `application-approved` | ✓ | — | — | ✓ | — | — | — |
 | `application-rejected` | ✓ | — | — | ✓ | — | — | ✓ |
 | `account-suspended` | ✓ | — | — | ✓ | — | — | ✓ |
+| `account-disabled` | ✓ | — | — | ✓ | — | — | ✓ |
 | `account-reactivated` | ✓ | — | — | ✓ | — | — | — |
 | `order-confirmation` | ✓ | — | — | ✓ | ✓ | — | — |
 | `order-status-update` | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |

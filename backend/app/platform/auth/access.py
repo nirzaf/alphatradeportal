@@ -15,6 +15,8 @@ async def require_active_user(current_user: Annotated[AuthenticatedUser, Depends
         detail = {
             "pending": "ACCOUNT_PENDING_APPROVAL",
             "pending_approval": "ACCOUNT_PENDING_APPROVAL",
+            "email_unverified": "ACCOUNT_PENDING_APPROVAL",
+            "rejected": "ACCOUNT_REJECTED",
             "suspended": "ACCOUNT_SUSPENDED",
             "disabled": "ACCOUNT_DISABLED",
         }.get(current_user.status, "ACCOUNT_NOT_ACTIVE")

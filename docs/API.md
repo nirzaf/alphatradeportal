@@ -63,7 +63,8 @@ dependencies).
   authoritative if an operation-level security annotation has not yet caught
   up with those mixed/public authentication modes.
 - Non-active accounts receive `403` with one of
-  `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`.
+  `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_REJECTED`, `ACCOUNT_SUSPENDED`,
+  `ACCOUNT_DISABLED`.
 - **Admin routes** (`/api/v1/admin/**`) additionally require the `admin` role
   and completion of the current session's **Admin email OTP** gate. The auth
   service records this in `mfaVerifiedAt` and emits the compatibility JWT claim
@@ -121,10 +122,10 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/v1/users/me` | Current user profile, including `language_preference` (`en`, `ta`, or `si`; defaults to `en`) |
+| GET | `/api/v1/users/me` | Current user profile, including `language_preference`, `status_reason`, and `status_changed_at` |
 | GET | `/api/v1/users/active` | Whether the current account is active |
 | PATCH | `/api/v1/users/me/profile` | Update own non-identity profile fields; mobile changes require auth-service OTP verification |
-| GET | `/api/v1/onboarding/status` | Onboarding state for the current identity |
+| GET | `/api/v1/onboarding/status` | Onboarding/business-account state with additive `status_reason` and `status_changed_at` for pending/rejected/suspended/disabled screens |
 | POST | `/api/v1/onboarding/profile` | Submit business onboarding after mobile verification; backend-required fields are `business_name`, `contact_name`, `district`, and `city`; `province`, `street_address`, and `business_type` are optional in the API schema; phone is copied from trusted JWT claims and supplied location values are validated |
 
 ### Portal & catalog
@@ -150,13 +151,17 @@ responses retain exact stock regardless of buyer visibility.
 | GET | `/api/v1/orders` | Own order history; each row includes `invoice_available: boolean` and `invoice_generated_at: string \| null` |
 | GET | `/api/v1/orders/{order_number}` | Single order detail |
 | POST | `/api/v1/orders/{order_number}/cancel` | Cancel an owned `submitted`, `approved`, or `processing` order before dispatch; buyer reason is optional and defaults to `Cancelled by buyer`; reserved stock is released when inventory is enabled and Admins are notified |
-| GET | `/api/v1/orders/{order_number}/invoice` | Render a PDF from the order and line items currently stored in PostgreSQL when invoice metadata exists; the owning buyer has persistent authenticated access, including after cancellation, while `?token=` links expire after 7 days |
+| GET | `/api/v1/orders/{order_number}/invoice` | Render a current valid PDF for the owning Buyer or a matching current-version 7-day token; cancelled/rejected/revoked invoices return the safe unavailable response |
 | GET | `/api/v1/invoices/{token}` | Direct time-limited (7-day, configured-secret-signed) inline PDF view from SMS/email links |
 
-Approval generates and stores an invoice asset and sets `invoice_asset_id`,
-`invoice_url`, and `invoice_generated_at`. These fields determine invoice
-availability. The authenticated and token download routes currently render PDF
-bytes from the current stored order snapshot and current stored line items;
+Approval inserts pending cache metadata, increments `invoice_version`, and
+clears `invoice_revoked_at`; the worker renders/uploads the optional cache after
+commit and retries failures. Availability also requires an invoice-valid
+order state. Cancellation/rejection after approval revokes access and archives
+the cached asset; reapproval issues a new version so old tokens stay invalid.
+The authenticated and token download routes currently render PDF
+bytes from the current stored order snapshot and current stored line items with
+`Cache-Control: private, no-store`;
 they do not read and return the previously stored object bytes. Historical
 orders without both generation metadata and an asset ID remain unavailable.
 
@@ -165,12 +170,12 @@ orders without both generation metadata and an asset ID remain unavailable.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/v1/admin/buyers` | List buyers with status |
-| PATCH | `/api/v1/admin/buyers/{buyer_id}/status` | Approve / suspend a buyer |
+| PATCH | `/api/v1/admin/buyers/{buyer_id}/status` | Apply a canonical Buyer transition. Rejection/suspension/disable and rejected-to-active reconsideration require a reason; returns conflict for invalid transitions. Approval does not verify email ownership |
 | POST | `/api/v1/admin/catalog` | Catalog sync |
 | PUT | `/api/v1/admin/catalog` | Replace catalog in the legacy bulk-sync contract |
 | GET | `/api/v1/admin/orders` | All orders |
 | GET | `/api/v1/admin/orders/{order_id}` | Order detail with adjustment audit records |
-| POST | `/api/v1/admin/orders/{order_id}/approve` | Approve a pending order; generates the PDF invoice, links it to the media library, and queues a Text.lk SMS with a 7-day download link |
+| POST | `/api/v1/admin/orders/{order_id}/approve` | Approve a pending order; issues versioned invoice metadata/token, queues retryable PDF caching, and queues a Text.lk SMS with a 7-day download link |
 | POST | `/api/v1/admin/orders/{order_id}/reject` | Reject a pending order with a structured `reason_code` (`out_of_stock`, `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`, `other`) plus optional `custom_reason` |
 | POST | `/api/v1/admin/orders/{order_id}/alter` | Modify `submitted` or `approved` order items by quantity reduction/removal only. A meaningful overall reason is required; `custom_reason` is specifically required when `reason_code` is `other`, and optional per-item reasons override the request reason. Full removal changes `submitted → rejected` or `approved → cancelled` and preserves append-only adjustment/audit snapshots |
 | PATCH | `/api/v1/admin/orders/{order_id}/status` | Advance fulfilment state |
@@ -186,7 +191,7 @@ orders without both generation metadata and an asset ID remain unavailable.
 | POST | `/api/v1/admin/products/bulk-upsert` | Spreadsheet bulk import |
 | GET | `/api/v1/admin/categories` | List configurable product categories |
 | POST | `/api/v1/admin/categories` | Create a configurable product category |
-| PATCH | `/api/v1/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category |
+| PATCH | `/api/v1/admin/categories/{category_id}` | Rename, reorder, enable, or disable a category; deactivation with active products returns `CATEGORY_HAS_ACTIVE_PRODUCTS` |
 | POST | `/api/v1/admin/upload/product-images` | Upload 1–12 product images (`files` multipart fields, 5 MB each) |
 | POST | `/api/v1/admin/upload/product-image` | Compatibility upload route for a single image (use the plural route for new clients) |
 | POST | `/api/v1/admin/upload/product-images/release` | Cancel administrator-owned pending staged uploads |
@@ -366,11 +371,11 @@ in the Super Admin audit trail.
 
 - Authentication and business emails are rendered and sent by the auth
   service. Production uses the UseSend HTTPS API; Resend is the supported
-  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 19 branded English
+  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 20 branded English
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `029_localized_search_indexes`. Migration 013 adds
+- The backend schema head is `030_business_lifecycle`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -385,8 +390,12 @@ in the Super Admin audit trail.
   onboarding; migration 023 adds buyer stock visibility, append-only order-item
   adjustment audit records, and the PostgreSQL pg_trgm catalog search index;
   migration 024 adds the unique provider-accepted
-  `communication_delivery_events` ledger; migrations 026-028 add localized catalog, notification, and SMS fields; migration 029 rebuilds the catalog search indexes for localized content and is the current head. Migration 028 adds database check constraints for catalog, order, order-item, and
-  email/SMS outbox invariants.
+  `communication_delivery_events` ledger; migrations 026-028 add localized
+  catalog, notification, and SMS fields; migration 029 rebuilds localized
+  catalog search indexes; migration 030 adds Buyer status reason/timestamp and
+  status checking plus invoice version/revocation and is the current head.
+  Migration 028 adds database check constraints for catalog, order, order-item,
+  and email/SMS outbox invariants.
 - Admin products use strict `POST /api/v1/admin/products`, paginated
   `GET /api/v1/admin/products`, detail and SKU-availability reads, and audited
   archive/restore through `PATCH /api/v1/admin/products/{id}/status`. Uploads are
@@ -401,7 +410,7 @@ in the Super Admin audit trail.
   `processing → dispatched`, `dispatched → delivered`, with cancellation from
   `submitted`, `approved`, or `processing`), optional idempotency keys, invoice
   generation, and reservation expiry are described
-  in [PROJECT_FEATURES.md](./PROJECT_FEATURES.md).
+  in [Business lifecycles](./BUSINESS_LIFECYCLES.md).
 - Deployment endpoints and environment variables are covered in
   [PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md).
 

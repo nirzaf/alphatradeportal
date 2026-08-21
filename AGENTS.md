@@ -33,23 +33,31 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
 | `nginx` | Config only | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist` |
 
 - The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile. Canonical `/api/v1/admin/**` routes require an active Admin whose current session has completed the Admin **email OTP** gate; the JWT still exposes this compatibility state as `mfa: true` and the backend's legacy failure code remains `ADMIN_MFA_REQUIRED`. Authenticator TOTP is not the current Admin login gate. Endpoint reference: [docs/API.md](docs/API.md).
-- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `029_localized_search_indexes`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
+- Backend schema migrations live in `backend/app/migrations` (Alembic, current head `030_business_lifecycle`, config `backend/alembic.ini`); auth-service schema is managed by Better Auth (`auth:migrate`).
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
 - Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python3 scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
 - Order lifecycle: `submitted → approved/rejected/cancelled`, then approved orders
   can move through `processing → dispatched → delivered`; cancellation is also
   allowed from `approved` and `processing`, but not after dispatch. Submission
   accepts an optional `Idempotency-Key` header for 24-hour replay protection;
-  transitions live in
-  `backend/app/modules/orders/state_machine.py`, notifications fan out via
-  `backend/app/modules/notifications/outbox.py`, and admin review is in
+  pure transition policy lives in `backend/app/modules/orders/state_machine.py`
+  and every actor delegates status effects to `orders/lifecycle.py`.
+  Notifications fan out via `backend/app/modules/notifications/outbox.py`;
+  invoice tokens are versioned/revoked; admin review remains in
   `backend/app/modules/orders/admin_router.py`.
+- Buyer business-account transitions are owned by
+  `backend/app/modules/buyers/lifecycle.py` and shared by Admin and Super Admin.
+  Business approval never verifies optional email ownership. Restrictive states
+  persist a Buyer-visible reason, queue localized email/SMS durably, block API
+  access immediately, and trigger best-effort post-commit session revocation.
 - Super Admin Overview is the feature-owned cockpit read model at `backend/app/modules/reporting/cockpit_router.py` and `super-admin-frontend/src/components/cockpit/`; it aggregates bounded period-scoped metrics without exposing raw tables. Provider-accepted communication usage is recorded in `communication_delivery_events` at the auth-service delivery boundary with unique outbox delivery keys and no recipient/body/OTP data.
 - Inventory is feature-flagged: stock checks/reservations run only when the
   effective `enable_inventory` value is true. Static defaults live in
   `backend/app/platform/settings/config.py`; runtime overrides are resolved by
   `backend/app/platform/settings/runtime_values.py` and managed through
-  `backend/app/modules/administration/runtime_settings.py`.
+  `backend/app/modules/administration/runtime_settings.py`. Fulfilment edits do
+  not mutate stock; dispatch deducts the shipped quantity and clears the full
+  current order reservation.
 - All auth and business email is centralized in `auth-service/src/mailer.ts`. FastAPI calls `/internal/mail/send` via `INTERNAL_MAIL_TOKEN` (`backend/app/platform/email/service.py`); the auth service selects `MAIL_PROVIDER=resend` or the supported SMTP fallback. Production currently uses the Resend HTTPS API. Never expose provider credentials to the browser or commit them.
 - Nginx must match `/api/auth/*` before the general `/api/*` location: auth traffic proxies to `auth-service:3000`, all other application API traffic proxies to FastAPI. Frontends derive the API origin from `VITE_API_URL` or `VITE_BASE_DOMAIN`; do not hard-code a base domain in executable source.
 - `docs/PROJECT_FEATURES.md` is the authoritative spec; its §22 (status matrix) and §24 (navigation guide) must be updated in the same merge as any feature change.
@@ -122,9 +130,10 @@ documentation map, and [docs/API.md](docs/API.md) for the API reference.
   provider outbox in one request-scoped PostgreSQL transaction. Provider I/O
   never belongs inside the business transaction.
 - **Background flow:** dedicated `backend/app/worker.py` supervises email/SMS
-  outbox, product-image, media, staged-upload cleanup, and reservation-expiry
-  loops. Claims use `SKIP LOCKED` or leases; failures persist attempt/due/error;
-  stale claims are recoverable; terminal email and SMS use the audited retry.
+  outbox, product-image, media, staged-upload cleanup, reservation-expiry, and
+  invoice-cache rendering/cleanup loops. Claims use `SKIP LOCKED` or leases;
+  failures persist attempt/due/error; stale claims are recoverable; terminal
+  email and SMS use the audited retry.
 - **Auth flow:** auth-service owns sessions, OTP, EdDSA issuance/JWKS, and mail/SMS
   delivery. FastAPI verifies algorithm, key, issuer, audience, expiry, live
   profile status, role, MFA, and Super Admin elevation; all uncertainty fails

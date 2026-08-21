@@ -427,7 +427,7 @@ test("registration delivers one identical OTP to SMS and email without verifying
   assert.equal(Boolean(user.email_verified), false);
 });
 
-test("internal buyer approval marks the linked email verified", async (t) => {
+test("explicit internal verify-email action marks the linked email verified", async (t) => {
   const harness = await createHarness();
   t.after(() => harness.database.close());
 

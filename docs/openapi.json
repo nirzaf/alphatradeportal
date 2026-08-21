@@ -5647,6 +5647,7 @@
             "type": "string",
             "enum": [
               "active",
+              "rejected",
               "suspended",
               "disabled"
             ],
@@ -5960,6 +5961,11 @@
             "type": "string",
             "title": "Name"
           },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
           "localized": {
             "anyOf": [
               {
@@ -5980,6 +5986,20 @@
           "category": {
             "type": "string",
             "title": "Category"
+          },
+          "categoryLocalized": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categorylocalized"
           },
           "pack": {
             "type": "string",
@@ -7563,6 +7583,29 @@
           "profile_required": {
             "type": "boolean",
             "title": "Profile Required"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "status_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Changed At"
           }
         },
         "type": "object",
@@ -8990,6 +9033,11 @@
             "type": "string",
             "title": "Name"
           },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
           "localized": {
             "anyOf": [
               {
@@ -9626,6 +9674,7 @@
             "type": "string",
             "enum": [
               "active",
+              "rejected",
               "suspended",
               "disabled"
             ],
@@ -9753,6 +9802,29 @@
               }
             ],
             "title": "Status"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "status_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Changed At"
           },
           "email_verified": {
             "type": "boolean",
@@ -9941,6 +10013,29 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "status_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Changed At"
           },
           "language_preference": {
             "type": "string",

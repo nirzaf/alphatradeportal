@@ -15,7 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.observability.observability import log_event
-from app.platform.settings.config import settings
 from app.modules.catalog.public import Product
 from app.modules.inventory.models import StockAdjustment
 
@@ -83,7 +82,7 @@ async def lock_and_validate_products_for_order(
                 detail=f"Maximum quantity for {product.name} is {product.max_quantity}",
             )
 
-        if settings.enable_inventory:
+        if bool(runtime_values.get("enable_inventory", False)):
             available = product.available_stock
             if item.quantity > available:
                 raise HTTPException(
@@ -128,9 +127,11 @@ async def lock_and_validate_products_for_order(
 def reserve_stock_for_items(
     products: dict[int, Product],
     order_items_data: list[dict[str, Any]],
+    *,
+    enable_inventory: bool,
 ) -> None:
     """Reserve stock units for the created order."""
-    if not settings.enable_inventory:
+    if not enable_inventory:
         return
 
     for item_data in order_items_data:
@@ -145,9 +146,10 @@ async def apply_transition_stock_effects(
     *,
     order_id: int | str | None = None,
     request_id: str | None = None,
+    enable_inventory: bool,
 ) -> None:
     """Adjust physical stock or reserved stock upon order state machine transitions."""
-    if not settings.enable_inventory:
+    if not enable_inventory:
         return
     releases_reservation = to_status in {"rejected", "cancelled"}
     deducts_on_hand = to_status in {"dispatched"}
@@ -170,10 +172,11 @@ async def apply_transition_stock_effects(
         fulfilled = raw_fulfilled if raw_fulfilled is not None else 0
         product = products.get(p_id)
         if product is None:
-            continue
-        outstanding = qty - fulfilled
-        if releases_reservation and outstanding > 0:
-            product.reserved_stock = max(0, product.reserved_stock - outstanding)
+            raise InventoryError("ORDER_PRODUCT_NOT_FOUND")
+        if product.reserved_stock < qty:
+            raise InventoryError("INVENTORY_RESERVATION_INCONSISTENT")
+        if releases_reservation:
+            product.reserved_stock -= qty
             log_event(
                 action="inventory.stock.released",
                 status=200,
@@ -182,12 +185,19 @@ async def apply_transition_stock_effects(
                 message="Order stock reservation released",
                 order_id=order_id,
                 product_id=product.id,
-                released_quantity=outstanding,
+                released_quantity=qty,
                 request_id=request_id,
             )
-        elif deducts_on_hand and outstanding > 0:
-            product.stock = max(0, product.stock - outstanding)
-            product.reserved_stock = max(0, product.reserved_stock - outstanding)
+        elif deducts_on_hand:
+            shipped_quantity = fulfilled if fulfilled > 0 else qty
+            if product.stock < shipped_quantity:
+                raise InventoryError("INSUFFICIENT_STOCK_AT_DISPATCH")
+            product.stock -= shipped_quantity
+            product.reserved_stock -= qty
+            if hasattr(item, "fulfilled_quantity"):
+                item.fulfilled_quantity = shipped_quantity
+            else:
+                item["fulfilled_quantity"] = shipped_quantity
             log_event(
                 action="inventory.stock.deducted",
                 status=200,
@@ -196,7 +206,8 @@ async def apply_transition_stock_effects(
                 message="Order stock deducted",
                 order_id=order_id,
                 product_id=product.id,
-                deducted_quantity=outstanding,
+                deducted_quantity=shipped_quantity,
+                released_quantity=qty - shipped_quantity,
                 request_id=request_id,
             )
 
@@ -209,8 +220,12 @@ async def adjust_stock_for_decision_override(
     *,
     enable_inventory: bool,
 ) -> None:
-    """Adjust reserved stock during a Super Admin order decision override."""
-    if not enable_inventory:
+    """Re-reserve stock for the exceptional rejected-to-approved transition.
+
+    Approved-to-rejected uses the ordinary terminal transition release path;
+    keeping release out of this helper prevents duplicate reservation effects.
+    """
+    if not enable_inventory or (previous, decision) != ("rejected", "approved"):
         return
 
     product_ids = sorted({item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items})
@@ -222,40 +237,32 @@ async def adjust_stock_for_decision_override(
             )
         ).scalars().all()
     }
-    outstanding: dict[int, int] = defaultdict(int)
+    reserved_quantities: dict[int, int] = defaultdict(int)
     for item in items:
         p_id = item.product_id if hasattr(item, "product_id") else item["product_id"]
         qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
-        fulfilled = item.fulfilled_quantity if hasattr(item, "fulfilled_quantity") else item["fulfilled_quantity"]
-        outstanding[p_id] += qty - fulfilled
+        reserved_quantities[p_id] += qty
 
-    if previous == "rejected" and decision == "approved":
-        insufficient = any(
-            products.get(product_id) is None
-            or quantity > products[product_id].available_stock
-            for product_id, quantity in outstanding.items()
-        )
-        if insufficient:
-            raise InventoryError("INSUFFICIENT_STOCK_FOR_OVERRIDE")
-        for product_id, quantity in outstanding.items():
-            products[product_id].reserved_stock += quantity
-    elif previous == "approved" and decision == "rejected":
-        inconsistent = any(
-            products.get(product_id) is None
-            or quantity > products[product_id].reserved_stock
-            for product_id, quantity in outstanding.items()
-        )
-        if inconsistent:
-            raise InventoryError("INVENTORY_RESERVATION_INCONSISTENT")
-        for product_id, quantity in outstanding.items():
-            products[product_id].reserved_stock -= quantity
+    insufficient = any(
+        products.get(product_id) is None
+        or quantity > products[product_id].available_stock
+        for product_id, quantity in reserved_quantities.items()
+    )
+    if insufficient:
+        raise InventoryError("INSUFFICIENT_STOCK_FOR_OVERRIDE")
+    for product_id, quantity in reserved_quantities.items():
+        products[product_id].reserved_stock += quantity
 
 
 async def release_reservations_for_items(
     db: AsyncSession,
     items: list[Any],
+    *,
+    enable_inventory: bool,
 ) -> None:
     """Release reserved stock for a batch of order items."""
+    if not enable_inventory:
+        return
     product_ids = sorted({item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items})
     if not product_ids:
         return
@@ -272,40 +279,9 @@ async def release_reservations_for_items(
     for item in items:
         p_id = item.product_id if hasattr(item, "product_id") else item["product_id"]
         qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
-        fulfilled = item.fulfilled_quantity if hasattr(item, "fulfilled_quantity") else item["fulfilled_quantity"]
-        outstanding = max(0, qty - fulfilled)
         product = products.get(p_id)
-        if product is not None and outstanding:
-            product.reserved_stock = max(0, product.reserved_stock - outstanding)
-
-
-async def re_reserve_stock_on_fulfillment_reduction(
-    db: AsyncSession,
-    *,
-    product_id: int,
-    additional_reserved: int,
-    order_number: str,
-    previous_fulfilled: int,
-    new_fulfilled: int,
-    actor_id: int | None,
-) -> None:
-    """Re-reserve stock when admin reduces fulfillment quantity before dispatch."""
-    product = (
-        await db.execute(
-            select(Product).where(Product.id == product_id).with_for_update()
-        )
-    ).scalar_one_or_none()
-    if product is not None:
-        product.reserved_stock += additional_reserved
-        log_event(
-            action="inventory.stock.adjusted",
-            status=200,
-            level="INFO",
-            status_code=200,
-            message="Inventory adjusted from fulfillment change",
-            order_id=order_number,
-            product_id=product_id,
-            previous_fulfilled=previous_fulfilled,
-            new_fulfilled=new_fulfilled,
-            actor_id=actor_id,
-        )
+        if product is None:
+            raise InventoryError("ORDER_PRODUCT_NOT_FOUND")
+        if product.reserved_stock < qty:
+            raise InventoryError("INVENTORY_RESERVATION_INCONSISTENT")
+        product.reserved_stock -= qty

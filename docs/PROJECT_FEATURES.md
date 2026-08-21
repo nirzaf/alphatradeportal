@@ -6,7 +6,7 @@ A B2B wholesale ordering platform for the Sri Lankan market, built on a **React 
 > use the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
 > authentication exceptions.
 
-> **Current backend migration head:** `029_localized_search_indexes`
+> **Current backend migration head:** `030_business_lifecycle`
 
 This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
 
@@ -60,8 +60,9 @@ the present checkout.
 | 3.7 | 2026-08-18 | — | Historical onboarding-and-catalog milestone: buyer onboarding added business and billing-location capture (the current API field contract is in §6); product creation defaults stock to 0; catalog full-text search executes the migration-011 GIN index expression verbatim via raw SQL for index-backed search |
 | 3.8 | 2026-08-19 | — | Requirement-gap completion: server-side Sri Lankan location integrity, authoritative cancellation-history refetch, buyer stock visibility, staff in-app order notifications, append-only order-item adjustment auditing, PostgreSQL `pg_trgm` substring search, and dedicated invoice-secret enforcement are implemented; migration `023_feature_improvements` carries the additive schema/index changes |
 | 3.9 | 2026-08-19 | — | Super Admin cockpit read model, strict UTC period presets, provider-accepted communication delivery ledger with idempotent outbox keys, localized modular cockpit panels, generated API contracts, and migration `024_communication_ledger` |
-| 4.0 | 2026-08-20 | — | Enterprise reliability hardening: database invariants and bounded pool/connect/command timeouts, cross-service release metadata, symmetric email/SMS recovery, accepted-delivery replay suppression plus Resend idempotency, frontend error isolation, graceful shutdown, staged deployment with automatic rollback, sanitized diagnostics, debugging/failure runbooks, and migration `029_localized_search_indexes` |
-| 4.1 | 2026-08-21 | — | Null-safe contextual email rendering: all 19 mail templates normalize null-like runtime values, use localized context-aware fallbacks, omit unavailable optional details, and never fabricate missing OTPs or secure links |
+| 4.0 | 2026-08-20 | — | Enterprise reliability hardening: database invariants and bounded pool/connect/command timeouts, cross-service release metadata, symmetric email/SMS recovery, accepted-delivery replay suppression plus Resend idempotency, frontend error isolation, graceful shutdown, staged deployment with automatic rollback, sanitized diagnostics, debugging/failure runbooks, and migration `025_reliability_invariants` |
+| 4.1 | 2026-08-21 | — | Null-safe contextual email rendering: the full mail catalog (now 20 templates after lifecycle hardening) normalizes null-like runtime values, uses localized context-aware fallbacks, omits unavailable optional details, and never fabricates missing OTPs or secure links |
+| 5.0 | 2026-08-21 | — | Canonical Buyer and Order lifecycle services; durable account/order communication; runtime-authoritative inventory and corrected fulfilment semantics; versioned/revocable invoices; category lifecycle protection; migration `030_business_lifecycle` |
 | 4.2 | 2026-08-21 | — | Free self-hosted monitoring: Vector now captures the production worker and health-monitor events; a standard-library health monitor checks buyer/Admin/Super Admin, readiness, and JWKS surfaces every five minutes; Grafana exposes worker, outbox, backlog, HTTP, and health-failure signals without paid cloud services |
 | 4.3 | 2026-08-21 | — | Optional off-host monitoring: a tagged CloudWatch/SNS foundation, critical-event Vector sink, outside-in Python Lambda, five-minute EventBridge Scheduler, least-privilege execution roles, and external-health alarm are provisioned separately from the application release; local Loki/Grafana remains the default path |
 
@@ -117,7 +118,9 @@ the present checkout.
 Enforcement (Implemented):
 - Frontend routes users by role; this is presentation only.
 - Backend `require_role(...)` dependency rejects mismatched roles with `403 INSUFFICIENT_PERMISSION`. The admin role check accepts `super_admin` as a superset.
-- `require_active_user` rejects non-`active` portal statuses with typed `403` details (`ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`, `ACCOUNT_PENDING_APPROVAL`).
+- `require_active_user` rejects non-`active` portal statuses with typed `403`
+  details (`ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_REJECTED`,
+  `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`).
 - Admin endpoints additionally require the current session's Admin email OTP verification. The session column/claim and legacy backend error retain `mfa` terminology for compatibility, but authenticator TOTP is not the current Admin Console gate.
 - Super Admin endpoints require **two conditions**: (1) an active `super_admin` role and (2) email-OTP elevation within the current seven-day authenticated session (`SUPER_ADMIN_ELEVATION_REQUIRED` / `SUPER_ADMIN_ELEVATION_EXPIRED`). Authenticator MFA is not required for Super Admin access.
 
@@ -195,45 +198,43 @@ All OTP and internal auth-service actions are recorded in `auth_audit_logs`.
 
 ## 6. Account & Onboarding Lifecycle
 
-### 6.1 Separated status dimensions
+### 6.1 Identity and business status separation
 
-The previous single status field conflated verification, approval, and trading state. Status is now modeled as separate dimensions:
+Identity verification and business permission are separate. The current portal
+uses one explicit business-account status column plus independent Better Auth
+verification state:
 
 | Dimension | Values | Owner |
 |-----------|--------|-------|
 | **Authentication status** | `unverified`, `verified`, `locked`, `disabled` | Better Auth (`emailVerified`, locks) |
-| **Buyer application status** | `not_submitted`, `draft`, `pending`, `approved`, `rejected` | FastAPI onboarding |
-| **Buyer trading status** | `active`, `suspended`, `closed` | FastAPI admin |
+| **Buyer business-account status** | `email_unverified`, `pending`, `pending_approval`, `active`, `rejected`, `suspended`, `disabled` | Buyers lifecycle service |
 | **Profile completeness** | Derived boolean (business name, contact, phone, district present) | Computed |
 | **Admin session verification** | `email_otp_required`, `email_otp_verified` | Auth service session (`mfaVerifiedAt`; JWT compatibility claim `mfa`) |
 
-**Status:** Partial — the current `portal_users.status` enum (`email_unverified`, `pending_approval`, `pending`, `active`, `suspended`, `disabled`) maps onto these dimensions but is a single column. Splitting into `application_status` + `trading_status` columns is **Planned (Phase 2)** with a backfill migration. Until then, the mapping is:
-
-- `email_unverified` → auth `unverified`
-- `pending_approval` / `pending` → application `pending`, trading not started
-- `active` → application `approved`, trading `active`
-- `suspended` → application `approved`, trading `suspended`
-- `disabled` → trading `closed` / auth `disabled`
-
-`rejected` is now an explicit application outcome (previously missing).
+`portal_users.status` is the authoritative business-access state. It does not
+prove phone or email ownership. In particular, a phone-verified, email-unverified
+Buyer may be `active`. Migration 030 adds current `status_reason`,
+`status_changed_at`, and a canonical status check constraint.
 
 ### 6.2 Application state machine
 
 ```mermaid
 stateDiagram-v2
-    [*] --> NotSubmitted: account created
-    NotSubmitted --> Draft: buyer starts profile
-    Draft --> Pending: buyer submits application
-    Pending --> Approved: admin approves (email-OTP-verified session)
-    Pending --> Rejected: admin rejects (email-OTP-verified session)
-    Rejected --> Draft: buyer revises
-    Approved --> Suspended: admin suspends
-    Suspended --> Approved: admin restores
-    Approved --> Closed: account closed
-    Closed --> [*]
+    [*] --> pending_approval: phone verified + profile submitted
+    pending_approval --> active: Admin/Super Admin approval
+    pending_approval --> rejected: Admin/Super Admin rejection
+    active --> suspended
+    active --> disabled
+    suspended --> active
+    suspended --> disabled
+    disabled --> active
+    rejected --> active: exceptional reconsideration
 ```
 
-Every transition records: previous status, new status, reason, acting admin ID, timestamp, and request/correlation ID (audit trail — §16). **Implemented** for approve/suspend/disable/reject transitions, including `rejected` reason capture.
+Every real transition records the current reason/timestamp, audit, localized
+Buyer notification, and durable email/SMS entries. Restrictive changes commit
+first and then revoke Better Auth sessions. Same-state requests are no-ops.
+Approval never marks email verified. See [Business lifecycles](./BUSINESS_LIFECYCLES.md).
 
 ### 6.3 Onboarding routing (Implemented)
 
@@ -251,7 +252,9 @@ Every transition records: previous status, new status, reason, acting admin ID, 
 
 ## 7. Product & Inventory Model
 
-> **Inventory is an optional module.** Stock management is not a mandatory capability of this platform — it is an opt-in feature the operator enables per deployment (feature flag, e.g. `ENABLE_INVENTORY`).
+> **Inventory is an optional module.** The effective runtime
+> `system_settings.enable_inventory` value controls it; `ENABLE_INVENTORY` is
+> only the static default when no runtime override exists.
 >
 > **When disabled:** order submission performs no stock-availability checks and
 > order transitions do not reserve, release, or deduct stock. Admin forms still
@@ -269,7 +272,7 @@ Every transition records: previous status, new status, reason, acting admin ID, 
 | Packaging | **pack** description; numeric pack size, case size | Partial |
 | Ordering | **minimum_order** (MOQ); order increment; max quantity | Implemented (MOQ, `order_increment`, `max_quantity`) |
 | Pricing | **price**, **old_price** (offer); scheduled offer start/end | Partial |
-| Inventory *(optional module)* | **stock** (on-hand); reserved; available; low-stock threshold | Implemented (`reserved_stock`, `available_stock`, `low_stock_threshold`); logic gated by `ENABLE_INVENTORY` — see §7.2 |
+| Inventory *(optional module)* | **stock** (on-hand); reserved; available; low-stock threshold | Implemented (`reserved_stock`, `available_stock`, `low_stock_threshold`); logic uses the effective runtime `system_settings.enable_inventory` value — see §7.2 |
 | Content | English name/description; Sinhala & Tamil names/descriptions | English name and Admin-editable description implemented; si/ta Planned |
 | Media | centralized `media_assets`; ordered `product_images` gallery (max 12); authored alt text; approved AI candidate | Implemented with legacy fallback and usage-safe deletion |
 | Lifecycle | `active` boolean; draft/discontinued states | Partial |
@@ -279,12 +282,12 @@ Every transition records: previous status, new status, reason, acting admin ID, 
 
 ### 7.2 Inventory model — reservation-based stock control *(applies only when the inventory module is enabled)*
 
-The reservation model is **Implemented** and gated by the `ENABLE_INVENTORY`
-feature flag (`backend/app/platform/settings/config.py`). When the module is
+The reservation model is **Implemented** and gated by the effective runtime
+setting resolved by `backend/app/platform/settings/runtime_values.py`. When the module is
 enabled, `POST /api/v1/orders` reserves stock inside a single `SELECT ... FOR
 UPDATE` transaction and releases reserved stock when an order is rejected or
 cancelled, deducting on-hand stock only when the order is dispatched (see
-`backend/app/modules/orders/state_machine.py`). This prevents inventory
+`backend/app/modules/orders/lifecycle.py`). This prevents inventory
 corruption on rejection/cancellation.
 
 Model:
@@ -302,8 +305,11 @@ available_stock = on_hand_stock - reserved_stock   -- what buyers can order
 4. Increase `reserved_stock` per line.
 5. Commit.
 
-**Order dispatched:** decrease `on_hand_stock` and `reserved_stock`.
-**Order rejected/cancelled:** release `reserved_stock`.
+**Order dispatched:** ship `fulfilled_quantity` when positive, otherwise ship
+the full current quantity; deduct only shipped units from on-hand stock and
+release the full current reservation. **Order rejected/cancelled:** release the
+full current reservation without deducting stock. Fulfilment edits before
+dispatch do not mutate either inventory value.
 
 Additional requirements:
 
@@ -443,7 +449,7 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 - Edit fulfillment quantities before dispatch (partial fulfillment supported).
 - Record shipment and delivery information (carrier, tracking reference).
 - All decisions are audited (§16) and buyers receive in-app + email notifications on approve, reject, dispatch, delivery, and cancellation.
-- Persistent buyer dashboard access to eligible invoices, with separate View PDF and Download PDF actions in Recent Orders, My Orders, and order details. `GET /api/v1/orders` exposes `invoice_available` and `invoice_generated_at`; availability is based on stored generation metadata rather than current status, so authenticated owner access remains after cancellation. SMS/email links use `/api/v1/invoices/{token}` and expire after seven days. The download routes currently render PDF from the current stored order and line-item data rather than returning the object bytes saved at approval. Historical orders without generation metadata are not backfilled.
+- Persistent buyer dashboard access to eligible invoices, with separate View PDF and Download PDF actions in Recent Orders, My Orders, and order details. `GET /api/v1/orders` exposes `invoice_available` and `invoice_generated_at`; availability additionally requires an invoice-valid order state (`approved`, `processing`, `dispatched`, or `delivered`), current `invoice_version`, and no revocation. Cancellation/rejection revokes access and archives cached objects; reapproval issues a new version so old seven-day tokens never revive. Orders persist whether an inventory reservation is active so later terminal transitions close the correct reservation even after a runtime inventory-flag change.
 - Promotional campaign broadcast (`POST /api/v1/admin/business-content/broadcast`) supports `new_products` and `promotional_offers`. It creates an unread in-app notification for every active buyer, queues Text.lk SMS for buyers with a phone, and queues supplemental email when the portal buyer profile has an email. The code does not perform a separate `email_verified` check in this route. An active banner URL is required.
 - Planned: picking list, delivery note; CSV export (exports audited per §16).
 
@@ -463,7 +469,7 @@ FastAPI calls the authenticated `/internal/mail/send` endpoint. Production
 uses the UseSend HTTPS gateway (`MAIL_PROVIDER=usesend`) with the approved
 `USESEND_FROM` mailbox; with `MAIL_FALLBACK_PROVIDER=resend`, failed UseSend
 delivery is retried through Resend using the same durable idempotency key.
-All 19 English templates use the official embedded ATC
+All 20 English templates use the official embedded ATC
 logo, brand palette, responsive email-safe HTML, matching plain text, and
 contextual details where available. Provider secrets remain deployment-only.
 
@@ -549,7 +555,7 @@ envelope:
 | GET | `/api/v1/orders` | Buyer | Own order history with `invoice_available` and `invoice_generated_at` | Implemented |
 | GET | `/api/v1/orders/{order_number}` | Buyer | Own order detail, including adjustment history | Implemented |
 | POST | `/api/v1/orders/{order_number}/cancel` | Buyer | Cancel own `submitted`, `approved`, or `processing` order; reason optional/defaulted; releases reservations when inventory is enabled and alerts Admins | Implemented |
-| GET | `/api/v1/orders/{order_number}/invoice` | Buyer/optional token | Persistently render the eligible invoice from current stored order data for the owner, including after cancellation; optional shared token expires after 7 days | Implemented |
+| GET | `/api/v1/orders/{order_number}/invoice` | Buyer/optional token | Render only a current-state, current-version, non-revoked invoice; optional shared token expires after 7 days | Implemented |
 | GET | `/api/v1/invoices/{token}` | Public (token) | Time-limited (7-day, HS256) invoice download from SMS/email links | Implemented |
 | GET | `/api/v1/business-content` | Public | Read the allowlisted buyer-facing business content and banner projection | Implemented |
 | GET | `/api/v1/admin/buyers` | Admin | Buyer list with spend metrics | Implemented |
@@ -793,6 +799,10 @@ The fast suite covers backend units, frontend components/typechecks, and auth-se
 | 23 | Promo broadcast creates unread in-app notifications for all active buyers, queues SMS for buyers with a phone, and queues email when the portal profile has an email | Implemented — backend coverage verifies per-buyer notification creation and channel counts; the route does not separately test email verification |
 | 24 | Database/provider/worker failure bounds, transaction rollback, stale recovery, duplicate suppression, and terminal retry | Implemented — unit and PostgreSQL integration suites cover timeouts/configuration, rollback, concurrency, retry budgets, leases, and operator recovery |
 | 25 | Frontend render failure isolation and server request-ID retention | Implemented — shared Vitest coverage plus all three SPA root integration points |
+| 26 | Buyer account transition matrix, reasons, no-op idempotency, phone-only SMS, and session-revocation failure | Implemented (`backend/tests/test_buyer_lifecycle.py`, authorization and mail-context suites) |
+| 27 | Full/partial dispatch, full pre-dispatch release, runtime flag authority, override re-reservation | Implemented (`backend/tests/test_inventory_lifecycle.py` plus PostgreSQL integration suite) |
+| 28 | Invoice state/version/revocation and stale-token rejection | Implemented (`backend/tests/test_invoices.py`) |
+| 29 | Category deactivation and inactive-category product guards | Implemented (`backend/tests/test_product_routes.py` plus catalog query coverage) |
 
 ---
 
@@ -836,18 +846,18 @@ intentionally bounded previews.
 | JWT/JWKS validation (EdDSA, kid, iss, aud, exp) | Implemented | `backend/app/platform/auth/jwt_verifier.py`; unit claim/refresh tests and `e2e/cross-service-auth.spec.ts` exercise the live auth-service JWKS chain |
 | Live DB status enforcement on every request | Implemented | `backend/app/platform/auth/dependencies.py` maps the JWT identity and `backend/app/platform/auth/access.py` enforces active status, role, Admin OTP compatibility state, and seven-day Super Admin elevation |
 | Buyer onboarding & profile submission | Implemented | `backend/app/modules/buyers/onboarding_router.py` performs server-side trimming, required-field validation, and Province → District → City hierarchy validation using `backend/app/modules/buyers/locations.py`; profile updates apply equivalent validation |
-| Buyer approval/suspend/disable | Implemented | `backend/app/modules/buyers/admin_router.py` incl. reject + reason capture; initial approval calls the protected auth-service action that marks the linked email verified |
+| Buyer approval/suspend/disable | Implemented | `backend/app/modules/buyers/lifecycle.py` is shared by Admin and Super Admin; persists reason/timestamp, queues localized notification/email/SMS, and never marks email verified |
 | Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView`; canonical offset `GET /api/v1/catalog`; cursor `GET /api/v1/catalog/v2` is retained as a deprecated resource variant and includes SKU, facets, all ordered preferred images, approved enhancements, and legacy fallback; Catalog V2 search combines the existing GIN FTS expression with the migration-023 `pg_trgm` substring index across name, SKU, category, badge, and pack |
 | Cart & order submission with locking | Implemented | `backend/app/modules/orders/router.py`; row locking ordered by product id (§7.2) |
-| **Stock reservation model** *(optional module)* | Implemented | `reserved_stock` + `available_stock`; gated by `ENABLE_INVENTORY` (§7.2); test_orders.py |
-| **Abandoned reservation expiry** *(optional inventory module)* | Implemented | PostgreSQL worker locks stale submitted orders with `SKIP LOCKED`, releases outstanding reservations exactly once, cancels the order, and appends history; configured by `RESERVATION_EXPIRY_*` |
+| **Stock reservation model** *(optional module)* | Implemented | Runtime-authoritative `enable_inventory`; submission reserves only, fulfilment edits do not mutate inventory, dispatch deducts shipped quantity and clears the full reservation; lifecycle/integration tests (§7.2) |
+| **Abandoned reservation expiry** *(optional inventory module)* | Implemented | PostgreSQL worker locks stale submitted orders with `SKIP LOCKED` and delegates system cancellation to the canonical lifecycle, producing one inventory/history/audit/notification/outbox effect set; configured by `RESERVATION_EXPIRY_*` |
 | **Optional idempotent order creation** | Implemented | When supplied, `Idempotency-Key` + SHA-256 payload hash provide TTL-bound replay/conflict protection; the buyer SPA sends `buyer-order-<uuid>` per cart fingerprint, deduplicating concurrent clicks and retaining the key for retries (§8.2); test_orders.py |
-| **Reliability, diagnostics, and recoverability contract** | Implemented | `docs/RELIABILITY.md` classifies existing/partial/missing/incorrect/not-justified mechanisms and defines invariants/failure matrix; migration `029_localized_search_indexes`; `npm run diagnose`; bounded DB/storage/provider boundaries; symmetric outbox recovery; graceful shutdown; staged automatic deployment rollback; deterministic unit/integration coverage |
+| **Reliability, diagnostics, and recoverability contract** | Implemented | `docs/RELIABILITY.md` classifies existing/partial/missing/incorrect/not-justified mechanisms and defines invariants/failure matrix; migration `030_business_lifecycle`; `npm run diagnose`; bounded DB/storage/provider boundaries; symmetric outbox recovery; graceful shutdown; staged automatic deployment rollback; deterministic unit/integration coverage |
 | **Immutable order snapshots** | Implemented | Buyer + product snapshots on Order/OrderItem at submission (§8.3); test_orders.py |
 | **Order state machine + history** | Implemented | `submitted → approved/rejected/cancelled`, `approved → processing/cancelled`, `processing → dispatched/cancelled`, `dispatched → delivered`; buyer cancellation is allowed through processing and blocked after dispatch; `backend/app/modules/orders/state_machine.py` + `order_status_history` (§9); test_orders.py |
 | **Admin order processing suite** | Implemented | `backend/app/modules/orders/admin_router.py`: list/detail, approve, reject, alter, fulfilment, and shipment. Alteration supports reduction/removal on submitted or approved orders; custom text is required for reason code `other`; full removal rejects submitted or cancels approved (§10.2) |
 | **Admin order alterations & structured rejection reasons** | Implemented | `POST /api/v1/admin/orders/{order_id}/alter` supports reduction/removal only before processing, validates every line before mutation, locks the order and lines, records append-only per-line snapshots/reasons, preserves full-removal audit data, follows `submitted → rejected` / `approved → cancelled`, and has rollback/concurrency coverage |
-| **PDF Invoice Generation & Persistent Buyer Access** | Implemented | Approval stores invoice asset/metadata and queues Text.lk SMS with a 7-day token; `OrderOut` exposes `invoice_available`/`invoice_generated_at`; permanent authenticated-owner View/Download actions remain after cancellation. Download routes currently render from current stored order/line data rather than returning stored object bytes; historical orders without generated metadata remain unavailable; signing uses `INVOICE_SIGNING_SECRET` |
+| **Versioned PDF invoice lifecycle** | Implemented | Approval increments `invoice_version`, stores asset metadata, and queues a seven-day token; cancel/reject sets `invoice_revoked_at`, clears stale URLs, and queues archived-object cleanup; authenticated/token routes enforce current version, state, and revocation; delivered invoices remain valid |
 | **Buyer Order Cancellation & Admin Email Alerts** | Implemented | `POST /api/v1/orders/{order_number}/cancel` allowing buyers to cancel before dispatch, automated stock reservation release, immediate admin email alerts upon new order submission (`admin-order-submitted`) and buyer order cancellation (`admin-order-cancelled`), and Buyer Tracking Drawer cancellation dialog that refetches authoritative order detail/history after success (§9, §10.2, §11); test_orders.py |
 | Buyer order history | Implemented | `GET /api/v1/orders` with pagination and invoice-availability metadata |
 | Admin order cancellation | Implemented | `PATCH /api/v1/admin/orders/{id}/status` with reason; releases reserved stock when inventory enabled; test_orders.py |
@@ -855,14 +865,14 @@ intentionally bounded previews.
 | Product management (strict create, edit, archive/restore + bulk upsert) | Implemented | `backend/app/modules/catalog/products_router.py`: active-category and positive-price validation, optional pack size and optional stock (defaults to 0), duplicate-SKU conflict/availability checks, server-paginated Admin list/detail, optimistic `expected_updated_at` conflict detection, server-timestamp refresh before async response serialization, audited reversible archival, and validate-before-execute bulk-upsert (§13) |
 | Multi-image product gallery | Implemented | Ordered `product_images`, decoded JPEG/PNG/WebP/AVIF validation (5 MB each, maximum 12), centralized Media Gallery uploads plus legacy staged-upload compatibility, approved-only enhanced URLs without replacing originals, buyer gallery/slider, and legacy `image_url` fallback; Nginx permits a 64 MB multipart request |
 | Centralized Admin Media Gallery | Implemented | `media_assets` and durable `media_asset_jobs`; `GET /api/v1/admin/media` lists active image MIME types only, excluding invoice PDFs and other non-images; paginated search/filter/sort, metadata/usage inspector, safe deletion, local upload, product picker, before/after Gemini review, approval/revert, and retry polling |
-| Configurable product categories | Implemented | `product_categories`; active public list plus admin create/rename/reorder/enable/disable APIs and UI |
+| Configurable product categories | Implemented | Deactivation refuses active-product orphans, product create/move/restore locks and requires an active category, and Buyer catalog queries defensively hide legacy inconsistent rows |
 | Buyer stock-count privacy & optional stock | Implemented | Product-level `show_stock_to_buyers` is persisted by migration `023_feature_improvements`; Catalog V2, catalog detail, portal bootstrap, legacy admin compatibility writes, and buyer UI contracts keep hidden quantities nullable while exposing `inStock`/`availability`; Admin responses retain exact stock and forms default the visibility toggle off |
 | Extended product model (barcode, MOQ increment, si/ta content) | Partial | `order_increment`, `max_quantity`, `low_stock_threshold` done; barcode + si/ta fields planned (§7.1) |
 | Localization shell | Implemented | Shared en/si/ta dictionaries, Buyer/Admin locale selection, runtime normalization, critical wording fixtures, and English fallback; Super Admin remains fixed to English (§12.1) |
-| si/ta product content & emails | Implemented | Catalog localized JSON fields, Admin translation editors, Buyer field-level fallback, locale-aware outbox payloads, and all 19 auth-service mail templates (§12.1) |
+| si/ta product content & emails | Implemented | Catalog localized JSON fields, Admin translation editors, Buyer field-level fallback, locale-aware outbox payloads, and all 20 auth-service mail templates (§12.1) |
 | In-app notifications (API-backed) | Implemented | `backend/app/modules/notifications/router.py` + unread count in `/api/v1/portal`; order submission and buyer cancellation create individual active-admin/super-admin rows in the same transaction. Shared menus fetch, mark read, refresh the portal badge, route staff to the order workspace, and deep-link buyers to the exact order details drawer. |
 | Transactional email transport (UseSend production, Resend fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; UseSend JSON/Base64 delivery, approved sender enforcement, durable idempotency, and automatic Resend fallback selected by `MAIL_FALLBACK_PROVIDER` |
-| Professional branded transactional templates | Implemented | 19 templates in `auth-service/src/templates.ts` (English/Sinhala/Tamil definitions); official CID logo for SMTP/Resend, responsive HTML/plain-text parity, null-safe contextual fallbacks, optional-detail omission, secure CTA recovery copy, and no fabricated OTPs or links; covered by auth template/mailer and backend context tests |
+| Professional branded transactional templates | Implemented | 20 templates in `auth-service/src/templates.ts` (English/Sinhala/Tamil definitions), including distinct suspended and disabled account communication; official CID logo, responsive HTML/plain-text parity, contextual fallbacks, and no fabricated OTPs/links |
 | Email outbox for reliability | Implemented | `backend/app/modules/notifications/outbox.py`; retry tracking, max 5 attempts (§11.2) |
 | SMS outbox for Text.lk delivery | Implemented | `backend/app/modules/notifications/sms_outbox.py`; durable queue with status/next-attempt/correlation tracking, flushed by the outbox worker (`modules/notifications/worker.py`); used by invoice links and promo broadcasts |
 | Business audit trail | Implemented | `backend/app/platform/observability/audit.py` + append-only `audit_events` (§16), alongside `auth_audit_logs` |
@@ -961,8 +971,8 @@ main.py (FastAPI app, router registration, health endpoints)
   │     ├── storage/           object_storage.py (RustFS / S3 operations), image_processing.py (Gemini & WebP processing)
   │     ├── observability/     audit.py (AuditEvent & audit logging), observability.py, redaction.py
   │     └── settings/          runtime_values.py (dynamic-value projection), config.py (validated/static settings), secrets.py
-  └── migrations/              Alembic head 025_reliability_invariants
-                              (025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
+  └── migrations/              Alembic head 030_business_lifecycle
+                              (030 Buyer status context/check + invoice version/revocation; 025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
                                021 invoices + SMS outbox;
                                014 optimistic locking; 013 staged uploads;
                                012 pg_stat_statements; 020 media library)
@@ -999,7 +1009,11 @@ optional Idempotency-Key lookup (replay / conflict / foreign-key checks)
   → commit
 ```
 
-Admin decisions (`approve` / `reject` / `alter` / `PATCH status`) pass through the same pattern: `modules/orders/state_machine.py` (`transition_order`) validates the §9 machine, applies stock effects, appends history, then the router adds audit + notification + outbox email (and, on approval, the PDF invoice + Text.lk SMS queue).
+Admin, Buyer, Super Admin, and worker status changes delegate to
+`modules/orders/lifecycle.py`. The pure `state_machine.py` validates policy;
+the lifecycle service applies inventory, exactly one history/audit/notification,
+durable email/SMS, and versioned invoice issuance/revocation. Item alteration
+keeps its separate adjustment audit without creating a fake status transition.
 
 ### 23.5 Email flow
 
@@ -1026,7 +1040,7 @@ provider outages do not break ordering.
   `communication_delivery_events`, `media_assets`, `media_asset_jobs`,
   `audit_events`, `retention_snapshots`, `stock_adjustments`, and
   `system_settings` (managed by Alembic; current head
-  `029_localized_search_indexes`).
+  `030_business_lifecycle`).
 - Cross-service joins are by `portal_users.auth_user_id → user.id`; the FastAPI app never writes to Better Auth tables.
 
 ---
@@ -1050,7 +1064,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `packages/shared/src/components/common/` | Shared accessible UI primitives including `PasswordField`, `Dialog`, `ResponsiveTable`, `BrandLogo`, profile/session UI, and localized feedback patterns |
 | `auth-service/src/server.ts` | Production entrypoint composing the injected Hono app and Better Auth service |
 | `auth-service/src/app.ts`, `auth-service/src/auth-factory.ts` | Testable Hono and Better Auth factories; buyer registration rollback, mandatory mobile verification, auth routes, and internal admin endpoints |
-| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts`, `auth-service/src/mailer.ts`, `auth-service/src/otp-trace.ts` | Mandatory SMS plus supplemental-email buyer OTP policy; 19 professional mail definitions, shared official branding, null-safe localized contextual rendering, safe missing-credential recovery copy, UseSend/Resend/SMTP delivery, and test-only OTP tracing |
+| `auth-service/src/otp-delivery.ts`, `auth-service/src/templates.ts`, `auth-service/src/mailer.ts`, `auth-service/src/otp-trace.ts` | Mandatory SMS plus supplemental-email buyer OTP policy; 20 professional mail definitions, shared official branding, null-safe localized contextual rendering, safe missing-credential recovery copy, UseSend/Resend/SMTP delivery, and test-only OTP tracing |
 | `docker-compose.prod.yml` | Production topology: PostgreSQL 18.4 → migrate/auth-migrate → app/auth-service → nginx; persistent observability profile (Loki/Vector/Grafana plus health monitor) starts with `npm start`, with optional disabled-by-default CloudWatch critical-event forwarding; Super Admin frontend is served via nginx |
 | `infra/aws/deploy-monitoring.sh` | Explicit operator provisioning for the optional CloudWatch/SNS/Lambda/EventBridge monitoring layer; separate from application CD |
 | `docker-compose.test.yml` | Isolated ephemeral PostgreSQL and Mailpit topology used by integration, browser, and restore tests; production services are not contacted |
@@ -1076,17 +1090,17 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin portal UI/UX refresh & modular sections | §10, §12.2 | — | `AdminAuthShell.tsx` shared by staff authentication states; `AdminHeader.tsx` responsive brand/status/account controls; `AdminDashboard.tsx` decomposed into `OverviewSection.tsx`, `OrdersSection.tsx`, `BuyersSection.tsx`, `CatalogSection.tsx`, `ProductFormFields.tsx`, and `CategoryManagerDialog.tsx`; shared presentation rules in `packages/shared/src/styles/` |
 | Admin portal user manual | §10, §12.1, §12.2 | — | `admin-frontend/src/components/manual/AdminUserManual.tsx` provides localized task guidance, responsive screen references, quick-start steps, and links back into Overview, Orders, Buyers, and Catalog; `AdminDashboard.tsx` preserves the manual in URL query state |
 | Customer-facing business content & promotional banner | §10, §12.1 | `backend/app/modules/administration/business_content_router.py` (incl. `POST .../broadcast`), `backend/app/modules/administration/runtime_settings.py` (`promo_banner_*`, `campaign_type`), `backend/app/modules/administration/content_schemas.py`, notification/SMS outbox models, and `auth-service/src/templates.ts` (promo templates) | Admin `BusinessContentSection.tsx` edits audited delivery, warehouse, payment, and finance copy plus the banner URL (Media Library picker), landing URL, campaign type, and active toggle with broadcast confirmation and per-channel result counts; buyer `PromoBanner.tsx` renders the hero banner in `CatalogView.tsx`; broadcast creates unread campaign notifications for all active buyers while buyer `useBusinessContent` projects the values into delivery policy, supplier assurance, dashboard, and cart views |
-| Buyer approval / suspend / reject | §6, §10.1 | `backend/app/modules/buyers/admin_router.py`, `backend/app/modules/buyers/schemas.py`, `backend/app/platform/auth/admin_client.py` (auth-service invocation) | `admin-frontend/src/components/dashboard/BuyersSection.tsx` (status Dialog with reason textarea, `requestBuyerStatus`/`confirmBuyerStatus`), `admin-frontend/src/api/buyers.ts`; auth-service internal approval verification in `auth-service/src/app.ts` |
+| Buyer approval / suspend / reject | §6, §10.1 | `backend/app/modules/buyers/lifecycle.py`, `public.py`, Admin router and Administration router; migration 030 account context | Admin `BuyersSection.tsx`, Buyer `AccountStatusScreen.tsx`, and Super Admin action matrix; business approval is independent of auth-service email verification |
 | Catalog browse, categories & product gallery | §7, §13 | `backend/app/modules/catalog/models.py` (`ProductImage`, `ProductCategory`, `StagedProductUpload`), `backend/app/modules/media/models.py` (`MediaAsset`), `backend/app/modules/catalog/service.py`, `uploads.py`, `products_router.py`, `uploads_router.py`, `backend/app/modules/reporting/portal_router.py`, `backend/app/modules/media/router.py`, migrations `013_staged_product_uploads.py`, `020_media_library.py`, and `023_feature_improvements.py` | Buyer global `Header.tsx` switches to Catalog as the query changes and presents at most five selectable name/SKU/category/pack matches, then `CatalogView.tsx`, `ProductCard.tsx`, `ProductDetailDrawer.tsx`, and `CartContext.tsx` render/filter results; Admin stock visibility: `CatalogSection.tsx`, `ProductFormFields.tsx`, `ProductDetailModal.tsx`; Media Gallery/picker: `MediaSection.tsx`, `MediaPickerModal.tsx` |
 | Admin Media Gallery | §10, §12.2 | `backend/app/modules/media/router.py`, `backend/app/modules/media/media_enhancement.py`, `backend/app/modules/media/models.py`, migration `020_media_library.py`, RustFS object storage (`backend/app/platform/storage/object_storage.py`); list query enforces `image/%` MIME types | `admin-frontend/src/components/dashboard/MediaSection.tsx`, `MediaPickerModal.tsx`, `ProductFormFields.tsx`, `admin-frontend/src/api/media.ts`; invoice PDFs do not appear in the gallery |
 | Admin product detail modal and descriptions | §7, §12.2, §13 | `backend/app/modules/catalog/models.py`, `backend/app/modules/catalog/products_router.py`, migration `016_product_description.py` | `admin-frontend/src/components/dashboard/ProductDetailModal.tsx`, `CatalogSection.tsx`, `ProductFormFields.tsx`, and `admin-frontend/src/api/catalog.ts`; view-only modal, ordered image gallery, operational metadata, description editing, URL-restorable `productId`, and existing editor reuse |
 | Cart | §8.1 | — (client-side only) | `buyers-frontend/src/contexts/CartContext.tsx`, `buyers-frontend/src/components/catalog/CartDrawer.tsx` |
 | Order submission: idempotency, locking, snapshots, price warnings | §8.2, §8.3 | `backend/app/modules/orders/router.py` (`create_order`, `_payload_hash`, `_lookup_idempotency`), `backend/app/modules/orders/schemas.py` (`OrderCreate`) | `buyers-frontend/src/api/orders.ts`; tests: `backend/tests/test_orders.py` (creation + idempotency blocks) |
-| Order state machine & stock effects | §9, §7.2 | `backend/app/modules/orders/state_machine.py` (`ORDER_TRANSITIONS`, `validate_transition`, `transition_order`) calls `apply_transition_stock_effects` from `backend/app/modules/inventory/services.py`; `reservation_expiry.py` owns abandoned-reservation expiry | tests: `backend/tests/test_orders.py` (transition blocks), `backend/tests/test_reservation_expiry.py` |
+| Order state machine & stock effects | §9, §7.2 | `backend/app/modules/orders/state_machine.py` owns pure policy; `orders/lifecycle.py` coordinates inventory, history, audit, communication, and invoices; routes, expiry, shipment, and override delegate to it | tests: `test_orders.py`, `test_inventory_lifecycle.py`, `test_invoices.py`, `test_reservation_expiry.py` |
 | Buyer order history & detail | §9 | `backend/app/modules/orders/router.py` (`list_orders`, `order_detail`, `_get_owned_order`) | `buyers-frontend/src/components/dashboard/buyer/BuyerDashboard.tsx`, `buyers-frontend/src/components/common/TrackingDrawer.tsx` |
 | Buyer order cancellation | §9, §10.2 | `backend/app/modules/orders/router.py` (`cancel_order`), `backend/app/modules/orders/state_machine.py` (cancellation from submitted/approved/processing), `backend/app/modules/inventory/services.py` (stock release), `auth-service/src/templates.ts` (`admin-order-cancelled`) | `TrackingDrawer.tsx` cancellation dialog accepts an optional reason; `buyers-frontend/src/api/orders.ts` supplies the default; tests cover approved/processing success and dispatched rejection |
 | Admin order review: list, detail, approve, reject, alter, fulfilment, shipment | §10.2 | `backend/app/modules/orders/admin_router.py` (`POST .../approve`, `POST .../reject`, `POST .../alter`, `PATCH .../status`, `PUT .../items`, `POST .../shipment`) | `admin-frontend/src/components/dashboard/OrdersSection.tsx`, `AdminOrderDetailModal.tsx` (modification UI with reason-code select + custom reason), `admin-frontend/src/api/adminOrders.ts` |
-| Persistent buyer PDF invoices & Text.lk SMS | §9, §10.2 | `backend/app/modules/orders/invoice_generator.py`, `invoice_tokens.py`, `admin_router.py`, `router.py`, `backend/app/modules/notifications/sms_outbox.py`, `auth-service/src/sms.ts`, migration `021_invoices_and_sms_outbox.py` | `BuyerDashboard.tsx`, `InvoiceActions.tsx`, `TrackingDrawer.tsx`, authenticated file client and localized copy; tests: `backend/tests/test_invoices.py`, buyer frontend invoice tests, E2E critical journey, `auth-service/test/sms.test.ts` |
+| Versioned buyer PDF invoices & Text.lk SMS | §9, §10.2 | `orders/lifecycle.py`, `invoice_tokens.py`, `invoice_cleanup.py`, `router.py`, SMS outbox, migrations 021 and 030 | Buyer invoice actions; current-state/version/revocation enforcement and retryable archived-object cleanup; invoice and inventory lifecycle tests |
 | Buyer Order Cancellation & Admin Email Alerts | §9, §10.2, §11 | `backend/app/modules/orders/router.py`, `backend/app/modules/orders/state_machine.py`, `backend/app/modules/inventory/services.py`, `auth-service/src/templates.ts` | `buyers-frontend/src/components/common/TrackingDrawer.tsx`, `buyers-frontend/src/api/orders.ts`, `packages/shared/src/i18n.tsx`; tests: `backend/tests/test_orders.py`, `auth-service/test/templates.test.ts` |
 | Admin product management, categories & bulk upsert | §13 | `backend/app/modules/catalog/products_router.py` (strict create/detail/list/SKU/status plus bulk; stock optional), `backend/app/modules/catalog/uploads_router.py` (validated staged single/multi upload and release), `backend/app/modules/catalog/uploads.py` (claim and cleanup worker), migrations `013_staged_product_uploads.py` and `014_product_optimistic_lock.py`; pack size is optional, and product mutation responses refresh the server timestamp before serialization | `admin-frontend/src/components/dashboard/CatalogSection.tsx`, `ProductFormFields.tsx` (approved enhancement previews with original URL preservation), `CategoryManagerDialog.tsx`, `admin-frontend/src/api/catalog.ts` |
 | In-app notifications | §11.3 | `backend/app/modules/notifications/router.py`, `backend/app/modules/notifications/models.py`, unread count in `backend/app/modules/reporting/portal_router.py`, and order/campaign producers in the owning routers | `NotificationMenu.tsx` fetches buyer/staff rows, marks them read, and routes order entities; buyer links restore the exact tracking/details drawer; Admin and Super Admin headers expose the menu |
@@ -1108,7 +1122,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | `GET /api/v1/admin/buyers` | `BuyersSection.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/platform/auth/admin_client.py`, `backend/app/modules/administration/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `029_localized_search_indexes`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; seed: `scripts/seed-db.py`; core order/catalog/outbox checks in migration 025 |
+| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `030_business_lifecycle`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; migration 030 adds account status context/check and invoice version/revocation |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Hosted `.github/workflows/ci.yml` runs fast checks; `.github/workflows/release-gate.yml` runs coverage, integration, and blocking E2E; restore drills remain manual, with `npm run test:ci` as the complete local release gate |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Reliability and debugging | §17–§20 | `backend/app/platform/http/`, `database/`, `observability/`, `storage/`; durable feature jobs under `backend/app/modules/*`; `scripts/diagnose.py`; `infra/github-runners/deploy-commit` | Shared `ErrorBoundary`, request-ID-aware `RequestError`, `docs/RELIABILITY.md`, `docs/DEBUGGING.md`, and AI maps in `AGENTS.md` |

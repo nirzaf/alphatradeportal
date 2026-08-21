@@ -1,11 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@alphatrade/shared";
 import AccountStatusScreen from "../components/auth/AccountStatusScreen";
 
+const { logout } = vi.hoisted(() => ({ logout: vi.fn().mockResolvedValue(undefined) }));
+
 vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({
-    logout: vi.fn(),
+    logout,
     user: { status: "pending_approval" },
   }),
 }));
@@ -29,4 +31,33 @@ describe("pending approval messaging", () => {
       expect(screen.getByText(message)).toBeTruthy();
     });
   }
+
+  it.each([
+    ["rejected", "Application not approved"],
+    ["suspended", "Account suspended"],
+    ["disabled", "Account disabled"],
+    ["unknown", "Portal access is unavailable"],
+  ])("renders the %s account state", (status, title) => {
+    render(<LanguageProvider><AccountStatusScreen status={status} /></LanguageProvider>);
+    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    expect(screen.getByText(/Contact ALPHA TRADE CENTRE support/i)).toBeTruthy();
+  });
+
+  it("shows the persisted reason and change time and logs out once", async () => {
+    render(
+      <LanguageProvider>
+        <AccountStatusScreen
+          status="rejected"
+          reason="Business registration could not be verified."
+          changedAt="2026-08-20T10:00:00Z"
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByText("Business registration could not be verified.")).toBeTruthy();
+    expect(screen.getByText(/Status changed:/)).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Logout" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+  });
 });

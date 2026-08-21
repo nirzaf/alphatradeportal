@@ -322,8 +322,8 @@ async def test_all_items_removed_records_audit_before_rejection():
 
 
 @pytest.mark.asyncio
-async def test_alter_records_adjustments_and_history_in_same_session():
-    """Adjustment, history, and notification rows land in the same session scope."""
+async def test_alter_records_adjustment_without_fake_status_history():
+    """Quantity adjustment is durable without inventing a status transition."""
     admin = make_admin()
     order = make_order()
     item1 = make_item()
@@ -343,7 +343,7 @@ async def test_alter_records_adjustments_and_history_in_same_session():
         item for item in mock_db.added
         if getattr(item, "__class__", None).__name__ == "OrderStatusHistory"
     ]
-    assert history_entries
+    assert history_entries == []
     assert item1.quantity == 3
     assert item1.line_total == Decimal("300.00")
 

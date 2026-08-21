@@ -3,7 +3,7 @@
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
 > **Documentation status:** audited against the current codebase on 2026-08-20.  
-> **Backend migration head:** `029_localized_search_indexes`
+> **Backend migration head:** `030_business_lifecycle`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Documentation
@@ -53,7 +53,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
 | Email delivery | UseSend HTTPS API (production); Resend fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
 | SMS delivery | Text.lk via `sms_outbox` queue | Mandatory buyer registration OTP, invoice download links, promotional campaign broadcasts |
-| Background worker | Python async supervisor | Processes email/SMS outboxes, reservation expiry, staged-upload cleanup, product-image enhancement, and media enhancement jobs with recoverable claims |
+| Background worker | Python async supervisor | Processes email/SMS outboxes, reservation expiry, invoice cache rendering/cleanup, staged-upload cleanup, product-image enhancement, and media enhancement jobs with recoverable claims |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
 | Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
 | Database | PostgreSQL 18.4 | Primary data store |
@@ -137,12 +137,12 @@ AlphaTradeBuyersPortal/
 ├── backend/                        # FastAPI backend
 │   ├── app/
 │   │   ├── main.py                 # FastAPI application, CORS, lifespan, router registration, health endpoints
-│   │   ├── worker.py               # Background worker: email/SMS outbox flush, reservation expiry, Gemini jobs
+│   │   ├── worker.py               # Background worker: outboxes, reservation/invoice cleanup, Gemini jobs
 │   │   ├── dependencies.py         # Compatibility facade for platform auth dependencies
 │   │   ├── modules/                # Feature-owned business logic (one package per domain)
 │   │   │   ├── buyers/             # users, onboarding, profile/location validation, admin status operations, models, schemas
 │   │   │   ├── catalog/            # products_router (catalog + admin CRUD + categories + image enhancement), router (legacy sync), uploads_router, service, uploads
-│   │   │   ├── orders/             # router (submit/list/detail/cancel/invoice), admin_router (approve/reject/alter/status/items/shipment), state_machine, invoice_generator, invoice_tokens, reservation_expiry, override
+│   │   │   ├── orders/             # router/admin_router, canonical lifecycle/state machine, invoice generation/tokens/cache cleanup, reservation expiry, override
 │   │   │   ├── notifications/      # router, outbox (email + SMS), provider-accepted delivery ledger, email_outbox, sms_outbox, worker
 │   │   │   ├── media/              # media library CRUD/upload/enhance/sync, durable enhancement worker
 │   │   │   ├── inventory/          # services (feature-flagged stock checks/reservations)
@@ -157,7 +157,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
 │   │   │   ├── observability/      # structured events, audit helpers, context propagation, redaction
 │   │   │   └── settings/           # validated config, runtime values, secret helpers
-│   │   └── migrations/versions/    # Alembic through revision 029_localized_search_indexes
+│   │   └── migrations/versions/    # Alembic through revision 030_business_lifecycle
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -333,9 +333,10 @@ application flows.
 ### Portal tables (migrated via Alembic):
 
 - **portal_users** – Buyer and admin business profiles linked to Better Auth identities, incl. business name and province/district/city/street billing address (migration 022)
+- **portal_users lifecycle context** – canonical Buyer statuses plus current `status_reason` and `status_changed_at` (migration 030); business approval is independent of optional email verification
 - **products** – Catalog items with SKU, category, price, stock, `show_stock_to_buyers`, images
 - **order_item_adjustments** – Append-only per-line alteration snapshots, reasons, actors, and timestamps (migration 023)
-- **orders** – Purchase orders with the enforced transition graph:
+- **orders** – Purchase orders with the enforced transition graph and versioned/revocable invoice metadata:
   `submitted → approved/rejected/cancelled`, `approved → processing/cancelled`,
   `processing → dispatched/cancelled`, and `dispatched → delivered`
 - **order_items** – Line items with product/price snapshots; approved adjustments update quantity under append-only adjustment audit
@@ -356,6 +357,13 @@ application flows.
 - **media_asset_jobs** – Durable Gemini enhancement queue for media library assets (status, retry, approval)
 - **communication_delivery_events** – Metadata-only, unique-key record of
   provider-accepted email/SMS delivery used for retry-safe communication totals
+
+Canonical actor permissions and account/order/inventory/invoice side effects are
+documented in [Business lifecycles](docs/BUSINESS_LIFECYCLES.md). All order
+status writers—including shipment, reservation expiry, and Super Admin
+override—use the Orders lifecycle service. The runtime `enable_inventory`
+setting is resolved once per operation. Invoice revocation is authoritative in
+PostgreSQL; a supervised worker retries archived cache-object deletion.
 
 ### Auth tables (managed by Better Auth):
 
@@ -512,7 +520,7 @@ protection, atomic order overrides, batch session revocation, read-only and
 redacted database inspection, filtered log/audit exports, password recovery,
 and the Super Admin browser journey. Run `npm run test:ci` locally before
 pushing; deploy only the exact commit that passed. Apply Alembic through the
-current head, `029_localized_search_indexes`, before recreating the API service.
+current head, `030_business_lifecycle`, before recreating the API service.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 
@@ -636,7 +644,7 @@ page overflow. Compact repeated actions use shared Lucide icons with tooltips;
 save, submit, approval, rejection, archive, restore, and security actions keep
 visible text labels.
 
-Transactional mail uses 19 branded English templates with an embedded official ATC logo, responsive email-safe HTML, matching plain text, safe CTA fallbacks, and available account/order context such as reason, order reference, and status. UseSend, Resend, and SMTP use the same rendering pipeline. The set includes admin alerts (`admin-order-submitted`, `admin-order-cancelled`) and promotional campaign templates (`promo-new-products`, `promo-promotional-offers`). Business SMS (invoice download links, promo broadcasts) is delivered through Text.lk via the durable `sms_outbox` queue.
+Transactional mail uses 20 branded English templates with an embedded official ATC logo, responsive email-safe HTML, matching plain text, safe CTA fallbacks, and available account/order context such as reason, order reference, and status. UseSend, Resend, and SMTP use the same rendering pipeline. The set includes Admin alerts (`admin-order-submitted`, `admin-order-cancelled`), all canonical Buyer account outcomes, and promotional campaign templates (`promo-new-products`, `promo-promotional-offers`). Business SMS (invoice download links, promo broadcasts) is delivered through Text.lk via the durable `sms_outbox` queue.
 
 The current Buyer UI adds segmented six-digit OTP entry, responsive catalog skeletons and row sizing, a profile/account menu, explicit cart removal and order-review confirmation, accessible spend-chart data, and actionable empty states. The Admin UI uses a shared branded authentication shell, a clearer responsive header, localized retention labels, and an explicit dashboard refresh action. These refinements are scoped so the Super Admin control-plane styling and established red/black/white theme remain intact.
 

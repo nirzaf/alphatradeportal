@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `029_localized_search_indexes`
+> **Backend migration head:** `030_business_lifecycle`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -43,7 +43,7 @@ The enforced DAG is:
 
 ```text
 administration -> buyers, catalog, inventory, media, notifications, orders, reporting
-buyers -> none
+buyers -> notifications
 catalog -> none
 inventory -> catalog
 media -> catalog
@@ -69,18 +69,19 @@ reporting -> buyers, catalog, notifications, orders
 | --- | --- | --- |
 | Order submission requires a 24-hour idempotency key and uses ordered product row locks | Source-confirmed | [Order router](../../backend/app/modules/orders/router.py), [inventory service](../../backend/app/modules/inventory/services.py), [settings](../../backend/app/platform/settings/config.py) |
 | Allowed transitions are submitted → approved/rejected/cancelled; approved → processing/cancelled; processing → dispatched/cancelled; dispatched → delivered | Source-confirmed | [State machine](../../backend/app/modules/orders/state_machine.py) |
+| Every Order status actor delegates to one lifecycle effect path | Source-confirmed and tested | [Order lifecycle](../../backend/app/modules/orders/lifecycle.py), [order tests](../../backend/tests/test_orders.py) |
 | Rejected, cancelled, and delivered are terminal; rejection/cancellation require reasons | Source-confirmed | [State machine](../../backend/app/modules/orders/state_machine.py) |
-| With inventory enabled, stock is reserved on order creation, released on reject/cancel, and deducted on dispatch | Source-confirmed | [Order router](../../backend/app/modules/orders/router.py), [inventory service](../../backend/app/modules/inventory/services.py) |
+| Runtime-effective inventory is resolved once; submit reserves, pre-dispatch terminal states release the full quantity, and dispatch deducts shipped quantity while clearing the full reservation | Source-confirmed and tested | [Order router](../../backend/app/modules/orders/router.py), [inventory service](../../backend/app/modules/inventory/services.py), [lifecycle tests](../../backend/tests/test_inventory_lifecycle.py) |
 | Reservation expiry is a worker-owned bounded job | Source-confirmed | [Reservation expiry](../../backend/app/modules/orders/reservation_expiry.py), [orders worker facade](../../backend/app/modules/orders/worker.py), [worker root](../../backend/app/worker.py) |
-| Generated invoice metadata remains on the order and authenticated buyers retrieve PDFs through the order API | Source-confirmed | [Order models](../../backend/app/modules/orders/models.py), [order router](../../backend/app/modules/orders/router.py), [invoice generator](../../backend/app/modules/orders/invoice_generator.py) |
+| Invoice access requires a valid order state, current version, and no revocation; archived object cleanup retries after authoritative revocation | Source-confirmed and tested | [Order lifecycle](../../backend/app/modules/orders/lifecycle.py), [invoice cleanup](../../backend/app/modules/orders/invoice_cleanup.py), [invoice tests](../../backend/tests/test_invoices.py) |
 | Admin order-item alterations are append-only audited records rather than silent mutation | Source-confirmed | [Order models](../../backend/app/modules/orders/models.py), [admin order router](../../backend/app/modules/orders/admin_router.py), migration 023 |
-| The source default is inventory disabled; the deployed override is not a repository fact | Source-confirmed default / runtime-only override | [Settings](../../backend/app/platform/settings/config.py), [production Compose](../../docker-compose.prod.yml) |
+| Static inventory configuration is only the runtime setting default; database runtime override is the business authority | Source-confirmed | [Runtime values](../../backend/app/platform/settings/runtime_values.py), [inventory service](../../backend/app/modules/inventory/services.py) |
 
 ## E. Database and transaction reliability
 
 | Claim | Confidence | Evidence |
 | --- | --- | --- |
-| The current single Alembic head is `025_reliability_invariants` | Source-confirmed | [Migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py), [migration-head helper](../../scripts/migration_head.py) |
+| The current single Alembic head is `030_business_lifecycle` | Source-confirmed | [Migration 030](../../backend/app/migrations/versions/030_business_lifecycle_hardening.py), [migration-head helper](../../scripts/migration_head.py) |
 | Migration 025 constrains order/outbox states and price, stock, quantity, fulfilment, and retry values | Source-confirmed | [Migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py), [reliability tests](../../backend/tests/test_reliability_invariants.py) |
 | Request-scoped database sessions commit on success and roll back on exceptions | Source-confirmed | [Database module](../../backend/app/platform/database/database.py) |
 | Pool acquisition, connection, command, readiness, and object-storage waits are bounded | Source-confirmed | [Settings](../../backend/app/platform/settings/config.py), [database module](../../backend/app/platform/database/database.py), [health routes](../../backend/app/platform/http/health.py), [object storage](../../backend/app/platform/storage/object_storage.py) |
@@ -91,7 +92,7 @@ reporting -> buyers, catalog, notifications, orders
 
 | Claim | Confidence | Evidence |
 | --- | --- | --- |
-| FastAPI does not start background loops; the dedicated worker supervises five loops | Source-confirmed | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [worker tests](../../backend/tests/test_worker.py) |
+| FastAPI does not start background loops; the dedicated worker supervises six loops | Source-confirmed | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [worker tests](../../backend/tests/test_worker.py) |
 | Email and SMS use pending/processing/sent/failed durable states, lock-safe claims, and stale-processing recovery | Source-confirmed | [Notification outbox](../../backend/app/modules/notifications/outbox.py), [email model](../../backend/app/modules/notifications/email_outbox.py), [SMS model](../../backend/app/modules/notifications/sms_outbox.py) |
 | Retry delay is exponential from 15 to 300 seconds; terminal failure occurs at five attempts; stale processing is recovered after ten minutes | Source-confirmed | [Notification outbox](../../backend/app/modules/notifications/outbox.py) |
 | Super Admin manual retry resets failed email and SMS rows and writes an audit event | Source-confirmed and integration-tested | [Administration router](../../backend/app/modules/administration/router.py), [PostgreSQL integration tests](../../backend/tests/integration/test_super_admin_postgres.py) |

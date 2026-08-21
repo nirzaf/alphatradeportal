@@ -28,7 +28,12 @@ from app.modules.administration.runtime_settings import (
     get_gemini_api_key,
     get_values,
 )
-from app.modules.buyers.public import User
+from app.modules.buyers.public import (
+    BuyerLifecycleError,
+    User,
+    revoke_buyer_sessions_after_commit,
+    transition_buyer_account,
+)
 from app.modules.administration.schemas import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
@@ -44,6 +49,7 @@ from app.platform.auth.admin_client import (
     revoke_sessions_batch,
 )
 from app.platform.settings.secrets import encrypt_secret
+from app.platform.observability.observability import log_event
 
 router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin"])
 SUPER_ADMIN_LOCK_ID = 821_034_117
@@ -440,6 +446,29 @@ async def _revoke_sessions(target: User) -> None:
         raise HTTPException(status_code=502, detail="AUTH_SERVICE_ACTION_FAILED") from exc
 
 
+async def _revoke_sessions_after_status_commit(
+    target: User,
+    *,
+    request_id: str | None,
+) -> None:
+    """Best-effort defense in depth after portal status is authoritative."""
+    if not target.auth_user_id:
+        return
+    try:
+        await auth_invoke(target.auth_user_id, "revoke-sessions")
+    except (AuthAdminServiceError, httpx.HTTPError) as exc:
+        log_event(
+            action="account.sessions.revoke_failed",
+            status=502,
+            level="ERROR",
+            status_code=502,
+            message="Sessions could not be revoked after account restriction",
+            target_user_id=target.id,
+            request_id=request_id,
+            error_type=type(exc).__name__,
+        )
+
+
 @router.get("/users", response_model=SuperAdminUserList)
 async def list_users(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -473,7 +502,8 @@ async def list_users(
       SELECT p.id, a.id AS auth_user_id,
              CASE WHEN a.email LIKE '%@phone.invalid' THEN NULL ELSE a.email END AS email,
              COALESCE(p.contact_name, a.name) AS name,
-             p.business_name, p.role, p.status, COALESCE(a.email_verified,false) AS email_verified,
+             p.business_name, p.role, p.status, p.status_reason, p.status_changed_at,
+             COALESCE(a.email_verified,false) AS email_verified,
              COALESCE(a."twoFactorEnabled",false) AS mfa_enabled, COALESCE(s.session_count,0) AS session_count,
              p.last_active_at
       {base}
@@ -489,15 +519,50 @@ async def update_user_status(
     user_id: int, body: StatusRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin,
 ) -> dict[str, bool]:
     await _lock_super_admin_changes(db)
-    target = await _get_user(db, user_id)
+    target = (
+        await db.execute(select(User).where(User.id == user_id).with_for_update())
+    ).scalar_one_or_none()
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found")
     await _require_user_confirmation(db, target, body.confirmation)
+    request_id = request.headers.get("x-request-id")
+    if target.role == "buyer":
+        try:
+            transition = await transition_buyer_account(
+                db,
+                buyer=target,
+                to_status=body.status,
+                actor_id=super_admin.id,
+                actor_role="super_admin",
+                reason=body.reason,
+                request_id=request_id,
+                ip_address=request.client.host if request.client else None,
+            )
+        except BuyerLifecycleError as error:
+            status_code = 422 if error.code.startswith("BUYER_STATUS_REASON") else 409
+            raise HTTPException(status_code=status_code, detail=error.code) from error
+        await db.commit()
+        await revoke_buyer_sessions_after_commit(
+            transition,
+            buyer_id=target.id,
+            request_id=request_id,
+        )
+        return {"ok": True}
+
+    if body.status == "rejected":
+        raise HTTPException(status_code=422, detail="REJECTED_STATUS_IS_BUYER_ONLY")
     if body.status in {"suspended", "disabled"}:
         await _guard_target(super_admin, target, db, "disable")
     previous = target.status
+    if previous == body.status:
+        return {"ok": True}
     target.status = body.status
-    await _revoke_sessions(target)
-    await audit_service.record_event(db, event_type="super_admin_user_status_changed", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, previous={"status": previous}, new={"status": body.status}, reason=body.reason, request_id=request.headers.get("x-request-id"), ip_address=request.client.host if request.client else None)
+    target.status_reason = body.reason.strip() if body.status in {"suspended", "disabled"} else None
+    target.status_changed_at = datetime.now(timezone.utc)
+    await audit_service.record_event(db, event_type="super_admin_user_status_changed", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, previous={"status": previous}, new={"status": body.status}, reason=body.reason, request_id=request_id, ip_address=request.client.host if request.client else None)
     db.add(AuthAuditLog(auth_user_id=target.auth_user_id, portal_user_id=target.id, actor_user_id=super_admin.id, event_type="super_admin_status_changed", outcome="success", metadata_json={"previous_status": previous, "status": body.status, "reason": body.reason}))
+    await db.commit()
+    await _revoke_sessions_after_status_commit(target, request_id=request_id)
     return {"ok": True}
 
 
@@ -572,17 +637,61 @@ async def bulk_update_status(body: BulkStatusRequest, request: Request, db: Anno
             raise HTTPException(status_code=409, detail="SUPER_ADMIN_SELF_ACTION_FORBIDDEN")
         if len(affected_active_super_admins) >= await _active_super_admin_count(db):
             raise HTTPException(status_code=409, detail="LAST_SUPER_ADMIN_PROTECTED")
-    auth_user_ids = [target.auth_user_id for target in targets if target.auth_user_id]
-    try:
-        await revoke_sessions_batch(auth_user_ids)
-    except AuthAdminServiceError as exc:
-        raise HTTPException(status_code=502, detail="AUTH_SERVICE_ACTION_FAILED") from exc
+    if body.status == "rejected" and any(target.role != "buyer" for target in targets):
+        raise HTTPException(status_code=422, detail="REJECTED_STATUS_IS_BUYER_ONLY")
+    request_id = request.headers.get("x-request-id")
+    auth_user_ids: list[str] = []
+    updated = 0
     for target in targets:
         if restrictive_change:
             await _guard_target(super_admin, target, db, "disable")
+        if target.role == "buyer":
+            try:
+                transition = await transition_buyer_account(
+                    db,
+                    buyer=target,
+                    to_status=body.status,
+                    actor_id=super_admin.id,
+                    actor_role="super_admin",
+                    reason=body.reason,
+                    request_id=request_id,
+                    ip_address=request.client.host if request.client else None,
+                )
+            except BuyerLifecycleError as error:
+                status_code = 422 if error.code.startswith("BUYER_STATUS_REASON") else 409
+                raise HTTPException(status_code=status_code, detail=error.code) from error
+            if transition.changed:
+                updated += 1
+                if transition.revoke_sessions and transition.auth_user_id:
+                    auth_user_ids.append(transition.auth_user_id)
+            continue
+
+        if target.status == body.status:
+            continue
+        previous = target.status
         target.status = body.status
-        await audit_service.record_event(db, event_type="super_admin_bulk_status_changed", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, new={"status": body.status}, reason=body.reason, request_id=request.headers.get("x-request-id"))
-    return {"updated": len(targets)}
+        target.status_reason = body.reason.strip() if body.status in {"suspended", "disabled"} else None
+        target.status_changed_at = datetime.now(timezone.utc)
+        updated += 1
+        if target.auth_user_id:
+            auth_user_ids.append(target.auth_user_id)
+        await audit_service.record_event(db, event_type="super_admin_bulk_status_changed", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, previous={"status": previous}, new={"status": body.status}, reason=body.reason, request_id=request_id)
+
+    await db.commit()
+    try:
+        await revoke_sessions_batch(auth_user_ids)
+    except (AuthAdminServiceError, httpx.HTTPError) as exc:
+        log_event(
+            action="accounts.sessions.bulk_revoke_failed",
+            status=502,
+            level="ERROR",
+            status_code=502,
+            message="Sessions could not be revoked after bulk status changes",
+            target_count=len(auth_user_ids),
+            request_id=request_id,
+            error_type=type(exc).__name__,
+        )
+    return {"updated": updated}
 
 
 @router.post("/orders/{order_id}/override-decision")
@@ -652,6 +761,8 @@ async def list_eligible_orders(
                     "inventory": "release_reservation" if order.status == "approved" else "reserve_stock",
                     "buyer_notification": True,
                     "email_outbox": True,
+                    "sms_outbox": True,
+                    "invoice": "revoke" if order.status == "approved" else "issue_new_version",
                 },
             }
             for order in orders

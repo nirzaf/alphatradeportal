@@ -130,6 +130,64 @@ for (const relativePath of headOwnedDocuments) {
   }
 }
 
+function pythonStringSet(source, constantName) {
+  const match = source.match(new RegExp(`${constantName}\\s*=\\s*\\{([\\s\\S]*?)\\n\\}`));
+  if (!match) return [];
+  return [...match[1].matchAll(/["']([a-z_]+)["']/g)].map((item) => item[1]).sort();
+}
+
+const lifecycleDocument = readFileSync(
+  resolve(repositoryRoot, "docs/BUSINESS_LIFECYCLES.md"),
+  "utf8",
+);
+const buyerLifecycleSource = readFileSync(
+  resolve(repositoryRoot, "backend/app/modules/buyers/lifecycle.py"),
+  "utf8",
+);
+const orderStateSource = readFileSync(
+  resolve(repositoryRoot, "backend/app/modules/orders/state_machine.py"),
+  "utf8",
+);
+for (const [name, statuses] of [
+  ["Buyer", pythonStringSet(buyerLifecycleSource, "BUYER_STATUSES")],
+  ["Order", pythonStringSet(orderStateSource, "ORDER_STATUSES")],
+]) {
+  if (!statuses.length) {
+    failures.push(`could not derive ${name} statuses for lifecycle documentation check`);
+    continue;
+  }
+  const documentedMatch = lifecycleDocument.match(
+    new RegExp(`Canonical ${name} statuses:([\\s\\S]*?)\\.\\n`),
+  );
+  const documentedStatuses = documentedMatch
+    ? [...documentedMatch[1].matchAll(/`([a-z_]+)`/g)].map((item) => item[1]).sort()
+    : [];
+  if (JSON.stringify(documentedStatuses) !== JSON.stringify(statuses)) {
+    failures.push(
+      `docs/BUSINESS_LIFECYCLES.md: canonical ${name} statuses ${JSON.stringify(documentedStatuses)} do not match executable ${JSON.stringify(statuses)}`,
+    );
+  }
+}
+
+const businessFlow = readFileSync(
+  resolve(repositoryRoot, "docs/architecture/business-flow.dot"),
+  "utf8",
+);
+if (/dispatched\s*->\s*cancelled/.test(businessFlow)) {
+  failures.push("docs/architecture/business-flow.dot: forbidden dispatched -> cancelled edge");
+}
+for (const requiredEdge of [
+  "submitted -> approved",
+  "submitted -> rejected_order",
+  "approved -> processing",
+  "processing -> dispatched",
+  "dispatched -> delivered",
+]) {
+  if (!businessFlow.includes(requiredEdge)) {
+    failures.push(`docs/architecture/business-flow.dot: missing required edge ${requiredEdge}`);
+  }
+}
+
 const packageJson = JSON.parse(readFileSync(resolve(repositoryRoot, "package.json"), "utf8"));
 if (packageJson.scripts?.["check:docs"] !== "node scripts/check-docs.mjs") {
   failures.push("package.json: check:docs must execute node scripts/check-docs.mjs");

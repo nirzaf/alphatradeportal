@@ -1459,7 +1459,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "active" | "suspended" | "disabled";
+            status: "active" | "rejected" | "suspended" | "disabled";
             /** User Ids */
             user_ids: number[];
         };
@@ -1581,6 +1581,11 @@ export interface components {
             sku: string;
             /** Name */
             name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /** Localized */
             localized?: {
                 [key: string]: {
@@ -1589,6 +1594,10 @@ export interface components {
             } | null;
             /** Category */
             category: string;
+            /** Categorylocalized */
+            categoryLocalized?: {
+                [key: string]: string;
+            } | null;
             /** Pack */
             pack: string;
             /** Price */
@@ -2118,6 +2127,10 @@ export interface components {
             status: string;
             /** Profile Required */
             profile_required: boolean;
+            /** Status Reason */
+            status_reason?: string | null;
+            /** Status Changed At */
+            status_changed_at?: string | null;
         };
         /** OperationsSummary */
         OperationsSummary: {
@@ -2523,6 +2536,11 @@ export interface components {
             sku: string;
             /** Name */
             name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /** Localized */
             localized?: {
                 [key: string]: {
@@ -2726,7 +2744,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "active" | "suspended" | "disabled";
+            status: "active" | "rejected" | "suspended" | "disabled";
         };
         /** SuperAdminUserList */
         SuperAdminUserList: {
@@ -2757,6 +2775,10 @@ export interface components {
             role?: string | null;
             /** Status */
             status?: string | null;
+            /** Status Reason */
+            status_reason?: string | null;
+            /** Status Changed At */
+            status_changed_at?: string | null;
             /**
              * Email Verified
              * @default false
@@ -2827,6 +2849,10 @@ export interface components {
             role: string;
             /** Status */
             status: string;
+            /** Status Reason */
+            status_reason?: string | null;
+            /** Status Changed At */
+            status_changed_at?: string | null;
             /**
              * Language Preference
              * @default en

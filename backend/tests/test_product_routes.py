@@ -14,10 +14,12 @@ from app.modules.catalog.products_router import (
     CategoryPatch,
     ProductCreate,
     ProductPatch,
+    ProductStatusUpdate,
     _product_out,
     _product_row,
     bulk_upsert,
     catalog_detail,
+    create_product,
     create_category,
     list_catalog,
     list_admin_products,
@@ -26,6 +28,7 @@ from app.modules.catalog.products_router import (
     sku_availability,
     update_product_status,
 )
+from app.modules.catalog.service import require_active_category
 
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -82,10 +85,8 @@ def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypa
     monkeypatch.setattr(settings, "enable_inventory", True)
     assert _product_row(product)["stock"] is None
     product.show_stock_to_buyers = True
-    monkeypatch.setattr(settings, "enable_inventory", False)
-    assert _product_row(product)["stock"] == 10
-    monkeypatch.setattr(settings, "enable_inventory", True)
-    assert _product_row(product)["stock"] == 8  # available = stock - reserved
+    assert _product_row(product, enable_inventory=False)["stock"] == 10
+    assert _product_row(product, enable_inventory=True)["stock"] == 8  # available = stock - reserved
 
 
 @pytest.mark.asyncio
@@ -139,17 +140,98 @@ async def test_category_create_and_patch_cover_conflicts_and_all_updates():
     assert result["category"]["name"] == "New"
 
     with pytest.raises(HTTPException, match="Category not found"):
-        await patch_category(1, CategoryPatch(active=False), CategorySession([], None), admin)
+        await patch_category(1, CategoryPatch(active=False), CategorySession([FakeResult(None)], None), admin)
 
     category = ProductCategory(id=1, name="Old", sort_order=1, active=True)
     conflict = ProductCategory(id=2, name="New", sort_order=2, active=True)
     with pytest.raises(HTTPException, match="CATEGORY_ALREADY_EXISTS"):
-        await patch_category(1, CategoryPatch(name="New"), CategorySession([FakeResult(conflict)], category), admin)
+        await patch_category(
+            1,
+            CategoryPatch(name="New"),
+            CategorySession([FakeResult(category), FakeResult(conflict)], category),
+            admin,
+        )
 
     category = ProductCategory(id=1, name="Old", sort_order=1, active=True)
-    session = CategorySession([FakeResult(None), FakeResult()], category)
+    session = CategorySession([
+        FakeResult(category),
+        FakeResult(None),
+        FakeResult(),
+        FakeResult(None),
+    ], category)
     assert (await patch_category(1, CategoryPatch(name="New", sort_order=5, active=False), session, admin))["ok"]
     assert (category.name, category.sort_order, category.active) == ("New", 5, False)
+
+
+@pytest.mark.asyncio
+async def test_category_with_active_product_cannot_be_deactivated():
+    category = ProductCategory(id=1, name="Beverages", active=True)
+    session = CategorySession([FakeResult(category), FakeResult(value=99)], category)
+    with pytest.raises(HTTPException) as error:
+        await patch_category(1, CategoryPatch(active=False), session, make_user(role="admin"))
+    assert error.value.status_code == 409
+    assert error.value.detail == "CATEGORY_HAS_ACTIVE_PRODUCTS"
+    assert category.active is True
+
+
+@pytest.mark.asyncio
+async def test_archived_products_do_not_block_category_deactivation():
+    category = ProductCategory(id=1, name="Archived products only", active=True)
+    # The active-product-only query returns no row when every referenced
+    # product is archived (`active = false`).
+    session = CategorySession([FakeResult(category), FakeResult(value=None)], category)
+    result = await patch_category(
+        1,
+        CategoryPatch(active=False),
+        session,
+        make_user(role="admin"),
+    )
+    assert result == {"ok": True}
+    assert category.active is False
+
+
+@pytest.mark.asyncio
+async def test_inactive_category_rejects_product_create_move_or_restore():
+    inactive = ProductCategory(id=1, name="Archived", active=False)
+    admin = make_user(role="admin")
+
+    with pytest.raises(HTTPException) as create_error:
+        await create_product(
+            ProductCreate(
+                sku="NEW-INACTIVE",
+                name="Blocked create",
+                category="Archived",
+                price=Decimal("10.00"),
+            ),
+            request(),
+            FakeSession([FakeResult(inactive)]),
+            admin,
+        )
+    assert create_error.value.detail == "CATEGORY_INACTIVE"
+
+    active_product = make_product("MOVE-INACTIVE")
+    with pytest.raises(HTTPException) as move_error:
+        await patch_product(
+            active_product.id,
+            ProductPatch(category="Archived"),
+            request(),
+            FakeSession([FakeResult(active_product), FakeResult(inactive)]),
+            admin,
+        )
+    assert move_error.value.detail == "CATEGORY_INACTIVE"
+
+    archived_product = make_product("RESTORE-INACTIVE")
+    archived_product.active = False
+    archived_product.category = "Archived"
+    with pytest.raises(HTTPException) as restore_error:
+        await update_product_status(
+            archived_product.id,
+            ProductStatusUpdate(active=True, reason="Catalog review complete"),
+            request(),
+            FakeSession([FakeResult(archived_product), FakeResult(inactive)]),
+            admin,
+        )
+    assert restore_error.value.detail == "CATEGORY_INACTIVE"
 
 
 @pytest.mark.asyncio
@@ -225,11 +307,12 @@ async def test_product_patch_persists_description(monkeypatch):
     monkeypatch.setattr(products, "record_audit_event", no_op)
     product = make_product()
     product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
+    category = ProductCategory(id=1, name="Beverages", active=True)
     result = await patch_product(
         product.id,
         ProductPatch(description="  Updated product description  "),
         request(),
-        FakeSession([FakeResult(product)]),
+        FakeSession([FakeResult(product), FakeResult(category), FakeResult(product)]),
         make_user(role="admin"),
     )
     assert product.description == "Updated product description"
@@ -241,13 +324,14 @@ async def test_product_patch_rejects_a_stale_editor_before_applying_changes():
     product = make_product()
     product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
     stale_timestamp = product.updated_at - timedelta(minutes=1)
+    category = ProductCategory(id=1, name="Beverages", active=True)
 
     with pytest.raises(HTTPException) as error:
         await patch_product(
             product.id,
             ProductPatch(name="Changed elsewhere", expected_updated_at=stale_timestamp),
             request(),
-            FakeSession([FakeResult(product)]),
+            FakeSession([FakeResult(product), FakeResult(category), FakeResult(product)]),
             make_user(role="admin"),
         )
 
