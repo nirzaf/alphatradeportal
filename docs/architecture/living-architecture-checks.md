@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-20
 >
-> **Expected migration head:** `029_localized_search_indexes`
+> **Expected migration head:** `030_business_lifecycle`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "029_localized_search_indexes"
+test "$(python3 scripts/migration_head.py)" = "030_business_lifecycle"
 ```
 
 The migration helper derives the single head from revision/down-revision
@@ -81,7 +81,7 @@ The source invariants behind these checks are:
 | Invariant | Controlling source |
 | --- | --- |
 | FastAPI root has no worker loops | [FastAPI composition root](../../backend/app/main.py) |
-| One worker supervises outbox, product image, media, upload cleanup, and reservation expiry | [Worker composition root](../../backend/app/worker.py) |
+| One worker supervises outbox, product image, media, upload cleanup, reservation expiry, and invoice cleanup | [Worker composition root](../../backend/app/worker.py) |
 | Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable | [Notification outbox](../../backend/app/modules/notifications/outbox.py) |
 | Pool/connect/command/readiness timeouts are explicit | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
 | RustFS requests have bounded SDK timeouts and attempts | [Object storage](../../backend/app/platform/storage/object_storage.py) |
@@ -100,8 +100,10 @@ dispatched -> delivered
 ```
 
 Rejection and cancellation require reasons. Inventory reservation occurs on
-order creation when enabled; dispatch deducts stock; rejection/cancellation
-release outstanding reservations. Do not infer stock timing from UI labels.
+order creation when runtime-enabled. Fulfilment edits do not mutate inventory;
+dispatch deducts shipped quantity and clears the full reservation;
+rejection/cancellation release the full current reservation. Do not infer stock
+timing from UI labels.
 
 Run the full backend and PostgreSQL integration layers after changing these
 rules:
@@ -112,7 +114,7 @@ npm run test:integration
 ```
 
 Evidence: [state machine](../../backend/app/modules/orders/state_machine.py),
-[order router](../../backend/app/modules/orders/router.py), and
+[order lifecycle](../../backend/app/modules/orders/lifecycle.py), and
 [inventory service](../../backend/app/modules/inventory/services.py).
 
 ## 6. Error, frontend, and diagnostics gate

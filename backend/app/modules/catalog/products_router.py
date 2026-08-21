@@ -21,8 +21,8 @@ from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from app.platform.settings.config import settings
 from app.platform.database.database import get_db
+from app.platform.settings.runtime_values import get_runtime_values
 from app.modules.catalog.models import Product, ProductCategory, ProductImage
 from app.platform.auth.access import require_active_user, require_role
 from app.platform.auth.identity import AuthenticatedUser
@@ -85,9 +85,14 @@ class CatalogPageResponse(BaseModel):
     facets: dict[str, Any]
 
 
-def _product_row(product: Product, category_localized: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
+def _product_row(
+    product: Product,
+    category_localized: dict[str, dict[str, str]] | None = None,
+    *,
+    enable_inventory: bool = False,
+) -> dict[str, Any]:
     show_stock = bool(getattr(product, "show_stock_to_buyers", False))
-    is_in_stock = (product.available_stock > 0) if settings.enable_inventory else (product.stock > 0 if product.stock is not None else True)
+    is_in_stock = (product.available_stock > 0) if enable_inventory else (product.stock > 0 if product.stock is not None else True)
     row: dict[str, Any] = {
         "id": product.id,
         "sku": product.sku,
@@ -112,7 +117,7 @@ def _product_row(product: Product, category_localized: dict[str, dict[str, str]]
     # Exact stock is only disclosed to buyers when the product opts in via
     # show_stock_to_buyers; otherwise buyers get safe availability only.
     if show_stock:
-        row["stock"] = product.available_stock if settings.enable_inventory else product.stock
+        row["stock"] = product.available_stock if enable_inventory else product.stock
     else:
         row["stock"] = None
     return row
@@ -130,9 +135,15 @@ async def list_catalog(
     in_stock: bool | None = None,
     sort: str = "featured_rank",
 ) -> dict[str, Any]:
+    runtime_values = await get_runtime_values(db)
+    enable_inventory = bool(runtime_values.get("enable_inventory", False))
     offset, limit = page_params(page, limit)
-    query = select(Product).options(selectinload(Product.images).selectinload(ProductImage.enhancement)).where(Product.active.is_(True))
-    count_query = select(func.count()).select_from(Product).where(Product.active.is_(True))
+    active_category = select(ProductCategory.id).where(
+        ProductCategory.name == Product.category,
+        ProductCategory.active.is_(True),
+    ).exists()
+    query = select(Product).options(selectinload(Product.images).selectinload(ProductImage.enhancement)).where(Product.active.is_(True), active_category)
+    count_query = select(func.count()).select_from(Product).where(Product.active.is_(True), active_category)
 
     conditions = []
     if search:
@@ -150,7 +161,7 @@ async def list_catalog(
         conditions.append(Product.category == category)
     if on_offer is True:
         conditions.append(Product.old_price.is_not(None))
-    if in_stock is True and settings.enable_inventory:
+    if in_stock is True and enable_inventory:
         conditions.append(Product.stock > Product.reserved_stock)
     if conditions:
         query = query.where(*conditions)
@@ -172,7 +183,7 @@ async def list_catalog(
             select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
         )).all()
         category_localized = {name: localized for name, localized in category_records if localized}
-    items = [_product_row(product, category_localized) for product in records]
+    items = [_product_row(product, category_localized, enable_inventory=enable_inventory) for product in records]
     has_more = page * limit < total
     return {
         "products": items,
@@ -196,6 +207,7 @@ async def list_catalog_v2(
     in_stock: bool | None = None,
     sort: str = "featured_rank",
 ) -> CatalogPageResponse:
+    runtime_values = await get_runtime_values(db)
     items, next_cursor, total_count, metadata = await list_catalog_products(
         db=db,
         search=search,
@@ -205,6 +217,7 @@ async def list_catalog_v2(
         sort=sort,
         cursor=cursor,
         limit=limit,
+        enable_inventory=bool(runtime_values.get("enable_inventory", False)),
     )
     return CatalogPageResponse(
         products=items,
@@ -291,7 +304,11 @@ async def patch_category(
     db: Annotated[AsyncSession, Depends(get_db)],
     _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
-    category = await db.get(ProductCategory, category_id)
+    category = (
+        await db.execute(
+            select(ProductCategory).where(ProductCategory.id == category_id).with_for_update()
+        )
+    ).scalar_one_or_none()
     if category is None:
         raise HTTPException(status_code=404, detail="Category not found")
     updates = body.model_dump(exclude_unset=True)
@@ -315,6 +332,17 @@ async def patch_category(
     if "sort_order" in updates:
         category.sort_order = updates["sort_order"]
     if "active" in updates:
+        if category.active and updates["active"] is False:
+            active_product = (
+                await db.execute(
+                    select(Product.id).where(
+                        Product.category == category.name,
+                        Product.active.is_(True),
+                    ).limit(1)
+                )
+            ).scalar_one_or_none()
+            if active_product is not None:
+                raise HTTPException(status_code=409, detail="CATEGORY_HAS_ACTIVE_PRODUCTS")
         category.active = updates["active"]
     if "localized" in updates:
         category.localized = updates["localized"]
@@ -327,8 +355,13 @@ async def catalog_detail(
     db: Annotated[AsyncSession, Depends(get_db)],
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> dict[str, Any]:
+    runtime_values = await get_runtime_values(db)
+    active_category = select(ProductCategory.id).where(
+        ProductCategory.name == Product.category,
+        ProductCategory.active.is_(True),
+    ).exists()
     product = (
-        await db.execute(select(Product).options(selectinload(Product.images).selectinload(ProductImage.enhancement)).where(Product.id == product_id, Product.active.is_(True)))
+        await db.execute(select(Product).options(selectinload(Product.images).selectinload(ProductImage.enhancement)).where(Product.id == product_id, Product.active.is_(True), active_category))
     ).scalar_one_or_none()
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -336,7 +369,11 @@ async def catalog_detail(
         select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
     )).all()
     category_localized = {name: localized for name, localized in category_records if localized}
-    return _product_row(product, category_localized)
+    return _product_row(
+        product,
+        category_localized,
+        enable_inventory=bool(runtime_values.get("enable_inventory", False)),
+    )
 
 
 class ProductCreate(BaseModel):
@@ -716,8 +753,11 @@ async def patch_product(
     requested_image_urls = updates.pop("image_urls", None)
     staged_upload_ids = updates.pop("staged_upload_ids", [])
     if "category" in updates and updates["category"]:
+        final_active = bool(updates.get("active", product.active))
         category = await require_active_category(
-            db, updates["category"], allow_existing_name=product.category,
+            db,
+            updates["category"],
+            allow_existing_name=product.category if not final_active else None,
         )
         updates["category"] = category.name
     previous = {field: getattr(product, field) for field in updates}
@@ -878,7 +918,11 @@ async def replace_product(
         request_id=request_id,
     )
     product = await _get_product_or_404(db, product_id)
-    category = await require_active_category(db, body.category, allow_existing_name=product.category)
+    category = await require_active_category(
+        db,
+        body.category,
+        allow_existing_name=product.category if not product.active else None,
+    )
     if body.sku != product.sku:
         conflict = (
             await db.execute(select(Product).where(Product.sku == body.sku))

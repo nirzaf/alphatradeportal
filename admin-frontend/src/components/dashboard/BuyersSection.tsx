@@ -2,7 +2,8 @@ import { Pagination, ResponsiveTable, Tooltip, localizeStatus, useLanguage } fro
 import type { BuyerRow, PortalData } from "@alphatrade/shared";
 import { Check, Loader2, RotateCcw, Search, UserX, X } from "lucide-react";
 
-const isPendingApproval = (status: string) => status === "pending" || status === "pending_approval";
+const isPendingApproval = (status: string) =>
+  status === "email_unverified" || status === "pending" || status === "pending_approval";
 
 type Props = {
   buyers: BuyerRow[];
@@ -17,7 +18,12 @@ type Props = {
   onSearch: (value: string) => void;
   onStatus: (value: string) => void;
   onPage: (page: number) => void;
-  onBuyerStatus: (id: number, status: "active" | "suspended" | "rejected", business: string) => void;
+  onBuyerStatus: (
+    id: number,
+    status: "active" | "suspended" | "disabled" | "rejected",
+    business: string,
+    currentStatus: string,
+  ) => void;
 };
 
 export default function BuyersSection({
@@ -171,7 +177,7 @@ export default function BuyersSection({
                           type="button"
                           className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                           disabled={actionId !== null}
-                          onClick={() => onBuyerStatus(buyer.id, "active", buyer.business)}
+                          onClick={() => onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)}
                         >
                           {actionId === buyer.id ? (
                             <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -186,7 +192,7 @@ export default function BuyersSection({
                           type="button"
                           className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                           disabled={actionId !== null}
-                          onClick={() => onBuyerStatus(buyer.id, "rejected", buyer.business)}
+                          onClick={() => onBuyerStatus(buyer.id, "rejected", buyer.business, buyer.status)}
                         >
                           <X size={13} aria-hidden="true" />
                           {t("reject")}
@@ -200,7 +206,7 @@ export default function BuyersSection({
                         type="button"
                         className="size-11 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                         disabled={actionId !== null}
-                        onClick={() => onBuyerStatus(buyer.id, "suspended", buyer.business)}
+                        onClick={() => onBuyerStatus(buyer.id, "suspended", buyer.business, buyer.status)}
                         aria-label={t("suspendBuyerAction", { name: buyer.business })}
                         title={t("suspendBuyerAction", { name: buyer.business })}
                       >
@@ -215,13 +221,23 @@ export default function BuyersSection({
                       </button>
                     </Tooltip>
                   )}
-                  {["suspended", "disabled"].includes(buyer.status) && (
+                  {["active", "suspended"].includes(buyer.status) && (
+                    <button
+                      type="button"
+                      className="min-h-11 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      disabled={actionId !== null}
+                      onClick={() => onBuyerStatus(buyer.id, "disabled", buyer.business, buyer.status)}
+                    >
+                      {t("disable")}
+                    </button>
+                  )}
+                  {["suspended", "disabled", "rejected"].includes(buyer.status) && (
                     <Tooltip label={t("reactivateBuyerAction", { name: buyer.business })}>
                       <button
                         type="button"
                         className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                         disabled={actionId !== null}
-                        onClick={() => onBuyerStatus(buyer.id, "active", buyer.business)}
+                        onClick={() => onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)}
                         aria-label={t("reactivateBuyerAction", { name: buyer.business })}
                         title={t("reactivateBuyerAction", { name: buyer.business })}
                       >

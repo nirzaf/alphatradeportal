@@ -8,10 +8,11 @@
 > [documentation handbook](../README.md), [project README](../../README.md),
 > [architecture understanding](architecture-understanding.md),
 > [system-model evidence](system-model.evidence.md), [living checks](living-architecture-checks.md),
-> and [reliability contract](../RELIABILITY.md). As of the 2026-08-20 source
-> audit, the migration head is `025_reliability_invariants`, background work is
-> worker-owned, and exact-SHA GitHub CI/CD performs automatic source rollback
-> after a failed activation health gate.
+> and [reliability contract](../RELIABILITY.md). As of the 2026-08-21 source
+> audit, the migration head is `030_business_lifecycle`; Buyer status mail/SMS
+> uses the durable outbox; Buyer and Order mutations use canonical lifecycle
+> services; and the dedicated worker additionally retries invoice-object
+> cleanup. Historical findings below intentionally retain their dated wording.
 
 **Date:** 2026-08-09 · **Skill:** `architecture-health` (architecture-visualization plugin)
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`

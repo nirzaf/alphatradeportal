@@ -2,8 +2,8 @@
 
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
-> **Last code audit:** 2026-08-20  
-> **Current backend migration head:** `029_localized_search_indexes`
+> **Last code audit:** 2026-08-21
+> **Current backend migration head:** `030_business_lifecycle`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated
@@ -18,6 +18,7 @@ checkout, and correct the documentation in the same change.
 | Product and repository overview | [Root README](../README.md) | Current |
 | Coding-agent rules and ownership boundaries | [AGENTS.md](../AGENTS.md) | Current |
 | Feature status and code navigation | [Project features](./PROJECT_FEATURES.md) | Canonical current specification |
+| Buyer/order/inventory/invoice lifecycle | [Business lifecycles](./BUSINESS_LIFECYCLES.md) | Canonical current lifecycle reference |
 | Business API | [API guide](./API.md) and `openapi.json` | Generated spec is route authority |
 | Production release | [Deployment runbook](./DEPLOYMENT.md) | Canonical operator procedure |
 | Reliability guarantees | [Reliability contract](./RELIABILITY.md) | Current |
@@ -49,6 +50,7 @@ state as proof of the current checkout.
 | Document | Purpose | Update when |
 | --- | --- | --- |
 | [API](./API.md) | Human-readable business and auth endpoint guide | Routes, auth requirements, status/error contracts, pagination, or generated OpenAPI change |
+| [Business lifecycles](./BUSINESS_LIFECYCLES.md) | Actor/state transition tables and side-effect invariants | Account, order, inventory, invoice, catalog, communication, or security lifecycle changes |
 | [Project features](./PROJECT_FEATURES.md) | Product contract, status matrix, and feature-to-file map | Any user-visible feature or ownership path changes |
 | [Deployment](./DEPLOYMENT.md) | Full tunnel-aware production release, verification, and rollback procedure | Workflow, Compose, host, secrets, migration, health, backup, or rollback behavior changes |
 | [Production deployment](./PRODUCTION_DEPLOYMENT.md) | Compact production configuration reference | Production variables, providers, database profile, or certificate strategy changes |

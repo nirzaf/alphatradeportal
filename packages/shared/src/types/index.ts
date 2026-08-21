@@ -142,6 +142,8 @@ export type User = {
   business_type?: string | null;
   role: "buyer" | "admin" | "super_admin";
   status: string;
+  status_reason?: string | null;
+  status_changed_at?: string | null;
   language_preference: Language;
 };
 

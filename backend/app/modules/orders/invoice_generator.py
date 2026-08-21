@@ -296,7 +296,10 @@ def generate_order_invoice_pdf(
         pack = getattr(item, "pack", None) or "—"
         qty = int(getattr(item, "quantity", 1))
         unit_price = Decimal(str(getattr(item, "unit_price", 0)))
-        line_total = Decimal(str(getattr(item, "line_total", unit_price * qty)))
+        persisted_line_total = getattr(item, "line_total", None)
+        line_total = Decimal(str(
+            persisted_line_total if persisted_line_total is not None else unit_price * qty
+        ))
         subtotal += line_total
 
         desc_paragraph = [

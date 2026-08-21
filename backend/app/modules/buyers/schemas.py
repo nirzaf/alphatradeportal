@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class BuyerOut(BaseModel):
@@ -22,8 +22,16 @@ class BuyerOut(BaseModel):
 class BuyerStatusUpdate(BaseModel):
     id: int
     status: Literal["active", "suspended", "disabled", "rejected"]
-    # Mandatory for rejections and suspensions (spec §6.2)
     reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def normalize_reason(cls, value: object) -> object:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            return value
+        return value.strip() or None
 
 
 class BuyerListResponse(BaseModel):

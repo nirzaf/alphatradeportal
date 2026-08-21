@@ -2,9 +2,9 @@
 
 > **Status:** Current compact source model
 >
-> **Source audit:** 2026-08-20 at commit `b93342edc0ed`
+> **Source audit:** 2026-08-21 on the lifecycle-hardening branch
 >
-> **Backend migration head:** `029_localized_search_indexes`
+> **Backend migration head:** `030_business_lifecycle`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -18,8 +18,8 @@ FastAPI modular monolith. Both use PostgreSQL 18.4; RustFS stores media; a
 dedicated FastAPI worker drains durable email/SMS and image/media jobs and runs
 cleanup/expiry work. Better Auth issues EdDSA JWTs and owns OTP/provider
 delivery, while FastAPI verifies tokens against live portal profiles and owns
-commerce. The current database baseline is migration
-`025_reliability_invariants`, which adds state and numeric checks to existing
+commerce. The current database baseline is `030_business_lifecycle`, adding
+Buyer status context/checking and versioned invoice revocation to the existing
 transaction, locking, idempotency, audit, notification, and outbox guarantees.
 
 ## Boundary map
@@ -56,9 +56,10 @@ legacy horizontal packages, and clean FastAPI/worker roots.
 administration -> buyers, catalog, inventory, media, notifications, orders, reporting
 inventory -> catalog
 media -> catalog
+buyers -> notifications
 orders -> buyers, inventory, notifications
 reporting -> buyers, catalog, notifications, orders
-buyers, catalog, notifications -> none
+catalog, notifications -> none
 ```
 
 ## Auth and order guarantees
@@ -84,13 +85,18 @@ dispatched -> delivered
 
 Rejected, cancelled, and delivered orders are terminal. Rejection and
 cancellation require reasons. When inventory is enabled, submission reserves
-stock, dispatch deducts stock, and rejection/cancellation release outstanding
-reservations. Dispatch cannot be cancelled through the normal state machine.
+stock; dispatch deducts the actual shipped quantity and clears the full current
+reservation; rejection/cancellation release the full current reservation.
+Fulfilment edits do not mutate inventory. Dispatch cannot be cancelled through
+the normal state machine. Every actor delegates status effects to the canonical
+Orders lifecycle, including shipment, expiry, and Super Admin override.
 
 ## Reliability and lifecycle
 
 - Migration `025_reliability_invariants` constrains order/outbox states and
   non-negative or positive price, stock, quantity, fulfilment, and retry data.
+  Migration `030_business_lifecycle` adds canonical Buyer status and invoice
+  version/revocation constraints.
 - Database pool acquisition/connect/command and readiness checks have explicit
   time limits; object storage has bounded SDK timeouts and attempts.
 - FastAPI errors preserve compatible `detail` and add `code`, safe `message`,
@@ -98,7 +104,7 @@ reservations. Dispatch cannot be cancelled through the normal state machine.
 - Liveness is process-only. Readiness performs bounded PostgreSQL and auth
   checks and includes safe release metadata.
 - The dedicated worker supervises outbox, product-image, media, staged-upload,
-  and reservation-expiry loops. Email/SMS use lock-safe claims, ten-minute stale
+  reservation-expiry, and invoice-object-cleanup loops. Email/SMS use lock-safe claims, ten-minute stale
   recovery, 15–300 second exponential delays, and a five-attempt terminal state.
 - Provider delivery keys are checked at the auth boundary; accepted-delivery
   metrics exclude recipient, body, and OTP content.

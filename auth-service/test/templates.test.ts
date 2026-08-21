@@ -25,6 +25,7 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
   "application-approved": { name: "Buyer", businessName: "Buyer Stores" },
   "application-rejected": { name: "Buyer", businessName: "Buyer Stores", reason: "Registration details need review." },
   "account-suspended": { name: "Buyer", businessName: "Buyer Stores", reason: "Security review required." },
+  "account-disabled": { name: "Buyer", businessName: "Buyer Stores", reason: "Account closed by operations." },
   "account-reactivated": { name: "Buyer", businessName: "Buyer Stores" },
   "order-confirmation": { name: "Buyer", businessName: "Buyer Stores", orderNumber: "AT-100", status: "submitted" },
   "order-status-update": { name: "Buyer", businessName: "Buyer Stores", orderNumber: "AT-100", status: "dispatched", reason: "Handed to the carrier." },
@@ -38,7 +39,7 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
 };
 
 test("all mail templates use the complete official branded shell", () => {
-  assert.equal(MAIL_TEMPLATE_NAMES.length, 19);
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 20);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(template, "recipient@example.com", sampleData[template], brandContext);
 

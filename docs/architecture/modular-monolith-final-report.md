@@ -7,9 +7,9 @@
 > the [documentation handbook](../README.md), [project README](../../README.md),
 > [architecture understanding](architecture-understanding.md),
 > [system-model evidence](system-model.evidence.md), [living checks](living-architecture-checks.md),
-> and [reliability contract](../RELIABILITY.md). The 2026-08-20 source audit
-> confirms the same enforced module DAG, migration head
-> `025_reliability_invariants`, a dedicated worker, and an OpenAPI snapshot of
+> and [reliability contract](../RELIABILITY.md). The 2026-08-21 source audit
+> confirms the enforced module DAG (now including `buyers → notifications`),
+> migration head `030_business_lifecycle`, a dedicated worker, and an OpenAPI snapshot of
 > **76 paths / 87 operations**; the latter is a dated generated-contract fact,
 > not a permanent architecture invariant.
 

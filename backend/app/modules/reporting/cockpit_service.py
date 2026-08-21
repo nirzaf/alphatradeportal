@@ -216,7 +216,7 @@ async def _orders(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
 
 
 async def _catalog(db: AsyncSession, runtime: dict[str, Any]) -> dict[str, Any]:
-    inventory_enabled = bool(runtime.get("enable_inventory", settings.enable_inventory))
+    inventory_enabled = bool(runtime["enable_inventory"])
     active = await _count(db, select(func.count()).select_from(Product).where(Product.active.is_(True)))
     inactive = await _count(db, select(func.count()).select_from(Product).where(Product.active.is_(False)))
     if not inventory_enabled:

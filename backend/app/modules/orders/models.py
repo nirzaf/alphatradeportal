@@ -49,6 +49,8 @@ class Order(Base):
         BigInteger, ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True
     )
     invoice_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    invoice_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    invoice_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Idempotency linkage (spec §8.2)
     idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)

@@ -10,6 +10,8 @@ from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.notifications.public import queue_sms
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
 from app.modules.orders.invoice_tokens import _get_signing_key, generate_invoice_token, verify_invoice_token
+from app.modules.orders.lifecycle import invoice_is_available
+from app.modules.orders.invoice_cleanup import cache_pending_invoices, cleanup_archived_invoices
 from app.modules.orders.models import Order, OrderItem
 from app.platform.settings.config import settings
 from .conftest import FakeResult, FakeSession, make_user
@@ -100,7 +102,9 @@ def test_invoice_pdf_generator():
             pack="12x400ml Carton",
             quantity=10,
             unit_price=Decimal("1000.00"),
-            line_total=Decimal("10000.00"),
+            # Historical/order-adjustment rows may legitimately rely on the
+            # quantity × unit-price fallback instead of a stored snapshot.
+            line_total=None,
         ),
     ]
 
@@ -112,11 +116,12 @@ def test_invoice_pdf_generator():
 
 def test_invoice_tokens():
     order_number = "AT-TOK-001"
-    token = generate_invoice_token(order_number, 42, expires_in_days=7)
-    claims = verify_invoice_token(token, expected_order_number=order_number)
+    token = generate_invoice_token(order_number, 42, 1, expires_in_days=7)
+    claims = verify_invoice_token(token, expected_order_number=order_number, expected_invoice_version=1)
 
     assert claims["order_number"] == order_number
     assert claims["order_id"] == 42
+    assert claims["invoice_version"] == 1
     assert claims["type"] == "invoice_download"
 
     # Mismatched order number
@@ -124,9 +129,118 @@ def test_invoice_tokens():
         verify_invoice_token(token, expected_order_number="AT-OTHER")
 
     # Expired token
-    expired_token = generate_invoice_token(order_number, 42, expires_in_days=-1)
+    expired_token = generate_invoice_token(order_number, 42, 1, expires_in_days=-1)
     with pytest.raises(ValueError, match="expired"):
         verify_invoice_token(expired_token)
+
+    with pytest.raises(ValueError, match="no longer valid"):
+        verify_invoice_token(token, expected_invoice_version=2)
+
+
+@pytest.mark.parametrize(
+    ("status", "revoked", "available"),
+    [
+        ("approved", False, True),
+        ("processing", False, True),
+        ("dispatched", False, True),
+        ("delivered", False, True),
+        ("submitted", False, False),
+        ("rejected", True, False),
+        ("cancelled", True, False),
+    ],
+)
+def test_invoice_availability_follows_order_and_revocation_lifecycle(status, revoked, available):
+    order = Order(
+        status=status,
+        invoice_asset_id=1,
+        invoice_generated_at=datetime.now(timezone.utc),
+        invoice_version=2,
+        invoice_revoked_at=datetime.now(timezone.utc) if revoked else None,
+    )
+    assert invoice_is_available(order) is available
+
+
+@pytest.mark.asyncio
+async def test_invoice_cache_upload_runs_from_worker_after_business_commit(monkeypatch):
+    row = SimpleNamespace(
+        asset_id=7,
+        object_key="invoices/AT-CACHE_v1.pdf",
+        order_id=70,
+        order_number="AT-CACHE",
+        invoice_version=1,
+    )
+    order = Order(
+        id=70,
+        order_number="AT-CACHE",
+        buyer_id=1,
+        total_amount=Decimal("1000"),
+        status="approved",
+        invoice_version=1,
+        created_at=datetime.now(timezone.utc),
+    )
+    order_item = OrderItem(
+        id=1,
+        order_id=70,
+        product_id=1,
+        quantity=1,
+        unit_price=Decimal("1000"),
+        line_total=Decimal("1000"),
+        product_name="Tea",
+    )
+    uploads = []
+
+    class MockS3:
+        def put_object(self, **kwargs):
+            uploads.append(kwargs)
+
+    monkeypatch.setattr("app.modules.orders.invoice_cleanup.get_s3_client", lambda: MockS3())
+    class RecordingSession(FakeSession):
+        def __init__(self, results):
+            super().__init__(results)
+            self.executed = []
+
+        async def execute(self, *args, **kwargs):
+            self.executed.append((args, kwargs))
+            return await super().execute(*args, **kwargs)
+
+    session = RecordingSession([
+        FakeResult(rows=[row]),
+        FakeResult(order),
+        FakeResult(rows=[order_item]),
+        FakeResult(),
+    ])
+    assert await cache_pending_invoices(session) == 1
+    assert uploads[0]["Key"] == row.object_key
+    assert session.executed[-1][0][1]["size_bytes"] == len(uploads[0]["Body"])
+
+
+@pytest.mark.asyncio
+async def test_invoice_cleanup_failure_leaves_archived_row_retryable(monkeypatch):
+    row = SimpleNamespace(id=7, object_key="invoices/revoked.pdf")
+
+    async def fail_delete(_object_key):
+        return False
+
+    monkeypatch.setattr("app.modules.orders.invoice_cleanup.delete_storage_object", fail_delete)
+    session = FakeSession([FakeResult(rows=[row])])
+    assert await cleanup_archived_invoices(session) == 0
+    assert session.results == []
+
+
+@pytest.mark.asyncio
+async def test_invoice_cleanup_marks_archived_object_deleted_after_storage_success(monkeypatch):
+    row = SimpleNamespace(id=8, object_key="invoices/revoked-v1.pdf")
+    deleted = []
+
+    async def delete(object_key):
+        deleted.append(object_key)
+        return True
+
+    monkeypatch.setattr("app.modules.orders.invoice_cleanup.delete_storage_object", delete)
+    session = FakeSession([FakeResult(rows=[row]), FakeResult()])
+    assert await cleanup_archived_invoices(session) == 1
+    assert deleted == [row.object_key]
+    assert session.results == []
 
 
 def test_admin_approval_generates_invoice_and_sms(client, admin_identity, monkeypatch):
@@ -155,13 +269,6 @@ def test_admin_approval_generates_invoice_and_sms(client, admin_identity, monkey
         pack="1x5",
         line_total=Decimal("5000.00"),
     )
-
-    # Mock S3 upload
-    class MockS3:
-        def put_object(self, **kwargs):
-            return {}
-
-    monkeypatch.setattr("app.modules.orders.admin_router._get_s3_client", lambda: MockS3())
 
     # Queries in single request session:
     # 1. require_role: admin user
@@ -215,6 +322,7 @@ def test_download_invoice_with_valid_token(client):
         created_at=datetime.now(timezone.utc),
         invoice_asset_id=20,
         invoice_generated_at=datetime.now(timezone.utc),
+        invoice_version=1,
     )
     item = OrderItem(
         id=2,
@@ -227,7 +335,7 @@ def test_download_invoice_with_valid_token(client):
         line_total=Decimal("3000.00"),
     )
 
-    token = generate_invoice_token(order.order_number, order.id, expires_in_days=7)
+    token = generate_invoice_token(order.order_number, order.id, 1, expires_in_days=7)
 
     # 1. select Order by order_number
     # 2. select OrderItem where order_id
@@ -239,6 +347,7 @@ def test_download_invoice_with_valid_token(client):
     response = client.get(f"/api/orders/{order.order_number}/invoice?token={token}")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["cache-control"] == "private, no-store"
     assert response.content.startswith(b"%PDF-")
 
 
@@ -256,6 +365,7 @@ def test_download_invoice_by_direct_token_endpoint(client):
         created_at=datetime.now(timezone.utc),
         invoice_asset_id=30,
         invoice_generated_at=datetime.now(timezone.utc),
+        invoice_version=1,
     )
     item = OrderItem(
         id=3,
@@ -268,7 +378,7 @@ def test_download_invoice_by_direct_token_endpoint(client):
         line_total=Decimal("4000.00"),
     )
 
-    token = generate_invoice_token(order.order_number, order.id, expires_in_days=7)
+    token = generate_invoice_token(order.order_number, order.id, 1, expires_in_days=7)
 
     # 1. select Order by order_number
     # 2. select OrderItem where order_id
@@ -280,6 +390,7 @@ def test_download_invoice_by_direct_token_endpoint(client):
     response = client.get(f"/api/invoices/{token}")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["cache-control"] == "private, no-store"
     assert response.content.startswith(b"%PDF-")
 
 
@@ -293,6 +404,7 @@ def test_download_invoice_unauthorized_without_token_or_session(client):
         created_at=datetime.now(timezone.utc),
         invoice_asset_id=40,
         invoice_generated_at=datetime.now(timezone.utc),
+        invoice_version=1,
     )
 
     queue(
@@ -304,7 +416,7 @@ def test_download_invoice_unauthorized_without_token_or_session(client):
     assert response.status_code == 401
 
 
-def test_authenticated_buyer_can_download_generated_cancelled_order_invoice(client, buyer_identity):
+def test_authenticated_buyer_cannot_download_revoked_cancelled_order_invoice(client, buyer_identity):
     buyer = make_user(user_id=1, role="buyer", email="buyer@example.com")
     order = Order(
         id=41,
@@ -314,6 +426,8 @@ def test_authenticated_buyer_can_download_generated_cancelled_order_invoice(clie
         status="cancelled",
         invoice_asset_id=41,
         invoice_generated_at=datetime.now(timezone.utc),
+        invoice_version=1,
+        invoice_revoked_at=datetime.now(timezone.utc),
         created_at=datetime.now(timezone.utc),
     )
     item = OrderItem(
@@ -325,13 +439,12 @@ def test_authenticated_buyer_can_download_generated_cancelled_order_invoice(clie
         product_name="Persistent Invoice Item",
         line_total=Decimal("1800.00"),
     )
-    queue(client, FakeSession([FakeResult(order), FakeResult(buyer), FakeResult(rows=[item])]))
+    queue(client, FakeSession([FakeResult(order)]))
 
     response = client.get(f"/api/orders/{order.order_number}/invoice", headers=AUTH)
 
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "application/pdf"
-    assert response.content.startswith(b"%PDF-")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Invoice not available"
 
 
 def test_authenticated_buyer_cannot_download_another_buyers_invoice(client, buyer_identity):
@@ -344,6 +457,7 @@ def test_authenticated_buyer_cannot_download_another_buyers_invoice(client, buye
         status="approved",
         invoice_asset_id=42,
         invoice_generated_at=datetime.now(timezone.utc),
+        invoice_version=1,
         created_at=datetime.now(timezone.utc),
     )
     queue(client, FakeSession([FakeResult(order), FakeResult(buyer)]))
@@ -378,10 +492,11 @@ def test_order_list_reports_only_existing_generated_invoices(client, buyer_ident
         order_number="AT-0000000043",
         buyer_id=buyer.id,
         total_amount=Decimal("1200.00"),
-        status="cancelled",
+        status="approved",
         item_count=1,
         invoice_asset_id=43,
         invoice_generated_at=generated_at,
+        invoice_version=1,
         created_at=generated_at,
     )
     historical = Order(

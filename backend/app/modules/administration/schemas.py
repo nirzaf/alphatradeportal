@@ -12,6 +12,8 @@ class SuperAdminUserOut(BaseModel):
     business_name: str | None = None
     role: str | None = None
     status: str | None = None
+    status_reason: str | None = None
+    status_changed_at: datetime | None = None
     email_verified: bool = False
     mfa_enabled: bool = False
     session_count: int = 0
@@ -32,7 +34,7 @@ class ReasonRequest(BaseModel):
 
 
 class StatusRequest(ReasonRequest):
-    status: Literal["active", "suspended", "disabled"]
+    status: Literal["active", "rejected", "suspended", "disabled"]
 
 
 class RoleRequest(ReasonRequest):

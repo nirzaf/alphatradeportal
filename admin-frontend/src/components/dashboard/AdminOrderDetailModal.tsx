@@ -147,6 +147,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   const status = detail.status;
   const modifiable = status === "submitted" || status === "approved";
   const fulfillmentEditable = status === "approved" || status === "processing";
+  const fulfillmentVisible = fulfillmentEditable || status === "dispatched" || status === "delivered";
   const options = STATUS_OPTIONS[status] ?? [];
   const fulfillmentDirty = detail.items.some((item) => fulfillment[item.id] !== item.fulfilled);
 
@@ -261,7 +262,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     <th scope="col" className="p-3">{t("quantity")}</th>
                     <th scope="col" className="p-3">{t("price")}</th>
                     <th scope="col" className="p-3">{t("amount")}</th>
-                    {fulfillmentEditable && <th scope="col" className="p-3">{t("fulfilled")}</th>}
+                    {fulfillmentVisible && <th scope="col" className="p-3">{t("fulfilled")}</th>}
                     {modifiable && <th scope="col" className="p-3 text-right">{t("actions")}</th>}
                   </tr>
                 </thead>
@@ -345,9 +346,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                           </span>
                         </td>
 
-                        {fulfillmentEditable && (
+                        {fulfillmentVisible && (
                           <td className="p-3" data-label={t("fulfilled")}>
-                            <input
+                            {fulfillmentEditable ? <input
                               type="number"
                               min={0}
                               max={currentQty}
@@ -362,7 +363,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                 }))
                               }
                               className="w-16 h-11 rounded-lg border border-slate-300 bg-white px-2 text-xs text-center font-bold disabled:bg-slate-100 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                            />
+                            /> : <span className="font-bold tabular-nums">{formatNumber(item.fulfilled)}</span>}
                           </td>
                         )}
 
@@ -489,7 +490,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
               <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark">
                 {t("fulfillmentStatus")}
               </span>
-              <p className="text-xs text-slate-500">{t("fulfilled")} / {t("quantity")}</p>
+              <p className="text-xs text-slate-500">{t("fulfillmentQuantityHelp")}</p>
               <button
                 type="button"
                 className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"

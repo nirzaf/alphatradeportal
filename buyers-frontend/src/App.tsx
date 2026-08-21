@@ -132,7 +132,13 @@ function AppContent() {
   if (user.status === "profile_required")
     return <ProfileSetupScreen onSwitchToSignIn={logout} />;
   if (user.status !== "active")
-    return <AccountStatusScreen status={user.status} />;
+    return (
+      <AccountStatusScreen
+        status={user.status}
+        reason={user.status_reason}
+        changedAt={user.status_changed_at}
+      />
+    );
   if (user.role === "admin" || user.role === "super_admin")
     return <AdminRedirectScreen />;
 

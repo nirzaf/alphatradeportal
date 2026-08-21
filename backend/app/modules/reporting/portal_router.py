@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from app.platform.database.database import get_db
 from app.platform.auth.access import ActiveUser
-from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import get_runtime_values
 from app.modules.notifications.public import Notification
 from app.modules.catalog.public import Product, ProductCategory, ProductImage
 from app.modules.reporting.models import RetentionSnapshot
@@ -30,13 +30,21 @@ async def get_portal_data(
     current_user: ActiveUser,
 ) -> PortalResponse:
     is_admin = current_user.role == "admin"
+    runtime_values = await get_runtime_values(db)
+    enable_inventory = bool(runtime_values.get("enable_inventory", False))
     # Staff catalog management is server-paginated. Avoid transferring the old
     # 1,000-row bootstrap payload to the Admin SPA on every portal refresh.
     product_records = [] if is_admin else (
         await db.execute(
             select(Product)
             .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
-            .where(Product.active.is_(True))
+            .where(
+                Product.active.is_(True),
+                select(ProductCategory.id).where(
+                    ProductCategory.name == Product.category,
+                    ProductCategory.active.is_(True),
+                ).exists(),
+            )
             .order_by(Product.featured_rank, Product.id)
             .limit(1000)
         )
@@ -53,7 +61,7 @@ async def get_portal_data(
     for product in product_records:
         images = product.preferred_image_urls
         show_stock = bool(getattr(product, "show_stock_to_buyers", False))
-        is_in_stock = (product.available_stock > 0) if settings.enable_inventory else (product.stock > 0 if product.stock is not None else True)
+        is_in_stock = (product.available_stock > 0) if enable_inventory else (product.stock > 0 if product.stock is not None else True)
         values = {
             "id": product.id,
             "sku": product.sku,
@@ -65,7 +73,7 @@ async def get_portal_data(
             "pack": product.pack,
             "price": product.price,
             "oldPrice": product.old_price,
-            "stock": (product.available_stock if settings.enable_inventory else product.stock) if show_stock else None,
+            "stock": (product.available_stock if enable_inventory else product.stock) if show_stock else None,
             "inStock": is_in_stock,
             "availability": "in_stock" if is_in_stock else "out_of_stock",
             "showStockToBuyers": show_stock,
@@ -141,7 +149,7 @@ async def get_portal_data(
                    o.status,
                    COALESCE(SUM(oi.quantity), 0) AS items,
                    u.contact_name AS buyer,
-                   (o.invoice_generated_at IS NOT NULL AND o.invoice_asset_id IS NOT NULL) AS invoice_available,
+                   (o.status IN ('approved','processing','dispatched','delivered') AND o.invoice_generated_at IS NOT NULL AND o.invoice_asset_id IS NOT NULL AND o.invoice_revoked_at IS NULL AND o.invoice_version > 0) AS invoice_available,
                    o.invoice_generated_at::text AS invoice_generated_at
             FROM orders o
             JOIN portal_users u ON u.id = o.buyer_id
@@ -159,7 +167,7 @@ async def get_portal_data(
                    o.status,
                    COALESCE(SUM(oi.quantity), 0) AS items,
                    u.contact_name AS buyer,
-                   (o.invoice_generated_at IS NOT NULL AND o.invoice_asset_id IS NOT NULL) AS invoice_available,
+                   (o.status IN ('approved','processing','dispatched','delivered') AND o.invoice_generated_at IS NOT NULL AND o.invoice_asset_id IS NOT NULL AND o.invoice_revoked_at IS NULL AND o.invoice_version > 0) AS invoice_available,
                    o.invoice_generated_at::text AS invoice_generated_at
             FROM orders o
             JOIN portal_users u ON u.id = o.buyer_id
@@ -180,7 +188,7 @@ async def get_portal_data(
         stats_result = await db.execute(text("""
             SELECT
                 (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status='active') AS "activeBuyers",
-                (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status IN ('pending', 'pending_approval')) AS "pendingBuyers",
+                (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status IN ('email_unverified', 'pending', 'pending_approval')) AS "pendingBuyers",
                 (SELECT COUNT(*) FROM orders) AS "totalOrders",
                 (SELECT COALESCE(SUM(total_amount), 0) FROM orders) AS "grossOrderValue",
                 (SELECT COUNT(*) FROM products WHERE active=true) AS "totalProducts",

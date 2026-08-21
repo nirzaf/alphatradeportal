@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -19,6 +20,8 @@ class UserOut(BaseModel):
     business_type: str | None = None
     role: str
     status: str
+    status_reason: str | None = None
+    status_changed_at: datetime | None = None
     language_preference: Literal["en", "ta", "si"] = "en"
 
 
@@ -43,3 +46,5 @@ class OnboardingProfile(BaseModel):
 class OnboardingStatus(BaseModel):
     status: str
     profile_required: bool
+    status_reason: str | None = None
+    status_changed_at: datetime | None = None

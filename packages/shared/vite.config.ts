@@ -14,6 +14,7 @@ export default defineConfig({
         "src/auth/auth-client.ts",
         "src/auth/base-url.ts",
         "src/i18n.tsx",
+        "src/hooks/useBusinessContent.ts",
         "src/components/common/AsyncButton.tsx",
         "src/components/common/AsyncState.tsx",
         "src/components/common/BrandLogo.tsx",

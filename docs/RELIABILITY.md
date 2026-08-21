@@ -1,8 +1,8 @@
 # Reliability contract and failure model
 
 > **Status:** Current implemented guarantees and known gaps
-> **Last code audit:** 2026-08-20
-> **Backend migration head:** `029_localized_search_indexes`
+> **Last code audit:** 2026-08-21
+> **Backend migration head:** `030_business_lifecycle`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -18,8 +18,8 @@ authoritative.
 - FastAPI owns business authorization, transactions, read models, and durable
   outbox creation.
 - PostgreSQL is the shared durable store and queue-coordination mechanism.
-- The dedicated worker owns provider outboxes, reservation expiry, staged
-  upload cleanup, and product/media enhancement loops.
+- The dedicated worker owns provider outboxes, reservation expiry, invoice
+  object cleanup, staged upload cleanup, and product/media enhancement loops.
 - RustFS owns product and media object bytes.
 - Production CD owns exact-source activation and source-level rollback.
 
@@ -29,6 +29,9 @@ authoritative.
 | --- | --- | --- |
 | Request identity | Nginx, FastAPI, and auth-service propagate `x-correlation-id` and `x-request-id` | Worker may continue under a new cycle ID; use entity/outbox/job IDs |
 | Business transactions | Request-scoped commit/rollback, row locks, ordered locking, idempotency uniqueness, and atomic business/audit/notification/outbox writes | Provider I/O is deliberately outside the transaction |
+| Canonical lifecycles | Buyer and Order status writers share owning-feature services; same-state calls are no-ops and every real Order transition creates one history/audit/notification/email set | Operation-specific audits may accompany, but not duplicate, a transition |
+| Account restriction | Current portal status blocks APIs immediately; remote session revocation happens after commit | Auth-service cleanup failure leaves the account blocked and is logged |
+| Invoice revocation | Current order state, revocation timestamp, and version are checked on every download; archived object deletion retries in a worker | Cache cleanup failure cannot restore invoice validity |
 | Database constraints | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028 | Constraints do not replace service authorization or state-machine rules |
 | Durable background work | PostgreSQL claims/leases, attempt counts, due times, terminal states, and stale-claim recovery | Worker has no Docker healthcheck |
 | Provider failure | Bounded calls, safe error classification, persisted retry state | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it |
@@ -47,7 +50,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `029_localized_search_indexes`.
+The expected result is `030_business_lifecycle`.
 
 Database writes follow this order:
 
@@ -76,6 +79,11 @@ persisted afterward; stale `processing` claims are recoverable.
 
 Product-image and media jobs use persisted attempts and leases. Original media
 remains active until an enhanced candidate is approved.
+
+Archived invoice assets form a durable cleanup queue. The invoice cleanup loop
+uses `SKIP LOCKED`; successful object deletion marks the asset deleted, while a
+storage failure leaves it archived for a later sweep. Order/invoice revocation
+commits before this provider operation.
 
 The worker supervises its loops and handles SIGTERM/SIGINT, but Docker health is
 disabled because it is not an HTTP process. Reliability evidence for the worker

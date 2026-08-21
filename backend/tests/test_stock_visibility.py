@@ -57,7 +57,7 @@ def test_visibility_off_never_discloses_exact_quantity(builder, monkeypatch):
     assert row["stock"] is None
     assert "reserved" not in {k.lower() for k in row}
     monkeypatch.setattr(settings, "enable_inventory", True)
-    row = builder(product, True) if builder is catalog_product_row else builder(product)
+    row = builder(product, True) if builder is catalog_product_row else builder(product, enable_inventory=True)
     assert row["stock"] is None
 
 
@@ -66,7 +66,11 @@ def test_visibility_on_discloses_available_not_reserved(builder, monkeypatch):
     """Behaviours 2 + 4: exact quantity is available stock; reserved never leaks."""
     product = make_product(stock=10, reserved=2, show_stock=True)
     monkeypatch.setattr(settings, "enable_inventory", True)
-    row = builder(product, True) if builder is catalog_product_row else builder(product)
+    row = (
+        builder(product, True)
+        if builder is catalog_product_row
+        else builder(product, enable_inventory=True)
+    )
     assert row["stock"] == 8  # 10 - 2 reserved
     assert row["inStock"] is True
     assert "reserved_stock" not in row
