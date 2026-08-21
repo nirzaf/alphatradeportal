@@ -3,8 +3,13 @@ from decimal import Decimal
 import pytest
 
 from app.modules.orders.models import Order, OrderItem, OrderItemAdjustment
-from app.modules.orders.schemas import OrderAlterationRequest, OrderItemAlteration
-from app.modules.orders.admin_router import alter_order, _build_detail
+from app.modules.orders.schemas import (
+    FulfillmentItem,
+    FulfillmentUpdate,
+    OrderAlterationRequest,
+    OrderItemAlteration,
+)
+from app.modules.orders.admin_router import alter_order, update_fulfillment, _build_detail
 from app.modules.buyers.public import User
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -259,8 +264,73 @@ async def test_processing_order_cannot_be_altered():
     from fastapi import HTTPException
     with pytest.raises(HTTPException) as exc:
         await alter_order(order_id=1, body=body, request=MockRequest(), db=mock_db, admin=admin)
-    assert exc.value.status_code == 422
-    assert "cannot be modified" in exc.value.detail
+    assert exc.value.status_code == 409
+    assert exc.value.detail["code"] == "ORDER_ITEMS_FROZEN_AFTER_APPROVAL"
+
+
+@pytest.mark.asyncio
+async def test_approved_order_commercial_state_and_invoice_remain_frozen():
+    admin = make_admin()
+    order = make_order(status="approved")
+    order.inventory_reservation_active = True
+    order.invoice_version = 3
+    order.invoice_asset_id = 44
+    item = make_item(quantity=6)
+    original = (
+        order.total_amount,
+        order.item_count,
+        order.inventory_reservation_active,
+        order.invoice_version,
+        order.invoice_asset_id,
+        item.quantity,
+    )
+    body = OrderAlterationRequest(
+        items=[OrderItemAlteration(item_id=item.id, quantity=3)],
+        reason_code="out_of_stock",
+    )
+    mock_db = AlterMockDB(order, [item])
+
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as exc:
+        await alter_order(order_id=1, body=body, request=MockRequest(), db=mock_db, admin=admin)
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail["code"] == "ORDER_ITEMS_FROZEN_AFTER_APPROVAL"
+    assert (
+        order.total_amount,
+        order.item_count,
+        order.inventory_reservation_active,
+        order.invoice_version,
+        order.invoice_asset_id,
+        item.quantity,
+    ) == original
+    assert len(mock_db.executed_statements) == 1
+
+
+@pytest.mark.asyncio
+async def test_approved_order_fulfillment_remains_editable_and_uses_row_locks():
+    admin = make_admin()
+    order = make_order(status="approved")
+    item = make_item(quantity=6)
+    mock_db = AlterMockDB(order, [item])
+    body = FulfillmentUpdate(
+        items=[FulfillmentItem(item_id=item.id, fulfilled_quantity=4)]
+    )
+
+    result = await update_fulfillment(
+        order_id=order.id,
+        body=body,
+        request=MockRequest(),
+        db=mock_db,
+        admin=admin,
+    )
+
+    assert result["ok"] is True
+    assert item.fulfilled_quantity == 4
+    order_statement, item_statement = mock_db.executed_statements[:2]
+    assert "FOR UPDATE" in order_statement
+    assert "ORDER BY order_items.product_id, order_items.id" in item_statement
+    assert "FOR UPDATE" in item_statement
 
 
 @pytest.mark.asyncio

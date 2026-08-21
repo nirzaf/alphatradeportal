@@ -126,13 +126,21 @@ An Admin may approve or reject submitted orders, move approved orders to
 processing, dispatch processing orders, deliver dispatched orders, and cancel
 before dispatch. Rejection and cancellation require reasons.
 
-Before dispatch, Admin quantity alteration may only reduce/remove lines. A
-`10 → 8` edit releases exactly two reserved units and creates an append-only
-`OrderItemAdjustment` plus audit; it does not invent a same-status history row.
+While an order is `submitted`, Admin quantity alteration may only reduce/remove
+lines. A `10 → 8` edit releases exactly two reserved units and creates an
+append-only `OrderItemAdjustment` plus audit; it does not invent a same-status
+history row. Removing every submitted line rejects the order.
+
+Approval freezes commercial quantities, prices, and totals and issues the
+invoice for that commercial state. After approval, Admin records actual shipped
+quantity through `fulfilled_quantity` rather than rewriting the commercial
+order.
 
 `fulfilled_quantity` is the actual quantity intended to ship. Editing it before
 dispatch does not change stock or reservations. At dispatch, zero means no
 explicit adjustment and therefore ships the full current ordered quantity.
+Fulfilment updates and dispatch serialize by locking the Order first and then
+its OrderItem rows in deterministic product/id order.
 
 ## 9. Inventory reservation and dispatch semantics
 
@@ -145,8 +153,9 @@ ensures a later cancellation, rejection, dispatch, or quantity reduction closes
 the reservation created for that order even if the runtime flag changes after
 submission. Reapproval uses the then-current runtime value and records whether
 it recreated the reservation. Historical orders whose original mode cannot be
-inferred safely retain a nullable compatibility marker and use the current
-effective runtime value; migration 030 does not guess or rewrite that history.
+inferred safely retain a nullable compatibility marker; migration 030 does not
+guess or rewrite that history. Automatic reservation expiry never uses today's
+runtime value to infer a legacy NULL marker.
 
 | Event for current quantity `Q` | On-hand stock | Reserved stock |
 | --- | --- | --- |
@@ -164,11 +173,15 @@ stock.
 
 ## 10. Reservation expiry
 
-The worker locks old submitted orders with `FOR UPDATE SKIP LOCKED` and invokes
-the canonical cancellation lifecycle as actor `system`, using reason
-“Inventory reservation expired before approval”. A successful sweep releases
-the reservation and creates exactly one history, audit, notification, and
-eligible email/SMS set. A retry sees the terminal state and cannot duplicate the
+The worker selects only old submitted orders whose
+`inventory_reservation_active` marker is true, locks them with `FOR UPDATE SKIP
+LOCKED`, and invokes the canonical cancellation lifecycle as actor `system`,
+using reason “Inventory reservation expired before approval”. The current
+runtime inventory flag does not gate the sweep. False markers are ignored;
+legacy NULL markers are counted and logged once per sweep for manual review but
+are never inferred or automatically mutated. A successful sweep releases the
+reservation and creates exactly one history, audit, notification, and eligible
+email/SMS set. A retry sees the terminal state and cannot duplicate the
 transition.
 
 ## 11. Invoice lifecycle
