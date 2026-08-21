@@ -60,7 +60,7 @@ if is_object(.message) {
   }
   if exists(.message.status) && !exists(.message.status_code) {
     .status = to_int!(.message.status)
-  } else if is_number(.status_code) {
+  } else if exists(.status_code) {
     .status = to_int!(.status_code)
   }
   if exists(.message.method) && is_string(.message.method) {
@@ -157,7 +157,7 @@ if is_string(.method) {
 if is_string(.path) {
   .message_path = .path
 }
-if is_number(.status_code) {
+if exists(.status_code) {
   .message_status = .status_code
 }
 if is_string(.outcome) {
