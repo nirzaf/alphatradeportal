@@ -248,7 +248,7 @@ All 20 email templates share a responsive HTML email shell designed to render cl
 #### 13. `account-disabled`
 * **Purpose:** Sent when an Admin or Super Admin disables a buyer account.
 * **Subject:** `Your ALPHA TRADE CENTRE account is unavailable`
-* **Message:** `Your buyer account is currently unavailable. Review the decision details and contact support if you want the decision reconsidered.`
+* **Message:** `Your buyer account is currently unavailable. Review the details below and contact Alpha Trade Centre support if you need the decision reviewed.`
 * **Structured Details Box:** Business account and mandatory reason.
 * **Security Notice:** Access remains unavailable until an administrator reactivates the account.
 * **Data Fields:** `name`, `businessName`, `reason`

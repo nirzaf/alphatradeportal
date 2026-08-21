@@ -231,6 +231,7 @@ async def create_order(
         total_amount=total,
         status="submitted",
         item_count=total_items,
+        inventory_reservation_active=bool(runtime_values["enable_inventory"]),
         business_name=buyer.business_name,
         contact_name=buyer.contact_name,
         phone=buyer.phone,
@@ -409,8 +410,17 @@ async def list_orders(
     return OrderListResponse(orders=orders, page=page, limit=limit, totalCount=total, nextPage=page + 1 if has_more else None)
 
 
-async def _get_owned_order(db: AsyncSession, buyer: User, order_number: str) -> Order:
-    result = await db.execute(select(Order).where(Order.order_number == order_number))
+async def _get_owned_order(
+    db: AsyncSession,
+    buyer: User,
+    order_number: str,
+    *,
+    for_update: bool = False,
+) -> Order:
+    query = select(Order).where(Order.order_number == order_number)
+    if for_update:
+        query = query.with_for_update()
+    result = await db.execute(query)
     order = result.scalar_one_or_none()
     # Do not leak existence of other buyers' orders (§20 test 6)
     if order is None or order.buyer_id != buyer.id:
@@ -516,7 +526,7 @@ async def cancel_order(
     """Allow a buyer to cancel their own order prior to dispatch."""
     if await buyer_writes_blocked(db):
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE")
-    order = await _get_owned_order(db, buyer, order_number)
+    order = await _get_owned_order(db, buyer, order_number, for_update=True)
     if order.status not in ("submitted", "approved", "processing"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -537,6 +547,7 @@ async def cancel_order(
             ip_address=request.client.host if request.client else None,
             expected_buyer_id=buyer.id,
             locked_order=order,
+            order_lock_held=True,
         )
         order = transition.order
     except OrderLifecycleError as error:

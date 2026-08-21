@@ -37,6 +37,9 @@ The Buyers module owns the canonical account state machine. Admin and Super
 Admin Buyer actions call the same service, so persistence, audit, notification,
 email/SMS outbox, and session-cleanup behavior cannot diverge.
 
+Canonical Buyer statuses: `active`, `disabled`, `email_unverified`, `pending`,
+`pending_approval`, `rejected`, `suspended`.
+
 | From | Allowed to | Reason |
 | --- | --- | --- |
 | `email_unverified` | `pending_approval`, `active`, `rejected` | Required for rejection. The compatibility state does not prevent phone-first approval. |
@@ -78,6 +81,9 @@ defense in depth. If that remote call fails, structured logs retain the request
 ID and the committed portal status continues to block business API access.
 
 ## 6. Order state machine
+
+Canonical Order statuses: `approved`, `cancelled`, `delivered`, `dispatched`,
+`processing`, `rejected`, `submitted`.
 
 ```mermaid
 stateDiagram-v2
@@ -133,6 +139,14 @@ explicit adjustment and therefore ships the full current ordered quantity.
 The runtime `enable_inventory` value is resolved once per operation and passed
 explicitly. Static configuration only supplies the runtime setting's default;
 inventory helpers do not re-read it.
+
+New orders also persist whether a reservation is currently active. That marker
+ensures a later cancellation, rejection, dispatch, or quantity reduction closes
+the reservation created for that order even if the runtime flag changes after
+submission. Reapproval uses the then-current runtime value and records whether
+it recreated the reservation. Historical orders whose original mode cannot be
+inferred safely retain a nullable compatibility marker and use the current
+effective runtime value; migration 030 does not guess or rewrite that history.
 
 | Event for current quantity `Q` | On-hand stock | Reserved stock |
 | --- | --- | --- |

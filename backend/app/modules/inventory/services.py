@@ -220,8 +220,12 @@ async def adjust_stock_for_decision_override(
     *,
     enable_inventory: bool,
 ) -> None:
-    """Adjust reserved stock during a Super Admin order decision override."""
-    if not enable_inventory:
+    """Re-reserve stock for the exceptional rejected-to-approved transition.
+
+    Approved-to-rejected uses the ordinary terminal transition release path;
+    keeping release out of this helper prevents duplicate reservation effects.
+    """
+    if not enable_inventory or (previous, decision) != ("rejected", "approved"):
         return
 
     product_ids = sorted({item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items})
@@ -239,26 +243,15 @@ async def adjust_stock_for_decision_override(
         qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
         reserved_quantities[p_id] += qty
 
-    if previous == "rejected" and decision == "approved":
-        insufficient = any(
-            products.get(product_id) is None
-            or quantity > products[product_id].available_stock
-            for product_id, quantity in reserved_quantities.items()
-        )
-        if insufficient:
-            raise InventoryError("INSUFFICIENT_STOCK_FOR_OVERRIDE")
-        for product_id, quantity in reserved_quantities.items():
-            products[product_id].reserved_stock += quantity
-    elif previous == "approved" and decision == "rejected":
-        inconsistent = any(
-            products.get(product_id) is None
-            or quantity > products[product_id].reserved_stock
-            for product_id, quantity in reserved_quantities.items()
-        )
-        if inconsistent:
-            raise InventoryError("INVENTORY_RESERVATION_INCONSISTENT")
-        for product_id, quantity in reserved_quantities.items():
-            products[product_id].reserved_stock -= quantity
+    insufficient = any(
+        products.get(product_id) is None
+        or quantity > products[product_id].available_stock
+        for product_id, quantity in reserved_quantities.items()
+    )
+    if insufficient:
+        raise InventoryError("INSUFFICIENT_STOCK_FOR_OVERRIDE")
+    for product_id, quantity in reserved_quantities.items():
+        products[product_id].reserved_stock += quantity
 
 
 async def release_reservations_for_items(

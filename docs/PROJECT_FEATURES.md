@@ -62,7 +62,7 @@ the present checkout.
 | 3.9 | 2026-08-19 | — | Super Admin cockpit read model, strict UTC period presets, provider-accepted communication delivery ledger with idempotent outbox keys, localized modular cockpit panels, generated API contracts, and migration `024_communication_ledger` |
 | 4.0 | 2026-08-20 | — | Enterprise reliability hardening: database invariants and bounded pool/connect/command timeouts, cross-service release metadata, symmetric email/SMS recovery, accepted-delivery replay suppression plus Resend idempotency, frontend error isolation, graceful shutdown, staged deployment with automatic rollback, sanitized diagnostics, debugging/failure runbooks, and migration `025_reliability_invariants` |
 | 4.1 | 2026-08-21 | — | Null-safe contextual email rendering: the full mail catalog (now 20 templates after lifecycle hardening) normalizes null-like runtime values, uses localized context-aware fallbacks, omits unavailable optional details, and never fabricates missing OTPs or secure links |
-| 4.2 | 2026-08-21 | — | Canonical Buyer and Order lifecycle services; durable account/order communication; runtime-authoritative inventory and corrected fulfilment semantics; versioned/revocable invoices; category lifecycle protection; migration `030_business_lifecycle` |
+| 5.0 | 2026-08-21 | — | Canonical Buyer and Order lifecycle services; durable account/order communication; runtime-authoritative inventory and corrected fulfilment semantics; versioned/revocable invoices; category lifecycle protection; migration `030_business_lifecycle` |
 | 4.2 | 2026-08-21 | — | Free self-hosted monitoring: Vector now captures the production worker and health-monitor events; a standard-library health monitor checks buyer/Admin/Super Admin, readiness, and JWKS surfaces every five minutes; Grafana exposes worker, outbox, backlog, HTTP, and health-failure signals without paid cloud services |
 | 4.3 | 2026-08-21 | — | Optional off-host monitoring: a tagged CloudWatch/SNS foundation, critical-event Vector sink, outside-in Python Lambda, five-minute EventBridge Scheduler, least-privilege execution roles, and external-health alarm are provisioned separately from the application release; local Loki/Grafana remains the default path |
 
@@ -118,7 +118,9 @@ the present checkout.
 Enforcement (Implemented):
 - Frontend routes users by role; this is presentation only.
 - Backend `require_role(...)` dependency rejects mismatched roles with `403 INSUFFICIENT_PERMISSION`. The admin role check accepts `super_admin` as a superset.
-- `require_active_user` rejects non-`active` portal statuses with typed `403` details (`ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`, `ACCOUNT_PENDING_APPROVAL`).
+- `require_active_user` rejects non-`active` portal statuses with typed `403`
+  details (`ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_REJECTED`,
+  `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`).
 - Admin endpoints additionally require the current session's Admin email OTP verification. The session column/claim and legacy backend error retain `mfa` terminology for compatibility, but authenticator TOTP is not the current Admin Console gate.
 - Super Admin endpoints require **two conditions**: (1) an active `super_admin` role and (2) email-OTP elevation within the current seven-day authenticated session (`SUPER_ADMIN_ELEVATION_REQUIRED` / `SUPER_ADMIN_ELEVATION_EXPIRED`). Authenticator MFA is not required for Super Admin access.
 
@@ -447,7 +449,7 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 - Edit fulfillment quantities before dispatch (partial fulfillment supported).
 - Record shipment and delivery information (carrier, tracking reference).
 - All decisions are audited (§16) and buyers receive in-app + email notifications on approve, reject, dispatch, delivery, and cancellation.
-- Persistent buyer dashboard access to eligible invoices, with separate View PDF and Download PDF actions in Recent Orders, My Orders, and order details. `GET /api/v1/orders` exposes `invoice_available` and `invoice_generated_at`; availability additionally requires an invoice-valid order state (`approved`, `processing`, `dispatched`, or `delivered`), current `invoice_version`, and no revocation. Cancellation/rejection revokes access and archives cached objects; reapproval issues a new version so old seven-day tokens never revive.
+- Persistent buyer dashboard access to eligible invoices, with separate View PDF and Download PDF actions in Recent Orders, My Orders, and order details. `GET /api/v1/orders` exposes `invoice_available` and `invoice_generated_at`; availability additionally requires an invoice-valid order state (`approved`, `processing`, `dispatched`, or `delivered`), current `invoice_version`, and no revocation. Cancellation/rejection revokes access and archives cached objects; reapproval issues a new version so old seven-day tokens never revive. Orders persist whether an inventory reservation is active so later terminal transitions close the correct reservation even after a runtime inventory-flag change.
 - Promotional campaign broadcast (`POST /api/v1/admin/business-content/broadcast`) supports `new_products` and `promotional_offers`. It creates an unread in-app notification for every active buyer, queues Text.lk SMS for buyers with a phone, and queues supplemental email when the portal buyer profile has an email. The code does not perform a separate `email_verified` check in this route. An active banner URL is required.
 - Planned: picking list, delivery note; CSV export (exports audited per §16).
 

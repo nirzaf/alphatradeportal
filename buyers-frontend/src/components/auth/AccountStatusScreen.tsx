@@ -3,6 +3,7 @@ import {
   AsyncButton,
   BrandLogo,
   LanguageSwitcher,
+  localeForLanguage,
   useLanguage,
 } from "@alphatrade/shared";
 import { useState } from "react";
@@ -32,7 +33,7 @@ export default function AccountStatusScreen({
           ? { title: t("accountDisabledTitle"), description: t("accountDisabledDesc") }
           : { title: t("accessUnavailableTitle"), description: t("accessUnavailableDesc") };
   const formattedChangedAt = changedAt
-    ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(
+    ? new Intl.DateTimeFormat(localeForLanguage(language), { dateStyle: "medium", timeStyle: "short" }).format(
         new Date(changedAt),
       )
     : null;

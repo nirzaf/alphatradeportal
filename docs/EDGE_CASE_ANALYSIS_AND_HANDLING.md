@@ -103,9 +103,10 @@ and [`backend/app/modules/orders/schemas.py`](../backend/app/modules/orders/sche
   `invoice_generated_at`, and associates `invoice_asset_id`. It also queues the
   signed-link communication workflow.
 - Buyer order responses expose `invoice_available` and
-  `invoice_generated_at`. Availability is derived from stored invoice metadata,
-  not the current order status, so a generated invoice remains available after
-  cancellation.
+  `invoice_generated_at`. Availability requires stored invoice metadata, a
+  current invoice-valid order status, a matching positive invoice version, and
+  no revocation timestamp. Cancellation or rejection therefore makes every
+  invoice download path unavailable.
 - The authenticated-owner route
   `GET /api/v1/orders/{order_number}/invoice` and the signed-token route
   `GET /api/v1/invoices/{token}` currently validate stored

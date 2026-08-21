@@ -18,6 +18,10 @@ const languageLocales: Record<Language, string> = {
   si: "si-LK",
 };
 
+export function localeForLanguage(language: Language): string {
+  return languageLocales[language];
+}
+
 const languageLabels: Record<Language, string> = {
   en: "English",
   ta: "தமிழ்",
@@ -164,6 +168,8 @@ const translations = {
     errorProductNotFound: "This product is no longer available.",
     errorAccountSuspended: "Your account access is suspended. Contact an administrator for help.",
     errorAccountPending: "Your account is awaiting administrator approval.",
+    errorAccountRejected: "Your buyer application was rejected. Contact support if you need help.",
+    errorAccountDisabled: "Your account is unavailable. Contact an administrator for help.",
     errorOtpInvalid: "The verification code is invalid.",
     errorOtpExpired: "The verification code has expired. Request a new code.",
     errorGeneric: "Something went wrong. Please try again. Reference: {requestId}",
@@ -1471,6 +1477,8 @@ const translations = {
     errorProductNotFound: "இந்தப் பொருள் இனி கிடைக்காது.",
     errorAccountSuspended: "உங்கள் கணக்கு அணுகல் இடைநிறுத்தப்பட்டுள்ளது. உதவிக்கு நிர்வாகியைத் தொடர்புகொள்ளவும்.",
     errorAccountPending: "உங்கள் கணக்கு நிர்வாக அனுமதிக்காக காத்திருக்கிறது.",
+    errorAccountRejected: "உங்கள் வாங்குநர் விண்ணப்பம் நிராகரிக்கப்பட்டது. உதவி தேவைப்பட்டால் ஆதரவைத் தொடர்புகொள்ளவும்.",
+    errorAccountDisabled: "உங்கள் கணக்கு தற்போது கிடைக்கவில்லை. உதவிக்கு நிர்வாகியைத் தொடர்புகொள்ளவும்.",
     errorOtpInvalid: "சரிபார்ப்புக் குறியீடு தவறானது.",
     errorOtpExpired: "சரிபார்ப்புக் குறியீடு காலாவதியாகிவிட்டது. புதிய குறியீட்டைக் கோரவும்.",
     errorGeneric: "ஏதோ தவறு ஏற்பட்டது. மீண்டும் முயற்சிக்கவும். குறிப்பு: {requestId}",
@@ -2794,6 +2802,8 @@ const translations = {
     errorProductNotFound: "මෙම භාණ්ඩය තවදුරටත් ලබාගත නොහැක.",
     errorAccountSuspended: "ඔබගේ ගිණුම් ප්‍රවේශය අත්හිටුවා ඇත. උදව් සඳහා පරිපාලකයෙකු අමතන්න.",
     errorAccountPending: "ඔබගේ ගිණුම පරිපාලක අනුමැතිය සඳහා බලා සිටී.",
+    errorAccountRejected: "ඔබගේ ගැනුම්කරු අයදුම්පත ප්‍රතික්ෂේප කර ඇත. උදව් අවශ්‍ය නම් සහාය අමතන්න.",
+    errorAccountDisabled: "ඔබගේ ගිණුම දැනට ලබා ගත නොහැක. උදව් සඳහා පරිපාලකයෙකු අමතන්න.",
     errorOtpInvalid: "සත්‍යාපන කේතය වලංගු නොවේ.",
     errorOtpExpired: "සත්‍යාපන කේතය කල් ඉකුත් වී ඇත. නව කේතයක් ඉල්ලන්න.",
     errorGeneric: "යම් දෝෂයක් සිදු විය. නැවත උත්සාහ කරන්න. යොමු අංකය: {requestId}",
@@ -4129,6 +4139,8 @@ const ERROR_TRANSLATION_KEYS: Readonly<Record<string, TranslationKey>> = {
   INSUFFICIENT_STOCK_FOR_OVERRIDE: "errorInsufficientStock",
   PRODUCT_NOT_FOUND: "errorProductNotFound",
   ACCOUNT_SUSPENDED: "errorAccountSuspended",
+  ACCOUNT_DISABLED: "errorAccountDisabled",
+  ACCOUNT_REJECTED: "errorAccountRejected",
   ACCOUNT_PENDING: "errorAccountPending",
   ACCOUNT_PENDING_APPROVAL: "errorAccountPending",
   OTP_INVALID: "errorOtpInvalid",
@@ -4335,6 +4347,9 @@ export const statusNames: Readonly<
   en: {
     active: "Active",
     pending: "Pending",
+    pending_approval: "Pending approval",
+    email_unverified: "Pending approval",
+    disabled: "Disabled",
     suspended: "Suspended",
     processing: "Processing",
     shipped: "Shipped",
@@ -4348,6 +4363,9 @@ export const statusNames: Readonly<
   ta: {
     active: "செயலில்",
     pending: "நிலுவையில்",
+    pending_approval: "அனுமதிக்காக காத்திருக்கிறது",
+    email_unverified: "அனுமதிக்காக காத்திருக்கிறது",
+    disabled: "முடக்கப்பட்டது",
     suspended: "இடைநிறுத்தப்பட்டது",
     processing: "செயலாக்கத்தில்",
     shipped: "அனுப்பப்பட்டது",
@@ -4361,6 +4379,9 @@ export const statusNames: Readonly<
   si: {
     active: "සක්‍රීය",
     pending: "පොරොත්තුවේ",
+    pending_approval: "අනුමැතිය බලාපොරොත්තුවෙන්",
+    email_unverified: "අනුමැතිය බලාපොරොත්තුවෙන්",
+    disabled: "අක්‍රිය කර ඇත",
     suspended: "අත්හිටුවා ඇත",
     processing: "සැකසෙමින්",
     shipped: "බෙදාහැරීමට පිටත් කර ඇත",

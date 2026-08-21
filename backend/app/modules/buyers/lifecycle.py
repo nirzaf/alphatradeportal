@@ -163,6 +163,7 @@ async def transition_buyer_account(
             actor_user_id=actor_id,
             event_type="buyer_status_changed",
             outcome="success",
+            ip_address=ip_address,
             metadata_json={
                 "previous_status": previous_status,
                 "status": to_status,

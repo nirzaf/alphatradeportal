@@ -58,7 +58,7 @@ facade so the dependency graph is an exact, enforced, cycle-free DAG.
 
 ```
 administration → buyers, catalog, inventory, media, notifications, orders, reporting
-buyers        → (none)
+buyers        → notifications
 catalog       → (none)
 inventory     → catalog
 media         → catalog

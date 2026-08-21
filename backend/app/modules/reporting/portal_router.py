@@ -192,8 +192,13 @@ async def get_portal_data(
                 (SELECT COUNT(*) FROM orders) AS "totalOrders",
                 (SELECT COALESCE(SUM(total_amount), 0) FROM orders) AS "grossOrderValue",
                 (SELECT COUNT(*) FROM products WHERE active=true) AS "totalProducts",
-                (SELECT COUNT(*) FROM products WHERE stock > 0 AND active=true) AS "inStockProducts"
-        """))
+                (SELECT COUNT(*) FROM products
+                  WHERE active=true
+                    AND CASE WHEN :enable_inventory
+                             THEN stock - reserved_stock > 0
+                             ELSE stock > 0
+                        END) AS "inStockProducts"
+        """), {"enable_inventory": enable_inventory})
         row = stats_result.first()
         if row:
             stats = PortalStats(
