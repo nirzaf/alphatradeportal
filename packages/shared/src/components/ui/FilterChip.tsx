@@ -1,6 +1,7 @@
 import React from "react";
 import { cn } from "../../utils/cn";
 import { X } from "lucide-react";
+import { useLanguage } from "../../i18n";
 
 export interface FilterChipProps {
   label: string;
@@ -12,9 +13,10 @@ export interface FilterChipProps {
 export function FilterChip({
   label,
   onRemove,
-  removeAriaLabel = `Remove filter ${label}`,
+  removeAriaLabel,
   className,
 }: FilterChipProps) {
+  const { t } = useLanguage();
   return (
     <span
       className={cn(
@@ -26,8 +28,8 @@ export function FilterChip({
       <button
         type="button"
         onClick={onRemove}
-        aria-label={removeAriaLabel}
-        className="size-4.5 rounded-full bg-brand/10 hover:bg-brand hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        aria-label={removeAriaLabel ?? t("removeFilter", { label })}
+        className="relative size-11 -mr-2 rounded-full bg-brand/10 hover:bg-brand hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
         <X className="size-3" aria-hidden="true" />
       </button>

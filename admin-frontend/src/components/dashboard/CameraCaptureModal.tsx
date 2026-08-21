@@ -164,8 +164,8 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
           <div className="py-8 text-center space-y-4" role="alert">
             <CameraOff size={48} className="mx-auto text-slate-400" aria-hidden="true" />
             <p className="text-xs text-slate-600 font-medium max-w-xs mx-auto">{error}</p>
-            <label className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors">
-              <Camera size={16} aria-hidden="true" /> {t("takePhoto")}
+            <label className="inline-flex items-center gap-2 min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-brand">
+              <Camera size={16} aria-hidden="true" /> {t("uploadFiles")}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif"
@@ -181,10 +181,10 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
               <img src={capturedBlobUrl} alt={t("takePhoto")} className="size-full object-contain" width={720} height={540} />
             </div>
             <div className="flex items-center justify-end gap-2.5">
-              <button type="button" className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={handleRetake}>
+              <button type="button" className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={handleRetake}>
                 <RotateCcw size={15} aria-hidden="true" /> {t("retakePhoto")}
               </button>
-              <button type="button" className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" onClick={handleAccept}>
+              <button type="button" className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={handleAccept}>
                 <Check size={15} aria-hidden="true" /> {t("usePhoto")}
               </button>
             </div>
@@ -192,7 +192,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
         ) : (
           <div className="space-y-4">
             <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-black border border-slate-200 shadow-inner flex items-center justify-center">
-              <video ref={videoRef} playsInline autoPlay muted className="size-full object-cover" />
+              <video ref={videoRef} playsInline autoPlay muted aria-label={t("camera")} className="size-full object-cover" />
               {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xs font-semibold">{t("loading")}…</div>}
               <div className="absolute inset-6 border-2 border-white/40 border-dashed rounded-xl pointer-events-none" aria-hidden="true" />
             </div>
@@ -203,7 +203,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
               {hasMultipleCameras && (
                 <button
                   type="button"
-                  className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
+                  className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   onClick={toggleCamera}
                   title={t("switchCamera")}
                   aria-label={t("switchCamera")}
@@ -214,7 +214,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
 
               <button
                 type="button"
-                className="size-16 rounded-full border-4 border-brand p-1 bg-white hover:bg-slate-50 grid place-items-center cursor-pointer transition-transform active:scale-95 disabled:opacity-50"
+                className="size-16 rounded-full border-4 border-brand p-1 bg-white hover:bg-slate-50 grid place-items-center cursor-pointer transition-transform active:scale-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                 onClick={takeSnapshot}
                 disabled={loading}
                 aria-label={t("capturePhoto")}
@@ -222,7 +222,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
                 <span className="size-full rounded-full bg-brand block" />
               </button>
 
-              <label className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors" title={t("uploadFiles")}>
+              <label className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-brand" title={t("uploadFiles")}>
                 <Camera size={18} aria-hidden="true" />
                 <input
                   type="file"

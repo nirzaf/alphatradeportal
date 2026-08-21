@@ -81,19 +81,28 @@ export function PromoBanner({
 
               {(linkUrl || onCtaClick) && (
                 <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      if (onCtaClick) {
-                        e.preventDefault();
-                        onCtaClick();
-                      }
-                    }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-ink hover:bg-slate-100 active:scale-95 text-xs font-bold transition-[background-color,color,box-shadow,transform] shadow-md cursor-pointer"
-                  >
-                    <span>{effectiveCta}</span>
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </button>
+                  {linkUrl ? (
+                    <span
+                      className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-xl bg-white text-ink hover:bg-slate-100 text-xs font-bold transition-[background-color,color,box-shadow,transform] shadow-md cursor-pointer select-none"
+                    >
+                      <span>{effectiveCta}</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        if (onCtaClick) {
+                          e.preventDefault();
+                          onCtaClick();
+                        }
+                      }}
+                      className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-xl bg-white text-ink hover:bg-slate-100 active:scale-95 text-xs font-bold transition-[background-color,color,box-shadow,transform] shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    >
+                      <span>{effectiveCta}</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               )}
             </div>

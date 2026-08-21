@@ -12,6 +12,7 @@ export interface QuantityStepperProps {
   decreaseLabel?: string;
   increaseLabel?: string;
   inputAriaLabel?: string;
+  name?: string;
   className?: string;
 }
 
@@ -25,6 +26,7 @@ export function QuantityStepper({
   decreaseLabel = "Decrease quantity",
   increaseLabel = "Increase quantity",
   inputAriaLabel = "Quantity",
+  name,
   className,
 }: QuantityStepperProps) {
   const [typedValue, setTypedValue] = useState<string>(String(value));
@@ -90,13 +92,14 @@ export function QuantityStepper({
         disabled={!canDecrease}
         onClick={handleDecrease}
         aria-label={decreaseLabel}
-        className="size-9 flex items-center justify-center bg-surface-subtle hover:bg-surface-muted active:bg-border text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
+        className="size-11 flex items-center justify-center bg-surface-subtle hover:bg-surface-muted active:bg-border text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
       >
-        <Minus className="size-3.5" aria-hidden="true" />
+        <Minus className="size-4" aria-hidden="true" />
       </button>
 
       <input
         type="text"
+        name={name}
         inputMode="numeric"
         pattern="[0-9]*"
         disabled={disabled}
@@ -104,7 +107,7 @@ export function QuantityStepper({
         value={typedValue}
         onChange={handleInputChange}
         onBlur={handleBlur}
-        className="w-12 h-9 text-center font-display font-bold text-sm text-ink bg-surface border-x border-border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand focus-visible:z-10 disabled:bg-surface-muted"
+        className="w-14 h-11 text-center font-display font-bold text-sm text-ink bg-surface border-x border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10 disabled:bg-surface-muted"
       />
 
       <button
@@ -112,9 +115,9 @@ export function QuantityStepper({
         disabled={!canIncrease}
         onClick={handleIncrease}
         aria-label={increaseLabel}
-        className="size-9 flex items-center justify-center bg-surface-subtle hover:bg-surface-muted active:bg-border text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
+        className="size-11 flex items-center justify-center bg-surface-subtle hover:bg-surface-muted active:bg-border text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
       >
-        <Plus className="size-3.5" aria-hidden="true" />
+        <Plus className="size-4" aria-hidden="true" />
       </button>
     </div>
   );

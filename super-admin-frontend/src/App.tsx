@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { BrowserRouter, useInRouterContext, useLocation, useSearchParams } from "react-router-dom";
 import {
   Activity,
@@ -698,8 +698,9 @@ function Denied() {
             {t("accessUnavailableDesc")}
           </p>
           <button
+            type="button"
             onClick={() => void logout()}
-            className="min-h-11 px-4 rounded-lg border border-border bg-white text-ink-muted text-xs font-bold"
+            className="min-h-11 px-4 rounded-lg border border-border bg-white text-ink-muted text-xs font-bold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             {t("logout")}
           </button>
@@ -718,31 +719,34 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [section, setSection] = useState<Section>(
     isSection(querySection) ? querySection : "overview",
   );
+  const pageFromQuery = (key: string) => Math.max(1, Number(searchParams.get(key)) || 1);
   const [users, setUsers] = useState<api.ManagedUser[]>([]);
   const [orders, setOrders] = useState<api.EligibleOrder[]>([]);
   const [audits, setAudits] = useState<api.Audit[]>([]);
   const [userTotal, setUserTotal] = useState(0);
   const [orderTotal, setOrderTotal] = useState(0);
   const [auditTotal, setAuditTotal] = useState(0);
-  const [userPage, setUserPage] = useState(1);
-  const [orderPage, setOrderPage] = useState(1);
-  const [auditPage, setAuditPage] = useState(1);
+  const [userPage, setUserPage] = useState(() => pageFromQuery("userPage"));
+  const [orderPage, setOrderPage] = useState(() => pageFromQuery("orderPage"));
+  const [auditPage, setAuditPage] = useState(() => pageFromQuery("auditPage"));
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<Section | null>(null);
   const [userFilters, setUserFilters] = useState({
-    search: "",
-    role: "",
-    status: "",
+    search: searchParams.get("userSearch") ?? "",
+    role: searchParams.get("userRole") ?? "",
+    status: searchParams.get("userStatus") ?? "",
   });
   const [orderFilters, setOrderFilters] = useState({
-    search: "",
-    decision: "",
+    search: searchParams.get("orderSearch") ?? "",
+    decision: searchParams.get("orderDecision") ?? "",
   });
   const [auditFilters, setAuditFilters] = useState({
-    source: "",
-    event_type: "",
-    actor: "",
-    target: "",
-    date_from: "",
-    date_to: "",
+    source: searchParams.get("auditSource") ?? "",
+    event_type: searchParams.get("auditEventType") ?? "",
+    actor: searchParams.get("auditActor") ?? "",
+    target: searchParams.get("auditTarget") ?? "",
+    date_from: searchParams.get("auditFrom") ?? "",
+    date_to: searchParams.get("auditTo") ?? "",
   });
   const [selected, setSelected] = useState<number[]>([]);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
@@ -750,12 +754,32 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     ReturnType<typeof api.health>
   > | null>(null);
   const [action, setAction] = useState<PrivilegedAction | null>(null);
+  const [reprocessDialogOpen, setReprocessDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [cockpitRefreshKey, setCockpitRefreshKey] = useState(0);
   const [error, setError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    next.set("section", section);
+    next.set("userPage", String(userPage));
+    next.set("orderPage", String(orderPage));
+    next.set("auditPage", String(auditPage));
+    next.set("userSearch", userFilters.search);
+    next.set("userRole", userFilters.role);
+    next.set("userStatus", userFilters.status);
+    next.set("orderSearch", orderFilters.search);
+    next.set("orderDecision", orderFilters.decision);
+    next.set("auditSource", auditFilters.source);
+    next.set("auditEventType", auditFilters.event_type);
+    next.set("auditActor", auditFilters.actor);
+    next.set("auditTarget", auditFilters.target);
+    next.set("auditFrom", auditFilters.date_from);
+    next.set("auditTo", auditFilters.date_to);
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
+  }, [section, userPage, orderPage, auditPage, userFilters, orderFilters, auditFilters, searchParams, setSearchParams]);
   const navTriggerRef = useRef<HTMLButtonElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () =>
@@ -785,7 +809,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         setAudits(result.items);
         setAuditTotal(result.totalCount);
       }
-      if (section === "settings") setSettings((await api.settings()).values);
+      if (section === "settings") {
+        setSettings((await api.settings()).values);
+        setSettingsDirty(false);
+      }
       if (section === "health" || section === "enhancement" || section === "communications") {
         const result = await api.health();
         setSystem(result);
@@ -809,6 +836,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (!settingsDirty) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [settingsDirty]);
 
   const runAction = async (input: api.Confirmation) => {
     if (!action || pending) return;
@@ -863,6 +899,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                 ? t("notConfigured")
                 : value;
   const navigate = (next: Section) => {
+    if (section === "settings" && settingsDirty && next !== "settings") {
+      setPendingNavigation(next);
+      return;
+    }
     setSection(next);
     setSearchParams({ section: next }, { replace: true });
     setMobileNavOpen(false);
@@ -902,7 +942,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     <div className="min-h-dvh bg-surface-subtle text-ink">
       <a
         href="#super-admin-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-brand-black focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-white focus:shadow-lg"
+        className="sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:left-4 focus-visible:top-4 focus-visible:z-[100] focus-visible:rounded-lg focus-visible:bg-brand-black focus-visible:px-4 focus-visible:py-3 focus-visible:text-sm focus-visible:font-bold focus-visible:text-white focus-visible:shadow-lg"
       >
         {t("skipToContent")}
       </a>
@@ -939,14 +979,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             aria-label={t("notifications")}
             aria-expanded={notificationsOpen}
             onClick={() => setNotificationsOpen((value) => !value)}
-            className="relative inline-flex size-10 items-center justify-center rounded-lg border border-border bg-white text-ink-muted hover:text-brand hover:border-brand/40"
+            className="relative inline-flex size-11 items-center justify-center rounded-lg border border-border bg-white text-ink-muted hover:text-brand hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             <Bell size={17} aria-hidden="true" />
             <span className="sr-only">{t("notifications")}</span>
           </button>
           <button
+            type="button"
             onClick={() => void logout()}
-            className="border-0 bg-transparent text-slate-500 flex items-center gap-1.5 text-xs font-bold"
+            className="min-h-11 border-0 bg-transparent px-2 text-slate-500 flex items-center gap-1.5 text-xs font-bold hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             <LogOut size={16} aria-hidden="true" />
             {t("logout")}
@@ -1032,9 +1073,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     void load();
                   }}
                 >
-                  <label className="flex items-center gap-2.5 h-[42px] min-w-[280px] max-w-[470px] flex-1 px-3 rounded-lg border border-border text-ink-muted focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
+                  <label className="flex min-h-11 items-center gap-2.5 min-w-[280px] max-w-[470px] flex-1 px-3 rounded-lg border border-border text-ink-muted focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
                     <Search size={16} aria-hidden="true" />
                     <input
+                      name="user-search"
+                      autoComplete="off"
                       aria-label={t("searchUsers")}
                       value={userFilters.search}
                       onChange={(event) =>
@@ -1043,11 +1086,13 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                           search: event.target.value,
                         }))
                       }
-                      placeholder={t("searchUsers")}
+                      placeholder={`${t("searchUsers")}…`}
                       className="w-full border-0 outline-none bg-transparent text-ink text-[13px]"
                     />
                   </label>
                   <select
+                    name="user-role-filter"
+                    autoComplete="off"
                     aria-label={t("role")}
                     value={userFilters.role}
                     onChange={(event) =>
@@ -1056,7 +1101,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         role: event.target.value,
                       }))
                     }
-                    className="min-h-[42px] border border-border rounded-lg px-3 bg-white text-ink"
+                    className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                   >
                     <option value="">{t("role")}</option>
                     <option value="buyer">{t("buyer")}</option>
@@ -1064,6 +1109,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     <option value="super_admin">{t("superAdminPortal")}</option>
                   </select>
                   <select
+                    name="user-status-filter"
+                    autoComplete="off"
                     aria-label={t("status")}
                     value={userFilters.status}
                     onChange={(event) =>
@@ -1072,14 +1119,14 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         status: event.target.value,
                       }))
                     }
-                    className="min-h-[42px] border border-border rounded-lg px-3 bg-white text-ink"
+                    className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                   >
                     <option value="">{t("allStatuses")}</option>
                     <option value="active">{t("active")}</option>
                     <option value="suspended">{t("suspended")}</option>
                     <option value="disabled">{t("disabled")}</option>
                   </select>
-                  <button className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11">
+                  <button type="submit" className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
                     <Search size={15} aria-hidden="true" />
                     {t("searchUsers")}
                   </button>
@@ -1100,7 +1147,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                               api.bulkStatusChange(selected, status, input),
                           })
                         }
-                        className="min-h-11 px-2.5 rounded-lg border border-border bg-white text-ink-muted text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1.5"
+                        className="min-h-11 px-2.5 rounded-lg border border-border bg-white text-ink-muted text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1.5"
                       >
                         {status === "active" ? (
                           <CircleCheck size={15} aria-hidden="true" />
@@ -1109,7 +1156,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         ) : (
                           <Archive size={15} aria-hidden="true" />
                         )}
-                        {status}
+                        {status === "active" ? t("active") : status === "suspended" ? t("suspended") : t("disabled")}
                       </button>
                     ))}
                   </div>
@@ -1144,10 +1191,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       key: "identity",
                       label: t("contact"),
                       render: (row) => (
-                        <div>
-                          <b>{row.name || row.email}</b>
-                          <small>{row.email}</small>
-                          <small>
+                        <div className="min-w-0 max-w-[280px]">
+                          <b className="block truncate">{row.name || row.email}</b>
+                          <small className="block truncate">{row.email}</small>
+                          <small className="block truncate">
                             {row.email_verified
                               ? t("emailVerified")
                               : t("emailUnverified")}{" "}
@@ -1159,12 +1206,12 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     {
                       key: "role",
                       label: t("role"),
-                      render: (row) => row.role,
+                      render: (row) => row.role === "super_admin" ? t("superAdminPortal") : row.role === "admin" ? t("administrator") : t("buyer"),
                     },
                     {
                       key: "status",
                       label: t("status"),
-                      render: (row) => row.status,
+                      render: (row) => row.status === "active" ? t("active") : row.status === "suspended" ? t("suspended") : row.status === "disabled" ? t("disabled") : row.status,
                     },
                     {
                       key: "mfa",
@@ -1195,7 +1242,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                         ),
                                     })
                                   }
-                                  className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                                  type="button"
+                                  className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                                 >
                                   {status === "active" ? (
                                     <CircleCheck size={15} aria-hidden="true" />
@@ -1204,11 +1252,12 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                   ) : (
                                     <Archive size={15} aria-hidden="true" />
                                   )}
-                                  {status}
+                                  {status === "active" ? t("active") : status === "suspended" ? t("suspended") : t("disabled")}
                                 </button>
                               ))}
                             {row.role === "admin" && (
                               <button
+                                type="button"
                                 onClick={() =>
                                   setAction({
                                     title: t("promoteSuperAdmin"),
@@ -1221,7 +1270,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                       ),
                                   })
                                 }
-                                className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                                className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                               >
                                 <ShieldPlus size={15} aria-hidden="true" />
                                 {t("promoteSuperAdmin")}
@@ -1229,6 +1278,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                             )}
                             {row.role === "super_admin" && (
                               <button
+                                type="button"
                                 onClick={() =>
                                   setAction({
                                     title: t("demoteAdmin"),
@@ -1237,7 +1287,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                       api.roleChange(row.id!, "admin", input),
                                   })
                                 }
-                                className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                                className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                               >
                                 <ShieldMinus size={15} aria-hidden="true" />
                                 {t("demoteAdmin")}
@@ -1251,7 +1301,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                   run: (input) => api.mfaReset(row.id!, input),
                                 })
                               }
-                              className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                              type="button"
+                              className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                             >
                               <ShieldOff size={15} aria-hidden="true" />
                               {t("resetMfa")}
@@ -1265,7 +1316,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                     api.passwordReset(row.id!, input),
                                 })
                               }
-                              className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                              type="button"
+                              className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                             >
                               <KeyRound size={15} aria-hidden="true" />
                               {t("resetPassword")}
@@ -1279,7 +1331,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                     api.sessionsRevoke(row.id!, input),
                                 })
                               }
-                              className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                              type="button"
+                              className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                             >
                               <LogOut size={15} aria-hidden="true" />
                               {t("revokeSessions")}
@@ -1311,6 +1364,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   }}
                 >
                   <input
+                    name="order-search"
+                    autoComplete="off"
                     aria-label={t("searchOrders")}
                     value={orderFilters.search}
                     onChange={(event) =>
@@ -1319,10 +1374,12 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         search: event.target.value,
                       }))
                     }
-                    placeholder={t("searchOrders")}
-                    className="min-h-[42px] flex-1 min-w-[280px] max-w-[470px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                    placeholder={`${t("searchOrders")}…`}
+                    className="min-h-11 flex-1 min-w-[280px] max-w-[470px] px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                   />
                   <select
+                    name="order-decision-filter"
+                    autoComplete="off"
                     aria-label={t("status")}
                     value={orderFilters.decision}
                     onChange={(event) =>
@@ -1331,13 +1388,13 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         decision: event.target.value,
                       }))
                     }
-                    className="min-h-[42px] border border-border rounded-lg px-3 bg-white text-ink"
+                    className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                   >
                     <option value="">{t("allStatuses")}</option>
                     <option value="approved">{t("approve")}</option>
                     <option value="rejected">{t("rejected")}</option>
                   </select>
-                  <button className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11">
+                  <button type="submit" className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
                     <Search size={15} aria-hidden="true" />
                     {t("searchOrders")}
                   </button>
@@ -1353,16 +1410,16 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       key: "order",
                       label: t("order"),
                       render: (row) => (
-                        <div>
-                          <b>{row.order_number}</b>
-                          <small>{row.business}</small>
+                        <div className="min-w-0 max-w-[280px]">
+                          <b className="block truncate">{row.order_number}</b>
+                          <small className="block truncate">{row.business}</small>
                         </div>
                       ),
                     },
                     {
                       key: "status",
                       label: t("status"),
-                      render: (row) => row.status,
+                      render: (row) => row.status === "approved" ? t("approve") : row.status === "rejected" ? t("rejected") : row.status,
                     },
                     {
                       key: "impact",
@@ -1381,6 +1438,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       label: t("actions"),
                       render: (row) => (
                         <button
+                          type="button"
                           onClick={() =>
                             setAction({
                               title: t("orderOverride"),
@@ -1395,7 +1453,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                 ),
                             })
                           }
-                          className="min-h-8 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted flex items-center gap-1"
+                          className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                         >
                           <RotateCcw size={15} aria-hidden="true" />
                           {t("orderOverride")}
@@ -1433,6 +1491,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   }}
                 >
                   <select
+                    name="audit-source-filter"
+                    autoComplete="off"
                     aria-label={t("source")}
                     value={auditFilters.source}
                     onChange={(event) =>
@@ -1441,13 +1501,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         source: event.target.value,
                       }))
                     }
-                    className="min-h-[42px] border border-border rounded-lg px-3 bg-white text-ink"
+                    className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                   >
                     <option value="">{t("allSources")}</option>
                     <option value="business">{t("businessAudit")}</option>
                     <option value="auth">{t("authAudit")}</option>
                   </select>
                   <input
+                    name="audit-event-type"
+                    autoComplete="off"
                     aria-label={t("eventType")}
                     value={auditFilters.event_type}
                     onChange={(event) =>
@@ -1456,10 +1518,12 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         event_type: event.target.value,
                       }))
                     }
-                    placeholder={t("eventType")}
-                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                    placeholder={`${t("eventType")}…`}
+                    className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                   />
                   <input
+                    name="audit-actor"
+                    autoComplete="off"
                     aria-label={t("actorId")}
                     value={auditFilters.actor}
                     onChange={(event) =>
@@ -1468,10 +1532,12 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         actor: event.target.value,
                       }))
                     }
-                    placeholder={t("actorId")}
-                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                    placeholder={`${t("actorId")}…`}
+                    className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                   />
                   <input
+                    name="audit-target"
+                    autoComplete="off"
                     aria-label={t("target")}
                     value={auditFilters.target}
                     onChange={(event) =>
@@ -1480,10 +1546,12 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         target: event.target.value,
                       }))
                     }
-                    placeholder={t("target")}
-                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                    placeholder={`${t("target")}…`}
+                    className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                   />
                   <input
+                    name="audit-date-from"
+                    autoComplete="off"
                     aria-label={t("fromDate")}
                     type="datetime-local"
                     value={auditFilters.date_from}
@@ -1493,9 +1561,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         date_from: event.target.value,
                       }))
                     }
-                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                    className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                   />
                   <input
+                    name="audit-date-to"
+                    autoComplete="off"
                     aria-label={t("toDate")}
                     type="datetime-local"
                     value={auditFilters.date_to}
@@ -1505,16 +1575,16 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         date_to: event.target.value,
                       }))
                     }
-                    className="min-h-[42px] px-3 rounded-lg border border-border text-ink text-[13px] focus:border-brand focus:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus:outline-none"
+                    className="min-h-11 px-3 rounded-lg border border-border bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                   />
-                  <button className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11">
+                  <button type="submit" className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
                     <SlidersHorizontal size={15} aria-hidden="true" />
                     {t("filters")}
                   </button>
                   <button
                     type="button"
                     onClick={() => void api.exportAudit(auditFilters)}
-                    className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11"
+                    className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                   >
                     <Download size={15} aria-hidden="true" />
                     {t("exportCsv")}
@@ -1593,10 +1663,13 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     type="checkbox"
                     checked={Boolean(settings[key])}
                     onChange={(event) =>
-                      setSettings((current) => ({
-                        ...current,
-                        [key]: event.target.checked,
-                      }))
+                      {
+                        setSettingsDirty(true);
+                        setSettings((current) => ({
+                          ...current,
+                          [key]: event.target.checked,
+                        }));
+                      }
                     }
                     className="size-[18px] mt-[1px] accent-brand"
                   />
@@ -1613,7 +1686,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   </span>
                 </label>
               ))}
-              <button className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark w-max m-[18px_22px]">
+              <button type="submit" className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 w-max m-[18px_22px]">
                 <Save size={16} aria-hidden="true" />
                 {t("saveSettings")}
               </button>
@@ -1654,22 +1727,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                 </article>
               </div>
               <button
-                onClick={() => {
-                  const raw = window.prompt(t("productIds")) || "";
-                  const ids = [
-                    ...new Set(
-                      raw.split(",").map(Number).filter(Number.isInteger),
-                    ),
-                  ];
-                  if (ids.length)
-                    setAction({
-                      title: t("reprocessImageEnhancements"),
-                      confirmation: `REPROCESS ${ids.length} PRODUCTS`,
-                      run: (input) =>
-                        api.reprocessImageEnhancements(ids, input),
-                    });
-                }}
-                className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark"
+                type="button"
+                onClick={() => setReprocessDialogOpen(true)}
+                className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 <RefreshCw size={15} aria-hidden="true" />
                 {t("reprocessImageEnhancements")}
@@ -1701,6 +1761,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                 ))}
               </div>
               <button
+                type="button"
                 onClick={() =>
                   setAction({
                     title: t("retryFailedMail"),
@@ -1708,7 +1769,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     run: api.outboxRetry,
                   })
                 }
-                className="inline-flex items-center justify-center gap-2 min-h-10 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark"
+                className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 <RefreshCw size={15} aria-hidden="true" />
                 {t("retryFailedMail")}
@@ -1725,6 +1786,30 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           onConfirm={runAction}
         />
       )}
+      {pendingNavigation && (
+        <Dialog kicker={t("systemSettings")} title={t("unsavedSettingsChanges")} closeLabel={t("close")} onClose={() => setPendingNavigation(null)}>
+          <div className="space-y-4">
+            <p className="text-xs text-ink-muted">{t("unsavedSettingsChanges")}</p>
+            <div className="flex justify-end gap-2.5">
+              <button type="button" className="min-h-11 rounded-lg border border-border bg-white px-4 text-xs font-bold hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => setPendingNavigation(null)}>{t("cancel")}</button>
+              <button type="button" className="min-h-11 rounded-lg bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={() => { const next = pendingNavigation; setPendingNavigation(null); setSettingsDirty(false); setSection(next); setSearchParams({ section: next }, { replace: true }); setMobileNavOpen(false); }}>{t("discardChanges")}</button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+      {reprocessDialogOpen && (
+        <ReprocessImageEnhancementsDialog
+          onClose={() => setReprocessDialogOpen(false)}
+          onConfirm={(ids) => {
+            setReprocessDialogOpen(false);
+            setAction({
+              title: t("reprocessImageEnhancements"),
+              confirmation: `REPROCESS ${ids.length} PRODUCTS`,
+              run: (input) => api.reprocessImageEnhancements(ids, input),
+            });
+          }}
+        />
+      )}
       {toast && <Toast message={toast} />}
     </div>
   );
@@ -1734,6 +1819,80 @@ function Portal(props: { user: User; onStepUpRequired: () => void }) {
   const inRouter = useInRouterContext();
   if (inRouter) return <PortalContent {...props} />;
   return <BrowserRouter><PortalContent {...props} /></BrowserRouter>;
+}
+
+function ReprocessImageEnhancementsDialog({
+  onClose,
+  onConfirm,
+}: {
+  onClose: () => void;
+  onConfirm: (ids: number[]) => void;
+}) {
+  const { t } = useLanguage();
+  const [rawIds, setRawIds] = useState("");
+  const [validationError, setValidationError] = useState("");
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = rawIds.split(",").map((value) => value.trim()).filter(Boolean);
+    const ids = values.map(Number);
+    const valid = values.length > 0
+      && values.every((value, index) => /^\d+$/.test(value) && Number.isSafeInteger(ids[index]) && ids[index] > 0);
+    const uniqueIds = [...new Set(ids)];
+    if (!valid || uniqueIds.length > 100) {
+      setValidationError(t("invalidProductIds"));
+      return;
+    }
+    onConfirm(uniqueIds);
+  }
+
+  return (
+    <Dialog
+      kicker={t("superAdminPortal")}
+      title={t("reprocessImageEnhancements")}
+      closeLabel={t("close")}
+      onClose={onClose}
+    >
+      <form className="space-y-5" onSubmit={submit}>
+        <div className="grid gap-1.5">
+          <label htmlFor="reprocess-product-ids" className="text-sm font-bold text-ink">
+            {t("productIds")}
+          </label>
+          <input
+            id="reprocess-product-ids"
+            name="reprocess-product-ids"
+            autoComplete="off"
+            inputMode="numeric"
+            value={rawIds}
+            onChange={(event) => {
+              setRawIds(event.target.value);
+              setValidationError("");
+            }}
+            placeholder={t("productIdsPlaceholder")}
+            aria-describedby="reprocess-product-ids-hint reprocess-product-ids-error"
+            aria-invalid={Boolean(validationError)}
+            className="min-h-11 w-full rounded-lg border border-border bg-white px-3 text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20 aria-invalid:border-error"
+          />
+          <p id="reprocess-product-ids-hint" className="text-xs leading-5 text-ink-muted">
+            {t("productIdsHint")}
+          </p>
+          {validationError && <p id="reprocess-product-ids-error" className="text-xs font-semibold text-error-text" role="alert">{validationError}</p>}
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-11 rounded-lg border border-border bg-white px-4 text-xs font-bold text-ink-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          >
+            {t("cancel")}
+          </button>
+          <AsyncButton type="submit" className="min-h-11">
+            {t("continue")}
+          </AsyncButton>
+        </div>
+      </form>
+    </Dialog>
+  );
 }
 
 function ConfirmationDialog({
@@ -1773,26 +1932,30 @@ function ConfirmationDialog({
         }}
       >
         <p>{t("confirmAction")}</p>
-        <label>
+        <label className="grid gap-1.5 text-sm font-bold text-ink">
           {t("superAdminReason")}
           <textarea
+            name="confirmation-reason"
+            autoComplete="off"
             minLength={10}
             maxLength={500}
             required
             disabled={pending}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            className="w-full resize-y rounded-lg border border-border p-2.5 text-ink bg-white focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-soft)] focus:outline-none"
+            className="w-full resize-y rounded-lg border border-border p-2.5 text-ink bg-white focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_var(--color-brand-soft)] focus-visible:outline-none"
           />
         </label>
-        <label>
+        <label className="mt-4 grid gap-1.5 text-sm font-bold text-ink">
           {t("typeConfirmation", { phrase: action.confirmation })}
           <input
+            name="typed-confirmation"
+            autoComplete="off"
             required
             disabled={pending}
             value={confirmation}
             onChange={(event) => setConfirmation(event.target.value)}
-            className="w-full h-10 rounded-lg border border-border p-2.5 text-ink bg-white focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-soft)] focus:outline-none"
+            className="w-full h-11 rounded-lg border border-border p-2.5 text-ink bg-white focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_var(--color-brand-soft)] focus-visible:outline-none"
           />
         </label>
         <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
@@ -1800,7 +1963,7 @@ function ConfirmationDialog({
             type="button"
             disabled={pending}
             onClick={onClose}
-            className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs disabled:opacity-60"
+            className="min-h-11 border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-60"
           >
             {t("cancel")}
           </button>

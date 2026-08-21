@@ -27,7 +27,7 @@ function UnexpectedError({ referenceId }: { referenceId: string }) {
         </p>
         <button
           type="button"
-          className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-white"
+          className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary hover:bg-brand-dark active:scale-[0.99] px-5 font-semibold text-white cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           onClick={() => window.location.reload()}
         >
           <RefreshCw size={16} aria-hidden="true" />

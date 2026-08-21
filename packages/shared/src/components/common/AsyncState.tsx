@@ -38,9 +38,13 @@ export default function AsyncState({
       >
         <span>{error}</span>
         {onRetry && (
-          <button type="button" onClick={onRetry}>
-            <RefreshCw size={15} aria-hidden="true" />
-            {retryLabel}
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-error/30 bg-white/80 hover:bg-white text-xs font-bold text-error-text shadow-2xs hover:shadow-xs transition-[background-color,border-color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error focus-visible:ring-offset-2 shrink-0"
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            <span>{retryLabel}</span>
           </button>
         )}
       </div>

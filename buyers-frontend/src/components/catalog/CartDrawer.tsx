@@ -45,6 +45,7 @@ export default function CartDrawer({
     paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
   const submissionRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const productCount = Object.keys(cart).length;
@@ -128,7 +129,7 @@ export default function CartDrawer({
                       variant="danger"
                       label={t("removeCartItemAction", { name: p.name })}
                       icon={<Trash2 size={14} />}
-                      onClick={() => remove(p.id)}
+                      onClick={() => setRemovalProduct(p)}
                     />
                   </div>
                   <small className="block text-[11px] text-slate-500">
@@ -229,7 +230,7 @@ export default function CartDrawer({
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                 onClick={() => setReviewOpen(false)}
                 disabled={submitAction.isPending}
               >
@@ -237,7 +238,7 @@ export default function CartDrawer({
               </button>
               <AsyncButton
                 type="button"
-                className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
+                className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
                 pending={submitAction.isPending}
                 pendingLabel={t("submitting")}
                 onClick={() => void handleSubmitOrder()}
@@ -246,6 +247,39 @@ export default function CartDrawer({
               </AsyncButton>
             </div>
           </div>
+        </Dialog>
+      )}
+      {removalProduct && (
+        <Dialog
+          title={t("removeFromCart")}
+          kicker={t("shoppingCart")}
+          closeLabel={t("close")}
+          onClose={() => setRemovalProduct(null)}
+        >
+          <form
+            className="space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              remove(removalProduct.id);
+              setRemovalProduct(null);
+            }}
+          >
+            <p className="text-sm leading-6 text-slate-600">
+              {t("removeCartItemConfirm", { name: removalProduct.name })}
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setRemovalProduct(null)}
+                className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              >
+                {t("cancel")}
+              </button>
+              <AsyncButton type="submit" className="min-h-11 bg-error text-white hover:bg-error/90">
+                {t("removeFromCart")}
+              </AsyncButton>
+            </div>
+          </form>
         </Dialog>
       )}
     </Dialog>

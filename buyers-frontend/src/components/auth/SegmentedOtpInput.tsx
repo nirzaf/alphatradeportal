@@ -7,6 +7,7 @@ export type SegmentedOtpInputProps = {
   invalid?: boolean;
   label: string;
   autoComplete?: string;
+  autoFocus?: boolean;
 };
 
 const OTP_LENGTH = 6;
@@ -22,16 +23,21 @@ export default function SegmentedOtpInput({
   invalid = false,
   label,
   autoComplete = "one-time-code",
+  autoFocus = false,
 }: SegmentedOtpInputProps) {
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const hasFocusedOnMount = useRef(false);
   const labelId = useId();
   const digits = Array.from({ length: OTP_LENGTH }, (_, index) => value[index] ?? "");
 
   useEffect(() => {
-    if (value.length === OTP_LENGTH) return;
-    const firstEmptyIndex = digits.findIndex(digit => !digit);
-    if (firstEmptyIndex >= 0) inputRefs.current[firstEmptyIndex]?.focus();
-  }, [value, digits]);
+    if (autoFocus && !hasFocusedOnMount.current && !disabled) {
+      hasFocusedOnMount.current = true;
+      const firstEmptyIndex = Array.from({ length: OTP_LENGTH }, (_, index) => value[index] ?? "").findIndex(digit => !digit);
+      const targetIndex = firstEmptyIndex >= 0 ? firstEmptyIndex : 0;
+      inputRefs.current[targetIndex]?.focus();
+    }
+  }, [autoFocus, disabled, value]);
 
   function updateAt(index: number, nextValue: string) {
     const inserted = onlyDigits(nextValue);
@@ -48,7 +54,8 @@ export default function SegmentedOtpInput({
     });
     const nextOtp = nextDigits.join("");
     onChange(nextOtp);
-    inputRefs.current[Math.min(index + inserted.length, OTP_LENGTH - 1)]?.focus();
+    const nextFocusIndex = Math.min(index + inserted.length, OTP_LENGTH - 1);
+    inputRefs.current[nextFocusIndex]?.focus();
   }
 
   function handleKeyDown(index: number, event: React.KeyboardEvent<HTMLInputElement>) {
@@ -84,11 +91,15 @@ export default function SegmentedOtpInput({
           <input
             key={index}
             ref={element => { inputRefs.current[index] = element; }}
+            name={`otp-slot-${index + 1}`}
             type="text"
             inputMode="numeric"
             pattern="[0-9]*"
             maxLength={OTP_LENGTH}
             value={digit}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             onChange={event => updateAt(index, event.target.value)}
             onKeyDown={event => handleKeyDown(index, event)}
             onPaste={event => handlePaste(index, event)}
@@ -96,7 +107,7 @@ export default function SegmentedOtpInput({
             aria-invalid={invalid || undefined}
             autoComplete={index === 0 ? autoComplete : "off"}
             disabled={disabled}
-            className="w-full h-12 text-center font-display font-extrabold text-xl tabular-nums rounded-xl border border-slate-200 bg-white text-ink caret-brand focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 aria-invalid:border-red-500"
+            className="w-full h-12 text-center font-display font-extrabold text-xl tabular-nums rounded-xl border border-slate-200 bg-white text-ink caret-brand focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none disabled:bg-slate-100 disabled:text-slate-400 aria-invalid:border-red-500"
           />
         ))}
       </div>

@@ -147,7 +147,7 @@ export default function LogsPanel() {
                 service: event.target.value,
               }))
             }
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[11px]"
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <option value="">{t("allServices")}</option>
             {sources.map((source) => (
@@ -167,7 +167,7 @@ export default function LogsPanel() {
                 level: event.target.value,
               }))
             }
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[11px]"
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <option value="">{t("allLevels")}</option>
             {["error", "warn", "info", "debug"].map((level) => (
@@ -177,8 +177,8 @@ export default function LogsPanel() {
         </label>
         <label className="min-w-[220px] flex-1 grid gap-[5px] text-ink-muted text-[9px] font-black uppercase">
           <span>{t("searchLogs")}</span>
-          <div className="flex items-center gap-[7px] px-2.5 h-10 rounded-md border border-border focus-within:border-brand">
-            <Search size={16} />
+          <div className="flex items-center gap-[7px] px-3 h-11 rounded-xl border border-border focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
+            <Search size={16} aria-hidden="true" />
             <input
               name="log-search"
               autoComplete="off"
@@ -187,8 +187,8 @@ export default function LogsPanel() {
               onChange={(event) =>
                 setFilters((current) => ({ ...current, q: event.target.value }))
               }
-              placeholder={t("searchLogs")}
-              className="w-full p-0 border-0 outline-none bg-transparent text-ink text-[11px]"
+              placeholder={`${t("searchLogs")}…`}
+              className="w-full p-0 border-0 outline-none bg-transparent text-ink text-xs"
             />
           </div>
         </label>
@@ -205,7 +205,7 @@ export default function LogsPanel() {
                 from: event.target.value,
               }))
             }
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[11px]"
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           />
         </label>
         <label className="grid gap-[5px] text-ink-muted text-[9px] font-black uppercase">
@@ -218,39 +218,39 @@ export default function LogsPanel() {
             onChange={(event) =>
               setFilters((current) => ({ ...current, to: event.target.value }))
             }
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[11px]"
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           />
         </label>
-        <AsyncButton pending={loading} type="submit">
+        <AsyncButton pending={loading} type="submit" className="min-h-11">
           {t("applyFilters")}
         </AsyncButton>
         <button
-          className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-lg border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer"
+          className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           type="button"
           aria-pressed={live}
           onClick={() => setLive((value) => !value)}
         >
-          {live ? <Pause size={15} /> : <Play size={15} />}
+          {live ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
           {live ? t("pauseLiveLogs") : t("resumeLiveLogs")}
         </button>
         <button
-          className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-lg border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer"
+          className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           type="button"
           onClick={() => void api.exportLogs(requestFilters, "csv")}
         >
-          <Download size={15} />
+          <Download size={15} aria-hidden="true" />
           CSV
         </button>
         <button
-          className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-lg border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer"
+          className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           type="button"
           onClick={() => void api.exportLogs(requestFilters, "json")}
         >
-          <Download size={15} />
+          <Download size={15} aria-hidden="true" />
           JSON
         </button>
       </form>
-      <div className="flex items-center gap-2 px-3.5 py-2 border-b border-border text-ink-muted text-[10px]">
+      <div className="flex items-center gap-2 px-3.5 py-2 border-b border-border text-ink-muted text-[10px]" role="status" aria-live="polite">
         <span
           className={`size-2 rounded-full ${live ? "bg-success shadow-[0_0_0_4px_var(--color-success-soft)]" : "bg-slate-400"}`}
         />
@@ -269,7 +269,6 @@ export default function LogsPanel() {
       )}
       <div
         className="max-h-[680px] min-h-[240px] overflow-auto p-2.5 bg-brand-black text-slate-100"
-        aria-live="polite"
       >
         {!loading && entries.length === 0 && (
           <p className="m-0 p-4 text-slate-400 text-xs">{t("noLogsMatch")}</p>
@@ -280,7 +279,7 @@ export default function LogsPanel() {
           const level = entry.level || "unknown";
           return (
             <article
-              className={`p-2.5 pl-3 border-l-[3px] border-b border-slate-800 ${LEVEL_BORDER[level] ?? "border-l-slate-400"}`}
+              className={`p-2.5 pl-3 border-l-[3px] border-b border-slate-800 [content-visibility:auto] [contain-intrinsic-size:auto_96px] ${LEVEL_BORDER[level] ?? "border-l-slate-400"}`}
               key={`${entry.ts}-${index}`}
             >
               <header className="flex flex-wrap items-start gap-2.5 mb-[7px] text-slate-400 text-[9px]">
@@ -295,7 +294,7 @@ export default function LogsPanel() {
                   <button
                     type="button"
                     onClick={() => void inspectTrace(id)}
-                    className="ml-auto max-w-[260px] overflow-hidden border-0 bg-transparent text-blue-400 font-mono font-semibold text-[9px] text-ellipsis whitespace-nowrap cursor-pointer"
+                    className="ml-auto max-w-[260px] overflow-hidden rounded text-blue-400 font-mono font-semibold text-[9px] text-ellipsis whitespace-nowrap cursor-pointer hover:text-blue-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
                   >
                     {id}
                   </button>
@@ -333,11 +332,11 @@ export default function LogsPanel() {
             spellCheck={false}
             value={traceId}
             onChange={(event) => setTraceId(event.target.value)}
-            placeholder={t("correlationId")}
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[11px]"
+            placeholder={`${t("correlationId")}…`}
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           />
         </label>
-        <button className="min-h-10 px-3 rounded-md border border-border bg-white text-ink text-[11px] font-bold cursor-pointer">
+        <button className="min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-bold cursor-pointer hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
           {t("inspectTrace")}
         </button>
       </form>

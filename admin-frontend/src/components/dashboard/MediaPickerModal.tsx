@@ -108,14 +108,14 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
           <div className="flex border-b border-slate-200">
             <button
               type="button"
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 cursor-pointer transition-colors ${activeTab === "library" ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+              className={`flex items-center gap-2 px-4 min-h-11 text-xs font-bold border-b-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${activeTab === "library" ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-700"}`}
               onClick={() => setActiveTab("library")}
             >
               <ImageIcon size={16} aria-hidden="true" /> {t("mediaLibraryTab")}
             </button>
             <button
               type="button"
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 cursor-pointer transition-colors ${activeTab === "upload" ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+              className={`flex items-center gap-2 px-4 min-h-11 text-xs font-bold border-b-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${activeTab === "upload" ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-700"}`}
               onClick={() => setActiveTab("upload")}
             >
               <Upload size={16} aria-hidden="true" /> {t("uploadTab")}
@@ -137,7 +137,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                 <p className="text-xs text-slate-500 max-w-xs">{t("uploadFirstMedia")}</p>
 
                 <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                  <label className="inline-flex items-center gap-2 min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors">
+                  <label className="inline-flex items-center gap-2 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-brand">
                     <Plus size={16} aria-hidden="true" /> {t("uploadFiles")}
                     <input
                       type="file"
@@ -153,7 +153,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
 
                   <button
                     type="button"
-                    className="inline-flex items-center gap-2 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-2 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     onClick={() => setShowCamera(true)}
                   >
                     <Camera size={16} aria-hidden="true" /> {t("takePhoto")}
@@ -165,14 +165,18 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
           ) : (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="relative flex-1 min-w-[200px] flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
+                <div className="relative flex-1 min-w-[200px] flex items-center h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
                   <Search size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
                   <input
                     type="search"
+                    name="media-search"
+                    aria-label={t("mediaSearchPlaceholder")}
+                    autoComplete="off"
+                    spellCheck={false}
                     placeholder={t("mediaSearchPlaceholder")}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2"
+                    className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2 focus-visible:outline-none"
                   />
                 </div>
 
@@ -181,7 +185,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                     value={mimeType}
                     onChange={(e) => setMimeType(e.target.value)}
                     aria-label={t("allFormats")}
-                    className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none"
+                    className="h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     <option value="">{t("allFormats")}</option>
                     <option value="image/jpeg">JPEG</option>
@@ -192,9 +196,10 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
 
                   <button
                     type="button"
-                    className="size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
+                    className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     onClick={() => setShowCamera(true)}
                     title={t("takePhoto")}
+                    aria-label={t("takePhoto")}
                   >
                     <Camera size={16} aria-hidden="true" />
                   </button>
@@ -210,7 +215,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                     <p className="text-xs text-slate-500">{t("noMediaFound")}</p>
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-brand text-white font-bold text-xs cursor-pointer hover:bg-brand-dark transition-colors"
+                      className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl bg-brand text-white font-bold text-xs cursor-pointer hover:bg-brand-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                       onClick={() => setActiveTab("upload")}
                     >
                       <Upload size={15} aria-hidden="true" /> {t("uploadMedia")}
@@ -231,7 +236,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                     return (
                       <div
                         key={item.id}
-                        className={`relative rounded-xl border overflow-hidden cursor-pointer transition-[border-color,box-shadow,background-color] ${isSelected ? "border-brand ring-2 ring-brand/30" : "border-slate-200 hover:border-slate-300"}`}
+                        className={`relative rounded-xl border overflow-hidden cursor-pointer transition-[border-color,box-shadow,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${isSelected ? "border-brand ring-2 ring-brand/30" : "border-slate-200 hover:border-slate-300"}`}
                         onClick={() => toggleSelect(activeUrl, item.publicUrl)}
                         role="option"
                         aria-selected={isSelected}
@@ -246,13 +251,13 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                         <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
                           <img src={activeUrl} alt={item.altText || item.title || item.filename} className="size-full object-cover" width={640} height={640} loading="lazy" />
                           {item.enhancedUrl && (
-                            <span className="absolute top-1 left-1 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center" title={t("enhancedBadge")}>
+                            <span className="absolute top-1 left-1 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center" aria-label={t("enhancedBadge")}>
                               <Sparkles size={11} aria-hidden="true" />
                             </span>
                           )}
                           {isSelected && (
                             <span className="absolute top-1 right-1 size-5 rounded-md bg-brand text-white font-bold text-[10px] grid place-items-center shadow-xs">
-                              {multiple ? selectedIndex : <Check size={12} />}
+                              {multiple ? selectedIndex : <Check size={12} aria-hidden="true" />}
                             </span>
                           )}
                         </div>
@@ -270,12 +275,12 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                   {selected.length > 0 ? t("selectedMediaCount", { count: selected.length }) : ""}
                 </span>
                 <div className="flex items-center gap-2.5">
-                  <button type="button" className="min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={onClose}>
+                  <button type="button" className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={onClose}>
                     {t("cancel")}
                   </button>
                   <button
                     type="button"
-                    className="min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors"
+                    className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                     disabled={selected.length === 0}
                     onClick={handleInsert}
                   >

@@ -54,7 +54,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
         setDetail(updated);
       } catch {
         // Fallback status update if detail refetch fails
-        setDetail(prev => prev ? { ...prev, status: "cancelled", cancel_reason: cancelReason.trim() || "Cancelled by buyer" } : prev);
+        setDetail(prev => prev ? { ...prev, status: "cancelled", cancel_reason: cancelReason.trim() || t("cancelledByBuyer") } : prev);
       }
     } catch (err: any) {
       const localized = err instanceof RequestError ? localizeErrorCode(language, err.code, err.requestId) : null;
@@ -108,7 +108,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
               <button
                 type="button"
                 onClick={() => setConfirmingCancel(true)}
-                className="inline-flex min-h-[38px] px-3.5 py-1.5 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-900 font-bold text-xs items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
+                className="inline-flex min-h-11 px-3.5 py-1.5 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-900 font-bold text-xs items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >
                 <XCircle size={14} className="text-amber-700" aria-hidden="true" />
                 <span>{t("cancelOrder")}</span>
@@ -160,7 +160,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                   type="button"
                   onClick={() => { setConfirmingCancel(false); setCancelError(null); }}
                   disabled={cancelling}
-                  className="min-h-[36px] px-3.5 py-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  className="min-h-11 px-3.5 py-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                 >
                   {t("keepOrder")}
                 </button>
@@ -168,7 +168,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                   type="button"
                   onClick={handleCancelOrder}
                   disabled={cancelling}
-                  className="min-h-[36px] px-3.5 py-1 rounded-xl border border-rose-600 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-xs"
+                  className="min-h-11 px-3.5 py-1 rounded-xl border border-rose-600 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
                 >
                   {cancelling ? t("cancellingOrder") : t("confirmCancelOrder")}
                 </button>

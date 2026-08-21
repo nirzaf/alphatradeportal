@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconButton, isAbortError, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, Dialog, IconButton, isAbortError, useLanguage } from "@alphatrade/shared";
 import type { MediaAssetItem } from "@alphatrade/shared";
 import {
   deleteMediaAsset,
@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 
 export default function MediaSection() {
-  const { t, formatDate } = useLanguage();
+  const { t, language, formatDate } = useLanguage();
 
   const [items, setItems] = useState<MediaAssetItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,6 +56,9 @@ export default function MediaSection() {
   const [editAlt, setEditAlt] = useState("");
   const [isSavingDetails, setIsSavingDetails] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [pendingDeletionIds, setPendingDeletionIds] = useState<number[] | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   // Enhancement state for inspector
   const [isEnhancing, setIsEnhancing] = useState(false);
@@ -195,32 +198,29 @@ export default function MediaSection() {
     }
   }
 
-  async function handleDeleteAsset(id: number) {
-    if (!window.confirm(t("deleteMediaConfirm"))) return;
-    try {
-      await deleteMediaAsset(id);
-      if (selectedAsset?.id === id) {
-        setSelectedAsset(null);
-      }
-      setSelectedIds(curr => curr.filter(i => i !== id));
-      await fetchAssets(page);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("generalError"));
-    }
+  function requestDelete(ids: number[]) {
+    if (!ids.length || isDeleting) return;
+    setDeleteError("");
+    setPendingDeletionIds(ids);
   }
 
-  async function handleBulkDelete() {
-    if (!selectedIds.length) return;
-    if (!window.confirm(t("deleteMediaConfirm"))) return;
+  async function handleConfirmDelete() {
+    const ids = pendingDeletionIds;
+    if (!ids?.length || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError("");
     try {
-      await Promise.all(selectedIds.map(id => deleteMediaAsset(id)));
-      setSelectedIds([]);
-      if (selectedAsset && selectedIds.includes(selectedAsset.id)) {
+      await Promise.all(ids.map(id => deleteMediaAsset(id)));
+      if (selectedAsset && ids.includes(selectedAsset.id)) {
         setSelectedAsset(null);
       }
+      setSelectedIds(curr => curr.filter(id => !ids.includes(id)));
       await fetchAssets(page);
+      setPendingDeletionIds(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("generalError"));
+      setDeleteError(err instanceof Error ? err.message : t("generalError"));
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -261,7 +261,9 @@ export default function MediaSection() {
     const k = 1024;
     const sizes = ["B", "KB", "MB", "GB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+    return new Intl.NumberFormat(language === "ta" ? "ta-LK" : language === "si" ? "si-LK" : "en-LK", {
+      maximumFractionDigits: 1,
+    }).format(bytes / Math.pow(k, i)) + " " + sizes[i];
   }
 
   const totalPages = Math.ceil(totalCount / 28) || 1;
@@ -307,8 +309,8 @@ export default function MediaSection() {
           {selectedIds.length > 0 && (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer"
-              onClick={handleBulkDelete}
+              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+              onClick={() => requestDelete(selectedIds)}
             >
               <Trash2 size={14} aria-hidden="true" /> {t("bulkDelete")} ({selectedIds.length})
             </button>
@@ -316,7 +318,7 @@ export default function MediaSection() {
 
           <button
             type="button"
-            className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
+            className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             onClick={handleSyncCatalog}
             disabled={isSyncing}
             title={t("syncFromCatalog")}
@@ -328,7 +330,7 @@ export default function MediaSection() {
 
           <button
             type="button"
-            className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors"
+            className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             onClick={() => setShowCamera(true)}
             title={t("takePhoto")}
             aria-label={t("takePhoto")}
@@ -339,7 +341,7 @@ export default function MediaSection() {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
           >
@@ -406,19 +408,21 @@ export default function MediaSection() {
           <div className="flex items-center rounded-xl border border-slate-200 p-0.5 bg-slate-50">
             <button
               type="button"
-              className={`size-8 rounded-lg grid place-items-center cursor-pointer transition-colors ${viewMode === "grid" ? "bg-white text-brand shadow-2xs font-bold" : "text-slate-500 hover:text-slate-800"}`}
+              className={`size-11 rounded-lg grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${viewMode === "grid" ? "bg-white text-brand shadow-2xs font-bold" : "text-slate-500 hover:text-slate-800"}`}
               onClick={() => setViewMode("grid")}
               title={t("gridView")}
               aria-label={t("gridView")}
+              aria-pressed={viewMode === "grid"}
             >
               <Grid size={15} aria-hidden="true" />
             </button>
             <button
               type="button"
-              className={`size-8 rounded-lg grid place-items-center cursor-pointer transition-colors ${viewMode === "list" ? "bg-white text-brand shadow-2xs font-bold" : "text-slate-500 hover:text-slate-800"}`}
+              className={`size-11 rounded-lg grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${viewMode === "list" ? "bg-white text-brand shadow-2xs font-bold" : "text-slate-500 hover:text-slate-800"}`}
               onClick={() => setViewMode("list")}
               title={t("listView")}
               aria-label={t("listView")}
+              aria-pressed={viewMode === "list"}
             >
               <List size={15} aria-hidden="true" />
             </button>
@@ -439,21 +443,21 @@ export default function MediaSection() {
               <div className="flex items-center justify-center gap-2.5 pt-2">
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Upload size={15} aria-hidden="true" /> {t("uploadFiles")}
                 </button>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   onClick={() => setShowCamera(true)}
                 >
                   <Camera size={15} aria-hidden="true" /> {t("takePhoto")}
                 </button>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   onClick={handleSyncCatalog}
                   disabled={isSyncing}
                 >
@@ -620,22 +624,24 @@ export default function MediaSection() {
             <div className="flex items-center justify-between gap-3 pt-2">
               <button
                 type="button"
-                className="size-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors disabled:opacity-40"
+                className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 disabled={page <= 1}
                 onClick={() => void fetchAssets(page - 1)}
+                aria-label={t("paginationPrevious")}
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={16} aria-hidden="true" />
               </button>
               <span className="text-xs font-semibold text-slate-600">
                 {t("pageOfItems", { page, totalPages, count: totalCount })}
               </span>
               <button
                 type="button"
-                className="size-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors disabled:opacity-40"
+                className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 disabled={page >= totalPages}
                 onClick={() => void fetchAssets(page + 1)}
+                aria-label={t("paginationNext")}
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={16} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -648,7 +654,7 @@ export default function MediaSection() {
               <h3 className="font-display font-bold text-sm text-ink">{t("mediaDetails")}</h3>
               <button
                 type="button"
-                className="size-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border-0 bg-transparent"
+                className="size-11 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border border-transparent hover:border-slate-200 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 onClick={handleCloseInspector}
                 aria-label={t("close")}
               >
@@ -695,12 +701,13 @@ export default function MediaSection() {
 
                   <button
                     type="button"
-                    className="size-8 rounded-lg bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0"
+                    className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
                     disabled={isEnhancing || ["queued", "processing"].includes(selectedAsset.enhancementStatus)}
                     onClick={() => void handleTriggerEnhance(selectedAsset.id)}
                     title={t("enhanceWithAI")}
+                    aria-label={t("enhanceWithAI")}
                   >
-                    <Sparkles size={15} />
+                    <Sparkles size={15} aria-hidden="true" />
                   </button>
                 </div>
 
@@ -730,10 +737,10 @@ export default function MediaSection() {
                 {selectedAsset.enhancementStatus === "ready" && selectedAsset.enhancedUrl && (
                   <button
                     type="button"
-                    className="w-full min-h-[36px] rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    className="w-full min-h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
                     onClick={() => void handleReviewEnhance(selectedAsset.id, "approve")}
                   >
-                    <Check size={14} /> {t("applyEnhancement")}
+                    <Check size={14} aria-hidden="true" /> {t("applyEnhancement")}
                   </button>
                 )}
 
@@ -741,7 +748,7 @@ export default function MediaSection() {
                   <div className="flex justify-end pt-1">
                     <button
                       type="button"
-                      className="text-[11px] font-bold text-red-600 hover:underline border-0 bg-transparent cursor-pointer"
+                      className="min-h-11 px-3 text-[11px] font-bold text-red-600 hover:underline border-0 bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded-lg"
                       onClick={() => void handleReviewEnhance(selectedAsset.id, "revert")}
                     >
                       {t("revertEnhancement")}
@@ -765,7 +772,7 @@ export default function MediaSection() {
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
                       placeholder={t("titlePlaceholder")}
-                      className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
+                      className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
                     />
                   </dd>
                 </div>
@@ -783,7 +790,7 @@ export default function MediaSection() {
                       value={editAlt}
                       onChange={(e) => setEditAlt(e.target.value)}
                       placeholder={t("altTextPlaceholder")}
-                      className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
+                      className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
                     />
                   </dd>
                 </div>
@@ -819,7 +826,7 @@ export default function MediaSection() {
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  className="w-full min-h-[38px] rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors"
+                  className="w-full min-h-11 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                   disabled={isSavingDetails}
                   onClick={handleSaveDetails}
                 >
@@ -828,19 +835,19 @@ export default function MediaSection() {
 
                 <button
                   type="button"
-                  className="w-full min-h-[38px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  className="w-full min-h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   onClick={() => handleCopyUrl(selectedAsset.enhancedUrl || selectedAsset.publicUrl)}
                 >
-                  {copiedUrl ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                  {copiedUrl ? <Check size={14} className="text-emerald-600" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                   {copiedUrl ? t("copiedToClipboard") : t("copyImageUrl")}
                 </button>
 
                 <button
                   type="button"
-                  className="w-full min-h-[38px] rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                  onClick={() => void handleDeleteAsset(selectedAsset.id)}
+                  className="w-full min-h-11 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                  onClick={() => requestDelete([selectedAsset.id])}
                 >
-                  <Trash2 size={14} /> {t("deleteMedia")}
+                  <Trash2 size={14} aria-hidden="true" /> {t("deleteMedia")}
                 </button>
               </div>
             </div>
@@ -853,6 +860,46 @@ export default function MediaSection() {
           onClose={() => setShowCamera(false)}
           onCapture={(file) => void handleFileUpload([file])}
         />
+      )}
+
+      {pendingDeletionIds && (
+        <Dialog
+          kicker={t("mediaGallery")}
+          title={t("deleteMedia")}
+          closeLabel={t("close")}
+          onClose={() => !isDeleting && setPendingDeletionIds(null)}
+        >
+          <form
+            className="space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleConfirmDelete();
+            }}
+          >
+            <p className="text-sm leading-6 text-slate-600">
+              {t("deleteMediaConfirm", { count: pendingDeletionIds.length })}
+            </p>
+            {deleteError && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" role="alert">{deleteError}</p>}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setPendingDeletionIds(null)}
+                className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {t("cancel")}
+              </button>
+              <AsyncButton
+                type="submit"
+                pending={isDeleting}
+                pendingLabel={t("deleting")}
+                className="min-h-11 rounded-xl bg-red-600 text-xs font-extrabold text-white hover:bg-red-700 focus-visible:ring-red-600"
+              >
+                {t("deleteMedia")}
+              </AsyncButton>
+            </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

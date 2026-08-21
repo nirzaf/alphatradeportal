@@ -89,6 +89,7 @@ for release decisions.
 | [Code review](./CODE_REVIEW.md) | Historical review | Findings, dispositions, and remediation history |
 | [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md) | Historical audit | Ordering-phase architecture outcome |
 | [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md) | Historical audit with reusable checks | Viewport findings and authenticated browser recipe |
+| [UI guidelines audit](../ui-guidelines-audit-2026-08-21.md) | Historical audit | Web interface guidelines audit and remediations |
 
 ## Provider submission artifacts
 

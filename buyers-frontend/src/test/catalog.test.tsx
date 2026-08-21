@@ -327,6 +327,9 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(screen.getByRole("button", { name: "Seed rice" }));
     expect(screen.getByText("2 products · 2 cases total")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Remove from cart Ceylon Tea/i }));
+    expect(screen.getByText("Remove Ceylon Tea from your cart?")).toBeTruthy();
+    expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove from cart" }));
     expect(screen.queryByText("Ceylon Tea")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -353,13 +356,13 @@ describe("buyer catalog and cart", () => {
     mockedGetCatalogPage.mockRejectedValueOnce(new Error("Network Error"));
 
     renderCatalog();
-    await waitFor(() => expect(screen.getByText("Network Error")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Unable to load catalog products/i)).toBeTruthy());
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
 
     mockedGetCatalogPage.mockResolvedValueOnce(catalogResponse(products));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     await waitFor(() => expect(screen.getByText("Ceylon Tea")).toBeTruthy());
-    expect(screen.queryByText("Network Error")).toBeNull();
+    expect(screen.queryByText(/Unable to load catalog products/i)).toBeNull();
   });
 });

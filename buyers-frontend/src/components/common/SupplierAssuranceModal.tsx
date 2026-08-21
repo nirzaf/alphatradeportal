@@ -14,7 +14,7 @@ export default function SupplierAssuranceModal({ onClose, content }: { onClose: 
             <li><b className="text-ink">{t("batchTraceability")}:</b> {resolveLocalizedText(localized?.batch_traceability_description ?? content.batch_traceability_description, language)}</li>
           </ul>
           <div className="flex justify-end pt-3 border-t border-slate-100">
-            <button type="button" className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" onClick={onClose}>{t("close")}</button>
+            <button type="button" className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={onClose}>{t("close")}</button>
           </div>
         </div>
     </Dialog>

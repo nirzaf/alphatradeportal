@@ -14,7 +14,7 @@ function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode
           <small className="font-bold text-[10px] tracking-wider uppercase text-slate-400">{label}</small>
         </div>
         <p className="text-xs font-semibold text-slate-500 mb-1">{label}</p>
-        <h3 className="font-display font-extrabold text-2xl text-ink tracking-tight">{value}</h3>
+        <p className="font-display font-extrabold text-2xl text-ink tracking-tight">{value}</p>
       </div>
       <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500">{foot}</div>
     </div>
@@ -45,6 +45,10 @@ type Props = {
 export default function OverviewSection({ portalData, isFetching, buyerActionPending, onRefresh, onBuyerStatus, onOpenBuyers }: Props) {
   const { t, language, formatCurrency, formatDate, formatNumber } = useLanguage();
   const stats = portalData.stats;
+  const formatPercent = (value: number) => new Intl.NumberFormat(
+    language === "ta" ? "ta-LK" : language === "si" ? "si-LK" : "en-LK",
+    { maximumFractionDigits: 1, minimumFractionDigits: 1 },
+  ).format(value) + "%";
   return (
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -54,7 +58,7 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
           <p className="text-sm text-slate-600 mt-1">{t("platformOverviewDesc")}</p>
         </div>
         <div className="flex items-center gap-3">
-          <IconButton className="size-10 rounded-xl" type="button" pending={isFetching} pendingLabel={t("refreshing")} label={t("refresh")} tooltip={t("refresh")} icon={<RefreshCw size={16} aria-hidden="true" />} onClick={() => void onRefresh()} />
+          <IconButton className="size-11 rounded-xl" type="button" pending={isFetching} pendingLabel={t("refreshing")} label={t("refresh")} tooltip={t("refresh")} icon={<RefreshCw size={16} aria-hidden="true" />} onClick={() => void onRefresh()} />
           <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-600 shadow-2xs">
             <span className="text-slate-400 font-semibold">{t("lastUpdated")}</span>
             <b className="font-bold text-ink">{formatDate(new Date())}</b>
@@ -86,7 +90,7 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
               <b className="font-display font-extrabold text-2xl text-ink">
                 {(() => {
                   const latest = portalData.retention.filter(item => item.periodDays === 30).at(-1);
-                  return latest ? `${Number(latest.rate).toFixed(1)}%` : "—";
+                  return latest ? formatPercent(Number(latest.rate)) : "—";
                 })()}
               </b>
               <span className="block text-xs text-slate-500 font-semibold mt-0.5">{t("retention30Day")}</span>
@@ -103,10 +107,10 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
                 <div key={periodDays} className="space-y-1.5">
                   <div className="flex justify-between text-xs font-bold">
                     <span className="text-slate-600">{t("retentionDays", { count: periodDays })}</span>
-                    <b className="text-ink">{value.toFixed(1)}%</b>
+                    <b className="text-ink tabular-nums">{formatPercent(value)}</b>
                   </div>
                   <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full rounded-full bg-brand transition-[width,background-color] duration-500" style={{ width: `${value}%` }} />
+                    <div className="h-full rounded-full bg-brand origin-left transition-[transform,background-color] duration-500" style={{ transform: `scaleX(${Math.min(Math.max(value, 0), 100) / 100})` }} />
                   </div>
                 </div>
               );
@@ -118,7 +122,7 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
           <div>
             <PanelHead kicker={t("approvals")} title={t("newApprovalRequests")} />
             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 mb-4">
-              <span><b>{formatNumber(stats?.pendingBuyers ?? 0)}</b> {t("pendingApprovals").toLowerCase()}</span>
+              <span><b>{formatNumber(stats?.pendingBuyers ?? 0)}</b> {t("pendingApprovals")}</span>
               <small className="text-slate-400 font-medium">{t("updatedNow")}</small>
             </div>
             <div className="space-y-2.5">
@@ -134,12 +138,8 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button className="size-8 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50" disabled={buyerActionPending} onClick={() => onBuyerStatus(buyer.id, "active", buyer.business)} aria-label={`${t("approve")} ${buyer.business}`}>
-                      <Check size={14} aria-hidden="true" />
-                    </button>
-                    <button className="size-8 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50" disabled={buyerActionPending} onClick={() => onBuyerStatus(buyer.id, "rejected", buyer.business)} aria-label={`${t("reject")} ${buyer.business}`}>
-                      <X size={14} aria-hidden="true" />
-                    </button>
+                    <IconButton className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200" disabled={buyerActionPending} onClick={() => onBuyerStatus(buyer.id, "active", buyer.business)} label={`${t("approve")} ${buyer.business}`} icon={<Check size={16} />} />
+                    <IconButton className="size-11 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border-red-200" disabled={buyerActionPending} onClick={() => onBuyerStatus(buyer.id, "rejected", buyer.business)} label={`${t("reject")} ${buyer.business}`} icon={<X size={16} />} />
                   </div>
                 </div>
               ))}
@@ -148,7 +148,7 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
               )}
             </div>
           </div>
-          <button className="w-full min-h-11 mt-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center cursor-pointer transition-colors" onClick={onOpenBuyers}>
+          <button className="w-full min-h-11 mt-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={onOpenBuyers}>
             {t("buyerManagement")}
           </button>
         </section>
@@ -177,9 +177,9 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
                     <small className="text-[11px] text-slate-500">{buyer.contact}</small>
                   </td>
                   <td className="p-3.5 text-xs font-semibold tabular-nums">{formatNumber(buyer.orders)}</td>
-                  <td className="p-3.5 text-xs font-semibold tabular-nums text-slate-600">{buyer.retention7}%</td>
-                  <td className="p-3.5 text-xs font-semibold tabular-nums text-slate-600">{buyer.retention30}%</td>
-                  <td className="p-3.5 text-xs font-semibold tabular-nums text-slate-600">{buyer.retention90}%</td>
+                  <td className="p-3.5 text-xs font-semibold tabular-nums text-slate-600">{formatPercent(buyer.retention7)}</td>
+                  <td className="p-3.5 text-xs font-semibold tabular-nums text-slate-600">{formatPercent(buyer.retention30)}</td>
+                  <td className="p-3.5 text-xs font-semibold tabular-nums text-slate-600">{formatPercent(buyer.retention90)}</td>
                   <td className="p-3.5 text-xs">
                     {buyer.status === "active" ? (
                       <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md text-[11px]">

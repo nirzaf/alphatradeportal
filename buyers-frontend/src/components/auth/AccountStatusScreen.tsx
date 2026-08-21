@@ -29,9 +29,9 @@ export default function AccountStatusScreen({ status }: { status: string }) {
           <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">
             {t("accountStatus")}
           </span>
-          <h2 className="font-display font-extrabold text-2xl text-ink tracking-tight my-1">
+          <h1 className="font-display font-extrabold text-2xl text-ink tracking-tight my-1">
             {pending ? t("approvalPendingTitle") : t("accessUnavailableTitle")}
-          </h2>
+          </h1>
           <p className="text-sm text-slate-600 mb-6 leading-relaxed">
             {pending
               ? t("buyerApprovalPendingDesc")

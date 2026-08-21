@@ -318,13 +318,14 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                   const val = Math.max(0, Math.min(item.quantity, +e.target.value || 0));
                                   setEditedQuantities((prev) => ({ ...prev, [item.id]: val }));
                                 }}
+                                name={`quantity-${item.id}`}
                                 aria-label={`${t("quantity")} ${item.name ?? item.sku}`}
-                                className={`w-16 h-8 rounded-lg border px-2 text-xs text-center font-bold outline-none transition ${
+                                className={`w-16 h-11 rounded-lg border px-2 text-xs text-center font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand transition ${
                                   isRemoved
                                     ? "border-red-300 bg-red-50 text-red-700"
                                     : isReduced
                                     ? "border-amber-300 bg-amber-50 text-amber-800"
-                                    : "border-slate-300 bg-white text-ink focus:border-brand"
+                                    : "border-slate-300 bg-white text-ink focus-visible:border-brand"
                                 }`}
                               />
                               <span className="text-[10px] text-slate-400">/ {item.quantity}</span>
@@ -352,6 +353,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                               max={currentQty}
                               value={fulfillment[item.id] ?? 0}
                               disabled={!fulfillmentEditable || busy}
+                              name={`fulfilled-${item.id}`}
                               aria-label={`${t("fulfilled")} ${item.name ?? item.sku}`}
                               onChange={(e) =>
                                 setFulfillment((current) => ({
@@ -359,7 +361,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                   [item.id]: Math.max(0, Math.min(currentQty, +e.target.value || 0)),
                                 }))
                               }
-                              className="w-16 h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs text-center font-bold disabled:bg-slate-100 focus:border-brand focus:outline-none"
+                              className="w-16 h-11 rounded-lg border border-slate-300 bg-white px-2 text-xs text-center font-bold disabled:bg-slate-100 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                             />
                           </td>
                         )}
@@ -374,7 +376,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                 onClick={() =>
                                   setEditedQuantities((prev) => ({ ...prev, [item.id]: item.quantity }))
                                 }
-                                className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-ink cursor-pointer transition"
+                                className="inline-flex size-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-ink cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                               >
                                 <RotateCcw size={13} aria-hidden="true" />
                               </button>
@@ -384,7 +386,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                 title={t("removeItem")}
                                 aria-label={`${t("removeItem")} ${item.name ?? item.sku}`}
                                 onClick={() => setEditedQuantities((prev) => ({ ...prev, [item.id]: 0 }))}
-                                className="inline-flex size-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 cursor-pointer transition"
+                                className="inline-flex size-11 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                               >
                                 <Trash2 size={13} aria-hidden="true" />
                               </button>
@@ -405,12 +407,12 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 pb-3">
                 <div className="space-y-0.5">
                   <span className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                    <Edit3 size={14} className="text-amber-700" />
+                    <Edit3 size={14} className="text-amber-700" aria-hidden="true" />
                     {t("modifyOrder")}
                   </span>
-                  <p className="text-[11px] text-amber-800">
-                    {newTotals.removedCount > 0 && `${newTotals.removedCount} item(s) removed. `}
-                    {newTotals.reducedCount > 0 && `${newTotals.reducedCount} item(s) reduced.`}
+                  <p className="text-[11px] text-amber-800" role="status" aria-live="polite">
+                    {newTotals.removedCount > 0 && t("itemsRemovedNotice", { count: newTotals.removedCount }) + " "}
+                    {newTotals.reducedCount > 0 && t("itemsReducedNotice", { count: newTotals.reducedCount })}
                   </p>
                 </div>
                 <div className="text-right">
@@ -430,9 +432,10 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   <label className="block text-xs font-bold text-amber-950 space-y-1">
                     <span>{t("selectReason")} *</span>
                     <select
+                      name="modification-reason"
                       value={modifyReasonCode}
                       onChange={(e) => setModifyReasonCode(e.target.value)}
-                      className="w-full h-10 rounded-xl border border-amber-300 bg-white px-3 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
+                      className="w-full h-11 rounded-xl border border-amber-300 bg-white px-3 text-xs font-semibold text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     >
                       {MODIFICATION_REASONS.map((reason) => (
                         <option key={reason.code} value={reason.code}>
@@ -446,45 +449,50 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     <span>{t("notes")} {modifyReasonCode === "other" && "*"}</span>
                     <input
                       type="text"
+                      name="modification-notes"
                       maxLength={500}
                       value={modifyCustomReason}
                       onChange={(e) => setModifyCustomReason(e.target.value)}
                       placeholder={t("customReasonPlaceholder")}
-                      className="w-full h-10 rounded-xl border border-amber-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none"
+                      className="w-full h-11 rounded-xl border border-amber-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     />
                   </label>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-1">
+                <div className="flex items-center justify-end gap-2.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setEditedQuantities(Object.fromEntries(detail.items.map((i) => [i.id, i.quantity])))
-                    }
-                    className="min-h-10 px-3.5 rounded-xl border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 font-bold text-xs cursor-pointer transition"
+                    className="min-h-11 px-4 rounded-xl border border-amber-400 bg-white hover:bg-amber-100/50 text-amber-900 font-bold text-xs cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                    onClick={() => {
+                      setEditedQuantities(Object.fromEntries(detail.items.map((i) => [i.id, i.quantity])));
+                      setModifyCustomReason("");
+                    }}
                   >
-                    {t("cancel")}
+                    {t("resetModifications")}
                   </button>
                   <button
                     type="button"
+                    className="min-h-11 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                     disabled={busy || (modifyReasonCode === "other" && modifyCustomReason.trim().length < 3)}
                     onClick={handleSaveAlterations}
-                    className="min-h-10 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition shadow-2xs"
                   >
-                    <Check size={14} aria-hidden="true" />
-                    {t("applyModifications")}
+                    <Check size={14} aria-hidden="true" /> {t("applyModifications")}
                   </button>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Fulfillment Save button if dirty */}
-          {fulfillmentEditable && fulfillmentDirty && (
-            <div className="flex justify-end pt-2">
+          {/* Fulfillment Tracking Section */}
+          {fulfillmentEditable && (
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
+              <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark">
+                {t("fulfillmentStatus")}
+              </span>
+              <p className="text-xs text-slate-500">{t("fulfilled")} / {t("quantity")}</p>
               <button
                 type="button"
-                className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 disabled={busy}
                 onClick={() =>
                   void run(() =>
@@ -498,7 +506,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   )
                 }
               >
-                <Check size={14} /> {t("saveFulfillment")}
+                <Check size={14} aria-hidden="true" /> {t("saveFulfillment")}
               </button>
             </div>
           )}
@@ -510,11 +518,11 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                 <span className="text-xs font-bold text-ink">{t("awaitingReview")}</span>
                 <button
                   type="button"
-                  className="min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
+                  className="min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                   disabled={busy || isItemsModified}
                   onClick={() => void run(() => approveOrder(orderId))}
                 >
-                  <Check size={14} /> {t("approve")}
+                  <Check size={14} aria-hidden="true" /> {t("approve")}
                 </button>
               </div>
 
@@ -528,9 +536,10 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   <label className="block text-xs font-bold text-slate-700 space-y-1">
                     <span>{t("selectReason")} *</span>
                     <select
+                      name="reject-reason-code"
                       value={rejectReasonCode}
                       onChange={(e) => setRejectReasonCode(e.target.value)}
-                      className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand focus:outline-none"
+                      className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     >
                       {MODIFICATION_REASONS.map((reason) => (
                         <option key={reason.code} value={reason.code}>
@@ -552,7 +561,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                         setRejectLegacyReason(e.target.value);
                       }}
                       placeholder={t("customReasonPlaceholder")}
-                      className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none"
+                      className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     />
                   </label>
                 </div>
@@ -560,11 +569,11 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                 <div className="flex justify-end">
                   <button
                     type="button"
-                    className="min-h-10 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
+                    className="min-h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                     disabled={busy || (rejectReasonCode === "other" && (rejectCustomReason || rejectLegacyReason).trim().length < 3)}
                     onClick={handleRejectOrder}
                   >
-                    <X size={14} /> {t("reject")}
+                    <X size={14} aria-hidden="true" /> {t("reject")}
                   </button>
                 </div>
               </div>
@@ -583,7 +592,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   value={nextStatus}
                   onChange={(e) => setNextStatus(e.target.value)}
                   aria-label={t("updateStatus")}
-                  className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand focus:outline-none"
+                  className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <option value="">{t("status")}…</option>
                   {options.map((option) => (
@@ -599,7 +608,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     maxLength={500}
                     value={cancelReason}
                     onChange={(e) => setCancelReason(e.target.value)}
-                    className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none"
+                    className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 )}
               </div>
@@ -650,7 +659,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     maxLength={80}
                     value={shipment.carrier}
                     onChange={(e) => setShipment((s) => ({ ...s, carrier: e.target.value }))}
-                    className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none"
+                    className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
                 <label className="block text-xs font-bold text-slate-700 space-y-1">
@@ -660,7 +669,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     maxLength={120}
                     value={shipment.tracking_reference}
                     onChange={(e) => setShipment((s) => ({ ...s, tracking_reference: e.target.value }))}
-                    className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus:border-brand focus:outline-none"
+                    className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
               </div>
@@ -693,7 +702,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     <span className="text-slate-500 tabular-nums">{formatDate(entry.created_at)}</span>
                     {entry.actor_role && (
                       <span className="px-1.5 py-0.5 rounded-md bg-slate-200/80 text-[10px] font-bold text-slate-700 uppercase">
-                        {entry.actor_role}
+                        {entry.actor_role === "super_admin" ? t("systemAdministrator") : entry.actor_role === "admin" ? t("administrator") : entry.actor_role === "buyer" ? t("buyer") : entry.actor_role}
                       </span>
                     )}
                     {entry.reason && <p className="w-full text-slate-600 mt-0.5">{entry.reason}</p>}

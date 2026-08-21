@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { Product } from "@alphatrade/shared";
 import {
   IconButton,
@@ -39,6 +39,12 @@ export function ProductCard({
   const [quantity, setQuantity] = useState<number>(minQty);
   const [typedQty, setTypedQty] = useState<string>(String(minQty));
   const [justAdded, setJustAdded] = useState(false);
+
+  useEffect(() => {
+    if (!justAdded) return;
+    const timer = window.setTimeout(() => setJustAdded(false), 1200);
+    return () => window.clearTimeout(timer);
+  }, [justAdded]);
 
   const imgSrc = product.images?.[0] ?? product.image ?? "";
   const hasDiscount =
@@ -91,7 +97,6 @@ export function ProductCard({
     if (isOutOfStock) return;
     onAddToCart(product, quantity);
     setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1200);
   };
 
   const stockStatusVariant = isOutOfStock
@@ -104,44 +109,35 @@ export function ProductCard({
 
   return (
     <article
-      tabIndex={0}
-      role="group"
-      aria-label={displayName}
-      onClick={() => onProductClick(product)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          if (
-            (e.target as HTMLElement).tagName !== "BUTTON" &&
-            (e.target as HTMLElement).tagName !== "INPUT"
-          ) {
-            e.preventDefault();
-            onProductClick(product);
-          }
-        }
-      }}
       className={cn(
         "productCard group flex flex-col w-full min-w-0 bg-surface rounded-2xl border border-border overflow-hidden",
         "transition-[border-color,box-shadow,transform,background-color] duration-200 hover:border-slate-300 hover:shadow-card-hover hover:-translate-y-0.5",
         "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
-        "cursor-pointer",
         isOutOfStock && "opacity-85 bg-slate-50/70",
       )}
     >
       {/* Product Image Box */}
       <div className="relative w-full h-48 sm:h-52 bg-slate-100 overflow-hidden shrink-0">
-        {imgSrc ? (
-          <img
-            src={imgSrc}
-            alt={displayName}
-            width={640}
-            height={480}
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200" />
-        )}
+        <button
+          type="button"
+          onClick={() => onProductClick(product)}
+          className="size-full cursor-pointer focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-inset"
+          aria-label={`${t("viewDetails")}: ${displayName}`}
+        >
+          {imgSrc ? (
+            <img
+              src={imgSrc}
+              alt=""
+              width={640}
+              height={480}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+            />
+          ) : (
+            <span className="block w-full h-full bg-gradient-to-br from-slate-100 to-slate-200" aria-hidden="true" />
+          )}
+        </button>
 
         {/* Badge */}
         {product.badge && (
@@ -188,8 +184,14 @@ export function ProductCard({
           {localizeCategory(product.category, language, product.categoryLocalized)}
         </span>
 
-        <h3 className="font-display font-bold text-base text-slate-900 line-clamp-2 leading-snug mb-1">
-          {displayName}
+        <h3 className="mb-1">
+          <button
+            type="button"
+            onClick={() => onProductClick(product)}
+            className="line-clamp-2 text-left font-display font-bold text-base leading-snug text-slate-900 hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            {displayName}
+          </button>
         </h3>
 
         <p className="text-xs text-slate-500 mb-3 truncate">{displayPack}</p>
@@ -262,6 +264,7 @@ export function ProductCard({
 
               <input
                 type="text"
+                name={`quantity-${product.id}`}
                 inputMode="numeric"
                 pattern="[0-9]*"
                 disabled={isOutOfStock}
@@ -269,7 +272,7 @@ export function ProductCard({
                 value={typedQty}
                 onChange={handleInputChange}
                 onBlur={handleInputBlur}
-                className="w-11 h-8 text-center font-display font-bold text-sm text-slate-900 bg-white border-x border-border focus:outline-none focus:ring-1 focus:ring-brand focus:z-10 disabled:bg-slate-50"
+                className="w-11 h-11 text-center font-display font-bold text-sm text-slate-900 bg-white border-x border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10 disabled:bg-slate-50"
               />
 
               <button
@@ -315,6 +318,9 @@ export function ProductCard({
               </>
             )}
           </button>
+          <p className="sr-only" role="status" aria-live="polite">
+            {justAdded ? t("addedToCart", { name: displayName }) : ""}
+          </p>
         </div>
       </div>
     </article>

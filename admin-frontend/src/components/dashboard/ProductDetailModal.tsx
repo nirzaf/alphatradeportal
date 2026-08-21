@@ -16,13 +16,11 @@ import {
   FileText,
   Hash,
   Layers,
-  Maximize2,
   Package,
   ShieldAlert,
   Sparkles,
   Tag,
   TrendingDown,
-  X,
 } from "lucide-react";
 
 type Props = {
@@ -211,27 +209,28 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
                   type="button"
                   onClick={handleCopySku}
                   title={t("copySku")}
+                  aria-label={`${t("copySku")}: ${product.sku}`}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs font-mono font-bold cursor-pointer transition-colors group"
                 >
-                  <Hash size={12} className="text-slate-400 group-hover:text-slate-600" />
+                  <Hash size={12} className="text-slate-400 group-hover:text-slate-600" aria-hidden="true" />
                   <span>{product.sku}</span>
                   {copiedSku ? (
-                    <Check size={12} className="text-emerald-600" />
+                    <Check size={12} className="text-emerald-600" aria-hidden="true" />
                   ) : (
-                    <Copy size={11} className="text-slate-400 group-hover:text-slate-600" />
+                    <Copy size={11} className="text-slate-400 group-hover:text-slate-600" aria-hidden="true" />
                   )}
                 </button>
 
                 {/* Category Pill */}
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">
-                  <Layers size={12} className="text-slate-400" />
+                  <Layers size={12} className="text-slate-400" aria-hidden="true" />
                   {localizeCategory(product.category, language)}
                 </span>
 
                 {/* Promotional Badge if present */}
                 {product.badge && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20">
-                    <Sparkles size={12} />
+                    <Sparkles size={12} aria-hidden="true" />
                     {product.badge}
                   </span>
                 )}
@@ -241,7 +240,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
               <div className="flex items-center gap-2">
                 {product.featuredRank != null && product.featuredRank < 100 && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-xs font-bold border border-amber-200">
-                    <Tag size={11} />
+                    <Tag size={11} aria-hidden="true" />
                     {t("featuredRank")}: {product.featuredRank}
                   </span>
                 )}
@@ -264,30 +263,30 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
                 <div className="relative aspect-4/3 sm:aspect-square rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/90 shadow-2xs flex items-center justify-center p-2 group">
                   {currentImage ? (
                     <>
-                      <img
-                        src={currentImage}
-                        alt={`${product.name} ${safeImageIndex + 1}`}
-                        className="size-full object-contain cursor-zoom-in transition-transform duration-200 group-hover:scale-[1.02]"
+                      <button
+                        type="button"
+                        className="size-full rounded-xl cursor-zoom-in focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
+                        aria-label={t("viewFullScreen")}
                         onClick={() => setLightboxOpen(true)}
-                        width={420}
-                        height={420}
-                      />
-                      <IconButton
-                        className="absolute bottom-2.5 right-2.5 size-8 rounded-lg bg-white/90 hover:bg-white text-slate-700 shadow-xs grid place-items-center cursor-pointer transition-colors"
-                        label={t("viewFullScreen")}
-                        icon={<Maximize2 size={15} />}
-                        onClick={() => setLightboxOpen(true)}
-                      />
+                      >
+                        <img
+                          src={currentImage}
+                          alt={`${product.name} ${safeImageIndex + 1}`}
+                          className="size-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                          width={420}
+                          height={420}
+                        />
+                      </button>
                       {images.length > 1 && (
                         <>
                           <IconButton
-                            className="absolute left-2 top-1/2 -translate-y-1/2 size-8 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-xs grid place-items-center cursor-pointer transition-colors"
+                            className="absolute left-2 top-1/2 -translate-y-1/2 size-11 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-xs grid place-items-center cursor-pointer transition-colors"
                             label={t("previousImage")}
                             icon={<ChevronLeft size={16} />}
                             onClick={() => showImage(-1)}
                           />
                           <IconButton
-                            className="absolute right-2 top-1/2 -translate-y-1/2 size-8 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-xs grid place-items-center cursor-pointer transition-colors"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 size-11 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-xs grid place-items-center cursor-pointer transition-colors"
                             label={t("nextImage")}
                             icon={<ChevronRight size={16} />}
                             onClick={() => showImage(1)}
@@ -538,14 +537,14 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
             <div className="sticky bottom-0 bg-white/95 backdrop-blur-xs -mx-6 -mb-6 p-4 px-6 border-t border-slate-100 flex items-center justify-between gap-3 shadow-xs">
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 onClick={onClose}
               >
                 <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
               </button>
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 min-h-11 px-4.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 min-h-11 px-4.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                 onClick={() => onEdit(product)}
               >
                 <Edit3 size={15} aria-hidden="true" /> {t("editProductActionLabel")}
@@ -557,23 +556,14 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
 
       {/* Lightbox / Fullscreen Image Viewer */}
       {lightboxOpen && currentImage && (
-        <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setLightboxOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("viewFullScreen")}
+        <Dialog
+          title={t("viewFullScreen")}
+          closeLabel={t("close")}
+          onClose={() => setLightboxOpen(false)}
+          className="z-[50] w-[min(1100px,calc(100%-2rem))] max-h-[94dvh] bg-slate-950 text-white"
+          contentClassName="flex items-center justify-center p-4"
         >
-          <div
-            className="relative max-w-4xl max-h-[90vh] flex flex-col items-center justify-center"
-            onClick={e => e.stopPropagation()}
-          >
-            <IconButton
-              className="absolute -top-12 right-0 size-11 rounded-full bg-white/20 hover:bg-white/30 text-white grid place-items-center cursor-pointer transition-colors"
-              label={t("close")}
-              icon={<X size={20} />}
-              onClick={() => setLightboxOpen(false)}
-            />
+          <div className="relative max-w-4xl max-h-[82dvh] flex flex-col items-center justify-center">
 
             <img
               src={currentImage}
@@ -603,7 +593,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
               </div>
             )}
           </div>
-        </div>
+        </Dialog>
       )}
     </>
   );

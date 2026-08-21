@@ -89,7 +89,7 @@ describe("ProductDetailModal", () => {
     expect(onEdit).toHaveBeenCalledWith(mockProduct);
   });
 
-  it("opens fullscreen lightbox viewer when clicking the zoom button and cycles images", async () => {
+  it("opens fullscreen lightbox viewer from the semantic product-image button", async () => {
     vi.mocked(getProductDetail).mockResolvedValue(mockProduct);
 
     render(
@@ -102,8 +102,9 @@ describe("ProductDetailModal", () => {
       expect(screen.queryByRole("status")).toBeNull();
     });
 
-    const zoomButton = screen.getByRole("button", { name: "View full screen" });
-    fireEvent.click(zoomButton);
+    const imageButton = screen.getByRole("button", { name: "View full screen" });
+    expect(imageButton.tagName).toBe("BUTTON");
+    fireEvent.click(imageButton);
 
     const lightbox = screen.getByRole("dialog", { name: "View full screen" });
     expect(lightbox).toBeTruthy();

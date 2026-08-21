@@ -248,6 +248,9 @@ function AdminDashboardContent({
   } | null>(null);
   const [productStatusReason, setProductStatusReason] = useState("");
   const [productStatusSaving, setProductStatusSaving] = useState(false);
+  const [categoryToggleRequest, setCategoryToggleRequest] = useState<ProductCategory | null>(null);
+  const [productFormDirty, setProductFormDirty] = useState(false);
+  const [productCloseRequest, setProductCloseRequest] = useState<"add" | "edit" | null>(null);
   const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
 
   useEffect(() => {
@@ -775,6 +778,7 @@ function AdminDashboardContent({
     setSelectedEnhancementIds([]);
     setEnhancementAction(false);
     setProductFormErrors({});
+    setProductFormDirty(false);
   }
 
   function closeAddProduct() {
@@ -793,6 +797,7 @@ function AdminDashboardContent({
     clearPendingPreviews();
     setProductFormErrors({});
     setSkuAvailable(null);
+    setProductFormDirty(false);
     setNewProduct({
       sku: "",
       name: "",
@@ -806,6 +811,16 @@ function AdminDashboardContent({
       localized: {},
     });
     if (shouldRefreshCatalog) void loadCatalog(1);
+  }
+
+  function requestCloseProduct(kind: "add" | "edit") {
+    if (productSaving || imageUploading) return;
+    if (productFormDirty) {
+      setProductCloseRequest(kind);
+      return;
+    }
+    if (kind === "add") closeAddProduct();
+    else closeEditProduct();
   }
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1038,6 +1053,7 @@ function AdminDashboardContent({
     const controller = new AbortController();
     detailController.current = controller;
     setCatalogError("");
+    setProductFormDirty(false);
     setProductDetailLoading(true);
     setEditingProduct({
       ...product,
@@ -1224,7 +1240,7 @@ function AdminDashboardContent({
             </small>
           </div>
           <IconButton
-            className="size-9 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
+            className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
             type="button"
             label={t("enhanceSelectedImages")}
             tooltip={t("enhanceTriggerTooltip")}
@@ -1331,7 +1347,7 @@ function AdminDashboardContent({
                     <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"
-                        className="flex-1 min-h-[32px] rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors"
+                        className="flex-1 min-h-11 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
                         disabled={enhancementReviewAction}
                         onClick={() =>
                           void reviewEnhancements("approve", [item.imageId])
@@ -1341,7 +1357,7 @@ function AdminDashboardContent({
                       </button>
                       <button
                         type="button"
-                        className="flex-1 min-h-[32px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                        className="flex-1 min-h-11 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                         disabled={enhancementReviewAction}
                         onClick={() =>
                           void reviewEnhancements("reject", [item.imageId])
@@ -1360,7 +1376,7 @@ function AdminDashboardContent({
           <div className="flex items-center gap-2.5 pt-1">
             <button
               type="button"
-              className="min-h-[36px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors"
+              className="min-h-11 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
               disabled={enhancementReviewAction}
               onClick={() =>
                 void reviewEnhancements(
@@ -1373,7 +1389,7 @@ function AdminDashboardContent({
             </button>
             <button
               type="button"
-              className="min-h-[36px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+              className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               disabled={enhancementReviewAction}
               onClick={() =>
                 void reviewEnhancements(
@@ -1548,10 +1564,17 @@ function AdminDashboardContent({
 
   async function toggleCategory(category: ProductCategory) {
     if (categoryActionId !== null) return;
+    setCategoryToggleRequest(category);
+  }
+
+  async function confirmCategoryToggle() {
+    const category = categoryToggleRequest;
+    if (!category || categoryActionId !== null) return;
     setCategoryActionId(category.id);
     try {
       await updateCategory(category.id, { active: !category.active });
       await loadCategories();
+      setCategoryToggleRequest(null);
     } catch (error) {
       setCatalogError(
         error instanceof Error ? error.message : t("unableSaveCategory"),
@@ -1600,7 +1623,7 @@ function AdminDashboardContent({
       {/* Sidebar Navigation */}
       <aside
         id="admin-dashboard-navigation"
-                        className={`fixed lg:sticky top-0 left-0 h-dvh lg:h-[calc(100dvh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-[width,transform] duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+                        className={`fixed lg:sticky top-0 left-0 h-dvh lg:h-[calc(100dvh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         aria-label={t("adminConsole")}
       >
         <div
@@ -1615,7 +1638,7 @@ function AdminDashboardContent({
               </span>
             )}
             <IconButton
-              className="size-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors"
+              className="size-11 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors"
               label={navCollapsed ? t("expandSidebar") : t("collapseSidebar")}
               aria-controls="admin-dashboard-navigation"
               aria-expanded={!navCollapsed}
@@ -1631,12 +1654,13 @@ function AdminDashboardContent({
           </div>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
-                ? "size-10 mx-auto justify-center"
-                : "w-full gap-3 px-3 py-2.5"
+                ? "size-11 mx-auto justify-center"
+                : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "overview" ? "page" : undefined}
+            aria-label={navCollapsed ? t("overview") : undefined}
             onClick={() => {
               setSection("overview");
               onCloseNav();
@@ -1648,12 +1672,13 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
-                ? "size-10 mx-auto justify-center"
-                : "w-full gap-3 px-3 py-2.5"
+                ? "size-11 mx-auto justify-center"
+                : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "orders" ? "page" : undefined}
+            aria-label={navCollapsed ? t("orderManagement") : undefined}
             onClick={() => {
               setSection("orders");
               onCloseNav();
@@ -1665,12 +1690,13 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
-                ? "size-10 mx-auto justify-center"
-                : "w-full gap-3 px-3 py-2.5"
+                ? "size-11 mx-auto justify-center"
+                : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "buyers" ? "page" : undefined}
+            aria-label={navCollapsed ? t("buyerManagement") : undefined}
             onClick={() => {
               setSection("buyers");
               onCloseNav();
@@ -1682,12 +1708,13 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
-                ? "size-10 mx-auto justify-center"
-                : "w-full gap-3 px-3 py-2.5"
+                ? "size-11 mx-auto justify-center"
+                : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "catalog" ? "page" : undefined}
+            aria-label={navCollapsed ? t("catalog") : undefined}
             onClick={() => {
               setSection("catalog");
               onCloseNav();
@@ -1699,12 +1726,13 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
-                ? "size-10 mx-auto justify-center"
-                : "w-full gap-3 px-3 py-2.5"
+                ? "size-11 mx-auto justify-center"
+                : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "media" ? "page" : undefined}
+            aria-label={navCollapsed ? t("mediaGallery") : undefined}
             onClick={() => {
               setSection("media");
               onCloseNav();
@@ -1716,12 +1744,13 @@ function AdminDashboardContent({
           </button>
 
           <button
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
-                ? "size-10 mx-auto justify-center"
-                : "w-full gap-3 px-3 py-2.5"
+                ? "size-11 mx-auto justify-center"
+                : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "business-content" ? "page" : undefined}
+            aria-label={navCollapsed ? t("businessContent") : undefined}
             onClick={() => {
               setSection("business-content");
               onCloseNav();
@@ -1734,12 +1763,13 @@ function AdminDashboardContent({
 
           <button
             data-testid="admin-manual-nav"
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer ${
+            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
-                ? "size-10 mx-auto justify-center"
-                : "w-full gap-3 px-3 py-2.5"
+                ? "size-11 mx-auto justify-center"
+                : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "manual" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "manual" ? "page" : undefined}
+            aria-label={navCollapsed ? t("adminUserManual") : undefined}
             onClick={() => {
               setSection("manual");
               onCloseNav();
@@ -1864,6 +1894,7 @@ function AdminDashboardContent({
                 setCatalogError("");
                 setProductFormErrors({});
                 setStagedUploads([]);
+                setProductFormDirty(false);
                 setShowAddProduct(true);
               }}
               onOpenProduct={openProductDetails}
@@ -1895,7 +1926,7 @@ function AdminDashboardContent({
                     : t("addToCatalog")
                 }
                 closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
-                onClose={closeAddProduct}
+                onClose={() => requestCloseProduct("add")}
               >
                 <form onSubmit={handleAddProduct} className="space-y-6">
                   {catalogError && (
@@ -1916,6 +1947,7 @@ function AdminDashboardContent({
                     imageUploading={imageUploading}
                     pendingPreviews={pendingPreviews}
                     onFieldChange={(field, value) => {
+                      setProductFormDirty(true);
                       setNewProduct((product) => ({
                         ...product,
                         [field]: value,
@@ -1926,6 +1958,7 @@ function AdminDashboardContent({
                       }));
                     }}
                     onLocalizedFieldChange={(language: Language, field, value) => {
+                      setProductFormDirty(true);
                       setNewProduct(product => ({
                         ...product,
                         localized: {
@@ -1934,14 +1967,19 @@ function AdminDashboardContent({
                         },
                       }));
                     }}
-                    onToggleShowStock={(show) =>
+                    onToggleShowStock={(show) => {
+                      setProductFormDirty(true);
                       setNewProduct((product) => ({
                         ...product,
                         show_stock_to_buyers: show,
-                      }))
-                    }
-                    onImageUpload={handleImageUpload}
+                      }));
+                    }}
+                    onImageUpload={(event) => {
+                      setProductFormDirty(true);
+                      handleImageUpload(event);
+                    }}
                     onRemoveImage={(url) => {
+                      setProductFormDirty(true);
                       removeStagedImage(url);
                       setNewProduct((product) => ({
                         ...product,
@@ -1958,7 +1996,7 @@ function AdminDashboardContent({
                       type="button"
                       className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
                       disabled={imageUploading || productSaving}
-                      onClick={closeAddProduct}
+                      onClick={() => requestCloseProduct("add")}
                     >
                       {newProductId ? t("close") : t("cancel")}
                     </button>
@@ -1982,7 +2020,7 @@ function AdminDashboardContent({
                 kicker={t("editProduct")}
                 title={editingProduct.name}
                 closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
-                onClose={closeEditProduct}
+                onClose={() => requestCloseProduct("edit")}
               >
                 <form onSubmit={handleSaveEditProduct} className="space-y-6">
                   {catalogError && (
@@ -2007,6 +2045,7 @@ function AdminDashboardContent({
                     imageAssets={imageEnhancements}
                     pendingPreviews={pendingPreviews}
                     onFieldChange={(field: ProductFormField, value) => {
+                      setProductFormDirty(true);
                       setEditingProduct((product) =>
                         product ? { ...product, [field]: value } : null,
                       );
@@ -2016,6 +2055,7 @@ function AdminDashboardContent({
                       }));
                     }}
                     onLocalizedFieldChange={(language: Language, field, value) => {
+                      setProductFormDirty(true);
                       setEditingProduct(product => product ? {
                         ...product,
                         localized: {
@@ -2024,15 +2064,20 @@ function AdminDashboardContent({
                         },
                       } : null);
                     }}
-                    onToggleShowStock={(show) =>
+                    onToggleShowStock={(show) => {
+                      setProductFormDirty(true);
                       setEditingProduct((product) =>
                         product
                           ? { ...product, show_stock_to_buyers: show }
                           : null,
-                      )
-                    }
-                    onImageUpload={handleEditImageUpload}
+                      );
+                    }}
+                    onImageUpload={(event) => {
+                      setProductFormDirty(true);
+                      handleEditImageUpload(event);
+                    }}
                     onRemoveImage={(url) => {
+                      setProductFormDirty(true);
                       removeStagedImage(url);
                       setEditingProduct((product) =>
                         product
@@ -2053,7 +2098,7 @@ function AdminDashboardContent({
                       type="button"
                       className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
                       disabled={imageUploading || productSaving}
-                      onClick={closeEditProduct}
+                      onClick={() => requestCloseProduct("edit")}
                     >
                       {t("cancel")}
                     </button>
@@ -2120,26 +2165,60 @@ function AdminDashboardContent({
                   maxLength={500}
                   rows={4}
                   placeholder={t("reasonPlaceholder")}
-                  className="w-full rounded-xl border border-slate-300 p-3 text-xs focus:border-brand focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 p-3 text-xs focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 />
               </label>
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  className="min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer"
+                  className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   onClick={() => setStatusRequest(null)}
                 >
                   {t("cancel")}
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[38px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                  className="min-h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                   disabled={!statusReason.trim()}
                 >
                   {t("confirm")}
                 </button>
               </div>
             </form>
+          </Dialog>
+        )}
+        {categoryToggleRequest && (
+          <Dialog
+            kicker={t("catalogManagement")}
+            title={`${categoryToggleRequest.active ? t("disable") : t("reactivate")}: ${categoryToggleRequest.name}`}
+            closeLabel={t("close")}
+            onClose={() => {
+              if (categoryActionId === null) setCategoryToggleRequest(null);
+            }}
+          >
+            <div className="space-y-4">
+              <p className="text-xs text-slate-600">{t("statusChangeWarning")}</p>
+              <div className="flex items-center justify-end gap-2.5">
+                <button type="button" className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" disabled={categoryActionId !== null} onClick={() => setCategoryToggleRequest(null)}>{t("cancel")}</button>
+                <AsyncButton type="button" className={`min-h-11 px-4 rounded-xl font-bold text-xs text-white ${categoryToggleRequest.active ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"}`} pending={categoryActionId !== null} pendingLabel={t("saving")} onClick={() => void confirmCategoryToggle()}>{categoryToggleRequest.active ? t("disable") : t("reactivate")}</AsyncButton>
+              </div>
+            </div>
+          </Dialog>
+        )}
+        {productCloseRequest && (
+          <Dialog
+            kicker={t("catalogManagement")}
+            title={t("unsavedChanges")}
+            closeLabel={t("close")}
+            onClose={() => setProductCloseRequest(null)}
+          >
+            <div className="space-y-4">
+              <p className="text-xs text-slate-600">{t("unsavedChanges")}</p>
+              <div className="flex items-center justify-end gap-2.5">
+                <button type="button" className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => setProductCloseRequest(null)}>{t("cancel")}</button>
+                <button type="button" className="min-h-11 px-4 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600" onClick={() => { const target = productCloseRequest; setProductCloseRequest(null); if (target === "add") closeAddProduct(); else closeEditProduct(); }}>{t("discardChanges")}</button>
+              </div>
+            </div>
           </Dialog>
         )}
         {productStatusRequest && (
@@ -2169,14 +2248,14 @@ function AdminDashboardContent({
                     maxLength={500}
                     rows={4}
                     placeholder={t("reasonPlaceholder")}
-                    className="w-full rounded-xl border border-slate-300 p-3 text-xs focus:border-brand focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 p-3 text-xs focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
               )}
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  className="min-h-[38px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer"
+                  className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   disabled={productStatusSaving}
                   onClick={() => setProductStatusRequest(null)}
                 >
@@ -2184,7 +2263,7 @@ function AdminDashboardContent({
                 </button>
                 <AsyncButton
                   type="submit"
-                  className={`min-h-[38px] px-4 rounded-xl font-bold text-xs cursor-pointer text-white ${productStatusRequest.active ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}`}
+                  className={`min-h-11 px-4 rounded-xl font-bold text-xs cursor-pointer text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${productStatusRequest.active ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}`}
                   pending={productStatusSaving}
                   disabled={
                     !productStatusRequest.active && !productStatusReason.trim()

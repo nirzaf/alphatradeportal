@@ -23,24 +23,28 @@ import { RequestError, request } from "../src/api/client";
 import { ErrorBoundary } from "../src";
 import { LanguageProvider, useLanguage } from "../src/i18n";
 import AsyncButton from "../src/components/common/AsyncButton";
+import AsyncState from "../src/components/common/AsyncState";
 import BrandLogo from "../src/components/common/BrandLogo";
 import Dialog from "../src/components/common/Dialog";
 import IconButton from "../src/components/common/IconButton";
 import NotificationMenu from "../src/components/common/NotificationMenu";
 import ProfileModal from "../src/components/common/ProfileModal";
 import { Button } from "../src/components/ui/Button";
+import { FilterChip } from "../src/components/ui/FilterChip";
 import { QuantityStepper } from "../src/components/ui/QuantityStepper";
 import { Select } from "../src/components/ui/Select";
 import { TextInput } from "../src/components/ui/TextInput";
 
 const COVERAGE_COMPONENTS = [
   AsyncButton,
+  AsyncState,
   BrandLogo,
   Dialog,
   IconButton,
   NotificationMenu,
   ProfileModal,
   Button,
+  FilterChip,
   QuantityStepper,
   Select,
   TextInput,
@@ -159,6 +163,43 @@ describe("shared control-plane support", () => {
     expect(document.activeElement).toBe(closeButton);
   });
 
+  it("renders loading, recoverable error, and ready async states", () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(
+      <AsyncState loading loadingLabel="Loading orders" retryLabel="Try again">
+        <span>Ready orders</span>
+      </AsyncState>,
+    );
+    expect(screen.getByRole("status").textContent).toContain("Loading orders");
+
+    rerender(
+      <AsyncState loading={false} error="Orders could not be loaded" loadingLabel="Loading orders" retryLabel="Try again" onRetry={onRetry}>
+        <span>Ready orders</span>
+      </AsyncState>,
+    );
+    expect(screen.getByText("Orders could not be loaded")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+
+    rerender(
+      <AsyncState loading={false} loadingLabel="Loading orders" retryLabel="Try again">
+        <span>Ready orders</span>
+      </AsyncState>,
+    );
+    expect(screen.getByText("Ready orders")).toBeTruthy();
+  });
+
+  it("removes a filter through its localized accessible action", () => {
+    const onRemove = vi.fn();
+    render(
+      <LanguageProvider>
+        <FilterChip label="In stock" onRemove={onRemove} />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove filter: In stock" }));
+    expect(onRemove).toHaveBeenCalledOnce();
+  });
+
   it("renders a complete buyer profile form", () => {
     render(
       <LanguageProvider>
@@ -186,6 +227,6 @@ describe("shared control-plane support", () => {
   });
 
   it("keeps shared UI sources represented in the release coverage report", () => {
-    expect(COVERAGE_COMPONENTS).toHaveLength(10);
+    expect(COVERAGE_COMPONENTS).toHaveLength(12);
   });
 });

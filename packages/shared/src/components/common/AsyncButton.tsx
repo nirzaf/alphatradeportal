@@ -20,7 +20,7 @@ export default function AsyncButton({
     <button
       {...props}
       className={cn(
-        "inline-flex items-center justify-center gap-2 min-h-[38px] px-4 py-2 rounded-xl text-sm font-bold transition-[background-color,border-color,color,opacity,box-shadow,transform] select-none border-0 bg-brand text-white hover:bg-brand-dark active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none cursor-pointer",
+        "inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-xl text-sm font-bold transition-[background-color,border-color,color,opacity,box-shadow,transform] select-none border-0 bg-brand text-white hover:bg-brand-dark active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none cursor-pointer",
         pending && "cursor-wait",
         className
       )}

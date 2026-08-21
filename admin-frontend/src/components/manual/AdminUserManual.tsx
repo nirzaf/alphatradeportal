@@ -39,7 +39,8 @@ function ScreenshotPreview({
   kind: ScreenshotKind;
   label: string;
 }) {
-  const { t } = useLanguage();
+  const { t, formatNumber } = useLanguage();
+  const portalHost = window.location.host;
 
   return (
     <figure
@@ -51,7 +52,7 @@ function ScreenshotPreview({
         <span className="size-2 rounded-full bg-[#e7b34c]" aria-hidden="true" />
         <span className="size-2 rounded-full bg-[#57b982]" aria-hidden="true" />
         <span className="ml-2 min-w-0 flex-1 truncate rounded-md bg-white px-2 py-1 text-[9px] font-semibold text-slate-400 shadow-sm">
-          admin.alphatradecentre.com
+          {portalHost}
         </span>
       </div>
       <div className="border-b border-slate-200 bg-white px-4 py-3">
@@ -139,7 +140,7 @@ function ScreenshotPreview({
                       {label}
                     </span>
                     <span className="mt-2 block text-lg font-black tabular-nums text-slate-900">
-                      {["1,248", "18", "342"][index]}
+                      {[1248, 18, 342].map(formatNumber)[index]}
                     </span>
                     <span
                       className={`mt-2 block h-1.5 w-full rounded ${index === 1 ? "bg-amber-300" : "bg-emerald-300"}`}
