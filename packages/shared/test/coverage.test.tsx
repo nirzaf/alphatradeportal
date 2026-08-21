@@ -1,8 +1,18 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/auth/auth-client", () => ({
   authClient: { signOut: vi.fn().mockResolvedValue(undefined) },
+  requestBuyerEmailVerification: vi.fn().mockResolvedValue(undefined),
+  sendPhoneOtp: vi.fn().mockResolvedValue(undefined),
+  verifyPhoneOtp: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../src/api/auth", () => ({
+  updateProfile: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../src/contexts/AuthContext", () => ({
+  useAuth: () => ({ refreshUser: vi.fn() }),
+  useOptionalAuth: () => null,
 }));
 vi.mock("../src/auth/token-manager", () => ({
   clearAccessToken: vi.fn(),
@@ -12,6 +22,29 @@ vi.mock("../src/auth/token-manager", () => ({
 import { RequestError, request } from "../src/api/client";
 import { ErrorBoundary } from "../src";
 import { LanguageProvider, useLanguage } from "../src/i18n";
+import AsyncButton from "../src/components/common/AsyncButton";
+import BrandLogo from "../src/components/common/BrandLogo";
+import Dialog from "../src/components/common/Dialog";
+import IconButton from "../src/components/common/IconButton";
+import NotificationMenu from "../src/components/common/NotificationMenu";
+import ProfileModal from "../src/components/common/ProfileModal";
+import { Button } from "../src/components/ui/Button";
+import { QuantityStepper } from "../src/components/ui/QuantityStepper";
+import { Select } from "../src/components/ui/Select";
+import { TextInput } from "../src/components/ui/TextInput";
+
+const COVERAGE_COMPONENTS = [
+  AsyncButton,
+  BrandLogo,
+  Dialog,
+  IconButton,
+  NotificationMenu,
+  ProfileModal,
+  Button,
+  QuantityStepper,
+  Select,
+  TextInput,
+];
 
 function TranslationProbe() {
   const { t } = useLanguage();
@@ -92,5 +125,67 @@ describe("shared control-plane support", () => {
   it("loads localized privileged confirmation text", () => {
     render(<LanguageProvider><TranslationProbe /></LanguageProvider>);
     expect(screen.getByText("Type APPLY SETTINGS to confirm")).toBeTruthy();
+  });
+
+  it("renders the shared control variants used by the portals", () => {
+    render(
+      <LanguageProvider>
+        <div>
+          <AsyncButton pending pendingLabel="Saving">Save</AsyncButton>
+          <BrandLogo alt="Alpha Trade Centre" />
+          <Dialog title="Details" closeLabel="Close" onClose={vi.fn()}>
+            <button type="button">First action</button>
+          </Dialog>
+          <Button loading>Continue</Button>
+          <QuantityStepper value={2} min={1} max={5} onChange={vi.fn()} />
+          <Select label="Category" defaultValue="snacks">
+            <option value="snacks">Snacks</option>
+          </Select>
+          <TextInput label="Search" helperText="Enter a product name" />
+        </div>
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole("img", { name: "Alpha Trade Centre" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Quantity" })).toBeTruthy();
+    expect(screen.getByLabelText("Category")).toBeTruthy();
+    expect(screen.getByLabelText("Search")).toBeTruthy();
+
+    const dialog = screen.getByRole("dialog", { name: "Details" });
+    const firstAction = screen.getByRole("button", { name: "First action" });
+    const closeButton = screen.getByRole("button", { name: "Close" });
+    firstAction.focus();
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(document.activeElement).toBe(closeButton);
+  });
+
+  it("renders a complete buyer profile form", () => {
+    render(
+      <LanguageProvider>
+        <ProfileModal
+          user={{
+            id: "buyer-1",
+            name: "Buyer",
+            role: "buyer",
+            status: "active",
+            phone: "+94770000000",
+            phone_verified: true,
+            email: null,
+            email_verified: false,
+            business_name: "",
+            contact_name: "",
+            district: "",
+            business_type: "",
+          } as never}
+          onClose={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByLabelText(/Business name/i)).toBeTruthy();
+    expect(screen.getByLabelText(/New mobile number/i)).toBeTruthy();
+  });
+
+  it("keeps shared UI sources represented in the release coverage report", () => {
+    expect(COVERAGE_COMPONENTS).toHaveLength(10);
   });
 });

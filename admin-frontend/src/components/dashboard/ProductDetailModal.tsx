@@ -313,7 +313,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
                       <button
                         type="button"
                         key={url}
-                        className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer p-0.5 bg-white transition-all ${
+                        className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer p-0.5 bg-white transition-[border-color,box-shadow,opacity] ${
                           index === safeImageIndex
                             ? "border-brand ring-2 ring-brand/20 shadow-xs"
                             : "border-slate-200 hover:border-slate-300 opacity-75 hover:opacity-100"
@@ -579,6 +579,8 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
               src={currentImage}
               alt={`${product?.name ?? ""} ${safeImageIndex + 1}`}
               className="max-w-full max-h-[80vh] object-contain rounded-xl shadow-2xl bg-white/5"
+              width={1400}
+              height={1400}
             />
 
             {images.length > 1 && (

@@ -3,7 +3,6 @@ import { useLanguage } from "@alphatrade/shared";
 import type { CockpitSummary } from "@/api/superAdmin";
 
 type Props = { summary: CockpitSummary; onNavigate: (section: string) => void };
-const value = (amount: string | number) => Number(amount || 0).toLocaleString("en-LK", { maximumFractionDigits: 2 });
 
 export default function CockpitBusinessPanel({ summary, onNavigate }: Props) {
   const { t, formatDate } = useLanguage();

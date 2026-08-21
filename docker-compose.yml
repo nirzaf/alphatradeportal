@@ -349,23 +349,70 @@ services:
     container_name: alphatrade-vector
     profiles: ["observability"]
     restart: unless-stopped
-    command: ["--config", "/etc/vector/vector.toml"]
+    command:
+      - sh
+      - -c
+      - >-
+        if [ "$${AWS_CLOUDWATCH_ENABLED:-false}" = "true" ]; then
+          exec vector --config /etc/vector/vector.toml
+          --config /etc/vector/aws-cloudwatch.toml;
+        else
+          exec vector --config /etc/vector/vector.toml;
+        fi
     environment:
       LOKI_URL: http://loki:3100
       VECTOR_LOG: info
+      AWS_CLOUDWATCH_ENABLED: ${AWS_CLOUDWATCH_ENABLED:-false}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      AWS_CLOUDWATCH_LOG_GROUP: ${AWS_CLOUDWATCH_LOG_GROUP:-/alphatrade/production}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./observability/vector/vector.toml:/etc/vector/vector.toml:ro
+      - ./observability/vector/aws-cloudwatch.toml:/etc/vector/aws-cloudwatch.toml:ro
       - vector-state:/var/lib/vector
     depends_on:
       loki:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "vector validate /etc/vector/vector.toml"]
+      test:
+        - CMD-SHELL
+        - >-
+          if [ "$${AWS_CLOUDWATCH_ENABLED:-false}" = "true" ]; then
+            vector validate /etc/vector/vector.toml /etc/vector/aws-cloudwatch.toml;
+          else
+            vector validate /etc/vector/vector.toml;
+          fi
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 10s
+
+  health-monitor:
+    image: python:3.12-alpine
+    container_name: alphatrade-health-monitor
+    profiles: ["observability"]
+    restart: unless-stopped
+    command: ["python", "/opt/health_monitor.py"]
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
+      HEALTH_MONITOR_PUBLIC: ${HEALTH_MONITOR_PUBLIC:-false}
+      HEALTH_MONITOR_INTERVAL_SECONDS: ${HEALTH_MONITOR_INTERVAL_SECONDS:-300}
+      HEALTH_MONITOR_TIMEOUT_SECONDS: ${HEALTH_MONITOR_TIMEOUT_SECONDS:-5}
+      HEALTH_MONITOR_MAX_ATTEMPTS: ${HEALTH_MONITOR_MAX_ATTEMPTS:-2}
+      HEALTH_MONITOR_TARGETS: ${HEALTH_MONITOR_TARGETS:-}
+    volumes:
+      - ./infra/free-monitoring/health_monitor.py:/opt/health_monitor.py:ro
+    depends_on:
+      nginx:
+        condition: service_started
+      auth-service:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
 
   grafana:
     image: grafana/grafana:11.2.0

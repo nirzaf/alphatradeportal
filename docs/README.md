@@ -59,6 +59,7 @@ state as proof of the current checkout.
 | [Debugging](./DEBUGGING.md) | Safe request-to-provider troubleshooting workflow | Error contracts, diagnostics, health checks, or service boundaries change |
 | [Reliability](./RELIABILITY.md) | Invariants, failure matrix, retry policy, and residual risks | Transactions, timeouts, retries, shutdown, constraints, or recovery behavior changes |
 | [Email templates](./EMAIL_TEMPLATES.md) | Message catalog and delivery ownership | Template keys, fields, subjects, channels, or provider routing change |
+| [AWS monitoring](./AWS_MONITORING.md) | Optional off-host CloudWatch/SNS alerts and scheduled public health checks | AWS monitoring resources, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
 | [Registration edge cases](./REGISTRATION_EDGE_CASES.md) | Buyer identity and duplicate-account guarantees | Registration, normalization, OTP, onboarding, or profile linking changes |
 | [Sinhala/Tamil glossary](./localization/SINHALA_TAMIL_GLOSSARY.md) | Approved Sinhala and Tamil terminology | Translation keys, terminology, or critical wording changes |
 | [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md) | Manual localization acceptance journey | Buyer/Admin localization or locale propagation changes |
@@ -107,6 +108,7 @@ approval or live delivery.
 | Email/SMS template or provider | `EMAIL_TEMPLATES.md`, API/feature docs, reliability and deployment docs |
 | Worker, retry, timeout, or shutdown behavior | `RELIABILITY.md`, `DEBUGGING.md`, deployment and architecture docs |
 | Compose, Nginx, tunnel, runner, or backup behavior | Deployment, production, VPS, runner, CI/CD, and maintenance docs |
+| AWS monitoring or cloud credentials | `AWS_MONITORING.md`, deployment, production, VPS, and CI/CD docs |
 | Test or root command | Root README, `AGENTS.md`, affected runbook, and this handbook |
 
 ## Validation

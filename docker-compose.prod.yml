@@ -300,10 +300,25 @@ services:
 
   vector:
     restart: always
+    environment:
+      AWS_CLOUDWATCH_ENABLED: ${AWS_CLOUDWATCH_ENABLED:-false}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      AWS_CLOUDWATCH_LOG_GROUP: ${AWS_CLOUDWATCH_LOG_GROUP:-/alphatrade/production}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     deploy:
       resources:
         limits:
           memory: 256M
+
+  health-monitor:
+    restart: always
+    environment:
+      HEALTH_MONITOR_PUBLIC: ${HEALTH_MONITOR_PUBLIC:-true}
+    deploy:
+      resources:
+        limits:
+          memory: 128M
 
   grafana:
     restart: always

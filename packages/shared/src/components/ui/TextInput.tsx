@@ -31,8 +31,8 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
             id={inputId}
             aria-invalid={Boolean(error)}
             className={cn(
-              "w-full min-h-[44px] px-3.5 py-2 text-sm text-ink bg-surface border border-border rounded-xl transition-all duration-200",
-              "placeholder:text-ink-subtle focus:outline-none focus:border-brand focus:ring-3 focus:ring-brand-soft",
+              "w-full min-h-[44px] px-3.5 py-2 text-sm text-ink bg-surface border border-border rounded-xl transition-[background-color,border-color,color,box-shadow] duration-200",
+              "placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand-soft",
               "disabled:bg-surface-muted disabled:text-ink-subtle disabled:cursor-not-allowed",
               leftIcon && "pl-10",
               rightIcon && "pr-10",

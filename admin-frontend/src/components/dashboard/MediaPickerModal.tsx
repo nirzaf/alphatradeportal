@@ -231,7 +231,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                     return (
                       <div
                         key={item.id}
-                        className={`relative rounded-xl border overflow-hidden cursor-pointer transition-all ${isSelected ? "border-brand ring-2 ring-brand/30" : "border-slate-200 hover:border-slate-300"}`}
+                        className={`relative rounded-xl border overflow-hidden cursor-pointer transition-[border-color,box-shadow,background-color] ${isSelected ? "border-brand ring-2 ring-brand/30" : "border-slate-200 hover:border-slate-300"}`}
                         onClick={() => toggleSelect(activeUrl, item.publicUrl)}
                         role="option"
                         aria-selected={isSelected}
@@ -244,7 +244,7 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                         }}
                       >
                         <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
-                          <img src={activeUrl} alt={item.altText || item.title || item.filename} className="size-full object-cover" loading="lazy" />
+                          <img src={activeUrl} alt={item.altText || item.title || item.filename} className="size-full object-cover" width={640} height={640} loading="lazy" />
                           {item.enhancedUrl && (
                             <span className="absolute top-1 left-1 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center" title={t("enhancedBadge")}>
                               <Sparkles size={11} aria-hidden="true" />

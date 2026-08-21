@@ -25,7 +25,7 @@ function defaultDateRange() {
 }
 
 export default function ImageEnhancementUsagePanel() {
-  const { t, formatDate } = useLanguage();
+  const { t, formatDate, formatNumber } = useLanguage();
   const initialRange = useMemo(defaultDateRange, []);
   const [fromDate, setFromDate] = useState(initialRange.from);
   const [toDate, setToDate] = useState(initialRange.to);
@@ -133,6 +133,8 @@ export default function ImageEnhancementUsagePanel() {
             />
             <input
               aria-label={t("fromDate")}
+              name="enhancement-from-date"
+              autoComplete="off"
               type="date"
               value={fromDate}
               max={toDate}
@@ -151,6 +153,8 @@ export default function ImageEnhancementUsagePanel() {
             />
             <input
               aria-label={t("toDate")}
+              name="enhancement-to-date"
+              autoComplete="off"
               type="date"
               value={toDate}
               min={fromDate}
@@ -195,7 +199,7 @@ export default function ImageEnhancementUsagePanel() {
             <strong
               className={`mt-2 block font-display text-2xl font-extrabold leading-none tabular-nums ${metric.tone}`}
             >
-              {loading ? "—" : metric.value.toLocaleString()}
+              {loading ? "—" : formatNumber(metric.value)}
             </strong>
           </article>
         ))}
@@ -215,7 +219,7 @@ export default function ImageEnhancementUsagePanel() {
               </div>
               <span className="text-[11px] font-semibold text-ink-muted">
                 {t("enhancementUsageRequested")}:{" "}
-                {report.requested.toLocaleString()}
+                {formatNumber(report.requested)}
               </span>
             </div>
             <div

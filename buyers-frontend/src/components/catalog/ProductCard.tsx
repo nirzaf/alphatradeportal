@@ -121,7 +121,7 @@ export function ProductCard({
       }}
       className={cn(
         "productCard group flex flex-col w-full min-w-0 bg-surface rounded-2xl border border-border overflow-hidden",
-        "transition-all duration-200 hover:border-slate-300 hover:shadow-card-hover hover:-translate-y-0.5",
+        "transition-[border-color,box-shadow,transform,background-color] duration-200 hover:border-slate-300 hover:shadow-card-hover hover:-translate-y-0.5",
         "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
         "cursor-pointer",
         isOutOfStock && "opacity-85 bg-slate-50/70",
@@ -292,7 +292,7 @@ export function ProductCard({
             aria-label={t("addToCart")}
             className={cn(
               "w-full min-h-[44px] px-4 py-2 text-sm font-display font-bold tracking-tight text-white rounded-xl select-none",
-              "inline-flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer shadow-xs active:scale-[0.98]",
+              "inline-flex items-center justify-center gap-2 transition-[background-color,color,box-shadow,transform] duration-200 cursor-pointer shadow-xs active:scale-[0.98]",
               "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
               justAdded
                 ? "bg-emerald-600 hover:bg-emerald-700"

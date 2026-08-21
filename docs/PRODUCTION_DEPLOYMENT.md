@@ -179,17 +179,24 @@ those paths when affected by a release.
 
 ## Logging and observability
 
-Vector currently ingests only:
+The always-free production observability profile uses the VPS-hosted
+Vector → Loki → Grafana path. Vector ingests only:
 
 - `alphatrade-app`;
 - `alphatrade-auth`;
 - `alphatrade-nginx`;
 - `alphatrade-db`;
-- `alphatrade-loki`; and
-- `alphatrade-vector`.
+- `alphatrade-loki`;
+- `alphatrade-vector`;
+- `ckc-worker-1`; and
+- `alphatrade-health-monitor`.
 
-It does not ingest `ckc-worker-1`, RustFS, or Grafana. Use production Compose
-logs for worker diagnosis:
+It does not ingest RustFS or Grafana. The health monitor runs every five
+minutes, checks the buyer/Admin/Super Admin surfaces plus readiness and JWKS,
+and emits structured success/failure events. Use the Grafana dashboard panels
+for worker supervision failures, outbox flush failures, backlog warnings,
+HTTP 5xx signals, and health-monitor failures. Use production Compose logs for
+RustFS/Grafana diagnosis and detailed worker investigation:
 
 ```bash
 cd /opt/ckc
@@ -197,6 +204,13 @@ docker compose --env-file .env --env-file .release.env -p ckc \
   -f docker-compose.yml -f docker-compose.prod.yml \
   logs --no-color --tail=200 worker
 ```
+
+The health monitor is configured by `HEALTH_MONITOR_PUBLIC`,
+`HEALTH_MONITOR_INTERVAL_SECONDS`, `HEALTH_MONITOR_TIMEOUT_SECONDS`, and
+`HEALTH_MONITOR_MAX_ATTEMPTS`. The local monitor requires no cloud credentials.
+The optional AWS path is documented in `docs/AWS_MONITORING.md`; its Vector
+sink is disabled unless `AWS_CLOUDWATCH_ENABLED=true` is explicitly enabled
+with root-only credentials during an authorized production release.
 
 Use canonical authenticated Super Admin log endpoints under
 `/api/v1/super-admin/logs`. Redaction is defense in depth, not permission to

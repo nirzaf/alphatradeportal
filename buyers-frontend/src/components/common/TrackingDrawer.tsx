@@ -135,18 +135,24 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                 </div>
               </div>
 
+              <label htmlFor="cancel-order-reason" className="sr-only">{t("cancelReasonPlaceholder")}</label>
               <input
+                id="cancel-order-reason"
+                name="cancel-order-reason"
+                autoComplete="off"
                 type="text"
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 placeholder={t("cancelReasonPlaceholder")}
-                className="w-full text-xs px-3 py-2 rounded-xl border border-rose-300 bg-white text-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                className="w-full text-xs px-3 py-2 rounded-xl border border-rose-300 bg-white text-ink placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/20"
                 maxLength={200}
                 disabled={cancelling}
+                aria-invalid={Boolean(cancelError)}
+                aria-describedby={cancelError ? "cancel-order-error" : undefined}
               />
 
               {cancelError && (
-                <p className="text-[11px] text-rose-700 font-medium">{cancelError}</p>
+                <p id="cancel-order-error" className="text-[11px] text-rose-700 font-medium" role="alert">{cancelError}</p>
               )}
 
               <div className="flex items-center justify-end gap-2 pt-1">

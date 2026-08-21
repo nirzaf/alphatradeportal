@@ -172,7 +172,7 @@ function LoginScreen() {
   return (
     <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
       <section
-        className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
+        className="min-w-0 w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
         aria-labelledby="super-admin-login-title"
       >
         <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-brand-black text-white">
@@ -239,7 +239,7 @@ function LoginScreen() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
-                className="mt-1.5 w-full min-h-12 px-3.5 rounded-xl border border-border bg-white text-ink text-sm leading-snug focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark transition-all"
+                className="mt-1.5 w-full min-h-12 px-3.5 rounded-xl border border-border bg-white text-ink text-sm leading-snug focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark transition-[background-color,border-color,color,box-shadow]"
               />
             </label>
 
@@ -294,8 +294,8 @@ function LoginScreen() {
           </form>
         </div>
 
-        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex items-center justify-between gap-4 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5">
+        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+          <span className="min-w-0 flex flex-1 items-center gap-1.5 break-words">
             <LockKeyhole size={14} aria-hidden="true" />{" "}
             {t("secureSessionNotice")}
           </span>
@@ -317,7 +317,7 @@ function ResetPasswordScreen() {
   return (
     <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
       <section
-        className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
+        className="min-w-0 w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
         aria-labelledby="super-admin-reset-title"
       >
         <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-brand-black text-white">
@@ -429,22 +429,16 @@ function ResetPasswordScreen() {
               </AsyncButton>
 
               <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.location.href = "/";
-                  }}
-                  className="min-h-11 px-2 border-0 bg-transparent text-brand text-xs font-bold hover:underline cursor-pointer"
-                >
+                <a href="/" className="inline-flex min-h-11 items-center px-2 text-brand text-xs font-bold hover:underline">
                   {t("backToSignIn")}
-                </button>
+                </a>
               </div>
             </div>
           </form>
         </div>
 
-        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex items-center justify-between gap-4 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5">
+        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+          <span className="min-w-0 flex flex-1 items-center gap-1.5 break-words">
             <LockKeyhole size={14} aria-hidden="true" />{" "}
             {t("secureSessionNotice")}
           </span>
@@ -504,7 +498,7 @@ function EmailOtpGate({
   return (
     <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
       <section
-        className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
+        className="min-w-0 w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-white shadow-xl"
         aria-labelledby="super-admin-otp-title"
       >
         <header className="px-6 py-4 flex items-center justify-between gap-3.5 bg-brand-black text-white">
@@ -595,6 +589,7 @@ function EmailOtpGate({
                 pattern="[0-9]{6}"
                 maxLength={6}
                 placeholder="••••••"
+                name="otp"
                 value={code}
                 onChange={(event) =>
                   setCode(event.target.value.replace(/\D/g, ""))
@@ -604,7 +599,7 @@ function EmailOtpGate({
                 disabled={working}
                 autoFocus
                 required
-                className="w-full h-14 px-4 rounded-xl border border-slate-300 bg-white text-center font-display font-extrabold text-2xl tracking-[0.3em] tabular-nums caret-brand focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark aria-invalid:border-red-500 disabled:bg-slate-100 transition-all"
+                className="w-full h-14 px-4 rounded-xl border border-slate-300 bg-white text-center font-display font-extrabold text-2xl tracking-[0.3em] tabular-nums caret-brand focus-visible:outline-3 focus-visible:outline-brand/20 focus-visible:border-brand-dark aria-invalid:border-red-500 disabled:bg-slate-100 transition-[background-color,border-color,color,box-shadow]"
               />
               {error && (
                 <div
@@ -671,8 +666,8 @@ function EmailOtpGate({
             </div>
           )}
         </div>
-        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex items-center justify-between gap-4 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5">
+        <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+          <span className="min-w-0 flex flex-1 items-center gap-1.5 break-words">
             <LockKeyhole size={14} aria-hidden="true" />
             {t("secureSessionNotice")}
           </span>

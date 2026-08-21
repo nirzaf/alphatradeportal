@@ -178,7 +178,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
         ) : capturedBlobUrl ? (
           <div className="space-y-4">
             <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-black border border-slate-200 shadow-inner flex items-center justify-center">
-              <img src={capturedBlobUrl} alt={t("takePhoto")} className="size-full object-contain" />
+              <img src={capturedBlobUrl} alt={t("takePhoto")} className="size-full object-contain" width={720} height={540} />
             </div>
             <div className="flex items-center justify-end gap-2.5">
               <button type="button" className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={handleRetake}>

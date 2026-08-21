@@ -22,7 +22,7 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
       <button
         type="button"
         className={cn(
-          "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-all cursor-pointer select-none text-[11px] font-bold font-sans",
+          "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-[background-color,color,box-shadow] cursor-pointer select-none text-[11px] font-bold font-sans",
           view === "catalog"
             ? "text-brand"
             : "text-slate-500 hover:text-slate-800",
@@ -36,7 +36,7 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
       <button
         type="button"
         className={cn(
-          "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-all cursor-pointer select-none text-[11px] font-bold font-sans",
+          "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-[background-color,color,box-shadow] cursor-pointer select-none text-[11px] font-bold font-sans",
           view === "buyer"
             ? "text-brand"
             : "text-slate-500 hover:text-slate-800",
@@ -50,7 +50,7 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
       <button
         type="button"
         onClick={() => setCartOpen(true)}
-        className="relative flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-[11px] font-bold font-sans text-slate-500 transition-all cursor-pointer select-none hover:text-slate-800"
+        className="relative flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-[11px] font-bold font-sans text-slate-500 transition-[background-color,color,box-shadow] cursor-pointer select-none hover:text-slate-800"
       >
         <span className="relative flex items-center justify-center">
           <ShoppingCart size={20} aria-hidden="true" />

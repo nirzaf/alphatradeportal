@@ -25,7 +25,7 @@ export const MAIL_TEMPLATE_NAMES = [
 export type MailTemplate = typeof MAIL_TEMPLATE_NAMES[number];
 export type SupportedMailLocale = "en" | "si" | "ta";
 
-type TemplateData = Record<string, string | number | undefined> & { language?: SupportedMailLocale };
+type TemplateData = Record<string, string | number | null | undefined> & { language?: SupportedMailLocale | null };
 
 export type MailBrandContext = {
   websiteUrl?: string;
@@ -261,7 +261,12 @@ const escapeHtml = (value: string): string => value
 
 const escapeHtmlWithLineBreaks = (value: string): string => escapeHtml(value).replaceAll(/\r?\n/g, "<br>");
 
-const stringValue = (value: string | number | undefined): string => value === undefined ? "" : String(value).trim();
+const stringValue = (value: unknown): string => {
+  if (typeof value !== "string" && typeof value !== "number") return "";
+  if (typeof value === "number" && !Number.isFinite(value)) return "";
+  const normalized = String(value).trim();
+  return /^(?:null|undefined)$/i.test(normalized) ? "" : normalized;
+};
 
 const safeHeaderValue = (value: string): string => value.replaceAll(/[\r\n]+/g, " ").trim();
 
@@ -313,14 +318,59 @@ type MailUiLabels = {
   automatedFooter: string; logoAlt: string; promotionalBanner: string;
 };
 
+type MailFallbackCopy = {
+  businessAccount: string;
+  buyerAccount: string;
+  missingStatus: string;
+  missingOrderUpdate: string;
+  missingDecisionReason: string;
+  missingCancellationReason: string;
+  missingOtp: string;
+  missingSecureAction: string;
+};
+
 const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
   en: { businessAccount: "Business account", orderReference: "Order reference", currentStatus: "Current status", reasonUpdate: "Reason / update", orderTotal: "Order total", itemsCount: "Items count", contactPerson: "Contact person", deliveryAddress: "Delivery address", cancellationReason: "Cancellation reason", campaign: "Campaign", forAccount: "For account", greeting: "Hello", regards: "Regards", securityNotice: "Security notice", verificationCode: "Verification code", officialNotification: "Official notification", secureTradePortal: "Secure trade portal", automatedFooter: "This is an automated transactional email sent about your account or order.", logoAlt: "Alpha Trade Centre official logo", promotionalBanner: "Promotional banner" },
   si: { businessAccount: "ව්‍යාපාර ගිණුම", orderReference: "ඇණවුම් යොමුව", currentStatus: "වත්මන් තත්ත්වය", reasonUpdate: "හේතුව / යාවත්කාලීනය", orderTotal: "ඇණවුම් එකතුව", itemsCount: "අයිතම ගණන", contactPerson: "සම්බන්ධතා පුද්ගලයා", deliveryAddress: "බෙදාහැරීමේ ලිපිනය", cancellationReason: "අවලංගු කිරීමේ හේතුව", campaign: "ප්‍රචාරණය", forAccount: "ගිණුම සඳහා", greeting: "ආයුබෝවන්", regards: "ස්තුතියි", securityNotice: "ආරක්ෂක දැනුම්දීම", verificationCode: "සත්‍යාපන කේතය", officialNotification: "නිල දැනුම්දීම", secureTradePortal: "ආරක්ෂිත වෙළඳ ද්වාරය", automatedFooter: "මෙය ඔබගේ ගිණුම හෝ ඇණවුම පිළිබඳ ස්වයංක්‍රීය ගනුදෙනු ඊමේල් පණිවිඩයකි.", logoAlt: "Alpha Trade Centre නිල ලාංඡනය", promotionalBanner: "ප්‍රචාරණ බැනරය" },
   ta: { businessAccount: "வணிகக் கணக்கு", orderReference: "ஆர்டர் குறிப்பு", currentStatus: "தற்போதைய நிலை", reasonUpdate: "காரணம் / புதுப்பிப்பு", orderTotal: "ஆர்டர் மொத்தம்", itemsCount: "பொருட்களின் எண்ணிக்கை", contactPerson: "தொடர்பு நபர்", deliveryAddress: "விநியோக முகவரி", cancellationReason: "ரத்து காரணம்", campaign: "பிரச்சாரம்", forAccount: "கணக்கிற்காக", greeting: "வணக்கம்", regards: "நன்றி", securityNotice: "பாதுகாப்பு அறிவிப்பு", verificationCode: "சரிபார்ப்புக் குறியீடு", officialNotification: "அதிகாரப்பூர்வ அறிவிப்பு", secureTradePortal: "பாதுகாப்பான வர்த்தகத் தளம்", automatedFooter: "இது உங்கள் கணக்கு அல்லது ஆர்டர் தொடர்பான தானியங்கி பரிவர்த்தனை மின்னஞ்சல்.", logoAlt: "Alpha Trade Centre அதிகாரப்பூர்வ சின்னம்", promotionalBanner: "விளம்பர பேனர்" },
 };
 
+const MAIL_FALLBACK_COPY: Record<SupportedMailLocale, MailFallbackCopy> = {
+  en: {
+    businessAccount: "Your business account",
+    buyerAccount: "Buyer account",
+    missingStatus: "Status update available",
+    missingOrderUpdate: "No additional update was provided.",
+    missingDecisionReason: "Please contact Alpha Trade Centre for more information.",
+    missingCancellationReason: "Cancelled by buyer",
+    missingOtp: "The verification code is unavailable. Request a new code and try again.",
+    missingSecureAction: "The secure link is unavailable. Start a new request and try again.",
+  },
+  si: {
+    businessAccount: "ඔබගේ ව්‍යාපාර ගිණුම",
+    buyerAccount: "ගැනුම්කරු ගිණුම",
+    missingStatus: "තත්ත්ව යාවත්කාලීනය ලබා ගත හැක",
+    missingOrderUpdate: "අමතර යාවත්කාලීනයක් ලබා දී නොමැත.",
+    missingDecisionReason: "වැඩි විස්තර සඳහා Alpha Trade Centre අමතන්න.",
+    missingCancellationReason: "ගැනුම්කරු විසින් අවලංගු කරන ලදී",
+    missingOtp: "සත්‍යාපන කේතය ලබා ගත නොහැක. නව කේතයක් ඉල්ලා නැවත උත්සාහ කරන්න.",
+    missingSecureAction: "ආරක්ෂිත සබැඳිය ලබා ගත නොහැක. නව ඉල්ලීමක් කර නැවත උත්සාහ කරන්න.",
+  },
+  ta: {
+    businessAccount: "உங்கள் வணிகக் கணக்கு",
+    buyerAccount: "வாங்குபவர் கணக்கு",
+    missingStatus: "நிலை புதுப்பிப்பு கிடைக்கிறது",
+    missingOrderUpdate: "கூடுதல் புதுப்பிப்பு வழங்கப்படவில்லை.",
+    missingDecisionReason: "மேலும் தகவல்களுக்கு Alpha Trade Centre-ஐத் தொடர்புகொள்ளவும்.",
+    missingCancellationReason: "வாங்குபவரால் ரத்து செய்யப்பட்டது",
+    missingOtp: "சரிபார்ப்புக் குறியீடு கிடைக்கவில்லை. புதிய குறியீட்டைக் கோரி மீண்டும் முயற்சிக்கவும்.",
+    missingSecureAction: "பாதுகாப்பான இணைப்பு கிடைக்கவில்லை. புதிய கோரிக்கையைச் செய்து மீண்டும் முயற்சிக்கவும்.",
+  },
+};
+
 function templateDetails(template: MailTemplate, data: TemplateData, language: SupportedMailLocale): Array<[string, string]> {
   const labels = MAIL_UI_LABELS[language];
+  const fallback = MAIL_FALLBACK_COPY[language];
   const businessName = stringValue(data.businessName);
   const orderNumber = stringValue(data.orderNumber);
   const status = stringValue(data.status);
@@ -333,19 +383,28 @@ function templateDetails(template: MailTemplate, data: TemplateData, language: S
     "account-reactivated",
     "order-confirmation",
     "order-status-update",
+    "admin-order-submitted",
+    "admin-order-cancelled",
   ]);
   const details: Array<[string, string]> = [];
 
-  if (businessName && businessTemplates.has(template)) details.push([labels.businessAccount, businessName]);
+  if (businessTemplates.has(template)) {
+    const adminTemplate = template === "admin-order-submitted" || template === "admin-order-cancelled";
+    details.push([labels.businessAccount, businessName || (adminTemplate ? fallback.buyerAccount : fallback.businessAccount)]);
+  }
   if (orderNumber && (template === "order-confirmation" || template === "order-status-update")) {
     details.push([labels.orderReference, orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
   }
-  if (status && template === "order-status-update") details.push([labels.currentStatus, readableStatus(status)]);
-  if (reason && ["application-rejected", "account-suspended", "order-status-update"].includes(template)) {
-    details.push([labels.reasonUpdate, reason]);
+  if (template === "order-status-update") {
+    details.push([labels.currentStatus, readableStatus(status || fallback.missingStatus)]);
+  }
+  if (["application-rejected", "account-suspended"].includes(template)) {
+    details.push([labels.reasonUpdate, reason || fallback.missingDecisionReason]);
+  }
+  if (template === "order-status-update") {
+    details.push([labels.reasonUpdate, reason || fallback.missingOrderUpdate]);
   }
   if (template === "admin-order-submitted") {
-    if (businessName) details.push([labels.businessAccount, businessName]);
     if (orderNumber) details.push([labels.orderReference, orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
     const totalAmount = stringValue(data.totalAmount);
     const currency = stringValue(data.currency) || "LKR";
@@ -358,12 +417,11 @@ function templateDetails(template: MailTemplate, data: TemplateData, language: S
     if (deliveryAddress) details.push([labels.deliveryAddress, deliveryAddress]);
   }
   if (template === "admin-order-cancelled") {
-    if (businessName) details.push([labels.businessAccount, businessName]);
     if (orderNumber) details.push([labels.orderReference, orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`]);
     const totalAmount = stringValue(data.totalAmount);
     const currency = stringValue(data.currency) || "LKR";
     if (totalAmount) details.push([labels.orderTotal, `${currency} ${totalAmount}`]);
-    if (reason) details.push([labels.cancellationReason, reason]);
+    details.push([labels.cancellationReason, reason || fallback.missingCancellationReason]);
   }
   if (template === "promo-new-products" || template === "promo-promotional-offers") {
     const campaignLabel = template === "promo-new-products"
@@ -382,20 +440,25 @@ function actionUrlForTemplate(
 ): string {
   const suppliedUrl = safeWebUrl(stringValue(data.url));
   if (suppliedUrl) return suppliedUrl;
+  if (definition.defaultAction === "buyer-portal") {
+    const campaignUrl = safeWebUrl(stringValue(data.linkUrl)) || safeWebUrl(stringValue(data.portalUrl));
+    if (campaignUrl) return campaignUrl;
+  }
   if (definition.defaultAction === "buyer-portal") return buyerPortalUrl;
   if (definition.defaultAction === "order-history") return orderHistoryUrl(buyerPortalUrl);
   return "";
 }
 
 function dynamicSubject(template: MailTemplate, definition: TemplateDefinition, data: TemplateData, language: SupportedMailLocale): string {
+  const fallback = MAIL_FALLBACK_COPY[language];
   const orderNumber = safeHeaderValue(stringValue(data.orderNumber));
   const status = safeHeaderValue(stringValue(data.status));
   if (template === "order-confirmation" && orderNumber) {
     const received = language === "si" ? "ලැබී ඇත" : language === "ta" ? "பெறப்பட்டது" : "received";
     return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${received} | ALPHA TRADE CENTRE`;
   }
-  if (template === "order-status-update" && orderNumber && status) {
-    return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${localizedStatus(status, language)} | ALPHA TRADE CENTRE`;
+  if (template === "order-status-update" && orderNumber) {
+    return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${status ? localizedStatus(status, language) : fallback.missingStatus} | ALPHA TRADE CENTRE`;
   }
   if (template === "admin-order-submitted" && orderNumber) {
     const alert = language === "si" ? "නව ඇණවුම් දැනුම්දීම" : language === "ta" ? "புதிய ஆர்டர் அறிவிப்பு" : "New Order Alert";
@@ -458,18 +521,27 @@ export function renderTemplate(
 ): RenderedMail {
   const language = data.language === "si" || data.language === "ta" ? data.language : "en";
   const definition = definitionForLocale(template, language);
-  const name = stringValue(data.name) || "there";
+  const fallback = MAIL_FALLBACK_COPY[language];
+  const name = stringValue(data.name) || stringValue(data.buyerName) || stringValue(data.businessName) || "there";
   const code = stringValue(data.code);
   const websiteUrl = safeWebUrl(context.websiteUrl) || DEFAULT_WEBSITE_URL;
   const buyerPortalUrl = safeWebUrl(context.buyerPortalUrl) || websiteUrl;
   const supportEmail = stringValue(context.supportEmail) || DEFAULT_SUPPORT_EMAIL;
-  const currentYear = context.currentYear ?? new Date().getUTCFullYear();
+  const currentYear = Number.isFinite(context.currentYear) ? context.currentYear : new Date().getUTCFullYear();
   const labels = MAIL_UI_LABELS[language];
   const details = templateDetails(template, data, language);
   const actionUrl = actionUrlForTemplate(definition, data, buyerPortalUrl);
+  const otpTemplate = template === "buyer-verification-otp" || template === "admin-otp" || template === "super-admin-otp";
+  const secureActionTemplate = template === "verify-email" || template === "reset-password";
+  const recoveryText = !code && otpTemplate
+    ? fallback.missingOtp
+    : !actionUrl && secureActionTemplate
+      ? fallback.missingSecureAction
+      : "";
   const detailText = details.map(([label, value]) => `${label}: ${value}`).join("\n");
   const codeText = code ? `\n\n${labels.verificationCode}: ${code}` : "";
   const actionText = definition.actionLabel && actionUrl ? `\n\n${definition.actionLabel}: ${actionUrl}` : "";
+  const recoveryTextBlock = recoveryText ? `\n\n${recoveryText}` : "";
   const securityText = definition.securityNote ? `\n\n${labels.securityNotice}: ${definition.securityNote}` : "";
   const text = [
     definition.title,
@@ -480,6 +552,7 @@ export function renderTemplate(
     detailText ? `\n${detailText}` : "",
     codeText,
     actionText,
+    recoveryTextBlock,
     securityText,
     "",
     `${labels.regards},`,
@@ -529,6 +602,7 @@ export function renderTemplate(
               ${detailsHtml(details)}
               ${codeHtml(code, labels.verificationCode)}
               ${actionHtml(definition.actionLabel, actionUrl)}
+              ${recoveryText ? `<p style="margin:20px 0 0;color:#697488;font-size:13px;line-height:20px;">${escapeHtml(recoveryText)}</p>` : ""}
               ${definition.securityNote ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 0;"><tr><td style="padding:14px 16px;background:${BRAND_RED_SOFT};color:#651015;font-size:12px;line-height:19px;border-left:3px solid ${BRAND_RED_DARK};"><strong>${escapeHtml(labels.securityNotice)}:</strong> ${escapeHtml(definition.securityNote)}</td></tr></table>` : ""}
               <p style="margin:28px 0 0;color:#3d4654;font-size:14px;line-height:22px;">${escapeHtml(labels.regards)},<br><strong style="color:${BRAND_BLACK};">Alpha Trade Centre</strong></p>
             </td>

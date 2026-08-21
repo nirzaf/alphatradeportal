@@ -1,0 +1,24 @@
+# Optional critical-event sink. Load this file only when AWS_CLOUDWATCH_ENABLED=true.
+# The main Vector config owns the docker source and JSON enrichment transform.
+
+[transforms.aws_critical]
+type = "filter"
+inputs = ["enrich"]
+condition = '''
+  (.level == "warn" || .level == "error") ||
+  (exists(.status_code) && .status_code >= 500) ||
+  (.action == "worker.supervision_failed") ||
+  (.action == "email.outbox.backlog" && .warning == true) ||
+  (is_string(.action) && contains(.action, "storage") && .outcome == "failure")
+'''
+
+[sinks.cloudwatch]
+type = "aws_cloudwatch_logs"
+inputs = ["aws_critical"]
+group_name = "${AWS_CLOUDWATCH_LOG_GROUP}"
+stream_name = "{{ service }}"
+region = "${AWS_DEFAULT_REGION}"
+create_missing_group = false
+create_missing_stream = true
+healthcheck.enabled = false
+encoding.codec = "json"

@@ -76,7 +76,7 @@ export default function Dialog({
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
       event.preventDefault();
-      last.focus();
+      first.focus();
     }
   }
 

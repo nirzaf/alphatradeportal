@@ -35,7 +35,7 @@ function defaultFilterState() {
 }
 
 export default function CommunicationUsagePanel() {
-  const { t } = useLanguage();
+  const { t, formatNumber } = useLanguage();
   const defaults = useMemo(defaultFilterState, []);
   const [filterMode, setFilterMode] = useState<"dateRange" | "month">("dateRange");
   const [fromDate, setFromDate] = useState(defaults.fromDate);
@@ -171,6 +171,8 @@ export default function CommunicationUsagePanel() {
                   />
                   <input
                     aria-label={t("fromDate")}
+                    name="communication-from-date"
+                    autoComplete="off"
                     type="date"
                     value={fromDate}
                     max={toDate}
@@ -189,6 +191,8 @@ export default function CommunicationUsagePanel() {
                   />
                   <input
                     aria-label={t("toDate")}
+                    name="communication-to-date"
+                    autoComplete="off"
                     type="date"
                     value={toDate}
                     min={fromDate}
@@ -209,6 +213,8 @@ export default function CommunicationUsagePanel() {
                 />
                 <input
                   aria-label={t("selectMonth")}
+                  name="communication-month"
+                  autoComplete="off"
                   type="month"
                   value={month}
                   onChange={(event) => setMonth(event.target.value)}
@@ -263,7 +269,7 @@ export default function CommunicationUsagePanel() {
               <strong
                 className={`mt-2 block font-display text-2xl font-extrabold leading-none tabular-nums ${metric.tone}`}
               >
-                {loading ? "—" : metric.value.toLocaleString()}
+                {loading ? "—" : formatNumber(metric.value)}
               </strong>
             </article>
           );

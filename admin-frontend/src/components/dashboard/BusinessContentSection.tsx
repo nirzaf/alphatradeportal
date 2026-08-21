@@ -166,9 +166,11 @@ export default function BusinessContentSection({ onSaved }: Props) {
                 type="text"
                 value={bannerUrl}
                 onChange={(event) => update("promo_banner_url", event.target.value)}
-                placeholder="https://... /uploads/..."
+                name="promo-banner-url"
+                autoComplete="url"
+                placeholder="https://example.com/banner.webp"
                 aria-label={t("promoBannerUrl")}
-                className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/10"
+                className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition-[background-color,border-color,color,box-shadow] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
               />
               {Boolean(bannerUrl) && (
                 <button
@@ -230,6 +232,8 @@ export default function BusinessContentSection({ onSaved }: Props) {
                 src={bannerUrl}
                 alt={t("promoBanner")}
                 className="size-full object-cover"
+                width={1200}
+                height={514}
               />
             </div>
           )}

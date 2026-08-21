@@ -50,9 +50,58 @@ def test_validate_production_env_passes_valid_config(tmp_path: Path):
         "SMS_PROVIDER=textlk\n"
         "TEXTLK_API_TOKEN=6597|token\n"
         "TEXTLK_SENDER_ID=AlphaTrade\n"
+        "HEALTH_MONITOR_PUBLIC=true\n"
+        "HEALTH_MONITOR_INTERVAL_SECONDS=300\n"
+        "HEALTH_MONITOR_TIMEOUT_SECONDS=5\n"
+        "HEALTH_MONITOR_MAX_ATTEMPTS=2\n"
     )
     errors = validate_production_env(env_file)
     assert errors == []
+
+
+def test_validate_production_env_rejects_invalid_health_monitor_settings(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ENVIRONMENT=production\n"
+        "BASE_DOMAIN=alphatradecentre.com\n"
+        "DB_PASSWORD=real-secure-password\n"
+        "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
+        "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
+        "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "INVOICE_SIGNING_SECRET=real-invoice-signing-secret-1234567890\n"
+        "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
+        "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
+        "MAIL_PROVIDER=resend\n"
+        "RESEND_API_KEY=re_123456789\n"
+        "HEALTH_MONITOR_PUBLIC=maybe\n"
+        "HEALTH_MONITOR_TIMEOUT_SECONDS=60\n"
+    )
+    errors = validate_production_env(env_file)
+    assert any("HEALTH_MONITOR_PUBLIC" in error for error in errors)
+    assert any("HEALTH_MONITOR_TIMEOUT_SECONDS" in error for error in errors)
+
+
+def test_validate_production_env_requires_cloudwatch_credentials_when_enabled(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ENVIRONMENT=production\n"
+        "BASE_DOMAIN=alphatradecentre.com\n"
+        "DB_PASSWORD=real-secure-password\n"
+        "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
+        "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
+        "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "INVOICE_SIGNING_SECRET=real-invoice-signing-secret-1234567890\n"
+        "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
+        "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
+        "MAIL_PROVIDER=resend\n"
+        "RESEND_API_KEY=re_123456789\n"
+        "AWS_CLOUDWATCH_ENABLED=true\n"
+        "AWS_DEFAULT_REGION=us-east-1\n"
+        "AWS_CLOUDWATCH_LOG_GROUP=/alphatrade/production\n"
+    )
+    errors = validate_production_env(env_file)
+    assert any("AWS_ACCESS_KEY_ID" in error for error in errors)
+    assert any("AWS_SECRET_ACCESS_KEY" in error for error in errors)
 
 
 def test_validate_production_env_requires_invoice_signing_secret(tmp_path: Path):

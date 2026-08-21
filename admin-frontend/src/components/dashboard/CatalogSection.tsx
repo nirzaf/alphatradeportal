@@ -104,7 +104,7 @@ export default function CatalogSection({ products, categories, loading, error, p
                     <div className="flex items-center shrink-0" aria-hidden="true">
                       {images.slice(0, 3).map((url, idx) => (
                         <span key={url} className={`size-10 rounded-lg overflow-hidden border-2 border-white shadow-2xs bg-slate-100 flex items-center justify-center shrink-0 ${idx > 0 ? "-ml-3" : ""}`}>
-                          <img src={url} alt="" className="size-full object-cover" loading="lazy" decoding="async" />
+                          <img src={url} alt="" className="size-full object-cover" width={80} height={80} loading="lazy" decoding="async" />
                         </span>
                       ))}
                       {!images.length && (

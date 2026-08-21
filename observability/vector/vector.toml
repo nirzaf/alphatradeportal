@@ -2,7 +2,7 @@ data_dir = "/var/lib/vector"
 
 [sources.docker_logs]
 type = "docker_logs"
-include_containers = ["alphatrade-app", "alphatrade-auth", "alphatrade-nginx", "alphatrade-db", "alphatrade-loki", "alphatrade-vector"]
+include_containers = ["alphatrade-app", "alphatrade-auth", "alphatrade-nginx", "alphatrade-db", "alphatrade-loki", "alphatrade-vector", "ckc-worker-1", "alphatrade-health-monitor"]
 exclude_containers = []
 
 [transforms.decode_json]
@@ -113,6 +113,9 @@ if is_object(.message) {
   }
   if exists(.message.failed) {
     .failed = to_int!(.message.failed)
+  }
+  if exists(.message.warning) && is_boolean(.message.warning) {
+    .warning = .message.warning
   }
 }
 

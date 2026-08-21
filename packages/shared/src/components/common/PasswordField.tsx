@@ -78,14 +78,14 @@ export default function PasswordField({
   }
 
   return (
-    <div className="passwordField grid gap-2 text-ink text-sm font-bold">
+    <div className="passwordField min-w-0 grid gap-2 text-ink text-sm font-bold">
       <label
         className="block text-ink-muted text-[13px] leading-snug"
         htmlFor={inputId}
       >
         {label}
       </label>
-      <div className="relative h-12 pr-[52px] flex items-center rounded-xl border border-border bg-white pl-3.5 gap-2.5 text-ink-subtle focus-within:border-brand-dark focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.15)]">
+      <div className="relative h-12 w-full min-w-0 pr-[52px] flex items-center rounded-xl border border-border bg-white pl-3.5 gap-2.5 text-ink-subtle focus-within:border-brand-dark focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.15)]">
         <input
           ref={inputRef}
           {...inputProps}

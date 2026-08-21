@@ -187,7 +187,9 @@ export default function Header({
                 ? `catalog-search-option-${searchSuggestions[activeSuggestion]?.id}`
                 : undefined
             }
-            className="w-full min-h-[42px] pl-10 pr-10 py-2 text-sm text-slate-900 bg-slate-100 hover:bg-slate-100/80 focus:bg-white border border-transparent focus:border-brand rounded-xl transition-all outline-none focus:ring-3 focus:ring-brand/20"
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full min-h-[42px] pl-10 pr-10 py-2 text-sm text-slate-900 bg-slate-100 hover:bg-slate-100/80 focus-visible:bg-white border border-transparent focus-visible:border-brand rounded-xl transition-[background-color,border-color,box-shadow,color] outline-none focus-visible:ring-3 focus-visible:ring-brand/20"
           />
           {searchQuery && (
             <div className="absolute right-2.5 flex items-center">
@@ -223,7 +225,7 @@ export default function Header({
                 >
                   <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
                     {product.image || product.images[0] ? (
-                      <img src={product.image || product.images[0]} alt="" className="size-full object-cover" />
+                      <img src={product.image || product.images[0]} alt="" className="size-full object-cover" width={88} height={88} />
                     ) : (
                       <Package size={18} className="text-slate-400" aria-hidden="true" />
                     )}
@@ -248,7 +250,7 @@ export default function Header({
           <button
             type="button"
             className={cn(
-              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
+              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-[background-color,color,box-shadow] cursor-pointer",
               view === "catalog"
                 ? "bg-white text-slate-900 shadow-2xs"
                 : "text-slate-500 hover:text-slate-900"
@@ -263,7 +265,7 @@ export default function Header({
           <button
             type="button"
             className={cn(
-              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
+              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-[background-color,color,box-shadow] cursor-pointer",
               view === "buyer"
                 ? "bg-white text-slate-900 shadow-2xs"
                 : "text-slate-500 hover:text-slate-900"
@@ -300,7 +302,7 @@ export default function Header({
           {/* Account Menu */}
           <div className="relative" ref={accountMenuRef}>
             <button
-              className="flex items-center gap-2.5 p-1.5 pl-2 pr-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="flex items-center gap-2.5 p-1.5 pl-2 pr-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               aria-expanded={accountMenuOpen}
               aria-haspopup="menu"
@@ -370,7 +372,7 @@ export default function Header({
 
           {/* Cart Button */}
           <button
-            className="relative flex items-center gap-2.5 px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className="relative flex items-center gap-2.5 px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-[background-color,box-shadow,transform] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
             onClick={() => setCartOpen(true)}
             aria-label={t("shoppingCart")}
           >

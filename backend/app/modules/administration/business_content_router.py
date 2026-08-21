@@ -199,6 +199,7 @@ async def broadcast_promo_banner(
                 template=email_template,
                 recipient=buyer.email,
                 data={
+                    "name": buyer.contact_name or buyer.business_name or "",
                     "buyerName": buyer.contact_name or buyer.business_name,
                     "businessName": buyer.business_name,
                     "campaignType": campaign_type,

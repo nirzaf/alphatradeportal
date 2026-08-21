@@ -83,6 +83,7 @@ without that header are redirected.
 | `loki-init` | `alphatrade-loki-init` | Successful one-shot ownership setup |
 | `loki` | `alphatrade-loki` | Long-running when observability profile is active |
 | `vector` | `alphatrade-vector` | Long-running when observability profile is active |
+| `health-monitor` | `alphatrade-health-monitor` | Long-running five-minute health probes when observability profile is active |
 | `grafana` | `alphatrade-grafana` | Long-running when observability profile is active |
 
 Service state is authoritative only when observed:
@@ -181,18 +182,32 @@ probe its database, session flow, or JWKS behavior.
 
 ## Logging topology
 
-Vector reads the Docker socket read-only and currently selects only:
+Vector reads the Docker socket read-only and selects only AlphaTrade containers:
 
 - `alphatrade-app`;
 - `alphatrade-auth`;
 - `alphatrade-nginx`;
 - `alphatrade-db`;
-- `alphatrade-loki`; and
-- `alphatrade-vector`.
+- `alphatrade-loki`;
+- `alphatrade-vector`;
+- `ckc-worker-1`; and
+- `alphatrade-health-monitor`.
 
-Worker, RustFS, and Grafana logs are not sent to Loki by the current
-configuration. Use bounded Compose logs for those services. Do not claim a
-browser-to-worker Loki trace until the worker is added to Vector and verified.
+RustFS and Grafana logs are not sent to Loki by the current configuration. Use
+bounded Compose logs for those services. The health monitor uses only Python's
+standard library and emits JSON to stdout; it checks the buyer, Admin, Super
+Admin, readiness, and JWKS surfaces with a five-second timeout and one retry.
+Production defaults to public edge URLs; local development uses the internal
+Compose routes. It is a local/self-hosted signal, not independent proof that
+the VPS itself is reachable.
+
+The local monitoring path is the default and remains complete without cloud
+credentials. An optional off-host path is provisioned separately in
+`docs/AWS_MONITORING.md`: Vector can forward only critical structured events
+to `/alphatrade/production`, while an AWS Lambda checks the public surfaces
+from outside the VPS every five minutes and publishes alarm transitions to
+the existing SNS topic. The Vector cloud sink is disabled unless
+`AWS_CLOUDWATCH_ENABLED=true` is explicitly set in the production environment.
 
 Loki and Grafana host ports remain loopback-only. Super Admin log routes are
 authenticated and canonical under `/api/v1/super-admin/logs`.

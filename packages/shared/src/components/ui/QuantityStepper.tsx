@@ -104,7 +104,7 @@ export function QuantityStepper({
         value={typedValue}
         onChange={handleInputChange}
         onBlur={handleBlur}
-        className="w-12 h-9 text-center font-display font-bold text-sm text-ink bg-surface border-x border-border focus:outline-none focus:ring-1 focus:ring-brand focus:z-10 disabled:bg-surface-muted"
+        className="w-12 h-9 text-center font-display font-bold text-sm text-ink bg-surface border-x border-border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand focus-visible:z-10 disabled:bg-surface-muted"
       />
 
       <button
