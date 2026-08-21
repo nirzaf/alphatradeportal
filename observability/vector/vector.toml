@@ -25,7 +25,7 @@ source = '''
 .component = .service
 
 if is_string(.timestamp) {
-  parsed_ts, ts_error = parse_timestamp(.timestamp)
+  parsed_ts, ts_error = parse_timestamp(.timestamp, format: "%+")
   if ts_error == null {
     .timestamp = parsed_ts
   }
@@ -51,7 +51,7 @@ if is_object(.message) {
     .action = .message.action
   }
   if exists(.message.level) && is_string(.message.level) {
-    .level = downcase!(to_string!(.message.level))
+    .level = downcase(to_string!(.message.level))
   }
   if exists(.message.status_code) {
     .status_code = to_int!(.message.status_code)
@@ -102,7 +102,7 @@ if is_object(.message) {
     .outcome = "failure"
   } else if exists(.message.status_code) {
     .outcome = "success"
-  } else if exists(.message.level) && contains(downcase!(to_string!(.message.level)), "error") {
+  } else if exists(.message.level) && contains(downcase(to_string!(.message.level)), "error") {
     .outcome = "failure"
   }
   if exists(.message.log_type) && is_string(.message.log_type) {
@@ -128,9 +128,9 @@ if !exists(.timestamp) {
 }
 
 if !exists(.level) {
-  if exists(.status_code) && .status_code >= 500 {
+  if exists(.status_code) && (to_int(.status_code) ?? 0) >= 500 {
     .level = "error"
-  } else if exists(.status_code) && .status_code >= 400 {
+  } else if exists(.status_code) && (to_int(.status_code) ?? 0) >= 400 {
     .level = "warn"
   } else {
     .level = "info"

@@ -6,10 +6,10 @@ type = "filter"
 inputs = ["enrich"]
 condition = '''
   (.level == "warn" || .level == "error") ||
-  (exists(.status_code) && .status_code >= 500) ||
+  (exists(.status_code) && (to_int(.status_code) ?? 0) >= 500) ||
   (.action == "worker.supervision_failed") ||
   (.action == "email.outbox.backlog" && .warning == true) ||
-  (is_string(.action) && contains(.action, "storage") && .outcome == "failure")
+  (is_string(.action) && contains(to_string!(.action), "storage") && .outcome == "failure")
 '''
 
 [sinks.cloudwatch]
