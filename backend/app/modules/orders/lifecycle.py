@@ -200,14 +200,23 @@ async def transition_order_lifecycle(
     job_type: str | None = None,
     attempt: int | None = None,
     locked_order: Order | None = None,
+    order_lock_held: bool = False,
 ) -> OrderTransitionResult:
-    order = locked_order
-    if order is None:
-        order = (
-            await db.execute(select(Order).where(Order.id == order_id).with_for_update())
-        ).scalar_one_or_none()
-    elif order.id != order_id:
+    if locked_order is not None and locked_order.id != order_id:
         raise OrderLifecycleError("ORDER_NOT_FOUND")
+    if locked_order is not None:
+        if not order_lock_held:
+            raise OrderLifecycleError("ORDER_ROW_LOCK_REQUIRED")
+        order = locked_order
+    else:
+        order = (
+            await db.execute(
+                select(Order)
+                .where(Order.id == order_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
     if order is None or (expected_buyer_id is not None and order.buyer_id != expected_buyer_id):
         raise OrderLifecycleError("ORDER_NOT_FOUND")
     previous_status = order.status
@@ -228,6 +237,11 @@ async def transition_order_lifecycle(
         runtime_values if runtime_values is not None else await get_runtime_values(db)
     )
     enable_inventory = bool(effective_values.get("enable_inventory", False))
+    reservation_active = (
+        enable_inventory
+        if order.inventory_reservation_active is None
+        else bool(order.inventory_reservation_active)
+    )
     items = list(
         (
             await db.execute(
@@ -252,7 +266,7 @@ async def transition_order_lifecycle(
             to_status,
             order_id=order.id,
             request_id=request_id or job_id,
-            enable_inventory=enable_inventory,
+            enable_inventory=reservation_active,
         )
     except InventoryError as error:
         raise OrderLifecycleError(error.code) from error
@@ -264,6 +278,10 @@ async def transition_order_lifecycle(
     # The generated invoice represents the newly approved state, not the old
     # submitted/rejected state held by the locked ORM object.
     order.status = to_status
+    if to_status in {"cancelled", "rejected", "dispatched"}:
+        order.inventory_reservation_active = False
+    elif allow_override and previous_status == "rejected" and to_status == "approved":
+        order.inventory_reservation_active = enable_inventory
     if to_status == "approved":
         await _issue_invoice(
             db,

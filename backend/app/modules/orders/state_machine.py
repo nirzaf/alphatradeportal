@@ -32,8 +32,8 @@ REASON_REQUIRED = {"rejected", "cancelled"}
 
 
 def is_valid_transition(from_status: str, to_status: str, *, allow_override: bool = False) -> bool:
-    if allow_override and (from_status, to_status) in ORDER_OVERRIDE_TRANSITIONS:
-        return True
+    if allow_override:
+        return (from_status, to_status) in ORDER_OVERRIDE_TRANSITIONS
     return to_status in ORDER_TRANSITIONS.get(from_status, set())
 
 

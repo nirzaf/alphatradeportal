@@ -446,6 +446,29 @@ async def _revoke_sessions(target: User) -> None:
         raise HTTPException(status_code=502, detail="AUTH_SERVICE_ACTION_FAILED") from exc
 
 
+async def _revoke_sessions_after_status_commit(
+    target: User,
+    *,
+    request_id: str | None,
+) -> None:
+    """Best-effort defense in depth after portal status is authoritative."""
+    if not target.auth_user_id:
+        return
+    try:
+        await auth_invoke(target.auth_user_id, "revoke-sessions")
+    except (AuthAdminServiceError, httpx.HTTPError) as exc:
+        log_event(
+            action="account.sessions.revoke_failed",
+            status=502,
+            level="ERROR",
+            status_code=502,
+            message="Sessions could not be revoked after account restriction",
+            target_user_id=target.id,
+            request_id=request_id,
+            error_type=type(exc).__name__,
+        )
+
+
 @router.get("/users", response_model=SuperAdminUserList)
 async def list_users(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -539,7 +562,7 @@ async def update_user_status(
     await audit_service.record_event(db, event_type="super_admin_user_status_changed", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, previous={"status": previous}, new={"status": body.status}, reason=body.reason, request_id=request_id, ip_address=request.client.host if request.client else None)
     db.add(AuthAuditLog(auth_user_id=target.auth_user_id, portal_user_id=target.id, actor_user_id=super_admin.id, event_type="super_admin_status_changed", outcome="success", metadata_json={"previous_status": previous, "status": body.status, "reason": body.reason}))
     await db.commit()
-    await _revoke_sessions(target)
+    await _revoke_sessions_after_status_commit(target, request_id=request_id)
     return {"ok": True}
 
 
@@ -657,7 +680,7 @@ async def bulk_update_status(body: BulkStatusRequest, request: Request, db: Anno
     await db.commit()
     try:
         await revoke_sessions_batch(auth_user_ids)
-    except AuthAdminServiceError:
+    except (AuthAdminServiceError, httpx.HTTPError) as exc:
         log_event(
             action="accounts.sessions.bulk_revoke_failed",
             status=502,
@@ -666,6 +689,7 @@ async def bulk_update_status(body: BulkStatusRequest, request: Request, db: Anno
             message="Sessions could not be revoked after bulk status changes",
             target_count=len(auth_user_ids),
             request_id=request_id,
+            error_type=type(exc).__name__,
         )
     return {"updated": updated}
 

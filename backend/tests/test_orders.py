@@ -108,6 +108,7 @@ def test_create_order_starts_submitted_with_snapshots(client, buyer_identity):
     assert body["total"] == "1250.00"
     order = next(item for item in session_products.added if isinstance(item, Order))
     assert order.status == "submitted"
+    assert order.inventory_reservation_active is False
     assert order.business_name == "Test Business"
     line = next(item for item in session_products.added if isinstance(item, OrderItem))
     assert line.sku == "SKU-10"
@@ -165,13 +166,16 @@ def test_create_order_reserves_stock_when_inventory_enabled(client, buyer_identi
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user()
     product = make_product(stock=10)
-    queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
+    order_session = FakeSession([FakeResult(rows=[product])])
+    queue(client, FakeSession([FakeResult(buyer)]), order_session)
 
     response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 4}]})
 
     assert response.status_code == 200
     assert product.reserved_stock == 4
     assert product.stock == 10  # on-hand untouched until shipment
+    order = next(item for item in order_session.added if isinstance(item, Order))
+    assert order.inventory_reservation_active is True
 
 
 def test_create_order_enforces_order_increment(client, buyer_identity):
@@ -516,10 +520,11 @@ def test_admin_approve_records_history(client, admin_identity):
 # ------------------------------------------------- cancellation & dispatch
 
 
-def test_admin_cancel_approved_order_releases_reserved_stock(client, admin_identity, monkeypatch):
-    monkeypatch.setattr(settings, "enable_inventory", True)
+def test_admin_cancel_releases_persisted_reservation_after_runtime_flag_is_disabled(client, admin_identity, monkeypatch):
+    monkeypatch.setattr(settings, "enable_inventory", False)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(buyer_id=1, status="approved")
+    order.inventory_reservation_active = True
     item = OrderItem(
         id=1, order_id=1, product_id=10, quantity=5, unit_price=Decimal("250.00"), fulfilled_quantity=0
     )
@@ -541,6 +546,7 @@ def test_admin_cancel_approved_order_releases_reserved_stock(client, admin_ident
     assert order.cancel_reason == "Buyer requested"
     assert product.reserved_stock == 0
     assert product.stock == 10  # on-hand stock is untouched by cancellation
+    assert order.inventory_reservation_active is False
 
 
 def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_identity, monkeypatch):
@@ -567,6 +573,7 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
     assert order.status == "dispatched"
     assert product.stock == 5
     assert product.reserved_stock == 0
+    assert order.inventory_reservation_active is False
 
 
 def test_admin_alter_order_reduces_quantity_and_releases_inventory(client, admin_identity, monkeypatch):

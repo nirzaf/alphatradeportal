@@ -156,10 +156,16 @@ for (const [name, statuses] of [
     failures.push(`could not derive ${name} statuses for lifecycle documentation check`);
     continue;
   }
-  for (const status of statuses) {
-    if (!lifecycleDocument.includes(`\`${status}\``)) {
-      failures.push(`docs/BUSINESS_LIFECYCLES.md: missing canonical ${name} status ${status}`);
-    }
+  const documentedMatch = lifecycleDocument.match(
+    new RegExp(`Canonical ${name} statuses:([\\s\\S]*?)\\.\\n`),
+  );
+  const documentedStatuses = documentedMatch
+    ? [...documentedMatch[1].matchAll(/`([a-z_]+)`/g)].map((item) => item[1]).sort()
+    : [];
+  if (JSON.stringify(documentedStatuses) !== JSON.stringify(statuses)) {
+    failures.push(
+      `docs/BUSINESS_LIFECYCLES.md: canonical ${name} statuses ${JSON.stringify(documentedStatuses)} do not match executable ${JSON.stringify(statuses)}`,
+    );
   }
 }
 
@@ -173,6 +179,7 @@ if (/dispatched\s*->\s*cancelled/.test(businessFlow)) {
 for (const requiredEdge of [
   "submitted -> approved",
   "submitted -> rejected_order",
+  "approved -> processing",
   "processing -> dispatched",
   "dispatched -> delivered",
 ]) {

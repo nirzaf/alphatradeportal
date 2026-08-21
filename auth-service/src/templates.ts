@@ -125,7 +125,7 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     securityNote: "Access remains unavailable until an administrator reactivates the account.",
   },
   "account-disabled": {
-    subject: "Your ALPHA TRADE CENTRE account is disabled",
+    subject: "Your ALPHA TRADE CENTRE account is unavailable",
     title: "Account access unavailable",
     preheader: "Your Alpha Trade Centre buyer account has been disabled.",
     message: "Your buyer account is currently unavailable. Review the details below and contact Alpha Trade Centre support if you need the decision reviewed.",

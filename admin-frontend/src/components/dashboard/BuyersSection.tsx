@@ -49,6 +49,7 @@ export default function BuyersSection({
         return "bg-emerald-50 text-emerald-700 border-emerald-200";
       case "pending":
       case "pending_approval":
+      case "email_unverified":
         return "bg-amber-50 text-amber-700 border-amber-200";
       case "suspended":
         return "bg-red-50 text-red-700 border-red-200";
@@ -117,6 +118,8 @@ export default function BuyersSection({
             <option value="">{t("allStatuses")}</option>
             {[
               ["active", t("active")],
+              ["email_unverified", t("pending")],
+              ["pending", t("pending")],
               ["pending_approval", t("pending")],
               ["suspended", t("suspended")],
               ["disabled", t("disabled")],

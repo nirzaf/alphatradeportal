@@ -1146,6 +1146,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   >
                     <option value="">{t("allStatuses")}</option>
                     <option value="active">{t("active")}</option>
+                    <option value="email_unverified">{t("pending")}</option>
+                    <option value="pending">{t("pending")}</option>
                     <option value="pending_approval">{t("pending")}</option>
                     <option value="rejected">{t("rejected")}</option>
                     <option value="suspended">{t("suspended")}</option>

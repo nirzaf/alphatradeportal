@@ -319,6 +319,7 @@ async def _apply_status_update(
             request_id=request.headers.get("x-request-id"),
             ip_address=request.client.host if request.client else None,
             locked_order=order,
+            order_lock_held=True,
         )
     except OrderLifecycleError as error:
         raise HTTPException(
@@ -546,10 +547,15 @@ async def alter_order(
 
     runtime_values = await get_runtime_values(db)
     if released_items:
+        reservation_active = (
+            bool(runtime_values.get("enable_inventory", False))
+            if order.inventory_reservation_active is None
+            else bool(order.inventory_reservation_active)
+        )
         await release_reservations_for_items(
             db,
             released_items,
-            enable_inventory=bool(runtime_values.get("enable_inventory", False)),
+            enable_inventory=reservation_active,
         )
 
     # Recalculate remaining items
@@ -777,6 +783,7 @@ async def record_shipment(
                 request_id=request.headers.get("x-request-id"),
                 ip_address=request.client.host if request.client else None,
                 locked_order=order,
+                order_lock_held=True,
             )
             order = transition.order
         except OrderLifecycleError as error:

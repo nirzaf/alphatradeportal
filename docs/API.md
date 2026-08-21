@@ -63,7 +63,8 @@ dependencies).
   authoritative if an operation-level security annotation has not yet caught
   up with those mixed/public authentication modes.
 - Non-active accounts receive `403` with one of
-  `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`.
+  `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_REJECTED`, `ACCOUNT_SUSPENDED`,
+  `ACCOUNT_DISABLED`.
 - **Admin routes** (`/api/v1/admin/**`) additionally require the `admin` role
   and completion of the current session's **Admin email OTP** gate. The auth
   service records this in `mfaVerifiedAt` and emits the compatibility JWT claim

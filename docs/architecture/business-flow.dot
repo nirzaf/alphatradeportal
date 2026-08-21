@@ -30,7 +30,7 @@ digraph business_lifecycle {
     disabled -> active;
     rejected_account -> active [label="reconsider + reason"];
     register -> email_verify [label="when real email supplied"];
-    email_verify -> active [label="does not grant approval", style=dashed];
+    email_verify -> profile [label="identity signal only", style=dashed];
   }
 
   subgraph cluster_order {
@@ -71,6 +71,7 @@ digraph business_lifecycle {
   rejected_order -> override;
   override -> rejected_order [label="approved → rejected"];
   override -> approved [label="rejected → approved"];
+  override -> inventory [label="rejected → approved: reserve full Q"];
 
   submitted -> inventory [label="reserve"];
   rejected_order -> inventory [label="release"];
@@ -95,6 +96,9 @@ digraph business_lifecycle {
   processing -> durable_effects;
   dispatched -> durable_effects;
   delivered -> durable_effects;
+  cancelled_submitted -> durable_effects;
+  cancelled_approved -> durable_effects;
+  cancelled_processing -> durable_effects;
   durable_effects -> providers;
 
   delivered -> payment [style=dashed];

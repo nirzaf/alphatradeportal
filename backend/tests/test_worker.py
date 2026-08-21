@@ -146,6 +146,7 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
     monkeypatch.setattr(root_worker, "media_enhancement_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "product_upload_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "reservation_expiry_worker_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "invoice_cleanup_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "engine", MockEngine())
 
     with pytest.raises(ExceptionGroup) as exc_info:

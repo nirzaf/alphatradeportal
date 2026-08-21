@@ -205,6 +205,7 @@ async def test_invoice_cache_upload_runs_from_worker_after_business_commit(monke
 
     session = RecordingSession([
         FakeResult(rows=[row]),
+        FakeResult(),
         FakeResult(order),
         FakeResult(rows=[order_item]),
         FakeResult(),
@@ -222,7 +223,7 @@ async def test_invoice_cleanup_failure_leaves_archived_row_retryable(monkeypatch
         return False
 
     monkeypatch.setattr("app.modules.orders.invoice_cleanup.delete_storage_object", fail_delete)
-    session = FakeSession([FakeResult(rows=[row])])
+    session = FakeSession([FakeResult(rows=[row]), FakeResult(), FakeResult()])
     assert await cleanup_archived_invoices(session) == 0
     assert session.results == []
 
@@ -237,7 +238,7 @@ async def test_invoice_cleanup_marks_archived_object_deleted_after_storage_succe
         return True
 
     monkeypatch.setattr("app.modules.orders.invoice_cleanup.delete_storage_object", delete)
-    session = FakeSession([FakeResult(rows=[row]), FakeResult()])
+    session = FakeSession([FakeResult(rows=[row]), FakeResult(), FakeResult()])
     assert await cleanup_archived_invoices(session) == 1
     assert deleted == [row.object_key]
     assert session.results == []

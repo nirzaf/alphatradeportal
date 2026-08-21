@@ -69,6 +69,12 @@ def upgrade() -> None:
         "orders",
         sa.Column("invoice_version", sa.Integer(), nullable=False, server_default="0"),
     )
+    # Historical orders are intentionally left NULL because the runtime flag
+    # used when each order was submitted cannot be reconstructed safely.
+    op.add_column(
+        "orders",
+        sa.Column("inventory_reservation_active", sa.Boolean(), nullable=True),
+    )
     op.add_column("orders", sa.Column("invoice_revoked_at", sa.DateTime(timezone=True), nullable=True))
     op.execute(
         "UPDATE orders SET invoice_version = 1 "
@@ -79,6 +85,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_constraint(op.f("ck_orders_invoice_version_nonnegative"), "orders", type_="check")
+    op.drop_column("orders", "inventory_reservation_active")
     op.drop_column("orders", "invoice_revoked_at")
     op.drop_column("orders", "invoice_version")
     op.drop_constraint(op.f("ck_portal_users_valid_status"), "portal_users", type_="check")

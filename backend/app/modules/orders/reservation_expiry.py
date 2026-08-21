@@ -71,6 +71,7 @@ async def release_expired_reservations(
             job_type=job_type,
             attempt=attempt,
             locked_order=order,
+            order_lock_held=True,
         )
     log_event(
         action="inventory.reservations.released",

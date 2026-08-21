@@ -307,11 +307,12 @@ async def test_product_patch_persists_description(monkeypatch):
     monkeypatch.setattr(products, "record_audit_event", no_op)
     product = make_product()
     product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
+    category = ProductCategory(id=1, name="Beverages", active=True)
     result = await patch_product(
         product.id,
         ProductPatch(description="  Updated product description  "),
         request(),
-        FakeSession([FakeResult(product)]),
+        FakeSession([FakeResult(product), FakeResult(category), FakeResult(product)]),
         make_user(role="admin"),
     )
     assert product.description == "Updated product description"
@@ -323,13 +324,14 @@ async def test_product_patch_rejects_a_stale_editor_before_applying_changes():
     product = make_product()
     product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
     stale_timestamp = product.updated_at - timedelta(minutes=1)
+    category = ProductCategory(id=1, name="Beverages", active=True)
 
     with pytest.raises(HTTPException) as error:
         await patch_product(
             product.id,
             ProductPatch(name="Changed elsewhere", expected_updated_at=stale_timestamp),
             request(),
-            FakeSession([FakeResult(product)]),
+            FakeSession([FakeResult(product), FakeResult(category), FakeResult(product)]),
             make_user(role="admin"),
         )
 

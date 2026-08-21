@@ -12,6 +12,7 @@ from app.modules.inventory.services import (
     lock_and_validate_products_for_order,
     reserve_stock_for_items,
 )
+from app.modules.orders.state_machine import is_valid_transition
 from app.modules.orders.models import OrderItem
 from app.platform.settings.config import settings
 
@@ -102,6 +103,13 @@ async def test_reapproval_rereserves_full_current_quantity():
     )
     assert stocked.stock == 100
     assert stocked.reserved_stock == 10
+
+
+def test_super_admin_override_cannot_fall_through_to_normal_transitions():
+    assert is_valid_transition("approved", "rejected", allow_override=True)
+    assert is_valid_transition("rejected", "approved", allow_override=True)
+    assert not is_valid_transition("submitted", "approved", allow_override=True)
+    assert not is_valid_transition("submitted", "rejected", allow_override=True)
 
 
 @pytest.mark.asyncio

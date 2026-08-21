@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from fastapi import HTTPException
 from types import SimpleNamespace
@@ -243,7 +244,11 @@ async def test_super_admin_nonbuyer_restriction_persists_reason_audit_and_revoca
     monkeypatch.setattr(administration_router, "_require_user_confirmation", no_op)
     monkeypatch.setattr(administration_router, "_guard_target", no_op)
     monkeypatch.setattr(administration_router.audit_service, "record_event", audit)
-    monkeypatch.setattr(administration_router, "_revoke_sessions", revoke)
+    monkeypatch.setattr(
+        administration_router,
+        "_revoke_sessions_after_status_commit",
+        lambda target, request_id=None: revoke(target),
+    )
     response = await administration_router.update_user_status(
         2,
         StatusRequest(status="disabled", reason="Access removed by security review", confirmation="USER 2"),
@@ -256,3 +261,25 @@ async def test_super_admin_nonbuyer_restriction_persists_reason_audit_and_revoca
     assert admin.status_reason == "Access removed by security review"
     assert any(call.get("event_type") == "super_admin_user_status_changed" for call in calls)
     assert {"revoked": 2} in calls
+
+
+def test_super_admin_status_reason_rejects_whitespace_only_input():
+    with pytest.raises(ValueError):
+        StatusRequest(status="disabled", reason="          ", confirmation="USER 2")
+
+
+@pytest.mark.asyncio
+async def test_post_commit_status_revocation_treats_transport_failure_as_best_effort(monkeypatch):
+    target = make_user(user_id=2, role="admin", status="disabled")
+
+    async def unavailable(*_args, **_kwargs):
+        raise httpx.ConnectError(
+            "auth unavailable",
+            request=httpx.Request("POST", "http://auth.test/revoke"),
+        )
+
+    monkeypatch.setattr(administration_router, "auth_invoke", unavailable)
+    await administration_router._revoke_sessions_after_status_commit(
+        target,
+        request_id="req-transport",
+    )

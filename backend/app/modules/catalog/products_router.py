@@ -687,7 +687,7 @@ async def _get_product_or_404(db: AsyncSession, product_id: int, *, for_update: 
         selectinload(Product.images).selectinload(ProductImage.enhancement)
     ).where(Product.id == product_id)
     if for_update:
-        query = query.with_for_update()
+        query = query.with_for_update().execution_options(populate_existing=True)
     product = (await db.execute(query)).scalar_one_or_none()
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -719,7 +719,8 @@ async def patch_product(
         product_id=product_id,
         request_id=request_id,
     )
-    product = await _get_product_or_404(db, product_id, for_update=True)
+    product_snapshot = await _get_product_or_404(db, product_id)
+    original_category_name = product_snapshot.category
     updates = body.model_dump(exclude_unset=True)
     if not updates:
         log_event(
@@ -736,6 +737,21 @@ async def patch_product(
         )
         raise HTTPException(status_code=422, detail="No fields provided")
     expected_updated_at = updates.pop("expected_updated_at", None)
+    target_category_name = updates.get("category") or original_category_name
+    final_active = bool(updates.get("active", product_snapshot.active))
+    category = await require_active_category(
+        db,
+        target_category_name,
+        allow_existing_name=original_category_name if not final_active else None,
+    )
+    # Category rows are always locked before product rows, matching category
+    # rename/deactivation and avoiding a product→category deadlock cycle.
+    product = await _get_product_or_404(db, product_id, for_update=True)
+    if product.category != original_category_name:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="PRODUCT_EDIT_CONFLICT",
+        )
     if expected_updated_at is not None and product.updated_at != expected_updated_at:
         log_event(
             action="product.update.failed",
@@ -753,12 +769,6 @@ async def patch_product(
     requested_image_urls = updates.pop("image_urls", None)
     staged_upload_ids = updates.pop("staged_upload_ids", [])
     if "category" in updates and updates["category"]:
-        final_active = bool(updates.get("active", product.active))
-        category = await require_active_category(
-            db,
-            updates["category"],
-            allow_existing_name=product.category if not final_active else None,
-        )
         updates["category"] = category.name
     previous = {field: getattr(product, field) for field in updates}
     price_changed = "price" in updates and updates["price"] != product.price
