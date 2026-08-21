@@ -150,7 +150,7 @@ responses retain exact stock regardless of buyer visibility.
 | POST | `/api/v1/orders` | Place an order. `Idempotency-Key` is optional; when supplied, identical payloads replay the stored response for the configured TTL and conflicting payloads are rejected. The buyer SPA (`buyers-frontend/src/api/orders.ts`, `buyers-frontend/src/components/catalog/CartDrawer.tsx`) generates `buyer-order-<uuid>` per cart fingerprint, deduplicates concurrent clicks, and retries ambiguous submissions with the same key |
 | GET | `/api/v1/orders` | Own order history; each row includes `invoice_available: boolean` and `invoice_generated_at: string \| null` |
 | GET | `/api/v1/orders/{order_number}` | Single order detail |
-| POST | `/api/v1/orders/{order_number}/cancel` | Cancel an owned `submitted`, `approved`, or `processing` order before dispatch; buyer reason is optional and defaults to `Cancelled by buyer`; reserved stock is released when inventory is enabled and Admins are notified |
+| POST | `/api/v1/orders/{order_number}/cancel` | Cancel an owned `submitted`, `approved`, or `processing` order before dispatch; buyer reason is optional and defaults to `Cancelled by buyer`; an explicitly owned reservation is released, unknown legacy ownership returns `409 INVENTORY_RESERVATION_STATE_UNKNOWN`, and Admins are notified |
 | GET | `/api/v1/orders/{order_number}/invoice` | Render a current valid PDF for the owning Buyer or a matching current-version 7-day token; cancelled/rejected/revoked invoices return the safe unavailable response |
 | GET | `/api/v1/invoices/{token}` | Direct time-limited (7-day, configured-secret-signed) inline PDF view from SMS/email links |
 

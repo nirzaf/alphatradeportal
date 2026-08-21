@@ -22,7 +22,6 @@ from app.platform.auth.access import require_role
 from app.modules.buyers.public import User
 from app.modules.inventory.public import release_reservations_for_items
 from app.platform.observability.audit import record_event as record_audit_event
-from app.platform.settings.runtime_values import get_runtime_values
 from app.modules.orders.schemas import (
     AdminOrderStatusUpdate,
     FulfillmentUpdate,
@@ -324,7 +323,11 @@ async def _apply_status_update(
     except OrderLifecycleError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND if error.code == "ORDER_NOT_FOUND" else status.HTTP_409_CONFLICT,
-            detail=error.message or error.code,
+            detail={
+                "detail": error.message or error.code,
+                "code": error.code,
+                "message": error.message or error.code,
+            },
         ) from error
     return {"ok": True, "order_number": result.order.order_number, "status": result.order.status}
 
@@ -445,6 +448,7 @@ async def alter_order(
     # Validate the complete request before mutating any ORM objects. This keeps
     # direct service callers and transaction wrappers from observing a partial
     # alteration when a later line is invalid.
+    has_quantity_reduction = False
     for alt in body.items:
         item = items_by_id.get(alt.item_id)
         if item is None:
@@ -459,10 +463,20 @@ async def alter_order(
             )
         if alt.quantity == item.quantity:
             continue
+        has_quantity_reduction = True
         item_code, item_custom = _resolve_item_reason(
             alt.reason_code, alt.custom_reason, body.reason_code, body.custom_reason or body.reason
         )
         _validate_reason(item_code, item_custom, label=f"Item '{item.product_name or item.sku}'")
+
+    if has_quantity_reduction and order.inventory_reservation_active is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "INVENTORY_RESERVATION_STATE_UNKNOWN",
+                "message": "Legacy inventory reservation ownership must be reconciled before altering this order.",
+            },
+        )
 
     previous_snapshot = [
         {
@@ -541,17 +555,11 @@ async def alter_order(
             detail="No item quantities were changed or removed",
         )
 
-    runtime_values = await get_runtime_values(db)
     if released_items:
-        reservation_active = (
-            bool(runtime_values.get("enable_inventory", False))
-            if order.inventory_reservation_active is None
-            else bool(order.inventory_reservation_active)
-        )
         await release_reservations_for_items(
             db,
             released_items,
-            enable_inventory=reservation_active,
+            enable_inventory=bool(order.inventory_reservation_active),
         )
 
     # Recalculate remaining items
@@ -802,7 +810,11 @@ async def record_shipment(
         except OrderLifecycleError as error:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=error.message or error.code,
+                detail={
+                    "detail": error.message or error.code,
+                    "code": error.code,
+                    "message": error.message or error.code,
+                },
             ) from error
 
     log_event(

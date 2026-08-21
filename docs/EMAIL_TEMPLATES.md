@@ -256,7 +256,7 @@ All 20 email templates share a responsive HTML email shell designed to render cl
 ---
 
 #### 14. `account-reactivated`
-* **Purpose:** Sent when a suspended account is restored to `active` status.
+* **Purpose:** Sent when a `suspended`, `disabled`, or `rejected` account is restored to `active` status.
 * **Subject:** `Your ALPHA TRADE CENTRE account is active again`
 * **Preheader:** `Your Alpha Trade Centre buyer account has been reactivated.`
 * **Title:** `Account access restored`

@@ -86,7 +86,7 @@ internals.
 | `buyers` | `portal_users`, onboarding, profile, canonical account lifecycle, and user-facing account routes |
 | `catalog` | Products, categories, product images, image-enhancement records/jobs, staged product uploads, catalog search and pagination |
 | `inventory` | Stock-adjustment records, ordered product locks, reservation, release, deduction, and decision-override stock effects |
-| `media` | Media-library assets and media-enhancement jobs |
+| `media` | Media-library assets, invoice-cache asset persistence, and media-enhancement jobs |
 | `notifications` | In-app notifications, email/SMS outboxes, provider-accepted communication ledger, queue claiming and delivery |
 | `orders` | Orders, items, item-adjustment audit, status history, idempotency, canonical lifecycle, versioned invoices/cleanup, decision overrides, reservation expiry |
 | `reporting` | Buyer/portal read models, retention snapshots, and the bounded Super Admin cockpit summary |
@@ -104,7 +104,7 @@ catalog        -> none
 inventory      -> catalog
 media          -> catalog
 notifications  -> none
-orders         -> buyers, inventory, notifications
+orders         -> buyers, inventory, media, notifications
 reporting      -> buyers, catalog, notifications, orders
 ```
 

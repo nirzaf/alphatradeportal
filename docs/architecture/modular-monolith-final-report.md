@@ -49,7 +49,7 @@ facade so the dependency graph is an exact, enforced, cycle-free DAG.
 | `buyers` | `User` (`portal_users`), buyer onboarding/approval/users flows, buyer list/status schemas | `admin_router.py`, `onboarding_router.py`, `users_router.py` |
 | `catalog` | `Product`, `ProductCategory`, `ProductImage`, `ProductImageEnhancement`, `ProductImageJob`, `StagedProductUpload`, catalog V2, staged uploads, Gemini image enhancement | `products_router.py`, `router.py` (catalog), `uploads_router.py` |
 | `inventory` | `StockAdjustment`, reservation/deduction/release under `enable_inventory` flag | (services only; no router) |
-| `media` | `MediaAsset`, `MediaAssetJob`, media asset enhancement | `router.py` |
+| `media` | `MediaAsset`, `MediaAssetJob`, invoice-cache asset persistence, media asset enhancement | `router.py` |
 | `notifications` | `Notification`, `EmailOutbox`, `SmsOutbox`, provider-accepted `CommunicationDeliveryEvent` ledger, transactional outbox flush | `router.py` |
 | `orders` | `Order`, `OrderItem`, `OrderStatusHistory`, `IdempotencyKey`, state machine, decision overrides | `router.py`, `admin_router.py` |
 | `reporting` | Buyer retention/portal analytics and the read-only Super Admin cockpit summary (no business writes) | `portal_router.py`, `admin_buyers_router.py`, `cockpit_router.py`, `cockpit_service.py` |
@@ -63,7 +63,7 @@ catalog       → (none)
 inventory     → catalog
 media         → catalog
 notifications → (none)
-orders        → buyers, inventory, notifications
+orders        → buyers, inventory, media, notifications
 reporting     → buyers, catalog, notifications, orders
 ```
 

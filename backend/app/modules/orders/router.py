@@ -553,7 +553,11 @@ async def cancel_order(
     except OrderLifecycleError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND if error.code == "ORDER_NOT_FOUND" else status.HTTP_409_CONFLICT,
-            detail=error.message or error.code,
+            detail={
+                "detail": error.message or error.code,
+                "code": error.code,
+                "message": error.message or error.code,
+            },
         ) from error
 
     await _notify_admins_cancelled_order(db, order, reason)

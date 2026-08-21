@@ -67,6 +67,7 @@ def make_order(order_id=1, buyer_id=1, status="submitted", minutes_ago=5):
         buyer_id=buyer_id,
         total_amount=Decimal("250.00"),
         status=status,
+        inventory_reservation_active=False,
         item_count=5,
         created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes_ago),
         business_name="Test Business",
@@ -553,6 +554,7 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
     monkeypatch.setattr(settings, "enable_inventory", True)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(buyer_id=1, status="processing")
+    order.inventory_reservation_active = True
     item = OrderItem(
         id=1, order_id=1, product_id=10, quantity=5, unit_price=Decimal("250.00"), fulfilled_quantity=0
     )
@@ -580,6 +582,7 @@ def test_admin_alter_order_reduces_quantity_and_releases_inventory(client, admin
     monkeypatch.setattr(settings, "enable_inventory", True)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(buyer_id=1, status="submitted")
+    order.inventory_reservation_active = True
     item = OrderItem(
         id=1, order_id=order.id, product_id=10, quantity=10, unit_price=Decimal("100.00"), line_total=Decimal("1000.00"), product_name="Ceylon Tea", sku="SKU-10"
     )
@@ -616,6 +619,7 @@ def test_admin_alter_order_removes_item(client, admin_identity, monkeypatch):
     monkeypatch.setattr(settings, "enable_inventory", True)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(buyer_id=1, status="submitted")
+    order.inventory_reservation_active = True
     item1 = OrderItem(
         id=1, order_id=order.id, product_id=10, quantity=5, unit_price=Decimal("100.00"), line_total=Decimal("500.00"), product_name="Tea", sku="SKU-10"
     )
@@ -672,6 +676,7 @@ def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(cli
     buyer = make_user(user_id=1, role="buyer")
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(order_id=10, buyer_id=1, status="submitted")
+    order.inventory_reservation_active = True
     item = OrderItem(
         id=1, order_id=order.id, product_id=10, quantity=5, unit_price=Decimal("100.00"), line_total=Decimal("500.00")
     )
@@ -798,6 +803,7 @@ def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
     monkeypatch.setattr(settings, "enable_inventory", True)
     admin = make_user(user_id=9, role="admin")
     order = make_order(order_id=43, buyer_id=1, status="processing")
+    order.inventory_reservation_active = True
     order.phone = "+94770000001"
     order_item = OrderItem(
         id=1,

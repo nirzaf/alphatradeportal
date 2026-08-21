@@ -2,7 +2,7 @@
 
 > **Status:** Current executable-check guide
 >
-> **Last source audit:** 2026-08-20
+> **Last source audit:** 2026-08-21
 >
 > **Expected migration head:** `030_business_lifecycle`
 >
@@ -36,9 +36,9 @@ test "$(python3 scripts/migration_head.py)" = "030_business_lifecycle"
 
 The migration helper derives the single head from revision/down-revision
 relationships. Do not hard-code an older revision in restore drills or release
-scripts. Migration 025 must remain documented in this file,
-`architecture-understanding.md`, `system-model.evidence.md`, and
-`system-model.summary.md` until a later migration becomes the derived head.
+scripts. Migration 025 remains a historical reliability-invariant source;
+migration 030 is the current derived head and owns the later business-lifecycle
+hardening.
 
 Evidence: [migration-head helper](../../scripts/migration_head.py),
 [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),

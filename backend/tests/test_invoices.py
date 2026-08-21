@@ -163,11 +163,10 @@ def test_invoice_availability_follows_order_and_revocation_lifecycle(status, rev
 @pytest.mark.asyncio
 async def test_invoice_cache_upload_runs_from_worker_after_business_commit(monkeypatch):
     row = SimpleNamespace(
-        asset_id=7,
+        id=7,
         object_key="invoices/AT-CACHE_v1.pdf",
-        order_id=70,
-        order_number="AT-CACHE",
-        invoice_version=1,
+        status="invoice_cache_pending",
+        updated_at=datetime.now(timezone.utc),
     )
     order = Order(
         id=70,
@@ -175,6 +174,7 @@ async def test_invoice_cache_upload_runs_from_worker_after_business_commit(monke
         buyer_id=1,
         total_amount=Decimal("1000"),
         status="approved",
+        invoice_asset_id=7,
         invoice_version=1,
         created_at=datetime.now(timezone.utc),
     )
@@ -205,32 +205,42 @@ async def test_invoice_cache_upload_runs_from_worker_after_business_commit(monke
 
     session = RecordingSession([
         FakeResult(rows=[row]),
-        FakeResult(),
         FakeResult(order),
         FakeResult(rows=[order_item]),
+        FakeResult(order),
         FakeResult(),
     ])
     assert await cache_pending_invoices(session) == 1
     assert uploads[0]["Key"] == row.object_key
-    assert session.executed[-1][0][1]["size_bytes"] == len(uploads[0]["Body"])
+    assert session.executed[-1][0][0].compile().params["size_bytes"] == len(uploads[0]["Body"])
 
 
 @pytest.mark.asyncio
 async def test_invoice_cleanup_failure_leaves_archived_row_retryable(monkeypatch):
-    row = SimpleNamespace(id=7, object_key="invoices/revoked.pdf")
+    row = SimpleNamespace(
+        id=7,
+        object_key="invoices/revoked.pdf",
+        status="archived",
+        updated_at=datetime.now(timezone.utc),
+    )
 
     async def fail_delete(_object_key):
         return False
 
     monkeypatch.setattr("app.modules.orders.invoice_cleanup.delete_storage_object", fail_delete)
-    session = FakeSession([FakeResult(rows=[row]), FakeResult(), FakeResult()])
+    session = FakeSession([FakeResult(rows=[row]), FakeResult()])
     assert await cleanup_archived_invoices(session) == 0
     assert session.results == []
 
 
 @pytest.mark.asyncio
 async def test_invoice_cleanup_marks_archived_object_deleted_after_storage_success(monkeypatch):
-    row = SimpleNamespace(id=8, object_key="invoices/revoked-v1.pdf")
+    row = SimpleNamespace(
+        id=8,
+        object_key="invoices/revoked-v1.pdf",
+        status="archived",
+        updated_at=datetime.now(timezone.utc),
+    )
     deleted = []
 
     async def delete(object_key):
@@ -238,7 +248,7 @@ async def test_invoice_cleanup_marks_archived_object_deleted_after_storage_succe
         return True
 
     monkeypatch.setattr("app.modules.orders.invoice_cleanup.delete_storage_object", delete)
-    session = FakeSession([FakeResult(rows=[row]), FakeResult(), FakeResult()])
+    session = FakeSession([FakeResult(rows=[row]), FakeResult()])
     assert await cleanup_archived_invoices(session) == 1
     assert deleted == [row.object_key]
     assert session.results == []

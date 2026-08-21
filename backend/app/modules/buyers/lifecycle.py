@@ -56,6 +56,19 @@ class BuyerTransitionResult:
     revoke_sessions: bool
 
 
+@dataclass(frozen=True)
+class BuyerMessageMetadata:
+    buyer_title: str
+    buyer_body: str
+    buyer_title_key: str
+    buyer_body_key: str
+    staff_title: str
+    staff_body: str
+    staff_title_key: str
+    staff_body_key: str
+    email_template: str
+
+
 def _reason_required(previous_status: str, next_status: str) -> bool:
     return next_status in RESTRICTIVE_STATUSES or (
         previous_status == "rejected" and next_status == "active"
@@ -69,7 +82,7 @@ def _usable_email(value: str | None) -> str | None:
     return email
 
 
-def _message_metadata(previous_status: str, next_status: str) -> tuple[str, str, str, str, str]:
+def _message_metadata(previous_status: str, next_status: str) -> BuyerMessageMetadata:
     initial_approval = next_status == "active" and previous_status in {
         "email_unverified",
         "pending",
@@ -77,47 +90,71 @@ def _message_metadata(previous_status: str, next_status: str) -> tuple[str, str,
     }
     if next_status == "active":
         if initial_approval:
-            return (
-                "Buyer account approved",
+            return BuyerMessageMetadata(
+                "Your account is approved",
                 "Your buyer account has been approved.",
+                "notificationBuyerAccountApprovedTitle",
+                "notificationBuyerAccountApprovedBody",
+                "Buyer approved",
+                "The buyer account is approved and can use the portal.",
                 "notificationBuyerApprovedTitle",
                 "notificationBuyerApprovedBody",
                 "application-approved",
             )
-        return (
-            "Buyer account reactivated",
+        return BuyerMessageMetadata(
+            "Your account is active again",
             "Your buyer account is active again.",
+            "notificationBuyerAccountReactivatedTitle",
+            "notificationBuyerAccountReactivatedBody",
+            "Buyer account reactivated",
+            "The buyer account is active again.",
             "notificationBuyerReactivatedTitle",
             "notificationBuyerReactivatedBody",
             "account-reactivated",
         )
     if next_status == "rejected":
-        return (
-            "Buyer application rejected",
+        return BuyerMessageMetadata(
+            "Your application was not approved",
             "Your buyer application was not approved.",
+            "notificationBuyerAccountRejectedTitle",
+            "notificationBuyerAccountRejectedBody",
+            "Buyer application rejected",
+            "The buyer application was rejected.",
             "notificationBuyerRejectedTitle",
             "notificationBuyerRejectedBody",
             "application-rejected",
         )
     if next_status == "suspended":
-        return (
-            "Buyer account suspended",
+        return BuyerMessageMetadata(
+            "Your account is suspended",
             "Your buyer account has been suspended.",
+            "notificationBuyerAccountSuspendedTitle",
+            "notificationBuyerAccountSuspendedBody",
+            "Buyer account suspended",
+            "The buyer account is currently unavailable.",
             "notificationBuyerSuspendedTitle",
             "notificationBuyerSuspendedBody",
             "account-suspended",
         )
     if next_status == "disabled":
-        return (
-            "Buyer account disabled",
+        return BuyerMessageMetadata(
+            "Your account is disabled",
             "Your buyer account is unavailable.",
+            "notificationBuyerAccountDisabledTitle",
+            "notificationBuyerAccountDisabledBody",
+            "Buyer account disabled",
+            "The buyer account was disabled.",
             "notificationBuyerDisabledTitle",
             "notificationBuyerDisabledBody",
             "account-disabled",
         )
-    return (
-        "Buyer application received",
+    return BuyerMessageMetadata(
+        "Your application was received",
         "Your buyer application is awaiting review.",
+        "notificationBuyerAccountApplicationTitle",
+        "notificationBuyerAccountApplicationBody",
+        "Buyer application received",
+        "The buyer application is awaiting review.",
         "notificationBuyerApplicationTitle",
         "notificationBuyerApplicationBody",
         "application-received",
@@ -185,7 +222,7 @@ async def transition_buyer_account(
         ip_address=ip_address,
     )
 
-    title, body, title_key, body_key, email_template = _message_metadata(
+    message = _message_metadata(
         previous_status, to_status
     )
     variables = {
@@ -196,10 +233,10 @@ async def transition_buyer_account(
         db,
         user_id=buyer.id,
         notification_type="buyer_status",
-        title=title,
-        body=body,
-        title_key=title_key,
-        body_key=body_key,
+        title=message.buyer_title,
+        body=message.buyer_body,
+        title_key=message.buyer_title_key,
+        body_key=message.buyer_body_key,
         variables=variables,
         entity_type="buyer",
         entity_id=str(buyer.id),
@@ -217,10 +254,10 @@ async def transition_buyer_account(
             db,
             user_id=recipient.id,
             notification_type="buyer_status",
-            title=title,
-            body=body,
-            title_key=title_key,
-            body_key=body_key,
+            title=message.staff_title,
+            body=message.staff_body,
+            title_key=message.staff_title_key,
+            body_key=message.staff_body_key,
             variables=variables,
             entity_type="buyer",
             entity_id=str(buyer.id),
@@ -229,7 +266,7 @@ async def transition_buyer_account(
     language = buyer.language_preference if buyer.language_preference in {"en", "si", "ta"} else "en"
     await queue_email(
         db,
-        email_template,
+        message.email_template,
         _usable_email(buyer.email),
         {
             "name": buyer.contact_name or "",
