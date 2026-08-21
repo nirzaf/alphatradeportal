@@ -69,12 +69,13 @@ export default function ProductFormFields({
         <span>{t("sku")}</span>
         <input
           name="sku"
+          spellCheck={false}
           value={value.sku}
           onChange={event => onFieldChange("sku", event.target.value)}
           aria-invalid={Boolean(errors.sku) || skuAvailable === false}
           required
           readOnly={!skuEditable}
-          className={`w-full rounded-xl border ${errors.sku || skuAvailable === false ? "border-red-300" : "border-slate-300"} ${!skuEditable ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white text-ink"} px-3.5 py-2.5 text-xs placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors`}
+          className={`w-full rounded-xl border ${errors.sku || skuAvailable === false ? "border-red-300" : "border-slate-300"} ${!skuEditable ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white text-ink"} px-3.5 py-2.5 text-xs placeholder:text-slate-400 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none transition-colors`}
         />
         {errors.sku && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.sku}</small>}
         {skuEditable && skuAvailable === false && <small className="block text-xs font-semibold text-red-600 mt-1">{t("skuAlreadyExists")}</small>}
@@ -86,9 +87,9 @@ export default function ProductFormFields({
           <span className="text-xs font-bold text-slate-700">{t("productName")} / {t("productDescription")}</span>
           <span className="text-[11px] font-semibold text-slate-500">{editorLanguage !== "en" && localizedMissing > 0 ? t("businessContentTranslationsHint") : ""}</span>
         </div>
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("language")}>
+        <div className="flex flex-wrap gap-2" aria-label={t("language")}>
           {(["en", "si", "ta"] as Language[]).map(language => (
-            <button key={language} type="button" role="tab" aria-selected={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-10 rounded-lg px-3 text-xs font-bold ${editorLanguage === language ? "bg-brand text-white" : "bg-white text-slate-600 border border-slate-200"}`}>
+            <button key={language} type="button" aria-pressed={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-11 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}>
               {t(language === "en" ? "english" : language === "si" ? "sinhala" : "tamil")}
             </button>
           ))}
@@ -200,7 +201,7 @@ export default function ProductFormFields({
             name="show_stock_to_buyers"
             checked={value.show_stock_to_buyers}
             onChange={event => onToggleShowStock?.(event.target.checked)}
-            className="mt-0.5 size-4 rounded border-slate-300 text-brand focus:ring-brand"
+            className="mt-0.5 size-4 rounded border-slate-300 text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           />
           <div className="space-y-0.5">
             <span className="block text-xs font-bold text-slate-800">{t("showStockToBuyers")}</span>
@@ -218,7 +219,7 @@ export default function ProductFormFields({
         {errors.images && <small className="block text-xs font-semibold text-red-600 mb-3" role="alert">{errors.images}</small>}
 
         <div className="flex flex-wrap items-center gap-2.5 mb-3">
-          <label className="inline-flex items-center gap-2 min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer relative overflow-hidden">
+          <label className="inline-flex items-center gap-2 min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer relative overflow-hidden focus-within:ring-2 focus-within:ring-brand">
             <Upload size={14} aria-hidden="true" />
             {imageUploading ? t("uploading") : t("uploadImages")}
             <input type="file" name={skuEditable ? "product-images" : "edit-product-images"} accept="image/jpeg,image/png,image/webp,image/avif" multiple onChange={onImageUpload} disabled={imageUploading} className="sr-only" />
@@ -227,7 +228,7 @@ export default function ProductFormFields({
           {onOpenMediaPicker && (
             <button
               type="button"
-              className="inline-flex items-center gap-2 min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-2 min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               onClick={onOpenMediaPicker}
               disabled={imageUploading}
             >

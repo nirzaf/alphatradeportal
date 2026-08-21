@@ -139,6 +139,37 @@ describe("super-admin portal", () => {
     await waitFor(() => expect(api.imageEnhancementUsage).toHaveBeenLastCalledWith({ date_from: "2026-08-01", date_to: "2026-08-17" }));
   });
 
+  it("validates product IDs in an in-app dialog before opening privileged confirmation", async () => {
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "AI image enhancement" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reprocess selected products" }));
+    const input = screen.getByLabelText("Product IDs");
+    expect(input.getAttribute("name")).toBe("reprocess-product-ids");
+    expect(input.getAttribute("autocomplete")).toBe("off");
+
+    fireEvent.change(input, { target: { value: "0, invalid" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/1–100 positive product IDs/);
+
+    fireEvent.change(input, { target: { value: "4, 5, 4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Type REPROCESS 2 PRODUCTS to confirm")).toBeTruthy();
+    expect(api.reprocessImageEnhancements).not.toHaveBeenCalled();
+  });
+
+  it("names search and audit filters and disables browser autocomplete", async () => {
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "All users" }));
+    const userSearch = screen.getByRole("textbox", { name: "Search users" });
+    expect(userSearch.getAttribute("name")).toBe("user-search");
+    expect(userSearch.getAttribute("autocomplete")).toBe("off");
+
+    fireEvent.click(screen.getByRole("button", { name: "Audit logs" }));
+    const auditEventType = screen.getByRole("textbox", { name: "Event type" });
+    expect(auditEventType.getAttribute("name")).toBe("audit-event-type");
+    expect(auditEventType.getAttribute("autocomplete")).toBe("off");
+  });
+
   it("monitors, pauses, exports, and traces live logs", async () => {
     render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Live logs" }));

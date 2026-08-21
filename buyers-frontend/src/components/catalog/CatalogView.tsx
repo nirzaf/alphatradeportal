@@ -496,16 +496,16 @@ function CatalogViewContent({
 
           {/* Error Message */}
           {errorMessage && !loading ? (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium my-4 flex items-center justify-between gap-4">
-              <span>
-                {errorMessage === "unableLoad" || errorMessage === "unableLoadCatalog"
-                  ? t(errorMessage)
-                  : errorMessage}
-              </span>
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium my-4 flex items-center justify-between gap-4"
+            >
+              <span>{t(errorMessage === "unableLoad" ? "unableLoad" : "unableLoadCatalog")}</span>
               <button
                 type="button"
                 onClick={() => void loadCatalog(null, true)}
-                className="px-3 py-1.5 text-xs font-bold text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-100 hover:border-red-400 transition-colors cursor-pointer shrink-0"
+                className="min-h-11 px-3.5 py-2 text-xs font-bold text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-100 hover:border-red-400 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
               >
                 {t("retry")}
               </button>
@@ -516,15 +516,16 @@ function CatalogViewContent({
           {!loading && displayedItems.length > 0 ? (
             <div className="productGrid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full">
               {displayedItems.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  isFavorite={favorites.includes(product.id)}
-                  onToggleFavorite={toggleFavorite}
-                  onProductClick={onProductClick}
-                  onAddToCart={handleAddToCart}
-                  inCartQty={getProductQty(product.id)}
-                />
+                <div key={product.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_520px]">
+                  <ProductCard
+                    product={product}
+                    isFavorite={favorites.includes(product.id)}
+                    onToggleFavorite={toggleFavorite}
+                    onProductClick={onProductClick}
+                    onAddToCart={handleAddToCart}
+                    inCartQty={getProductQty(product.id)}
+                  />
+                </div>
               ))}
             </div>
           ) : !loading && !errorMessage ? (

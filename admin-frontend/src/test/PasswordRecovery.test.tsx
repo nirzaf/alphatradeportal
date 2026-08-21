@@ -114,4 +114,22 @@ describe("admin password recovery", () => {
     }));
     expect(screen.getByText("passwordChangedSuccess")).toBeTruthy();
   });
+
+  it("keeps the reset request safe when the link token is missing or passwords differ", async () => {
+    render(<ResetPasswordScreen />);
+    fireEvent.change(screen.getByLabelText("newPassword"), { target: { value: "ReplacementPassword12!" } });
+    fireEvent.change(screen.getByLabelText("confirmPassword"), { target: { value: "DifferentPassword12!" } });
+    fireEvent.click(screen.getByRole("button", { name: "updatePassword" }));
+    expect(screen.getByRole("alert").textContent).toContain("resetLinkMissingToken");
+    expect(authMocks.resetPassword).not.toHaveBeenCalled();
+
+    window.history.replaceState({}, "", "/reset-password?token=reset-token");
+    cleanup();
+    render(<ResetPasswordScreen />);
+    fireEvent.change(screen.getByLabelText("newPassword"), { target: { value: "ReplacementPassword12!" } });
+    fireEvent.change(screen.getByLabelText("confirmPassword"), { target: { value: "DifferentPassword12!" } });
+    fireEvent.click(screen.getByRole("button", { name: "updatePassword" }));
+    expect(screen.getByRole("alert").textContent).toContain("passwordsDoNotMatch");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("confirmPassword")));
+  });
 });

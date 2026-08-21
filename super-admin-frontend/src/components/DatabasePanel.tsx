@@ -155,14 +155,14 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
     >
       <aside className="lg:sticky lg:top-24 p-3 grid gap-1 max-h-none lg:max-h-[calc(100dvh-120px)] overflow-auto rounded-xl border border-border bg-white shadow-sm flex lg:block gap-2">
         <h2 className="hidden lg:flex items-center gap-2 mx-2 my-1 mb-2.5 font-display font-extrabold text-[13px]">
-          <Database size={18} />
+          <Database size={18} aria-hidden="true" />
           {t("databaseEntities")}
         </h2>
         {entities.map((entity) => (
           <button
             type="button"
             key={entity.key}
-            className={`min-h-10 lg:min-h-11 min-w-max lg:min-w-0 px-2.5 py-2 rounded-md border-0 text-left text-[11px] font-bold ${entity.key === selectedKey ? "bg-brand-soft text-brand-dark" : "bg-transparent text-ink-muted hover:bg-brand-soft hover:text-brand-dark"}`}
+            className={`min-h-11 min-w-max lg:min-w-0 px-3 py-2 rounded-xl border-0 text-left text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${entity.key === selectedKey ? "bg-brand-soft text-brand-dark" : "bg-transparent text-ink-muted hover:bg-brand-soft hover:text-brand-dark"}`}
             onClick={() => setSelectedKey(entity.key)}
           >
             {entityLabel(entity)}
@@ -181,20 +181,20 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
           </div>
           {action === "manage_catalog" ? (
             <a
-              className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-lg border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted"
+              className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               href={`https://admin.${baseDomain}?section=catalog`}
             >
               {t("manageInAdminConsole")}
-              <ArrowUpRight size={15} />
+              <ArrowUpRight size={15} aria-hidden="true" />
             </a>
           ) : actionTarget ? (
             <button
-              className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-lg border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted"
+              className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               onClick={() => onNavigate(actionTarget)}
             >
               {t("manageRecords")}
-              <ArrowUpRight size={15} />
+              <ArrowUpRight size={15} aria-hidden="true" />
             </button>
           ) : null}
         </header>
@@ -205,25 +205,29 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
             applyFilters();
           }}
         >
-          <label className="flex items-center gap-2 min-h-10 min-w-[210px] flex-1 px-2.5 rounded-md border border-border focus-within:border-brand">
-            <Search size={16} />
+          <label className="flex items-center gap-2 min-h-11 min-w-[210px] flex-1 px-3 rounded-xl border border-border focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
+            <Search size={16} aria-hidden="true" />
             <input
+              name="database-search"
+              autoComplete="off"
+              spellCheck={false}
               aria-label={t("searchDatabaseRecords")}
               disabled={!selected?.searchFields.length}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder={t("searchDatabaseRecords")}
-              className="w-full p-0 border-0 outline-none bg-transparent text-[13px]"
+              placeholder={`${t("searchDatabaseRecords")}…`}
+              className="w-full p-0 border-0 outline-none bg-transparent text-xs"
             />
           </label>
           <select
+            name="database-filter-field"
             aria-label={t("filterField")}
             value={filterField}
             onChange={(event) => {
               setFilterField(event.target.value);
               if (!event.target.value) setFilterValue("");
             }}
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[13px]"
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <option value="">{t("noFilter")}</option>
             {selected?.filterFields.map((field) => (
@@ -233,18 +237,22 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
             ))}
           </select>
           <input
+            name="database-filter-value"
+            autoComplete="off"
+            spellCheck={false}
             aria-label={t("filterValue")}
             disabled={!filterField}
             value={filterValue}
             onChange={(event) => setFilterValue(event.target.value)}
-            placeholder={t("filterValue")}
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[13px] disabled:opacity-50"
+            placeholder={`${t("filterValue")}…`}
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           />
           <select
+            name="database-sort-field"
             aria-label={t("sortField")}
             value={sort}
             onChange={(event) => setSort(event.target.value)}
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[13px]"
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             {selected?.sortFields.map((field) => (
               <option key={field} value={field}>
@@ -253,15 +261,16 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
             ))}
           </select>
           <select
+            name="database-sort-direction"
             aria-label={t("sortDirection")}
             value={direction}
             onChange={(event) => setDirection(event.target.value)}
-            className="min-h-10 px-2.5 rounded-md border border-border bg-white text-ink text-[13px]"
+            className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <option value="desc">{t("newestFirst")}</option>
             <option value="asc">{t("oldestFirst")}</option>
           </select>
-          <AsyncButton pending={loading} type="submit">
+          <AsyncButton pending={loading} type="submit" className="min-h-11">
             {t("applyFilters")}
           </AsyncButton>
         </form>

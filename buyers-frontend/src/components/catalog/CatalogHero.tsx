@@ -34,7 +34,7 @@ export function CatalogHero({
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-red-200">
             {t("wholesaleMarketplace")}
           </span>
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-4xl text-white tracking-tight mt-1">
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-4xl text-white tracking-tight mt-1 text-balance">
             {t("stockBusiness")}{" "}
             <em className="not-italic text-red-200">{t("growConfidence")}</em>
           </h1>
@@ -59,7 +59,7 @@ export function CatalogHero({
                 {t("inStock")}
               </small>
             </div>
-            <div className="pl-4 sm:pl-6">
+            <div className="pl-4 sm:px-6">
               <b className="font-display font-extrabold text-base sm:text-lg tabular-nums">
                 {formatNumber(categoriesCount)}
               </b>
@@ -73,7 +73,7 @@ export function CatalogHero({
             <button
               type="button"
               onClick={onSupplierAssurance}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/25 hover:border-white/50 rounded-xl transition-[background-color,border-color,color] cursor-pointer backdrop-blur-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="inline-flex min-h-11 items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/25 hover:border-white/50 rounded-xl transition-[background-color,border-color,color] cursor-pointer backdrop-blur-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <PackageCheck size={16} aria-hidden="true" />
               <span>{t("verifiedSuppliers")}</span>

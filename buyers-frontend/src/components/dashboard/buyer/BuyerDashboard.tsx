@@ -28,14 +28,14 @@ function Metric({ icon, label, value, foot }: { icon: React.ReactNode; label: st
   );
 }
 
-function PanelHead({ kicker, title, action }: { kicker: string; title: string; action?: string }) {
+function PanelHead({ kicker, title, action }: { kicker: string; title: string; action?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
       <div>
         <span className="block text-[10px] font-black uppercase tracking-wider text-brand mb-0.5">{kicker}</span>
         <h2 className="font-display font-extrabold text-base text-ink tracking-tight">{title}</h2>
       </div>
-      {action && <span className="text-xs font-bold text-slate-500">{action}</span>}
+      {action}
     </div>
   );
 }
@@ -84,6 +84,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
     id: o.id, date: formatDate(o.date), items: Number(o.items),
     amount: formatCurrency(Number(o.amount)),
     status: localizeStatus(o.status, language),
+    raw_status: o.status,
     invoice_available: o.invoice_available,
     invoice_generated_at: o.invoice_generated_at,
   }));
@@ -108,15 +109,28 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
   return (
     <div className="min-h-[calc(100dvh-114px)] grid grid-cols-1 md:grid-cols-[230px_1fr] bg-slate-100/60">
       <aside className="hidden md:flex flex-col justify-between bg-white border-r border-slate-200 p-5">
-        <div className="space-y-1">
-          <span className="block px-3 py-2 text-[10px] font-black tracking-widest text-slate-400 uppercase">{t("buyerPortal")}</span>
-          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-[background-color,color,box-shadow] ${section === "overview" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "overview" ? "page" : undefined} onClick={() => setSection("overview")}><LayoutDashboard size={17} aria-hidden="true" /> {t("overview")}</button>
-          <button type="button" className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-[background-color,color,box-shadow] ${section === "orders" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "orders" ? "page" : undefined} onClick={() => setSection("orders")}>
-            <span className="flex items-center gap-2.5"><ShoppingBag size={17} aria-hidden="true" /> {t("myOrders")}</span>
-            <em className="not-italic size-5 rounded-full bg-brand text-white text-[10px] font-extrabold flex items-center justify-center">{formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)}</em>
-          </button>
-          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-[background-color,color,box-shadow] ${section === "saved" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "saved" ? "page" : undefined} onClick={() => setSection("saved")}><Heart size={17} aria-hidden="true" /> {t("savedProducts")}</button>
-          <button type="button" className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-[background-color,color,box-shadow] ${section === "reorders" ? "bg-brand-soft text-brand-dark shadow-2xs" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`} aria-current={section === "reorders" ? "page" : undefined} onClick={() => setSection("reorders")}><RefreshCw size={17} aria-hidden="true" /> {t("reorderLists")}</button>
+        <div className="space-y-6">
+          <div>
+            <span className="block text-[11px] font-black uppercase tracking-wider text-brand mb-1">{t("buyerPortal")}</span>
+            <h2 className="font-display font-extrabold text-lg text-ink">{t("buyerPortal")}</h2>
+          </div>
+          <nav aria-label={t("portalNavigation")} className="space-y-1">
+            {[
+              { id: "overview" as const, label: t("overview"), icon: <LayoutDashboard size={18} /> },
+              { id: "orders" as const, label: t("myOrders"), icon: <ShoppingBag size={18} /> },
+              { id: "saved" as const, label: t("savedProducts"), icon: <Heart size={18} /> },
+              { id: "reorders" as const, label: t("reorderLists"), icon: <RefreshCw size={18} /> },
+            ].map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className={`w-full min-h-11 px-3.5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${section === item.id ? "bg-brand text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"}`}
+                onClick={() => setSection(item.id)}
+              >
+                {item.icon} {item.label}
+              </button>
+            ))}
+          </nav>
         </div>
         <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center gap-2.5 text-emerald-800">
           <UserCheck size={20} className="shrink-0 text-emerald-600" aria-hidden="true" />
@@ -136,7 +150,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                 <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("goodMorning", { name: user.name })}</h1>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">{t("buyerDashboardDesc")}</p>
               </div>
-              <button type="button" className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs shrink-0" onClick={() => setView("catalog")}>
+              <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={() => setView("catalog")}>
                 <Plus size={16} aria-hidden="true" /> {t("createNewOrder")}
               </button>
             </div>
@@ -149,7 +163,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Metric icon={<CircleDollarSign size={20} />} label={t("recordedSpend")} value={formatCurrency(totalSpend)} foot={t("submittedOrders")} />
                 <Metric icon={<ShoppingBag size={20} />} label={t("ordersOnRecord")} value={formatNumber(liveOrders.length)} foot={t("submittedOrders")} />
-                <Metric icon={<Truck size={20} />} label={t("inTransit")} value={formatNumber(liveOrders.filter(o => o.status.toLowerCase() === "processing").length)} foot={t("estimatedArrival")} />
+                <Metric icon={<Truck size={20} />} label={t("inTransit")} value={formatNumber(liveOrders.filter(o => o.raw_status === "processing").length)} foot={t("estimatedArrival")} />
                 <Metric icon={<Clock3 size={20} />} label={t("accountStatus")} value={t("active")} foot={resolveLocalizedText(businessContent.localized?.finance_contact_message ?? businessContent.finance_contact_message, language)} />
               </div>
             )}
@@ -169,8 +183,8 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                       <div key={month.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
                         <span
                           title={`${month.label}: ${formatCurrency(month.total)}`}
-                          style={{ height: `${month.height}%` }}
-                          className={`w-full max-w-[36px] rounded-t-lg transition-[height,background-color] ${i === monthlySpend.length - 1 ? "bg-brand" : "bg-slate-200 hover:bg-slate-300"}`}
+                          style={{ transform: `scaleY(${month.height / 100})` }}
+                          className={`h-full w-full max-w-[36px] origin-bottom rounded-t-lg transition-[transform,background-color] ${i === monthlySpend.length - 1 ? "bg-brand" : "bg-slate-200 hover:bg-slate-300"}`}
                         />
                         <small className="text-[10px] font-bold text-slate-400 uppercase">{month.label}</small>
                       </div>
@@ -185,12 +199,12 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                 {liveOrders[0] ? (
                   <div className="space-y-4">
                     <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-600">Order #{liveOrders[0].id}</span>
+                      <span className="font-bold text-slate-600">{t("order")} #{liveOrders[0].id}</span>
                       <b className="font-display font-extrabold text-sm text-ink tabular-nums">{liveOrders[0].amount}</b>
                     </div>
                     <div className="space-y-3 py-2">
                       {(() => {
-                        const status = (liveOrders[0]?.status || "").toLowerCase();
+                        const status = liveOrders[0]?.raw_status || "";
                         const isPrep = status === "processing" || status === "dispatched" || status === "delivered";
                         const isShipped = status === "dispatched" || status === "delivered";
                         const isDelivered = status === "delivered";
@@ -216,7 +230,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                         );
                       })()}
                     </div>
-                    <button type="button" className="w-full min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors" onClick={() => setTrackingOrder(liveOrders[0])}>{t("tracking")}</button>
+                    <button type="button" className="w-full min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => setTrackingOrder(liveOrders[0])}>{t("tracking")}</button>
                   </div>
                 ) : (
                   <div className="py-12 text-center text-slate-400 space-y-2">
@@ -229,7 +243,19 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
             </div>
 
             <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
-              <PanelHead kicker={t("orderHistory")} title={t("recentOrders")} action={t("viewAllOrders")} />
+              <PanelHead
+                kicker={t("orderHistory")}
+                title={t("recentOrders")}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setSection("orders")}
+                    className="min-h-11 rounded-lg px-3 text-xs font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    {t("viewAllOrders")}
+                  </button>
+                }
+              />
               <ResponsiveTable
                 caption={t("recentOrders")}
                 rows={liveOrders.slice(0, 5)}
@@ -282,7 +308,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                 <Heart size={36} className="mx-auto text-slate-300" />
                 <h3 className="font-display font-bold text-sm text-ink">{t("noSavedProducts")}</h3>
                 <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("saveProductsDesc")}</p>
-                <button type="button" className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" onClick={() => setView("catalog")}>{t("browseCatalog")}</button>
+                <button type="button" className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={() => setView("catalog")}>{t("browseCatalog")}</button>
               </div>
             )}
             {section === "reorders" && (
@@ -290,7 +316,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
                 <RefreshCw size={36} className="mx-auto text-slate-300" />
                 <h3 className="font-display font-bold text-sm text-ink">{t("noReorderLists")}</h3>
                 <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("reorderListsDesc")}</p>
-                <button type="button" className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" onClick={() => setView("catalog")}>{t("browseCatalog")}</button>
+                <button type="button" className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={() => setView("catalog")}>{t("browseCatalog")}</button>
               </div>
             )}
           </div>

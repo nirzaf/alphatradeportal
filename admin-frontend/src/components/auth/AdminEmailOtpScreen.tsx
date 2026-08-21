@@ -44,16 +44,16 @@ export default function AdminEmailOtpScreen({ email }: { email: string }) {
       eyebrow={t("adminMfaEyebrow")}
       title={t("checkYourEmail")}
       description={t("otpSentDesc")}
-      footer={<AsyncButton className="border-0 bg-transparent text-slate-500 font-bold text-xs hover:text-ink cursor-pointer" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void logout().finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton>}
+      footer={<AsyncButton className="min-h-11 px-3 border-0 bg-transparent text-slate-500 font-bold text-xs hover:text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void logout().finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton>}
     >
       <div className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-700 mb-5"><Mail size={16} aria-hidden="true" /><span>{email}</span></div>
       <form className="space-y-4" onSubmit={verifyCode}>
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-700" htmlFor="admin-email-otp">{t("verificationCode")}</label>
-          <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20"><input id="admin-email-otp" name="admin-email-otp" autoFocus required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} className="w-full border-0 outline-none bg-transparent text-ink text-sm tracking-widest text-center font-bold" /></div>
+          <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20"><input id="admin-email-otp" name="admin-email-otp" autoFocus required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} spellCheck={false} autoCorrect="off" autoCapitalize="off" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ""))} className="w-full border-0 outline-none bg-transparent text-ink text-sm tracking-widest text-center font-bold" /></div>
         </div>
         <AsyncButton className="w-full min-h-[48px] rounded-xl font-bold text-sm cursor-pointer" type="submit" pending={working} pendingLabel={t("verifyingCode")}>{t("verifyAndContinue")}</AsyncButton>
-        <div className="flex justify-center pt-2"><button className="border-0 bg-transparent text-brand text-xs font-bold cursor-pointer hover:underline disabled:opacity-50" type="button" disabled={working || cooldown > 0} onClick={() => void sendCode()}>{cooldown > 0 ? t("resendIn", { seconds: cooldown }) : t("resendCode")}</button></div>
+        <div className="flex justify-center pt-2"><button className="min-h-11 px-3 border-0 bg-transparent text-brand text-xs font-bold cursor-pointer hover:underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg" type="button" disabled={working || cooldown > 0} onClick={() => void sendCode()}>{cooldown > 0 ? t("resendIn", { seconds: cooldown }) : t("resendCode")}</button></div>
       </form>
       {error && <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs mt-3" role="alert">{error}</div>}
     </AdminAuthShell>

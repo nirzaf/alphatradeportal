@@ -81,7 +81,7 @@ export default function Dialog({
   }
 
   const defaultSurfaceClass = variant === "drawer"
-    ? "fixed right-0 top-0 bottom-0 w-full max-w-[440px] bg-white z-[41] flex flex-col shadow-drawer overscroll-contain max-h-dvh overflow-hidden"
+    ? "fixed right-0 top-0 bottom-0 w-full max-w-[440px] bg-white z-[41] flex flex-col shadow-drawer overscroll-contain max-h-dvh overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
     : "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[42] w-[min(560px,calc(100%-30px))] rounded-2xl bg-white shadow-modal overflow-hidden max-h-[min(90dvh,820px)] flex flex-col overscroll-contain";
 
   return (

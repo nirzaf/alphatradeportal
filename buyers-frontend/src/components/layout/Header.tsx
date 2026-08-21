@@ -45,6 +45,7 @@ export default function Header({
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountMenuItemsRef = useRef<HTMLDivElement>(null);
 
   const searchSuggestions = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -116,6 +117,9 @@ export default function Header({
 
   useEffect(() => {
     if (!accountMenuOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      accountMenuItemsRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    });
     const handlePointerDown = (event: PointerEvent) => {
       if (!accountMenuRef.current?.contains(event.target as Node)) {
         setAccountMenuOpen(false);
@@ -127,10 +131,31 @@ export default function Header({
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [accountMenuOpen]);
+
+  function handleAccountMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(accountMenuItemsRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    if (!items.length) return;
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const focusItem = (nextIndex: number) => items[(nextIndex + items.length) % items.length]?.focus();
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusItem(index < 0 ? 0 : index + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      focusItem(index <= 0 ? items.length - 1 : index - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  }
 
   return (
     <>
@@ -236,7 +261,7 @@ export default function Header({
                       {product.category} · {product.sku}
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs font-extrabold text-slate-900">
+                  <span className="shrink-0 text-xs font-extrabold tabular-nums text-slate-900">
                     {formatCurrency(product.price)}
                   </span>
                 </button>
@@ -250,7 +275,7 @@ export default function Header({
           <button
             type="button"
             className={cn(
-              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-[background-color,color,box-shadow] cursor-pointer",
+              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
               view === "catalog"
                 ? "bg-white text-slate-900 shadow-2xs"
                 : "text-slate-500 hover:text-slate-900"
@@ -265,7 +290,7 @@ export default function Header({
           <button
             type="button"
             className={cn(
-              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-[background-color,color,box-shadow] cursor-pointer",
+              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
               view === "buyer"
                 ? "bg-white text-slate-900 shadow-2xs"
                 : "text-slate-500 hover:text-slate-900"
@@ -284,7 +309,7 @@ export default function Header({
           {/* Notifications */}
           <Tooltip label={t("notifications")}>
             <button
-              className="relative size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="relative size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               aria-label={t("notifications")}
               aria-expanded={notificationsOpen}
@@ -292,7 +317,7 @@ export default function Header({
             >
               <Bell size={19} aria-hidden="true" />
               {(portalData.unreadNotifications ?? 0) > 0 && !notificationsOpen && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200">
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200" aria-live="polite" aria-atomic="true">
                   {(portalData.unreadNotifications ?? 0) > 9 ? "9+" : portalData.unreadNotifications}
                 </span>
               )}
@@ -302,7 +327,7 @@ export default function Header({
           {/* Account Menu */}
           <div className="relative" ref={accountMenuRef}>
             <button
-              className="flex items-center gap-2.5 p-1.5 pl-2 pr-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="flex items-center gap-2.5 p-1.5 pl-2 pr-3 min-h-11 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               aria-expanded={accountMenuOpen}
               aria-haspopup="menu"
@@ -324,9 +349,11 @@ export default function Header({
 
             {accountMenuOpen && (
               <div
+                ref={accountMenuItemsRef}
                 className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100"
                 role="menu"
                 aria-label={t("accountMenu")}
+                onKeyDown={handleAccountMenuKeyDown}
               >
                 <div className="px-3 py-2 bg-slate-50/80 rounded-xl mb-1.5 border border-slate-100/80">
                   <div className="flex items-center gap-2.5">
@@ -347,7 +374,7 @@ export default function Header({
                     setAccountMenuOpen(false);
                     onProfile();
                   }}
-                  className="w-full px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                  className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <UserIcon size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
                   <span>{t("manageProfile")}</span>
@@ -356,7 +383,7 @@ export default function Header({
                 <div className="border-t border-slate-100 my-1" />
 
                 <AsyncButton
-                  className="w-full px-3 py-2 min-h-0 bg-transparent hover:bg-red-50 text-red-600 hover:text-red-700 active:bg-red-100 justify-start rounded-xl text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer border-0 shadow-none"
+                  className="w-full px-3 py-2 min-h-11 bg-transparent hover:bg-red-50 text-red-600 hover:text-red-700 active:bg-red-100 justify-start rounded-xl text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer border-0 shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                   type="button"
                   role="menuitem"
                   pending={loggingOut}
@@ -372,8 +399,10 @@ export default function Header({
 
           {/* Cart Button */}
           <button
-            className="relative flex items-center gap-2.5 px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-[background-color,box-shadow,transform] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
+            type="button"
+            className="relative flex items-center min-h-11 gap-2.5 px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-[background-color,box-shadow,transform] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
             onClick={() => setCartOpen(true)}
+            aria-haspopup="dialog"
             aria-label={t("shoppingCart")}
           >
             <ShoppingCart size={19} aria-hidden="true" />
@@ -388,6 +417,9 @@ export default function Header({
                 {cartCount}
               </span>
             )}
+            <span className="sr-only" aria-live="polite" aria-atomic="true">
+              {t("cartItemsSummary", { products: cartCount, cases: cartCount })}
+            </span>
           </button>
         </nav>
 

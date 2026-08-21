@@ -50,14 +50,14 @@ export default function CatalogSection({ products, categories, loading, error, p
             <input name="catalog-search" value={search} onChange={event => onSearch(event.target.value)} placeholder={t("searchCatalog")} autoComplete="off" spellCheck={false} className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2" />
             {search && <IconButton className="size-11 rounded-lg" label={t("clearSearch")} icon={<X size={16} />} onClick={() => onSearch("")} />}
           </div>
-          <select name="catalog-category" value={category} onChange={event => onCategory(event.target.value)} aria-label={t("filterByCategory")} className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none">
+          <select name="catalog-category" value={category} onChange={event => onCategory(event.target.value)} aria-label={t("filterByCategory")} className="h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
             <option value="">{t("allCategories")}</option>
             {categories.map(item => <option key={item} value={item}>{localizeCategory(item, language)}</option>)}
           </select>
           <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-            <input type="checkbox" checked={inStock} onChange={event => onStock(event.target.checked)} className="rounded text-brand focus:ring-brand" /> {t("inStockOnly")}
+            <input type="checkbox" name="in-stock-only" checked={inStock} onChange={event => onStock(event.target.checked)} className="rounded text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" /> {t("inStockOnly")}
           </label>
-          <select name="catalog-activity" value={activity} onChange={event => onActivity(event.target.value as Props["activity"])} aria-label={t("productActivityFilter")} className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none">
+          <select name="catalog-activity" value={activity} onChange={event => onActivity(event.target.value as Props["activity"])} aria-label={t("productActivityFilter")} className="h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
             <option value="active">{t("activeProducts")}</option>
             <option value="archived">{t("archivedProducts")}</option>
             <option value="all">{t("allProducts")}</option>
@@ -66,10 +66,10 @@ export default function CatalogSection({ products, categories, loading, error, p
 
         <div className="flex items-center gap-2 flex-wrap px-4 py-3 bg-slate-50/60 border-b border-slate-100 text-xs" aria-live="polite">
           <span className="inline-flex items-center gap-1.5 font-bold text-slate-600 mr-1"><SlidersHorizontal size={14} aria-hidden="true" /> {hasFilters ? t("filters") : t("allProducts")}</span>
-          {category && <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer" onClick={() => onCategory("")}>{localizeCategory(category, language)} <X size={12} aria-hidden="true" /></button>}
-          {inStock && <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer" onClick={() => onStock(false)}>{t("inStockOnly")} <X size={12} aria-hidden="true" /></button>}
-          {activity !== "active" && <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer" onClick={() => onActivity("active")}>{activity === "archived" ? t("archivedProducts") : t("allProducts")} <X size={12} aria-hidden="true" /></button>}
-          {search && <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer" onClick={() => onSearch("")}>“{search}” <X size={12} aria-hidden="true" /></button>}
+          {category && <button type="button" className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => onCategory("")}>{localizeCategory(category, language)} <X size={12} aria-hidden="true" /></button>}
+          {inStock && <button type="button" className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => onStock(false)}>{t("inStockOnly")} <X size={12} aria-hidden="true" /></button>}
+          {activity !== "active" && <button type="button" className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => onActivity("active")}>{activity === "archived" ? t("archivedProducts") : t("allProducts")} <X size={12} aria-hidden="true" /></button>}
+          {search && <button type="button" className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => onSearch("")}>“{search}” <X size={12} aria-hidden="true" /></button>}
           {hasFilters && <button type="button" className="text-xs font-bold text-slate-500 hover:text-brand cursor-pointer underline ml-2" onClick={onClearFilters}>{t("clearFilters")}</button>}
         </div>
 
@@ -119,7 +119,7 @@ export default function CatalogSection({ products, categories, loading, error, p
                       )}
                     </div>
                     <div className="min-w-0">
-                      <button type="button" className="font-bold text-ink text-xs text-left hover:text-brand hover:underline cursor-pointer border-0 bg-transparent block truncate max-w-[240px]" onClick={() => onOpenProduct(product)}>
+                      <button type="button" className="font-bold text-ink text-xs text-left hover:text-brand hover:underline cursor-pointer border-0 bg-transparent block truncate max-w-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded" onClick={() => onOpenProduct(product)}>
                         {product.name}
                       </button>
                       <small className="block text-[11px] text-slate-500 truncate">{product.sku} · {product.pack}</small>
@@ -157,8 +157,8 @@ export default function CatalogSection({ products, categories, loading, error, p
               label: t("actions"),
               render: product => (
                 <div className="flex items-center gap-1.5">
-                  <IconButton className="size-8 rounded-lg" label={t("edit")} tooltip={t("editProductAction", { name: product.name })} icon={<Pencil size={14} />} onClick={() => onEditProduct(product)} />
-                  <IconButton className="size-8 rounded-lg" variant={product.active ? "danger" : "success"} label={product.active ? t("archive") : t("restore")} tooltip={product.active ? t("archiveProductAction", { name: product.name }) : t("restoreProductAction", { name: product.name })} icon={product.active ? <Archive size={14} /> : <ArchiveRestore size={14} />} onClick={() => onStatus(product, !product.active)} />
+                  <IconButton className="size-11 rounded-xl" label={t("edit")} tooltip={t("editProductAction", { name: product.name })} icon={<Pencil size={14} />} onClick={() => onEditProduct(product)} />
+                  <IconButton className="size-11 rounded-xl" variant={product.active ? "danger" : "success"} label={product.active ? t("archive") : t("restore")} tooltip={product.active ? t("archiveProductAction", { name: product.name }) : t("restoreProductAction", { name: product.name })} icon={product.active ? <Archive size={14} /> : <ArchiveRestore size={14} />} onClick={() => onStatus(product, !product.active)} />
                 </div>
               )
             }

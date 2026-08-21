@@ -272,7 +272,9 @@ export default function ProfileModal({ user, onClose }: Props) {
                 {t("addEmailAddress")}{" "}
                 <input
                   type="email"
+                  name="email"
                   autoComplete="email"
+                  spellCheck={false}
                   value={emailDraft}
                   onChange={(event) => setEmailDraft(event.target.value)}
                   disabled={emailSaving}
@@ -312,8 +314,9 @@ export default function ProfileModal({ user, onClose }: Props) {
             {t("newMobileNumber")}{" "}
             <input
               type="tel"
+              name="phone"
               autoComplete="tel"
-              placeholder="07XXXXXXXX"
+              placeholder="07XXXXXXXX…"
               value={phoneDraft}
               onChange={(event) => setPhoneDraft(event.target.value)}
               disabled={phoneSaving || phoneStep === "verify"}
@@ -324,9 +327,13 @@ export default function ProfileModal({ user, onClose }: Props) {
             <label className="block font-bold text-ink-muted text-xs mb-3.5">
               {t("verificationCode")}{" "}
               <input
+                name="phone-otp"
                 inputMode="numeric"
                 pattern="[0-9]{6}"
                 maxLength={6}
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
                 value={phoneOtp}
                 onChange={(event) =>
                   setPhoneOtp(event.target.value.replace(/\D/g, ""))

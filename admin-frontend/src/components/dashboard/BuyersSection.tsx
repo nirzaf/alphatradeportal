@@ -65,17 +65,17 @@ export default function BuyersSection({
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <b className="font-display font-extrabold text-2xl text-ink block">{formatNumber(totalCount)}</b>
+          <b className="font-display font-extrabold text-2xl text-ink block tabular-nums">{formatNumber(totalCount)}</b>
           <small className="text-xs font-semibold text-slate-500">{t("totalBuyers")}</small>
         </div>
         <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 shadow-xs">
-          <b className="font-display font-extrabold text-2xl text-emerald-800 block">
+          <b className="font-display font-extrabold text-2xl text-emerald-800 block tabular-nums">
             {formatNumber(portalData.userRetention.filter((buyer) => buyer.status === "active").length)}
           </b>
           <small className="text-xs font-semibold text-emerald-700">{t("active")}</small>
         </div>
         <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/40 shadow-xs col-span-2 sm:col-span-1">
-          <b className="font-display font-extrabold text-2xl text-amber-800 block">
+          <b className="font-display font-extrabold text-2xl text-amber-800 block tabular-nums">
             {formatNumber(portalData.userRetention.filter((buyer) => isPendingApproval(buyer.status)).length)}
           </b>
           <small className="text-xs font-semibold text-amber-700">{t("pending")}</small>
@@ -106,7 +106,7 @@ export default function BuyersSection({
             value={status}
             onChange={(event) => onStatus(event.target.value)}
             aria-label={t("filterByStatus")}
-            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus:bg-white focus:border-brand focus:outline-none"
+            className="h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <option value="">{t("allStatuses")}</option>
             {[
@@ -169,7 +169,7 @@ export default function BuyersSection({
                       <Tooltip label={t("approveBuyerAction", { name: buyer.business })}>
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                           disabled={actionId !== null}
                           onClick={() => onBuyerStatus(buyer.id, "active", buyer.business)}
                         >
@@ -184,7 +184,7 @@ export default function BuyersSection({
                       <Tooltip label={t("rejectBuyerAction", { name: buyer.business })}>
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                           disabled={actionId !== null}
                           onClick={() => onBuyerStatus(buyer.id, "rejected", buyer.business)}
                         >
@@ -198,7 +198,7 @@ export default function BuyersSection({
                     <Tooltip label={t("suspendBuyerAction", { name: buyer.business })}>
                       <button
                         type="button"
-                        className="size-8 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
+                        className="size-11 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                         disabled={actionId !== null}
                         onClick={() => onBuyerStatus(buyer.id, "suspended", buyer.business)}
                         aria-label={t("suspendBuyerAction", { name: buyer.business })}
@@ -219,7 +219,7 @@ export default function BuyersSection({
                     <Tooltip label={t("reactivateBuyerAction", { name: buyer.business })}>
                       <button
                         type="button"
-                        className="size-8 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
+                        className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                         disabled={actionId !== null}
                         onClick={() => onBuyerStatus(buyer.id, "active", buyer.business)}
                         aria-label={t("reactivateBuyerAction", { name: buyer.business })}

@@ -59,6 +59,15 @@ export function CatalogSidebar({
 }: CatalogSidebarProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
 
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseMobile();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen, onCloseMobile]);
+
   const uniqueCategories = Array.from(
     new Set([
       "All products",
@@ -82,11 +91,11 @@ export function CatalogSidebar({
       {/* Aside Container */}
       <aside
         className={cn(
-          "bg-surface rounded-2xl border border-border transition-[width,transform,padding,box-shadow] duration-300",
+          "bg-surface rounded-2xl border border-border transition-[transform,box-shadow] duration-200 overscroll-contain",
           // Mobile Sheet styling
           "fixed top-0 bottom-0 left-0 z-50 w-[min(340px,88vw)] p-5 overflow-y-auto shadow-2xl lg:shadow-none",
           "lg:static lg:w-auto lg:p-4 lg:z-auto",
-          mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full max-lg:hidden lg:translate-x-0",
           collapsed ? "lg:w-16 lg:p-2" : "lg:w-[230px]",
         )}
       >

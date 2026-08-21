@@ -71,9 +71,9 @@ export default function PhoneEnrollmentScreen() {
           <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
             {t("mobileVerification")}
           </span>
-          <h2 className="font-display font-extrabold text-[clamp(30px,4vw,42px)] tracking-[-0.035em] my-[7px] mb-[3px] text-balance">
+          <h1 className="font-display font-extrabold text-[clamp(30px,4vw,42px)] tracking-[-0.035em] my-[7px] mb-[3px] text-balance">
             {t("verifyMobileNumber")}
-          </h2>
+          </h1>
           <p className="text-[15px] leading-relaxed text-ink-muted mb-[25px]">
             {sent ? t("enterSmsOtp") : t("mobileRegistrationDesc")}
           </p>
@@ -84,10 +84,11 @@ export default function PhoneEnrollmentScreen() {
                 <input
                   required
                   type="tel"
+                  name="phone"
                   value={phoneNumber}
                   onChange={(event) => setPhoneNumber(event.target.value)}
                   disabled={working || sent}
-                  placeholder="07XXXXXXXX"
+                  placeholder="07XXXXXXXX…"
                   autoComplete="tel"
                   className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]"
                 />
@@ -127,7 +128,7 @@ export default function PhoneEnrollmentScreen() {
               type="button"
               onClick={() => void logout()}
               disabled={working}
-              className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+              className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer transition-colors"
             >
               {t("backToSignIn")}
             </button>

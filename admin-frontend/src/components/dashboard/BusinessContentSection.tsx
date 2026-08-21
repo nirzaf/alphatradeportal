@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Image as ImageIcon, Radio, Save, Trash2, Truck } from "lucide-react";
-import { AsyncButton, useLanguage, type BusinessContentLocalizedKey, type Language } from "@alphatrade/shared";
+import { AsyncButton, Dialog, useLanguage, type BusinessContentLocalizedKey, type Language } from "@alphatrade/shared";
 import { broadcastPromo, getBusinessContent, saveBusinessContent, type BusinessContentValues } from "@/api/businessContent";
 import MediaPickerModal from "./MediaPickerModal";
 
@@ -109,7 +109,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
   const bannerUrl = values.promo_banner_url ?? "";
   const isBannerActive = Boolean(values.promo_banner_active);
-  const languageTabs: Array<[Language, string]> = [["en", "English"], ["si", "සිංහල"], ["ta", "தமிழ்"]];
+  const languageTabs: Array<[Language, string]> = [["en", t("english")], ["si", t("sinhala")], ["ta", t("tamil")]];
 
   return (
     <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="business-content-title">
@@ -127,10 +127,10 @@ export default function BusinessContentSection({ onSaved }: Props) {
               <p className="text-sm font-bold text-ink">{t("businessContentTranslations")}</p>
               <p className="text-xs text-slate-600">{t("businessContentTranslationsHint")}</p>
             </div>
-            <div className="flex rounded-lg border border-slate-200 bg-white p-1" role="tablist" aria-label={t("businessContentTranslations")}>
+            <div className="flex rounded-lg border border-slate-200 bg-white p-1" aria-label={t("businessContentTranslations")}>
               {languageTabs.map(([language, label]) => {
                 const missingCount = fields.filter(([key]) => !localizedValue(key as BusinessContentLocalizedKey) && language !== "en").length;
-                return <button key={language} type="button" role="tab" aria-selected={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-9 rounded-md px-3 text-xs font-bold transition ${editorLanguage === language ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+                return <button key={language} type="button" aria-pressed={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-11 rounded-md px-3 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-50"}`}>
                   {label}{language !== "en" && missingCount > 0 ? ` · ${missingCount}` : ""}
                 </button>;
               })}
@@ -139,15 +139,12 @@ export default function BusinessContentSection({ onSaved }: Props) {
         </div>
         {/* Promotional Hero Banner Control */}
         <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="block text-sm font-bold text-ink">{t("promoBanner")}</span>
-              <p className="text-xs text-slate-500">{t("promoBannerDescription")}</p>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="text-xs font-bold text-ink">{t("promoBanner")}</label>
             <button
               type="button"
               onClick={() => setShowMediaPicker(true)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-brand transition cursor-pointer"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-brand transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
               <ImageIcon size={14} aria-hidden="true" />
               <span>{t("selectFromMedia")}</span>
@@ -160,9 +157,10 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
           {/* Banner Image URL */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerUrl")}</label>
+            <label htmlFor="promo-banner-url" className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerUrl")}</label>
             <div className="flex items-center gap-2">
               <input
+                id="promo-banner-url"
                 type="text"
                 value={bannerUrl}
                 onChange={(event) => update("promo_banner_url", event.target.value)}
@@ -170,14 +168,14 @@ export default function BusinessContentSection({ onSaved }: Props) {
                 autoComplete="url"
                 placeholder="https://example.com/banner.webp"
                 aria-label={t("promoBannerUrl")}
-                className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition-[background-color,border-color,color,box-shadow] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
+                className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition-[background-color,border-color,color,box-shadow] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
               />
               {Boolean(bannerUrl) && (
                 <button
                   type="button"
                   onClick={() => update("promo_banner_url", "")}
                   aria-label={t("removeBanner")}
-                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 transition cursor-pointer"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                 >
                   <Trash2 size={14} aria-hidden="true" />
                   <span>{t("removeBanner")}</span>
@@ -188,26 +186,32 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
           {/* Landing Page URL */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerLinkUrl")}</label>
+            <label htmlFor="promo-banner-link-url" className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerLinkUrl")}</label>
             <input
+              id="promo-banner-link-url"
               type="url"
+              name="promo-banner-link-url"
+              autoComplete="url"
               value={values.promo_banner_link_url ?? ""}
               onChange={(event) => update("promo_banner_link_url", event.target.value)}
               placeholder="https://alphatradecentre.com"
               aria-label={t("promoBannerLinkUrl")}
-              className="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/10"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
             />
             <p className="mt-1 text-xs text-slate-400">{t("promoBannerLinkUrlHint")}</p>
           </div>
 
           {/* Campaign Type */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t("campaignType")}</label>
+            <label htmlFor="promo-banner-campaign-type" className="block text-xs font-semibold text-slate-700 mb-1.5">{t("campaignType")}</label>
             <select
+              id="promo-banner-campaign-type"
+              name="promo-banner-campaign-type"
+              autoComplete="off"
               value={values.campaign_type ?? "promotional_offers"}
               onChange={(event) => update("campaign_type", event.target.value)}
               aria-label={t("campaignType")}
-              className="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/10"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ink outline-none transition focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
             >
               <option value="new_products">{t("campaignTypeNewProducts")}</option>
               <option value="promotional_offers">{t("campaignTypePromoOffers")}</option>
@@ -253,7 +257,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
                 type="button"
                 disabled={!isBannerActive || !bannerUrl || broadcasting}
                 onClick={() => { setBroadcastResult(null); setBroadcastError(""); setShowBroadcastConfirm(true); }}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 <Radio size={14} aria-hidden="true" />
                 <span>{t("broadcastToAllBuyers")}</span>
@@ -282,7 +286,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
         ))}
         <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("deliveryHeadline")}</span>
-          <input value={localizedValue("delivery_headline")} onChange={(event) => updateLocalized("delivery_headline", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
+          <input name="delivery-headline" autoComplete="off" value={localizedValue("delivery_headline")} onChange={(event) => updateLocalized("delivery_headline", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
         </label>
         <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("supportMobileEnabled")}</span>
@@ -290,24 +294,24 @@ export default function BusinessContentSection({ onSaved }: Props) {
         </label>
         <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("supportMobileNumber")}</span>
-          <input type="tel" inputMode="tel" value={values.support_mobile_number} onChange={(event) => update("support_mobile_number", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
+          <input name="support-mobile-number" autoComplete="tel" type="tel" inputMode="tel" value={values.support_mobile_number} onChange={(event) => update("support_mobile_number", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
         </label>
         <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("deliveryFreeThreshold")}</span>
-          <input type="number" min="0" step="1000" value={values.delivery_free_threshold} onChange={(event) => update("delivery_free_threshold", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
+          <input name="delivery-free-threshold" autoComplete="off" type="number" min="0" step="1000" value={values.delivery_free_threshold} onChange={(event) => update("delivery_free_threshold", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
           <small className="block font-normal text-slate-500">{formatCurrency(values.delivery_free_threshold)} {t("freeDelivery")}</small>
         </label>
         {fields.map(([key, label]) => (
           <label key={key} className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
             <span>{label}</span>
-            <textarea rows={key === "delivery_coverage" ? 3 : 2} value={localizedValue(key as BusinessContentLocalizedKey)} onChange={(event) => updateLocalized(key as BusinessContentLocalizedKey, event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal leading-6 text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
+            <textarea name={key} autoComplete="off" rows={key === "delivery_coverage" ? 3 : 2} value={localizedValue(key as BusinessContentLocalizedKey)} onChange={(event) => updateLocalized(key as BusinessContentLocalizedKey, event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal leading-6 text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
           </label>
         ))}
       </div>
       <div className="grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-[1fr_auto] sm:items-end">
         <label className="space-y-1.5 text-sm font-bold text-ink">
           <span>{t("contentChangeReason")}</span>
-          <textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t("contentChangeReason")} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10" />
+          <textarea name="content-change-reason" autoComplete="off" rows={2} value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t("contentChangeReason")} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
         </label>
         <AsyncButton type="button" pending={saving} pendingLabel={t("submitting")} disabled={reason.trim().length < 10} onClick={() => void save()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"><Save size={17} aria-hidden="true" />{t("saveBusinessContent")}</AsyncButton>
       </div>
@@ -328,31 +332,23 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
       {/* Broadcast Confirmation Dialog */}
       {showBroadcastConfirm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="broadcast-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+        <Dialog kicker={t("businessContent")} title={t("broadcastConfirmTitle")} closeLabel={t("close")} onClose={() => !broadcasting && setShowBroadcastConfirm(false)}>
+          <div className="space-y-4">
             <div className="flex items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
                 <Radio size={18} aria-hidden="true" />
               </span>
-              <h3 id="broadcast-confirm-title" className="font-display text-base font-extrabold text-ink">
-                {t("broadcastConfirmTitle")}
-              </h3>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">{t("broadcastConfirmDesc")}</p>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1 text-xs text-slate-700">
               <div><span className="font-bold">{t("campaignType")}:</span> {values.campaign_type === "new_products" ? t("campaignTypeNewProducts") : t("campaignTypePromoOffers")}</div>
-              {values.promo_banner_link_url && <div><span className="font-bold">Landing URL:</span> {values.promo_banner_link_url}</div>}
+              {values.promo_banner_link_url && <div><span className="font-bold">{t("landingUrl")}</span> {values.promo_banner_link_url}</div>}
             </div>
             <div className="flex gap-3">
               <button
                 type="button"
                 onClick={() => setShowBroadcastConfirm(false)}
-                className="flex-1 min-h-10 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                className="flex-1 min-h-11 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 {t("cancel")}
               </button>
@@ -361,13 +357,13 @@ export default function BusinessContentSection({ onSaved }: Props) {
                 pending={broadcasting}
                 pendingLabel={t("submitting")}
                 onClick={() => void broadcast()}
-                className="flex-1 min-h-10 rounded-xl bg-brand text-xs font-extrabold text-white hover:bg-brand-dark transition cursor-pointer"
+                className="flex-1 min-h-11 rounded-xl bg-brand text-xs font-extrabold text-white hover:bg-brand-dark transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 {t("broadcastToAllBuyers")}
               </AsyncButton>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </section>
   );

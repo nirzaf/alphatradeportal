@@ -189,7 +189,11 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between gap-2">
             <b className="text-xs font-bold text-slate-900 truncate">{localizedNotificationText(notification, "title")}</b>
-            {!notification.read && <span className="size-2 rounded-full bg-brand shrink-0" aria-label="Unread" />}
+            {!notification.read && (
+              <span className="size-2 rounded-full bg-brand shrink-0" role="status">
+                <span className="sr-only">{t("unreadNotifications")}</span>
+              </span>
+            )}
           </span>
           <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">{localizedNotificationText(notification, "body")}</span>
           <span className="block text-[10px] text-slate-400 mt-1">{formatDate(notification.created_at)}</span>
@@ -270,32 +274,35 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                 type="button"
                 onClick={() => void handleMarkAllAsRead()}
                 disabled={markingAll}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-brand px-2 py-1 rounded-lg hover:bg-slate-100/80 transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 text-[11px] font-bold text-slate-600 hover:text-brand px-2.5 py-1.5 rounded-lg hover:bg-slate-100/80 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                aria-label={t("markAllAsRead")}
                 title={t("markAllAsRead")}
               >
-                <CheckCheck size={13} className={markingAll ? "animate-spin text-brand" : "text-slate-400"} />
+                <CheckCheck size={14} aria-hidden="true" className={markingAll ? "animate-spin text-brand" : "text-slate-400"} />
                 <span className="hidden sm:inline">{t("markAllAsRead")}</span>
               </button>
             )}
             <button
               type="button"
-              className="size-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors"
+              className="size-11 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               aria-label={t("close")}
               onClick={onClose}
             >
-              <X size={15} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Tab Segmented Control */}
-        <div className="mt-3 grid grid-cols-2 p-0.5 rounded-xl bg-slate-100 border border-slate-200/60 text-xs font-bold select-none">
+        <div role="tablist" className="mt-3 grid grid-cols-2 p-0.5 rounded-xl bg-slate-100 border border-slate-200/60 text-xs font-bold select-none">
           {isStaff ? (
             <>
               <button
                 type="button"
+                role="tab"
+                aria-selected={adminTab === "approvals"}
                 onClick={() => setAdminTab("approvals")}
-                    className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                   adminTab === "approvals"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
                     : "text-slate-600 hover:text-slate-900"
@@ -311,8 +318,10 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={adminTab === "activity"}
                 onClick={() => setAdminTab("activity")}
-                    className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                   adminTab === "activity"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
                     : "text-slate-600 hover:text-slate-900"
@@ -326,8 +335,10 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
             <>
               <button
                 type="button"
+                role="tab"
+                aria-selected={buyerTab === "all"}
                 onClick={() => setBuyerTab("all")}
-                    className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                   buyerTab === "all"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
                     : "text-slate-600 hover:text-slate-900"
@@ -342,8 +353,10 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={buyerTab === "unread"}
                 onClick={() => setBuyerTab("unread")}
-                    className={`py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                   buyerTab === "unread"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
                     : "text-slate-600 hover:text-slate-900"
@@ -441,7 +454,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                     <Package size={15} aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <b className="block text-xs font-bold text-slate-900 truncate">Order #{order.id}</b>
+                    <b className="block text-xs font-bold text-slate-900 truncate">{t("order")} #{order.id}</b>
                     <span className="block text-[11px] text-slate-500 mt-0.5">{order.items} {t("items")} · {typeof order.amount === "number" ? formatCurrency(order.amount) : order.amount}</span>
                     <span className="block text-[10px] font-bold text-slate-700 mt-0.5">{order.status}</span>
                   </span>
@@ -468,8 +481,8 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
               <div key={i} className="flex gap-3 items-center">
                 <div className="size-9 rounded-xl bg-slate-200" />
                 <div className="flex-1 space-y-1.5">
-                  <div className="h-3 bg-slate-200 rounded w-3/4" />
-                  <div className="h-2.5 bg-slate-100 rounded w-1/2" />
+                  <div className="h-3.5 bg-slate-200 rounded-md w-3/4" />
+                  <div className="h-2.5 bg-slate-100 rounded-md w-1/2" />
                 </div>
               </div>
             ))}
@@ -485,7 +498,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
             {displayedNotifications.map(notification => {
               const isDelivered =
                 notification.type === "order_status" &&
-                (localizedNotificationText(notification, "title").toLowerCase().includes("delivered") || localizedNotificationText(notification, "body").toLowerCase().includes("delivered"));
+                String(notification.variables?.status ?? "").toLowerCase() === "delivered";
 
               return (
                 <article
@@ -520,7 +533,9 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                           {localizedNotificationText(notification, "title")}
                         </b>
                         {!notification.read && (
-                          <span className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0" aria-label="Unread" />
+                          <span className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0" role="status">
+                            <span className="sr-only">{t("unreadNotifications")}</span>
+                          </span>
                         )}
                       </span>
                       <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
@@ -540,7 +555,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                       <button
                         type="button"
                         onClick={() => void markRead(notification)}
-                        className="min-h-11 px-2 text-[10px] font-bold text-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md"
+                        className="min-h-11 px-2 text-[10px] font-bold text-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md cursor-pointer"
                       >
                         {t("markAsRead")}
                       </button>
@@ -570,7 +585,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         {isStaff ? (
           <button
             type="button"
-            className="w-full min-h-[36px] rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+            className="w-full min-h-11 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             onClick={() => handleNavigate("section=buyers&buyerStatus=pending")}
           >
             <UserCheck size={14} aria-hidden="true" />
@@ -580,7 +595,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         ) : (
           <button
             type="button"
-            className="w-full min-h-[36px] rounded-xl bg-white hover:bg-slate-100/80 text-slate-800 border border-slate-200/80 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+            className="w-full min-h-11 rounded-xl bg-white hover:bg-slate-100/80 text-slate-800 border border-slate-200/80 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             onClick={() => handleNavigate("section=orders")}
           >
             <PackageCheck size={14} aria-hidden="true" />

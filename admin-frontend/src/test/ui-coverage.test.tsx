@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@alphatrade/shared";
 import MediaSection from "@/components/dashboard/MediaSection";
@@ -90,8 +90,34 @@ describe("admin UI release coverage", () => {
   it("renders banner editing and broadcast controls", async () => {
     contentMocks.getBusinessContent.mockResolvedValue({ values, defaults: values });
     render(<LanguageProvider><BusinessContentSection /></LanguageProvider>);
-    expect(await screen.findByLabelText(/Promotional Banner Image URL/i)).toBeTruthy();
+    const bannerUrl = await screen.findByLabelText(/Promotional Banner Image URL/i);
+    const bannerLink = screen.getByLabelText(/Banner Landing Page URL/i);
+    const campaignType = screen.getByLabelText(/Campaign type/i);
+    expect(bannerUrl.getAttribute("id")).toBe("promo-banner-url");
+    expect(bannerLink.getAttribute("id")).toBe("promo-banner-link-url");
+    expect(campaignType.getAttribute("id")).toBe("promo-banner-campaign-type");
     expect(screen.getByAltText(/Promotional Banner/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Choose from Media Library/i })).toBeTruthy();
+  });
+
+  it("requires an in-app confirmation before deleting one or more media assets", async () => {
+    mediaMocks.listMediaAssets.mockResolvedValue({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.deleteMediaAsset.mockResolvedValue({ ok: true, id: asset.id });
+    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete permanently" });
+    expect(within(dialog).getByText(/Permanently delete 1 selected media asset/)).toBeTruthy();
+    expect(mediaMocks.deleteMediaAsset).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(mediaMocks.deleteMediaAsset).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select media asset" }));
+    fireEvent.click(screen.getByRole("button", { name: /Delete selected \(1\)/ }));
+    const bulkDialog = screen.getByRole("dialog", { name: "Delete permanently" });
+    fireEvent.click(within(bulkDialog).getByRole("button", { name: "Delete permanently" }));
+    await waitFor(() => expect(mediaMocks.deleteMediaAsset).toHaveBeenCalledWith(asset.id));
   });
 });

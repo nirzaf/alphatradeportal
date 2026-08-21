@@ -1,0 +1,53 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "@alphatrade/shared";
+import AdminOrderDetailModal from "@/components/dashboard/AdminOrderDetailModal";
+
+const orderApi = vi.hoisted(() => ({
+  getAdminOrder: vi.fn(), alterOrder: vi.fn(), approveOrder: vi.fn(), recordShipment: vi.fn(),
+  rejectOrder: vi.fn(), updateFulfillment: vi.fn(), updateOrderStatus: vi.fn(),
+}));
+vi.mock("@/api/adminOrders", () => orderApi);
+
+const submittedOrder = {
+  id: 21, order_number: "AT-TEST-21", status: "submitted", business: "Royal Trade", contact: "Buyer One",
+  phone: "+94770000000", total: 1200, created_at: "2026-08-21T00:00:00Z", delivery_address: "Colombo",
+  po_reference: "PO-21", payment_terms: "Net 7", carrier: null, tracking_reference: null,
+  rejection_reason: null, cancel_reason: null,
+  items: [{ id: 7, sku: "TEA", name: "Ceylon Tea", pack: "12 packs", quantity: 4, fulfilled: 0, unit_price: 300 }],
+  history: [{ from_status: null, to_status: "submitted", created_at: "2026-08-21T00:00:00Z", actor_role: "buyer", reason: "New order" }],
+};
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+describe("admin order detail", () => {
+  it("requires confirmation before a changed order is applied", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
+    orderApi.alterOrder.mockResolvedValue(undefined);
+    const onMutated = vi.fn();
+    render(<LanguageProvider><AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={onMutated} /></LanguageProvider>);
+
+    await screen.findByText("Ceylon Tea");
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Quantity Ceylon Tea/i }), { target: { value: "2" } });
+    expect(screen.getByRole("button", { name: /apply modifications/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /apply modifications/i }));
+    expect(screen.getByRole("dialog", { name: /apply modifications/i })).toBeTruthy();
+    expect(orderApi.alterOrder).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { name: /confirm/i }).at(-1)!);
+    await waitFor(() => expect(orderApi.alterOrder).toHaveBeenCalledWith(21, expect.objectContaining({ items: [{ item_id: 7, quantity: 2 }] })));
+    expect(onMutated).toHaveBeenCalledOnce();
+  });
+
+  it("keeps approval direct and confirms structured rejections", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
+    orderApi.approveOrder.mockResolvedValue(undefined);
+    render(<LanguageProvider><AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} /></LanguageProvider>);
+    await screen.findByText("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+    await waitFor(() => expect(orderApi.approveOrder).toHaveBeenCalledWith(21));
+
+    fireEvent.change(screen.getByRole("textbox", { name: /Notes/i }), { target: { value: "Inventory is unavailable" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Reject$/i }));
+    expect(screen.getByRole("dialog", { name: /^Reject$/i })).toBeTruthy();
+  });
+});

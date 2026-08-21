@@ -111,7 +111,7 @@ export default function ImageEnhancementUsagePanel() {
         {report && (
           <span className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-full bg-success-soft px-3 text-[11px] font-extrabold text-success-text">
             <CheckCircle2 size={14} aria-hidden="true" />
-            {report.dateFrom} – {report.dateTo}
+            {formatDate(report.dateFrom)} – {formatDate(report.dateTo)}
           </span>
         )}
       </header>
@@ -166,7 +166,7 @@ export default function ImageEnhancementUsagePanel() {
         <button
           type="submit"
           disabled={loading || !fromDate || !toDate}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand bg-brand px-4 text-xs font-extrabold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-brand bg-brand px-4 text-xs font-extrabold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <RefreshCw size={15} aria-hidden="true" />
           {loading ? t("refreshing") : t("enhancementUsageRunReport")}
@@ -238,9 +238,9 @@ export default function ImageEnhancementUsagePanel() {
                   title={`${day.date}: ${day.requested}`}
                 >
                   <span
-                    className="w-full max-w-6 rounded-t bg-brand/80 transition-[height] duration-200 group-hover:bg-brand"
+                    className="h-[130px] w-full max-w-6 origin-bottom rounded-t bg-brand/80 transition-transform duration-200 group-hover:bg-brand"
                     style={{
-                      height: `${Math.max((day.requested / maximumRequested) * 130, day.requested ? 8 : 2)}px`,
+                      transform: `scaleY(${Math.max(day.requested / maximumRequested, day.requested ? 8 / 130 : 2 / 130)})`,
                     }}
                   />
                   <span className="sr-only">

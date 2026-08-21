@@ -59,9 +59,9 @@ export default function ResetPasswordScreen() {
           <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">
             {t("passwordRecovery")}
           </span>
-          <h2 className="font-display font-extrabold text-2xl text-ink tracking-tight my-1">
+          <h1 className="font-display font-extrabold text-2xl text-ink tracking-tight my-1">
             {t("chooseNewPassword")}
-          </h2>
+          </h1>
           <p className="text-sm text-slate-600 mb-5 leading-relaxed">
             {t("chooseNewPasswordDesc")}
           </p>
@@ -112,7 +112,10 @@ export default function ResetPasswordScreen() {
             </AsyncButton>
           </form>
           <div className="flex justify-center mt-6 pt-4 border-t border-slate-100 text-xs">
-            <a href="/" className="text-brand font-bold hover:underline">
+            <a
+              href="/"
+              className="min-h-11 inline-flex items-center text-brand font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md px-2"
+            >
               {t("backToSignIn")}
             </a>
           </div>

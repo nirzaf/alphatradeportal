@@ -296,16 +296,16 @@ export default function LoginScreen() {
               ? t("mobileVerification")
               : t("securePortal")}
           </span>
-          <h2 className="font-display font-extrabold text-[clamp(30px,4vw,42px)] tracking-[-0.035em] my-[7px] mb-[3px] text-balance">
+          <h1 className="font-display font-extrabold text-[clamp(30px,4vw,42px)] tracking-[-0.035em] my-[7px] mb-[3px] text-balance">
             {title}
-          </h2>
-          <p className="text-[15px] leading-relaxed text-ink-muted mb-[25px]">
-            {mode === "register"
-              ? t("mobileRegistrationDesc")
-              : mode === "verify-phone"
-                ? t("enterSmsOtp")
-                : mode === "reset-phone"
-                  ? t("smsResetDesc")
+          </h1>
+          <p className="m-0 text-ink-muted text-sm leading-relaxed mb-6">
+            {mode === "verify-phone"
+              ? t("enterSmsOtp")
+              : mode === "reset-phone"
+                ? t("smsResetDesc")
+                : mode === "register"
+                  ? t("mobileRegistrationDesc")
                   : mode === "forgot"
                     ? t("resetIdentifierDesc")
                     : t("mobileSignInDesc")}
@@ -318,6 +318,7 @@ export default function LoginScreen() {
                   <div className="h-[50px] border border-border bg-white rounded-xl flex items-center px-3 gap-2.5 text-ink-subtle mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
                     <input
                       required
+                      name="name"
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                       autoComplete="name"
@@ -332,10 +333,11 @@ export default function LoginScreen() {
                     <input
                       required
                       type="tel"
+                      name="phone"
                       value={phoneNumber}
                       onChange={(event) => setPhoneNumber(event.target.value)}
                       autoComplete="tel"
-                      placeholder="07XXXXXXXX"
+                      placeholder="07XXXXXXXX…"
                       disabled={busy}
                       className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]"
                     />
@@ -346,6 +348,8 @@ export default function LoginScreen() {
                   <div className="h-[50px] border border-border bg-white rounded-xl flex items-center px-3 gap-2.5 text-ink-subtle mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
                     <input
                       type="email"
+                      name="email"
+                      spellCheck={false}
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       autoComplete="email"
@@ -362,6 +366,8 @@ export default function LoginScreen() {
                 <div className="h-[50px] border border-border bg-white rounded-xl flex items-center px-3 gap-2.5 text-ink-subtle mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
                   <input
                     required
+                    name="identifier"
+                    spellCheck={false}
                     value={identifier}
                     onChange={(event) => setIdentifier(event.target.value)}
                     autoComplete="username"
@@ -467,7 +473,7 @@ export default function LoginScreen() {
                   type="button"
                   onClick={() => changeMode("forgot")}
                   disabled={busy}
-                  className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+                  className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer transition-colors"
                 >
                   {t("forgotPassword")}
                 </button>
@@ -475,7 +481,7 @@ export default function LoginScreen() {
                   type="button"
                   onClick={() => changeMode("register")}
                   disabled={busy}
-                  className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+                  className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer transition-colors"
                 >
                   {t("createBuyerAccount")}
                 </button>
@@ -486,7 +492,7 @@ export default function LoginScreen() {
                 type="button"
                 onClick={() => void resendOtp()}
                 disabled={busy || resendSeconds > 0}
-                className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+                className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer transition-colors"
               >
                 {resendSeconds > 0
                   ? t("resendIn", { seconds: resendSeconds })
@@ -498,7 +504,7 @@ export default function LoginScreen() {
                 type="button"
                 onClick={() => changeMode("register")}
                 disabled={busy}
-                className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+                className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer transition-colors"
               >
                 {t("newMobileNumber")}
               </button>
@@ -508,7 +514,7 @@ export default function LoginScreen() {
                 type="button"
                 onClick={() => changeMode("login")}
                 disabled={busy}
-                className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+                className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer transition-colors"
               >
                 {t("backToSignIn")}
               </button>

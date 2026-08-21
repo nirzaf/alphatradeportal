@@ -392,7 +392,7 @@ test("@regression super admin completes the hardened control-plane and password-
   await actionDialog.getByLabel("Reason for this privileged action").fill("Approve the corrected deterministic buyer account");
   await actionDialog.getByLabel(/Type pending@e2e\.example\.com to confirm/).fill("pending@e2e.example.com");
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
-  await expect(rejectedBuyer).toContainText("active");
+  await expect(rejectedBuyer).toContainText("Active");
 
   await navigation.getByRole("button", { name: "System settings" }).click();
   const maintenanceMode = page.getByLabel("Buyer maintenance mode");
@@ -411,7 +411,7 @@ test("@regression super admin completes the hardened control-plane and password-
   await actionDialog.getByLabel("Reason for this privileged action").fill("Approve the deterministic order after manual review");
   await actionDialog.getByLabel(/Type E2E-OVERRIDE-001 to confirm/).fill("E2E-OVERRIDE-001");
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
-  await expect(overrideOrder).toContainText("approved");
+  await expect(overrideOrder).toContainText("Approve");
 
   await navigation.getByRole("button", { name: "Audit logs" }).click();
   await page.getByLabel("Target").fill("E2E-OVERRIDE-001");

@@ -109,31 +109,36 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
           )}
         </div>
         {images.length > 1 && (
-          <div
-            className="flex items-center gap-2 overflow-x-auto pb-1"
+          <ul
+            className="flex items-center gap-2 overflow-x-auto pb-1 m-0 p-0 list-none"
             role="list"
             aria-label={t("productImages")}
           >
             {images.map((image, index) => (
-              <button
+              <li
                 key={image}
-                type="button"
                 role="listitem"
-                className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-[border-color,box-shadow,opacity] ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
                 aria-label={t("productImageNumber", { number: index + 1 })}
-                aria-current={selectedImage === index ? "true" : undefined}
-                onClick={() => setSelectedImage(index)}
+                className="list-none"
               >
-                <img
-                  src={image}
-                  alt=""
-                  className="size-full object-cover"
-                  width={72}
-                  height={72}
-                />
-              </button>
+                <button
+                  type="button"
+                  className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-[border-color,box-shadow,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
+                  aria-label={t("productImageNumber", { number: index + 1 })}
+                  aria-current={selectedImage === index ? "true" : undefined}
+                  onClick={() => setSelectedImage(index)}
+                >
+                  <img
+                    src={image}
+                    alt=""
+                    className="size-full object-cover"
+                    width={72}
+                    height={72}
+                  />
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
         <div className="space-y-4">
           <div>
@@ -272,31 +277,36 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
               />
             </div>
             {images.length > 1 && (
-              <div
-                className="flex items-center gap-2 overflow-x-auto pb-1"
+              <ul
+                className="flex items-center gap-2 overflow-x-auto pb-1 m-0 p-0 list-none"
                 role="list"
                 aria-label={t("productImages")}
               >
                 {images.map((image, index) => (
-                  <button
+                  <li
                     key={image}
-                    type="button"
                     role="listitem"
-                    className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-[border-color,box-shadow,opacity] ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
                     aria-label={t("productImageNumber", { number: index + 1 })}
-                    aria-current={selectedImage === index ? "true" : undefined}
-                    onClick={() => setSelectedImage(index)}
+                    className="list-none"
                   >
-                    <img
-                      src={image}
-                      alt=""
-                      className="size-full object-cover"
-                      width={72}
-                      height={72}
-                    />
-                  </button>
+                    <button
+                      type="button"
+                      className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-[border-color,box-shadow,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
+                      aria-label={t("productImageNumber", { number: index + 1 })}
+                      aria-current={selectedImage === index ? "true" : undefined}
+                      onClick={() => setSelectedImage(index)}
+                    >
+                      <img
+                        src={image}
+                        alt=""
+                        className="size-full object-cover"
+                        width={72}
+                        height={72}
+                      />
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
         </Dialog>

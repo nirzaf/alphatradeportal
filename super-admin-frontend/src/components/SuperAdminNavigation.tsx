@@ -85,13 +85,13 @@ export default function SuperAdminNavigation({
       <aside
         id="super-admin-navigation"
         aria-label={t("superAdminMenu")}
-        className={`flex min-w-0 flex-col overflow-x-hidden bg-white border-r border-border px-[18px] py-[30px] pb-6 md:static md:transform-none fixed inset-y-0 left-0 w-[min(320px,88vw)] md:w-full z-[60] transition-[transform,width,padding] duration-300 ease-out shadow-2xl md:shadow-none ${mobileNavOpen ? "translate-x-0" : "-translate-x-[105%] md:translate-x-0"} ${collapsed ? "md:px-2" : "md:px-[18px]"} md:overflow-y-auto overflow-auto`}
+        className={`flex min-w-0 flex-col overflow-x-hidden overscroll-contain bg-white border-r border-border px-[18px] py-[30px] pb-6 md:static md:transform-none fixed inset-y-0 left-0 w-[min(320px,88vw)] md:w-full z-[60] transition-transform duration-300 ease-out shadow-2xl md:shadow-none ${mobileNavOpen ? "translate-x-0" : "-translate-x-[105%] md:translate-x-0"} ${collapsed ? "md:px-2" : "md:px-[18px]"} md:overflow-y-auto overflow-auto`}
       >
         <div
           className={`flex items-center justify-between min-h-[45px] mb-2.5 ${collapsed ? "md:justify-center" : ""}`}
         >
           <span
-            className={`min-w-0 overflow-hidden whitespace-nowrap px-3 pb-3 text-ink-muted text-[9px] font-black tracking-[0.16em] uppercase transition-[max-width,opacity] duration-200 ${collapsed ? "md:max-w-0 md:px-0 md:opacity-0" : "md:max-w-[180px] md:opacity-100"}`}
+            className={`min-w-0 overflow-hidden whitespace-nowrap px-3 pb-3 text-ink-muted text-[9px] font-black tracking-[0.16em] uppercase transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
           >
             {t("controlCentre")}
           </span>
@@ -125,7 +125,7 @@ export default function SuperAdminNavigation({
             <button
               type="button"
               key={key}
-              className={`flex min-w-0 items-center gap-[11px] min-h-12 overflow-hidden px-3 rounded-lg border-0 bg-transparent text-left text-[13px] font-bold md:min-h-[45px] md:text-left cursor-pointer transition-[color,background-color,box-shadow,gap,padding] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
+              className={`flex min-w-0 items-center gap-[11px] min-h-12 overflow-hidden px-3 rounded-lg border-0 bg-transparent text-left text-[13px] font-bold md:min-h-[45px] md:text-left cursor-pointer transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
               aria-label={collapsed ? label : undefined}
               title={collapsed ? label : undefined}
               aria-current={section === key ? "page" : undefined}
@@ -133,7 +133,7 @@ export default function SuperAdminNavigation({
             >
               <Icon size={18} aria-hidden="true" className="flex-none" />
               <span
-                className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ${collapsed ? "md:max-w-0 md:opacity-0" : "md:max-w-[170px] md:opacity-100"}`}
+                className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
               >
                 {label}
               </span>
@@ -141,14 +141,14 @@ export default function SuperAdminNavigation({
           ))}
         </nav>
         <a
-          className={`mt-auto flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[gap,padding] duration-200 ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
+          className={`mt-auto flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
           href={`https://admin.${baseDomain}`}
           aria-label={t("adminConsole")}
           title={collapsed ? t("adminConsole") : undefined}
           onClick={onClose}
         >
           <span
-            className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ${collapsed ? "md:max-w-0 md:opacity-0" : "md:max-w-[170px] md:opacity-100"}`}
+            className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
           >
             {t("adminConsole")}
           </span>

@@ -100,7 +100,7 @@ export default function CategoryManagerDialog({
               className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none transition-colors"
             />
           </label>
-          <button type="submit" disabled={!newCategoryName.trim() || saving} className="h-10 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shrink-0">
+          <button type="submit" disabled={!newCategoryName.trim() || saving} className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
             {saving ? (
               t("saving")
             ) : (
@@ -112,12 +112,12 @@ export default function CategoryManagerDialog({
           </button>
         </form>
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("language")}>
-            {(["en", "si", "ta"] as Language[]).map(language => <button key={language} type="button" role="tab" aria-selected={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${editorLanguage === language ? "bg-brand text-white" : "bg-white border border-slate-200 text-slate-600"}`}>{t(language === "en" ? "english" : language === "si" ? "sinhala" : "tamil")}</button>)}
+          <div className="flex flex-wrap gap-2" aria-label={t("language")}>
+            {(["en", "si", "ta"] as Language[]).map(language => <button key={language} type="button" aria-pressed={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-11 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{t(language === "en" ? "english" : language === "si" ? "sinhala" : "tamil")}</button>)}
           </div>
           <label className="block text-xs font-bold text-slate-700 space-y-1">
             <span>{t("category")}</span>
-            <input value={editorLanguage === "en" ? newCategoryName : categoryLocalized[editorLanguage] ?? ""} onChange={event => editorLanguage === "en" ? onNameChange(event.target.value) : onLocalizedChange?.(editorLanguage, event.target.value)} className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink" />
+            <input name={`localized-category-${editorLanguage}`} autoComplete="off" value={editorLanguage === "en" ? newCategoryName : categoryLocalized[editorLanguage] ?? ""} onChange={event => editorLanguage === "en" ? onNameChange(event.target.value) : onLocalizedChange?.(editorLanguage, event.target.value)} className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" />
           </label>
         </div>
 
@@ -147,7 +147,7 @@ export default function CategoryManagerDialog({
                   >
                     <input
                       type="text"
-                      className="flex-1 h-9 rounded-lg border border-brand bg-white px-2.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
+                      className="flex-1 h-11 rounded-xl border border-brand bg-white px-3 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
                       value={editingName}
                       onChange={(e) => setEditingName(e.target.value)}
                       maxLength={100}
@@ -158,40 +158,36 @@ export default function CategoryManagerDialog({
                         if (e.key === "Escape") cancelEditing();
                       }}
                     />
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="submit"
-                        className="size-8 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
+                        className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                         disabled={isBusy || !editingName.trim()}
                         title={t("saveChanges")}
                         aria-label={t("saveChanges")}
                       >
                         {isBusy ? (
-                          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                         ) : (
-                          <Check size={13} aria-hidden="true" />
+                          <Check size={14} aria-hidden="true" />
                         )}
                       </button>
                       <button
                         type="button"
-                        className="size-8 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
+                        className="size-11 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
                         disabled={isBusy}
                         onClick={cancelEditing}
                         title={t("cancel")}
                         aria-label={t("cancel")}
                       >
-                        <X size={13} aria-hidden="true" />
+                        <X size={14} aria-hidden="true" />
                       </button>
                     </div>
                     {renameError && <small className="block text-xs text-red-600 font-semibold">{renameError}</small>}
                   </form>
                 ) : (
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className="flex items-center gap-2 cursor-pointer truncate"
-                      onDoubleClick={() => !actionId && startEditing(category)}
-                      title={t("edit")}
-                    >
+                    <span className="flex items-center gap-2 truncate">
                       <strong className="text-xs font-bold text-ink truncate">{category.name}</strong>
                       <small className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${category.active ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
                         {category.active ? t("active") : t("disabled")}
@@ -200,13 +196,13 @@ export default function CategoryManagerDialog({
 
                     <button
                       type="button"
-                      className="size-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border-0 bg-transparent"
+                      className="size-11 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border border-transparent hover:border-slate-200 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                       onClick={() => startEditing(category)}
                       disabled={actionId !== null}
                       title={t("edit")}
                       aria-label={`${t("edit")} ${category.name}`}
                     >
-                      <Pencil size={13} aria-hidden="true" />
+                      <Pencil size={14} aria-hidden="true" />
                     </button>
                   </div>
                 )}
@@ -214,7 +210,7 @@ export default function CategoryManagerDialog({
                 <div className="flex items-center shrink-0">
                   <button
                     type="button"
-                    className={`size-8 rounded-lg border grid place-items-center cursor-pointer transition-colors disabled:opacity-50 ${category.active ? "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200" : "bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"}`}
+                    className={`size-11 rounded-xl border grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${category.active ? "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200" : "bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"}`}
                     disabled={actionId !== null || isEditing}
                     onClick={() => onToggle(category)}
                     title={

@@ -35,7 +35,7 @@ function defaultFilterState() {
 }
 
 export default function CommunicationUsagePanel() {
-  const { t, formatNumber } = useLanguage();
+  const { t, formatDate, formatNumber } = useLanguage();
   const defaults = useMemo(defaultFilterState, []);
   const [filterMode, setFilterMode] = useState<"dateRange" | "month">("dateRange");
   const [fromDate, setFromDate] = useState(defaults.fromDate);
@@ -116,7 +116,7 @@ export default function CommunicationUsagePanel() {
         {report && (
           <span className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-full bg-success-soft px-3 text-[11px] font-extrabold text-success-text">
             <CheckCircle2 size={14} aria-hidden="true" />
-            {report.dateFrom} – {report.dateTo}
+            {formatDate(report.dateFrom)} – {formatDate(report.dateTo)}
           </span>
         )}
       </header>
@@ -126,11 +126,12 @@ export default function CommunicationUsagePanel() {
           <span className="text-[11px] font-extrabold text-ink-muted">
             {t("filterMode")}:
           </span>
-          <div className="inline-flex rounded-lg border border-border bg-white p-0.5">
+          <div className="inline-flex rounded-xl border border-border bg-white p-0.5">
             <button
               type="button"
+              aria-pressed={filterMode === "dateRange"}
               onClick={() => setFilterMode("dateRange")}
-              className={`min-h-9 rounded-md px-3 text-xs font-bold transition-colors cursor-pointer ${
+              className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                 filterMode === "dateRange"
                   ? "bg-brand text-white"
                   : "text-ink-muted hover:text-ink"
@@ -140,8 +141,9 @@ export default function CommunicationUsagePanel() {
             </button>
             <button
               type="button"
+              aria-pressed={filterMode === "month"}
               onClick={() => setFilterMode("month")}
-              className={`min-h-9 rounded-md px-3 text-xs font-bold transition-colors cursor-pointer ${
+              className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                 filterMode === "month"
                   ? "bg-brand text-white"
                   : "text-ink-muted hover:text-ink"
@@ -230,7 +232,7 @@ export default function CommunicationUsagePanel() {
               loading ||
               (filterMode === "dateRange" ? !fromDate || !toDate : !month)
             }
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand bg-brand px-4 text-xs font-extrabold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand bg-brand px-4 text-xs font-extrabold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             <RefreshCw size={15} aria-hidden="true" />
             {loading ? t("refreshing") : t("runCommunicationReport")}

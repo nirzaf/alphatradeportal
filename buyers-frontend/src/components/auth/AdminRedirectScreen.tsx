@@ -31,9 +31,9 @@ export default function AdminRedirectScreen() {
           <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">
             {t("adminConsole")}
           </span>
-          <h2 className="font-display font-extrabold text-2xl text-ink tracking-tight my-1">
+          <h1 className="font-display font-extrabold text-2xl text-ink tracking-tight my-1">
             {t("adminPortalTitle")}
-          </h2>
+          </h1>
           <p className="text-sm text-slate-600 mb-6 leading-relaxed">
             {t("adminPortalMessage")}
           </p>
