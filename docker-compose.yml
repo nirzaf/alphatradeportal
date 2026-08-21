@@ -349,13 +349,11 @@ services:
     container_name: alphatrade-vector
     profiles: ["observability"]
     restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
     command:
-      - sh
-      - -c
-      - >-
+      - |
         if [ "$${AWS_CLOUDWATCH_ENABLED:-false}" = "true" ]; then
-          exec vector --config /etc/vector/vector.toml
-          --config /etc/vector/aws-cloudwatch.toml;
+          exec vector --config /etc/vector/vector.toml --config /etc/vector/aws-cloudwatch.toml;
         else
           exec vector --config /etc/vector/vector.toml;
         fi
