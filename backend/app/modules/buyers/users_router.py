@@ -33,6 +33,8 @@ def to_user_out(user: object, phone_verified: bool = False, email_verified: bool
         business_type=user.business_type,
         role=user.role,
         status=user.status,
+        status_reason=getattr(user, "status_reason", None),
+        status_changed_at=getattr(user, "status_changed_at", None),
         language_preference=getattr(user, "language_preference", None) or "en",
     )
 
@@ -117,4 +119,8 @@ async def update_profile(
         new={k: str(v) for k, v in updates.items()},
         request_id=request.headers.get("x-request-id"),
     )
-    return to_user_out(current_user, identity.get("phone_number_verified") is True)
+    return to_user_out(
+        current_user,
+        identity.get("phone_number_verified") is True,
+        identity.get("email_verified") is True,
+    )

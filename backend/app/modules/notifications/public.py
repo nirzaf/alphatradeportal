@@ -10,7 +10,13 @@ from app.modules.notifications.outbox import (
     try_deliver,
     try_deliver_sms,
 )
-from app.modules.notifications.localization import campaign_sms, normalize_locale, order_approval_sms
+from app.modules.notifications.localization import (
+    buyer_account_status_sms,
+    campaign_sms,
+    normalize_locale,
+    order_approval_sms,
+    order_status_sms,
+)
 from app.modules.notifications.service import create_notification
 
 __all__ = [
@@ -19,9 +25,14 @@ __all__ = [
     "Notification",
     "SmsOutbox",
     "backlog_snapshot",
+    "buyer_account_status_sms",
+    "campaign_sms",
     "flush_pending",
     "queue_email",
     "queue_sms",
+    "normalize_locale",
+    "order_approval_sms",
+    "order_status_sms",
     "try_deliver",
     "try_deliver_sms",
     "create_notification",

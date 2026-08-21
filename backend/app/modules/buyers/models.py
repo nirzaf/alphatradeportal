@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Index, String, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -18,6 +18,7 @@ class UserStatus(str, enum.Enum):
     pending_approval = "pending_approval"
     pending = "pending"
     active = "active"
+    rejected = "rejected"
     suspended = "suspended"
     disabled = "disabled"
 
@@ -33,6 +34,10 @@ class User(Base):
     auth_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="buyer")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    status_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status_changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
     language_preference: Mapped[str] = mapped_column(
         String(2), nullable=False, default="en", server_default="en"
     )
@@ -45,6 +50,10 @@ class User(Base):
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
+        CheckConstraint(
+            "status IN ('email_unverified','pending','pending_approval','active','rejected','suspended','disabled')",
+            name="valid_status",
+        ),
         Index(
             "ix_portal_users_email_lower",
             func.lower(email),

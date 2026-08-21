@@ -117,6 +117,8 @@ def test_runtime_secret_round_trip_and_safe_rejection():
     [
         ("pending", "ACCOUNT_PENDING_APPROVAL"),
         ("pending_approval", "ACCOUNT_PENDING_APPROVAL"),
+        ("email_unverified", "ACCOUNT_PENDING_APPROVAL"),
+        ("rejected", "ACCOUNT_REJECTED"),
         ("suspended", "ACCOUNT_SUSPENDED"),
         ("disabled", "ACCOUNT_DISABLED"),
         ("unexpected", "ACCOUNT_NOT_ACTIVE"),

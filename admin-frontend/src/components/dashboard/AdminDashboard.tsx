@@ -238,7 +238,7 @@ function AdminDashboardContent({
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const [statusRequest, setStatusRequest] = useState<{
     id: number;
-    status: "suspended" | "disabled" | "rejected";
+    status: "active" | "suspended" | "disabled" | "rejected";
     business: string;
   } | null>(null);
   const [statusReason, setStatusReason] = useState("");
@@ -667,8 +667,10 @@ function AdminDashboardContent({
     id: number,
     status: "active" | "suspended" | "disabled" | "rejected",
     business: string,
+    currentStatus = "",
   ) {
-    if (status === "active") {
+    const reapprovingRejectedBuyer = status === "active" && currentStatus === "rejected";
+    if (status === "active" && !reapprovingRejectedBuyer) {
       void applyBuyerStatus(id, status);
       return;
     }
@@ -2147,7 +2149,15 @@ function AdminDashboardContent({
         {statusRequest && (
           <Dialog
             kicker={t("confirmStatusChange")}
-            title={`${statusRequest.status === "rejected" ? t("reject") : t("suspend")}: ${statusRequest.business}`}
+            title={`${
+              statusRequest.status === "rejected"
+                ? t("reject")
+                : statusRequest.status === "suspended"
+                  ? t("suspend")
+                  : statusRequest.status === "disabled"
+                    ? t("disable")
+                    : t("reactivate")
+            }: ${statusRequest.business}`}
             closeLabel={t("close")}
             onClose={() => setStatusRequest(null)}
           >

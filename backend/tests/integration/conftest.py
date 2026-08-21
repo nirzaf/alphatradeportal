@@ -58,6 +58,10 @@ async def reset_database(monkeypatch):
               ,('Integration Super','Super','integration-super@example.test','integration-super','super_admin','active','en')
         """))
         await connection.execute(text("""
+            INSERT INTO product_categories (name,sort_order,active)
+            VALUES ('Beverages',1,true)
+        """))
+        await connection.execute(text("""
             INSERT INTO products (sku,name,category,description,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
             VALUES (
               'INT-TEA','Integration Tea','Beverages',

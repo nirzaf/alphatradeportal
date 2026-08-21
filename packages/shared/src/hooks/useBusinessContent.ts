@@ -14,7 +14,7 @@ export const DEFAULT_BUSINESS_CONTENT: BusinessContent = {
   delivery_self_pickup: "Self-pickup: Central Warehouse pickup available on weekdays.",
   warehouse_quality_message: "Every batch undergoes a shelf-life check before dispatch.",
   supplier_assurance_description: "We source from verified suppliers and prepare every wholesale order for dependable business purchasing.",
-  damaged_replacement_description: "Report damaged goods promptly so our operations team can review a replacement request.",
+  damaged_replacement_description: "Report damaged goods promptly through support. Our operations team reviews replacement requests outside the portal order lifecycle.",
   batch_traceability_description: "Batch details are retained to support consistent quality follow-up after delivery.",
   payment_disclaimer: "Payment will be arranged separately after order submission.",
   finance_contact_message: "Contact finance for payment terms",

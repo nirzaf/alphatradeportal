@@ -13,15 +13,16 @@ const portalData: PortalData = {
   userRetention: [],
   stats: null,
   orders: [
-    { id: "AT-CANCELLED", date: "19 Aug 2026", amount: 1000, status: "cancelled", items: 1, invoice_available: true, invoice_generated_at: "2026-08-19T10:00:00Z" },
-    { id: "AT-HISTORICAL", date: "18 Aug 2026", amount: 500, status: "approved", items: 1, invoice_available: false, invoice_generated_at: null },
+    { id: "AT-CANCELLED", date: "19 Aug 2026", amount: 1000, status: "cancelled", items: 1, invoice_available: false, invoice_generated_at: "2026-08-19T10:00:00Z" },
+    { id: "AT-APPROVED", date: "18 Aug 2026", amount: 500, status: "approved", items: 1, invoice_available: true, invoice_generated_at: "2026-08-18T10:00:00Z" },
+    { id: "AT-HISTORICAL", date: "17 Aug 2026", amount: 250, status: "submitted", items: 1, invoice_available: false, invoice_generated_at: null },
   ],
 };
 
 afterEach(cleanup);
 
 describe("buyer dashboard invoice availability", () => {
-  it("keeps generated cancelled-order actions visible and hides historical invoice actions", () => {
+  it("shows valid approved invoices and hides revoked or never-issued invoices", () => {
     render(
       <MemoryRouter>
         <LanguageProvider>
@@ -39,11 +40,13 @@ describe("buyer dashboard invoice availability", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("button", { name: "View invoice AT-CANCELLED" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "View invoice AT-CANCELLED" })).toBeNull();
+    expect(screen.getByRole("button", { name: "View invoice AT-APPROVED" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "View invoice AT-HISTORICAL" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /My orders/i }));
-    expect(screen.getByText("Not available")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Download Invoice (PDF) AT-CANCELLED" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Not available")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Download Invoice (PDF) AT-CANCELLED" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Download Invoice (PDF) AT-APPROVED" }).length).toBeGreaterThan(0);
   });
 });

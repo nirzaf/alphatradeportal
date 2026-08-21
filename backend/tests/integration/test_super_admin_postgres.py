@@ -9,6 +9,7 @@ import httpx
 from app.database import async_session, engine
 from app.modules.administration.schemas import LogEntryOut
 from app.modules.notifications import outbox as outbox_service
+from app.modules.orders.invoice_tokens import generate_invoice_token
 
 
 pytestmark = pytest.mark.integration
@@ -417,8 +418,70 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
     assert changed.status_code == 200
     async with engine.connect() as connection:
         assert await connection.scalar(text("SELECT reserved_stock FROM products WHERE id=:id"), {"id": product_id}) == 2
-        for table in ("order_status_history", "notifications", "email_outbox", "audit_events"):
-            assert await connection.scalar(text(f"SELECT count(*) FROM {table}")) == 1
+        invoice_version = await connection.scalar(
+            text("SELECT invoice_version FROM orders WHERE id=:id"), {"id": order_id}
+        )
+        assert invoice_version == 1
+        assert await connection.scalar(text("SELECT count(*) FROM order_status_history")) == 1
+        assert await connection.scalar(text("SELECT count(*) FROM notifications")) == 1
+        assert await connection.scalar(text("SELECT count(*) FROM email_outbox")) == 1
+        assert await connection.scalar(text("SELECT count(*) FROM audit_events")) == 2
+
+    old_token = generate_invoice_token("AT-OVERRIDE-1", order_id, 1)
+    rejected = await api_client.post(
+        f"/api/super-admin/orders/{order_id}/override-decision",
+        headers=AUTH,
+        json={
+            "decision": "rejected",
+            "reason": "Approval reversed after escalation review",
+            "confirmation": "AT-OVERRIDE-1",
+        },
+    )
+    assert rejected.status_code == 200
+    reapproved = await api_client.post(
+        f"/api/super-admin/orders/{order_id}/override-decision",
+        headers=AUTH,
+        json={
+            "decision": "approved",
+            "reason": "Evidence resolved the escalation",
+            "confirmation": "AT-OVERRIDE-1",
+        },
+    )
+    assert reapproved.status_code == 200
+    repeated_reapproval = await api_client.post(
+        f"/api/super-admin/orders/{order_id}/override-decision",
+        headers=AUTH,
+        json={
+            "decision": "approved",
+            "reason": "Retry of the completed escalation decision",
+            "confirmation": "AT-OVERRIDE-1",
+        },
+    )
+    assert repeated_reapproval.status_code == 200
+
+    async with engine.connect() as connection:
+        order_state = (
+            await connection.execute(
+                text(
+                    "SELECT status, invoice_version, invoice_revoked_at "
+                    "FROM orders WHERE id=:id"
+                ),
+                {"id": order_id},
+            )
+        ).one()
+        assert tuple(order_state) == ("approved", 2, None)
+        assert await connection.scalar(text("SELECT reserved_stock FROM products WHERE id=:id"), {"id": product_id}) == 2
+        assert await connection.scalar(text("SELECT count(*) FROM order_status_history")) == 3
+        assert await connection.scalar(text("SELECT count(*) FROM notifications")) == 3
+        assert await connection.scalar(text("SELECT count(*) FROM email_outbox")) == 3
+        assert await connection.scalar(text("SELECT count(*) FROM audit_events")) == 6
+
+    stale_download = await api_client.get(f"/api/invoices/{old_token}")
+    assert stale_download.status_code == 401
+    current_token = generate_invoice_token("AT-OVERRIDE-1", order_id, 2)
+    current_download = await api_client.get(f"/api/invoices/{current_token}")
+    assert current_download.status_code == 200
+    assert current_download.headers["cache-control"] == "private, no-store"
 
 
 @pytest.mark.asyncio

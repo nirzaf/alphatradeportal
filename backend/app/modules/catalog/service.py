@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.platform.settings.config import settings
 from app.modules.catalog.models import Product, ProductCategory, ProductImage
 
 
@@ -65,7 +64,9 @@ async def require_active_category(
     normalized_name = name.strip()
     category = (
         await db.execute(
-            select(ProductCategory).where(func.lower(ProductCategory.name) == normalized_name.lower())
+            select(ProductCategory)
+            .where(func.lower(ProductCategory.name) == normalized_name.lower())
+            .with_for_update()
         )
     ).scalar_one_or_none()
     retaining_existing_category = (
@@ -157,8 +158,13 @@ def _build_filter_conditions(
     category: str | None = None,
     on_offer: bool | None = None,
     in_stock: bool | None = None,
+    enable_inventory: bool = False,
 ) -> list[Any]:
-    conditions: list[Any] = [Product.active.is_(True)]
+    active_category = select(ProductCategory.id).where(
+        ProductCategory.name == Product.category,
+        ProductCategory.active.is_(True),
+    ).exists()
+    conditions: list[Any] = [Product.active.is_(True), active_category]
     search_condition = _build_search_condition(search)
     if search_condition is not None:
         category_search = select(ProductCategory.id).where(
@@ -170,7 +176,7 @@ def _build_filter_conditions(
         conditions.append(Product.category == category)
     if on_offer:
         conditions.append(Product.old_price.is_not(None))
-    if in_stock and settings.enable_inventory:
+    if in_stock and enable_inventory:
         conditions.append(Product.stock > Product.reserved_stock)
     return conditions
 
@@ -243,6 +249,7 @@ async def list_catalog_products(
     sort: str = "featured_rank",
     cursor: str | None = None,
     limit: int = 24,
+    enable_inventory: bool = False,
 ) -> tuple[list[dict[str, Any]], str | None, int, dict[str, Any]]:
     sort_field, descending = parse_catalog_sort(sort)
     if limit <= 0:
@@ -253,6 +260,7 @@ async def list_catalog_products(
         category=category,
         on_offer=on_offer,
         in_stock=in_stock,
+        enable_inventory=enable_inventory,
     )
     cursor_condition = _build_cursor_condition(sort_field, descending, cursor)
     if cursor_condition is not None:
@@ -277,7 +285,7 @@ async def list_catalog_products(
         next_cursor = encode_catalog_cursor(getattr(last_product, sort_field), last_product.id)
 
     total_count_query = select(func.count()).select_from(Product).where(
-        *_build_filter_conditions(search=search, category=category, on_offer=on_offer, in_stock=in_stock),
+        *_build_filter_conditions(search=search, category=category, on_offer=on_offer, in_stock=in_stock, enable_inventory=enable_inventory),
     )
     total = int((await db.execute(total_count_query)).scalar_one())
 
@@ -286,6 +294,7 @@ async def list_catalog_products(
         category=None,
         on_offer=on_offer,
         in_stock=in_stock,
+        enable_inventory=enable_inventory,
     )
     category_rows = (
         await db.execute(
@@ -297,7 +306,7 @@ async def list_catalog_products(
     ).all()
 
     stock_conditions = facet_base_conditions
-    if settings.enable_inventory:
+    if enable_inventory:
         stock_conditions = stock_conditions + [Product.stock > Product.reserved_stock]
     in_stock_query = await db.execute(select(func.count()).select_from(Product).where(*stock_conditions))
     offer_conditions = [*facet_base_conditions, Product.old_price.is_not(None)]
@@ -329,7 +338,7 @@ async def list_catalog_products(
         "priceBuckets": price_buckets,
     }
 
-    include_inventory = settings.enable_inventory
+    include_inventory = enable_inventory
     category_records = (await db.execute(
         select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
     )).all()

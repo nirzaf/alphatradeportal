@@ -1,4 +1,6 @@
-from .conftest import FakeResult, make_user, queue_session
+from app.modules.notifications.email_outbox import EmailOutbox
+
+from .conftest import FakeResult, FakeSession, make_user
 
 
 AUTH = {"Authorization": "Bearer valid-token"}
@@ -10,16 +12,11 @@ async def _admin_identity(_token):
 
 def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", _admin_identity)
-    deliveries = []
-
-    async def capture_mail(template, recipient, data):
-        deliveries.append((template, recipient, data))
-
-    monkeypatch.setattr("app.modules.buyers.admin_router.send_business_mail", capture_mail)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "pending_approval"
-    queue_session(client, FakeResult(admin), FakeResult(buyer))
+    session = FakeSession([FakeResult(admin), FakeResult(buyer)])
+    client.sessions.append(session)
 
     response = client.patch(
         "/api/admin/buyers/1/status",
@@ -28,29 +25,25 @@ def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
     )
 
     assert response.status_code == 200
-    assert deliveries == [(
-        "application-rejected",
-        "buyer@example.com",
-        {
+    deliveries = [entry for entry in session.added if isinstance(entry, EmailOutbox)]
+    assert len(deliveries) == 1
+    assert deliveries[0].template == "application-rejected"
+    assert deliveries[0].recipient == "buyer@example.com"
+    assert deliveries[0].data_json == {
             "name": "Test Buyer",
             "businessName": "Test Business",
             "reason": "Registration documents need review.",
-        },
-    )]
+            "language": "en",
+        }
 
 
 def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", _admin_identity)
-    deliveries = []
-
-    async def capture_mail(template, recipient, data):
-        deliveries.append((template, recipient, data))
-
-    monkeypatch.setattr("app.modules.buyers.admin_router.send_business_mail", capture_mail)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "suspended"
-    queue_session(client, FakeResult(admin), FakeResult(buyer))
+    session = FakeSession([FakeResult(admin), FakeResult(buyer)])
+    client.sessions.append(session)
 
     response = client.patch(
         "/api/admin/buyers/1/status",
@@ -59,25 +52,23 @@ def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypa
     )
 
     assert response.status_code == 200
-    assert deliveries[0][0] == "account-reactivated"
+    deliveries = [entry for entry in session.added if isinstance(entry, EmailOutbox)]
+    assert deliveries[0].template == "account-reactivated"
 
 
-def test_initial_buyer_approval_marks_auth_email_verified(client, monkeypatch):
+def test_initial_buyer_approval_does_not_mark_auth_email_verified(client, monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", _admin_identity)
     auth_actions = []
 
     async def capture_auth_action(auth_user_id, action):
         auth_actions.append((auth_user_id, action))
 
-    async def ignore_mail(*_args):
-        return None
-
-    monkeypatch.setattr("app.modules.buyers.admin_router.auth_invoke", capture_auth_action)
-    monkeypatch.setattr("app.modules.buyers.admin_router.send_business_mail", ignore_mail)
+    monkeypatch.setattr("app.modules.buyers.lifecycle.auth_invoke", capture_auth_action)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "pending_approval"
-    queue_session(client, FakeResult(admin), FakeResult(buyer))
+    session = FakeSession([FakeResult(admin), FakeResult(buyer)])
+    client.sessions.append(session)
 
     response = client.patch(
         "/api/admin/buyers/1/status",
@@ -87,4 +78,8 @@ def test_initial_buyer_approval_marks_auth_email_verified(client, monkeypatch):
 
     assert response.status_code == 200
     assert buyer.status == "active"
-    assert auth_actions == [("auth-1", "verify-email")]
+    assert auth_actions == []
+    assert any(
+        isinstance(entry, EmailOutbox) and entry.template == "application-approved"
+        for entry in session.added
+    )

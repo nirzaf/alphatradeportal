@@ -34,6 +34,7 @@ import { FilterChip } from "../src/components/ui/FilterChip";
 import { QuantityStepper } from "../src/components/ui/QuantityStepper";
 import { Select } from "../src/components/ui/Select";
 import { TextInput } from "../src/components/ui/TextInput";
+import { DEFAULT_BUSINESS_CONTENT } from "../src/hooks/useBusinessContent";
 
 const COVERAGE_COMPONENTS = [
   AsyncButton,
@@ -61,6 +62,12 @@ function BrokenView(): never {
 
 describe("shared control-plane support", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps replacement support outside the portal order lifecycle", () => {
+    expect(DEFAULT_BUSINESS_CONTENT.damaged_replacement_description).toContain(
+      "outside the portal order lifecycle",
+    );
+  });
 
   it("preserves structured API error codes", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(

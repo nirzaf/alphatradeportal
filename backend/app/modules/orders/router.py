@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.platform.database.database import get_db
 from app.platform.database.pagination import page_params
@@ -32,6 +33,11 @@ from app.modules.inventory.public import lock_and_validate_products_for_order, r
 from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
 from app.modules.orders.invoice_tokens import verify_invoice_token
+from app.modules.orders.lifecycle import (
+    OrderLifecycleError,
+    invoice_is_available,
+    transition_order_lifecycle,
+)
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.modules.orders.schemas import (
     OrderCancelRequest,
@@ -45,7 +51,6 @@ from app.modules.orders.schemas import (
     PriceWarning,
     StatusHistoryOut,
 )
-from app.modules.orders.state_machine import transition_order
 
 router = APIRouter(prefix="/api/v1", tags=["orders"])
 
@@ -213,7 +218,11 @@ async def create_order(
         )
 
     if runtime_values["enable_inventory"]:
-        reserve_stock_for_items(products, order_items_data)
+        reserve_stock_for_items(
+            products,
+            order_items_data,
+            enable_inventory=bool(runtime_values["enable_inventory"]),
+        )
 
     order_number = f"AT-{secrets.token_hex(5).upper()}"
     order = Order(
@@ -389,7 +398,7 @@ async def list_orders(
             status=order.status,
             items=order.item_count,
             buyer=buyer.contact_name,
-            invoice_available=bool(order.invoice_generated_at and order.invoice_asset_id),
+            invoice_available=invoice_is_available(order),
             invoice_generated_at=(
                 order.invoice_generated_at.isoformat() if order.invoice_generated_at else None
             ),
@@ -516,44 +525,25 @@ async def cancel_order(
 
     reason = (body.reason or "").strip() or "Cancelled by buyer"
     request_id = request.headers.get("x-request-id")
-    prev_status = order.status
-
-    await transition_order(
-        db,
-        order,
-        "cancelled",
-        actor_id=buyer.id,
-        actor_role="buyer",
-        reason=reason,
-        request_id=request_id,
-    )
-
-    await record_audit_event(
-        db,
-        event_type="order_cancelled_by_buyer",
-        actor_id=buyer.id,
-        target_type="order",
-        target_id=order_number,
-        previous={"status": prev_status},
-        new={"status": "cancelled", "reason": reason},
-        reason=reason,
-        request_id=request_id,
-        ip_address=request.client.host if request.client else None,
-    )
-
-    db.add(
-        Notification(
-            user_id=buyer.id,
-            type="order_cancelled",
-            title=f"Order {order_number} cancelled",
-            body="You have cancelled your order.",
-            title_key="notificationOrderCancelledTitle",
-            body_key="notificationOrderCancelledBody",
-            variables_json={"orderNumber": order_number},
-            entity_type="order",
-            entity_id=order_number,
+    try:
+        transition = await transition_order_lifecycle(
+            db,
+            order_id=order.id,
+            to_status="cancelled",
+            actor_id=buyer.id,
+            actor_role="buyer",
+            reason=reason,
+            request_id=request_id,
+            ip_address=request.client.host if request.client else None,
+            expected_buyer_id=buyer.id,
+            locked_order=order,
         )
-    )
+        order = transition.order
+    except OrderLifecycleError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND if error.code == "ORDER_NOT_FOUND" else status.HTTP_409_CONFLICT,
+            detail=error.message or error.code,
+        ) from error
 
     await _notify_admins_cancelled_order(db, order, reason)
 
@@ -584,13 +574,17 @@ async def download_order_invoice(
     order = order_res.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
-    if not order.invoice_generated_at or not order.invoice_asset_id:
+    if not invoice_is_available(order):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not available")
 
     authorized = False
     if token:
         try:
-            verify_invoice_token(token, expected_order_number=order_number)
+            verify_invoice_token(
+                token,
+                expected_order_number=order_number,
+                expected_invoice_version=order.invoice_version,
+            )
             authorized = True
         except ValueError as e:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
@@ -607,13 +601,13 @@ async def download_order_invoice(
     items_res = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
     items = list(items_res.scalars().all())
 
-    pdf_bytes = generate_order_invoice_pdf(order, items)
+    pdf_bytes = await run_in_threadpool(generate_order_invoice_pdf, order, items)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'inline; filename="Invoice-{order.order_number}.pdf"',
-            "Cache-Control": "private, max-age=3600",
+            "Cache-Control": "private, no-store",
         },
     )
 
@@ -634,18 +628,20 @@ async def download_invoice_by_token(
     order = order_res.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
-    if not order.invoice_generated_at or not order.invoice_asset_id:
+    if not invoice_is_available(order):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not available")
+    if claims.get("order_id") != order.id or claims.get("invoice_version") != order.invoice_version:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invoice download link is no longer valid")
 
     items_res = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
     items = list(items_res.scalars().all())
 
-    pdf_bytes = generate_order_invoice_pdf(order, items)
+    pdf_bytes = await run_in_threadpool(generate_order_invoice_pdf, order, items)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'inline; filename="Invoice-{order.order_number}.pdf"',
-            "Cache-Control": "private, max-age=3600",
+            "Cache-Control": "private, no-store",
         },
     )

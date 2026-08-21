@@ -872,6 +872,29 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   };
   const userConfirmation = (row: api.ManagedUser) =>
     row.email || `USER ${row.id}`;
+  const allowedUserStatusTargets = (row: api.ManagedUser): string[] => {
+    if (row.role !== "buyer") {
+      return ["active", "suspended", "disabled"].filter((value) => value !== row.status);
+    }
+    const transitions: Record<string, string[]> = {
+      email_unverified: ["active", "rejected"],
+      pending: ["active", "rejected"],
+      pending_approval: ["active", "rejected"],
+      active: ["suspended", "disabled"],
+      rejected: ["active"],
+      suspended: ["active", "disabled"],
+      disabled: ["active"],
+    };
+    return transitions[row.status || ""] || [];
+  };
+  const selectedUsers = users.filter(
+    (row) => row.id != null && selected.includes(row.id),
+  );
+  const bulkStatusTargets = ["active", "rejected", "suspended", "disabled"].filter(
+    (candidate) =>
+      selectedUsers.length > 0 &&
+      selectedUsers.every((row) => allowedUserStatusTargets(row).includes(candidate)),
+  );
   const healthCheckLabel = (value: string) =>
     value === "database"
       ? t("healthDatabase")
@@ -1123,6 +1146,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   >
                     <option value="">{t("allStatuses")}</option>
                     <option value="active">{t("active")}</option>
+                    <option value="pending_approval">{t("pending")}</option>
+                    <option value="rejected">{t("rejected")}</option>
                     <option value="suspended">{t("suspended")}</option>
                     <option value="disabled">{t("disabled")}</option>
                   </select>
@@ -1136,7 +1161,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     <b className="text-xs">
                       {selected.length} {t("selectedUsers")}
                     </b>
-                    {["active", "suspended", "disabled"].map((status) => (
+                    {bulkStatusTargets.map((status) => (
                       <button
                         key={status}
                         onClick={() =>
@@ -1156,7 +1181,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         ) : (
                           <Archive size={15} aria-hidden="true" />
                         )}
-                        {status === "active" ? t("active") : status === "suspended" ? t("suspended") : t("disabled")}
+                        {status === "active" ? t("active") : status === "suspended" ? t("suspended") : status === "rejected" ? t("rejected") : t("disabled")}
                       </button>
                     ))}
                   </div>
@@ -1200,6 +1225,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                               : t("emailUnverified")}{" "}
                             · {row.session_count} {t("sessionsLabel")}
                           </small>
+                          {row.status_reason && (
+                            <small className="block text-error">{row.status_reason}</small>
+                          )}
                         </div>
                       ),
                     },
@@ -1211,7 +1239,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     {
                       key: "status",
                       label: t("status"),
-                      render: (row) => row.status === "active" ? t("active") : row.status === "suspended" ? t("suspended") : row.status === "disabled" ? t("disabled") : row.status,
+                      render: (row) => row.status === "active" ? t("active") : row.status === "suspended" ? t("suspended") : row.status === "disabled" ? t("disabled") : row.status === "rejected" ? t("rejected") : row.status === "pending" || row.status === "pending_approval" || row.status === "email_unverified" ? t("pending") : row.status,
                     },
                     {
                       key: "mfa",
@@ -1225,8 +1253,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       render: (row) =>
                         row.id ? (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {["active", "suspended", "disabled"]
-                              .filter((status) => status !== row.status)
+                            {allowedUserStatusTargets(row)
                               .map((status) => (
                                 <button
                                   key={status}
@@ -1252,7 +1279,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                   ) : (
                                     <Archive size={15} aria-hidden="true" />
                                   )}
-                                  {status === "active" ? t("active") : status === "suspended" ? t("suspended") : t("disabled")}
+                                  {status === "active" ? t("active") : status === "suspended" ? t("suspended") : status === "rejected" ? t("rejected") : t("disabled")}
                                 </button>
                               ))}
                             {row.role === "admin" && (
@@ -1429,7 +1456,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                           {t("inventoryImpact", {
                             impact: row.impact.inventory,
                           })}{" "}
-                          · {t("buyerNotification")} · {t("emailOutbox")}
+                          · Invoice: {row.impact.invoice.replaceAll("_", " ")}
+                          · {t("buyerNotification")} · {t("emailOutbox")} · SMS outbox
                         </small>
                       ),
                     },
