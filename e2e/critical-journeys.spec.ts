@@ -316,11 +316,9 @@ test("@regression admin uploads a staged product image that is visible in the bu
   await expect(productDialog.getByText("Attached images: 1")).toBeVisible();
   await productDialog.getByRole("button", { name: "Add product" }).click();
   await expect(productDialog.getByAltText("Product image 1")).toBeVisible();
-  if (await productDialog.isVisible().catch(() => false)) {
-    await productDialog.getByRole("button", { name: "Close" }).click();
-  }
-  // The catalog query is server-backed; reload after the mutation so the
-  // assertion does not depend on a stale client-side list snapshot.
+  // The dialog may auto-close after the image preview becomes visible. Reload
+  // directly so that transient close timing cannot race the server-backed
+  // catalog refresh.
   await page.reload();
   await page.getByRole("button", { name: "Catalog" }).click();
   await page.getByPlaceholder(/Search catalog/i).fill(productName);
