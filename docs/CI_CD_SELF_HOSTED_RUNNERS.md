@@ -68,7 +68,12 @@ production deploy credential into the CI runner.
 
 The job is `Repository checks`, runs on
 `[self-hosted, linux, alphatrade-ci]`, and has a 45-minute timeout. It cleans the
-workspace, fetches the exact `GITHUB_SHA`, and checks it out detached.
+workspace, fetches only the exact `GITHUB_SHA`, checks it out detached, and
+fails before running tests if `HEAD` does not match that SHA. Both jobs in the
+separate `Release Gate` enforce the same source-identity check.
+The full gate also pins `origin/main` to the checked-out commit's first parent,
+so changed-line coverage compares the candidate with its actual base without
+checking out or testing that base revision.
 
 Current GitHub CI scope:
 

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { ADMIN_URL, AUTH_URL, BUYER_URL, browserSignIn, latestOtp, latestPasswordResetLink } from "./helpers";
@@ -241,14 +242,19 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
     await expect(buyerPage.getByRole("heading", { name: /Active Buyer/i })).toBeVisible();
     const downloadButton = buyerPage.getByRole("button", { name: `Download Invoice (PDF) ${criticalJourneyOrderNumber}` }).first();
     await expect(downloadButton).toBeVisible();
-    const invoiceResponsePromise = buyerPage.waitForResponse(response =>
-      response.url().endsWith(`/api/v1/orders/${criticalJourneyOrderNumber}/invoice`),
-    );
-    await downloadButton.click();
-    const invoiceResponse = await invoiceResponsePromise;
+    const [invoiceResponse, invoiceDownload] = await Promise.all([
+      buyerPage.waitForResponse(response =>
+        response.url().endsWith(`/api/v1/orders/${criticalJourneyOrderNumber}/invoice`),
+      ),
+      buyerPage.waitForEvent("download"),
+      downloadButton.click(),
+    ]);
     expect(invoiceResponse.status()).toBe(200);
     expect(invoiceResponse.headers()["content-disposition"]).toContain(`Invoice-${criticalJourneyOrderNumber}.pdf`);
-    expect((await invoiceResponse.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(invoiceDownload.suggestedFilename()).toBe(`Invoice-${criticalJourneyOrderNumber}.pdf`);
+    const invoiceDownloadPath = await invoiceDownload.path();
+    expect(invoiceDownloadPath).not.toBeNull();
+    expect((await readFile(invoiceDownloadPath!)).subarray(0, 5).toString()).toBe("%PDF-");
 
     const invoicePreview = buyerPage.waitForEvent("popup");
     const previewResponsePromise = buyerPage.waitForResponse(response =>
@@ -258,7 +264,10 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
     const previewPage = await invoicePreview;
     const previewResponse = await previewResponsePromise;
     expect(previewResponse.status()).toBe(200);
-    expect((await previewResponse.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(Number(previewResponse.headers()["content-length"])).toBeGreaterThan(5);
+    // Chromium's built-in PDF viewer may abort the Blob navigation while it
+    // takes ownership of the document, so the observable contract is the
+    // opened popup plus the successful, non-empty authenticated PDF response.
     expect(previewPage.isClosed()).toBe(false);
 
     const recentOrderRow = buyerPage.getByRole("row").filter({ hasText: criticalJourneyOrderNumber! }).first();
