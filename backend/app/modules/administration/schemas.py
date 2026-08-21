@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class SuperAdminUserOut(BaseModel):
@@ -12,6 +12,8 @@ class SuperAdminUserOut(BaseModel):
     business_name: str | None = None
     role: str | None = None
     status: str | None = None
+    status_reason: str | None = None
+    status_changed_at: datetime | None = None
     email_verified: bool = False
     mfa_enabled: bool = False
     session_count: int = 0
@@ -30,9 +32,17 @@ class ReasonRequest(BaseModel):
     reason: str = Field(min_length=10, max_length=500)
     confirmation: str = Field(min_length=1, max_length=255)
 
+    @field_validator("reason", "confirmation", mode="before")
+    @classmethod
+    def trim_nonblank_values(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("must not be blank")
+        return normalized
+
 
 class StatusRequest(ReasonRequest):
-    status: Literal["active", "suspended", "disabled"]
+    status: Literal["active", "rejected", "suspended", "disabled"]
 
 
 class RoleRequest(ReasonRequest):

@@ -10,6 +10,7 @@ export const MAIL_TEMPLATE_NAMES = [
   "application-approved",
   "application-rejected",
   "account-suspended",
+  "account-disabled",
   "account-reactivated",
   "order-confirmation",
   "order-status-update",
@@ -123,6 +124,13 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     message: "Your portal access has been suspended. Review the available details below and contact Alpha Trade Centre if you need assistance.",
     securityNote: "Access remains unavailable until an administrator reactivates the account.",
   },
+  "account-disabled": {
+    subject: "Your ALPHA TRADE CENTRE account is unavailable",
+    title: "Account access unavailable",
+    preheader: "Your Alpha Trade Centre buyer account has been disabled.",
+    message: "Your buyer account is currently unavailable. Review the details below and contact Alpha Trade Centre support if you need the decision reviewed.",
+    securityNote: "Access remains unavailable until an administrator reactivates the account.",
+  },
   "account-reactivated": {
     subject: "Your ALPHA TRADE CENTRE account is active again",
     title: "Account access restored",
@@ -213,6 +221,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<Exclude<SupportedMailLocale, "en">,
     "application-approved": { subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම අනුමත කර ඇත", title: "ඔබගේ ගැනුම්කරු ගිණුම අනුමත කර ඇත", preheader: "ඔබගේ ගැනුම්කරු ගිණුම භාවිත කිරීමට සූදානම්ය.", message: "ඔබගේ ගැනුම්කරු ගිණුම අනුමත කර ඇත. දැන් පිවිස තොග නාමාවලිය බලමින් ඇණවුම් ඉදිරිපත් කළ හැක.", actionLabel: "ගැනුම්කරු පෝර්ටලය විවෘත කරන්න", defaultAction: "buyer-portal" },
     "application-rejected": { subject: "ඔබගේ ALPHA TRADE CENTRE අයදුම්පත පිළිබඳ යාවත්කාලීනයක්", title: "අයදුම්පතේ තත්ත්ව යාවත්කාලීනය", preheader: "ඔබගේ ගැනුම්කරු අයදුම්පත පිළිබඳ නව තොරතුරක් ඇත.", message: "මෙවර ඔබගේ ගැනුම්කරු අයදුම්පත අනුමත කර නොමැත. ලබා දී ඇති තීරණ විස්තර පහතින් දැක්වේ." },
     "account-suspended": { subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම අත්හිටුවා ඇත", title: "ගිණුම් ප්‍රවේශය අත්හිටුවා ඇත", preheader: "ඔබගේ පෝර්ටල ප්‍රවේශය අත්හිටුවා ඇත.", message: "ඔබගේ පෝර්ටල ප්‍රවේශය අත්හිටුවා ඇත. පහත විස්තර බලන්න; සහාය අවශ්‍ය නම් ALPHA TRADE CENTRE අමතන්න.", securityNote: "පරිපාලකයෙකු ගිණුම නැවත සක්‍රීය කරන තුරු ප්‍රවේශය ලබාගත නොහැක." },
+    "account-disabled": { subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම අක්‍රීය කර ඇත", title: "ගිණුම් ප්‍රවේශය ලබාගත නොහැක", preheader: "ඔබගේ ගැනුම්කරු ගිණුම අක්‍රීය කර ඇත.", message: "ඔබගේ ගැනුම්කරු ගිණුම දැනට භාවිත කළ නොහැක. පහත විස්තර බලන්න; තීරණය නැවත සලකා බැලීමට අවශ්‍ය නම් ALPHA TRADE CENTRE සහාය අමතන්න.", securityNote: "පරිපාලකයෙකු ගිණුම නැවත සක්‍රීය කරන තුරු ප්‍රවේශය ලබාගත නොහැක." },
     "account-reactivated": { subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම නැවත සක්‍රීය කර ඇත", title: "ගිණුම් ප්‍රවේශය නැවත ලබා දී ඇත", preheader: "ඔබගේ ගැනුම්කරු ගිණුම නැවත සක්‍රීය කර ඇත.", message: "ඔබගේ පෝර්ටල ප්‍රවේශය නැවත සක්‍රීය කර ඇත. දැන් පිවිස ගැනුම්කරු ගිණුම භාවිත කළ හැක.", actionLabel: "ගැනුම්කරු පෝර්ටලය විවෘත කරන්න", defaultAction: "buyer-portal" },
     "order-confirmation": { subject: "ඔබගේ ALPHA TRADE CENTRE ඇණවුම ලැබී ඇත", title: "ඇණවුම ලැබී ඇත", preheader: "ඔබගේ තොග ඇණවුම සමාලෝචනය සඳහා ඉදිරිපත් කර ඇත.", message: "ඔබගේ ඇණවුම සඳහා ස්තුතියි. අපගේ කණ්ඩායම එය ලබාගෙන ඉක්මනින් සමාලෝචනය කර තහවුරු කරනු ඇත.", actionLabel: "ඇණවුම් ඉතිහාසය බලන්න", defaultAction: "order-history" },
     "order-status-update": { subject: "ඔබගේ ALPHA TRADE CENTRE ඇණවුමේ තත්ත්වය වෙනස් වී ඇත", title: "ඇණවුමේ තත්ත්වය යාවත්කාලීන කර ඇත", preheader: "ඔබගේ තොග ඇණවුම පිළිබඳ නව යාවත්කාලීනයක් ඇත.", message: "ඔබගේ ඇණවුමේ තත්ත්වය වෙනස් වී ඇත. ලබා ගත හැකි නවතම විස්තර පහතින් දැක්වේ.", actionLabel: "ඇණවුම් ඉතිහාසය බලන්න", defaultAction: "order-history" },
@@ -234,6 +243,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<Exclude<SupportedMailLocale, "en">,
     "application-approved": { subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு அனுமதிக்கப்பட்டது", title: "உங்கள் வாங்குபவர் கணக்கு அனுமதிக்கப்பட்டது", preheader: "உங்கள் வாங்குபவர் கணக்கு பயன்படுத்தத் தயாராக உள்ளது.", message: "உங்கள் வாங்குபவர் கணக்கு அனுமதிக்கப்பட்டது. இப்போது உள்நுழைந்து மொத்த விற்பனைப் பட்டியலைப் பார்த்து ஆர்டர்களைச் சமர்ப்பிக்கலாம்.", actionLabel: "வாங்குபவர் போர்டலைத் திறக்கவும்", defaultAction: "buyer-portal" },
     "application-rejected": { subject: "உங்கள் ALPHA TRADE CENTRE விண்ணப்பம் குறித்த புதுப்பிப்பு", title: "விண்ணப்ப நிலை புதுப்பிப்பு", preheader: "உங்கள் வாங்குபவர் விண்ணப்பம் குறித்த புதிய தகவல் உள்ளது.", message: "இந்த நேரத்தில் உங்கள் வாங்குபவர் விண்ணப்பம் அனுமதிக்கப்படவில்லை. கிடைக்கும் முடிவு விவரங்கள் கீழே காட்டப்பட்டுள்ளன." },
     "account-suspended": { subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு இடைநிறுத்தப்பட்டுள்ளது", title: "கணக்கு அணுகல் இடைநிறுத்தப்பட்டது", preheader: "உங்கள் போர்டல் அணுகல் இடைநிறுத்தப்பட்டுள்ளது.", message: "உங்கள் போர்டல் அணுகல் இடைநிறுத்தப்பட்டுள்ளது. கீழே உள்ள விவரங்களைப் பார்த்து, உதவி தேவைப்பட்டால் ALPHA TRADE CENTRE-ஐத் தொடர்புகொள்ளவும்.", securityNote: "நிர்வாகி கணக்கை மீண்டும் செயல்படுத்தும் வரை அணுகல் கிடைக்காது." },
+    "account-disabled": { subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு முடக்கப்பட்டுள்ளது", title: "கணக்கு அணுகல் கிடைக்கவில்லை", preheader: "உங்கள் வாங்குபவர் கணக்கு முடக்கப்பட்டுள்ளது.", message: "உங்கள் வாங்குபவர் கணக்கு தற்போது பயன்படுத்த முடியாது. கீழே உள்ள விவரங்களைப் பார்த்து, முடிவை மறுபரிசீலனை செய்ய விரும்பினால் ALPHA TRADE CENTRE உதவியைத் தொடர்புகொள்ளவும்.", securityNote: "நிர்வாகி கணக்கை மீண்டும் செயல்படுத்தும் வரை அணுகல் கிடைக்காது." },
     "account-reactivated": { subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு மீண்டும் செயல்படுத்தப்பட்டது", title: "கணக்கு அணுகல் மீட்டமைக்கப்பட்டது", preheader: "உங்கள் வாங்குபவர் கணக்கு மீண்டும் செயல்படுத்தப்பட்டது.", message: "உங்கள் போர்டல் அணுகல் மீண்டும் செயல்படுத்தப்பட்டது. உள்நுழைந்து வாங்குபவர் கணக்கைத் தொடரலாம்.", actionLabel: "வாங்குபவர் போர்டலைத் திறக்கவும்", defaultAction: "buyer-portal" },
     "order-confirmation": { subject: "உங்கள் ALPHA TRADE CENTRE ஆர்டர் பெறப்பட்டது", title: "ஆர்டர் பெறப்பட்டது", preheader: "உங்கள் மொத்த விற்பனை ஆர்டர் பரிசீலனைக்காக சமர்ப்பிக்கப்பட்டுள்ளது.", message: "உங்கள் ஆர்டருக்கு நன்றி. எங்கள் குழு அதை பெற்றுள்ளது; விரைவில் பரிசீலித்து உறுதிப்படுத்தும்.", actionLabel: "ஆர்டர் வரலாற்றைப் பார்க்கவும்", defaultAction: "order-history" },
     "order-status-update": { subject: "உங்கள் ALPHA TRADE CENTRE ஆர்டர் நிலை மாறியுள்ளது", title: "ஆர்டர் நிலை புதுப்பிக்கப்பட்டது", preheader: "உங்கள் மொத்த விற்பனை ஆர்டர் குறித்த புதிய புதுப்பிப்பு உள்ளது.", message: "உங்கள் ஆர்டரின் நிலை மாறியுள்ளது. கிடைக்கும் சமீபத்திய விவரங்கள் கீழே காட்டப்பட்டுள்ளன.", actionLabel: "ஆர்டர் வரலாற்றைப் பார்க்கவும்", defaultAction: "order-history" },
@@ -380,6 +390,7 @@ function templateDetails(template: MailTemplate, data: TemplateData, language: S
     "application-approved",
     "application-rejected",
     "account-suspended",
+    "account-disabled",
     "account-reactivated",
     "order-confirmation",
     "order-status-update",
@@ -398,7 +409,7 @@ function templateDetails(template: MailTemplate, data: TemplateData, language: S
   if (template === "order-status-update") {
     details.push([labels.currentStatus, readableStatus(status || fallback.missingStatus)]);
   }
-  if (["application-rejected", "account-suspended"].includes(template)) {
+  if (["application-rejected", "account-suspended", "account-disabled"].includes(template)) {
     details.push([labels.reasonUpdate, reason || fallback.missingDecisionReason]);
   }
   if (template === "order-status-update") {

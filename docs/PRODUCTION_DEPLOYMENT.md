@@ -2,7 +2,7 @@
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-08-20
-> **Backend migration head:** `029_localized_search_indexes`
+> **Backend migration head:** `030_business_lifecycle`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -116,7 +116,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `029_localized_search_indexes`.
+The current Alembic head is `030_business_lifecycle`.
 
 Verify source and live migration state:
 
@@ -129,7 +129,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-Both values must be `029_localized_search_indexes`.
+Both values must be `030_business_lifecycle`.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every

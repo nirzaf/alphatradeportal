@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.settings.config import settings
 from app.platform.database.database import async_session
 from app.platform.settings.runtime_values import get_runtime_values as get_values
-from app.modules.inventory.public import release_reservations_for_items
-from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
+from app.modules.orders.lifecycle import transition_order_lifecycle
+from app.modules.orders.models import Order
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
 
 EXPIRY_REASON = "Inventory reservation expired before approval"
@@ -57,22 +57,22 @@ async def release_expired_reservations(
         return 0
 
     order_ids = [order.id for order in orders]
-    items = (
-        await db.execute(select(OrderItem).where(OrderItem.order_id.in_(order_ids)))
-    ).scalars().all()
-
-    await release_reservations_for_items(db, items)
-
     for order in orders:
-        order.status = "cancelled"
-        order.cancel_reason = EXPIRY_REASON
-        db.add(OrderStatusHistory(
+        await transition_order_lifecycle(
+            db,
             order_id=order.id,
-            from_status="submitted",
             to_status="cancelled",
+            actor_id=None,
             actor_role="system",
             reason=EXPIRY_REASON,
-        ))
+            request_id=job_id,
+            runtime_values=runtime_values,
+            job_id=job_id,
+            job_type=job_type,
+            attempt=attempt,
+            locked_order=order,
+            order_lock_held=True,
+        )
     log_event(
         action="inventory.reservations.released",
         status=200,

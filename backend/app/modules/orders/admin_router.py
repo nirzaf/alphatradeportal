@@ -7,29 +7,22 @@
 - Fulfillment quantity edits before dispatch
 - Shipment information recording
 """
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Annotated, Any
-import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
-from app.platform.settings.config import settings
 from app.platform.database.database import get_db
-from app.modules.notifications.public import Notification, order_approval_sms, queue_email, queue_sms
-from app.modules.orders.invoice_generator import generate_order_invoice_pdf
-from app.modules.orders.invoice_tokens import generate_invoice_token
+from app.modules.notifications.public import Notification, queue_email
+from app.modules.orders.lifecycle import OrderLifecycleError, transition_order_lifecycle
 from app.modules.orders.models import Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.platform.auth.access import require_role
 from app.modules.buyers.public import User
-from app.modules.inventory.public import (
-    re_reserve_stock_on_fulfillment_reduction,
-    release_reservations_for_items,
-)
+from app.modules.inventory.public import release_reservations_for_items
 from app.platform.observability.audit import record_event as record_audit_event
-from app.platform.storage.object_storage import get_s3_client
+from app.platform.settings.runtime_values import get_runtime_values
 from app.modules.orders.schemas import (
     AdminOrderStatusUpdate,
     FulfillmentUpdate,
@@ -42,11 +35,8 @@ from app.modules.orders.schemas import (
     ShipmentInfo,
     StatusHistoryOut,
 )
-from app.modules.orders.state_machine import transition_order, validate_transition
 from app.platform.database.pagination import page_params
 from app.platform.observability.observability import log_event
-
-_get_s3_client = get_s3_client
 
 router = APIRouter(prefix="/api/v1/admin/orders", tags=["admin-orders"])
 
@@ -318,207 +308,25 @@ async def _apply_status_update(
     request: Request,
     reason: str | None = None,
 ) -> dict[str, Any]:
-    err = validate_transition(order, to_status, reason)
-    if err:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=err)
-
-    previous_status = order.status
-    await transition_order(
-        db,
-        order,
-        to_status,
-        actor_id=admin.id,
-        actor_role="admin",
-        reason=reason,
-        request_id=request.headers.get("x-request-id"),
-    )
-    log_event(
-        action="order.status.changed_by_admin",
-        status=200,
-        level="INFO",
-        status_code=200,
-        message="Order status changed by admin",
-        order_id=order.order_number,
-        from_status=previous_status,
-        to_status=to_status,
-        actor_id=admin.id,
-        actor_role="admin",
-        reason=reason,
-        request_id=request.headers.get("x-request-id"),
-    )
-    await record_audit_event(
-        db,
-        event_type="order_status_changed",
-        actor_id=admin.id,
-        target_type="order",
-        target_id=order.order_number,
-        previous={"status": previous_status},
-        new={"status": to_status},
-        reason=reason,
-        request_id=request.headers.get("x-request-id"),
-        ip_address=request.client.host if request.client else None,
-    )
-    db.add(
-        Notification(
-            user_id=order.buyer_id,
-            type="order_status",
-            title=f"Order {order.order_number} is now {to_status.replace('_', ' ')}",
-            body=reason,
-            title_key={
-                "approved": "notificationOrderApprovedTitle",
-                "rejected": "notificationOrderRejectedTitle",
-                "processing": "notificationOrderProcessingTitle",
-                "dispatched": "notificationOrderDispatchedTitle",
-                "delivered": "notificationOrderDeliveredTitle",
-                "cancelled": "notificationOrderCancelledTitle",
-            }.get(to_status),
-            body_key={
-                "approved": "notificationOrderApprovedBody",
-                "rejected": "notificationOrderRejectedBody",
-                "processing": "notificationOrderProcessingBody",
-                "dispatched": "notificationOrderDispatchedBody",
-                "delivered": "notificationOrderDeliveredBody",
-                "cancelled": "notificationOrderCancelledBody",
-            }.get(to_status),
-            variables_json={"orderNumber": order.order_number, "reason": reason or ""},
-            entity_type="order",
-            entity_id=order.order_number,
-        )
-    )
-    log_event(
-        action="order.notification.queued",
-        status=200,
-        level="INFO",
-        status_code=200,
-        message="Order status email queued",
-        order_id=order.order_number,
-        next_status=to_status,
-        request_id=request.headers.get("x-request-id"),
-    )
-    buyer_user = await _buyer_user(db, order)
-    await queue_email(
-        db,
-        "order-status-update",
-        await _buyer_email(db, order, buyer=buyer_user),
-        {
-            "name": order.contact_name or "",
-            "businessName": order.business_name or "",
-            "orderNumber": order.order_number,
-            "status": to_status,
-            "reason": reason or "",
-        },
-        entity_type="order",
-        entity_id=order.order_number,
-        language=buyer_user.language_preference if buyer_user else "en",
-    )
-    if to_status == "approved":
-        await _process_order_approval_invoice_and_sms(db, order, admin, request, buyer=buyer_user)
-    return {"ok": True, "order_number": order.order_number, "status": to_status}
-
-
-async def _process_order_approval_invoice_and_sms(
-    db: AsyncSession,
-    order: Order,
-    admin: User,
-    request: Request,
-    buyer: User | None = None,
-) -> None:
-    # 1. Fetch line items
-    items_stmt = select(OrderItem).where(OrderItem.order_id == order.id)
-    items = list((await db.execute(items_stmt)).scalars().all())
-
-    # 2. Generate PDF
-    pdf_bytes = generate_order_invoice_pdf(order, items)
-
-    # 3. Store PDF in object storage / media library
-    asset_uuid = str(uuid.uuid4())
-    object_key = f"invoices/{order.order_number}_{asset_uuid[:8]}.pdf"
-
     try:
-        await run_in_threadpool(
-            _get_s3_client().put_object,
-            Bucket=settings.rustfs_bucket,
-            Key=object_key,
-            Body=pdf_bytes,
-            ContentType="application/pdf",
-        )
-        public_url = f"{settings.rustfs_public_url.rstrip('/')}/{object_key}"
-    except Exception:
-        public_url = f"/api/v1/orders/{order.order_number}/invoice"
-
-    media_asset_stmt = text(
-        """
-        INSERT INTO media_assets (actor_user_id, filename, object_key, public_url, mime_type, size_bytes, title, status, enhancement_status, created_at, updated_at)
-        VALUES (:actor_id, :filename, :object_key, :public_url, :mime_type, :size_bytes, :title, 'active', 'not_started', NOW(), NOW())
-        RETURNING id
-        """
-    )
-    asset_res = await db.execute(
-        media_asset_stmt,
-        {
-            "actor_id": admin.id,
-            "filename": f"Invoice_{order.order_number}.pdf",
-            "object_key": object_key,
-            "public_url": public_url,
-            "mime_type": "application/pdf",
-            "size_bytes": len(pdf_bytes),
-            "title": f"Invoice for Order #{order.order_number}",
-        },
-    )
-    asset_id = asset_res.scalar_one_or_none()
-
-    # 4. Update order with invoice linkage
-    order.invoice_asset_id = asset_id
-    order.invoice_url = public_url
-    order.invoice_generated_at = datetime.now(timezone.utc)
-    db.add(order)
-    await db.flush()
-
-    # 5. Generate secure 7-day token
-    token = generate_invoice_token(order.order_number, order.id, expires_in_days=7)
-
-    # 6. Derive base URL and direct invoice download link
-    base_url = settings.buyer_portal_url
-    download_link = f"{base_url}/api/v1/invoices/{token}"
-
-    # 7. Queue Text.lk SMS to buyer
-    buyer_phone = order.phone
-    if not buyer_phone and buyer:
-        buyer_phone = buyer.phone if isinstance(buyer, User) else getattr(buyer, "phone", None)
-    if not buyer_phone and buyer is None:
-        user_res = await db.execute(select(User).where(User.id == order.buyer_id))
-        user_row = user_res.scalar_one_or_none()
-        buyer_phone = user_row.phone if user_row else None
-
-    if buyer_phone:
-        sms_msg = order_approval_sms(order.order_number, download_link, base_url, buyer.language_preference if buyer else "en")
-        await queue_sms(
+        result = await transition_order_lifecycle(
             db,
-            recipient=buyer_phone,
-            message=sms_msg,
-            purpose="order-approval",
-            language=buyer.language_preference if buyer else "en",
-            entity_type="order",
-            entity_id=order.order_number,
+            order_id=order.id,
+            to_status=to_status,
+            actor_id=admin.id,
+            actor_role="admin",
+            reason=reason,
+            request_id=request.headers.get("x-request-id"),
+            ip_address=request.client.host if request.client else None,
+            locked_order=order,
+            order_lock_held=True,
         )
-
-    # 8. Record audit event for invoice generation
-    await record_audit_event(
-        db,
-        event_type="order_invoice_generated",
-        actor_id=admin.id,
-        target_type="order",
-        target_id=order.order_number,
-        previous=None,
-        new={
-            "invoice_url": public_url,
-            "invoice_asset_id": asset_id,
-            "recipient_phone": buyer_phone,
-            "download_link": download_link,
-        },
-        request_id=request.headers.get("x-request-id"),
-        ip_address=request.client.host if request.client else None,
-    )
+    except OrderLifecycleError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND if error.code == "ORDER_NOT_FOUND" else status.HTTP_409_CONFLICT,
+            detail=error.message or error.code,
+        ) from error
+    return {"ok": True, "order_number": result.order.order_number, "status": result.order.status}
 
 
 @router.post("/{order_id}/approve")
@@ -737,8 +545,18 @@ async def alter_order(
             detail="No item quantities were changed or removed",
         )
 
-    if settings.enable_inventory and released_items:
-        await release_reservations_for_items(db, released_items)
+    runtime_values = await get_runtime_values(db)
+    if released_items:
+        reservation_active = (
+            bool(runtime_values.get("enable_inventory", False))
+            if order.inventory_reservation_active is None
+            else bool(order.inventory_reservation_active)
+        )
+        await release_reservations_for_items(
+            db,
+            released_items,
+            enable_inventory=reservation_active,
+        )
 
     # Recalculate remaining items
     remaining_items = list(items_by_id.values())
@@ -786,18 +604,6 @@ async def alter_order(
 
     modifications_summary = "; ".join(changes_made)
     history_reason = f"{formatted_reason} — {modifications_summary}"
-
-    db.add(
-        OrderStatusHistory(
-            order_id=order.id,
-            from_status=order.status,
-            to_status=order.status,
-            actor_id=admin.id,
-            actor_role="admin",
-            reason=history_reason,
-            request_id=request.headers.get("x-request-id"),
-        )
-    )
 
     new_snapshot = [
         {
@@ -927,19 +733,7 @@ async def update_fulfillment(
                 status_code=422,
                 detail=f"Fulfilled quantity cannot exceed ordered quantity for item {update.item_id}",
             )
-        previous = item.fulfilled_quantity
         item.fulfilled_quantity = update.fulfilled_quantity
-        if settings.enable_inventory and update.fulfilled_quantity < previous:
-            # Shrinking fulfillment re-reserves the released units
-            await re_reserve_stock_on_fulfillment_reduction(
-                db,
-                product_id=item.product_id,
-                additional_reserved=previous - update.fulfilled_quantity,
-                order_number=order.order_number,
-                previous_fulfilled=previous,
-                new_fulfilled=update.fulfilled_quantity,
-                actor_id=admin.id,
-            )
 
     await record_audit_event(
         db,
@@ -970,7 +764,7 @@ async def record_shipment(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
-    result = await db.execute(select(Order).where(Order.id == order_id))
+    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -979,17 +773,24 @@ async def record_shipment(
     order.tracking_reference = body.tracking_reference.strip() if body.tracking_reference else None
     target_status = getattr(body, "status", None)
     if target_status:
-        err = validate_transition(order, target_status, None)
-        if err:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=err)
-        await transition_order(
-            db,
-            order,
-            target_status,
-            actor_id=admin.id,
-            actor_role="admin",
-            request_id=request.headers.get("x-request-id"),
-        )
+        try:
+            transition = await transition_order_lifecycle(
+                db,
+                order_id=order.id,
+                to_status=target_status,
+                actor_id=admin.id,
+                actor_role="admin",
+                request_id=request.headers.get("x-request-id"),
+                ip_address=request.client.host if request.client else None,
+                locked_order=order,
+                order_lock_held=True,
+            )
+            order = transition.order
+        except OrderLifecycleError as error:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=error.message or error.code,
+            ) from error
 
     log_event(
         action="order.shipment.recorded",

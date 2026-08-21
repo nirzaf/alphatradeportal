@@ -120,8 +120,12 @@ test.
 | Database unavailable | Readiness `checks.database` and DB container state | Run bounded `SELECT 1`; inspect connection/pool errors |
 | Migration mismatch | Expected and live head | Stop release work; do not infer a downgrade |
 | Duplicate/missing order | Order number and idempotency metadata | Check order/idempotency rows and transaction result without exposing session data |
+| Buyer remains logged in after restriction | Current `portal_users.status`, request ID, and auth cleanup log | Portal API denial is authoritative; distinguish expected stale browser cookie from failed post-commit session revocation |
+| Invoice link unexpectedly unavailable | Order status, `invoice_version`, `invoice_revoked_at`, asset status | Compare token version without logging the token; cancelled/rejected invoices must stay unavailable |
+| Revoked invoice object still present | Archived `media_assets` invoice row and invoice-cleanup worker logs | Verify business revocation first, then retryable object cleanup; never reactivate the invoice |
+| Inventory drift | Runtime effective `enable_inventory`, order lines, product stock/reserved values | Confirm one lifecycle path and full reservation semantics; do not infer behavior from static env alone |
 | Email/SMS delayed | Outbox status, attempt, due time, safe provider code | Distinguish queued, claimed, failed, and provider-accepted states |
-| Image/media job stuck | Job status, attempt, lease timestamps | Check direct worker logs and stale-lease recovery |
+| Image/media/invoice cleanup job stuck | Job/asset status, attempt or archive timestamps | Check direct worker logs and stale-lease/archived-object recovery |
 | Worker appears up but no progress | Process state and restart count | Inspect direct worker logs and queue/lease timestamps; no Docker healthcheck exists |
 | Logs missing from Loki | Vector container allowlist | Worker, RustFS, and Grafana require direct Compose logs |
 | Release unhealthy | Deployment stage and `.deployed-commit` | Determine pre- or post-activation failure and automatic rollback result |

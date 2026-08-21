@@ -6,7 +6,25 @@ from .conftest import FakeResult, FakeSession, make_user
 from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement
 from app.modules.catalog import router as catalog, products_router as products
 from app.modules.catalog.schemas import ProductCreate as LegacyProductCreate, ProductBulkImport
-from app.modules.catalog.service import require_active_category, sync_product_images
+from app.modules.catalog.service import _build_filter_conditions, require_active_category, sync_product_images
+
+
+def test_catalog_filters_require_an_active_category_and_apply_optional_inventory_filters():
+    baseline = _build_filter_conditions()
+    filtered = _build_filter_conditions(
+        search=" tea ",
+        category="Beverages",
+        on_offer=True,
+        in_stock=True,
+        enable_inventory=True,
+    )
+    inventory_disabled = _build_filter_conditions(in_stock=True, enable_inventory=False)
+
+    assert len(baseline) == 2
+    assert "product_categories" in str(baseline[1])
+    assert len(filtered) == 6
+    assert "reserved_stock" in str(filtered[-1])
+    assert len(inventory_disabled) == len(baseline)
 
 
 def test_product_mutations_never_enqueue_image_enhancement_automatically():

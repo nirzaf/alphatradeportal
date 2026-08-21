@@ -85,6 +85,64 @@ async def test_database_failure_rolls_back_every_order_side_effect(api_client, m
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
 
 
+async def test_buyer_lifecycle_outbox_failure_rolls_back_transition(api_client, monkeypatch):
+    async with async_session.begin() as session:
+        buyer_id = await session.scalar(
+            text(
+                """
+                INSERT INTO portal_users
+                    (business_name,contact_name,email,phone,auth_user_id,role,status,language_preference)
+                VALUES
+                    ('Pending Buyer','Pending','pending@example.test','+94770000002',
+                     'integration-pending','buyer','pending_approval','en')
+                RETURNING id
+                """
+            )
+        )
+
+    async def fail_outbox(*_args, **_kwargs):
+        raise RuntimeError("forced buyer outbox failure")
+
+    monkeypatch.setattr("app.modules.buyers.lifecycle.queue_email", fail_outbox)
+    response = await api_client.patch(
+        f"/api/admin/buyers/{buyer_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"id": buyer_id, "status": "active"},
+    )
+    assert response.status_code == 500
+    assert await scalar(
+        "SELECT status FROM portal_users WHERE auth_user_id='integration-pending'"
+    ) == "pending_approval"
+    for table in ("notifications", "email_outbox", "sms_outbox", "audit_events", "auth_audit_logs"):
+        assert await scalar(f"SELECT count(*) FROM {table}") == 0
+
+
+async def test_order_lifecycle_outbox_failure_rolls_back_transition(api_client, monkeypatch):
+    created = await submit(api_client, quantity=2, key="approval-outbox-rollback")
+    assert created.status_code == 200
+    order_id = await scalar("SELECT id FROM orders")
+
+    async def fail_outbox(*_args, **_kwargs):
+        raise RuntimeError("forced order outbox failure")
+
+    monkeypatch.setattr("app.modules.orders.lifecycle.queue_email", fail_outbox)
+    response = await api_client.post(
+        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 500
+    assert await scalar("SELECT status FROM orders") == "submitted"
+    assert await scalar("SELECT invoice_version FROM orders") == 0
+    assert await scalar("SELECT invoice_asset_id FROM orders") is None
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 2
+    assert await scalar("SELECT count(*) FROM order_status_history") == 1
+    assert await scalar("SELECT count(*) FROM media_assets") == 0
+    # Submission created one transition notification/email/audit; approval
+    # failure must add none of its own durable effects.
+    assert await scalar("SELECT count(*) FROM notifications") == 3
+    assert await scalar("SELECT count(*) FROM email_outbox") == 3
+    assert await scalar("SELECT count(*) FROM audit_events") == 1
+
+
 async def test_database_constraints_reject_invalid_product_and_order_state(api_client):
     with pytest.raises(IntegrityError):
         async with async_session.begin() as session:
@@ -147,9 +205,12 @@ async def test_cancellation_releases_reservation_once(api_client):
         headers=ADMIN_HEADERS,
         json={"status": "cancelled", "reason": "Repeated request"},
     )
-    assert repeated.status_code == 409
+    assert repeated.status_code == 200
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
     assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
+    assert await scalar("SELECT invoice_revoked_at IS NOT NULL FROM orders") is True
+    assert await scalar("SELECT invoice_url IS NULL FROM orders") is True
+    assert await scalar("SELECT count(*) FROM media_assets WHERE status='archived'") == 1
 
 
 async def test_concurrent_cancellation_releases_reservation_exactly_once(api_client):
@@ -167,9 +228,62 @@ async def test_concurrent_cancellation_releases_reservation_exactly_once(api_cli
         )
 
     first, second = await asyncio.gather(cancel("Concurrent cancellation A"), cancel("Concurrent cancellation B"))
-    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    assert sorted([first.status_code, second.status_code]) == [200, 200]
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
     assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
+
+
+@pytest.mark.parametrize(
+    ("fulfilled_quantity", "expected_stock", "expected_fulfilled"),
+    [(0, 6, 4), (3, 7, 3)],
+)
+async def test_dispatch_persists_actual_quantity_and_clears_full_reservation(
+    api_client, fulfilled_quantity, expected_stock, expected_fulfilled
+):
+    created = await submit(
+        api_client,
+        quantity=4,
+        key=f"dispatch-{fulfilled_quantity}",
+    )
+    assert created.status_code == 200
+    order_id = await scalar("SELECT id FROM orders")
+    item_id = await scalar("SELECT id FROM order_items WHERE order_id=(SELECT id FROM orders)")
+
+    approved = await api_client.post(
+        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
+    )
+    assert approved.status_code == 200
+    processing = await api_client.patch(
+        f"/api/admin/orders/{order_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"status": "processing"},
+    )
+    assert processing.status_code == 200
+    if fulfilled_quantity:
+        fulfillment = await api_client.put(
+            f"/api/admin/orders/{order_id}/items",
+            headers=ADMIN_HEADERS,
+            json={
+                "items": [
+                    {
+                        "item_id": item_id,
+                        "fulfilled_quantity": fulfilled_quantity,
+                    }
+                ]
+            },
+        )
+        assert fulfillment.status_code == 200
+
+    dispatched = await api_client.patch(
+        f"/api/admin/orders/{order_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"status": "dispatched"},
+    )
+    assert dispatched.status_code == 200
+    assert await scalar("SELECT stock FROM products WHERE sku='INT-TEA'") == expected_stock
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
+    assert await scalar("SELECT fulfilled_quantity FROM order_items WHERE id=(SELECT id FROM order_items LIMIT 1)") == expected_fulfilled
+    assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='dispatched'") == 1
 
 
 async def test_bulk_import_rejects_duplicate_skus_without_writes(api_client):
@@ -247,6 +361,63 @@ async def test_catalog_v2_returns_sku_and_ordered_preferred_images(api_client):
         "https://cdn.example.test/int-tea-approved.webp",
         "https://cdn.example.test/int-tea-back.jpg",
     ]
+
+
+async def test_legacy_active_product_under_inactive_category_is_hidden(api_client):
+    async with async_session.begin() as session:
+        await session.execute(
+            text("UPDATE product_categories SET active=false WHERE name='Beverages'")
+        )
+
+    response = await api_client.get("/api/catalog", headers=BUYER_HEADERS)
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+    assert response.json()["totalCount"] == 0
+
+
+async def test_category_deactivation_races_product_creation_without_orphaning(api_client):
+    async with async_session.begin() as session:
+        category_id = await session.scalar(
+            text(
+                "INSERT INTO product_categories (name,sort_order,active) "
+                "VALUES ('Race Category',10,true) RETURNING id"
+            )
+        )
+
+    deactivate, create = await asyncio.gather(
+        api_client.patch(
+            f"/api/admin/categories/{category_id}",
+            headers=ADMIN_HEADERS,
+            json={"active": False},
+        ),
+        api_client.post(
+            "/api/admin/products",
+            headers=ADMIN_HEADERS,
+            json={
+                "sku": "RACE-PRODUCT",
+                "name": "Race product",
+                "category": "Race Category",
+                "price": "100.00",
+                "stock": 1,
+            },
+        ),
+    )
+    responses = [deactivate, create]
+    assert sum(200 <= response.status_code < 300 for response in responses) == 1
+    assert next(
+        response for response in responses if not 200 <= response.status_code < 300
+    ).status_code in {
+        409,
+        422,
+    }
+    assert await scalar(
+        """
+        SELECT count(*)
+        FROM products p
+        JOIN product_categories c ON c.name=p.category
+        WHERE p.active=true AND c.active=false AND c.name='Race Category'
+        """
+    ) == 0
 
 
 async def test_catalog_search_uses_the_deployed_gin_expression_index():

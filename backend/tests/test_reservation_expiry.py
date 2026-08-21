@@ -8,7 +8,7 @@ from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.modules.catalog.models import Product
 from app.modules.orders import reservation_expiry
 
-from .conftest import FakeResult, FakeSession
+from .conftest import FakeResult, FakeSession, make_user
 
 
 class RecordingSession(FakeSession):
@@ -53,6 +53,7 @@ async def test_expired_reservations_are_released_once_under_skip_locked(monkeypa
         FakeResult(rows=[order]),
         FakeResult(rows=[item]),
         FakeResult(rows=[product]),
+        FakeResult(make_user(user_id=2)),
     ])
 
     async def inventory_enabled(_db):
@@ -62,7 +63,7 @@ async def test_expired_reservations_are_released_once_under_skip_locked(monkeypa
     released = await reservation_expiry.release_expired_reservations(session, now=now)
 
     assert released == 1
-    assert product.reserved_stock == 4
+    assert product.reserved_stock == 3
     assert order.status == "cancelled"
     assert order.cancel_reason == reservation_expiry.EXPIRY_REASON
     history = next(entry for entry in session.added if isinstance(entry, OrderStatusHistory))

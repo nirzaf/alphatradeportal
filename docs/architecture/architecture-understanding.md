@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `029_localized_search_indexes`
+> **Backend migration head:** `030_business_lifecycle`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -63,7 +63,7 @@ and [production Compose](../../docker-compose.prod.yml).
 | Nginx | Host routing, static files, API proxy, request IDs, rate limits, CDN proxy | Public ingress; `/api/auth/*` is matched before general `/api/*` |
 | `auth-service` | Better Auth identities, sessions, OTP, EdDSA JWT/JWKS, mail/SMS provider boundary, delivery ledger | Handles SIGTERM/SIGINT, stops accepting HTTP, drains the database pool, and has a bounded forced-exit timer |
 | FastAPI `app` | Portal APIs, authorization, business transactions, health/readiness | Thin composition root; no background worker loops |
-| FastAPI `worker` | Email/SMS outbox, product-image jobs, media jobs, staged-upload cleanup, reservation expiry | One supervised task group; signal-driven cancellation; persisted jobs recover interrupted claims |
+| FastAPI `worker` | Email/SMS outbox, product-image jobs, media jobs, staged-upload cleanup, reservation expiry, invoice cache rendering/cleanup | One supervised task group; signal-driven cancellation; persisted jobs recover interrupted claims |
 | PostgreSQL 18.4 | Shared identity, portal, commerce, audit, queue, and reporting data | Alembic for FastAPI schema; Better Auth migration for auth schema |
 | RustFS | S3-compatible originals and generated media | Bounded SDK timeouts and attempts; database/storage compensation is explicit |
 | Loki, Vector, Grafana | Structured log collection, retention, search, and operator dashboards | Loopback-only operator services in production |
@@ -83,12 +83,12 @@ internals.
 | Feature module | Current ownership |
 | --- | --- |
 | `administration` | Super Admin workflows, runtime settings, business content, bounded database inspection, sanitized system logs, audited maintenance actions |
-| `buyers` | `portal_users`, onboarding, profile, buyer status, and user-facing account routes |
+| `buyers` | `portal_users`, onboarding, profile, canonical account lifecycle, and user-facing account routes |
 | `catalog` | Products, categories, product images, image-enhancement records/jobs, staged product uploads, catalog search and pagination |
 | `inventory` | Stock-adjustment records, ordered product locks, reservation, release, deduction, and decision-override stock effects |
 | `media` | Media-library assets and media-enhancement jobs |
 | `notifications` | In-app notifications, email/SMS outboxes, provider-accepted communication ledger, queue claiming and delivery |
-| `orders` | Orders, items, item-adjustment audit, status history, idempotency, invoices, state machine, decision overrides, reservation expiry |
+| `orders` | Orders, items, item-adjustment audit, status history, idempotency, canonical lifecycle, versioned invoices/cleanup, decision overrides, reservation expiry |
 | `reporting` | Buyer/portal read models, retention snapshots, and the bounded Super Admin cockpit summary |
 
 Platform packages own JWT authorization, database sessions, HTTP middleware
@@ -99,7 +99,7 @@ The exact dependency DAG is executable policy:
 
 ```text
 administration -> buyers, catalog, inventory, media, notifications, orders, reporting
-buyers         -> none
+buyers         -> notifications
 catalog        -> none
 inventory      -> catalog
 media          -> catalog
@@ -162,12 +162,13 @@ When inventory is enabled:
 | Event | Stock effect |
 | --- | --- |
 | Order creation | Reserve the submitted quantity after locked validation |
-| Rejection or cancellation | Release the outstanding reservation |
-| Dispatch | Deduct outstanding physical stock and release the matching reservation |
-| Reservation expiry | Worker cancels stale unapproved orders in bounded, lock-safe batches and releases reservations |
+| Fulfilment edit | No physical or reservation mutation |
+| Rejection or cancellation | Release the full current reservation |
+| Dispatch | Deduct actual shipped quantity; release the full current reservation |
+| Reservation expiry | Worker invokes canonical system cancellation in bounded, lock-safe batches |
 
-The source default is `enable_inventory=false`; a deployed override is an
-environment fact and must be verified separately. Evidence:
+The runtime setting is authoritative; the source environment value is only its
+default and is resolved once per operation. Evidence:
 [order state machine](../../backend/app/modules/orders/state_machine.py),
 [order submission](../../backend/app/modules/orders/router.py), and
 [inventory service](../../backend/app/modules/inventory/services.py).
@@ -176,16 +177,18 @@ environment fact and must be verified separately. Evidence:
 
 FastAPI uses request-scoped async SQLAlchemy sessions: successful handlers
 commit; exceptions roll back. Provider I/O does not belong inside order
-transactions. Business writes enqueue durable email/SMS rows atomically where
-the workflow uses the outbox, and the worker performs delivery afterward.
+transactions. Buyer and Order lifecycle writes enqueue durable email/SMS rows
+atomically, and the worker performs delivery afterward. Invoice cache deletion
+is also post-commit and retryable; database revocation remains authoritative.
 
-The dedicated worker supervises five independent loops:
+The dedicated worker supervises six independent loops:
 
 1. email and SMS outbox flush;
 2. product-image enhancement;
 3. media-library enhancement;
 4. staged-upload cleanup;
-5. order-reservation expiry.
+5. order-reservation expiry;
+6. pending-cache invoice rendering and archived invoice-object cleanup.
 
 Email/SMS claims use short transactions and lock-safe claiming. Delivery uses
 detached sessions, records success/failure afterward, recovers rows left in
@@ -204,8 +207,8 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`025_reliability_invariants`**, which follows
-`024_communication_ledger`. Migration 025 adds database checks for:
+The current Alembic head is **`030_business_lifecycle`**. Migration 025 adds
+the foundational database checks for:
 
 - valid order and email/SMS outbox states;
 - non-negative product price, stock, reserved stock, order totals, item counts,
@@ -214,6 +217,10 @@ The current Alembic head is **`025_reliability_invariants`**, which follows
   and order-item quantities;
 - fulfilled quantity not exceeding ordered quantity.
 
+Migrations 026–029 add localization/search support. Migration 030 validates
+historical Buyer statuses before adding status reason/timestamp and the status
+check, then adds non-negative invoice version and revocation time.
+
 These database constraints complement, rather than replace, route and service
 validation. The database pool has configurable acquisition and connection
 timeouts (10 seconds by default), a command timeout (30 seconds), and pre-ping.
@@ -221,7 +228,8 @@ Readiness bounds PostgreSQL and auth checks independently at three seconds by
 default. Object storage uses five-second connect and fifteen-second read
 defaults with two standard SDK attempts.
 
-Primary evidence: [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),
+Primary evidence: [migration 030](../../backend/app/migrations/versions/030_business_lifecycle_hardening.py),
+[migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),
 [database configuration](../../backend/app/platform/database/database.py),
 [runtime settings](../../backend/app/platform/settings/config.py), and
 [object storage](../../backend/app/platform/storage/object_storage.py).

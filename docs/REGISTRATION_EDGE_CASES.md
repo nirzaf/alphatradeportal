@@ -6,7 +6,7 @@
 
 This is the canonical focused reference for buyer registration, phone
 verification, duplicate identities, and onboarding. It was reconciled with the
-current source on 2026-08-20. The auth-service and FastAPI route implementations
+current source on 2026-08-21. The auth-service and FastAPI route implementations
 remain authoritative if this document drifts.
 
 Buyer registration is an auth-service flow under `/api/auth`; buyer onboarding
@@ -111,6 +111,13 @@ After phone verification, `GET /api/v1/onboarding/status` returns
 The API creates the profile with `pending_approval`. Existing profiles are not
 overwritten by a repeat onboarding request.
 
+Business approval is a separate Buyers-module lifecycle decision. It may move a
+phone-verified profile to `active` while optional email remains unverified; the
+approval path never calls the internal `verify-email` action. Rejected,
+suspended, and disabled screens receive the current `status_reason` and
+`status_changed_at`. Real transitions enqueue localized notification/email/SMS
+durably, and synthetic phone identities are never used as email recipients.
+
 The current Buyer profile form requires province even though the API can infer
 it, and some validation/placeholder text remains hard-coded in English. Shared
 English, Tamil, and Sinhala dictionaries exist, but this screen is not yet
@@ -141,6 +148,8 @@ Authoritative sources:
 | R13 | Province conflicts with district | Profile request returns `422` | Handled |
 | R14 | City does not belong to district | Profile request returns `422` | Handled |
 | R15 | Phone number is later recycled by the telecom provider | OTP-to-SIM treats the current SIM holder as the phone owner; stronger identity proof requires an external eKYC policy | Accepted domain limitation |
+| R16 | Admin approves a phone-verified Buyer whose real email is unverified | Business status becomes `active`; email remains unverified until the explicit email-verification flow succeeds | Handled |
+| R17 | Restrictive Buyer transition while auth service is unavailable | Portal status commits and blocks APIs; session-revocation failure is logged for defense-in-depth follow-up | Handled |
 
 ## 6. Related authentication policies
 

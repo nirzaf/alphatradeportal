@@ -18,6 +18,67 @@ def order_approval_sms(order_number: str, invoice_url: str, portal_url: str, lan
     return f"Alpha Trade: Your order #{order_number} has been approved! Download invoice (valid 7 days): {invoice_url} View order: {portal_url}"
 
 
+def buyer_account_status_sms(status: str, reason: str | None, language: str | None) -> str:
+    """Render a concise localized buyer-account lifecycle message."""
+    locale = normalize_locale(language)
+    detail = (reason or "").strip()
+    if locale == "si":
+        messages = {
+            "active": "ඔබගේ ගැනුම්කරු ගිණුම සක්‍රීය කර ඇත.",
+            "rejected": "ඔබගේ ගැනුම්කරු අයදුම්පත අනුමත කර නොමැත.",
+            "suspended": "ඔබගේ ගැනුම්කරු ගිණුම අත්හිටුවා ඇත.",
+            "disabled": "ඔබගේ ගැනුම්කරු ගිණුම අක්‍රීය කර ඇත.",
+            "pending_approval": "ඔබගේ ගැනුම්කරු අයදුම්පත සමාලෝචනය සඳහා බලා සිටී.",
+        }
+        suffix = f" හේතුව: {detail}" if detail else ""
+    elif locale == "ta":
+        messages = {
+            "active": "உங்கள் வாங்குபவர் கணக்கு செயல்படுத்தப்பட்டுள்ளது.",
+            "rejected": "உங்கள் வாங்குபவர் விண்ணப்பம் அனுமதிக்கப்படவில்லை.",
+            "suspended": "உங்கள் வாங்குபவர் கணக்கு இடைநிறுத்தப்பட்டுள்ளது.",
+            "disabled": "உங்கள் வாங்குபவர் கணக்கு முடக்கப்பட்டுள்ளது.",
+            "pending_approval": "உங்கள் வாங்குபவர் விண்ணப்பம் பரிசீலனைக்காக காத்திருக்கிறது.",
+        }
+        suffix = f" காரணம்: {detail}" if detail else ""
+    else:
+        messages = {
+            "active": "Your buyer account is active.",
+            "rejected": "Your buyer application was not approved.",
+            "suspended": "Your buyer account is suspended.",
+            "disabled": "Your buyer account is disabled.",
+            "pending_approval": "Your buyer application is awaiting review.",
+        }
+        suffix = f" Reason: {detail}" if detail else ""
+    return f"Alpha Trade: {messages.get(status, 'Your buyer account status changed.')}{suffix}"
+
+
+def order_status_sms(order_number: str, status: str, reason: str | None, language: str | None) -> str:
+    locale = normalize_locale(language)
+    detail = (reason or "").strip()
+    if locale == "si":
+        label = {
+            "rejected": "ප්‍රතික්ෂේප කළ",
+            "processing": "සකස් කරමින් පවතින",
+            "dispatched": "යවා ඇති",
+            "delivered": "භාර දුන්",
+            "cancelled": "අවලංගු කළ",
+        }.get(status, status)
+        suffix = f" හේතුව: {detail}" if detail else ""
+        return f"Alpha Trade: #{order_number} ඇණවුමේ තත්ත්වය {label} ලෙස වෙනස් කර ඇත.{suffix}"
+    if locale == "ta":
+        label = {
+            "rejected": "நிராகரிக்கப்பட்டது",
+            "processing": "செயலாக்கப்படுகிறது",
+            "dispatched": "அனுப்பப்பட்டது",
+            "delivered": "வழங்கப்பட்டது",
+            "cancelled": "ரத்து செய்யப்பட்டது",
+        }.get(status, status)
+        suffix = f" காரணம்: {detail}" if detail else ""
+        return f"Alpha Trade: #{order_number} ஆர்டர் நிலை {label} என மாற்றப்பட்டது.{suffix}"
+    suffix = f" Reason: {detail}" if detail else ""
+    return f"Alpha Trade: Order #{order_number} is now {status}.{suffix}"
+
+
 def campaign_sms(campaign_type: str, portal_url: str, language: str | None) -> str:
     locale = normalize_locale(language)
     if locale == "si":
