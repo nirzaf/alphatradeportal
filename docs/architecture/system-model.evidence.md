@@ -48,7 +48,7 @@ catalog -> none
 inventory -> catalog
 media -> catalog
 notifications -> none
-orders -> buyers, inventory, notifications
+orders -> buyers, inventory, media, notifications
 reporting -> buyers, catalog, notifications, orders
 ```
 

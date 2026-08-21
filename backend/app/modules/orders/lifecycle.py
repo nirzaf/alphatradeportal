@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import uuid
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User
@@ -12,6 +12,10 @@ from app.modules.inventory.public import (
     InventoryError,
     adjust_stock_for_decision_override,
     apply_transition_stock_effects,
+)
+from app.modules.media.public import (
+    archive_invoice_cache_asset,
+    create_invoice_cache_asset,
 )
 from app.modules.notifications.public import (
     create_notification,
@@ -30,6 +34,7 @@ from app.platform.settings.runtime_values import get_runtime_values
 
 
 INVOICE_STATUSES = {"approved", "processing", "dispatched", "delivered"}
+INVENTORY_AFFECTING_TRANSITIONS = {"cancelled", "rejected", "dispatched"}
 
 
 class OrderLifecycleError(RuntimeError):
@@ -60,15 +65,7 @@ def invoice_is_available(order: Order) -> bool:
 async def _archive_current_invoice(db: AsyncSession, order: Order) -> str | None:
     if not order.invoice_asset_id:
         return None
-    object_key = await db.scalar(
-        text("SELECT object_key FROM media_assets WHERE id=:asset_id"),
-        {"asset_id": order.invoice_asset_id},
-    )
-    await db.execute(
-        text("UPDATE media_assets SET status='archived', updated_at=NOW() WHERE id=:asset_id"),
-        {"asset_id": order.invoice_asset_id},
-    )
-    return str(object_key) if object_key else None
+    return await archive_invoice_cache_asset(db, order.invoice_asset_id)
 
 
 async def _revoke_invoice(
@@ -116,32 +113,14 @@ async def _issue_invoice(
     asset_uuid = str(uuid.uuid4())
     object_key = f"invoices/{order.order_number}_v{order.invoice_version}_{asset_uuid[:8]}.pdf"
     api_url = f"/api/v1/orders/{order.order_number}/invoice"
-    asset_id = (
-        await db.execute(
-            text(
-                """
-                INSERT INTO media_assets
-                    (actor_user_id, filename, object_key, public_url, mime_type,
-                     size_bytes, title, status, enhancement_status, created_at, updated_at)
-                VALUES
-                    (:actor_id, :filename, :object_key, :public_url, 'application/pdf',
-                     :size_bytes, :title, 'invoice_cache_pending', 'not_started', NOW(), NOW())
-                RETURNING id
-                """
-            ),
-            {
-                "actor_id": actor_id,
-                "filename": f"Invoice_{order.order_number}_v{order.invoice_version}.pdf",
-                "object_key": object_key,
-                "public_url": api_url,
-                # The worker fills the exact size after rendering and caching.
-                # Keeping rendering out of this transaction prevents CPU and
-                # object-storage work from extending the order row lock.
-                "size_bytes": 0,
-                "title": f"Invoice for Order #{order.order_number} (v{order.invoice_version})",
-            },
-        )
-    ).scalar_one()
+    asset_id = await create_invoice_cache_asset(
+        db,
+        actor_user_id=actor_id,
+        filename=f"Invoice_{order.order_number}_v{order.invoice_version}.pdf",
+        object_key=object_key,
+        public_url=api_url,
+        title=f"Invoice for Order #{order.order_number} (v{order.invoice_version})",
+    )
     order.invoice_asset_id = asset_id
     order.invoice_url = api_url
     order.invoice_generated_at = datetime.now(timezone.utc)
@@ -233,15 +212,18 @@ async def transition_order_lifecycle(
     if validation_error:
         raise OrderLifecycleError("INVALID_ORDER_STATUS_TRANSITION", validation_error)
 
+    inventory_effect_required = to_status in INVENTORY_AFFECTING_TRANSITIONS
+    if inventory_effect_required and order.inventory_reservation_active is None:
+        raise OrderLifecycleError(
+            "INVENTORY_RESERVATION_STATE_UNKNOWN",
+            "INVENTORY_RESERVATION_STATE_UNKNOWN",
+        )
+
     effective_values = (
         runtime_values if runtime_values is not None else await get_runtime_values(db)
     )
     enable_inventory = bool(effective_values.get("enable_inventory", False))
-    reservation_active = (
-        enable_inventory
-        if order.inventory_reservation_active is None
-        else bool(order.inventory_reservation_active)
-    )
+    reservation_active = bool(order.inventory_reservation_active)
     items = list(
         (
             await db.execute(

@@ -57,7 +57,7 @@ administration -> buyers, catalog, inventory, media, notifications, orders, repo
 inventory -> catalog
 media -> catalog
 buyers -> notifications
-orders -> buyers, inventory, notifications
+orders -> buyers, inventory, media, notifications
 reporting -> buyers, catalog, notifications, orders
 catalog, notifications -> none
 ```

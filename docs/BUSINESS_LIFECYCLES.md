@@ -134,7 +134,7 @@ history row. Removing every submitted line rejects the order.
 Approval freezes commercial quantities, prices, and totals and issues the
 invoice for that commercial state. After approval, Admin records actual shipped
 quantity through `fulfilled_quantity` rather than rewriting the commercial
-order.
+order. Alteration after approval returns `ORDER_ITEMS_FROZEN_AFTER_APPROVAL`.
 
 `fulfilled_quantity` is the actual quantity intended to ship. Editing it before
 dispatch does not change stock or reservations. At dispatch, zero means no
@@ -153,8 +153,11 @@ ensures a later cancellation, rejection, dispatch, or quantity reduction closes
 the reservation created for that order even if the runtime flag changes after
 submission. Reapproval uses the then-current runtime value and records whether
 it recreated the reservation. Historical orders whose original mode cannot be
-inferred safely retain a nullable compatibility marker; migration 030 does not
-guess or rewrite that history. Automatic reservation expiry never uses today's
+inferred safely retain a nullable compatibility marker. Inventory-affecting
+transitions and quantity reductions fail closed with
+`INVENTORY_RESERVATION_STATE_UNKNOWN` until an operator reconciles that marker;
+migration 030 does not guess or rewrite that history. The Orders module owns
+this reservation marker, and automatic reservation expiry never uses today's
 runtime value to infer a legacy NULL marker.
 
 | Event for current quantity `Q` | On-hand stock | Reserved stock |
@@ -225,7 +228,8 @@ approved.
 Admin media uploads create active assets and optional enhancement jobs. Assets
 in use cannot be deleted, and queued/processing enhancements block deletion.
 Deletion commits database removal before background object cleanup. Invoice
-assets are Orders-owned metadata: issuance starts them as
+cache assets are Media-owned metadata exposed to Orders through the Media
+public facade: issuance starts them as
 `invoice_cache_pending`, successful worker upload activates them, revocation
 archives them, and cleanup marks them deleted only after object deletion
 succeeds.

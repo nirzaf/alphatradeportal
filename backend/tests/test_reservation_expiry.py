@@ -49,8 +49,8 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
         total_amount=Decimal("50.00"),
         item_count=5,
         status="submitted",
-        created_at=now - timedelta(days=8),
         inventory_reservation_active=True,
+        created_at=now - timedelta(days=8),
         phone="+94770000002",
     )
     item = OrderItem(id=2, order_id=1, product_id=10, quantity=5, fulfilled_quantity=1, unit_price=Decimal("10.00"))

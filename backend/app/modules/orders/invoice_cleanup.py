@@ -2,10 +2,19 @@
 
 import asyncio
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from app.modules.media.public import (
+    archive_invoice_cache_asset,
+    claim_archived_invoice_cache_assets,
+    claim_pending_invoice_cache_assets,
+    mark_invoice_cache_active,
+    mark_invoice_cache_deleted,
+    mark_invoice_cache_pending,
+    restore_archived_invoice_cache_asset,
+)
 from app.platform.database.database import async_session
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -16,47 +25,28 @@ from app.modules.orders.models import Order, OrderItem
 
 async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> int:
     """Claim invoice assets briefly, then render/upload without row locks."""
-    rows = (
-        await db.execute(
-            text(
-                """
-                SELECT m.id AS asset_id, m.object_key, o.id AS order_id,
-                       o.order_number, o.invoice_version
-                FROM media_assets m
-                JOIN orders o ON o.invoice_asset_id = m.id
-                WHERE (m.status = 'invoice_cache_pending'
-                       OR (m.status = 'invoice_cache_processing'
-                           AND m.updated_at < NOW() - INTERVAL '10 minutes'))
-                  AND o.status IN ('approved','processing','dispatched','delivered')
-                  AND o.invoice_revoked_at IS NULL
-                  AND o.invoice_version > 0
-                ORDER BY m.id
-                LIMIT :batch_size
-                FOR UPDATE OF m SKIP LOCKED
-                """
-            ),
-            {"batch_size": batch_size},
-        )
-    ).all()
-    for row in rows:
-        await db.execute(
-            text(
-                """
-                UPDATE media_assets
-                SET status = 'invoice_cache_processing', updated_at = NOW()
-                WHERE id = :asset_id
-                """
-            ),
-            {"asset_id": row.asset_id},
-        )
+    claims = await claim_pending_invoice_cache_assets(db, batch_size=batch_size)
     # Release claim locks before CPU rendering and object-storage network I/O.
     await db.commit()
 
     cached = 0
-    for row in rows:
+    for claim in claims:
         order = (
-            await db.execute(select(Order).where(Order.id == row.order_id))
-        ).scalar_one()
+            await db.execute(
+                select(Order).where(Order.invoice_asset_id == claim.asset_id)
+            )
+        ).scalar_one_or_none()
+        cacheable = bool(
+            order
+            and order.status in {"approved", "processing", "dispatched", "delivered"}
+            and order.invoice_revoked_at is None
+            and int(order.invoice_version or 0) > 0
+        )
+        if not cacheable or order is None:
+            await archive_invoice_cache_asset(db, claim.asset_id)
+            await db.commit()
+            continue
+        claimed_invoice_version = int(order.invoice_version)
         items = list(
             (
                 await db.execute(
@@ -71,122 +61,70 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
             await run_in_threadpool(
                 get_s3_client().put_object,
                 Bucket=settings.rustfs_bucket,
-                Key=row.object_key,
+                Key=claim.object_key,
                 Body=pdf_bytes,
                 ContentType="application/pdf",
             )
         except Exception as error:  # noqa: BLE001 - pending row remains durable for retry
-            await db.execute(
-                text(
-                    """
-                    UPDATE media_assets
-                    SET status = 'invoice_cache_pending', updated_at = NOW()
-                    WHERE id = :asset_id AND status = 'invoice_cache_processing'
-                    """
-                ),
-                {"asset_id": row.asset_id},
-            )
+            await mark_invoice_cache_pending(db, claim.asset_id)
             await db.commit()
             log_event(
                 action="order.invoice.cache_failed",
                 status=503,
                 level="WARN",
                 component="invoice_cleanup",
-                order_id=row.order_number,
-                invoice_version=row.invoice_version,
+                order_id=order.order_number,
+                invoice_version=claimed_invoice_version,
                 error_type=type(error).__name__,
                 message="Invoice cache upload failed; dynamic invoice remains available",
             )
             continue
-        finalized = await db.execute(
-            text(
-                """
-                UPDATE media_assets
-                SET status = 'active', size_bytes = :size_bytes, updated_at = NOW()
-                WHERE id = :asset_id AND status = 'invoice_cache_processing'
-                  AND EXISTS (
-                      SELECT 1 FROM orders o
-                      WHERE o.invoice_asset_id = :asset_id
-                        AND o.invoice_version = :invoice_version
-                        AND o.status IN ('approved','processing','dispatched','delivered')
-                        AND o.invoice_revoked_at IS NULL
-                  )
-                """
-            ),
-            {
-                "asset_id": row.asset_id,
-                "invoice_version": row.invoice_version,
-                "size_bytes": len(pdf_bytes),
-            },
+        current_order = (
+            await db.execute(
+                select(Order)
+                .where(Order.id == order.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        cache_still_current = bool(
+            current_order
+            and current_order.invoice_asset_id == claim.asset_id
+            and int(current_order.invoice_version or 0) == claimed_invoice_version
+            and current_order.status in {"approved", "processing", "dispatched", "delivered"}
+            and current_order.invoice_revoked_at is None
         )
+        if cache_still_current:
+            finalized = await mark_invoice_cache_active(
+                db,
+                claim.asset_id,
+                size_bytes=len(pdf_bytes),
+            )
+        else:
+            await archive_invoice_cache_asset(db, claim.asset_id)
+            finalized = False
         await db.commit()
-        if finalized.rowcount:
+        if finalized:
             cached += 1
         else:
             # The invoice was revoked or superseded while rendering. Remove
             # the just-uploaded cache; business state remains authoritative.
-            await delete_storage_object(row.object_key)
+            await delete_storage_object(claim.object_key)
     return cached
 
 
 async def cleanup_archived_invoices(db: AsyncSession, *, batch_size: int = 25) -> int:
     """Claim archived objects briefly and delete them outside database locks."""
-    assets = (
-        await db.execute(
-            text(
-                """
-                SELECT id, object_key
-                FROM media_assets
-                WHERE (status = 'archived'
-                       OR (status = 'invoice_delete_processing'
-                           AND updated_at < NOW() - INTERVAL '10 minutes'))
-                  AND object_key LIKE 'invoices/%'
-                ORDER BY id
-                LIMIT :batch_size
-                FOR UPDATE SKIP LOCKED
-                """
-            ),
-            {"batch_size": batch_size},
-        )
-    ).all()
-    for asset in assets:
-        await db.execute(
-            text(
-                """
-                UPDATE media_assets
-                SET status = 'invoice_delete_processing', updated_at = NOW()
-                WHERE id = :asset_id
-                """
-            ),
-            {"asset_id": asset.id},
-        )
+    assets = await claim_archived_invoice_cache_assets(db, batch_size=batch_size)
     await db.commit()
 
     cleaned = 0
     for asset in assets:
         if not await delete_storage_object(asset.object_key):
-            await db.execute(
-                text(
-                    """
-                    UPDATE media_assets
-                    SET status = 'archived', updated_at = NOW()
-                    WHERE id = :asset_id AND status = 'invoice_delete_processing'
-                    """
-                ),
-                {"asset_id": asset.id},
-            )
+            await restore_archived_invoice_cache_asset(db, asset.asset_id)
             await db.commit()
             continue
-        await db.execute(
-            text(
-                """
-                UPDATE media_assets
-                SET status = 'deleted', public_url = '', updated_at = NOW()
-                WHERE id = :asset_id AND status = 'invoice_delete_processing'
-                """
-            ),
-            {"asset_id": asset.id},
-        )
+        await mark_invoice_cache_deleted(db, asset.asset_id)
         await db.commit()
         cleaned += 1
     return cleaned

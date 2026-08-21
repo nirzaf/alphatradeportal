@@ -20,7 +20,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
     "inventory": {"catalog"},
     "media": {"catalog"},
     "notifications": set(),
-    "orders": {"buyers", "inventory", "notifications"},
+    "orders": {"buyers", "inventory", "media", "notifications"},
     "reporting": {"buyers", "catalog", "notifications", "orders"},
 }
 
@@ -98,9 +98,18 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "reserve_stock_for_items",
     },
     "media": {
+        "InvoiceCacheAssetClaim",
         "MediaAsset",
         "MediaAssetJob",
+        "archive_invoice_cache_asset",
+        "claim_archived_invoice_cache_assets",
+        "claim_pending_invoice_cache_assets",
+        "create_invoice_cache_asset",
         "enqueue_media_asset",
+        "mark_invoice_cache_active",
+        "mark_invoice_cache_deleted",
+        "mark_invoice_cache_pending",
+        "restore_archived_invoice_cache_asset",
     },
     "notifications": {
         "CommunicationDeliveryEvent",
@@ -336,6 +345,34 @@ def test_cross_module_imports_strictly_use_public_facade():
                     f"{source.relative_to(app_root)}:{imp.lineno} [{imp.raw_statement}] in feature {src_module!r}: {reason}"
                 )
     assert violations == [], "Cross-module internal imports detected:\n" + "\n".join(violations)
+
+
+def test_feature_modules_do_not_query_media_tables_with_raw_sql():
+    """Media persistence stays behind its public facade, including raw SQL."""
+    app_root = Path(__file__).parents[1]
+    modules_root = app_root / "app" / "modules"
+    violations = []
+
+    for source in modules_root.rglob("*.py"):
+        if source.relative_to(modules_root).parts[0] == "media":
+            continue
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        for node in ast.walk(tree):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "text"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                continue
+            if "media_assets" in node.args[0].value.lower():
+                violations.append(
+                    f"{source.relative_to(app_root)}:{node.lineno} queries media_assets directly"
+                )
+
+    assert violations == [], "Raw Media table coupling detected:\n" + "\n".join(violations)
 
 
 def test_feature_dependencies_match_expected_dag():

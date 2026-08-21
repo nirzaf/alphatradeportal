@@ -22,6 +22,7 @@ async def test_order_item_adjustment_records_audit_on_alteration():
         order_number="AT-2026-0001",
         buyer_id=10,
         status="submitted",
+        inventory_reservation_active=False,
         total_amount=Decimal("1000.00"),
         currency="LKR",
         item_count=10,
@@ -126,6 +127,7 @@ def make_order(status="submitted", total="1000.00", item_count=10):
         order_number="AT-2026-0001",
         buyer_id=10,
         status=status,
+        inventory_reservation_active=False,
         total_amount=Decimal(total),
         currency="LKR",
         item_count=item_count,
@@ -331,6 +333,32 @@ async def test_approved_order_fulfillment_remains_editable_and_uses_row_locks():
     assert "FOR UPDATE" in order_statement
     assert "ORDER BY order_items.product_id, order_items.id" in item_statement
     assert "FOR UPDATE" in item_statement
+
+
+@pytest.mark.asyncio
+async def test_unknown_legacy_reservation_blocks_quantity_reduction():
+    from fastapi import HTTPException
+
+    order = make_order()
+    order.inventory_reservation_active = None
+    item = make_item()
+    body = OrderAlterationRequest(
+        items=[OrderItemAlteration(item_id=item.id, quantity=3)],
+        reason_code="out_of_stock",
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await alter_order(
+            order_id=1,
+            body=body,
+            request=MockRequest(),
+            db=AlterMockDB(order, [item]),
+            admin=make_admin(),
+        )
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail["code"] == "INVENTORY_RESERVATION_STATE_UNKNOWN"
+    assert item.quantity == 6
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,7 @@ from app.modules.notifications.models import Notification
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.platform.auth.admin_client import AuthAuditLog
 
-from .conftest import FakeSession, make_user
+from .conftest import FakeResult, FakeSession, make_user
 
 
 VALID_TRANSITIONS = sorted(
@@ -125,6 +125,31 @@ async def test_phone_only_buyer_queues_sms_without_email():
     )
     assert not any(isinstance(entry, EmailOutbox) for entry in session.added)
     assert len([entry for entry in session.added if isinstance(entry, SmsOutbox)]) == 1
+
+
+@pytest.mark.asyncio
+async def test_buyer_and_staff_notifications_use_distinct_localization_keys():
+    buyer = make_user(status="pending_approval")
+    admin = make_user(user_id=2, role="admin", status="active")
+    session = FakeSession([FakeResult(rows=[admin])])
+
+    await transition_buyer_account(
+        session,
+        buyer=buyer,
+        to_status="active",
+        actor_id=admin.id,
+        actor_role="admin",
+    )
+
+    notifications = [
+        entry for entry in session.added if isinstance(entry, Notification)
+    ]
+    buyer_notification = next(entry for entry in notifications if entry.user_id == buyer.id)
+    staff_notification = next(entry for entry in notifications if entry.user_id == admin.id)
+    assert buyer_notification.title_key == "notificationBuyerAccountApprovedTitle"
+    assert buyer_notification.body_key == "notificationBuyerAccountApprovedBody"
+    assert staff_notification.title_key == "notificationBuyerApprovedTitle"
+    assert staff_notification.body_key == "notificationBuyerApprovedBody"
 
 
 @pytest.mark.asyncio

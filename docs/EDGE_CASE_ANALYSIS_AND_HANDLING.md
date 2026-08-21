@@ -5,7 +5,7 @@
 ## Document status
 
 This is a **historical engineering snapshot dated 2026-08-15**, followed by a
-source-verified current delta dated 2026-08-20. Historical test counts and
+source-verified current delta dated 2026-08-21. Historical test counts and
 observations are retained as evidence of that review only; they are not current
 release, deployment, provider, or browser proof. When a historical statement
 conflicts with the current delta, the current delta is authoritative.
@@ -38,7 +38,7 @@ Those numbers must not be copied into a current release report without rerunning
 the commands. The historical review also predated the current order,
 communication-ledger, and reliability behavior summarized below.
 
-## 2. Current delta: 2026-08-20
+## 2. Current delta: 2026-08-21
 
 ### 2.1 Registration and onboarding
 
@@ -81,8 +81,10 @@ and [`backend/app/modules/buyers/locations.py`](../backend/app/modules/buyers/lo
   `delivered`.
 - The buyer reason is optional. A non-empty reason is retained; if no reason is
   supplied, the server uses its default buyer-cancellation reason.
-  Inventory reservations are released exactly once when inventory is enabled,
-  history is appended, and staff notifications are created.
+  Inventory reservations are released exactly once when the order's persisted
+  reservation marker is true, history is appended, and staff notifications are
+  created. A nullable legacy marker fails closed with
+  `INVENTORY_RESERVATION_STATE_UNKNOWN` until reconciled.
 - `POST /api/v1/admin/orders/{order_id}/alter` is limited to `submitted`
   orders. It permits quantity reduction or line removal, not quantity increases
   or new lines. Approval freezes quantities, prices, and totals; later actual
@@ -101,9 +103,11 @@ and [`backend/app/modules/orders/schemas.py`](../backend/app/modules/orders/sche
 
 ### 2.3 Invoice access
 
-- Approval creates invoice metadata, stores an invoice PDF asset, records
-  `invoice_generated_at`, and associates `invoice_asset_id`. It also queues the
-  signed-link communication workflow.
+- Approval creates pending invoice-cache metadata, records
+  `invoice_generated_at`, associates `invoice_asset_id`, and queues the
+  signed-link communication workflow. After commit, the worker renders and
+  uploads the cache object asynchronously; download routes can render the
+  authoritative current invoice while the cache is pending.
 - Buyer order responses expose `invoice_available` and
   `invoice_generated_at`. Availability requires stored invoice metadata, a
   current invoice-valid order status, a matching positive invoice version, and
@@ -195,9 +199,11 @@ Authoritative sources:
 | Onboarding | Concurrent profile submission | Unique collision rolls back and returns the same identity's existing profile | `backend/app/modules/buyers/onboarding_router.py` |
 | Orders | Duplicate submit without a key (raw API) | No idempotency guarantee; the buyer SPA generates `buyer-order-<uuid>` per cart fingerprint, so ordinary buyer submissions are deduplicated | `buyers-frontend/src/api/orders.ts`, `buyers-frontend/src/components/catalog/CartDrawer.tsx`, `backend/app/modules/orders/router.py` |
 | Orders | Duplicate submit with the same key and payload | Existing order is replayed within the configured TTL | `backend/app/modules/orders/router.py` |
-| Orders | Buyer cancellation during processing | Allowed; history/notifications are recorded and reservation release is applied when enabled | `backend/app/modules/orders/router.py`, `state_machine.py` |
+| Orders | Buyer cancellation during processing | Allowed; history/notifications are recorded and an explicitly owned reservation is released | `backend/app/modules/orders/router.py`, `state_machine.py` |
 | Orders | Buyer cancellation after dispatch | Rejected by the state machine | `backend/app/modules/orders/state_machine.py` |
-| Orders | Admin removes every line | Submitted becomes rejected; approved becomes cancelled; adjustment history remains | `backend/app/modules/orders/admin_router.py` |
+| Orders | Admin alters an approved order | `409 ORDER_ITEMS_FROZEN_AFTER_APPROVAL`; approved commercial lines remain unchanged | `backend/app/modules/orders/admin_router.py` |
+| Orders | Admin removes every line from a submitted order | Submitted becomes rejected; adjustment history remains | `backend/app/modules/orders/admin_router.py` |
+| Inventory | Legacy order has an unknown reservation marker | Cancellation, rejection, dispatch, and quantity reduction fail closed with `409 INVENTORY_RESERVATION_STATE_UNKNOWN`; expiry skips the row pending reconciliation | `backend/app/modules/orders/lifecycle.py`, `reservation_expiry.py` |
 | Invoices | Generated order later cancelled/rejected | Current invoice is revoked, stale URL cleared, cached asset archived for retryable cleanup, and all download paths return unavailable | `backend/app/modules/orders/lifecycle.py`, `invoice_cleanup.py`, `router.py` |
 | Invoices | Rejected order is reapproved | A new version/token is issued; the old signed token cannot revive | `backend/app/modules/orders/invoice_tokens.py`, `lifecycle.py` |
 | Accounts | Business approval with unverified optional email | Buyer may become active; approval does not change Better Auth email verification | `backend/app/modules/buyers/lifecycle.py` |
