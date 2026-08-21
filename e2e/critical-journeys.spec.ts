@@ -265,7 +265,9 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
     const previewResponse = await previewResponsePromise;
     expect(previewResponse.status()).toBe(200);
     expect(Number(previewResponse.headers()["content-length"])).toBeGreaterThan(5);
-    await previewPage.waitForURL(/^blob:/);
+    // Chromium's built-in PDF viewer may abort the Blob navigation while it
+    // takes ownership of the document, so the observable contract is the
+    // opened popup plus the successful, non-empty authenticated PDF response.
     expect(previewPage.isClosed()).toBe(false);
 
     const recentOrderRow = buyerPage.getByRole("row").filter({ hasText: criticalJourneyOrderNumber! }).first();
