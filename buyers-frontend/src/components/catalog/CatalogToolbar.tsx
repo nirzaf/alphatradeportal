@@ -1,11 +1,13 @@
 import React from "react";
-import { useLanguage, localizeCategory } from "@alphatrade/shared";
-import { SlidersHorizontal, ChevronDown } from "lucide-react";
+import { IconButton, useLanguage, localizeCategory } from "@alphatrade/shared";
+import { SlidersHorizontal, ChevronDown, Search, X } from "lucide-react";
 
 export interface CatalogToolbarProps {
   category: string;
   totalCount: number;
   itemsCount: number;
+  searchQuery: string;
+  onSearchChange: (query: string) => void;
   sort: "Featured" | "Price: low to high" | "Price: high to low";
   onSortChange: (
     sort: "Featured" | "Price: low to high" | "Price: high to low",
@@ -17,6 +19,8 @@ export function CatalogToolbar({
   category,
   totalCount,
   itemsCount,
+  searchQuery,
+  onSearchChange,
   sort,
   onSortChange,
   onOpenMobileFilters,
@@ -24,7 +28,7 @@ export function CatalogToolbar({
   const { t, language, formatNumber } = useLanguage();
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
+    <div className="sticky top-[69px] z-30 -mx-2 mb-4 flex flex-col gap-4 rounded-2xl bg-surface-subtle/95 px-2 py-3 backdrop-blur-md">
       <div>
         <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand">
           {t("tradeCatalog")}
@@ -39,7 +43,36 @@ export function CatalogToolbar({
         </p>
       </div>
 
-      <div className="flex items-center gap-3 self-end sm:self-auto w-full sm:w-auto justify-between sm:justify-end">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1 sm:max-w-[500px]">
+          <label className="sr-only" htmlFor="catalog-search">{t("searchProducts")}</label>
+          <Search
+            size={18}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            aria-hidden="true"
+          />
+          <input
+            id="catalog-search"
+            name="catalog-search"
+            type="search"
+            value={searchQuery}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder={t("searchProducts")}
+            autoComplete="off"
+            spellCheck={false}
+            className="min-h-11 w-full rounded-xl border border-border bg-white py-2 pl-10 pr-11 text-sm text-slate-900 shadow-2xs outline-none transition-[border-color,box-shadow] placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand-soft"
+          />
+          {searchQuery ? (
+            <IconButton
+              className="absolute right-1.5 top-1/2 size-8 -translate-y-1/2 rounded-lg text-slate-500 hover:bg-slate-100"
+              label={t("clearSearch")}
+              icon={<X size={15} />}
+              onClick={() => onSearchChange("")}
+            />
+          ) : null}
+        </div>
+
+        <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
         {/* Mobile Filter Button */}
         <button
           type="button"
@@ -80,6 +113,7 @@ export function CatalogToolbar({
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

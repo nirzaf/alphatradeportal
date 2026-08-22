@@ -77,6 +77,19 @@ describe("buyer catalog and cart", () => {
     expect(document.querySelectorAll(".buyerProductSkeleton")).toHaveLength(8);
   });
 
+  it("places product search in the catalog toolbar", () => {
+    mockedGetCatalogPage.mockReturnValue(new Promise(() => {}));
+    const setSearchQuery = vi.fn();
+    renderCatalog({ searchQuery: "tea", setSearchQuery });
+
+    const search = screen.getByRole("searchbox", { name: /Search products/ });
+    fireEvent.change(search, { target: { value: "rice" } });
+    fireEvent.click(screen.getByRole("button", { name: /Clear search/ }));
+
+    expect(setSearchQuery).toHaveBeenNthCalledWith(1, "rice");
+    expect(setSearchQuery).toHaveBeenNthCalledWith(2, "");
+  });
+
   it("filters, sorts, favorites, and adds catalog products", async () => {
     const onProductClick = vi.fn();
     const onDeliveryPolicy = vi.fn();

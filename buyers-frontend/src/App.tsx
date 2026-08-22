@@ -160,10 +160,6 @@ function AppContent() {
           onLogout={logout}
           onProfile={() => setShowProfileModal(true)}
           businessContent={businessContent}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          searchProducts={catalogProductCache}
-          onProductSelect={setSelectedProduct}
         />
 
         <main id="main-content" className="pb-[calc(84px+env(safe-area-inset-bottom,0px))] md:pb-0">
