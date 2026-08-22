@@ -63,6 +63,15 @@ def test_health_returns_correlation_id_headers(client):
     assert response.json()["release"]
 
 
+def test_health_preserves_safe_business_correlation_id(client):
+    business_correlation_id = "business-correlation-42"
+    response = client.get("/api/health", headers={"X-Correlation-ID": business_correlation_id})
+
+    assert response.status_code == 200
+    assert response.headers["x-correlation-id"] == business_correlation_id
+    assert response.headers["x-request-id"] == business_correlation_id
+
+
 def test_liveness_reports_release_identity(client):
     response = client.get("/api/health/live")
 

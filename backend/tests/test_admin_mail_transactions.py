@@ -66,6 +66,29 @@ async def test_mail_transactions_apply_bounded_defaults_and_prefix_search():
 
 
 @pytest.mark.asyncio
+async def test_mail_transactions_support_exact_correlation_search():
+    session = FakeSession(
+        [
+            FakeResult(value=0),
+            FakeResult(rows=[]),
+            FakeResult(rows=[]),
+        ]
+    )
+
+    await mail_transactions(
+        request(),
+        session,
+        make_user(user_id=7, role="super_admin"),
+        search="corr-mail-1",
+        date_from=None,
+        date_to=None,
+    )
+
+    filtered_statement = session.statements[0]
+    assert "mail_transaction_events.correlation_id =" in str(filtered_statement)
+
+
+@pytest.mark.asyncio
 async def test_mail_transactions_reject_unknown_event_type():
     with pytest.raises(HTTPException) as exc_info:
         await mail_transactions(
