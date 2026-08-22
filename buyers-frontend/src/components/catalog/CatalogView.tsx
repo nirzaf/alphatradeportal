@@ -471,7 +471,7 @@ function CatalogViewContent({
           {/* Skeletons on Initial Load */}
           {loading && items.length === 0 ? (
             <div
-              className="productGrid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full"
+              className="productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full"
               aria-busy="true"
               aria-label={t("loadingPortal")}
             >
@@ -514,9 +514,9 @@ function CatalogViewContent({
 
           {/* Product Grid */}
           {!loading && displayedItems.length > 0 ? (
-            <div className="productGrid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full">
+            <div className="productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full">
               {displayedItems.map((product) => (
-                <div key={product.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_520px]">
+                <div key={product.id} className="h-full [content-visibility:auto] [contain-intrinsic-size:auto_520px]">
                   <ProductCard
                     product={product}
                     isFavorite={favorites.includes(product.id)}

@@ -222,7 +222,11 @@ describe("buyer catalog and cart", () => {
     await screen.findByText("Ceylon Tea");
     const grid = document.querySelector<HTMLElement>(".productGrid");
     expect(grid).toBeTruthy();
-    expect(document.querySelectorAll(".productCard")).toHaveLength(2);
+    expect(grid?.className).toContain("auto-rows-fr");
+    const productCards = Array.from(document.querySelectorAll<HTMLElement>(".productCard"));
+    expect(productCards).toHaveLength(2);
+    expect(productCards.every(card => card.classList.contains("h-full"))).toBe(true);
+    expect(productCards.every(card => card.parentElement?.classList.contains("h-full"))).toBe(true);
 
     const favorite = screen.getByRole("button", { name: /Favorite: Ceylon Tea/i });
     fireEvent.click(favorite);
