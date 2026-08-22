@@ -3,7 +3,7 @@
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
 > **Documentation status:** audited against the current codebase on 2026-08-22.
-> **Backend migration head:** `032_mail_transaction_correlation`
+> **Backend migration head:** `033_catalog_category_refresh`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Documentation
@@ -157,7 +157,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
 │   │   │   ├── observability/      # structured events, audit helpers, context propagation, redaction
 │   │   │   └── settings/           # validated config, runtime values, secret helpers
-│   │   └── migrations/versions/    # Alembic through revision 032_mail_transaction_correlation
+│   │   └── migrations/versions/    # Alembic through revision 033_catalog_category_refresh
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -520,7 +520,9 @@ protection, atomic order overrides, batch session revocation, read-only and
 redacted database inspection, filtered log/audit exports, password recovery,
 and the Super Admin browser journey. Run `npm run test:ci` locally before
 pushing; deploy only the exact commit that passed. Apply Alembic through the
-current head, `032_mail_transaction_correlation`, before recreating the API service.
+current head, `033_catalog_category_refresh`, before recreating the API service.
+Migration 033 replaces the legacy product categories and moves existing
+products without a supplied mapping into `GENERAL HOUSEHOLDS`.
 
 The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 

@@ -527,7 +527,7 @@ async def test_catalog_v2_returns_sku_and_ordered_preferred_images(api_client):
 async def test_legacy_active_product_under_inactive_category_is_hidden(api_client):
     async with async_session.begin() as session:
         await session.execute(
-            text("UPDATE product_categories SET active=false WHERE name='Beverages'")
+            text("UPDATE product_categories SET active=false WHERE name='GENERAL HOUSEHOLDS'")
         )
 
     response = await api_client.get("/api/catalog", headers=BUYER_HEADERS)

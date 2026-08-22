@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `032_mail_transaction_correlation`
+> **Backend migration head:** `033_catalog_category_refresh`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -83,7 +83,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `032_mail_transaction_correlation`.
+The result must be `033_catalog_category_refresh`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -178,7 +178,12 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `032_mail_transaction_correlation`.
+The migration query must return `033_catalog_category_refresh`.
+
+Migration 033 is a data migration: it replaces legacy categories and assigns
+products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is
+intentionally blocked because previous product-category assignments are not
+recoverable automatically.
 
 Verify Nginx and canonical readiness through the loopback Cloudflare origin.
 Set `BASE_DOMAIN` in the shell without printing `.env`:

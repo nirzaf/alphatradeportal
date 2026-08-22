@@ -62,12 +62,12 @@ async def reset_database(monkeypatch):
         """))
         await connection.execute(text("""
             INSERT INTO product_categories (name,sort_order,active)
-            VALUES ('Beverages',1,true)
+            VALUES ('GENERAL HOUSEHOLDS',7,true)
         """))
         await connection.execute(text("""
             INSERT INTO products (sku,name,category,description,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
             VALUES (
-              'INT-TEA','Integration Tea','Beverages',
+              'INT-TEA','Integration Tea','GENERAL HOUSEHOLDS',
               'A freshly packed integration tea prepared for automated catalog and order checks.',
               'case',100.00,10,0,1,1,1,true
             )
