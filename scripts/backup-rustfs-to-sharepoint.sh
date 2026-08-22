@@ -64,4 +64,8 @@ payload = {
 }
 pathlib.Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 PY
+if [[ "$mode" == full ]]; then
+  python3 "$(dirname "$0")/generate-rustfs-manifest.py"
+fi
+python3 "$(dirname "$0")/record-recovery-point.py" || true
 echo "[$completed_at] RustFS SharePoint $mode backup succeeded in $((completed_epoch - started_epoch))s" >> "$log_file"
