@@ -95,6 +95,7 @@ jobs:
           export SEED_ADMIN_PASSWORD=ci-only-seed-password
           docker compose -f docker-compose.test.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+          npm run check:compose
       - name: Remove workspace secrets and generated state
         if: always()
         run: |

@@ -14,7 +14,7 @@ are deliberately separate concepts.
 | Buyer | Completes phone-first onboarding, submits orders, and cancels an owned order before dispatch. |
 | Admin | Reviews Buyer accounts and orders, alters quantities, records fulfilment and shipment details, and manages catalog publication. An email-OTP-verified Admin session is required. |
 | Super Admin | Uses recent elevated access for exceptional Buyer administration and approved/rejected order-decision overrides. |
-| System worker | Expires abandoned submitted-order reservations, drains durable communication outboxes, and removes archived invoice cache objects. |
+| System worker | Drains durable communication outboxes, runs product/media/upload work, expires submitted-order reservations, removes archived invoice cache objects, and commits bounded mail-transaction retention batches. |
 
 ## 2. Buyer identity lifecycle
 
@@ -237,6 +237,11 @@ correlation/request IDs, use bounded retries/backoff, and persist terminal
 failure. Delivery keys suppress provider-accepted replay. If outbox insertion
 fails, the enclosing business transaction rolls back rather than committing a
 half-transition.
+
+The mail-transaction cleanup loop is worker-owned. It selects old rows in
+bounded `FOR UPDATE SKIP LOCKED` batches and commits each batch in its own
+transaction, up to `MAIL_TRANSACTION_CLEANUP_MAX_BATCHES_PER_CYCLE`. Retention
+and cleanup controls are not read by FastAPI request processes.
 
 ## 15. Admin and Super Admin security lifecycle
 

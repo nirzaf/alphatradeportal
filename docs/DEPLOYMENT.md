@@ -382,7 +382,7 @@ release archives. The validator requires non-placeholder values for:
 
 Provider requirements are conditional:
 
-- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, an HTTPS `USESEND_API_BASE_URL`, a valid `USESEND_FROM` mailbox or alias, and a dedicated `USESEND_WEBHOOK_SECRET` of at least 32 characters. Configure the same secret on the useSend webhook without printing or committing it. Mail transaction retention uses `MAIL_TRANSACTION_RETENTION_DAYS` (30–730, default 180), `MAIL_TRANSACTION_CLEANUP_INTERVAL_SECONDS`, and `MAIL_TRANSACTION_CLEANUP_BATCH_SIZE`.
+- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, an HTTPS `USESEND_API_BASE_URL`, a valid `USESEND_FROM` mailbox or alias, and a dedicated `USESEND_WEBHOOK_SECRET` of at least 32 characters. Configure the same secret on the useSend webhook without printing or committing it. Mail transaction retention is worker-owned and uses `MAIL_TRANSACTION_RETENTION_DAYS` (30–730, default 180), `MAIL_TRANSACTION_CLEANUP_INTERVAL_SECONDS`, `MAIL_TRANSACTION_CLEANUP_BATCH_SIZE`, and `MAIL_TRANSACTION_CLEANUP_MAX_BATCHES_PER_CYCLE`; each bounded SQL batch commits independently.
 - `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.

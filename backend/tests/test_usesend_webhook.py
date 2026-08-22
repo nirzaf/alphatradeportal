@@ -66,6 +66,20 @@ def test_usesend_webhook_accepts_verified_event_and_is_idempotent(client):
     assert duplicate.json() == {"accepted": True, "duplicate": True}
 
 
+def test_legacy_usesend_webhook_path_uses_the_canonical_signed_handler(client):
+    payload = mail_event()
+    payload["id"] = "call_legacy_1"
+    payload["data"]["id"] = "email_legacy_1"
+    raw, headers = signed_headers(payload)
+    session = FakeSession([FakeResult(value=202)])
+    client.sessions.append(session)
+
+    response = client.post("/api/webhooks/usesend", content=raw, headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"accepted": True, "duplicate": False}
+
+
 def test_usesend_webhook_rejects_bad_signature_expired_replay_and_mismatched_headers(client):
     payload = mail_event()
     raw, headers = signed_headers(payload, secret="wrong-secret-with-at-least-32-bytes")

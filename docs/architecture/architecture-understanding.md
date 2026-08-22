@@ -182,14 +182,16 @@ transactions. Buyer and Order lifecycle writes enqueue durable email/SMS rows
 atomically, and the worker performs delivery afterward. Invoice cache deletion
 is also post-commit and retryable; database revocation remains authoritative.
 
-The dedicated worker supervises six independent loops:
+The dedicated worker supervises seven independent loops:
 
 1. email and SMS outbox flush;
 2. product-image enhancement;
 3. media-library enhancement;
 4. staged-upload cleanup;
 5. order-reservation expiry;
-6. pending-cache invoice rendering and archived invoice-object cleanup.
+6. pending-cache invoice rendering and archived `invoice-object-cleanup`.
+7. bounded `mail-transaction-retention` cleanup with one committed SQL batch per
+   transaction.
 
 Email/SMS claims use short transactions and lock-safe claiming. Delivery uses
 detached sessions, records success/failure afterward, recovers rows left in

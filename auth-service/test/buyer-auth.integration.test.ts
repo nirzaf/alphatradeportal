@@ -26,6 +26,7 @@ async function createHarness(options: HarnessOptions = {}) {
   const passwordChangedRecipients: string[] = [];
   const passwordResetDeliveries: Array<{ email: string; url: string }> = [];
   const verificationLinks: string[] = [];
+  const mailCalls: Array<{ template: string; to: string; data: unknown; context: unknown }> = [];
   const auditEvents: string[] = [];
   const auditPayloads: unknown[] = [];
   let failSms = options.failSms ?? false;
@@ -130,7 +131,9 @@ async function createHarness(options: HarnessOptions = {}) {
       trustedOrigins: ["http://localhost:5173"],
       secureCookies: false,
     },
-    sendTemplateMail: async () => {},
+    sendTemplateMail: async (template, to, data, context) => {
+      mailCalls.push({ template, to, data, context });
+    },
     smsGateway,
   });
 
@@ -193,6 +196,7 @@ async function createHarness(options: HarnessOptions = {}) {
     get,
     passwordChangedRecipients,
     passwordResetDeliveries,
+    mailCalls,
     post,
     postWithHeaders,
     register,
@@ -202,6 +206,31 @@ async function createHarness(options: HarnessOptions = {}) {
     verificationLinks,
   };
 }
+
+test("internal backend mail preserves the business correlation for provider delivery", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  const response = await harness.postWithHeaders(
+    "/internal/mail/send",
+    { template: "order-confirmation", to: "buyer@example.test", data: { orderNumber: "AT-123" } },
+    undefined,
+    new Headers({
+      "x-internal-mail-token": "mail-token",
+      "x-correlation-id": "business-correlation-42",
+      "x-request-id": "business-request-42",
+      "x-parent-correlation-id": "worker-cycle-42",
+      "x-delivery-key": "email-outbox:42",
+    }),
+  );
+
+  assert.equal(response.response.status, 200);
+  assert.deepEqual(harness.mailCalls[0]?.context, {
+    deliveryKey: "email-outbox:42",
+    correlationId: "business-correlation-42",
+    source: "backend",
+  });
+});
 
 test("SMS-only registration verifies the phone and permits mobile sign-in", async (t) => {
   const harness = await createHarness();

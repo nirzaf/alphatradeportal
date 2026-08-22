@@ -15,31 +15,33 @@ async def cleanup_mail_transaction_events(
     batch_size: int,
     now: datetime | None = None,
 ) -> int:
-    """Delete mail events older than the retention window in bounded batches."""
+    """Delete one bounded batch of mail events older than the retention window.
+
+    The caller owns the transaction boundary. Keeping this operation to one
+    batch prevents a large retention sweep from holding one transaction open
+    while also allowing the worker to commit each batch independently.
+    """
     effective_now = now or datetime.now(timezone.utc)
     cutoff = effective_now - timedelta(days=retention_days)
     limit = max(1, batch_size)
-    deleted_total = 0
-
-    while True:
-        event_ids = (
-            await db.execute(
-                select(MailTransactionEvent.id)
-                .where(MailTransactionEvent.occurred_at < cutoff)
-                .order_by(MailTransactionEvent.id)
-                .limit(limit)
-                .with_for_update(skip_locked=True)
-            )
-        ).scalars().all()
-        if not event_ids:
-            return deleted_total
-
-        result = await db.execute(
-            delete(MailTransactionEvent).where(MailTransactionEvent.id.in_(event_ids))
+    event_ids = (
+        await db.execute(
+            select(MailTransactionEvent.id)
+            .where(MailTransactionEvent.occurred_at < cutoff)
+            .order_by(MailTransactionEvent.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
         )
-        deleted = int(result.rowcount or 0)
-        deleted_total += deleted
-        await db.flush()
-        if deleted == 0:
-            return deleted_total
+    ).scalars().all()
+    if not event_ids:
+        return 0
 
+    result = await db.execute(
+        delete(MailTransactionEvent).where(MailTransactionEvent.id.in_(event_ids))
+    )
+    deleted = int(result.rowcount or 0)
+    await db.flush()
+    return deleted
+
+
+delete_expired_mail_transaction_batch = cleanup_mail_transaction_events

@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import ast
 from pathlib import Path
+import re
 
 import pytest
 from fastapi import HTTPException
@@ -55,6 +56,11 @@ def test_production_usesend_requires_a_dedicated_webhook_secret():
             invoice_signing_secret="i" * 32,
             usesend_webhook_secret="short",
         )
+    assert Settings(**base, usesend_webhook_secret="s" * 32, mail_transaction_cleanup_max_batches_per_cycle=7).mail_transaction_cleanup_max_batches_per_cycle == 7
+    with pytest.raises(ValueError):
+        Settings(**base, usesend_webhook_secret="s" * 32, mail_transaction_cleanup_max_batches_per_cycle=0)
+    with pytest.raises(ValueError):
+        Settings(**base, usesend_webhook_secret="s" * 32, mail_transaction_cleanup_max_batches_per_cycle=101)
 
 
 class RuntimeSession(FakeSession):
@@ -241,14 +247,11 @@ async def test_super_admin_mutation_gate_requires_fresh_step_up_inside_seven_day
     }
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
         await require_recent_super_admin(super_admin, {**valid_identity, "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS - 1})
-    with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
-        await require_recent_super_admin(
-            super_admin,
-            {**valid_identity, "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS - 1},
-        )
     assert await require_recent_super_admin(
         super_admin, {**valid_identity, "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS + 1}
     ) is super_admin
+    with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
+        await require_recent_super_admin(super_admin, {**valid_identity, "super_admin_elevated_at": "not-a-timestamp"})
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
         await require_recent_super_admin(super_admin, {**valid_identity, "super_admin_elevated_at": now + 31})
 
@@ -388,6 +391,22 @@ def test_nginx_applies_separate_auth_order_and_privileged_mutation_limits():
     assert "limit_req zone=auth_limit" in api_locations
     assert "limit_req zone=order_submit" in api_locations
     assert "limit_req zone=super_admin_mutation" in api_locations
+    assert "location = /api/v1/webhooks/usesend" in api_locations
+    assert "location = /api/webhooks/usesend" in api_locations
+    assert api_locations.count("proxy_request_buffering off;") >= 2
+    assert api_locations.count("client_max_body_size 300k;") >= 2
+
+    for configuration in (api_locations, development_nginx):
+        canonical = re.search(
+            r"location = /api/v1/webhooks/usesend \{([\s\S]*?)\n\s*\}",
+            configuration,
+        )
+        compatibility = re.search(
+            r"location = /api/webhooks/usesend \{([\s\S]*?)\n\s*\}",
+            configuration,
+        )
+        assert canonical and compatibility
+        assert canonical.group(1).strip() == compatibility.group(1).strip()
 
 
 def test_production_postgres_18_profile_enables_safe_vps_optimizations():

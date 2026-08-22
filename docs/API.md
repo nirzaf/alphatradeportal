@@ -362,6 +362,10 @@ correlation, status, bounded failure/bounce detail, and occurrence time; it
 never stores bodies, attachments, OTPs, secrets, tracking IPs, user agents, or
 click-query parameters. Events default to a 30-day query window and are
 retained for 180 days by a bounded daily cleanup configurable from 30–730 days.
+The legacy `/api/webhooks/usesend` callback remains accepted by the FastAPI
+compatibility rewrite and has its own exact Nginx location with the same 300 KB,
+streaming, timeout, and rate-limit policy; both paths reach the same signed
+handler.
 
 The database endpoints are intentionally not a general SQL or CRUD interface.
 The service exposes a fixed SQLAlchemy entity registry, validates all
@@ -414,7 +418,8 @@ in the Super Admin audit trail.
   catalog, notification, and SMS fields; migration 029 rebuilds localized
   catalog search indexes; migration 030 adds Buyer status reason/timestamp and
   status checking plus invoice version/revocation; migration 031 adds the
-  verified useSend mail transaction event ledger and is the current head.
+  verified useSend mail transaction event ledger; migration 032 adds sanitized
+  correlation metadata and search indexes and is the current head.
   Migration 028 adds database check constraints for catalog, order, order-item,
   and email/SMS outbox invariants.
 - Admin products use strict `POST /api/v1/admin/products`, paginated
