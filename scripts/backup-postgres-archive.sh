@@ -28,9 +28,12 @@ docker exec alphatrade-db pg_dump -U alphatrade -d alphatrade -Fc --no-owner --n
 test -s "$dump"
 age -r "$AGE_RECIPIENT" -o "$encrypted" "$dump"
 rm -f "$dump"
-sha256sum "$encrypted" > "$encrypted.sha256"
-printf '{"status":"success","completedAt":"%s","archive":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$encrypted" > "$status_dir/postgres-last-success.json"
+checksum="$(sha256sum "$encrypted" | awk '{print $1}')"
+migration_head="$(python3 "$(dirname "$0")/migration_head.py" "$(dirname "$0")/../backend/app/migrations/versions" 2>/dev/null || printf 'unknown')"
+printf '{"status":"success","completedAt":"%s","sha256":"%s","archiveAvailable":true,"migrationHead":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$checksum" "$migration_head" > "$status_dir/postgres-last-success.json"
+printf '%s  %s\n' "$checksum" "$encrypted" > "$encrypted.sha256"
 rclone copy --config "$RCLONE_CONFIG" "$encrypted" "$encrypted.sha256" "$RCLONE_DB_DEST"
+python3 "$(dirname "$0")/record-recovery-point.py" || true
 
 # Promote the same immutable encrypted artifact into retention tiers. Each
 # tier is optional and only runs when its destination is configured.

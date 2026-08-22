@@ -154,6 +154,32 @@ It does not gate migration SQL output, Admin/Super Admin flows, worker progress,
 JWKS, providers, RustFS, Loki, Vector, Grafana, or L4L identity. Operators must
 verify affected paths separately.
 
+## Backup and recovery control plane
+
+The recovery control plane is host-owned. FastAPI and the browser submit fixed
+operations and poll sanitized job metadata; they never execute shell commands,
+read backup credentials, or receive archive/object paths. The root controller
+uses a Unix socket, peer-credential checks, bounded JSON, atomic metadata files,
+and one fixed operation enum. It reuses the existing systemd media timers and
+backup scripts rather than introducing a second scheduler.
+
+A Recovery Point is the only restore selection. It must contain successful
+database archive and media-copy metadata, database and RustFS manifest
+checksums, backup/reference verification timestamps, migration head, release
+SHA, object count, and media watermark. Neon is a warm copy, not historical
+restore storage. V1 can stage and validate a verified point without changing
+production; it does not expose live cutover.
+
+Any future cutover must first create and verify a fresh pre-cutover recovery
+point, fence FastAPI/auth-service/worker/PostgreSQL writers and RustFS mutation
+paths, keep Nginx serving recovery maintenance state, and continue independently
+of browser or FastAPI availability. After recovery, outbound queues remain in
+`RECOVERY_QUARANTINE` until reconciled. Sessions and restored ephemeral auth
+artifacts must be invalidated, and invoice links must be invalidated through a
+restore security epoch or signing-key rotation. The configured
+`RECOVERY_OPERATOR_EMAIL` is a single operator allowlist, not a dual-approval
+claim.
+
 ## Release safety
 
 Production release sequence:

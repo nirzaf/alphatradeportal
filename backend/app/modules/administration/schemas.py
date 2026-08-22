@@ -183,3 +183,66 @@ class DatabaseRecordListOut(BaseModel):
     totalCount: int
     nextPage: int | None
     items: list[DatabaseRecordOut]
+
+
+class RecoveryCheckOut(BaseModel):
+    name: str
+    status: Literal["healthy", "degraded", "critical", "unknown"]
+    completed_at: datetime | None = Field(default=None, alias="completedAt")
+    age_seconds: int | None = Field(default=None, alias="ageSeconds")
+    warning_after_seconds: int = Field(alias="warningAfterSeconds")
+    critical_after_seconds: int = Field(alias="criticalAfterSeconds")
+
+
+class RecoverySummaryOut(BaseModel):
+    status: Literal["healthy", "degraded", "critical", "unknown"]
+    checked_at: datetime = Field(alias="checkedAt")
+    recovery_quarantine: bool = Field(alias="recoveryQuarantine")
+    checks: list[RecoveryCheckOut]
+    rpo: dict[str, int]
+    rto: dict[str, str]
+
+
+class RecoveryPointOut(BaseModel):
+    schema_version: int = Field(alias="schemaVersion")
+    recovery_point_id: str = Field(alias="recoveryPointId")
+    status: Literal["verified", "incomplete"]
+    created_at: datetime = Field(alias="createdAt")
+    database: dict[str, Any]
+    media: dict[str, Any]
+    verification: dict[str, Any]
+    application_release_sha: str = Field(alias="applicationReleaseSha")
+    checksums: dict[str, str]
+
+
+class RecoveryPointListOut(BaseModel):
+    items: list[RecoveryPointOut]
+    total_count: int = Field(alias="totalCount")
+
+
+class RecoveryJobOut(BaseModel):
+    job_id: str = Field(alias="jobId")
+    operation: str | None = None
+    state: str
+    recovery_point_id: str | None = Field(default=None, alias="recoveryPointId")
+    requested_at: datetime | None = Field(default=None, alias="requestedAt")
+    started_at: datetime | None = Field(default=None, alias="startedAt")
+    updated_at: datetime | None = Field(default=None, alias="updatedAt")
+    finished_at: datetime | None = Field(default=None, alias="finishedAt")
+    metadata_only: bool = Field(default=False, alias="metadataOnly")
+    message: str | None = None
+    failure: str | None = None
+    production_modified: bool | None = Field(default=None, alias="productionModified")
+
+
+class RecoveryJobListOut(BaseModel):
+    items: list[RecoveryJobOut]
+    total_count: int = Field(alias="totalCount")
+
+
+class RecoveryOperationRequest(ReasonRequest):
+    pass
+
+
+class StageRestoreRequest(ReasonRequest):
+    pass

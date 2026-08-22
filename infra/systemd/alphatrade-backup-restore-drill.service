@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the isolated AlphaTrade backup restore drill
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ckc/scripts/test-backup-restore.sh
+EnvironmentFile=/etc/ckc-backup.env
+User=root
+TimeoutStartSec=24h
