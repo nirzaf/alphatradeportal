@@ -134,6 +134,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     "orders": {
         "IdempotencyKey",
         "INVOICE_STATUSES",
+        "ORDER_STATUSES",
         "Order",
         "OrderItem",
         "OrderLifecycleError",
