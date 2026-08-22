@@ -81,17 +81,29 @@ function AppContent() {
   const openProduct = useCallback(
     (product: Product) => {
       setSelectedProduct(product);
-      const params = new URLSearchParams(searchParams);
+      const params = new URLSearchParams(window.location.search);
       params.set("product", String(product.id));
-      setSearchParams(params);
+      const query = params.toString();
+      window.history.pushState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+      );
     },
-    [searchParams, setSearchParams],
+    [],
   );
 
   const closeProduct = useCallback(() => {
     setSelectedProduct(null);
-    updateQuery({ product: undefined });
-  }, [updateQuery]);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("product");
+    const query = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+    );
+  }, []);
   const setSearchQuery = useCallback((next: string) => {
     setSearchQueryState(next);
   }, []);
