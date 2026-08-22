@@ -1,19 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage, cn } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
-  Bell, ChevronDown, Headphones, LayoutDashboard, Sparkles,
-  LogOut, ShoppingCart, Store, User as UserIcon,
+  Bell, ChevronDown, Headphones, Heart, LayoutDashboard, ShoppingBag,
+  Sparkles, LogOut, ShoppingCart, Store, User as UserIcon,
 } from "lucide-react";
 
 type Props = {
   user: User;
   portalData: PortalData;
   setCartOpen: (v: boolean) => void;
-  view: string;
   setView: (v: "catalog" | "buyer") => void;
+  onOpenBuyerSection: (section: "overview" | "orders" | "saved") => void;
   onLogout: () => void | Promise<void>;
   onProfile: () => void;
   businessContent: BusinessContent;
@@ -23,8 +23,8 @@ export default function Header({
   user,
   portalData,
   setCartOpen,
-  view,
   setView,
+  onOpenBuyerSection,
   onLogout,
   onProfile,
   businessContent,
@@ -126,18 +126,12 @@ export default function Header({
           <BrandLogo />
         </a>
 
-        {/* View Switch */}
-        <div className="hidden lg:inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
+        {/* Primary Buyer Workflow Navigation */}
+        <nav aria-label={t("portalNavigation")} className="hidden md:flex items-center gap-1">
           <button
             type="button"
-            className={cn(
-              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
-              view === "catalog"
-                ? "bg-white text-slate-900 shadow-2xs"
-                : "text-slate-500 hover:text-slate-900"
-            )}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             aria-label={t("catalog")}
-            aria-pressed={view === "catalog"}
             onClick={() => setView("catalog")}
           >
             <Store size={15} aria-hidden="true" />
@@ -145,20 +139,14 @@ export default function Header({
           </button>
           <button
             type="button"
-            className={cn(
-              "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
-              view === "buyer"
-                ? "bg-white text-slate-900 shadow-2xs"
-                : "text-slate-500 hover:text-slate-900"
-            )}
-            aria-label={t("dashboard")}
-            aria-pressed={view === "buyer"}
-            onClick={() => setView("buyer")}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-soft px-3.5 py-2 text-xs font-bold text-brand-dark transition-colors hover:bg-brand hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            aria-label={t("myOrders")}
+            onClick={() => onOpenBuyerSection("orders")}
           >
-            <LayoutDashboard size={15} aria-hidden="true" />
-            <span>{t("dashboard")}</span>
+            <ShoppingBag size={15} aria-hidden="true" />
+            <span>{t("myOrders")}</span>
           </button>
-        </div>
+        </nav>
 
         {/* Actions & Navigation */}
         <nav className="flex items-center gap-3">
@@ -222,6 +210,45 @@ export default function Header({
                     </div>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onOpenBuyerSection("overview");
+                  }}
+                  className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <LayoutDashboard size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+                  <span>{t("overview")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onOpenBuyerSection("orders");
+                  }}
+                  className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <ShoppingBag size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+                  <span>{t("myOrders")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onOpenBuyerSection("saved");
+                  }}
+                  className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <Heart size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+                  <span>{t("favourites")}</span>
+                </button>
 
                 <button
                   type="button"

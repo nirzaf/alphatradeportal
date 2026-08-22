@@ -13,7 +13,7 @@ function MobileNavigationHarness() {
 
   return (
     <>
-      <MobileTabBar view={view} setView={setView} setCartOpen={setCartOpen} />
+      <MobileTabBar view={view} setView={setView} onOpenBuyerSection={() => setView("buyer")} setCartOpen={setCartOpen} />
       <output data-testid="view">{view}</output>
       {cartOpen && <div role="dialog">Cart</div>}
     </>
@@ -34,7 +34,7 @@ describe("buyer mobile navigation", () => {
     expect(screen.queryByRole("button", { name: "Open menu" })).toBeNull();
     expect(screen.getByTestId("view").textContent).toBe("catalog");
 
-    fireEvent.click(screen.getByRole("button", { name: "Dashboard" }));
+    fireEvent.click(screen.getByRole("button", { name: "My orders" }));
     expect(screen.getByTestId("view").textContent).toBe("buyer");
 
     fireEvent.click(screen.getByRole("button", { name: "Catalog" }));

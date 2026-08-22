@@ -67,6 +67,16 @@ function AppContent() {
     },
     [updateQuery],
   );
+  const openBuyerSection = useCallback(
+    (section: "overview" | "orders" | "saved") => {
+      setViewState("buyer");
+      updateQuery({
+        view: "buyer",
+        buyerSection: section === "overview" ? undefined : section,
+      });
+    },
+    [updateQuery],
+  );
   const setSearchQuery = useCallback((next: string) => {
     setSearchQueryState(next);
   }, []);
@@ -155,8 +165,8 @@ function AppContent() {
           user={user}
           portalData={portalData}
           setCartOpen={setCartOpen}
-          view={view}
           setView={setView}
+          onOpenBuyerSection={openBuyerSection}
           onLogout={logout}
           onProfile={() => setShowProfileModal(true)}
           businessContent={businessContent}
@@ -189,10 +199,11 @@ function AppContent() {
             />
           )}
 
-          <MobileTabBar
+            <MobileTabBar
             user={user}
             view={view}
             setView={setView}
+            onOpenBuyerSection={openBuyerSection}
             setCartOpen={setCartOpen}
           />
 

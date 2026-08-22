@@ -446,6 +446,7 @@ function CatalogViewContent({
             sort={filters.sort}
             onSortChange={setSort}
             onOpenMobileFilters={() => setMobileFilters(true)}
+            activeFilterCount={activeFilters.length}
           />
 
           {/* Active Filter Chips */}
