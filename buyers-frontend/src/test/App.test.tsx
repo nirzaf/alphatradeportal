@@ -21,7 +21,14 @@ vi.mock("@/components/layout/Header", () => ({
 vi.mock("@/components/catalog/CatalogView", () => ({ default: () => null }));
 vi.mock("@/components/dashboard/buyer/BuyerDashboard", () => ({ default: () => null }));
 vi.mock("@/components/catalog/CartDrawer", () => ({ default: () => null }));
-vi.mock("@/components/catalog/ProductDetailDrawer", () => ({ default: () => null }));
+vi.mock("@/components/catalog/ProductDetailDrawer", () => ({
+  default: ({ product, onClose }: { product: { name: string }; onClose: () => void }) => (
+    <div>
+      <span>{product.name}</span>
+      <button type="button" onClick={onClose}>Close product</button>
+    </div>
+  ),
+}));
 vi.mock("@/components/common/DeliveryPolicyModal", () => ({ default: () => null }));
 vi.mock("@/components/common/SupplierAssuranceModal", () => ({ default: () => null }));
 vi.mock("@/components/common/TrackingDrawer", () => ({ default: () => null }));
@@ -42,6 +49,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
 }));
 
 vi.mock("@alphatrade/shared/api", () => ({
+  getCatalogProduct: vi.fn(),
   ProfileModal: () => null,
   usePortalData: (() => {
     const portalState = {
@@ -84,6 +92,7 @@ vi.mock("@alphatrade/shared", () => ({
 }));
 
 import App from "@/App";
+import { getCatalogProduct } from "@alphatrade/shared/api";
 
 afterEach(cleanup);
 
@@ -98,5 +107,33 @@ describe("Buyer app workflow navigation", () => {
       expect(window.location.search).toContain("view=buyer");
       expect(window.location.search).toContain("buyerSection=orders");
     });
+  });
+
+  it("restores a deep-linked product and preserves URL filters", async () => {
+    vi.mocked(getCatalogProduct).mockResolvedValue({
+      id: 42,
+      sku: "SKU-42",
+      name: "Deep-linked tea",
+      category: "Tea",
+      pack: "Case",
+      price: 10,
+      min: 1,
+      images: [],
+    });
+    window.history.replaceState({}, "", "/?q=tea&category=Tea&sort=Featured&product=42");
+    render(<App />);
+
+    expect(await screen.findByText("Deep-linked tea")).toBeTruthy();
+    expect(window.location.search).toContain("q=tea");
+    expect(window.location.search).toContain("category=Tea");
+    fireEvent.click(screen.getByRole("button", { name: "Close product" }));
+    expect(window.location.search).not.toContain("product=42");
+    expect(window.location.search).toContain("q=tea");
+  });
+
+  it("removes an invalid product query without crashing", async () => {
+    window.history.replaceState({}, "", "/?product=not-a-number&q=tea");
+    render(<App />);
+    await waitFor(() => expect(window.location.search).toBe("?q=tea"));
   });
 });

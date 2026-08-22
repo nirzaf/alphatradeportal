@@ -9,6 +9,16 @@ import {
   cn,
 } from "@alphatrade/shared";
 import { Heart, Plus, Minus, Check } from "lucide-react";
+import {
+  canPurchaseProduct,
+  getMaximumValidQuantity,
+  getMinimumQuantity,
+  getNextPurchaseQuantity,
+  getPreviousPurchaseQuantity,
+  getProductSavings,
+  getStockState,
+  showsExactStock,
+} from "./productRules";
 
 export interface ProductCardProps {
   product: Product;
@@ -16,6 +26,8 @@ export interface ProductCardProps {
   onToggleFavorite: (id: number) => void;
   onProductClick: (p: Product) => void;
   onAddToCart: (p: Product, qty: number) => void;
+  onSetCartQty?: (p: Product, qty: number) => void;
+  onDecreaseCart?: (p: Product) => void;
   inCartQty?: number;
 }
 
@@ -25,20 +37,28 @@ export function ProductCard({
   onToggleFavorite,
   onProductClick,
   onAddToCart,
+  onSetCartQty,
+  onDecreaseCart,
   inCartQty = 0,
 }: ProductCardProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const displayName = resolveLocalizedProductField(product.localized, language, "name", product.name);
   const displayPack = resolveLocalizedProductField(product.localized, language, "pack", product.pack);
-  const minQty = Math.max(product.min || 1, 1);
-  const isOutOfStock = product.inStock === false || (product.stock != null && product.stock <= 0);
-  const maxQty = product.stock != null
-    ? Math.max(product.stock, minQty)
-    : Math.max(product.maxQuantity ?? 99999, minQty);
+  const minQty = getMinimumQuantity(product);
+  const maxQty = getMaximumValidQuantity(product);
+  const stockState = getStockState(product);
+  const isOutOfStock = stockState === "out_of_stock";
+  const canPurchase = canPurchaseProduct(product);
 
   const [quantity, setQuantity] = useState<number>(minQty);
   const [typedQty, setTypedQty] = useState<string>(String(minQty));
   const [justAdded, setJustAdded] = useState(false);
+
+  useEffect(() => {
+    const next = inCartQty > 0 ? inCartQty : minQty;
+    setQuantity(next);
+    setTypedQty(String(next));
+  }, [inCartQty, minQty]);
 
   useEffect(() => {
     if (!justAdded) return;
@@ -52,8 +72,12 @@ export function ProductCard({
 
   const handleDecrease = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (inCartQty > 0 && onDecreaseCart) {
+      onDecreaseCart(product);
+      return;
+    }
     if (quantity > minQty) {
-      const next = quantity - 1;
+      const next = getPreviousPurchaseQuantity(product, quantity);
       setQuantity(next);
       setTypedQty(String(next));
     }
@@ -61,8 +85,12 @@ export function ProductCard({
 
   const handleIncrease = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (inCartQty > 0 && onSetCartQty) {
+      onSetCartQty(product, getNextPurchaseQuantity(product, inCartQty));
+      return;
+    }
     if (quantity < maxQty) {
-      const next = quantity + 1;
+      const next = getNextPurchaseQuantity(product, quantity);
       setQuantity(next);
       setTypedQty(String(next));
     }
@@ -80,32 +108,39 @@ export function ProductCard({
 
   const handleInputBlur = () => {
     const parsed = parseInt(typedQty, 10);
+    let nextQuantity: number;
     if (isNaN(parsed) || parsed < minQty) {
-      setQuantity(minQty);
-      setTypedQty(String(minQty));
+      nextQuantity = minQty;
     } else if (parsed > maxQty) {
-      setQuantity(maxQty);
-      setTypedQty(String(maxQty));
+      nextQuantity = maxQty;
     } else {
-      setQuantity(parsed);
-      setTypedQty(String(parsed));
+      nextQuantity = getNextPurchaseQuantity(product, parsed);
+    }
+    setQuantity(nextQuantity);
+    setTypedQty(String(nextQuantity));
+    if (inCartQty > 0 && onSetCartQty) {
+      onSetCartQty(product, nextQuantity);
     }
   };
 
   const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isOutOfStock) return;
+    if (!canPurchase) return;
     onAddToCart(product, quantity);
     setJustAdded(true);
   };
 
-  const stockStatusVariant = isOutOfStock
+  const stockStatusVariant = stockState === "out_of_stock"
     ? "empty"
-    : "ok";
+    : stockState === "low_stock" ? "low" : "ok";
 
-  const stockStatusLabel = isOutOfStock
+  const stockStatusLabel = stockState === "out_of_stock"
     ? t("outOfStock")
-    : t("inStock");
+    : stockState === "low_stock"
+      ? showsExactStock(product) && product.stock != null
+        ? t("lowStockWarning", { count: formatNumber(product.stock) })
+        : t("lowStock")
+      : t("inStock");
 
   return (
     <article
@@ -113,7 +148,7 @@ export function ProductCard({
         "productCard group flex h-full flex-col w-full min-w-0 bg-surface rounded-2xl border border-border overflow-hidden",
         "transition-[border-color,box-shadow,transform,background-color] duration-200 hover:border-slate-300 hover:shadow-card-hover hover:-translate-y-0.5",
         "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
-        isOutOfStock && "opacity-85 bg-slate-50/70",
+        isOutOfStock && "bg-slate-50/70",
       )}
     >
       {/* Product Image Box */}
@@ -132,7 +167,7 @@ export function ProductCard({
               height={480}
               loading="lazy"
               decoding="async"
-              className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+              className="w-full h-full object-contain object-center p-4 transition-transform duration-300 group-hover:scale-[1.02]"
             />
           ) : (
             <span className="block w-full h-full bg-gradient-to-br from-slate-100 to-slate-200" aria-hidden="true" />
@@ -144,12 +179,15 @@ export function ProductCard({
           <span
             className={cn(
               "absolute left-3 top-3 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider rounded-md border shadow-xs select-none",
-              product.badge.toLowerCase().includes("off")
-                ? "bg-amber-50 text-amber-800 border-amber-200"
-                : "bg-emerald-50 text-emerald-800 border-emerald-200",
+              "bg-slate-50 text-slate-700 border-slate-200",
             )}
           >
             {product.badge}
+          </span>
+        )}
+        {hasDiscount && (
+          <span className="absolute left-3 top-10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider rounded-md border border-amber-200 bg-amber-50 text-amber-800 shadow-xs select-none">
+            {t("specialOffers")}
           </span>
         )}
 
@@ -217,14 +255,14 @@ export function ProductCard({
               </span>
             </div>
 
-            {hasDiscount && product.oldPrice && (
+            {hasDiscount && product.oldPrice != null && (
               <div className="flex items-center gap-2 mt-0.5 text-xs">
                 <del className="text-slate-400 line-through">
                   {formatCurrency(product.oldPrice)}
                 </del>
                 <span className="bg-red-50 text-red-700 font-bold text-[11px] px-1.5 py-0.5 rounded-sm">
                   {t("saveAmount", {
-                    amount: formatCurrency(product.oldPrice - product.price),
+                    amount: formatCurrency(getProductSavings(product)),
                   })}
                 </span>
               </div>
@@ -232,11 +270,11 @@ export function ProductCard({
           </div>
 
           {/* Minimum Order Label */}
-          {product.min > 1 && (
+          {minQty > 1 && (
             <span className="text-xs text-slate-500 font-medium -mt-1">
               {t("minimumOrderLabel", {
-                count: formatNumber(product.min),
-                unit: product.min === 1 ? t("case") : t("cases"),
+                count: formatNumber(minQty),
+                unit: minQty === 1 ? t("case") : t("cases"),
               })}
             </span>
           )}
@@ -254,7 +292,7 @@ export function ProductCard({
             >
               <button
                 type="button"
-                disabled={isOutOfStock || quantity <= minQty}
+                disabled={!canPurchase || (inCartQty === 0 && quantity <= minQty)}
                 onClick={handleDecrease}
                 aria-label={t("decreaseProductAction", { name: displayName })}
                 className="size-11 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
@@ -267,7 +305,7 @@ export function ProductCard({
                 name={`quantity-${product.id}`}
                 inputMode="numeric"
                 pattern="[0-9]*"
-                disabled={isOutOfStock}
+                disabled={!canPurchase}
               aria-label={`${t("quantityLabel")}: ${displayName}`}
                 value={typedQty}
                 onChange={handleInputChange}
@@ -277,7 +315,7 @@ export function ProductCard({
 
               <button
                 type="button"
-                disabled={isOutOfStock || quantity >= maxQty}
+                disabled={!canPurchase || quantity >= maxQty}
                 onClick={handleIncrease}
               aria-label={t("increaseProductAction", { name: displayName })}
                 className="size-11 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
@@ -290,7 +328,7 @@ export function ProductCard({
           {/* Add to Cart Button */}
           <button
             type="button"
-            disabled={isOutOfStock}
+            disabled={!canPurchase}
             onClick={handleAdd}
             aria-label={t("addToCart")}
             className={cn(
@@ -307,10 +345,15 @@ export function ProductCard({
             {justAdded ? (
               <>
                 <Check className="size-4 shrink-0" aria-hidden="true" />
-                <span>{t("addToCart")}</span>
+                <span>{t("added")}</span>
               </>
             ) : isOutOfStock ? (
               <span>{t("outOfStock")}</span>
+            ) : inCartQty > 0 ? (
+              <>
+                <Check className="size-4 shrink-0" aria-hidden="true" />
+                <span>{formatNumber(inCartQty)} {t("inCart")}</span>
+              </>
             ) : (
               <>
                 <Plus className="size-4 shrink-0" aria-hidden="true" />

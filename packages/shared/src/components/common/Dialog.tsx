@@ -12,6 +12,7 @@ type DialogProps = {
   variant?: "modal" | "drawer";
   className?: string;
   contentClassName?: string;
+  overlayClassName?: string;
   headerActions?: React.ReactNode;
 };
 
@@ -33,6 +34,7 @@ export default function Dialog({
   variant = "modal",
   className = "",
   contentClassName = "",
+  overlayClassName = "",
   headerActions,
 }: DialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -86,7 +88,7 @@ export default function Dialog({
 
   return (
     <>
-      <div className="fixed inset-0 bg-[rgba(6,15,34,.52)] z-40 backdrop-blur-xs transition-opacity" onMouseDown={onClose} aria-hidden="true" />
+      <div className={cn("fixed inset-0 bg-[rgba(6,15,34,.52)] z-40 backdrop-blur-xs transition-opacity", overlayClassName)} onMouseDown={onClose} aria-hidden="true" />
       <div
         ref={dialogRef}
         className={cn(defaultSurfaceClass, className)}

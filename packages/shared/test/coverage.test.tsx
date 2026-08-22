@@ -20,6 +20,7 @@ vi.mock("../src/auth/token-manager", () => ({
 }));
 
 import { RequestError, request } from "../src/api/client";
+import { getCatalogProduct } from "../src/api/catalog";
 import { ErrorBoundary } from "../src";
 import { LanguageProvider, useLanguage } from "../src/i18n";
 import AsyncButton from "../src/components/common/AsyncButton";
@@ -118,6 +119,18 @@ describe("shared control-plane support", () => {
       code: "INTERNAL_SERVER_ERROR",
       requestId: "corr-a1b2c3d4",
     });
+  });
+
+  it("loads a catalog product detail for URL-backed quick view", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ id: 42, name: "Tea", price: 10 }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    )));
+    await expect(getCatalogProduct(42)).resolves.toMatchObject({ id: 42, name: "Tea" });
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/catalog/42"),
+      expect.objectContaining({ credentials: "include" }),
+    );
   });
 
   it("isolates unexpected render failures behind an actionable reference", () => {
