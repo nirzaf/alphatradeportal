@@ -1,6 +1,8 @@
 import httpx
 import pytest
 from fastapi import HTTPException
+from datetime import datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from starlette.requests import Request
 
@@ -11,9 +13,17 @@ from app.modules.notifications import outbox as outbox_service
 from app.modules.administration import router as administration_router
 from app.modules.administration.schemas import StatusRequest
 from app.modules.orders import override as override_service
+from app.modules.orders.models import Order
 from app.modules.orders.lifecycle import OrderLifecycleError
 from app.platform.auth.identity import AuthenticatedUser
 from .conftest import FakeResult, FakeSession, make_user
+
+
+class OrderListSession(FakeSession):
+    async def scalar(self, *_args, **_kwargs):
+        statement = _args[0] if _args else None
+        self.statements.append(statement)
+        return self.results.pop(0).value
 
 
 class FakeResponse:
@@ -137,6 +147,59 @@ async def test_order_override_uses_the_canonical_lifecycle_and_maps_invalid_edge
             reason="Reviewed supporting documents", request_id=None, ip_address=None,
         )
     assert missing.value.code == "ORDER_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_super_admin_order_listing_supports_all_statuses_and_rejects_unknown_filters():
+    created_at = datetime.now(timezone.utc)
+    orders = [
+        Order(
+            id=1,
+            order_number="AT-ALL-1",
+            buyer_id=1,
+            total_amount=Decimal("100.00"),
+            status="submitted",
+            item_count=1,
+            business_name="Buyer One",
+            contact_name="Contact One",
+            currency="LKR",
+            created_at=created_at,
+        ),
+        Order(
+            id=2,
+            order_number="AT-ALL-2",
+            buyer_id=1,
+            total_amount=Decimal("200.00"),
+            status="approved",
+            item_count=2,
+            business_name="Buyer Two",
+            contact_name="Contact Two",
+            currency="LKR",
+            created_at=created_at,
+        ),
+    ]
+    all_orders = OrderListSession([FakeResult(value=2), FakeResult(rows=orders)])
+    result = await administration_router.list_eligible_orders(
+        all_orders, make_user(role="super_admin"), search=" AT-ALL- "
+    )
+    assert result["totalCount"] == 2
+    assert {item["status"] for item in result["items"]} == {"submitted", "approved"}
+    assert result["items"][0]["impact"] is None
+    assert result["items"][1]["impact"]["next_status"] == "rejected"
+
+    approved = OrderListSession([FakeResult(value=1), FakeResult(rows=[orders[1]])])
+    filtered = await administration_router.list_eligible_orders(
+        approved, make_user(role="super_admin"), decision="approved"
+    )
+    assert filtered["totalCount"] == 1
+    assert filtered["items"][0]["status"] == "approved"
+
+    with pytest.raises(HTTPException) as invalid:
+        await administration_router.list_eligible_orders(
+            OrderListSession([]), make_user(role="super_admin"), decision="unknown"
+        )
+    assert invalid.value.status_code == 422
+    assert invalid.value.detail == "INVALID_ORDER_STATUS"
 
 
 def _request() -> Request:

@@ -191,6 +191,8 @@ describe("super-admin portal", () => {
     expect(screen.getByText("Approved", { selector: "td" })).toBeTruthy();
     expect(screen.getByText("Cancelled", { selector: "td" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Override order decision" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Override order decision" }));
+    expect(screen.getByRole("heading", { name: "Override order decision" })).toBeTruthy();
   });
 
   it("monitors, pauses, exports, and traces live logs", async () => {
