@@ -93,6 +93,23 @@ async def test_reconciliation_rejects_known_or_terminal_orders(order, expected_c
 
 
 @pytest.mark.asyncio
+async def test_reconciliation_rejects_missing_order():
+    session = FakeSession([FakeResult(None)])
+    with pytest.raises(ReservationReconciliationError) as error:
+        await reconcile_inventory_reservation(
+            session,
+            order_id=999,
+            reservation_active=False,
+            actor_id=9,
+            reason="Historical evidence was reviewed by operations",
+            request_id=None,
+            ip_address=None,
+        )
+    assert error.value.code == "ORDER_NOT_FOUND"
+    assert not session.added
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("destination", ["approved", "processing"])
 async def test_unknown_marker_blocks_pre_invoice_lifecycle_progress(destination):
     status = "submitted" if destination == "approved" else "approved"

@@ -9,9 +9,13 @@ from app.modules.administration.router import _require_confirmation
 from app.platform.auth import admin_client as auth_admin_service
 from app.modules.notifications import outbox as outbox_service
 from app.modules.administration import router as administration_router
-from app.modules.administration.schemas import StatusRequest
+from app.modules.administration.schemas import (
+    ReservationReconciliationRequest,
+    StatusRequest,
+)
 from app.modules.orders import override as override_service
 from app.modules.orders.lifecycle import OrderLifecycleError
+from app.modules.orders.reservation_reconciliation import ReservationReconciliationError
 from app.platform.auth.identity import AuthenticatedUser
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -147,6 +151,101 @@ def _request() -> Request:
         "headers": [(b"x-request-id", b"req-status")],
         "client": ("127.0.0.1", 1234),
     })
+
+
+class ScalarSession:
+    def __init__(self, value):
+        self.value = value
+
+    async def scalar(self, *_args, **_kwargs):
+        return self.value
+
+
+@pytest.mark.asyncio
+async def test_reservation_reconciliation_route_delegates_success(monkeypatch):
+    actor = make_user(user_id=9, role="super_admin", status="active")
+    body = ReservationReconciliationRequest(
+        reservation_active=True,
+        reason="Historical inventory ledger confirms ownership",
+        confirmation="RECONCILE AT-LEGACY-9",
+    )
+    calls = []
+
+    async def reconcile(*_args, **kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(
+            order_number="AT-LEGACY-9",
+            inventory_reservation_active=True,
+        )
+
+    monkeypatch.setattr(
+        administration_router, "reconcile_inventory_reservation", reconcile
+    )
+    response = await administration_router.reconcile_order_reservation(
+        71, body, _request(), ScalarSession("AT-LEGACY-9"), actor
+    )
+
+    assert response == {
+        "ok": True,
+        "order_number": "AT-LEGACY-9",
+        "reservation_active": True,
+    }
+    assert calls == [{
+        "order_id": 71,
+        "reservation_active": True,
+        "actor_id": 9,
+        "reason": "Historical inventory ledger confirms ownership",
+        "request_id": "req-status",
+        "ip_address": "127.0.0.1",
+    }]
+
+
+@pytest.mark.asyncio
+async def test_reservation_reconciliation_route_rejects_missing_order():
+    actor = make_user(user_id=9, role="super_admin", status="active")
+    body = ReservationReconciliationRequest(
+        reservation_active=False,
+        reason="Historical inventory ledger confirms no reservation",
+        confirmation="RECONCILE AT-MISSING",
+    )
+    with pytest.raises(HTTPException) as error:
+        await administration_router.reconcile_order_reservation(
+            999, body, _request(), ScalarSession(None), actor
+        )
+    assert error.value.status_code == 404
+    assert error.value.detail == "ORDER_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("code", "status_code"),
+    [
+        ("ORDER_NOT_FOUND", 404),
+        ("INVENTORY_RESERVATION_STATE_ALREADY_RECONCILED", 409),
+    ],
+)
+async def test_reservation_reconciliation_route_maps_service_errors(
+    monkeypatch, code, status_code
+):
+    actor = make_user(user_id=9, role="super_admin", status="active")
+    body = ReservationReconciliationRequest(
+        reservation_active=False,
+        reason="Historical inventory ledger was reviewed",
+        confirmation="RECONCILE AT-LEGACY-9",
+    )
+
+    async def reject(*_args, **_kwargs):
+        raise ReservationReconciliationError(code)
+
+    monkeypatch.setattr(
+        administration_router, "reconcile_inventory_reservation", reject
+    )
+    with pytest.raises(HTTPException) as error:
+        await administration_router.reconcile_order_reservation(
+            71, body, _request(), ScalarSession("AT-LEGACY-9"), actor
+        )
+    assert error.value.status_code == status_code
+    assert error.value.detail == code
 
 
 @pytest.mark.asyncio
