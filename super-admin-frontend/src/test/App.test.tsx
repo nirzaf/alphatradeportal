@@ -30,6 +30,10 @@ vi.mock("@/api/superAdmin", () => ({
   orders: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
   settings: vi.fn().mockResolvedValue({ values: { buyer_maintenance_mode: false, enable_inventory: true, outbox_flush_enabled: false, image_enhancement_api_key_configured: true, image_enhancement_allowed_models: ["model"] } }),
   health: vi.fn().mockResolvedValue({ status: "healthy", checks: { database: "ok", auth_service: "ok", gemini: "not_configured" }, settings: {}, outboxPending: 0, imageEnhancement: { queued: 0, processing: 0, failed: 0, lastError: null } }),
+  recoverySummary: vi.fn().mockResolvedValue({ status: "healthy", checkedAt: "2026-08-22T00:00:00Z", recoveryQuarantine: false, checks: [], rpo: {}, rto: {} }),
+  recoveryPoints: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
+  recoveryJobs: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
+  recoveryJob: vi.fn(),
   imageEnhancementUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1, queued: 0, processing: 0, statusBreakdown: { completed: 3, failed: 1 }, daily: [{ date: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1 }] }),
   communicationUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-31", emailSent: 1247, smsSent: 683, totalSent: 1930 }),
   mailTransactions: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 25, totalCount: 0, nextPage: null, eventCounts: {} }),
@@ -50,7 +54,7 @@ vi.mock("@/api/superAdmin", () => ({
   logSources: vi.fn().mockResolvedValue({ sources: ["app", "auth-service"] }),
   logs: vi.fn().mockResolvedValue({ service: "all", limit: 200, results: [{ ts: "1720000000000000000", service: "app", level: "info", message: "request complete", labels: { correlation_id: "trace-123" } }], cursor: "1720000000000000000" }),
   logTrace: vi.fn().mockResolvedValue({ correlation_id: "trace-123", count: 1, duration_ms: 5, events: [{ ts: "1720000000000000000", service: "app", level: "info", message: "request complete" }] }),
-  statusChange: vi.fn(), roleChange: vi.fn(), bulkStatusChange: vi.fn(), mfaReset: vi.fn(), passwordReset: vi.fn(), sessionsRevoke: vi.fn(), overrideOrder: vi.fn(), saveSettings: vi.fn(), reprocessImageEnhancements: vi.fn(), outboxRetry: vi.fn(), exportAudit: vi.fn(), exportLogs: vi.fn(),
+  statusChange: vi.fn(), roleChange: vi.fn(), bulkStatusChange: vi.fn(), mfaReset: vi.fn(), passwordReset: vi.fn(), sessionsRevoke: vi.fn(), overrideOrder: vi.fn(), saveSettings: vi.fn(), reprocessImageEnhancements: vi.fn(), outboxRetry: vi.fn(), startRecoveryOperation: vi.fn(), stageRecoveryPoint: vi.fn(), validateRecoveryJob: vi.fn(), exportAudit: vi.fn(), exportLogs: vi.fn(),
 }));
 
 describe("super-admin portal", () => {
@@ -68,7 +72,7 @@ describe("super-admin portal", () => {
     expect(await screen.findByRole("heading", { name: "Needs attention", level: 2 })).toBeTruthy();
     expect(screen.getByText("Active buyers")).toBeTruthy();
 
-    for (const section of ["All users", "Orders", "Database operations", "Live logs", "Audit logs", "Communication Usage", "System settings", "System health"]) {
+    for (const section of ["All users", "Orders", "Database operations", "Live logs", "Audit logs", "Communication Usage", "System settings", "System health", "Backup & Recovery"]) {
       fireEvent.click(screen.getByRole("button", { name: section }));
       await waitFor(() => expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy());
     }
