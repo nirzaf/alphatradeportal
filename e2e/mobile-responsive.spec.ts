@@ -9,7 +9,7 @@ const portals = [
   },
 ] as const;
 
-const widths = [320, 360, 375, 390, 412, 430, 480, 768, 1024];
+const widths = [320, 360, 375, 390, 412, 430, 480, 768, 1024, 1280, 1440, 1920];
 
 for (const portal of portals) {
   test.describe(`${portal.name} public responsive shell`, () => {
