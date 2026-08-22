@@ -1,16 +1,17 @@
 import React from "react";
 import { useLanguage, cn } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
-import { LayoutDashboard, ShoppingCart, Store } from "lucide-react";
+import { ShoppingBag, ShoppingCart, Store } from "lucide-react";
 
 type Props = {
   user?: unknown;
   view: string;
   setView: (v: "catalog" | "buyer") => void;
+  onOpenBuyerSection: (section: "orders") => void;
   setCartOpen: (v: boolean) => void;
 };
 
-export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
+export default function MobileTabBar({ view, setView, onOpenBuyerSection, setCartOpen }: Props) {
   const { cartCount } = useCart();
   const { t } = useLanguage();
 
@@ -42,11 +43,11 @@ export default function MobileTabBar({ view, setView, setCartOpen }: Props) {
             ? "text-brand"
             : "text-slate-500 hover:text-slate-800",
         )}
-        onClick={() => setView("buyer")}
+        onClick={() => onOpenBuyerSection("orders")}
         aria-current={view === "buyer" ? "page" : undefined}
       >
-        <LayoutDashboard size={20} aria-hidden="true" />
-        <span>{t("dashboard")}</span>
+          <ShoppingBag size={20} aria-hidden="true" />
+        <span>{t("myOrders")}</span>
       </button>
 
       <button
