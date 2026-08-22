@@ -19,7 +19,8 @@ authoritative.
   outbox creation.
 - PostgreSQL is the shared durable store and queue-coordination mechanism.
 - The dedicated worker owns provider outboxes, reservation expiry, invoice
-  object cleanup, staged upload cleanup, and product/media enhancement loops.
+  object cleanup, staged upload cleanup, product/media enhancement, and
+  mail-transaction retention loops.
 - RustFS owns product and media object bytes.
 - Production CD owns exact-source activation and source-level rollback.
 
@@ -27,7 +28,7 @@ authoritative.
 
 | Area | Implemented behavior | Boundary |
 | --- | --- | --- |
-| Request identity | Nginx, FastAPI, and auth-service propagate `x-correlation-id` and `x-request-id` | Worker may continue under a new cycle ID; use entity/outbox/job IDs |
+| Request identity | Nginx, FastAPI, auth-service, and the email outbox preserve the original business `x-correlation-id`; worker cycles remain a separate parent/job ID | Worker may continue under a new cycle ID; trace the original business correlation through outbox, auth, provider metadata, and webhook ledger |
 | Business transactions | Request-scoped commit/rollback, row locks, ordered locking, idempotency uniqueness, and atomic business/audit/notification/outbox writes | Provider I/O is deliberately outside the transaction |
 | Canonical lifecycles | Buyer and Order status writers share owning-feature services; same-state calls are no-ops and every real Order transition creates one history/audit/notification/email set | Operation-specific audits may accompany, but not duplicate, a transition |
 | Order commercial/fulfilment serialization | Commercial quantities are mutable only while submitted; approval freezes invoice-bearing quantities/prices/totals. Fulfilment and dispatch both lock Order first, then deterministically ordered OrderItem rows before mutation | Fulfilment quantities remain operational shipment data and do not revise invoices |
@@ -37,7 +38,7 @@ authoritative.
 | Database constraints | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028 | Constraints do not replace service authorization or state-machine rules |
 | Durable background work | PostgreSQL claims/leases, attempt counts, due times, terminal states, and stale-claim recovery | Worker has no Docker healthcheck |
 | Provider failure | Bounded calls, safe error classification, persisted retry state | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it |
-| Provider mail events | useSend webhooks stream and cap the raw body at 256 KB, require HMAC-SHA256 over exact bytes, matching call/event headers, a five-minute timestamp window, and idempotency by provider call ID | Message bodies, OTPs, attachments, provider secrets, tracking IPs, and user agents are not retained; a bounded daily worker removes events beyond configurable 30–730 day retention |
+| Provider mail events | Canonical and legacy useSend webhooks stream and cap the raw body at 256 KB, require HMAC-SHA256 over exact bytes, matching call/event headers, a five-minute timestamp window, and idempotency by provider call ID | Message bodies, OTPs, attachments, provider secrets, tracking IPs, and user agents are not retained; the worker removes at most the configured number of 30–730-day retention batches per cycle, committing each SQL batch independently |
 | Graceful shutdown | FastAPI lifespan shutdown, auth HTTP/pool drain, worker signal handling, and 30-second Compose grace periods | A terminated claim relies on persisted lease recovery |
 | Release identity | Exact successful Release Gate SHA, `.release.env` metadata, and `.deployed-commit` | Release-gate-built images are not promoted; production rebuilds staged source |
 | Release activation | Staged validation/build before live mutation and protected `rsync --delete` | Production-only exclusions must remain aligned with the wrapper |
@@ -103,6 +104,14 @@ requires:
 - successful stale-claim recovery.
 
 A running worker container is not sufficient proof of queue progress.
+
+Mail-transaction retention is configured only on the worker process through
+`MAIL_TRANSACTION_RETENTION_DAYS`,
+`MAIL_TRANSACTION_CLEANUP_INTERVAL_SECONDS`,
+`MAIL_TRANSACTION_CLEANUP_BATCH_SIZE`, and
+`MAIL_TRANSACTION_CLEANUP_MAX_BATCHES_PER_CYCLE`. Each batch uses
+`FOR UPDATE SKIP LOCKED`, flushes bounded deletes, and commits in its own
+transaction. A later-batch failure therefore cannot roll back earlier commits.
 
 ## Timeouts and retry policy
 
@@ -194,12 +203,13 @@ be stopped. Schema migrations must then run before reopening traffic. See
 Structured application events use bounded, low-cardinality labels. Request,
 entity, outbox, and job identifiers remain fields rather than Loki labels.
 
-Vector currently ingests only app, auth, Nginx, PostgreSQL, Loki, and Vector
-containers. It excludes the dedicated worker, RustFS, and Grafana. Therefore:
+Vector ingests app, auth, Nginx, PostgreSQL, Loki, Vector, the dedicated worker,
+and the health monitor. RustFS and Grafana remain excluded. Therefore:
 
 - browser-to-FastAPI/auth correlation is centrally queryable;
-- worker continuation requires direct Compose logs and durable row state; and
-- absence from Loki is not proof that a worker/storage event did not occur.
+- worker continuation can be correlated in Loki and verified with durable row
+  state; and
+- absence from Loki is not proof that a RustFS or Grafana event did not occur.
 
 Super Admin log APIs enforce authentication, bounded windows and result sizes,
 auditing, and recognized sensitive-key redaction. They do not guarantee that
@@ -224,8 +234,9 @@ arbitrary message text or every IP address is safe to export.
 
 ## Known residual risks
 
-- FastAPI is still host-published on `0.0.0.0:8000`; it must be blocked from
-  public ingress until Compose removes the binding.
+- Local development publishes FastAPI on `8000`; the production Compose merge
+  explicitly removes the app host port, leaving Nginx loopback bindings as the
+  only ingress.
 - Worker has no Docker healthcheck; Vector/Loki does ingest `ckc-worker-1` and
   `alphatrade-health-monitor`, while direct process/restart and queue checks
   remain necessary for worker health.

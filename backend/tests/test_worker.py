@@ -179,8 +179,7 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
 @pytest.mark.asyncio
 async def test_mail_transaction_cleanup_loop_commits_and_logs(monkeypatch):
     session = AsyncMock()
-    monkeypatch.setattr(notifications_worker, "async_session", lambda: SessionContext(session))
-    monkeypatch.setattr(notifications_worker, "cleanup_mail_transaction_events", AsyncMock(return_value=3))
+    monkeypatch.setattr(notifications_worker, "run_mail_transaction_cleanup_cycle", AsyncMock(return_value=(3, 1)))
     monkeypatch.setattr(notifications_worker.settings, "mail_transaction_cleanup_interval_seconds", 0.01)
 
     async def stop_after_cycle(_seconds):
@@ -191,16 +190,14 @@ async def test_mail_transaction_cleanup_loop_commits_and_logs(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await notifications_worker.mail_transaction_cleanup_loop()
 
-    session.commit.assert_awaited_once()
+    notifications_worker.run_mail_transaction_cleanup_cycle.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_mail_transaction_cleanup_loop_recovers_from_failure(monkeypatch):
-    session = AsyncMock()
-    monkeypatch.setattr(notifications_worker, "async_session", lambda: SessionContext(session))
     monkeypatch.setattr(
         notifications_worker,
-        "cleanup_mail_transaction_events",
+        "run_mail_transaction_cleanup_cycle",
         AsyncMock(side_effect=RuntimeError("database unavailable")),
     )
     monkeypatch.setattr(notifications_worker.settings, "mail_transaction_cleanup_interval_seconds", 0.01)
@@ -213,4 +210,45 @@ async def test_mail_transaction_cleanup_loop_recovers_from_failure(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await notifications_worker.mail_transaction_cleanup_loop()
 
-    session.commit.assert_not_awaited()
+    notifications_worker.run_mail_transaction_cleanup_cycle.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_mail_transaction_cleanup_commits_each_batch_and_honors_cycle_limit(monkeypatch):
+    sessions = [AsyncMock(), AsyncMock(), AsyncMock()]
+    contexts = [SessionContext(session) for session in sessions]
+    monkeypatch.setattr(notifications_worker, "async_session", lambda: contexts.pop(0))
+    cleanup = AsyncMock(side_effect=[2, 2, 2])
+    monkeypatch.setattr(notifications_worker, "delete_expired_mail_transaction_batch", cleanup)
+
+    deleted, batches = await notifications_worker.run_mail_transaction_cleanup_cycle(
+        retention_days=30,
+        batch_size=2,
+        max_batches=2,
+        job_id="cleanup-cycle-123",
+    )
+
+    assert (deleted, batches) == (4, 2)
+    assert cleanup.await_count == 2
+    for session in sessions[:2]:
+        session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_mail_transaction_cleanup_failure_after_commit_keeps_first_commit(monkeypatch):
+    first, second = AsyncMock(), AsyncMock()
+    contexts = [SessionContext(first), SessionContext(second)]
+    monkeypatch.setattr(notifications_worker, "async_session", lambda: contexts.pop(0))
+    cleanup = AsyncMock(side_effect=[2, RuntimeError("second batch failed")])
+    monkeypatch.setattr(notifications_worker, "delete_expired_mail_transaction_batch", cleanup)
+
+    with pytest.raises(RuntimeError, match="second batch failed"):
+        await notifications_worker.run_mail_transaction_cleanup_cycle(
+            retention_days=30,
+            batch_size=2,
+            max_batches=3,
+            job_id="cleanup-cycle-456",
+        )
+
+    first.commit.assert_awaited_once()
+    second.commit.assert_not_awaited()

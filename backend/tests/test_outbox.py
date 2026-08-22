@@ -1,9 +1,22 @@
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, Mock
 
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.notifications import outbox as outbox_service
+from app.platform.observability.observability import get_context
 from .conftest import FakeResult, FakeSession
+
+
+class SessionContext:
+    def __init__(self, session):
+        self.session = session
+
+    async def __aenter__(self):
+        return self.session
+
+    async def __aexit__(self, *_args):
+        return False
 
 
 async def test_outbox_marks_entry_failed_after_retry_budget(monkeypatch):
@@ -81,3 +94,31 @@ async def test_outbox_backlog_snapshot_emits_warning(caplog, monkeypatch):
         "warning": True,
     }
     assert "email_outbox_backlog" in caplog.text
+
+
+async def test_claimed_email_propagates_business_correlation_and_worker_parent(monkeypatch):
+    entry = EmailOutbox(
+        id=42,
+        template="order-status",
+        recipient="buyer@example.test",
+        data_json={},
+        status="processing",
+        correlation_id="business-correlation-42",
+        request_id="business-request-42",
+    )
+    session = AsyncMock()
+    session.execute = AsyncMock(return_value=FakeResult(value=entry))
+    session.add = Mock()
+    monkeypatch.setattr(outbox_service, "async_session", lambda: SessionContext(session))
+    captured = {}
+
+    async def capture_mail(*_args, **_kwargs):
+        captured["context"] = get_context()
+
+    monkeypatch.setattr(outbox_service, "_send_mail_with_delivery_key", capture_mail)
+
+    assert await outbox_service._deliver_claimed_row(42, job_id="worker-cycle-42") is True
+    assert captured["context"].correlation_id == "business-correlation-42"
+    assert captured["context"].request_id == "business-request-42"
+    assert captured["context"].parent_correlation_id == "worker-cycle-42"
+    session.commit.assert_awaited_once()

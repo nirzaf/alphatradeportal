@@ -37,8 +37,8 @@ test "$(python3 scripts/migration_head.py)" = "032_mail_transaction_correlation"
 The migration helper derives the single head from revision/down-revision
 relationships. Do not hard-code an older revision in restore drills or release
 scripts. Migration 025 remains a historical reliability-invariant source;
-migration 031 is the current derived head and owns the mail transaction ledger
-and later business-lifecycle hardening.
+migration 031 owns the mail transaction ledger and migration 032 is the current
+derived head for its sanitized correlation metadata and search indexes.
 
 Evidence: [migration-head helper](../../scripts/migration_head.py),
 [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),

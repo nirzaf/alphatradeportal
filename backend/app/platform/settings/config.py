@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     mail_transaction_retention_days: int = Field(default=180, ge=30, le=730)
     mail_transaction_cleanup_interval_seconds: int = Field(default=86400, ge=3600, le=604800)
     mail_transaction_cleanup_batch_size: int = Field(default=500, ge=25, le=5000)
+    mail_transaction_cleanup_max_batches_per_cycle: int = Field(default=10, ge=1, le=100)
     # RustFS / S3-compatible object storage for product images
     rustfs_endpoint: str = "http://rustfs:9000"
     rustfs_access_key: str = "alphatrade"

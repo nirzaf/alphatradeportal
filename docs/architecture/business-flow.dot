@@ -66,7 +66,7 @@ digraph business_lifecycle {
   providers [label="Workers deliver email/SMS\nafter commit with retry/idempotency", style="rounded,dashed,filled"];
   payment [label="Payment arranged outside portal\ndelivered does not mean paid", style="rounded,dashed,filled"];
   support [label="Damaged/replacement support\noutside order state machine", style="rounded,dashed,filled"];
-  mail_retention [label="Daily bounded mail-event retention\nconfigurable 30–730 days", fillcolor="#f1f0f4"];
+  mail_retention [label="Worker-owned bounded mail-event retention\n30–730 days; one committed batch/transaction", fillcolor="#f1f0f4"];
 
   expiry -> cancelled_submitted [label="system cancellation"];
   approved -> override;

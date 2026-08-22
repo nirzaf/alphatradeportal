@@ -15,6 +15,7 @@ grep -q 'location \^~ /api/super-admin/' "$root_dir/nginx/snippets/api.conf"
 grep -q 'limit_req zone=super_admin_mutation burst=20 nodelay' "$root_dir/nginx/snippets/api.conf"
 grep -q 'zone=usesend_webhook:10m rate=10r/s' "$root_dir/nginx/nginx.conf"
 grep -q 'location = /api/v1/webhooks/usesend' "$root_dir/nginx/snippets/api.conf"
+grep -q 'location = /api/webhooks/usesend' "$root_dir/nginx/snippets/api.conf"
 grep -q 'client_max_body_size 300k' "$root_dir/nginx/snippets/api.conf"
 grep -q 'limit_req zone=usesend_webhook burst=20 nodelay' "$root_dir/nginx/snippets/api.conf"
 

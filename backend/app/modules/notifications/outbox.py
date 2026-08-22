@@ -3,6 +3,7 @@
 Emails are queued inside request transactions and drained by background workers.
 """
 from datetime import datetime, timedelta, timezone
+import re
 import time
 from typing import Any
 
@@ -12,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.database.database import async_session
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.sms_outbox import SmsOutbox
-from app.platform.observability.observability import get_context, log_event
+from app.platform.observability.observability import context as observability_context, get_context, log_event, new_correlation_id
 from app.platform.observability.redaction import redact_text
 from app.platform.email.service import send_business_mail
 from app.platform.sms.service import send_transactional_sms
@@ -21,6 +22,14 @@ MAX_ATTEMPTS = 5
 STALE_PROCESSING_MINUTES = 10
 RETRY_BASE_SECONDS = 15
 RETRY_MAX_SECONDS = 300
+_CORRELATION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
+
+
+def _safe_correlation_id(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    candidate = value.strip()
+    return candidate if _CORRELATION_ID_RE.fullmatch(candidate) else None
 
 
 async def _send_mail_with_delivery_key(template: str, recipient: str, data: dict[str, Any], delivery_key: str) -> None:
@@ -143,8 +152,8 @@ async def queue_email(
         data_json=payload,
         status="pending",
         retry_count=0,
-        correlation_id=job_id or context.correlation_id,
-        request_id=context.request_id,
+        correlation_id=_safe_correlation_id(context.correlation_id) or _safe_correlation_id(job_id),
+        request_id=_safe_correlation_id(context.request_id) or _safe_correlation_id(context.correlation_id),
         entity_type=entity_type,
         entity_id=str(entity_id) if entity_id is not None else None,
     )
@@ -155,7 +164,7 @@ async def queue_email(
         level="INFO",
         status_code=200,
         message="Email queued for delivery",
-        job_id=job_id or context.correlation_id,
+        job_id=_safe_correlation_id(context.correlation_id) or _safe_correlation_id(job_id),
         job_type=job_type,
         attempt=attempt,
         template=template,
@@ -469,79 +478,90 @@ async def _deliver_claimed_row(
             return False
 
         trace_start = time.perf_counter()
-        attempt_id = job_id or row.correlation_id
-        log_event(
-            action="email.delivery.started",
-            status=200,
-            level="DEBUG",
-            status_code=200,
-            message="Email outbox delivery attempt started",
-            job_id=attempt_id,
-            job_type=job_type or "outbox_delivery",
-            attempt=attempt,
-            template=row.template,
-            entity_type=row.entity_type,
-            entity_id=row.entity_id,
-            recipient=row.recipient,
-        )
-        try:
-            await _send_mail_with_delivery_key(
-                row.template,
-                row.recipient,
-                row.data_json or {},
-                f"email-outbox:{row.id}",
-            )
-            row.status = "sent"
-            row.sent_at = _utcnow()
-            row.last_error = None
-            row.claimed_at = None
-            row.next_attempt_at = None
-            row.retry_count = row.retry_count or 0
-            session.add(row)
-            await session.commit()
+        worker_cycle_id = _safe_correlation_id(job_id) or new_correlation_id()
+        entry_correlation_id = _safe_correlation_id(row.correlation_id) or worker_cycle_id
+        entry_request_id = _safe_correlation_id(row.request_id) or entry_correlation_id
+        attempt_id = entry_correlation_id
+        with observability_context(
+            correlation_id=entry_correlation_id,
+            request_id=entry_request_id,
+            parent_correlation_id=worker_cycle_id if worker_cycle_id != entry_correlation_id else None,
+        ):
             log_event(
-                action="email.delivery.sent",
+                action="email.delivery.started",
                 status=200,
-                level="INFO",
+                level="DEBUG",
                 status_code=200,
-                message="Email sent",
+                message="Email outbox delivery attempt started",
                 job_id=attempt_id,
-                job_type=job_type or "outbox_delivery",
-                attempt=attempt,
-                outbox_id=row.id,
-                entity_type=row.entity_type,
-                entity_id=row.entity_id,
-                recipient=row.recipient,
-                duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
-            )
-            return True
-        except Exception as exc:  # noqa: BLE001 - outbox must absorb mailer failures
-            row.retry_count = (row.retry_count or 0) + 1
-            row.last_error = redact_text(str(exc))[:2000]
-            row.status = "failed" if row.retry_count >= MAX_ATTEMPTS else "pending"
-            row.claimed_at = None
-            row.next_attempt_at = None if row.status == "failed" else _next_attempt_at(row.retry_count)
-            session.add(row)
-            await session.commit()
-            log_event(
-                action="email.delivery.failed",
-                status=500 if row.retry_count >= MAX_ATTEMPTS else 200,
-                level="WARN" if row.retry_count < MAX_ATTEMPTS else "ERROR",
-                status_code=500 if row.retry_count >= MAX_ATTEMPTS else 200,
-                message="Email delivery failed",
-                job_id=attempt_id,
+                worker_cycle_id=worker_cycle_id,
                 job_type=job_type or "outbox_delivery",
                 attempt=attempt,
                 template=row.template,
-                outbox_id=row.id,
                 entity_type=row.entity_type,
                 entity_id=row.entity_id,
                 recipient=row.recipient,
-                retry_count=row.retry_count,
-                error=str(exc),
-                duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
             )
-            return False
+            try:
+                await _send_mail_with_delivery_key(
+                    row.template,
+                    row.recipient,
+                    row.data_json or {},
+                    f"email-outbox:{row.id}",
+                )
+                row.status = "sent"
+                row.sent_at = _utcnow()
+                row.last_error = None
+                row.claimed_at = None
+                row.next_attempt_at = None
+                row.retry_count = row.retry_count or 0
+                session.add(row)
+                await session.commit()
+                log_event(
+                    action="email.delivery.sent",
+                    status=200,
+                    level="INFO",
+                    status_code=200,
+                    message="Email sent",
+                    job_id=attempt_id,
+                    worker_cycle_id=worker_cycle_id,
+                    job_type=job_type or "outbox_delivery",
+                    attempt=attempt,
+                    outbox_id=row.id,
+                    entity_type=row.entity_type,
+                    entity_id=row.entity_id,
+                    recipient=row.recipient,
+                    duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+                )
+                return True
+            except Exception as exc:  # noqa: BLE001 - outbox must absorb mailer failures
+                row.retry_count = (row.retry_count or 0) + 1
+                row.last_error = redact_text(str(exc))[:2000]
+                row.status = "failed" if row.retry_count >= MAX_ATTEMPTS else "pending"
+                row.claimed_at = None
+                row.next_attempt_at = None if row.status == "failed" else _next_attempt_at(row.retry_count)
+                session.add(row)
+                await session.commit()
+                log_event(
+                    action="email.delivery.failed",
+                    status=500 if row.retry_count >= MAX_ATTEMPTS else 200,
+                    level="WARN" if row.retry_count < MAX_ATTEMPTS else "ERROR",
+                    status_code=500 if row.retry_count >= MAX_ATTEMPTS else 200,
+                    message="Email delivery failed",
+                    job_id=attempt_id,
+                    worker_cycle_id=worker_cycle_id,
+                    job_type=job_type or "outbox_delivery",
+                    attempt=attempt,
+                    template=row.template,
+                    outbox_id=row.id,
+                    entity_type=row.entity_type,
+                    entity_id=row.entity_id,
+                    recipient=row.recipient,
+                    retry_count=row.retry_count,
+                    error=str(exc),
+                    duration_ms=round((time.perf_counter() - trace_start) * 1000, 2),
+                )
+                return False
 
 
 async def _recover_stale_sms_processing_rows(

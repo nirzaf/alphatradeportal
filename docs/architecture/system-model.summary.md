@@ -108,7 +108,8 @@ Orders lifecycle, including shipment, expiry, and Super Admin override.
 - Liveness is process-only. Readiness performs bounded PostgreSQL and auth
   checks and includes safe release metadata.
 - The dedicated worker supervises outbox, product-image, media, staged-upload,
-  reservation-expiry, and invoice-object-cleanup loops. Email/SMS use lock-safe claims, ten-minute stale
+  reservation-expiry, invoice-object-cleanup, and mail-transaction-retention
+  loops. Email/SMS use lock-safe claims, ten-minute stale
   recovery, 15–300 second exponential delays, and a five-attempt terminal state.
 - Provider delivery keys are checked at the auth boundary; accepted-delivery
   metrics exclude recipient, body, and OTP content. Signed useSend lifecycle

@@ -15,7 +15,7 @@ from app.platform.observability.observability import (
 )
 from app.platform.settings.config import settings
 from app.modules.notifications import outbox as outbox_service
-from app.modules.notifications.mail_transaction_cleanup import cleanup_mail_transaction_events
+from app.modules.notifications.mail_transaction_cleanup import delete_expired_mail_transaction_batch
 
 SettingsProvider = Callable[[Any], Awaitable[dict[str, Any]]]
 
@@ -82,6 +82,32 @@ async def outbox_flush_loop(
         await asyncio.sleep(interval_seconds)
 
 
+async def run_mail_transaction_cleanup_cycle(
+    *,
+    retention_days: int,
+    batch_size: int,
+    max_batches: int,
+    job_id: str,
+) -> tuple[int, int]:
+    """Run a bounded retention cycle with one transaction per batch."""
+    deleted_total = 0
+    batches_committed = 0
+    for _batch_number in range(max(1, max_batches)):
+        async with async_session() as session:
+            with observability_context(correlation_id=job_id):
+                deleted = await delete_expired_mail_transaction_batch(
+                    session,
+                    retention_days=retention_days,
+                    batch_size=batch_size,
+                )
+            await session.commit()
+        deleted_total += deleted
+        batches_committed += 1
+        if deleted < batch_size:
+            break
+    return deleted_total, batches_committed
+
+
 async def mail_transaction_cleanup_loop() -> None:
     """Daily bounded cleanup for the Super Admin mail transaction view."""
     attempt = 0
@@ -90,14 +116,12 @@ async def mail_transaction_cleanup_loop() -> None:
         job_id = new_correlation_id()
         started = time.perf_counter()
         try:
-            async with async_session() as session:
-                with observability_context(correlation_id=job_id):
-                    deleted = await cleanup_mail_transaction_events(
-                        session,
-                        retention_days=settings.mail_transaction_retention_days,
-                        batch_size=settings.mail_transaction_cleanup_batch_size,
-                    )
-                await session.commit()
+            deleted, batches_committed = await run_mail_transaction_cleanup_cycle(
+                retention_days=settings.mail_transaction_retention_days,
+                batch_size=settings.mail_transaction_cleanup_batch_size,
+                max_batches=settings.mail_transaction_cleanup_max_batches_per_cycle,
+                job_id=job_id,
+            )
             log_event(
                 action="background.mail_transaction.cleanup_completed",
                 status=200,
@@ -109,7 +133,9 @@ async def mail_transaction_cleanup_loop() -> None:
                 job_id=job_id,
                 component="notifications",
                 deleted=deleted,
+                batches_committed=batches_committed,
                 retention_days=settings.mail_transaction_retention_days,
+                max_batches_per_cycle=settings.mail_transaction_cleanup_max_batches_per_cycle,
                 cycle_ms=round((time.perf_counter() - started) * 1000, 2),
                 context_request_id=get_context().request_id,
             )

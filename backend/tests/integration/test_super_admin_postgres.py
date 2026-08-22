@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
@@ -9,6 +10,7 @@ import httpx
 from app.database import async_session, engine
 from app.modules.administration.schemas import LogEntryOut
 from app.modules.notifications import outbox as outbox_service
+from app.modules.notifications import worker as notifications_worker
 from app.modules.orders.invoice_tokens import generate_invoice_token
 
 
@@ -204,6 +206,56 @@ async def test_mail_transactions_are_filterable_and_super_admin_only(api_client)
         headers=BUYER_AUTH,
     )
     assert denied.status_code in {401, 403}
+
+
+@pytest.mark.asyncio
+async def test_mail_retention_commits_each_batch_before_a_later_batch_failure(monkeypatch):
+    marker = uuid4().hex
+    first_call = f"cleanup-{marker}-1"
+    second_call = f"cleanup-{marker}-2"
+    async with engine.begin() as connection:
+        await connection.execute(text("""
+            INSERT INTO mail_transaction_events
+                (provider_call_id,provider_email_id,provider,event_type,status,recipient,
+                 recipient_count,provider_created_at,occurred_at,attempt,received_at)
+            VALUES
+                (:first_call,:first_email,'usesend','email.failed','FAILED',
+                 'cleanup@example.test',1,'2025-01-01T00:00:00Z','2025-01-01T00:00:00Z',1,NOW()),
+                (:second_call,:second_email,'usesend','email.failed','FAILED',
+                 'cleanup@example.test',1,'2025-01-02T00:00:00Z','2025-01-02T00:00:00Z',1,NOW())
+            ON CONFLICT (provider_call_id) DO NOTHING
+        """), {
+            "first_call": first_call,
+            "first_email": f"email-{marker}-1",
+            "second_call": second_call,
+            "second_email": f"email-{marker}-2",
+        })
+
+    original_cleanup = notifications_worker.delete_expired_mail_transaction_batch
+    calls = 0
+
+    async def fail_on_second_batch(session, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("second batch failed")
+        return await original_cleanup(session, **kwargs)
+
+    monkeypatch.setattr(notifications_worker, "delete_expired_mail_transaction_batch", fail_on_second_batch)
+    with pytest.raises(RuntimeError, match="second batch failed"):
+        await notifications_worker.run_mail_transaction_cleanup_cycle(
+            retention_days=30,
+            batch_size=1,
+            max_batches=2,
+            job_id="cleanup-integration-cycle",
+        )
+
+    async with engine.connect() as connection:
+        remaining = await connection.scalar(text("""
+            SELECT count(*) FROM mail_transaction_events
+            WHERE provider_call_id IN (:first_call,:second_call)
+        """), {"first_call": first_call, "second_call": second_call})
+    assert remaining == 1
 
 
 @pytest.mark.asyncio

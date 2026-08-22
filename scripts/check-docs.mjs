@@ -31,7 +31,7 @@ const markdownFiles = gitLines(
   "--exclude-standard",
   "--",
   "*.md",
-).sort();
+).filter((relativePath) => relativePath !== "docs/GOAL.md").sort();
 const failures = [];
 const warnings = [];
 
@@ -152,6 +152,67 @@ if (!/inventory_reservation_active[\s\S]{0,180}NOT NULL/i.test(currentFeatures))
 }
 if (/reads and mutations remain elevated for seven days|same seven-day window for mutations/i.test(currentFeatures)) {
   failures.push("docs/PROJECT_FEATURES.md: still documents seven-day mutation authorization without step-up");
+}
+
+const composeBase = readFileSync(resolve(repositoryRoot, "docker-compose.yml"), "utf8");
+const composeProduction = readFileSync(resolve(repositoryRoot, "docker-compose.prod.yml"), "utf8");
+const productionAppBlock = composeProduction.match(/\n  app:\n([\s\S]*?)(?=\n  [a-z0-9-]+:|$)/)?.[1] ?? "";
+const productionWorkerBlock = composeProduction.match(/\n  worker:\n([\s\S]*?)(?=\n  [a-z0-9-]+:|$)/)?.[1] ?? "";
+if (!/ports:\s*!override\s*\[\]/.test(productionAppBlock)) {
+  failures.push("docker-compose.prod.yml: production app must not publish a host port");
+}
+for (const serviceName of ["db", "rustfs"]) {
+  const serviceBlock = composeProduction.match(new RegExp(`\\n  ${serviceName}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:|$)`))?.[1] ?? "";
+  if (/^\s+ports:/m.test(serviceBlock) && !/ports:\s*!override\s*\[\]/.test(serviceBlock)) {
+    failures.push(`docker-compose.prod.yml: production ${serviceName} must not publish a host port`);
+  }
+}
+for (const setting of [
+  "MAIL_TRANSACTION_RETENTION_DAYS",
+  "MAIL_TRANSACTION_CLEANUP_INTERVAL_SECONDS",
+  "MAIL_TRANSACTION_CLEANUP_BATCH_SIZE",
+  "MAIL_TRANSACTION_CLEANUP_MAX_BATCHES_PER_CYCLE",
+]) {
+  if (!new RegExp(`^\\s+${setting}:`, "m").test(productionWorkerBlock)) {
+    failures.push(`docker-compose.prod.yml: worker is missing ${setting}`);
+  }
+}
+if (!/ports:\s*\n\s+-\s+"8000:8000"/.test(composeBase)) {
+  failures.push("docker-compose.yml: local development app must retain port 8000");
+}
+for (const nginxPath of ["nginx/snippets/api.conf", "nginx/nginx.dev.conf"]) {
+  const nginxSource = readFileSync(resolve(repositoryRoot, nginxPath), "utf8");
+  for (const webhookPath of ["/api/v1/webhooks/usesend", "/api/webhooks/usesend"]) {
+    if (!nginxSource.includes(`location = ${webhookPath}`)) {
+      failures.push(`${nginxPath}: missing exact protected webhook location ${webhookPath}`);
+    }
+  }
+  if ((nginxSource.match(/proxy_request_buffering off;/g) ?? []).length < 2) {
+    failures.push(`${nginxPath}: both webhook locations must disable request buffering`);
+  }
+}
+const workerSource = readFileSync(resolve(repositoryRoot, "backend/app/worker.py"), "utf8");
+for (const loopName of [
+  "outbox",
+  "product_image",
+  "media",
+  "product_upload",
+  "reservation_expiry",
+  "invoice_cleanup",
+  "mail_transaction_cleanup",
+]) {
+  if (!workerSource.includes(`("${loopName}"`)) {
+    failures.push(`backend/app/worker.py: missing supervised loop ${loopName}`);
+  }
+}
+const workerArchitecture = readFileSync(
+  resolve(repositoryRoot, "docs/architecture/architecture-understanding.md"),
+  "utf8",
+);
+for (const requiredWorkerTerm of ["mail-transaction-retention", "invoice-object-cleanup"]) {
+  if (!workerArchitecture.includes(requiredWorkerTerm)) {
+    failures.push(`docs/architecture/architecture-understanding.md: missing worker loop ${requiredWorkerTerm}`);
+  }
 }
 
 function pythonStringSet(source, constantName) {
