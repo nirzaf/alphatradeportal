@@ -91,6 +91,7 @@ jobs:
           export RUSTFS_SECRET_KEY=ci-only-rustfs-secret
           export RUSTFS_PUBLIC_URL=http://localhost:9000
           export GRAFANA_ADMIN_PASSWORD=ci-only-grafana
+          export GRAFANA_POSTGRES_PASSWORD=ci-only-grafana-postgres
           export SEED_ADMIN_EMAIL=ci-admin@example.test
           export SEED_ADMIN_PASSWORD=ci-only-seed-password
           docker compose -f docker-compose.test.yml config --quiet
