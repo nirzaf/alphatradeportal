@@ -1,6 +1,8 @@
 """High-quality PDF invoice generator for approved Alpha Trade orders using ReportLab."""
 from decimal import Decimal
 import io
+from pathlib import Path
+import re
 from typing import Any
 
 from reportlab.lib import colors
@@ -9,6 +11,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch, mm
 from reportlab.platypus import (
     HRFlowable,
+    Image as ReportLabImage,
     KeepTogether,
     Paragraph,
     SimpleDocTemplate,
@@ -24,6 +27,50 @@ BRAND_MUTED = colors.HexColor("#64748B")    # Slate 500
 BRAND_BG_LIGHT = colors.HexColor("#F8FAFC") # Slate 50
 BRAND_BORDER = colors.HexColor("#E2E8F0")   # Slate 200
 BRAND_SUCCESS = colors.HexColor("#059669")  # Emerald 600
+
+INVOICE_LOGO_PATH = Path(__file__).resolve().parents[2] / "assets" / "atc-logo-transparent.png"
+LEGACY_INVOICE_EMAIL = "mail@quadrate.lk"
+OFFICIAL_INVOICE_EMAIL = "mail@alphatradecentre.com"
+DEFAULT_COMPANY_INFO = {
+    "name": "ALPHA TRADE CENTRE (PVT) LTD",
+    "tagline": "Wholesale Trade & Distribution Platform",
+    "address": "100 Commercial Road, Colombo 01, Sri Lanka",
+    "email": OFFICIAL_INVOICE_EMAIL,
+    "support": "support@alphatrade.lk",
+    "phone": "+94 11 234 5678",
+    "reg_no": "PV-00239481",
+}
+
+
+def _sanitize_invoice_company_info(company_info: dict[str, str] | None) -> dict[str, str]:
+    """Return invoice branding without the retired Quadrate contact address."""
+    company = {**DEFAULT_COMPANY_INFO, **(company_info or {})}
+    for key, value in company.items():
+        if not isinstance(value, str):
+            company[key] = str(value)
+            continue
+        company[key] = re.sub(
+            re.escape(LEGACY_INVOICE_EMAIL),
+            OFFICIAL_INVOICE_EMAIL,
+            value,
+            flags=re.IGNORECASE,
+        )
+
+    if not company.get("email", "").strip():
+        company["email"] = OFFICIAL_INVOICE_EMAIL
+    return company
+
+
+def _invoice_logo() -> ReportLabImage | None:
+    """Load the bundled official logo when the backend asset is available."""
+    if not INVOICE_LOGO_PATH.is_file():
+        return None
+    return ReportLabImage(
+        str(INVOICE_LOGO_PATH),
+        width=18 * mm,
+        height=18 * mm,
+        hAlign="LEFT",
+    )
 
 
 def format_currency_lkr(value: Decimal | float | int | str) -> str:
@@ -178,15 +225,7 @@ def generate_order_invoice_pdf(
     story = []
 
     # 1. Header Section: Company info (Left) + Invoice Info (Right)
-    company = company_info or {
-        "name": "ALPHA TRADE CENTRE (PVT) LTD",
-        "tagline": "Wholesale Trade & Distribution Platform",
-        "address": "100 Commercial Road, Colombo 01, Sri Lanka",
-        "email": "mail@quadrate.lk",
-        "support": "support@alphatrade.lk",
-        "phone": "+94 11 234 5678",
-        "reg_no": "PV-00239481",
-    }
+    company = _sanitize_invoice_company_info(company_info)
 
     order_date_str = (
         order.created_at.strftime("%B %d, %Y")
@@ -196,12 +235,31 @@ def generate_order_invoice_pdf(
 
     status_str = getattr(order, "status", "approved").upper()
 
-    company_cell = [
+    company_details = [
         Paragraph(company["name"], style_company_name),
         Paragraph(company["tagline"], style_muted),
-        Paragraph(f"{company['address']} · {company['phone']}", style_muted),
+        Paragraph(company["address"], style_muted),
+        Paragraph(f"Phone: {company['phone']}", style_muted),
         Paragraph(f"Business Reg: {company['reg_no']} · {company['email']}", style_muted),
     ]
+
+    logo = _invoice_logo()
+    if logo is not None:
+        company_cell = Table(
+            [[logo, company_details]],
+            colWidths=[22 * mm, 78 * mm],
+        )
+        company_cell.setStyle(
+            TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ])
+        )
+    else:
+        company_cell = company_details
 
     invoice_meta_cell = [
         Paragraph("TAX INVOICE", style_kicker),
