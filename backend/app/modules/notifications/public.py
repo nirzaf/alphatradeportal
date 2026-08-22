@@ -1,6 +1,6 @@
 """Public façade for the notifications module."""
 from app.modules.notifications.email_outbox import EmailOutbox
-from app.modules.notifications.models import CommunicationDeliveryEvent, Notification
+from app.modules.notifications.models import CommunicationDeliveryEvent, MailTransactionEvent, Notification
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.notifications.outbox import (
     backlog_snapshot,
@@ -22,6 +22,7 @@ from app.modules.notifications.service import create_notification
 __all__ = [
     "EmailOutbox",
     "CommunicationDeliveryEvent",
+    "MailTransactionEvent",
     "Notification",
     "SmsOutbox",
     "backlog_snapshot",

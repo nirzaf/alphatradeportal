@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, JSON, String, Text, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -50,5 +50,41 @@ class CommunicationDeliveryEvent(Base):
     )
     correlation_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class MailTransactionEvent(Base):
+    """Verified provider lifecycle event for Super Admin mail operations.
+
+    Message bodies, attachments, OTPs, provider secrets, tracking IPs, and user
+    agents are intentionally excluded. The provider call ID makes webhook
+    retries idempotent.
+    """
+
+    __tablename__ = "mail_transaction_events"
+    __table_args__ = (
+        Index("ix_mail_transaction_events_occurred_at", "occurred_at"),
+        Index("ix_mail_transaction_events_event_type", "event_type"),
+        Index("ix_mail_transaction_events_provider_email_id", "provider_email_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    provider_call_id: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    provider_email_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False, default="usesend")
+    event_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    sender: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    recipient: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    recipient_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    subject: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    template: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    delivery_key: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    details_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    provider_created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -113,6 +113,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     },
     "notifications": {
         "CommunicationDeliveryEvent",
+        "MailTransactionEvent",
         "EmailOutbox",
         "Notification",
         "SmsOutbox",

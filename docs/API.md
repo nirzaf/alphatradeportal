@@ -297,6 +297,7 @@ authenticated session window.
 | GET | `/api/v1/super-admin/system/health` | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics |
 | GET | `/api/v1/super-admin/image-enhancements/usage` | View bounded AI enhancement job/provider-attempt totals and daily activity for the current month or a supplied UTC date range (maximum 367 days) |
 | GET | `/api/v1/super-admin/communications/usage` | View successful provider-accepted Email and SMS delivery totals for a custom date range or month filter |
+| GET | `/api/v1/super-admin/communications/transactions` | View paginated verified useSend mail lifecycle events with event/search/date filters; elevated Super Admin only |
 | GET | `/api/v1/super-admin/cockpit/summary` | Read the protected Super Admin cockpit summary: period-scoped buyer, commercial-order, catalog/inventory, communication-ledger, queue, health, security, and bounded activity metrics |
 | POST | `/api/v1/super-admin/maintenance/outbox/retry` | Retry terminal outbox entries through the supported audited maintenance contract |
 | POST | `/api/v1/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |
@@ -343,6 +344,14 @@ credential data. The older `/communications/usage` route remains as a
 compatibility view during migration and falls back to historical audit rows
 only when no ledger rows exist for the requested period.
 
+`POST /api/v1/webhooks/usesend` is the public provider callback. It requires
+the signed raw body, matching `X-UseSend-Event` and `X-UseSend-Call` headers,
+and an `X-UseSend-Timestamp` within five minutes. Events are idempotent by
+provider call ID. The mail transaction ledger stores sender/recipient routing,
+subject, template/delivery correlation, status, bounded failure/bounce detail,
+and occurrence time; it never stores bodies, attachments, OTPs, secrets,
+tracking IPs, user agents, or click-query parameters.
+
 The database endpoints are intentionally not a general SQL or CRUD interface.
 The service exposes a fixed SQLAlchemy entity registry, validates all
 search/filter/sort fields against that registry, defaults record pages to 25
@@ -375,7 +384,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `030_business_lifecycle`. Migration 013 adds
+- The backend schema head is `031_mail_transaction_events`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -393,7 +402,8 @@ in the Super Admin audit trail.
   `communication_delivery_events` ledger; migrations 026-028 add localized
   catalog, notification, and SMS fields; migration 029 rebuilds localized
   catalog search indexes; migration 030 adds Buyer status reason/timestamp and
-  status checking plus invoice version/revocation and is the current head.
+  status checking plus invoice version/revocation; migration 031 adds the
+  verified useSend mail transaction event ledger and is the current head.
   Migration 028 adds database check constraints for catalog, order, order-item,
   and email/SMS outbox invariants.
 - Admin products use strict `POST /api/v1/admin/products`, paginated

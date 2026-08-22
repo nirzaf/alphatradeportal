@@ -141,6 +141,7 @@ services:
       DEPLOYED_AT: ${DEPLOYED_AT:-unknown}
       BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
       BUYER_BASE_URL: https://${BASE_DOMAIN:?BASE_DOMAIN is required}
+      USESEND_WEBHOOK_SECRET: ${USESEND_WEBHOOK_SECRET:-}
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
       # Four Uvicorn workers × (5 persistent + 5 overflow) keeps the maximum
       # application pool below PostgreSQL's 100-connection ceiling.

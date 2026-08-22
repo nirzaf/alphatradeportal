@@ -18,6 +18,25 @@ The renderer treats `null`, `undefined`, empty strings, whitespace-only strings,
 
 These fallbacks are maintained for English, Sinhala, and Tamil. Backend producers should pass empty values instead of nullable optional values when the context is already known; the auth-service renderer remains the final safety boundary.
 
+### Provider transaction event contract
+
+When useSend accepts a message, the mailer includes AlphaTrade's template name
+and durable delivery key as provider metadata. The public
+`POST /api/v1/webhooks/usesend` receiver verifies the useSend timestamp and
+HMAC signature before accepting a callback. Replayed callback IDs are handled
+idempotently.
+
+All supported email lifecycle events are retained: queued, sent, delivery
+delayed, delivered, bounced, rejected, rendering failure, complained, failed,
+cancelled, suppressed, opened, and clicked. Super Admin users can search and
+filter the resulting ledger in the Communications section.
+
+The event ledger is deliberately metadata-only. It may retain the provider
+email/call ID, event and status, sender, recipient, subject, template, delivery
+key, timestamps, attempt count, and bounded event-specific diagnostics. It
+never retains message bodies, OTP values, webhook secrets, request IP
+addresses, user-agent strings, or click URL query parameters/fragments.
+
 ---
 
 ## 1. Global Email Design System & Branding Shell

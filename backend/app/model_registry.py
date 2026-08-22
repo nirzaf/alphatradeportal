@@ -22,7 +22,7 @@ from app.modules.media.models import (
     MediaAssetJob,
 )
 from app.modules.notifications.email_outbox import EmailOutbox
-from app.modules.notifications.models import CommunicationDeliveryEvent, Notification
+from app.modules.notifications.models import CommunicationDeliveryEvent, MailTransactionEvent, Notification
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.modules.reporting.models import RetentionSnapshot
 

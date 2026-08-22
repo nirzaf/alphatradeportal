@@ -95,6 +95,31 @@ class CommunicationUsageOut(BaseModel):
     total_sent: int = Field(alias="totalSent")
 
 
+class MailTransactionEventOut(BaseModel):
+    id: int
+    provider_email_id: str = Field(alias="providerEmailId")
+    event_type: str = Field(alias="eventType")
+    status: str
+    sender: str | None = None
+    recipient: str | None = None
+    recipient_count: int = Field(alias="recipientCount")
+    subject: str | None = None
+    template: str | None = None
+    delivery_key: str | None = Field(default=None, alias="deliveryKey")
+    details: dict[str, Any] | None = None
+    occurred_at: datetime = Field(alias="occurredAt")
+    attempt: int
+
+
+class MailTransactionListOut(BaseModel):
+    items: list[MailTransactionEventOut]
+    page: int
+    limit: int
+    total_count: int = Field(alias="totalCount")
+    next_page: int | None = Field(alias="nextPage")
+    event_counts: dict[str, int] = Field(alias="eventCounts")
+
+
 class AuditLogOut(BaseModel):
     source: str
     event_type: str

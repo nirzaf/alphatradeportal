@@ -161,6 +161,51 @@ async def test_communication_usage_reports_successful_email_and_sms_counts(api_c
 
 
 @pytest.mark.asyncio
+async def test_mail_transactions_are_filterable_and_super_admin_only(api_client):
+    async with engine.begin() as connection:
+        await connection.execute(text("""
+            INSERT INTO mail_transaction_events
+                (provider_call_id,provider_email_id,provider,event_type,status,sender,recipient,
+                 recipient_count,subject,template,delivery_key,details_json,provider_created_at,
+                 occurred_at,attempt,received_at)
+            VALUES
+                ('call-int-delivered','email-int-1','usesend','email.delivered','DELIVERED',
+                 'mail@alphatradecentre.com','buyer@example.test',1,'Order approved','order-status',
+                 'email-outbox:integration','{}'::jsonb,'2026-08-22T08:00:00Z',
+                 '2026-08-22T08:00:01Z',1,'2026-08-22T08:00:02Z'),
+                ('call-int-bounced','email-int-2','usesend','email.bounced','BOUNCED',
+                 'mail@alphatradecentre.com','invalid@example.test',1,'Account notice','buyer-status',
+                 'email-outbox:integration-2','{"type":"Permanent","subType":"NoEmail"}'::jsonb,
+                 '2026-08-22T09:00:00Z','2026-08-22T09:00:01Z',1,'2026-08-22T09:00:02Z')
+            ON CONFLICT (provider_call_id) DO NOTHING
+        """))
+
+    response = await api_client.get(
+        "/api/super-admin/communications/transactions?search=buyer@example.test",
+        headers=AUTH,
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["totalCount"] == 1
+    assert payload["items"][0]["providerEmailId"] == "email-int-1"
+    assert payload["items"][0]["eventType"] == "email.delivered"
+    assert payload["eventCounts"]["email.delivered"] >= 1
+
+    bounced = await api_client.get(
+        "/api/super-admin/communications/transactions?event_type=email.bounced",
+        headers=AUTH,
+    )
+    assert bounced.status_code == 200
+    assert bounced.json()["items"][0]["details"]["subType"] == "NoEmail"
+
+    denied = await api_client.get(
+        "/api/super-admin/communications/transactions",
+        headers=BUYER_AUTH,
+    )
+    assert denied.status_code in {401, 403}
+
+
+@pytest.mark.asyncio
 async def test_cockpit_summary_requires_super_admin_and_rejects_invalid_period(api_client):
     unauthorized = await api_client.get(
         "/api/v1/super-admin/cockpit/summary?date_from=2026-08-01&date_to=2026-08-31",

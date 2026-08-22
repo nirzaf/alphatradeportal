@@ -2,7 +2,7 @@
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-08-20
-> **Backend migration head:** `030_business_lifecycle`
+> **Backend migration head:** `031_mail_transaction_events`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -79,6 +79,7 @@ Core required values include:
 - `INTERNAL_MAIL_TOKEN`;
 - `INTERNAL_AUTH_ADMIN_TOKEN`;
 - `INVOICE_SIGNING_SECRET`, dedicated and at least 32 characters;
+- `USESEND_WEBHOOK_SECRET`, dedicated and at least 32 characters when useSend is active;
 - `BASE_DOMAIN`;
 - `AUTH_JWT_ISSUER`; and
 - `AUTH_TRUSTED_ORIGINS`.
@@ -89,7 +90,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 
 ### Mail
 
-- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY` and a valid `USESEND_FROM` mailbox or alias.
+- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, a valid `USESEND_FROM` mailbox or alias, and a matching `USESEND_WEBHOOK_SECRET` configured on the provider webhook.
 - `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.
@@ -116,7 +117,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `030_business_lifecycle`.
+The current Alembic head is `031_mail_transaction_events`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger.
 
 Verify source and live migration state:
 
@@ -129,7 +130,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-Both values must be `030_business_lifecycle`.
+Both values must be `031_mail_transaction_events`.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every

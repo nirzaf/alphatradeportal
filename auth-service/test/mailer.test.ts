@@ -56,6 +56,7 @@ test("UseSend payload uses the approved mailbox and Base64 inline logo attachmen
   assert.deepEqual(payload.to, ["buyer@example.com"]);
   assert.equal(payload.attachments[0].content, Buffer.from("official-logo").toString("base64"));
   assert.equal(payload.attachments[0].filename, "alpha-trade-centre-logo.png");
+  assert.deepEqual(payload.metadata, {});
 });
 
 test("UseSend delivery sends the durable idempotency key", async (t) => {
@@ -78,7 +79,12 @@ test("UseSend delivery sends the durable idempotency key", async (t) => {
   const request = (globalThis.fetch as any).mock.calls[0]?.arguments[1] as RequestInit;
   assert.equal((request.headers as Record<string, string>)["Authorization"], "Bearer test-usesend-key");
   assert.equal((request.headers as Record<string, string>)["Idempotency-Key"], "email-outbox:usesend-42");
-  assert.equal(JSON.parse(String(request.body)).from, "mail@alphatradecentre.com");
+  const body = JSON.parse(String(request.body));
+  assert.equal(body.from, "mail@alphatradecentre.com");
+  assert.deepEqual(body.metadata, {
+    alphatradeDeliveryKey: "email-outbox:usesend-42",
+    alphatradeTemplate: "order-confirmation",
+  });
 });
 
 test("UseSend delivery falls back to Resend", async (t) => {

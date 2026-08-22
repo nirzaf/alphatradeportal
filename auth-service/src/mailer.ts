@@ -47,8 +47,21 @@ export function resendMessagePayload(to: string, subject: string, text: string, 
   };
 }
 
-export function usesendMessagePayload(to: string, subject: string, text: string, html: string, logoContent: Buffer) {
-  return messagePayload(config.mail.usesendFrom, to, subject, text, html, logoContent);
+export function usesendMessagePayload(
+  to: string,
+  subject: string,
+  text: string,
+  html: string,
+  logoContent: Buffer,
+  metadata: { deliveryKey?: string; template?: MailTemplate } = {},
+) {
+  return {
+    ...messagePayload(config.mail.usesendFrom, to, subject, text, html, logoContent),
+    metadata: {
+      ...(metadata.deliveryKey ? { alphatradeDeliveryKey: metadata.deliveryKey } : {}),
+      ...(metadata.template ? { alphatradeTemplate: metadata.template } : {}),
+    },
+  };
 }
 
 export function mailTransportOptions() {
@@ -117,6 +130,7 @@ async function sendWithUseSend(
   text: string,
   html: string,
   deliveryKey?: string,
+  template?: MailTemplate,
 ): Promise<void> {
   const logoContent = await loadLogoContent();
   const abortController = new AbortController();
@@ -131,7 +145,7 @@ async function sendWithUseSend(
         "User-Agent": "alpha-trade-auth-service/1.0",
         ...(deliveryKey ? { "Idempotency-Key": deliveryKey } : {}),
       },
-      body: JSON.stringify(usesendMessagePayload(to, subject, text, html, logoContent)),
+      body: JSON.stringify(usesendMessagePayload(to, subject, text, html, logoContent, { deliveryKey, template })),
       signal: abortController.signal,
     });
 
@@ -195,7 +209,7 @@ export async function sendTemplateMail(
   }
   if (config.mail.provider === "usesend") {
     try {
-      await sendWithUseSend(to, rendered.subject, rendered.text, rendered.html, context.deliveryKey);
+      await sendWithUseSend(to, rendered.subject, rendered.text, rendered.html, context.deliveryKey, template);
     } catch (primaryError) {
       if (config.mail.fallbackProvider === "resend") {
         try {
