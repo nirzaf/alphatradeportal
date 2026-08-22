@@ -61,6 +61,7 @@ import LogsPanel from "@/components/LogsPanel";
 import ImageEnhancementUsagePanel from "@/components/ImageEnhancementUsagePanel";
 import CommunicationUsagePanel from "@/components/CommunicationUsagePanel";
 import MailTransactionsPanel from "@/components/MailTransactionsPanel";
+import RecoveryPanel from "@/components/RecoveryPanel";
 import CockpitOverview from "@/components/cockpit/CockpitOverview";
 
 type Section =
@@ -73,7 +74,8 @@ type Section =
   | "settings"
   | "health"
   | "enhancement"
-  | "communications";
+  | "communications"
+  | "recovery";
 type PrivilegedAction = {
   title: string;
   confirmation: string;
@@ -90,6 +92,7 @@ const sections: Section[] = [
   "health",
   "enhancement",
   "communications",
+  "recovery",
 ];
 const isSection = (value: string | null): value is Section =>
   sections.includes(value as Section);
@@ -961,6 +964,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     ["communications", MessagesSquare, t("communicationUsage")],
     ["settings", Settings, t("systemSettings")],
     ["health", ClipboardList, t("systemHealth")],
+    ["recovery", Archive, t("backupRecovery")],
   ];
 
   return (
@@ -1775,6 +1779,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           )}
           {section === "enhancement" && <ImageEnhancementUsagePanel />}
           {section === "communications" && <><CommunicationUsagePanel /><MailTransactionsPanel /></>}
+          {section === "recovery" && <RecoveryPanel onStepUpRequired={onStepUpRequired} />}
           {section === "health" && (
             <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">

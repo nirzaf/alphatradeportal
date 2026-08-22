@@ -1,0 +1,11 @@
+[Unit]
+Description=Create an encrypted AlphaTrade PostgreSQL archive
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ckc/scripts/backup-postgres-archive.sh
+EnvironmentFile=/etc/ckc-backup.env
+User=root
+TimeoutStartSec=24h
