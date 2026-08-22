@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-21
 >
-> **Expected migration head:** `031_mail_transaction_events`
+> **Expected migration head:** `032_mail_transaction_correlation`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "031_mail_transaction_events"
+test "$(python3 scripts/migration_head.py)" = "032_mail_transaction_correlation"
 ```
 
 The migration helper derives the single head from revision/down-revision

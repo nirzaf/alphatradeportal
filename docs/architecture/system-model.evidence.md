@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `031_mail_transaction_events`
+> **Backend migration head:** `032_mail_transaction_correlation`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -81,7 +81,7 @@ reporting -> buyers, catalog, notifications, orders
 
 | Claim | Confidence | Evidence |
 | --- | --- | --- |
-| The current single Alembic head is `031_mail_transaction_events` | Source-confirmed | [Migration 031](../../backend/app/migrations/versions/031_mail_transaction_events.py), [migration-head helper](../../scripts/migration_head.py) |
+| The current single Alembic head is `032_mail_transaction_correlation` | Source-confirmed | [Migration 032](../../backend/app/migrations/versions/032_mail_transaction_correlation.py), [migration-head helper](../../scripts/migration_head.py) |
 | Migration 025 constrains order/outbox states and price, stock, quantity, fulfilment, and retry values | Source-confirmed | [Migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py), [reliability tests](../../backend/tests/test_reliability_invariants.py) |
 | Request-scoped database sessions commit on success and roll back on exceptions | Source-confirmed | [Database module](../../backend/app/platform/database/database.py) |
 | Pool acquisition, connection, command, readiness, and object-storage waits are bounded | Source-confirmed | [Settings](../../backend/app/platform/settings/config.py), [database module](../../backend/app/platform/database/database.py), [health routes](../../backend/app/platform/http/health.py), [object storage](../../backend/app/platform/storage/object_storage.py) |

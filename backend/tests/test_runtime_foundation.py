@@ -9,6 +9,7 @@ from app.config import settings
 from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement
 from app.modules.administration.runtime_settings import SystemSetting
 from app.platform.auth.access import (
+    SUPER_ADMIN_ELEVATION_TTL_SECONDS,
     SUPER_ADMIN_STEP_UP_TTL_SECONDS,
     require_active_user,
     require_recent_super_admin,
@@ -176,7 +177,16 @@ async def test_active_user_and_role_gates_cover_admin_and_super_admin_paths():
     with pytest.raises(HTTPException, match="ADMIN_MFA_REQUIRED"):
         await require_role("admin")(admin, {"mfa": False})
     assert await require_role("admin")(admin, {"mfa": True}) is admin
-    assert await require_role("admin")(super_admin, {"mfa": False, "super_admin_elevated": True}) is super_admin
+    now = int(datetime.now(timezone.utc).timestamp())
+    assert await require_role("admin")(
+        super_admin,
+        {
+            "mfa": False,
+            "super_admin_elevated": True,
+            "super_admin_elevated_at": now,
+            "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
+        },
+    ) is super_admin
     assert await require_role("buyer")(buyer, {}) is buyer
 
 
@@ -192,29 +202,55 @@ async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(
         with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_REQUIRED"):
             await require_super_admin(super_admin, identity)
     with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_EXPIRED"):
-        await require_super_admin(super_admin, {"super_admin_elevated": True, "super_admin_elevated_until": 1})
-    assert await require_super_admin(
-        super_admin,
-        {"super_admin_elevated": True, "super_admin_elevated_until": future},
-    ) is super_admin
+        await require_super_admin(
+            super_admin,
+            {
+                "super_admin_elevated": True,
+                "super_admin_elevated_at": future - 300,
+                "super_admin_elevated_until": 1,
+            },
+        )
+    valid = {
+        "super_admin_elevated": True,
+        "super_admin_elevated_at": future,
+        "super_admin_elevated_until": future + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
+    }
+    with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_INVALID"):
+        await require_super_admin(super_admin, valid)
+    valid["super_admin_elevated_at"] = future - 300
+    valid["super_admin_elevated_until"] = future - 300 + SUPER_ADMIN_ELEVATION_TTL_SECONDS
+    assert await require_super_admin(super_admin, valid) is super_admin
+    with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_INVALID"):
+        await require_super_admin(
+            super_admin,
+            {
+                **valid,
+                "super_admin_elevated_until": valid["super_admin_elevated_at"] + SUPER_ADMIN_ELEVATION_TTL_SECONDS + 31,
+            },
+        )
 
 
 @pytest.mark.asyncio
 async def test_super_admin_mutation_gate_requires_fresh_step_up_inside_seven_day_session():
     super_admin = make_user(role="super_admin")
     now = int(datetime.now(timezone.utc).timestamp())
+    valid_identity = {
+        "super_admin_elevated": True,
+        "super_admin_elevated_at": now,
+        "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
+    }
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
-        await require_recent_super_admin(super_admin, {})
+        await require_recent_super_admin(super_admin, {**valid_identity, "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS - 1})
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
         await require_recent_super_admin(
             super_admin,
-            {"super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS - 1},
+            {**valid_identity, "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS - 1},
         )
     assert await require_recent_super_admin(
-        super_admin, {"super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS + 1}
+        super_admin, {**valid_identity, "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS + 1}
     ) is super_admin
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
-        await require_recent_super_admin(super_admin, {"super_admin_elevated_at": now + 31})
+        await require_recent_super_admin(super_admin, {**valid_identity, "super_admin_elevated_at": now + 31})
 
 
 def test_product_image_properties_cover_legacy_original_and_approved_urls():

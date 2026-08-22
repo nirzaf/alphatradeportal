@@ -106,6 +106,7 @@ class MailTransactionEventOut(BaseModel):
     subject: str | None = None
     template: str | None = None
     delivery_key: str | None = Field(default=None, alias="deliveryKey")
+    correlation_id: str | None = Field(default=None, alias="correlationId")
     details: dict[str, Any] | None = None
     occurred_at: datetime = Field(alias="occurredAt")
     attempt: int

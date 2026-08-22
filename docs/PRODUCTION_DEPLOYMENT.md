@@ -2,7 +2,7 @@
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `031_mail_transaction_events`
+> **Backend migration head:** `032_mail_transaction_correlation`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -118,7 +118,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `031_mail_transaction_events`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger.
+The current Alembic head is `032_mail_transaction_correlation`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes.
 
 Verify source and live migration state:
 
@@ -131,7 +131,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-Both values must be `031_mail_transaction_events`.
+Both values must be `032_mail_transaction_correlation`.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every

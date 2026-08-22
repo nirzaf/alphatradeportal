@@ -4,7 +4,8 @@ import json
 import time
 
 from app.platform.settings.config import settings
-from .conftest import FakeResult, queue_session
+from sqlalchemy.dialects import postgresql
+from .conftest import FakeResult, FakeSession, queue_session
 
 
 def signed_headers(payload: dict, *, timestamp: int | None = None, secret: str | None = None):
@@ -41,6 +42,7 @@ def mail_event() -> dict:
             "metadata": {
                 "alphatradeDeliveryKey": "email-outbox:42",
                 "alphatradeTemplate": "order-status",
+                "alphatradeCorrelationId": "corr-mail-1",
             },
         },
         "attempt": 1,
@@ -50,10 +52,13 @@ def mail_event() -> dict:
 def test_usesend_webhook_accepts_verified_event_and_is_idempotent(client):
     payload = mail_event()
     raw, headers = signed_headers(payload)
-    queue_session(client, FakeResult(value=101))
+    session = FakeSession([FakeResult(value=101)])
+    client.sessions.append(session)
     first = client.post("/api/v1/webhooks/usesend", content=raw, headers=headers)
     assert first.status_code == 200
     assert first.json() == {"accepted": True, "duplicate": False}
+    compiled = session.statements[0].compile(dialect=postgresql.dialect())
+    assert compiled.params["correlation_id"] == "corr-mail-1"
 
     queue_session(client, FakeResult(value=None))
     duplicate = client.post("/api/v1/webhooks/usesend", content=raw, headers=headers)

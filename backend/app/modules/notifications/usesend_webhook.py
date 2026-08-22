@@ -138,6 +138,7 @@ async def store_usesend_email_event(db: AsyncSession, envelope: UseSendWebhookEn
             subject=_safe_text(data.get("subject"), 500),
             template=_safe_text(metadata.get("alphatradeTemplate"), 80),
             delivery_key=_safe_text(metadata.get("alphatradeDeliveryKey"), 180),
+            correlation_id=_safe_text(metadata.get("alphatradeCorrelationId"), 64),
             details_json=_safe_details(envelope.type, data),
             provider_created_at=envelope.created_at,
             occurred_at=_safe_datetime(data.get("occurredAt"), envelope.created_at),

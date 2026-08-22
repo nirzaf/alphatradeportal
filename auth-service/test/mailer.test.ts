@@ -75,7 +75,7 @@ test("UseSend delivery sends the durable idempotency key", async (t) => {
     config.mail.usesendApiKey = originalKey;
   });
 
-  await sendTemplateMail("order-confirmation", "buyer@example.com", { orderNumber: "AT-123" }, { deliveryKey: "email-outbox:usesend-42" });
+  await sendTemplateMail("order-confirmation", "buyer@example.com", { orderNumber: "AT-123" }, { deliveryKey: "email-outbox:usesend-42", correlationId: "corr-mail-42" });
   const request = (globalThis.fetch as any).mock.calls[0]?.arguments[1] as RequestInit;
   assert.equal((request.headers as Record<string, string>)["Authorization"], "Bearer test-usesend-key");
   assert.equal((request.headers as Record<string, string>)["Idempotency-Key"], "email-outbox:usesend-42");
@@ -84,6 +84,7 @@ test("UseSend delivery sends the durable idempotency key", async (t) => {
   assert.deepEqual(body.metadata, {
     alphatradeDeliveryKey: "email-outbox:usesend-42",
     alphatradeTemplate: "order-confirmation",
+    alphatradeCorrelationId: "corr-mail-42",
   });
 });
 

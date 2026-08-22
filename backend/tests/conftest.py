@@ -58,9 +58,11 @@ class FakeSession:
         self.results = list(results)
         self.added = []
         self.deleted = []
+        self.statements = []
 
     async def execute(self, *_args, **_kwargs):
         statement = _args[0] if _args else None
+        self.statements.append(statement)
         column_descriptions = getattr(statement, "column_descriptions", ())
         is_runtime_settings_query = any(
             description.get("entity") is SystemSetting for description in column_descriptions

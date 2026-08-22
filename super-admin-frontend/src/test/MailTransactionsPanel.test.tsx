@@ -22,6 +22,7 @@ describe("MailTransactionsPanel", () => {
         subject: "Order update",
         template: "order-status",
         deliveryKey: "email-outbox:1",
+        correlationId: "corr-mail-1",
         details: { type: "Permanent", subType: "NoEmail" },
         occurredAt: "2026-08-22T08:00:00Z",
         attempt: 1,

@@ -37,6 +37,7 @@ async def test_mail_transactions_apply_bounded_defaults_and_prefix_search():
         subject="Order approved",
         template="order-status",
         delivery_key="delivery-1",
+        correlation_id="corr-mail-1",
         details_json={"source": "usesend"},
         occurred_at=datetime(2026, 8, 22, tzinfo=timezone.utc),
         attempt=1,
@@ -60,6 +61,7 @@ async def test_mail_transactions_apply_bounded_defaults_and_prefix_search():
 
     assert response.total_count == 1
     assert response.items[0].provider_email_id == "email-1"
+    assert response.items[0].correlation_id == "corr-mail-1"
     assert response.next_page is None
 
 

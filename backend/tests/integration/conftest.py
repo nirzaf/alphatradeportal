@@ -22,13 +22,16 @@ async def reset_database(monkeypatch):
         if subject is None:
             raise AssertionError(f"Unexpected integration token: {token}")
         now = int(time.time())
+        stale_at = now - 3600
         return {
             "sub": subject,
             "email": f"{subject}@example.test",
             "mfa": token == "admin-token",
             "super_admin_elevated": token in {"super-token", "stale-super-token"},
-            "super_admin_elevated_at": now if token == "super-token" else now - 604801,
-            "super_admin_elevated_until": now + 900 if token in {"super-token", "stale-super-token"} else None,
+            "super_admin_elevated_at": now if token == "super-token" else stale_at,
+            "super_admin_elevated_until": (
+                now + 7 * 24 * 60 * 60 if token == "super-token" else stale_at + 7 * 24 * 60 * 60
+            ) if token in {"super-token", "stale-super-token"} else None,
         }
 
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", verify_test_token)
