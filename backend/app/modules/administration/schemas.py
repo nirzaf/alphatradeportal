@@ -57,16 +57,6 @@ class OrderDecisionOverride(ReasonRequest):
     decision: Literal["approved", "rejected"]
 
 
-class ReservationReconciliationRequest(ReasonRequest):
-    reservation_active: bool
-
-
-class ReservationReconciliationOut(BaseModel):
-    ok: bool
-    order_number: str
-    reservation_active: bool
-
-
 class SettingPatch(ReasonRequest):
     values: dict[str, Any] = Field(min_length=1)
 

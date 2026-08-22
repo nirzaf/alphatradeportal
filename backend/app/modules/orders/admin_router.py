@@ -469,15 +469,6 @@ async def alter_order(
         )
         _validate_reason(item_code, item_custom, label=f"Item '{item.product_name or item.sku}'")
 
-    if has_quantity_reduction and order.inventory_reservation_active is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "INVENTORY_RESERVATION_STATE_UNKNOWN",
-                "message": "Legacy inventory reservation ownership must be reconciled before altering this order.",
-            },
-        )
-
     previous_snapshot = [
         {
             "id": item.id,

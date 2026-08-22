@@ -83,8 +83,8 @@ and [`backend/app/modules/buyers/locations.py`](../backend/app/modules/buyers/lo
   supplied, the server uses its default buyer-cancellation reason.
   Inventory reservations are released exactly once when the order's persisted
   reservation marker is true, history is appended, and staff notifications are
-  created. A nullable legacy marker fails closed with
-  `INVENTORY_RESERVATION_STATE_UNKNOWN` until reconciled.
+  created. The marker is always explicit and is never re-derived from the
+  current runtime inventory setting.
 - `POST /api/v1/admin/orders/{order_id}/alter` is limited to `submitted`
   orders. It permits quantity reduction or line removal, not quantity increases
   or new lines. Approval freezes quantities, prices, and totals; later actual
@@ -203,7 +203,7 @@ Authoritative sources:
 | Orders | Buyer cancellation after dispatch | Rejected by the state machine | `backend/app/modules/orders/state_machine.py` |
 | Orders | Admin alters an approved order | `409 ORDER_ITEMS_FROZEN_AFTER_APPROVAL`; approved commercial lines remain unchanged | `backend/app/modules/orders/admin_router.py` |
 | Orders | Admin removes every line from a submitted order | Submitted becomes rejected; adjustment history remains | `backend/app/modules/orders/admin_router.py` |
-| Inventory | Legacy order has an unknown reservation marker | Cancellation, rejection, dispatch, and quantity reduction fail closed with `409 INVENTORY_RESERVATION_STATE_UNKNOWN`; expiry skips the row pending reconciliation | `backend/app/modules/orders/lifecycle.py`, `reservation_expiry.py` |
+| Inventory | Reservation ownership marker is missing | The database rejects the write; repair the migration/data-integrity issue before retrying the lifecycle operation | `backend/app/modules/orders/models.py`, `030_business_lifecycle_hardening.py` |
 | Invoices | Generated order later cancelled/rejected | Current invoice is revoked, stale URL cleared, cached asset archived for retryable cleanup, and all download paths return unavailable | `backend/app/modules/orders/lifecycle.py`, `invoice_cleanup.py`, `router.py` |
 | Invoices | Rejected order is reapproved | A new version/token is issued; the old signed token cannot revive | `backend/app/modules/orders/invoice_tokens.py`, `lifecycle.py` |
 | Accounts | Business approval with unverified optional email | Buyer may become active; approval does not change Better Auth email verification | `backend/app/modules/buyers/lifecycle.py` |

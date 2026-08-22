@@ -73,7 +73,7 @@ dependencies).
 - **Super Admin routes** (`/api/v1/super-admin/**`) require the `super_admin`
   role and a valid email-OTP `super_admin_elevated` claim
   with a seven-day expiry (`SUPER_ADMIN_ELEVATION_REQUIRED` otherwise).
-  Mutations use the same seven-day session elevation. Missing, expired, or
+  Mutations additionally require a fresh 15-minute step-up timestamp. Missing, expired, or
   insufficiently fresh elevation fails with the corresponding
   `SUPER_ADMIN_ELEVATION_REQUIRED`, `SUPER_ADMIN_ELEVATION_EXPIRED`, or
   `SUPER_ADMIN_STEP_UP_REQUIRED` code. Mutation bodies require `reason`
@@ -150,7 +150,7 @@ responses retain exact stock regardless of buyer visibility.
 | POST | `/api/v1/orders` | Place an order. `Idempotency-Key` is optional; when supplied, identical payloads replay the stored response for the configured TTL and conflicting payloads are rejected. The buyer SPA (`buyers-frontend/src/api/orders.ts`, `buyers-frontend/src/components/catalog/CartDrawer.tsx`) generates `buyer-order-<uuid>` per cart fingerprint, deduplicates concurrent clicks, and retries ambiguous submissions with the same key |
 | GET | `/api/v1/orders` | Own order history; each row includes `invoice_available: boolean` and `invoice_generated_at: string \| null` |
 | GET | `/api/v1/orders/{order_number}` | Single order detail |
-| POST | `/api/v1/orders/{order_number}/cancel` | Cancel an owned `submitted`, `approved`, or `processing` order before dispatch; buyer reason is optional and defaults to `Cancelled by buyer`; an explicitly owned reservation is released, unknown legacy ownership returns `409 INVENTORY_RESERVATION_STATE_UNKNOWN`, and Admins are notified |
+| POST | `/api/v1/orders/{order_number}/cancel` | Cancel an owned `submitted`, `approved`, or `processing` order before dispatch; buyer reason is optional and defaults to `Cancelled by buyer`; the persisted reservation ownership marker controls release, and Admins are notified |
 | GET | `/api/v1/orders/{order_number}/invoice` | Render a current valid PDF for the owning Buyer or a matching current-version 7-day token; cancelled/rejected/revoked invoices return the safe unavailable response |
 | GET | `/api/v1/invoices/{token}` | Direct time-limited (7-day, configured-secret-signed) inline PDF view from SMS/email links |
 
@@ -266,9 +266,10 @@ Password-recovery and later phone-change OTPs remain SMS-only.
 ### Super Admin (backend)
 
 All `/api/v1/super-admin/*` routes require the `super_admin` role and a valid
-seven-day email-OTP elevation. Mutations retain reason and server-validated
-typed confirmation requirements, but do not request another OTP during that
-authenticated session window.
+seven-day email-OTP elevation. Mutations additionally require a fresh 15-minute
+step-up timestamp, plus their reason and server-validated typed confirmation.
+This step-up does not issue another OTP; a new email OTP is required only after
+the seven-day session elevation expires.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -281,7 +282,6 @@ authenticated session window.
 | POST | `/api/v1/super-admin/users/bulk-status` | Bulk status change (up to 100 users) |
 | GET | `/api/v1/super-admin/orders` | List approved/rejected orders eligible for override, including impact preview |
 | POST | `/api/v1/super-admin/orders/{order_id}/override-decision` | Override an approved decision to rejected or a rejected decision to approved |
-| POST | `/api/v1/super-admin/orders/{order_id}/reservation-reconciliation` | Resolve a legacy `NULL` reservation marker on a submitted/approved/processing order from reviewed evidence; requires recent elevation, reason, and `RECONCILE <order-number>` confirmation; never changes stock |
 | GET | `/api/v1/super-admin/settings` | Get runtime system settings |
 | PATCH | `/api/v1/super-admin/settings` | Update runtime system settings |
 | GET | `/api/v1/admin/business-content` | Read the approved customer-facing delivery, payment, warehouse, and finance content |
@@ -347,11 +347,17 @@ only when no ledger rows exist for the requested period.
 
 `POST /api/v1/webhooks/usesend` is the public provider callback. It requires
 the signed raw body, matching `X-UseSend-Event` and `X-UseSend-Call` headers,
-and an `X-UseSend-Timestamp` within five minutes. Events are idempotent by
-provider call ID. The mail transaction ledger stores sender/recipient routing,
-subject, template/delivery correlation, status, bounded failure/bounce detail,
-and occurrence time; it never stores bodies, attachments, OTPs, secrets,
-tracking IPs, user agents, or click-query parameters.
+and an `X-UseSend-Timestamp` within five minutes. The request body is streamed
+with a 256 KB application limit and exact bytes are used for HMAC verification;
+the Nginx edge applies a dedicated 300 KB limit and rate limit. Events are
+idempotent by provider call ID. Supported events include queued, sent, delivery
+delayed, delivered, bounced, rejected, rendering failure, complained, failed,
+cancelled, suppressed, opened, clicked, and `webhook.test`. The mail
+transaction ledger stores sender/recipient routing, subject, template/delivery
+correlation, status, bounded failure/bounce detail, and occurrence time; it
+never stores bodies, attachments, OTPs, secrets, tracking IPs, user agents, or
+click-query parameters. Events default to a 30-day query window and are
+retained for 180 days by a bounded daily cleanup configurable from 30–730 days.
 
 The database endpoints are intentionally not a general SQL or CRUD interface.
 The service exposes a fixed SQLAlchemy entity registry, validates all

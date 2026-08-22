@@ -30,6 +30,11 @@ test("production mail configuration rejects invalid providers and missing creden
     config.mail.fallbackProvider = "resend";
     assert.throws(assertProductionSecrets, /RESEND_API_KEY is required when MAIL_FALLBACK_PROVIDER=resend/);
     config.mail.resendApiKey = "test-resend-key";
+    config.mail.usesendApiBaseUrl = "not-a-url";
+    assert.throws(assertProductionSecrets, /USESEND_API_BASE_URL must be a valid URL/);
+    config.mail.usesendApiBaseUrl = "http://mail.example.com/api/v1";
+    assert.throws(assertProductionSecrets, /USESEND_API_BASE_URL must use HTTPS/);
+    config.mail.usesendApiBaseUrl = "https://mail.example.com/api/v1";
     assert.doesNotThrow(assertProductionSecrets);
   } finally {
     for (const key of Object.keys(process.env)) delete process.env[key];

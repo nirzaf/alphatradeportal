@@ -17,13 +17,11 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.platform.observability.audit import AuditEvent
 from app.platform.auth.admin_client import AuthAuditLog
-from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, MailTransactionEvent, SmsOutbox
+from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, MailTransactionEvent, SmsOutbox, USESEND_EVENT_TYPES
 from app.modules.orders.public import (
     Order,
     OrderOverrideError,
-    ReservationReconciliationError,
     override_decision,
-    reconcile_inventory_reservation,
 )
 from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
 from app.modules.media.public import MediaAssetJob
@@ -42,7 +40,7 @@ from app.modules.buyers.public import (
 )
 from app.modules.administration.schemas import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest,
-    ReservationReconciliationOut, ReservationReconciliationRequest, RoleRequest,
+    RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
     ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, CommunicationUsageOut, MailTransactionEventOut, MailTransactionListOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
     StatusRequest, SuperAdminUserList, SuperAdminUserOut,
@@ -723,44 +721,6 @@ async def override_order_decision(order_id: int, body: OrderDecisionOverride, re
     return {"ok": True, "status": body.decision}
 
 
-@router.post(
-    "/orders/{order_id}/reservation-reconciliation",
-    response_model=ReservationReconciliationOut,
-)
-async def reconcile_order_reservation(
-    order_id: int,
-    body: ReservationReconciliationRequest,
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    super_admin: RecentSuperAdmin,
-) -> dict[str, Any]:
-    """Resolve a legacy reservation marker from operator-reviewed evidence."""
-    order_number = await db.scalar(select(Order.order_number).where(Order.id == order_id))
-    if order_number is None:
-        raise HTTPException(status_code=404, detail="ORDER_NOT_FOUND")
-    _require_confirmation(body.confirmation, f"RECONCILE {order_number}")
-    try:
-        order = await reconcile_inventory_reservation(
-            db,
-            order_id=order_id,
-            reservation_active=body.reservation_active,
-            actor_id=super_admin.id,
-            reason=body.reason,
-            request_id=request.headers.get("x-request-id"),
-            ip_address=request.client.host if request.client else None,
-        )
-    except ReservationReconciliationError as exc:
-        raise HTTPException(
-            status_code=404 if exc.code == "ORDER_NOT_FOUND" else 409,
-            detail=exc.code,
-        ) from exc
-    return {
-        "ok": True,
-        "order_number": order.order_number,
-        "reservation_active": bool(order.inventory_reservation_active),
-    }
-
-
 @router.get("/orders")
 async def list_eligible_orders(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -1380,17 +1340,18 @@ async def mail_transactions(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
 ) -> MailTransactionListOut:
+    today = datetime.now(timezone.utc).date()
+    if date_from is None:
+        date_from = date_to - timedelta(days=30) if date_to is not None else today - timedelta(days=30)
+    if date_to is None:
+        date_to = today
     if date_from is not None and date_to is not None and date_to < date_from:
         raise HTTPException(status_code=422, detail="INVALID_COMMUNICATION_DATE_RANGE")
 
     base_conditions = []
     conditions = []
     if event_type:
-        if event_type not in {
-            "email.queued", "email.sent", "email.delivery_delayed", "email.delivered",
-            "email.bounced", "email.rejected", "email.rendering_failure", "email.complained",
-            "email.failed", "email.cancelled", "email.suppressed", "email.opened", "email.clicked",
-        }:
+        if event_type not in USESEND_EVENT_TYPES:
             raise HTTPException(status_code=422, detail="INVALID_MAIL_EVENT_TYPE")
         conditions.append(MailTransactionEvent.event_type == event_type)
     if date_from is not None:
@@ -1405,13 +1366,15 @@ async def mail_transactions(
         )
     normalized_search = search.strip() if search else ""
     if normalized_search:
-        pattern = f"%{normalized_search}%"
+        pattern = f"{normalized_search}%"
         base_conditions.append(
             or_(
                 MailTransactionEvent.recipient.ilike(pattern),
                 MailTransactionEvent.sender.ilike(pattern),
                 MailTransactionEvent.subject.ilike(pattern),
-                MailTransactionEvent.provider_email_id.ilike(pattern),
+                MailTransactionEvent.provider_email_id == normalized_search,
+                MailTransactionEvent.provider_call_id == normalized_search,
+                MailTransactionEvent.delivery_key == normalized_search,
                 MailTransactionEvent.template.ilike(pattern),
             )
         )
@@ -1444,7 +1407,13 @@ async def mail_transactions(
         event="super_admin_mail_transactions_viewed",
         outcome="success",
         request=request,
-        metadata={"page": page, "event_type": event_type, "search_used": bool(normalized_search)},
+        metadata={
+            "page": page,
+            "event_type": event_type,
+            "search_used": bool(normalized_search),
+            "date_from": date_from.isoformat(),
+            "date_to": date_to.isoformat(),
+        },
     )
     return MailTransactionListOut(
         items=[

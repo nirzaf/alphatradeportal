@@ -131,6 +131,17 @@ export function assertProductionSecrets(): void {
   if (config.mail.provider === "usesend" && !config.mail.usesendApiKey) {
     throw new Error("USESEND_API_KEY is required when MAIL_PROVIDER=usesend");
   }
+  if (config.mail.provider === "usesend") {
+    let usesendBaseUrl: URL;
+    try {
+      usesendBaseUrl = new URL(config.mail.usesendApiBaseUrl);
+    } catch {
+      throw new Error("USESEND_API_BASE_URL must be a valid URL when MAIL_PROVIDER=usesend");
+    }
+    if (usesendBaseUrl.protocol !== "https:") {
+      throw new Error("USESEND_API_BASE_URL must use HTTPS when MAIL_PROVIDER=usesend");
+    }
+  }
   if (config.mail.provider === "usesend" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(config.mail.usesendFrom)) {
     throw new Error("USESEND_FROM must be a valid mailbox or alias when MAIL_PROVIDER=usesend");
   }

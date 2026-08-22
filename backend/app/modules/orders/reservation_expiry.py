@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 import time
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
@@ -28,32 +28,6 @@ async def release_expired_reservations(
     effective_now = now or datetime.now(timezone.utc)
     cutoff = effective_now - timedelta(days=settings.reservation_expiry_days)
     limit = batch_size or settings.reservation_expiry_batch_size
-    legacy_unknown_count = (
-        await db.execute(
-            select(func.count())
-            .select_from(Order)
-            .where(
-                Order.status == "submitted",
-                Order.created_at <= cutoff,
-                Order.inventory_reservation_active.is_(None),
-            )
-        )
-    ).scalar_one()
-    if legacy_unknown_count:
-        log_event(
-            action="inventory.reservations.legacy_unknown_detected",
-            status=200,
-            level="WARN",
-            status_code=200,
-            message="Legacy submitted orders require manual reservation review",
-            component="reservation_expiry",
-            job_id=job_id,
-            job_type=job_type,
-            attempt=attempt,
-            count=legacy_unknown_count,
-            cutoff=cutoff.isoformat(),
-        )
-
     orders = (
         await db.execute(
             select(Order)

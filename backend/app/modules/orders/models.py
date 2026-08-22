@@ -25,10 +25,11 @@ class Order(Base):
     total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="submitted")
     item_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    # Nullable only for pre-migration orders whose historical reservation mode
-    # cannot be inferred safely. New orders always persist a concrete value.
-    inventory_reservation_active: Mapped[bool | None] = mapped_column(
-        Boolean, nullable=True
+    # Explicitly records whether this order owns an inventory reservation.
+    # This is an order-level invariant and must not be inferred from the
+    # current runtime inventory setting.
+    inventory_reservation_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
     cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

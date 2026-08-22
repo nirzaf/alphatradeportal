@@ -79,6 +79,7 @@ Core required values include:
 - `INTERNAL_MAIL_TOKEN`;
 - `INTERNAL_AUTH_ADMIN_TOKEN`;
 - `INVOICE_SIGNING_SECRET`, dedicated and at least 32 characters;
+- `USESEND_API_BASE_URL`, an HTTPS useSend API endpoint when useSend is active;
 - `USESEND_WEBHOOK_SECRET`, dedicated and at least 32 characters when useSend is active;
 - `BASE_DOMAIN`;
 - `AUTH_JWT_ISSUER`; and
@@ -90,7 +91,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 
 ### Mail
 
-- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, a valid `USESEND_FROM` mailbox or alias, and a matching `USESEND_WEBHOOK_SECRET` configured on the provider webhook.
+- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, an HTTPS `USESEND_API_BASE_URL`, a valid `USESEND_FROM` mailbox or alias, and a matching `USESEND_WEBHOOK_SECRET` configured on the provider webhook.
 - `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.

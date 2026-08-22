@@ -69,11 +69,14 @@ def upgrade() -> None:
         "orders",
         sa.Column("invoice_version", sa.Integer(), nullable=False, server_default="0"),
     )
-    # Historical orders are intentionally left NULL because the runtime flag
-    # used when each order was submitted cannot be reconstructed safely.
     op.add_column(
         "orders",
-        sa.Column("inventory_reservation_active", sa.Boolean(), nullable=True),
+        sa.Column(
+            "inventory_reservation_active",
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.false(),
+        ),
     )
     op.add_column("orders", sa.Column("invoice_revoked_at", sa.DateTime(timezone=True), nullable=True))
     op.execute(

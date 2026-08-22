@@ -56,7 +56,6 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
     item = OrderItem(id=2, order_id=1, product_id=10, quantity=5, fulfilled_quantity=1, unit_price=Decimal("10.00"))
     product = make_product()
     session = RecordingSession([
-        FakeResult(0),
         FakeResult(rows=[order]),
         FakeResult(rows=[item]),
         FakeResult(rows=[product]),
@@ -86,7 +85,7 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
     assert len([entry for entry in session.added if isinstance(entry, Notification)]) == 1
     assert len([entry for entry in session.added if isinstance(entry, EmailOutbox)]) == 1
     assert len([entry for entry in session.added if isinstance(entry, SmsOutbox)]) == 1
-    order_sql = str(session.statements[1].compile(dialect=postgresql.dialect()))
+    order_sql = str(session.statements[0].compile(dialect=postgresql.dialect()))
     assert "inventory_reservation_active IS true" in order_sql
     assert "FOR UPDATE SKIP LOCKED" in order_sql
     product_statement = next(
@@ -99,7 +98,7 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
 
 @pytest.mark.asyncio
 async def test_order_without_reservation_is_not_expired_when_runtime_inventory_is_enabled(monkeypatch):
-    session = RecordingSession([FakeResult(0), FakeResult(rows=[])])
+    session = RecordingSession([FakeResult(rows=[])])
 
     async def inventory_enabled(_db):
         return {"enable_inventory": True}
@@ -109,33 +108,5 @@ async def test_order_without_reservation_is_not_expired_when_runtime_inventory_i
         inventory_enabled,
     )
     assert await reservation_expiry.release_expired_reservations(session) == 0
-    order_sql = str(session.statements[1].compile(dialect=postgresql.dialect()))
+    order_sql = str(session.statements[0].compile(dialect=postgresql.dialect()))
     assert "inventory_reservation_active IS true" in order_sql
-
-
-@pytest.mark.asyncio
-async def test_legacy_null_reservation_marker_is_reported_but_not_mutated(monkeypatch):
-    events = []
-    session = RecordingSession([FakeResult(2), FakeResult(rows=[])])
-    monkeypatch.setattr(
-        reservation_expiry,
-        "log_event",
-        lambda **event: events.append(event),
-    )
-
-    assert await reservation_expiry.release_expired_reservations(
-        session,
-        job_id="reservation-job-1",
-    ) == 0
-
-    legacy_sql = str(session.statements[0].compile(dialect=postgresql.dialect()))
-    assert "inventory_reservation_active IS NULL" in legacy_sql
-    assert len(
-        [event for event in events if event["action"] == "inventory.reservations.legacy_unknown_detected"]
-    ) == 1
-    warning = next(
-        event for event in events if event["action"] == "inventory.reservations.legacy_unknown_detected"
-    )
-    assert warning["count"] == 2
-    assert warning["job_id"] == "reservation-job-1"
-    assert warning["cutoff"]

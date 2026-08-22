@@ -130,6 +130,30 @@ for (const relativePath of headOwnedDocuments) {
   }
 }
 
+const currentInvariantDocuments = [
+  ...headOwnedDocuments,
+  "docs/API.md",
+  "docs/BUSINESS_LIFECYCLES.md",
+  "docs/DEBUGGING.md",
+  "docs/EDGE_CASE_ANALYSIS_AND_HANDLING.md",
+];
+for (const relativePath of currentInvariantDocuments) {
+  const markdown = readFileSync(resolve(repositoryRoot, relativePath), "utf8");
+  if (/reservation[-_ ]reconciliation|INVENTORY_RESERVATION_STATE_UNKNOWN/i.test(markdown)) {
+    failures.push(`${relativePath}: current documentation still describes removed reservation reconciliation compatibility`);
+  }
+  if (/inventory_reservation_active[\s\S]{0,100}(?:nullable|IS\s+NULL)|(?:nullable|IS\s+NULL)[\s\S]{0,100}inventory_reservation_active/i.test(markdown)) {
+    failures.push(`${relativePath}: current documentation describes nullable inventory reservation ownership`);
+  }
+}
+const currentFeatures = readFileSync(resolve(repositoryRoot, "docs/PROJECT_FEATURES.md"), "utf8");
+if (!/inventory_reservation_active[\s\S]{0,180}NOT NULL/i.test(currentFeatures)) {
+  failures.push("docs/PROJECT_FEATURES.md: missing the non-null inventory reservation ownership contract");
+}
+if (/reads and mutations remain elevated for seven days|same seven-day window for mutations/i.test(currentFeatures)) {
+  failures.push("docs/PROJECT_FEATURES.md: still documents seven-day mutation authorization without step-up");
+}
+
 function pythonStringSet(source, constantName) {
   const match = source.match(new RegExp(`${constantName}\\s*=\\s*\\{([\\s\\S]*?)\\n\\}`));
   if (!match) return [];

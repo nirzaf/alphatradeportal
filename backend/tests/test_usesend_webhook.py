@@ -99,3 +99,26 @@ def test_usesend_webhook_test_event_is_acknowledged_without_database_write(clien
     response = client.post("/api/v1/webhooks/usesend", content=raw, headers=headers)
     assert response.status_code == 200
     assert response.json() == {"accepted": True, "duplicate": False}
+
+
+def test_usesend_webhook_rejects_oversized_body_before_json_or_signature_work(client):
+    queue_session(client, FakeResult())
+    response = client.post(
+        "/api/v1/webhooks/usesend",
+        content=b"x" * 256_001,
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert response.json()["detail"] == "WEBHOOK_PAYLOAD_TOO_LARGE"
+
+
+def test_usesend_webhook_rejects_unsupported_event_type(client):
+    payload = mail_event()
+    payload["type"] = "email.unknown"
+    raw, headers = signed_headers(payload)
+    queue_session(client)
+
+    response = client.post("/api/v1/webhooks/usesend", content=raw, headers=headers)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "WEBHOOK_EVENT_UNSUPPORTED"

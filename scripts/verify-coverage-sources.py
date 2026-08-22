@@ -31,8 +31,26 @@ def git_lines(*arguments: str) -> set[str]:
     return {line for line in result.stdout.splitlines() if line}
 
 
+def changed_tracked_files(*arguments: str) -> set[str]:
+    result = subprocess.run(
+        ["git", *arguments],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    paths: set[str] = set()
+    for line in result.stdout.splitlines():
+        status, _, path = line.partition("\t")
+        if status and status[0] != "D" and path:
+            paths.add(path)
+    return paths
+
+
 def changed_files() -> set[str]:
-    paths = git_lines("diff", "--name-only") | git_lines("diff", "--cached", "--name-only")
+    paths = changed_tracked_files("diff", "--name-status") | changed_tracked_files(
+        "diff", "--cached", "--name-status"
+    )
     paths |= git_lines("ls-files", "--others", "--exclude-standard")
     if subprocess.run(
         ["git", "rev-parse", "--verify", "origin/main"],
@@ -40,7 +58,7 @@ def changed_files() -> set[str]:
         check=False,
         capture_output=True,
     ).returncode == 0:
-        paths |= git_lines("diff", "--name-only", "origin/main...HEAD")
+        paths |= changed_tracked_files("diff", "--name-status", "origin/main...HEAD")
     return paths
 
 

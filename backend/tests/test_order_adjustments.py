@@ -336,32 +336,6 @@ async def test_approved_order_fulfillment_remains_editable_and_uses_row_locks():
 
 
 @pytest.mark.asyncio
-async def test_unknown_legacy_reservation_blocks_quantity_reduction():
-    from fastapi import HTTPException
-
-    order = make_order()
-    order.inventory_reservation_active = None
-    item = make_item()
-    body = OrderAlterationRequest(
-        items=[OrderItemAlteration(item_id=item.id, quantity=3)],
-        reason_code="out_of_stock",
-    )
-
-    with pytest.raises(HTTPException) as exc:
-        await alter_order(
-            order_id=1,
-            body=body,
-            request=MockRequest(),
-            db=AlterMockDB(order, [item]),
-            admin=make_admin(),
-        )
-
-    assert exc.value.status_code == 409
-    assert exc.value.detail["code"] == "INVENTORY_RESERVATION_STATE_UNKNOWN"
-    assert item.quantity == 6
-
-
-@pytest.mark.asyncio
 async def test_alter_locks_order_row_with_for_update():
     admin = make_admin()
     order = make_order()

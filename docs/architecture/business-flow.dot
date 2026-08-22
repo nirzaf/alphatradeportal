@@ -1,4 +1,4 @@
-// ALPHA TRADE CENTRE — implemented business lifecycle (audited 2026-08-21)
+// ALPHA TRADE CENTRE — implemented business lifecycle (audited 2026-08-22)
 digraph business_lifecycle {
   rankdir=LR;
   graph [fontname="Helvetica", splines=true, nodesep=0.4, ranksep=0.7];
@@ -57,6 +57,7 @@ digraph business_lifecycle {
   }
 
   expiry [label="Reservation-expiry worker\nFOR UPDATE SKIP LOCKED", fillcolor="#f1f0f4"];
+  reservation_marker [label="Order ownership marker\nNOT NULL true/false\nset at submit; reused after runtime changes", fillcolor="#e8f7f0"];
   override [label="Elevated Super Admin override\nreason + confirmation", fillcolor="#f1f0f4"];
   inventory [label="Runtime inventory authority\nsubmit: reserve full Q\ncancel/reject: release full Q\ndispatch: deduct shipped; clear full reservation", fillcolor="#f1f0f4"];
   invoice_issue [label="Issue invoice\nversion += 1 + fresh token", fillcolor="#e8f7f0"];
@@ -65,6 +66,7 @@ digraph business_lifecycle {
   providers [label="Workers deliver email/SMS\nafter commit with retry/idempotency", style="rounded,dashed,filled"];
   payment [label="Payment arranged outside portal\ndelivered does not mean paid", style="rounded,dashed,filled"];
   support [label="Damaged/replacement support\noutside order state machine", style="rounded,dashed,filled"];
+  mail_retention [label="Daily bounded mail-event retention\nconfigurable 30–730 days", fillcolor="#f1f0f4"];
 
   expiry -> cancelled_submitted [label="system cancellation"];
   approved -> override;
@@ -74,6 +76,8 @@ digraph business_lifecycle {
   override -> inventory [label="rejected → approved: reserve full Q"];
 
   submitted -> inventory [label="reserve"];
+  submitted -> reservation_marker [label="persist effective ownership"];
+  reservation_marker -> inventory [label="later transitions use marker"];
   rejected_order -> inventory [label="release"];
   cancelled_submitted -> inventory [label="release"];
   cancelled_approved -> inventory [label="release"];
@@ -100,6 +104,7 @@ digraph business_lifecycle {
   cancelled_approved -> durable_effects;
   cancelled_processing -> durable_effects;
   durable_effects -> providers;
+  providers -> mail_retention [label="provider lifecycle ledger", style=dashed];
 
   delivered -> payment [style=dashed];
   delivered -> support [style=dashed];

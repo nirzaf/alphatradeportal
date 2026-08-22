@@ -8,7 +8,13 @@ from fastapi import HTTPException
 from app.config import settings
 from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement
 from app.modules.administration.runtime_settings import SystemSetting
-from app.platform.auth.access import require_active_user, require_recent_super_admin, require_role, require_super_admin
+from app.platform.auth.access import (
+    SUPER_ADMIN_STEP_UP_TTL_SECONDS,
+    require_active_user,
+    require_recent_super_admin,
+    require_role,
+    require_super_admin,
+)
 from app.modules.administration import runtime_settings
 from app.modules.catalog.service import (
     _build_search_condition,
@@ -16,12 +22,38 @@ from app.modules.catalog.service import (
     normalized_image_urls,
 )
 from app.platform.settings.secrets import decrypt_secret, encrypt_secret
+from app.platform.settings.config import Settings
 from sqlalchemy.dialects import postgresql
 
 from .conftest import FakeResult, FakeSession, make_user
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_production_usesend_requires_a_dedicated_webhook_secret():
+    base = {
+        "environment": "production",
+        "internal_mail_token": "production-mail-token",
+        "auth_jwt_issuer": "https://api.example.com",
+        "invoice_signing_secret": "i" * 32,
+        "mail_provider": "usesend",
+    }
+
+    with pytest.raises(ValueError, match="USESEND_WEBHOOK_SECRET"):
+        Settings(**base, usesend_webhook_secret="change-me")
+    with pytest.raises(ValueError, match="USESEND_WEBHOOK_SECRET"):
+        Settings(**base, usesend_webhook_secret="short")
+    assert Settings(**base, usesend_webhook_secret="s" * 32).mail_transaction_retention_days == 180
+
+    with pytest.raises(ValueError, match="USESEND_WEBHOOK_SECRET must be at least 32"):
+        Settings(
+            environment="production",
+            internal_mail_token="production-mail-token",
+            auth_jwt_issuer="https://api.example.com",
+            invoice_signing_secret="i" * 32,
+            usesend_webhook_secret="short",
+        )
 
 
 class RuntimeSession(FakeSession):
@@ -168,16 +200,21 @@ async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(
 
 
 @pytest.mark.asyncio
-async def test_super_admin_mutation_gate_accepts_seven_day_session_elevation():
+async def test_super_admin_mutation_gate_requires_fresh_step_up_inside_seven_day_session():
     super_admin = make_user(role="super_admin")
     now = int(datetime.now(timezone.utc).timestamp())
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
         await require_recent_super_admin(super_admin, {})
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
-        await require_recent_super_admin(super_admin, {"super_admin_elevated_at": now - 604801})
+        await require_recent_super_admin(
+            super_admin,
+            {"super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS - 1},
+        )
     assert await require_recent_super_admin(
-        super_admin, {"super_admin_elevated_at": now - 604799}
+        super_admin, {"super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS + 1}
     ) is super_admin
+    with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
+        await require_recent_super_admin(super_admin, {"super_admin_elevated_at": now + 31})
 
 
 def test_product_image_properties_cover_legacy_original_and_approved_urls():
