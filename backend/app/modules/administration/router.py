@@ -23,6 +23,7 @@ from app.modules.orders.public import (
     OrderOverrideError,
     override_decision,
 )
+from app.modules.orders.state_machine import ORDER_STATUSES
 from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
 from app.modules.media.public import MediaAssetJob
 from app.modules.administration.runtime_settings import (
@@ -727,10 +728,15 @@ async def list_eligible_orders(
     _super_admin: SuperAdmin,
     page: Annotated[int, Query(ge=1)] = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
-    decision: Annotated[Literal["approved", "rejected"] | None, Query()] = None,
+    decision: Annotated[str | None, Query()] = None,
     search: Annotated[str | None, Query(max_length=190)] = None,
 ) -> dict[str, Any]:
-    conditions = [Order.status.in_([decision] if decision else ["approved", "rejected"])]
+    if decision is not None and decision not in ORDER_STATUSES:
+        raise HTTPException(status_code=422, detail="INVALID_ORDER_STATUS")
+
+    conditions = []
+    if decision:
+        conditions.append(Order.status == decision)
     if search:
         pattern = f"%{search.strip()}%"
         conditions.append(
@@ -762,14 +768,18 @@ async def list_eligible_orders(
                 "currency": order.currency,
                 "item_count": order.item_count,
                 "created_at": order.created_at,
-                "impact": {
-                    "next_status": "rejected" if order.status == "approved" else "approved",
-                    "inventory": "release_reservation" if order.status == "approved" else "reserve_stock",
-                    "buyer_notification": True,
-                    "email_outbox": True,
-                    "sms_outbox": True,
-                    "invoice": "revoke" if order.status == "approved" else "issue_new_version",
-                },
+                "impact": (
+                    {
+                        "next_status": "rejected" if order.status == "approved" else "approved",
+                        "inventory": "release_reservation" if order.status == "approved" else "reserve_stock",
+                        "buyer_notification": True,
+                        "email_outbox": True,
+                        "sms_outbox": True,
+                        "invoice": "revoke" if order.status == "approved" else "issue_new_version",
+                    }
+                    if order.status in {"approved", "rejected"}
+                    else None
+                ),
             }
             for order in orders
         ],

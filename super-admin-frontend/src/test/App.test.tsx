@@ -171,6 +171,28 @@ describe("super-admin portal", () => {
     expect(auditEventType.getAttribute("autocomplete")).toBe("off");
   });
 
+  it("lists every order status while keeping overrides limited to eligible decisions", async () => {
+    vi.mocked(api.orders).mockResolvedValueOnce({
+      items: [
+        { id: 1, order_number: "AT-ALL-ORDERS-SUBMITTED", business: "Buyer One", contact: "Contact One", status: "submitted", total: "100.00", currency: "LKR", item_count: 1, created_at: "2026-08-22T00:00:00Z", impact: null },
+        { id: 2, order_number: "AT-ALL-ORDERS-APPROVED", business: "Buyer Two", contact: "Contact Two", status: "approved", total: "200.00", currency: "LKR", item_count: 2, created_at: "2026-08-21T00:00:00Z", impact: { next_status: "rejected", inventory: "release_reservation", buyer_notification: true, email_outbox: true, sms_outbox: true, invoice: "revoke" } },
+        { id: 3, order_number: "AT-ALL-ORDERS-CANCELLED", business: "Buyer Three", contact: "Contact Three", status: "cancelled", total: "300.00", currency: "LKR", item_count: 3, created_at: "2026-08-20T00:00:00Z", impact: null },
+      ],
+      page: 1,
+      limit: 10,
+      totalCount: 3,
+      nextPage: null,
+    });
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Orders" }));
+
+    expect(await screen.findByText("AT-ALL-ORDERS-SUBMITTED")).toBeTruthy();
+    expect(screen.getAllByText("Submitted").length).toBeGreaterThan(1);
+    expect(screen.getByText("Approved", { selector: "td" })).toBeTruthy();
+    expect(screen.getByText("Cancelled", { selector: "td" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Override order decision" })).toHaveLength(1);
+  });
+
   it("monitors, pauses, exports, and traces live logs", async () => {
     render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Live logs" }));

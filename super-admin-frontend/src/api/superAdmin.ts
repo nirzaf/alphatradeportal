@@ -4,7 +4,11 @@ import type { components } from "@alphatrade/shared";
 
 export type ManagedUser = { id: number | null; auth_user_id: string; email: string | null; name: string | null; business_name: string | null; role: string | null; status: string | null; status_reason?: string | null; status_changed_at?: string | null; email_verified: boolean; mfa_enabled: boolean; session_count: number; last_active_at?: string | null };
 export type Audit = { source: string; event_type: string; outcome?: string | null; actor_id?: number | null; target_id?: string | null; reason?: string | null; created_at?: string | null };
-export type EligibleOrder = { id: number; order_number: string; business: string | null; contact: string | null; status: "approved" | "rejected"; total: string; currency: string; item_count: number; created_at: string; impact: { next_status: string; inventory: string; buyer_notification: boolean; email_outbox: boolean; sms_outbox: boolean; invoice: "revoke" | "issue_new_version" } };
+export type OrderStatus = "submitted" | "approved" | "rejected" | "processing" | "dispatched" | "delivered" | "cancelled";
+export type OrderImpact = { next_status: string; inventory: string; buyer_notification: boolean; email_outbox: boolean; sms_outbox: boolean; invoice: "revoke" | "issue_new_version" };
+export type SuperAdminOrder = { id: number; order_number: string; business: string | null; contact: string | null; status: OrderStatus; total: string; currency: string; item_count: number; created_at: string; impact: OrderImpact | null };
+/** @deprecated Use SuperAdminOrder. Kept as a compatibility alias for consumers of the API module. */
+export type EligibleOrder = SuperAdminOrder;
 export type ImageEnhancementSummary = { queued: number; processing: number; failed: number; lastError: string | null };
 export type ImageEnhancementUsageDay = { date: string; requested: number; providerAttempts: number; completed: number; failed: number };
 export type ImageEnhancementUsage = { dateFrom: string; dateTo: string; requested: number; providerAttempts: number; completed: number; failed: number; queued: number; processing: number; statusBreakdown: Record<string, number>; daily: ImageEnhancementUsageDay[] };

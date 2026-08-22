@@ -5562,7 +5562,7 @@ export interface operations {
             query?: {
                 page?: number;
                 limit?: number;
-                decision?: ("approved" | "rejected") | null;
+                decision?: string | null;
                 search?: string | null;
             };
             header?: never;
