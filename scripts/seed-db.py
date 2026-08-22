@@ -24,7 +24,6 @@ CATEGORY_NAMES = (
 
 PRODUCTS = [
     ("ATC-TEA-100", "Ceylon Premium Tea Bags", "GENERAL HOUSEHOLDS", "Premium Ceylon black tea bags packed in high-quality boxes.", "100 bags x 12 boxes", 12850, 14200, 124, "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=700&q=85", "Best seller", 2, 1),
-    ("ATC-OIL-1L", "Pure Coconut Oil", "GENERAL HOUSEHOLDS", "100% pure cold-pressed Sri Lankan coconut oil for cooking.", "1L x 12 bottles", 18600, None, 68, "https://images.unsplash.com/photo-1621939514649-280e2ee25f60?auto=format&fit=crop&w=700&q=85", "New", 1, 2),
     ("ATC-CAS-250", "Roasted Cashew Nuts", "GENERAL HOUSEHOLDS", "Oven roasted whole cashew nuts lightly salted for snacking.", "250g x 24 packs", 22400, 24800, 42, "https://images.unsplash.com/photo-1509912762294-a3ec5c8bf944?auto=format&fit=crop&w=700&q=85", "10% off", 1, 3),
     ("ATC-RICE-5K", "Basmati Rice - Extra Long", "GENERAL HOUSEHOLDS", "Aromatic extra long grain premium aged basmati rice.", "5kg x 4 bags", 15900, None, 210, "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=85", None, 3, 4),
     ("ATC-PAS-500", "Italian Style Pasta", "GENERAL HOUSEHOLDS", "Traditional Italian style durum wheat semolina pasta.", "500g x 20 packs", 11800, None, 86, "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=700&q=85", "Popular", 2, 5),

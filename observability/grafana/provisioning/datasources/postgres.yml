@@ -9,7 +9,7 @@ datasources:
     type: postgres
     access: proxy
     url: db:5432
-    user: alphatrade
+    user: grafana_reader
     database: alphatrade
     isDefault: false
     editable: false

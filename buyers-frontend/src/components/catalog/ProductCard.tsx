@@ -8,7 +8,7 @@ import {
   resolveLocalizedProductField,
   cn,
 } from "@alphatrade/shared";
-import { Heart, Plus, Minus, Check } from "lucide-react";
+import { Heart, Plus, Minus, Check, PackageSearch } from "lucide-react";
 import {
   canPurchaseProduct,
   getMaximumValidQuantity,
@@ -53,6 +53,8 @@ export function ProductCard({
   const [quantity, setQuantity] = useState<number>(minQty);
   const [typedQty, setTypedQty] = useState<string>(String(minQty));
   const [justAdded, setJustAdded] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const imgSrc = product.images?.[0] ?? product.image ?? "";
 
   useEffect(() => {
     const next = inCartQty > 0 ? inCartQty : minQty;
@@ -61,12 +63,15 @@ export function ProductCard({
   }, [inCartQty, minQty]);
 
   useEffect(() => {
+    setImageFailed(false);
+  }, [imgSrc]);
+
+  useEffect(() => {
     if (!justAdded) return;
     const timer = window.setTimeout(() => setJustAdded(false), 1200);
     return () => window.clearTimeout(timer);
   }, [justAdded]);
 
-  const imgSrc = product.images?.[0] ?? product.image ?? "";
   const hasDiscount =
     product.oldPrice != null && product.oldPrice > product.price;
 
@@ -160,34 +165,54 @@ export function ProductCard({
           aria-label={`${t("viewDetails")}: ${displayName}`}
         >
           {imgSrc ? (
-            <img
-              src={imgSrc}
-              alt=""
-              width={640}
-              height={480}
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-contain object-center p-4 transition-transform duration-300 group-hover:scale-[1.02]"
-            />
+            <>
+              <img
+                src={imgSrc}
+                alt=""
+                width={640}
+                height={480}
+                loading="lazy"
+                decoding="async"
+                onError={() => setImageFailed(true)}
+                className={cn(
+                  "w-full h-full object-contain object-center p-4 transition-transform duration-300 group-hover:scale-[1.02]",
+                  imageFailed && "hidden",
+                )}
+              />
+              {imageFailed && (
+                <span className="absolute inset-0 flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400" aria-hidden="true">
+                  <PackageSearch className="size-9" strokeWidth={1.5} />
+                  <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
+                </span>
+              )}
+            </>
           ) : (
-            <span className="block w-full h-full bg-gradient-to-br from-slate-100 to-slate-200" aria-hidden="true" />
+            <span className="flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400" aria-hidden="true">
+              <PackageSearch className="size-9" strokeWidth={1.5} />
+              <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
+            </span>
           )}
         </button>
 
-        {/* Badge */}
-        {product.badge && (
+        {/* One controlled merchandising badge; discount takes precedence. */}
+        {(hasDiscount || product.merchandisingBadge) && (
           <span
             className={cn(
               "absolute left-3 top-3 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider rounded-md border shadow-xs select-none",
-              "bg-slate-50 text-slate-700 border-slate-200",
+              hasDiscount
+                ? "bg-amber-50 text-amber-800 border-amber-200"
+                : product.merchandisingBadge === "best_seller"
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-slate-50 text-slate-700 border-slate-200",
             )}
           >
-            {product.badge}
-          </span>
-        )}
-        {hasDiscount && (
-          <span className="absolute left-3 top-10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider rounded-md border border-amber-200 bg-amber-50 text-amber-800 shadow-xs select-none">
-            {t("specialOffers")}
+            {hasDiscount
+              ? t("discountPercentage", {
+                  percent: product.discountPercent ?? Math.round(((product.oldPrice! - product.price) / product.oldPrice!) * 100),
+                })
+              : product.merchandisingBadge === "best_seller"
+                ? t("bestSeller")
+                : t("newProductBadge")}
           </span>
         )}
 
@@ -270,14 +295,9 @@ export function ProductCard({
           </div>
 
           {/* Minimum Order Label */}
-          {minQty > 1 && (
-            <span className="text-xs text-slate-500 font-medium -mt-1">
-              {t("minimumOrderLabel", {
-                count: formatNumber(minQty),
-                unit: minQty === 1 ? t("case") : t("cases"),
-              })}
-            </span>
-          )}
+          <span className="text-xs text-slate-500 font-medium -mt-1">
+            {t("minimumOrderLabel", { count: formatNumber(minQty) })}
+          </span>
 
           {/* Quantity Controls Row */}
           <div className="flex items-center justify-between gap-2 mt-0.5">

@@ -3,17 +3,17 @@
 exports[`translation contract > formats currency, numbers, and dates consistently for every locale 1`] = `
 {
   "en": {
-    "currency": "Rs. 1,234,567.50",
+    "currency": "Rs. 1,234,567.5",
     "date": "Aug 14, 2026",
     "number": "1,234,567.5",
   },
   "si": {
-    "currency": "Rs. 1,234,567.50",
+    "currency": "Rs. 1,234,567.5",
     "date": "<localized August>",
     "number": "1,234,567.5",
   },
   "ta": {
-    "currency": "Rs. 12,34,567.50",
+    "currency": "Rs. 12,34,567.5",
     "date": "14 ஆக., 2026",
     "number": "12,34,567.5",
   },

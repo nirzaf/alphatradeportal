@@ -1,10 +1,19 @@
-export { request, requestFile, requestFormData, RequestError, isAbortError, type FileResponse } from "./client";
+export {
+  request,
+  requestFile,
+  requestFormData,
+  RequestError,
+  isAbortError,
+  type FileResponse,
+  type RequestOptions,
+} from "./client";
 export { API_BASE_URL, resolveApiBaseURL } from "./base-url";
 export * from "./auth";
 export * from "./portal";
 export * from "./catalog";
 export * from "./notifications";
 export * from "./businessContent";
+export * from "./analytics";
 export { usePortalData } from "../hooks/usePortalData";
 export { DEFAULT_BUSINESS_CONTENT, useBusinessContent } from "../hooks/useBusinessContent";
 export { default as NotificationMenu } from "../components/common/NotificationMenu";

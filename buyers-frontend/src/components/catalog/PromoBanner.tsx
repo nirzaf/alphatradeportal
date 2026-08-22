@@ -1,5 +1,7 @@
+import { useEffect, useRef } from "react";
 import { useLanguage } from "@alphatrade/shared";
 import { ArrowRight, Sparkles } from "lucide-react";
+import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 
 export interface PromoBannerProps {
   imageUrl: string;
@@ -8,6 +10,7 @@ export interface PromoBannerProps {
   linkUrl?: string;
   ctaText?: string;
   onCtaClick?: () => void;
+  campaignType?: string;
 }
 
 export function PromoBanner({
@@ -17,15 +20,36 @@ export function PromoBanner({
   linkUrl,
   ctaText,
   onCtaClick,
+  campaignType = "unknown",
 }: PromoBannerProps) {
   const { t } = useLanguage();
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const hasImage = Boolean(imageUrl && imageUrl.trim());
+  const effectiveTitle = title || t("specialPromotion");
+  const effectiveCta = ctaText || t("shopNow");
 
-  if (!imageUrl || !imageUrl.trim()) {
+  useEffect(() => {
+    const node = bannerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const storageKey = `atc.buyer.analytics.promo.${campaignType}`;
+    let seen = false;
+    try { seen = sessionStorage.getItem(storageKey) === "1"; } catch {}
+    if (seen) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries[0]?.isIntersecting || entries[0].intersectionRatio < 0.5) return;
+      try { sessionStorage.setItem(storageKey, "1"); } catch {}
+      trackCatalogEvent("promo_impression", { metadata: { campaignType } });
+      observer.disconnect();
+    }, { threshold: 0.5 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [campaignType]);
+
+  if (!hasImage) {
     return null;
   }
 
-  const effectiveTitle = title || t("specialPromotion");
-  const effectiveCta = ctaText || t("shopNow");
+  const recordClick = () => trackCatalogEvent("promo_clicked", { metadata: { campaignType } });
 
   const ContentWrapper = linkUrl ? "a" : "div";
   const linkProps = linkUrl
@@ -38,13 +62,15 @@ export function PromoBanner({
 
   return (
     <div
+      ref={bannerRef}
       role="region"
       aria-label={effectiveTitle}
-      className="promoBanner relative w-full mb-6 overflow-hidden rounded-2xl border border-border bg-surface-subtle shadow-card transition-[box-shadow] duration-300 hover:shadow-card-hover group"
+      className="promoBanner relative w-full mb-5 overflow-hidden rounded-2xl border border-border bg-surface-subtle shadow-card transition-[box-shadow] duration-300 hover:shadow-card-hover group"
     >
       <ContentWrapper
         {...linkProps}
-        className="block relative w-full min-h-[140px] sm:min-h-[180px] md:min-h-[220px] lg:min-h-[260px] overflow-hidden no-underline"
+        onClick={recordClick}
+        className="block relative w-full min-h-[120px] sm:min-h-[150px] md:min-h-[180px] lg:min-h-[210px] overflow-hidden no-underline"
       >
         {/* Banner Hero Image */}
         <img
@@ -55,12 +81,12 @@ export function PromoBanner({
           width={1600}
           height={600}
           decoding="async"
-          className="size-full max-h-[360px] w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]"
+          className="size-full max-h-[280px] w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]"
         />
 
         {/* Gradient Overlay for Text Readability if title, subtitle, CTA or link is present */}
         {(title || subtitle || ctaText || linkUrl) && (
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-900/40 to-transparent flex flex-col justify-center p-6 sm:p-8 md:p-10 text-white pointer-events-none">
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-900/40 to-transparent flex flex-col justify-center p-4 sm:p-6 md:p-8 text-white pointer-events-none">
             <div className="max-w-xl space-y-2 pointer-events-auto">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-brand/90 text-white text-[11px] font-extrabold tracking-wider uppercase backdrop-blur-xs">
                 <Sparkles size={12} aria-hidden="true" />

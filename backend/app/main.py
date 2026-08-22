@@ -35,6 +35,7 @@ from app.modules.notifications.public import create_notification
 from app.platform.notification_hooks import register_notification_writer
 from app.modules.orders import admin_router as admin_orders
 from app.modules.orders import router as orders
+from app.modules.analytics import router as analytics
 
 logger = logging.getLogger("alphatrade")
 configure_logging()
@@ -116,3 +117,4 @@ app.include_router(uploads.router)
 app.include_router(media.router)
 app.include_router(super_admin.router)
 app.include_router(recovery_router.router)
+app.include_router(analytics.router)

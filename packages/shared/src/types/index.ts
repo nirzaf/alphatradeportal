@@ -50,6 +50,8 @@ export type Product = {
   image?: string | null;
   images: string[];
   badge?: string;
+  merchandisingBadge?: "best_seller" | "new";
+  discountPercent?: number | null;
   min: number;
   active?: boolean;
   imageAssets?: ProductImageAsset[];

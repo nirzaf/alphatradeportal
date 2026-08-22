@@ -10,6 +10,7 @@ export default defineConfig({
         "src/index.ts",
         "src/api/client.ts",
         "src/api/catalog.ts",
+        "src/api/analytics.ts",
         "src/api/generated.ts",
         "src/api/index.ts",
         "src/auth/auth-client.ts",

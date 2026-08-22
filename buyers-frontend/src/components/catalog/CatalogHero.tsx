@@ -5,20 +5,18 @@ import { PackageCheck } from "lucide-react";
 export interface CatalogHeroProps {
   totalCount: number;
   inStockCount: number;
-  categoriesCount: number;
   onSupplierAssurance: () => void;
 }
 
 export function CatalogHero({
   totalCount,
   inStockCount,
-  categoriesCount,
   onSupplierAssurance,
 }: CatalogHeroProps) {
   const { t, formatNumber } = useLanguage();
 
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-black via-brand-dark to-brand text-white p-6 sm:p-8 mb-6 shadow-md">
+    <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-black via-brand-dark to-brand text-white p-5 sm:p-6 mb-5 shadow-md">
       {/* Background Decorative Rings */}
       <div
         className="absolute -right-20 -top-28 size-80 rounded-full border border-white/10 pointer-events-none"
@@ -57,14 +55,6 @@ export function CatalogHero({
               </b>
               <small className="block text-[11px] text-red-100/80 font-medium">
                 {t("inStock")}
-              </small>
-            </div>
-            <div className="pl-4 sm:px-6">
-              <b className="font-display font-extrabold text-base sm:text-lg tabular-nums">
-                {formatNumber(categoriesCount)}
-              </b>
-              <small className="block text-[11px] text-red-100/80 font-medium">
-                {t("categories")}
               </small>
             </div>
           </div>

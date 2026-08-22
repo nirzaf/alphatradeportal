@@ -17,6 +17,7 @@ type Props = {
   onLogout: () => void | Promise<void>;
   onProfile: () => void;
   businessContent: BusinessContent;
+  view?: "catalog" | "buyer";
 };
 
 export default function Header({
@@ -28,6 +29,7 @@ export default function Header({
   onLogout,
   onProfile,
   businessContent,
+  view = "catalog",
 }: Props) {
   const { cartCount } = useCart();
   const { t, formatCurrency } = useLanguage();
@@ -130,8 +132,9 @@ export default function Header({
         <nav aria-label={t("portalNavigation")} className="hidden md:flex items-center gap-1">
           <button
             type="button"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "catalog" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
             aria-label={t("catalog")}
+            aria-current={view === "catalog" ? "page" : undefined}
             onClick={() => setView("catalog")}
           >
             <Store size={15} aria-hidden="true" />
@@ -139,8 +142,9 @@ export default function Header({
           </button>
           <button
             type="button"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-soft px-3.5 py-2 text-xs font-bold text-brand-dark transition-colors hover:bg-brand hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-brand hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "buyer" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
             aria-label={t("myOrders")}
+            aria-current={view === "buyer" ? "page" : undefined}
             onClick={() => onOpenBuyerSection("orders")}
           >
             <ShoppingBag size={15} aria-hidden="true" />

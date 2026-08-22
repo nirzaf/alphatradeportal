@@ -3,7 +3,7 @@
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
 > **Last code audit:** 2026-08-22
-> **Current backend migration head:** `033_catalog_category_refresh`
+> **Current backend migration head:** `034_catalog_analytics`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated
@@ -18,7 +18,8 @@ checkout, and correct the documentation in the same change.
 | Product and repository overview | [Root README](../README.md) | Current |
 | Coding-agent rules and ownership boundaries | [AGENTS.md](../AGENTS.md) | Current |
 | Feature status and code navigation | [Project features](./PROJECT_FEATURES.md) | Canonical current specification |
-| Buyer Portal catalog modernization | [Buyer Portal goal](./GOAL.md) | Current implementation scope and completion report |
+| Buyer Portal catalog modernization | [Buyer catalog UX and analytics](./GOAL_BUYER_CATALOG_UX_ANALYTICS.md) | Current implementation scope and acceptance contract |
+| Buyer catalog UX and analytics | [Buyer catalog UX and analytics](./GOAL_BUYER_CATALOG_UX_ANALYTICS.md) | Current implementation scope and acceptance contract |
 | Buyer/order/inventory/invoice lifecycle | [Business lifecycles](./BUSINESS_LIFECYCLES.md) | Canonical current lifecycle reference |
 | Business API | [API guide](./API.md) and `openapi.json` | Generated spec is route authority |
 | Production release | [Deployment runbook](./DEPLOYMENT.md) | Canonical operator procedure |
@@ -63,6 +64,7 @@ state as proof of the current checkout.
 | [Reliability](./RELIABILITY.md) | Invariants, failure matrix, retry policy, and residual risks | Transactions, timeouts, retries, shutdown, constraints, or recovery behavior changes |
 | [Email templates](./EMAIL_TEMPLATES.md) | Message catalog and delivery ownership | Template keys, fields, subjects, channels, or provider routing change |
 | [AWS monitoring](./AWS_MONITORING.md) | Optional off-host CloudWatch/SNS alerts and scheduled public health checks | AWS monitoring resources, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
+| [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md) | Privacy-safe catalog event ingestion, retention, and aggregate Grafana reporting | Analytics route, migration, worker, dashboard, or Grafana reader changes |
 | [Registration edge cases](./REGISTRATION_EDGE_CASES.md) | Buyer identity and duplicate-account guarantees | Registration, normalization, OTP, onboarding, or profile linking changes |
 | [Sinhala/Tamil glossary](./localization/SINHALA_TAMIL_GLOSSARY.md) | Approved Sinhala and Tamil terminology | Translation keys, terminology, or critical wording changes |
 | [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md) | Manual localization acceptance journey | Buyer/Admin localization or locale propagation changes |

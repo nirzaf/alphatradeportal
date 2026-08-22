@@ -14,6 +14,7 @@ import {
   Maximize2,
   Minus,
   Plus,
+  PackageSearch,
   X,
 } from "lucide-react";
 import {
@@ -43,6 +44,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
   }, [p.image, p.images]);
   const [selectedImage, setSelectedImage] = useState(0);
   const [fullScreenOpen, setFullScreenOpen] = useState(false);
+  const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
   const minimumQuantity = getMinimumQuantity(p);
   const maximumQuantity = getMaximumValidQuantity(p);
   const stockState = getStockState(p);
@@ -55,8 +57,16 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
         ? t("lowStockWarning", { count: formatNumber(p.stock) })
         : t("lowStock")
       : t("inStock");
-  useEffect(() => setSelectedImage(0), [p.id]);
+  useEffect(() => {
+    setSelectedImage(0);
+    setFailedImages(new Set());
+  }, [p.id]);
   const currentImage = images[selectedImage];
+  const hasCurrentImage = Boolean(currentImage) && !failedImages.has(currentImage);
+
+  function markImageFailed(image: string) {
+    setFailedImages((current) => new Set(current).add(image));
+  }
 
   function showImage(offset: number) {
     if (!images.length) return;
@@ -92,19 +102,23 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
     >
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
         <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center group">
-          {currentImage ? (
+          {hasCurrentImage ? (
             <img
               className="size-full object-contain"
               src={currentImage}
               alt={`${displayName} ${selectedImage + 1}`}
               width={720}
               height={520}
+              onError={() => currentImage && markImageFailed(currentImage)}
             />
           ) : (
             <div
-              className="size-full bg-slate-100 flex items-center justify-center text-slate-400"
+              className="size-full bg-slate-100 flex flex-col items-center justify-center gap-2 text-slate-400"
               aria-hidden="true"
-            />
+            >
+              <PackageSearch className="size-10" strokeWidth={1.5} />
+              <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
+            </div>
           )}
           {images.length > 1 && (
             <>
@@ -122,7 +136,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
               />
             </>
           )}
-          {currentImage && (
+          {hasCurrentImage && (
             <IconButton
               className="absolute bottom-2.5 right-2.5 size-11 rounded-lg bg-white/90 hover:bg-white shadow-xs text-slate-700 grid place-items-center cursor-pointer transition-colors"
               label={`${t("viewFullScreen")}: ${displayName}`}
@@ -162,6 +176,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
                     className="size-full object-contain bg-slate-100 p-1"
                     width={72}
                     height={72}
+                    onError={() => markImageFailed(image)}
                   />
                 </button>
               </li>
@@ -215,10 +230,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
               </small>
             </div>
             <small className="block text-xs text-slate-500 font-medium">
-              {t("minimumOrder", {
-                count: formatNumber(minimumQuantity),
-                unit: minimumQuantity === 1 ? t("case") : t("cases"),
-              })}
+              {t("minimumOrderLabel", { count: formatNumber(minimumQuantity) })}
             </small>
             {p.oldPrice != null && p.oldPrice > p.price && (
               <small className="block text-xs font-bold text-red-700">
@@ -269,10 +281,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>{t("minimumOrderLabel", {
-                count: formatNumber(minimumQuantity),
-                unit: minimumQuantity === 1 ? t("case") : t("cases"),
-              })}</span>
+              <span>{t("minimumOrderLabel", { count: formatNumber(minimumQuantity) })}</span>
               {canPurchase && <b className="text-slate-800">{formatCurrency(p.price * minimumQuantity)} {t("total").toLowerCase()}</b>}
             </div>
             <button
@@ -294,16 +303,20 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
         >
           <div className="space-y-4">
             <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-black flex items-center justify-center">
-              {currentImage ? (
+              {hasCurrentImage ? (
                 <img
                   src={currentImage}
                   alt={`${displayName} ${selectedImage + 1}`}
                   className="size-full object-contain p-4"
                   width={1400}
                   height={1400}
+                  onError={() => currentImage && markImageFailed(currentImage)}
                 />
               ) : (
-                <div className="size-full bg-slate-900" aria-hidden="true" />
+                <div className="size-full bg-slate-900 flex flex-col items-center justify-center gap-2 text-slate-300" aria-hidden="true">
+                  <PackageSearch className="size-10" strokeWidth={1.5} />
+                  <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
+                </div>
               )}
               {images.length > 1 && (
                 <>

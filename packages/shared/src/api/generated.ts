@@ -681,6 +681,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ingest Catalog Events */
+        post: operations["ingest_catalog_events_api_v1_analytics_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business-content": {
         parameters: {
             query?: never;
@@ -1817,6 +1834,52 @@ export interface components {
             /** Recent */
             recent?: components["schemas"]["RecentBuyer"][];
         };
+        /** CatalogAnalyticsAccepted */
+        CatalogAnalyticsAccepted: {
+            /** Accepted */
+            accepted: number;
+            /** Duplicates */
+            duplicates: number;
+        };
+        /** CatalogAnalyticsBatch */
+        CatalogAnalyticsBatch: {
+            /** Events */
+            events: components["schemas"]["CatalogAnalyticsEventIn"][];
+        };
+        /** CatalogAnalyticsEventIn */
+        CatalogAnalyticsEventIn: {
+            /**
+             * Eventid
+             * Format: uuid
+             */
+            eventId: string;
+            /**
+             * Sessionid
+             * Format: uuid
+             */
+            sessionId: string;
+            /**
+             * Eventtype
+             * @enum {string}
+             */
+            eventType: "catalog_view" | "catalog_search" | "category_selected" | "filter_changed" | "product_view" | "favourite_toggled" | "add_to_cart" | "remove_from_cart" | "cart_opened" | "checkout_started" | "promo_impression" | "promo_clicked";
+            /** Productid */
+            productId?: number | null;
+            /** Category */
+            category?: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Searchterm */
+            searchTerm?: string | null;
+            /** Resultcount */
+            resultCount?: number | null;
+            /** Deviceclass */
+            deviceClass?: ("mobile" | "tablet" | "desktop" | "unknown") | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: string | number | boolean | null;
+            };
+        };
         /** CatalogPageResponse */
         CatalogPageResponse: {
             /** Products */
@@ -1890,6 +1953,10 @@ export interface components {
             images?: string[];
             /** Badge */
             badge?: string | null;
+            /** Merchandisingbadge */
+            merchandisingBadge?: ("best_seller" | "new") | null;
+            /** Discountpercent */
+            discountPercent?: number | null;
             /**
              * Min
              * @default 1
@@ -4807,6 +4874,39 @@ export interface operations {
                     "application/json": {
                         [key: string]: number | boolean;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_catalog_events_api_v1_analytics_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogAnalyticsBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogAnalyticsAccepted"];
                 };
             };
             /** @description Validation Error */

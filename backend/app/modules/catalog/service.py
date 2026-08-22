@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from base64 import urlsafe_b64decode, urlsafe_b64encode
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
 from typing import Any, Literal
@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.modules.catalog.models import Product, ProductCategory, ProductImage
+from app.platform.database.database import Base
 
 
 def normalized_image_urls(image_urls: list[str], legacy_image_url: str | None = None) -> list[str]:
@@ -204,6 +205,8 @@ def catalog_product_row(
     product: Product,
     include_inventory: bool,
     category_localized: dict[str, dict[str, str]] | None = None,
+    *,
+    merchandising_badge: str | None = None,
 ) -> dict[str, Any]:
     preferred_images = product.preferred_image_urls
     show_stock = getattr(product, "show_stock_to_buyers", False)
@@ -222,6 +225,8 @@ def catalog_product_row(
         "image": preferred_images[0] if preferred_images else product.image_url,
         "images": preferred_images,
         "badge": product.badge,
+        "merchandisingBadge": merchandising_badge,
+        "discountPercent": discount_percent(product.old_price, product.price),
         "min": product.minimum_order,
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
@@ -237,6 +242,51 @@ def catalog_product_row(
     else:
         row["stock"] = None
     return row
+
+
+def discount_percent(old_price: Decimal | None, price: Decimal | None) -> int | None:
+    """Return a buyer-safe discount percentage only for a real price reduction."""
+    if old_price is None or price is None or old_price <= price or old_price <= 0:
+        return None
+    return max(1, round(float((old_price - price) / old_price * 100)))
+
+
+def is_new_product(created_at: datetime | None, *, now: datetime | None = None) -> bool:
+    if created_at is None:
+        return False
+    effective_now = now or datetime.now(timezone.utc)
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    return created_at >= effective_now - timedelta(days=30)
+
+
+async def best_seller_ids(db: AsyncSession, *, now: datetime | None = None) -> set[int]:
+    """Return the deterministic top three delivered products for the last 90 days."""
+    effective_now = now or datetime.now(timezone.utc)
+    cutoff = effective_now - timedelta(days=90)
+    orders = Base.metadata.tables["orders"]
+    order_items = Base.metadata.tables["order_items"]
+    rows = (
+        await db.execute(
+            select(
+                order_items.c.product_id,
+                func.sum(order_items.c.quantity).label("case_quantity"),
+                func.count(func.distinct(orders.c.id)).label("order_count"),
+            )
+            .select_from(order_items.join(orders, orders.c.id == order_items.c.order_id))
+            .where(orders.c.status == "delivered", orders.c.created_at >= cutoff)
+            .group_by(order_items.c.product_id)
+            .having(func.count(func.distinct(orders.c.id)) >= 3)
+            .having(func.sum(order_items.c.quantity) >= 10)
+            .order_by(
+                func.sum(order_items.c.quantity).desc(),
+                func.count(func.distinct(orders.c.id)).desc(),
+                order_items.c.product_id.asc(),
+            )
+            .limit(3)
+        )
+    ).all()
+    return {int(row.product_id) for row in rows}
 
 
 async def list_catalog_products(
@@ -274,6 +324,8 @@ async def list_catalog_products(
     )
     data_query = _apply_sort(data_query, sort_field, descending)
     records = (await db.execute(data_query)).scalars().all()
+
+    best_sellers = await best_seller_ids(db) if records else set()
 
     has_next = len(records) > limit
     if has_next:
@@ -344,7 +396,18 @@ async def list_catalog_products(
     )).all()
     category_localized = {name: localized for name, localized in category_records if localized}
     items = [
-        catalog_product_row(product, include_inventory=include_inventory, category_localized=category_localized)
+        catalog_product_row(
+            product,
+            include_inventory=include_inventory,
+            category_localized=category_localized,
+            merchandising_badge=(
+                "best_seller"
+                if product.id in best_sellers
+                else "new"
+                if is_new_product(product.created_at)
+                else None
+            ),
+        )
         for product in records
     ]
     return items, next_cursor, total, metadata

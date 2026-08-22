@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -23,7 +24,8 @@ def load_controller():
 
 
 def write_status(root: Path, name: str, **extra: object) -> None:
-    payload = {"status": "success", "completedAt": "2026-08-22T18:00:00Z", **extra}
+    completed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    payload = {"status": "success", "completedAt": completed_at, **extra}
     (root / name).write_text(json.dumps(payload), encoding="utf-8")
 
 

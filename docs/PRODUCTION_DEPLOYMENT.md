@@ -2,7 +2,7 @@
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `033_catalog_category_refresh`
+> **Backend migration head:** `034_catalog_analytics`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -118,7 +118,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `033_catalog_category_refresh`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`.
+The current Alembic head is `034_catalog_analytics`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`.
 
 Verify source and live migration state:
 
@@ -131,7 +131,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-Both values must be `033_catalog_category_refresh`.
+Both values must be `034_catalog_analytics`.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every
