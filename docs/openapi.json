@@ -4658,10 +4658,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "approved",
-                    "rejected"
-                  ],
                   "type": "string"
                 },
                 {

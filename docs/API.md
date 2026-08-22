@@ -291,7 +291,7 @@ the seven-day session elevation expires.
 | POST | `/api/v1/super-admin/users/{user_id}/sessions/revoke` | Revoke all sessions for a user |
 | PATCH | `/api/v1/super-admin/users/{user_id}/role` | Promote active Admin to Super Admin or demote Super Admin to Admin |
 | POST | `/api/v1/super-admin/users/bulk-status` | Bulk status change (up to 100 users) |
-| GET | `/api/v1/super-admin/orders` | List approved/rejected orders eligible for override, including impact preview |
+| GET | `/api/v1/super-admin/orders` | List all orders with search, status filtering, pagination, and override impact preview for approved/rejected orders |
 | POST | `/api/v1/super-admin/orders/{order_id}/override-decision` | Override an approved decision to rejected or a rejected decision to approved |
 | GET | `/api/v1/super-admin/settings` | Get runtime system settings |
 | PATCH | `/api/v1/super-admin/settings` | Update runtime system settings |

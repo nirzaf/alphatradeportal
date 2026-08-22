@@ -604,6 +604,7 @@ envelope:
 | POST | `/api/v1/super-admin/users/{user_id}/sessions/revoke` | Super Admin (elevated) | Revoke all sessions for a user | Implemented |
 | PATCH | `/api/v1/super-admin/users/{user_id}/role` | Super Admin (elevated) | Change user role (admin ↔ super_admin) | Implemented |
 | POST | `/api/v1/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change (up to 100 users) | Implemented |
+| GET | `/api/v1/super-admin/orders` | Super Admin (elevated) | List all orders with search, status filtering, pagination, and override impact preview | Implemented |
 | POST | `/api/v1/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order decision | Implemented |
 | GET | `/api/v1/super-admin/settings` | Super Admin (elevated) | Get runtime system settings + defaults | Implemented |
 | PATCH | `/api/v1/super-admin/settings` | Super Admin (elevated) | Update runtime system settings | Implemented |

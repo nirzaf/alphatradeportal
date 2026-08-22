@@ -39,6 +39,7 @@ import {
   PasswordField,
   ResponsiveTable,
   Toast,
+  localizeStatus,
   useLanguage,
   useToast,
 } from "@alphatrade/shared";
@@ -712,7 +713,7 @@ function Denied() {
 }
 
 function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequired: () => void }) {
-  const { t, formatDate } = useLanguage();
+  const { t, formatDate, language } = useLanguage();
   const { logout } = useAuth();
   const { toast, showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1421,8 +1422,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                   >
                     <option value="">{t("allStatuses")}</option>
-                    <option value="approved">{t("approve")}</option>
-                    <option value="rejected">{t("rejected")}</option>
+                    {(["submitted", "approved", "rejected", "processing", "dispatched", "delivered", "cancelled"] as api.OrderStatus[]).map((status) => (
+                      <option key={status} value={status}>{localizeStatus(status, language)}</option>
+                    ))}
                   </select>
                   <button type="submit" className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
                     <Search size={15} aria-hidden="true" />
@@ -1449,46 +1451,50 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     {
                       key: "status",
                       label: t("status"),
-                      render: (row) => row.status === "approved" ? t("approve") : row.status === "rejected" ? t("rejected") : row.status,
+                      render: (row) => localizeStatus(row.status, language),
                     },
                     {
                       key: "impact",
                       label: t("orderOverride"),
                       render: (row) => (
-                        <small>
-                          {t("inventoryImpact", {
-                            impact: row.impact.inventory,
-                          })}{" "}
-                          · Invoice: {row.impact.invoice.replaceAll("_", " ")}
-                          · {t("buyerNotification")} · {t("emailOutbox")} · SMS outbox
-                        </small>
+                        row.impact ? (
+                          <small>
+                            {t("inventoryImpact", {
+                              impact: row.impact.inventory,
+                            })}{" "}
+                            · Invoice: {row.impact.invoice.replaceAll("_", " ")}
+                            · {t("buyerNotification")} · {t("emailOutbox")} · SMS outbox
+                          </small>
+                        ) : <small className="text-ink-subtle">{t("notAvailable")}</small>
                       ),
                     },
                     {
                       key: "action",
                       label: t("actions"),
                       render: (row) => (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAction({
-                              title: t("orderOverride"),
-                              confirmation: row.order_number,
-                              run: (input) =>
-                                api.overrideOrder(
-                                  row.id,
-                                  row.status === "approved"
-                                    ? "rejected"
-                                    : "approved",
-                                  input,
-                                ),
-                            })
-                          }
-                          className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
-                        >
-                          <RotateCcw size={15} aria-hidden="true" />
-                          {t("orderOverride")}
-                        </button>
+                        row.impact ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAction({
+                                title: t("orderOverride"),
+                                confirmation: row.order_number,
+                                run: (input) =>
+                                  api.overrideOrder(
+                                    row.id,
+                                    row.status === "approved"
+                                      ? "rejected"
+                                      : "approved",
+                                    input,
+                                  ),
+                              })
+                            }
+                            className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
+                          >
+                            <RotateCcw size={15} aria-hidden="true" />
+                            {t("orderOverride")}
+                          </button>
+                        ) : <small className="text-ink-subtle">{t("notAvailable")}</small>
                       ),
                     },
                   ]}

@@ -506,7 +506,7 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
         """), {"buyer": buyer_id})
         await connection.execute(text("INSERT INTO order_items (order_id,product_id,quantity,unit_price,fulfilled_quantity) VALUES (:order,:product,2,100,0)"), {"order": order_id, "product": product_id})
 
-    listing = await api_client.get("/api/super-admin/orders", headers=AUTH)
+    listing = await api_client.get("/api/super-admin/orders?search=AT-OVERRIDE-1", headers=AUTH)
     assert listing.status_code == 200
     assert listing.json()["items"][0]["impact"]["inventory"] == "reserve_stock"
     changed = await api_client.post(
@@ -581,6 +581,46 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
     assert current_download.status_code == 200
     assert current_download.headers["cache-control"] == "private, no-store"
 
+
+@pytest.mark.asyncio
+async def test_super_admin_order_listing_includes_every_order_status_and_filters_status(api_client):
+    buyer_id = None
+    async with engine.begin() as connection:
+        buyer_id = await connection.scalar(text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'"))
+        await connection.execute(text("""
+            INSERT INTO orders (order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,currency,inventory_reservation_active)
+            VALUES
+              ('AT-ALL-ORDERS-SUBMITTED',:buyer,100,'submitted',1,'Integration Buyer','Buyer','LKR',false),
+              ('AT-ALL-ORDERS-APPROVED',:buyer,100,'approved',1,'Integration Buyer','Buyer','LKR',true),
+              ('AT-ALL-ORDERS-REJECTED',:buyer,100,'rejected',1,'Integration Buyer','Buyer','LKR',false),
+              ('AT-ALL-ORDERS-PROCESSING',:buyer,100,'processing',1,'Integration Buyer','Buyer','LKR',true),
+              ('AT-ALL-ORDERS-DISPATCHED',:buyer,100,'dispatched',1,'Integration Buyer','Buyer','LKR',false),
+              ('AT-ALL-ORDERS-DELIVERED',:buyer,100,'delivered',1,'Integration Buyer','Buyer','LKR',false),
+              ('AT-ALL-ORDERS-CANCELLED',:buyer,100,'cancelled',1,'Integration Buyer','Buyer','LKR',false)
+        """), {"buyer": buyer_id})
+
+    listing = await api_client.get("/api/super-admin/orders?search=AT-ALL-ORDERS-", headers=AUTH)
+    assert listing.status_code == 200
+    payload = listing.json()
+    assert payload["totalCount"] == 7
+    assert {item["status"] for item in payload["items"]} == {
+        "submitted", "approved", "rejected", "processing", "dispatched", "delivered", "cancelled"
+    }
+    assert all(item["impact"] is None for item in payload["items"] if item["status"] not in {"approved", "rejected"})
+    assert all(item["impact"] is not None for item in payload["items"] if item["status"] in {"approved", "rejected"})
+
+    approved = await api_client.get(
+        "/api/super-admin/orders?search=AT-ALL-ORDERS-&decision=approved", headers=AUTH
+    )
+    assert approved.status_code == 200
+    assert approved.json()["totalCount"] == 1
+    assert approved.json()["items"][0]["status"] == "approved"
+
+    invalid = await api_client.get(
+        "/api/super-admin/orders?decision=not-a-status", headers=AUTH
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"] == "INVALID_ORDER_STATUS"
 
 @pytest.mark.asyncio
 async def test_audit_filters_and_csv_escape_formula_cells(api_client):
