@@ -69,6 +69,8 @@ class MailTransactionEvent(Base):
         Index("ix_mail_transaction_events_occurred_at", "occurred_at"),
         Index("ix_mail_transaction_events_event_type", "event_type"),
         Index("ix_mail_transaction_events_provider_email_id", "provider_email_id"),
+        Index("ix_mail_transaction_events_delivery_key", "delivery_key"),
+        Index("ix_mail_transaction_events_correlation_id", "correlation_id"),
         Index("ix_mail_transaction_events_event_occurred", "event_type", "occurred_at"),
     )
 
@@ -84,6 +86,7 @@ class MailTransactionEvent(Base):
     subject: Mapped[str | None] = mapped_column(String(500), nullable=True)
     template: Mapped[str | None] = mapped_column(String(80), nullable=True)
     delivery_key: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    correlation_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     details_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     provider_created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

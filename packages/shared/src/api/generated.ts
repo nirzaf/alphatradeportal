@@ -2108,6 +2108,8 @@ export interface components {
             template?: string | null;
             /** Deliverykey */
             deliveryKey?: string | null;
+            /** Correlationid */
+            correlationId?: string | null;
             /** Details */
             details?: {
                 [key: string]: unknown;

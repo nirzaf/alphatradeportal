@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-21 on the lifecycle-hardening branch
 >
-> **Backend migration head:** `031_mail_transaction_events`
+> **Backend migration head:** `032_mail_transaction_correlation`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -18,7 +18,7 @@ FastAPI modular monolith. Both use PostgreSQL 18.4; RustFS stores media; a
 dedicated FastAPI worker drains durable email/SMS and image/media jobs and runs
 cleanup/expiry work. Better Auth issues EdDSA JWTs and owns OTP/provider
 delivery, while FastAPI verifies tokens against live portal profiles and owns
-commerce. The current database baseline is `031_mail_transaction_events`, adding
+commerce. The current database baseline is `032_mail_transaction_correlation`, adding
 a signed, privacy-bounded provider event ledger after the Buyer status and
 versioned invoice hardening in migration 030, alongside the existing
 transaction, locking, idempotency, audit, notification, and outbox guarantees.
@@ -98,7 +98,9 @@ Orders lifecycle, including shipment, expiry, and Super Admin override.
   non-negative or positive price, stock, quantity, fulfilment, and retry data.
   Migration `030_business_lifecycle` adds canonical Buyer status and invoice
   version/revocation constraints. Migration `031_mail_transaction_events` adds
-  idempotent useSend lifecycle-event storage for Super Admin operations.
+  idempotent useSend lifecycle-event storage for Super Admin operations. Migration
+  `032_mail_transaction_correlation` adds sanitized correlation metadata and
+  search indexes for the mail transaction log.
 - Database pool acquisition/connect/command and readiness checks have explicit
   time limits; object storage has bounded SDK timeouts and attempts.
 - FastAPI errors preserve compatible `detail` and add `code`, safe `message`,

@@ -1428,6 +1428,7 @@ async def mail_transactions(
                 subject=row.subject,
                 template=row.template,
                 deliveryKey=row.delivery_key,
+                correlationId=row.correlation_id,
                 details=row.details_json,
                 occurredAt=row.occurred_at,
                 attempt=row.attempt,

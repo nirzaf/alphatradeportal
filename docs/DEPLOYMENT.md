@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `031_mail_transaction_events`
+> **Backend migration head:** `032_mail_transaction_correlation`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -83,7 +83,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `031_mail_transaction_events`.
+The result must be `032_mail_transaction_correlation`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -178,7 +178,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `031_mail_transaction_events`.
+The migration query must return `032_mail_transaction_correlation`.
 
 Verify Nginx and canonical readiness through the loopback Cloudflare origin.
 Set `BASE_DOMAIN` in the shell without printing `.env`:

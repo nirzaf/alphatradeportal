@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import nodemailer, { type Transporter } from "nodemailer";
 import { config } from "./config.js";
+import type { DeliveryContext } from "./communication-metrics.js";
 import { MAIL_LOGO_CID, renderTemplate, type MailTemplate } from "./templates.js";
 
 let transporter: Transporter | undefined;
@@ -53,13 +54,14 @@ export function usesendMessagePayload(
   text: string,
   html: string,
   logoContent: Buffer,
-  metadata: { deliveryKey?: string; template?: MailTemplate } = {},
+  metadata: { deliveryKey?: string; template?: MailTemplate; correlationId?: string | null } = {},
 ) {
   return {
     ...messagePayload(config.mail.usesendFrom, to, subject, text, html, logoContent),
     metadata: {
       ...(metadata.deliveryKey ? { alphatradeDeliveryKey: metadata.deliveryKey } : {}),
       ...(metadata.template ? { alphatradeTemplate: metadata.template } : {}),
+      ...(metadata.correlationId ? { alphatradeCorrelationId: metadata.correlationId } : {}),
     },
   };
 }
@@ -131,6 +133,7 @@ async function sendWithUseSend(
   html: string,
   deliveryKey?: string,
   template?: MailTemplate,
+  correlationId?: string | null,
 ): Promise<void> {
   const logoContent = await loadLogoContent();
   const abortController = new AbortController();
@@ -145,7 +148,7 @@ async function sendWithUseSend(
         "User-Agent": "alpha-trade-auth-service/1.0",
         ...(deliveryKey ? { "Idempotency-Key": deliveryKey } : {}),
       },
-      body: JSON.stringify(usesendMessagePayload(to, subject, text, html, logoContent, { deliveryKey, template })),
+      body: JSON.stringify(usesendMessagePayload(to, subject, text, html, logoContent, { deliveryKey, template, correlationId })),
       signal: abortController.signal,
     });
 
@@ -187,7 +190,7 @@ export async function sendTemplateMail(
   template: MailTemplate,
   to: string,
   data: Record<string, string | number | undefined>,
-  context: { deliveryKey?: string } = {},
+  context: DeliveryContext = {},
 ): Promise<void> {
   const rendered = renderTemplate(template, to, data, {
     websiteUrl: config.buyerBaseUrl,
@@ -209,7 +212,7 @@ export async function sendTemplateMail(
   }
   if (config.mail.provider === "usesend") {
     try {
-      await sendWithUseSend(to, rendered.subject, rendered.text, rendered.html, context.deliveryKey, template);
+      await sendWithUseSend(to, rendered.subject, rendered.text, rendered.html, context.deliveryKey, template, context.correlationId);
     } catch (primaryError) {
       if (config.mail.fallbackProvider === "resend") {
         try {

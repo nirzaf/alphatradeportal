@@ -20,8 +20,9 @@ These fallbacks are maintained for English, Sinhala, and Tamil. Backend producer
 
 ### Provider transaction event contract
 
-When useSend accepts a message, the mailer includes AlphaTrade's template name
-and durable delivery key as provider metadata. The public
+When useSend accepts a message, the mailer includes AlphaTrade's template name,
+durable delivery key, and bounded request correlation ID as provider metadata.
+The public
 `POST /api/v1/webhooks/usesend` receiver verifies the useSend timestamp and
 HMAC signature before accepting a callback. Replayed callback IDs are handled
 idempotently.
@@ -34,7 +35,7 @@ filter the resulting ledger in the Communications section.
 The event ledger is deliberately metadata-only. It may retain the provider
 email/call ID, event and status, sender, recipient, subject, template, delivery
 key, timestamps, attempt count, and bounded event-specific diagnostics. It
-never retains message bodies, OTP values, webhook secrets, request IP
+  never retains message bodies, OTP values, webhook secrets, request IP
 addresses, user-agent strings, or click URL query parameters/fragments.
 
 ---

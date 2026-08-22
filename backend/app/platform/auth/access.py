@@ -9,6 +9,31 @@ from app.platform.auth.jwt_verifier import CurrentIdentity
 
 SUPER_ADMIN_ELEVATION_TTL_SECONDS = 60 * 60 * 24 * 7
 SUPER_ADMIN_STEP_UP_TTL_SECONDS = 15 * 60
+SUPER_ADMIN_CLOCK_SKEW_SECONDS = 30
+
+
+def _super_admin_elevation_error(identity: CurrentIdentity, now: int | None = None) -> str | None:
+    """Return a stable error for malformed, future, or expired elevation claims."""
+    current_time = now if now is not None else int(time.time())
+    elevated_at = identity.get("super_admin_elevated_at")
+    elevated_until = identity.get("super_admin_elevated_until")
+    if identity.get("super_admin_elevated") is not True:
+        return "SUPER_ADMIN_ELEVATION_REQUIRED"
+    if type(elevated_at) is not int or type(elevated_until) is not int:
+        return "SUPER_ADMIN_ELEVATION_REQUIRED"
+    if elevated_at > current_time + SUPER_ADMIN_CLOCK_SKEW_SECONDS:
+        return "SUPER_ADMIN_ELEVATION_INVALID"
+    if elevated_until <= current_time:
+        return "SUPER_ADMIN_ELEVATION_EXPIRED"
+    if elevated_until < elevated_at or elevated_until > elevated_at + SUPER_ADMIN_ELEVATION_TTL_SECONDS + SUPER_ADMIN_CLOCK_SKEW_SECONDS:
+        return "SUPER_ADMIN_ELEVATION_INVALID"
+    return None
+
+
+def _require_valid_super_admin_elevation(identity: CurrentIdentity) -> None:
+    error = _super_admin_elevation_error(identity)
+    if error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=error)
 
 
 async def require_active_user(current_user: Annotated[AuthenticatedUser, Depends(get_current_portal_user)]) -> AuthenticatedUser:
@@ -35,10 +60,10 @@ def require_role(role: str) -> Callable[..., object]:
             accepted_roles.add("super_admin")
         if current_user.role not in accepted_roles:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
-        super_admin_has_email_elevation = (
-            current_user.role == "super_admin"
-            and identity.get("super_admin_elevated") is True
-        )
+        if current_user.role == "super_admin":
+            _require_valid_super_admin_elevation(identity)
+            return current_user
+        super_admin_has_email_elevation = False
         if role == "admin" and identity.get("mfa") is not True and not super_admin_has_email_elevation:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN_MFA_REQUIRED")
         return current_user
@@ -50,13 +75,9 @@ Admin = Annotated[AuthenticatedUser, Depends(require_role("admin"))]
 
 
 async def require_super_admin(current_user: ActiveUser, identity: CurrentIdentity) -> AuthenticatedUser:
-    elevated_until = identity.get("super_admin_elevated_until")
     if current_user.role != "super_admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
-    if identity.get("super_admin_elevated") is not True or not isinstance(elevated_until, int):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SUPER_ADMIN_ELEVATION_REQUIRED")
-    if elevated_until <= int(time.time()):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SUPER_ADMIN_ELEVATION_EXPIRED")
+    _require_valid_super_admin_elevation(identity)
     return current_user
 
 
@@ -71,7 +92,7 @@ async def require_recent_super_admin(
     now = int(time.time())
     is_fresh = (
         isinstance(elevated_at, int)
-        and now - SUPER_ADMIN_STEP_UP_TTL_SECONDS <= elevated_at <= now + 30
+        and now - SUPER_ADMIN_STEP_UP_TTL_SECONDS <= elevated_at <= now + SUPER_ADMIN_CLOCK_SKEW_SECONDS
     )
     if not is_fresh:
         raise HTTPException(
@@ -93,5 +114,6 @@ __all__ = [
     "require_role",
     "require_super_admin",
     "SUPER_ADMIN_ELEVATION_TTL_SECONDS",
+    "SUPER_ADMIN_CLOCK_SKEW_SECONDS",
     "SUPER_ADMIN_STEP_UP_TTL_SECONDS",
 ]
