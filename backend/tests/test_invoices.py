@@ -1,10 +1,12 @@
 """Unit and integration tests for invoice PDF generation, 7-day token security, and Text.lk SMS outbox."""
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from pypdf import PdfReader
 
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.notifications.public import queue_sms
@@ -112,6 +114,53 @@ def test_invoice_pdf_generator():
     assert isinstance(pdf_bytes, bytes)
     assert len(pdf_bytes) > 1000
     assert pdf_bytes.startswith(b"%PDF-")
+
+    reader = PdfReader(BytesIO(pdf_bytes))
+    invoice_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    assert "mail@quadrate.lk" not in invoice_text
+    assert "mail@alphatradecentre.com" in invoice_text
+    assert reader.pages[0].images
+
+
+def test_invoice_pdf_replaces_legacy_company_email_override():
+    order = SimpleNamespace(
+        order_number="AT-INV-BRANDING",
+        created_at=datetime.now(timezone.utc),
+        status="approved",
+        currency="LKR",
+        total_amount=Decimal("1000.00"),
+        business_name="Trade Partner",
+        contact_name="Purchasing Department",
+        phone="+94770000000",
+        delivery_address="Colombo",
+        billing_address="Colombo",
+        item_count=1,
+    )
+    item = SimpleNamespace(
+        product_name="Tea",
+        sku="TEA-01",
+        pack="12x400g",
+        quantity=1,
+        unit_price=Decimal("1000.00"),
+        line_total=Decimal("1000.00"),
+    )
+
+    pdf_bytes = generate_order_invoice_pdf(
+        order,
+        [item],
+        company_info={
+            "name": "Alpha Trade Centre",
+            "tagline": "Wholesale Trade",
+            "address": "100 Commercial Road",
+            "email": "MAIL@QUADRATE.LK",
+            "support": "support@alphatrade.lk",
+            "phone": "+94 11 234 5678",
+            "reg_no": "PV-00239481",
+        },
+    )
+    invoice_text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf_bytes)).pages)
+    assert "mail@quadrate.lk" not in invoice_text.lower()
+    assert "mail@alphatradecentre.com" in invoice_text
 
 
 def test_invoice_tokens():

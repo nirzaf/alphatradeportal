@@ -164,6 +164,10 @@ bytes from the current stored order snapshot and current stored line items with
 `Cache-Control: private, no-store`;
 they do not read and return the previously stored object bytes. Historical
 orders without both generation metadata and an asset ID remain unavailable.
+Generated invoice PDFs include the official Alpha Trade Centre logo and use the
+current Alpha Trade Centre contact details. The retired `mail@quadrate.lk`
+address is never rendered, including when legacy company metadata is supplied
+to the generator.
 
 ### Admin
 
