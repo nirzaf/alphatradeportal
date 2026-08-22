@@ -1,7 +1,7 @@
 # Production configuration reference
 
 > **Status:** Current source-controlled production reference
-> **Last code audit:** 2026-08-20
+> **Last code audit:** 2026-08-22
 > **Backend migration head:** `031_mail_transaction_events`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
@@ -264,8 +264,9 @@ containers, or change host ports 80/443.
 - RustFS uses a floating image tag.
 - SharePoint/rclone tenant provisioning and version-history policy must still
   be completed and verified on the production tenant.
-- Neon mirror success detection is not fully fail-closed.
 - Auth-service health does not check its database or JWKS behavior.
-- Worker has no healthcheck and is absent from centralized Vector/Loki logs.
+- Worker has no Docker healthcheck; centralized Vector/Loki logging includes
+  `ckc-worker-1` and `alphatrade-health-monitor` but does not replace queue and
+  restart-state checks.
 - Automatic source rollback cannot reverse database migrations.
 - The certificate profile conflicts with L4L's host-port ownership.

@@ -1,7 +1,7 @@
 # GitHub CI and production CD operations
 
 > **Status:** Current GitHub release-operations guide
-> **Last code audit:** 2026-08-20
+> **Last code audit:** 2026-08-22
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Detailed release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 

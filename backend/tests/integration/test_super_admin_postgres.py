@@ -16,6 +16,7 @@ pytestmark = pytest.mark.integration
 AUTH = {"Authorization": "Bearer super-token"}
 STALE_AUTH = {"Authorization": "Bearer stale-super-token"}
 BUYER_AUTH = {"Authorization": "Bearer buyer-token"}
+ADMIN_AUTH = {"Authorization": "Bearer admin-token"}
 
 
 @pytest.mark.asyncio
@@ -448,8 +449,8 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
         buyer_id = await connection.scalar(text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'"))
         product_id = await connection.scalar(text("SELECT id FROM products WHERE sku='INT-TEA'"))
         order_id = await connection.scalar(text("""
-            INSERT INTO orders (order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,currency)
-            VALUES ('AT-OVERRIDE-1',:buyer,200,'rejected',1,'Integration Buyer','Buyer','LKR') RETURNING id
+            INSERT INTO orders (order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,currency,inventory_reservation_active)
+            VALUES ('AT-OVERRIDE-1',:buyer,200,'rejected',1,'Integration Buyer','Buyer','LKR',false) RETURNING id
         """), {"buyer": buyer_id})
         await connection.execute(text("INSERT INTO order_items (order_id,product_id,quantity,unit_price,fulfilled_quantity) VALUES (:order,:product,2,100,0)"), {"order": order_id, "product": product_id})
 
@@ -527,6 +528,132 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
     current_download = await api_client.get(f"/api/invoices/{current_token}")
     assert current_download.status_code == 200
     assert current_download.headers["cache-control"] == "private, no-store"
+
+
+@pytest.mark.asyncio
+async def test_legacy_reservation_reconciliation_is_elevated_audited_and_pre_invoice(api_client):
+    async with engine.begin() as connection:
+        buyer_id = await connection.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'")
+        )
+        product_id = await connection.scalar(
+            text("SELECT id FROM products WHERE sku='INT-TEA'")
+        )
+        order_id = await connection.scalar(
+            text("""
+                INSERT INTO orders (
+                    order_number,buyer_id,total_amount,status,item_count,
+                    business_name,contact_name,currency,inventory_reservation_active
+                )
+                VALUES ('AT-LEGACY-RECONCILE',:buyer,300,'submitted',3,
+                        'Integration Buyer','Buyer','LKR',NULL)
+                RETURNING id
+            """),
+            {"buyer": buyer_id},
+        )
+        await connection.execute(
+            text("""
+                INSERT INTO order_items (
+                    order_id,product_id,quantity,unit_price,fulfilled_quantity
+                ) VALUES (:order_id,:product_id,3,100,0)
+            """),
+            {"order_id": order_id, "product_id": product_id},
+        )
+        await connection.execute(
+            text("UPDATE products SET reserved_stock=3 WHERE id=:product_id"),
+            {"product_id": product_id},
+        )
+
+    blocked_approval = await api_client.post(
+        f"/api/v1/admin/orders/{order_id}/approve", headers=ADMIN_AUTH
+    )
+    assert blocked_approval.status_code == 409
+    assert blocked_approval.json()["code"] == "INVENTORY_RESERVATION_STATE_UNKNOWN"
+
+    body = {
+        "reservation_active": True,
+        "reason": "Historical inventory ledger confirms this reservation",
+        "confirmation": "RECONCILE AT-LEGACY-RECONCILE",
+    }
+    stale = await api_client.post(
+        f"/api/v1/super-admin/orders/{order_id}/reservation-reconciliation",
+        headers=STALE_AUTH,
+        json=body,
+    )
+    assert stale.status_code == 403
+    assert stale.json()["detail"] == "SUPER_ADMIN_STEP_UP_REQUIRED"
+
+    mismatch = await api_client.post(
+        f"/api/v1/super-admin/orders/{order_id}/reservation-reconciliation",
+        headers=AUTH,
+        json={**body, "confirmation": "AT-LEGACY-RECONCILE"},
+    )
+    assert mismatch.status_code == 422
+    assert mismatch.json()["detail"] == "CONFIRMATION_MISMATCH"
+
+    first, second = await asyncio.gather(
+        api_client.post(
+            f"/api/v1/super-admin/orders/{order_id}/reservation-reconciliation",
+            headers=AUTH,
+            json=body,
+        ),
+        api_client.post(
+            f"/api/v1/super-admin/orders/{order_id}/reservation-reconciliation",
+            headers=AUTH,
+            json=body,
+        ),
+    )
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    reconciled = first if first.status_code == 200 else second
+    assert reconciled.status_code == 200
+    assert reconciled.json() == {
+        "ok": True,
+        "order_number": "AT-LEGACY-RECONCILE",
+        "reservation_active": True,
+    }
+
+    repeated = await api_client.post(
+        f"/api/v1/super-admin/orders/{order_id}/reservation-reconciliation",
+        headers=AUTH,
+        json=body,
+    )
+    assert repeated.status_code == 409
+    assert repeated.json()["detail"] == "INVENTORY_RESERVATION_STATE_ALREADY_RECONCILED"
+
+    async with engine.connect() as connection:
+        state = (
+            await connection.execute(
+                text("""
+                    SELECT status, inventory_reservation_active, invoice_version,
+                           invoice_asset_id
+                    FROM orders WHERE id=:order_id
+                """),
+                {"order_id": order_id},
+            )
+        ).one()
+        assert tuple(state) == ("submitted", True, 0, None)
+        assert await connection.scalar(
+            text("SELECT reserved_stock FROM products WHERE id=:product_id"),
+            {"product_id": product_id},
+        ) == 3
+        audit = (
+            await connection.execute(
+                text("""
+                    SELECT previous_values, new_values, reason
+                    FROM audit_events
+                    WHERE event_type='order_inventory_reservation_reconciled'
+                """)
+            )
+        ).one()
+        assert audit.previous_values == {"inventory_reservation_active": None}
+        assert audit.new_values == {
+            "inventory_reservation_active": True,
+            "order_status": "submitted",
+        }
+        assert audit.reason == body["reason"]
+        assert await connection.scalar(text("SELECT count(*) FROM notifications")) == 0
+        assert await connection.scalar(text("SELECT count(*) FROM email_outbox")) == 0
+        assert await connection.scalar(text("SELECT count(*) FROM sms_outbox")) == 0
 
 
 @pytest.mark.asyncio

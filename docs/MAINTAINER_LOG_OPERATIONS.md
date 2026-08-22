@@ -1,7 +1,7 @@
 # Maintainer health and log operations
 
 > **Status:** Current read-first production operations guide
-> **Last code audit:** 2026-08-20
+> **Last code audit:** 2026-08-22
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Incident flow:** [Debugging guide](./DEBUGGING.md)
 
@@ -118,12 +118,14 @@ Vector currently sends these containers to Loki:
 - `alphatrade-auth`;
 - `alphatrade-nginx`;
 - `alphatrade-db`;
-- `alphatrade-loki`; and
-- `alphatrade-vector`.
+- `alphatrade-loki`;
+- `alphatrade-vector`;
+- `ckc-worker-1`; and
+- `alphatrade-health-monitor`.
 
-It does not send `ckc-worker-1`, RustFS, or Grafana logs. Use Compose logs for
-those services. Do not query Loki for worker background-job events until Vector
-configuration is expanded and verified.
+It does not send RustFS or Grafana logs. Use Compose logs for those services.
+Worker and health-monitor events are queryable in Loki; direct Compose logs
+remain the fallback for Vector/Loki outages and process-startup evidence.
 
 ## Direct Loki queries
 

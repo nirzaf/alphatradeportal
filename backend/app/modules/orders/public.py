@@ -8,6 +8,10 @@ from app.modules.orders.lifecycle import (
     transition_order_lifecycle,
 )
 from app.modules.orders.override import OrderOverrideError, override_decision
+from app.modules.orders.reservation_reconciliation import (
+    ReservationReconciliationError,
+    reconcile_inventory_reservation,
+)
 from app.modules.orders.schemas import PriceWarning
 
 __all__ = [
@@ -17,10 +21,12 @@ __all__ = [
     "OrderItem",
     "OrderLifecycleError",
     "OrderOverrideError",
+    "ReservationReconciliationError",
     "OrderStatusHistory",
     "OrderTransitionResult",
     "PriceWarning",
     "override_decision",
+    "reconcile_inventory_reservation",
     "invoice_is_available",
     "transition_order_lifecycle",
 ]

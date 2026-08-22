@@ -1,7 +1,7 @@
 # Self-hosted CI and production runners
 
 > **Status:** Current runner trust and workflow reference
-> **Last code audit:** 2026-08-20
+> **Last code audit:** 2026-08-22
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -188,8 +188,9 @@ Operators must separately verify when relevant:
 - FastAPI host-port exposure; and
 - unchanged L4L identities.
 
-The worker has no Docker healthcheck and is not present in Vector/Loki. Check it
-through Compose and Docker directly.
+The worker has no Docker healthcheck. Vector/Loki includes `ckc-worker-1` and
+`alphatrade-health-monitor`; also check the worker through Compose/Docker and
+inspect durable queue progress because log ingestion is not a healthcheck.
 
 ## L4L isolation
 

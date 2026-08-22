@@ -1,7 +1,7 @@
 # VPS infrastructure and isolation model
 
 > **Status:** Current source-controlled topology; live state requires observation
-> **Last code audit:** 2026-08-20
+> **Last code audit:** 2026-08-22
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -254,7 +254,9 @@ it invokes may load environment files for variable interpolation. Never use
 - The Certbot profile conflicts with L4L port 80.
 - RustFS uses a floating image tag; media recovery depends on the operator-provisioned SharePoint/rclone path and version-history policy.
 - Neon mirror remains a destructive warm copy; retained recovery depends on the encrypted archive workflow.
-- Worker lacks a Docker healthcheck and centralized log ingestion.
+- Worker lacks a Docker healthcheck; Vector/Loki centrally ingests
+  `ckc-worker-1` and `alphatrade-health-monitor`, while process/restart and
+  durable-queue checks remain separate operational evidence.
 - Automatic application rollback does not roll back database changes.
 
 Host firewall state, disk pressure, certificate validity, Cloudflare Tunnel
