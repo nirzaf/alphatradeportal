@@ -308,7 +308,10 @@ async def try_deliver(
 ) -> bool:
     """Attempt delivery once; update entry status/retry count in place."""
     trace_start = time.perf_counter()
-    attempt_id = job_id or entry.correlation_id
+    worker_cycle_id = _safe_correlation_id(job_id) or new_correlation_id()
+    entry_correlation_id = _safe_correlation_id(entry.correlation_id) or worker_cycle_id
+    entry_request_id = _safe_correlation_id(entry.request_id) or entry_correlation_id
+    attempt_id = entry_correlation_id
     log_event(
         action="email.delivery.started",
         status=200,
@@ -324,12 +327,20 @@ async def try_deliver(
         recipient=entry.recipient,
     )
     try:
-        await _send_mail_with_delivery_key(
-            entry.template,
-            entry.recipient,
-            entry.data_json or {},
-            f"email-outbox:{entry.id}",
-        )
+        # Keep the compatibility helper on the same provider-call trace as
+        # the claimed-row path. Production drains claimed rows, but tests and
+        # older adapters may still call this direct delivery helper.
+        with observability_context(
+            correlation_id=entry_correlation_id,
+            request_id=entry_request_id,
+            parent_correlation_id=worker_cycle_id if worker_cycle_id != entry_correlation_id else None,
+        ):
+            await _send_mail_with_delivery_key(
+                entry.template,
+                entry.recipient,
+                entry.data_json or {},
+                f"email-outbox:{entry.id}",
+            )
         entry.status = "sent"
         entry.sent_at = _utcnow()
         entry.last_error = None

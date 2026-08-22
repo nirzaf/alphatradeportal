@@ -14,7 +14,10 @@ from app.platform.observability.observability import (
 )
 from app.platform.settings.config import settings
 
-_CORRELATION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
+# Correlation IDs are safe bounded opaque identifiers. Accept the same
+# allow-list used by the outbox and auth-service so business/request IDs are
+# preserved end-to-end instead of being replaced by a new UUID at the API edge.
+_CORRELATION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
 
 
 def get_correlation_context(request: Request) -> tuple[str, str | None]:

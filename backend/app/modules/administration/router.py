@@ -1375,6 +1375,7 @@ async def mail_transactions(
                 MailTransactionEvent.provider_email_id == normalized_search,
                 MailTransactionEvent.provider_call_id == normalized_search,
                 MailTransactionEvent.delivery_key == normalized_search,
+                MailTransactionEvent.correlation_id == normalized_search,
                 MailTransactionEvent.template.ilike(pattern),
             )
         )

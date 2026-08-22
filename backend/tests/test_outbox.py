@@ -122,3 +122,26 @@ async def test_claimed_email_propagates_business_correlation_and_worker_parent(m
     assert captured["context"].request_id == "business-request-42"
     assert captured["context"].parent_correlation_id == "worker-cycle-42"
     session.commit.assert_awaited_once()
+
+
+async def test_direct_email_delivery_propagates_business_correlation(monkeypatch):
+    entry = EmailOutbox(
+        id=43,
+        template="order-status",
+        recipient="buyer@example.test",
+        data_json={},
+        correlation_id="business-correlation-43",
+        request_id="business-request-43",
+        status="pending",
+    )
+    captured = {}
+
+    async def capture_mail(*_args, **_kwargs):
+        captured["context"] = get_context()
+
+    monkeypatch.setattr(outbox_service, "_send_mail_with_delivery_key", capture_mail)
+
+    assert await outbox_service.try_deliver(entry, job_id="worker-cycle-43") is True
+    assert captured["context"].correlation_id == "business-correlation-43"
+    assert captured["context"].request_id == "business-request-43"
+    assert captured["context"].parent_correlation_id == "worker-cycle-43"

@@ -39,7 +39,7 @@ describe("MailTransactionsPanel", () => {
     render(<LanguageProvider fixedLanguage="en"><MailTransactionsPanel /></LanguageProvider>);
     expect(await screen.findByText("buyer@example.test")).toBeTruthy();
     expect(screen.getByText("NoEmail")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Search recipient, subject, template, or email ID"), { target: { value: "buyer@example.test" } });
+    fireEvent.change(screen.getByLabelText("Search recipient, subject, template, email/provider ID, delivery key, or correlation ID"), { target: { value: "buyer@example.test" } });
     fireEvent.submit(screen.getByRole("button", { name: "Search" }).closest("form")!);
     await waitFor(() => expect(mailTransactions).toHaveBeenLastCalledWith(expect.objectContaining({ search: "buyer@example.test", page: 1 })));
   });

@@ -302,7 +302,7 @@ the seven-day session elevation expires.
 | GET | `/api/v1/super-admin/system/health` | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics |
 | GET | `/api/v1/super-admin/image-enhancements/usage` | View bounded AI enhancement job/provider-attempt totals and daily activity for the current month or a supplied UTC date range (maximum 367 days) |
 | GET | `/api/v1/super-admin/communications/usage` | View successful provider-accepted Email and SMS delivery totals for a custom date range or month filter |
-| GET | `/api/v1/super-admin/communications/transactions` | View paginated verified useSend mail lifecycle events with event/search/date filters; elevated Super Admin only |
+| GET | `/api/v1/super-admin/communications/transactions` | View paginated verified useSend mail lifecycle events with event/search/date filters; search supports recipient/sender/subject/template prefixes and exact provider email/call, delivery-key, and correlation IDs; elevated Super Admin only |
 | GET | `/api/v1/super-admin/cockpit/summary` | Read the protected Super Admin cockpit summary: period-scoped buyer, commercial-order, catalog/inventory, communication-ledger, queue, health, security, and bounded activity metrics |
 | POST | `/api/v1/super-admin/maintenance/outbox/retry` | Retry terminal outbox entries through the supported audited maintenance contract |
 | POST | `/api/v1/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |

@@ -16,7 +16,7 @@ from app.platform.auth.access import SuperAdmin
 from app.platform.observability import audit as audit_service
 
 router = APIRouter(prefix="/api/v1/system", tags=["system"])
-CORRELATION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
+CORRELATION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
 SERVICE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
