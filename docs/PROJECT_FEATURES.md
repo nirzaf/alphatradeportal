@@ -64,6 +64,7 @@ the present checkout.
 | 4.1 | 2026-08-21 | — | Null-safe contextual email rendering: the full mail catalog (now 20 templates after lifecycle hardening) normalizes null-like runtime values, uses localized context-aware fallbacks, omits unavailable optional details, and never fabricates missing OTPs or secure links |
 | 5.0 | 2026-08-21 | — | Canonical Buyer and Order lifecycle services; durable account/order communication; runtime-authoritative inventory and corrected fulfilment semantics; versioned/revocable invoices; category lifecycle protection; migration `030_business_lifecycle` |
 | 5.1 | 2026-08-22 | — | Verified useSend mail lifecycle webhooks with replay protection and idempotency, privacy-bounded transaction storage, provider metadata correlation, and a searchable elevated Super Admin transaction log; migration `031_mail_transaction_events` |
+| 5.2 | 2026-08-22 | — | Audited legacy reservation reconciliation for recently elevated Super Admins; unresolved markers now block approval before invoice issuance; Vector/worker documentation synchronized and source-driven observability drift checks added |
 | 4.2 | 2026-08-21 | — | Free self-hosted monitoring: Vector now captures the production worker and health-monitor events; a standard-library health monitor checks buyer/Admin/Super Admin, readiness, and JWKS surfaces every five minutes; Grafana exposes worker, outbox, backlog, HTTP, and health-failure signals without paid cloud services |
 | 4.3 | 2026-08-21 | — | Optional off-host monitoring: a tagged CloudWatch/SNS foundation, critical-event Vector sink, outside-in Python Lambda, five-minute EventBridge Scheduler, least-privilege execution roles, and external-health alarm are provisioned separately from the application release; local Loki/Grafana remains the default path |
 
@@ -446,6 +447,7 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 - Reject a submitted order with a mandatory structured reason visible to the buyer (`POST /api/v1/admin/orders/{order_id}/reject`) — fixed `reason_code` set (`out_of_stock`, `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`, `other`) plus optional `custom_reason`, except that `other` requires custom text.
 - Alter a `submitted` order (`POST /api/v1/admin/orders/{order_id}/alter`) — quantity reduction/removal only; increases are rejected. Approval freezes quantities, prices, and totals, and later alteration returns `ORDER_ITEMS_FROZEN_AFTER_APPROVAL`. A meaningful overall reason is required, `custom_reason` is required for `other`, and optional per-item reasons override the request-level reason. Adjustment rows preserve original/final quantities and reasons. Removing every item causes `submitted → rejected`.
 - Buyer self-cancellation (`POST /api/v1/orders/{order_number}/cancel`) is allowed through `processing`; the buyer reason is optional and defaults to `Cancelled by buyer`. Reservations are released when the order's persisted reservation marker is true; nullable legacy markers fail closed until reconciled. Admins receive in-app/email alerts.
+- Legacy orders with a `NULL` reservation marker cannot be approved, enter processing, alter reserved quantities, cancel/reject, or dispatch until reviewed. A recently elevated Super Admin can set the evidence-backed marker through `POST /api/v1/super-admin/orders/{order_id}/reservation-reconciliation` using a reason and `RECONCILE <order-number>` confirmation. The operation locks the order, audits the decision, and never infers from runtime settings or changes stock.
 - Update fulfilment status of approved orders — `processing` / `dispatched` / `delivered` / `cancelled` per §9 (`PATCH /api/v1/admin/orders/{order_id}/status`).
 - Edit fulfillment quantities before dispatch (partial fulfillment supported).
 - Record shipment and delivery information (carrier, tracking reference).
@@ -578,7 +580,7 @@ envelope:
 | GET | `/api/v1/admin/media` | Admin | List active image assets only; invoice PDFs and other non-images are excluded | Implemented |
 | GET | `/api/v1/admin/orders` | Admin | Admin order list with search/filters | Implemented |
 | GET | `/api/v1/admin/orders/{order_id}` | Admin | Admin order detail with timeline and adjustments | Implemented |
-| POST | `/api/v1/admin/orders/{order_id}/approve` | Admin | Approve a submitted order; stores invoice asset/metadata and queues Text.lk SMS | Implemented |
+| POST | `/api/v1/admin/orders/{order_id}/approve` | Admin | Approve a submitted order; creates pending invoice-cache metadata/token, queues Text.lk SMS, and leaves asynchronous PDF render/upload to the worker | Implemented |
 | POST | `/api/v1/admin/orders/{order_id}/reject` | Admin | Reject with structured reason; custom text required only for `other` | Implemented |
 | POST | `/api/v1/admin/orders/{order_id}/alter` | Admin | Reduce/remove lines only while submitted; full removal rejects the order and approval freezes commercial state | Implemented |
 | PATCH | `/api/v1/admin/orders/{order_id}/status` | Admin | Fulfilment status per §9 (processing/dispatched/delivered/cancelled) | Implemented |
@@ -602,6 +604,7 @@ envelope:
 | PATCH | `/api/v1/super-admin/users/{user_id}/role` | Super Admin (elevated) | Change user role (admin ↔ super_admin) | Implemented |
 | POST | `/api/v1/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change (up to 100 users) | Implemented |
 | POST | `/api/v1/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order decision | Implemented |
+| POST | `/api/v1/super-admin/orders/{order_id}/reservation-reconciliation` | Super Admin (recently elevated) | Audit an evidence-backed legacy reservation marker without changing stock | Implemented |
 | GET | `/api/v1/super-admin/settings` | Super Admin (elevated) | Get runtime system settings + defaults | Implemented |
 | PATCH | `/api/v1/super-admin/settings` | Super Admin (elevated) | Update runtime system settings | Implemented |
 | GET | `/api/v1/super-admin/database/entities` | Super Admin (elevated) | List the fixed operational entity registry and safe capabilities | Implemented |
@@ -967,7 +970,7 @@ main.py (FastAPI app, router registration, health endpoints)
   ├── modules/                 feature-owned business logic (one package per domain)
   │     ├── buyers/            users_router.py, onboarding_router.py, admin_router.py (approve/suspend/reject), schemas
   │     ├── catalog/           products_router.py (catalog + admin CRUD + categories), router.py (legacy bulk sync), uploads_router.py, image_enhancement.py, service.py, uploads.py, worker.py
-  │     ├── orders/            router.py (submit/list/detail/cancel/invoice), admin_router.py (approve/reject/alter/status/items/shipment), state_machine.py, invoice_generator.py, invoice_tokens.py, reservation_expiry.py, override.py, worker.py
+  │     ├── orders/            router.py (submit/list/detail/cancel/invoice), admin_router.py (approve/reject/alter/status/items/shipment), state_machine.py, lifecycle.py, reservation_reconciliation.py, invoice_generator.py, invoice_tokens.py, reservation_expiry.py, override.py, worker.py
   │     ├── notifications/     router.py, outbox.py (email + SMS outbox), webhook_router.py + usesend_webhook.py (signed provider events), sms_outbox.py, email_outbox.py, worker.py
   │     ├── media/             router.py (media library CRUD/upload/enhance/sync), media_enhancement.py, worker.py
   │     ├── inventory/         services.py (feature-flagged stock checks/reservations)

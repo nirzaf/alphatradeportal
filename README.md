@@ -2,7 +2,7 @@
 
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
-> **Documentation status:** audited against the current codebase on 2026-08-20.  
+> **Documentation status:** audited against the current codebase on 2026-08-22.
 > **Backend migration head:** `031_mail_transaction_events`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
@@ -431,7 +431,7 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 
 ### Observability stack
 
-Start Grafana, Loki, and Vector for end-to-end request tracing across `backend`, `auth-service`, `nginx`, and PostgreSQL. The production `npm start` workflow enables this profile automatically so the Super Admin live-log console remains available:
+Start Grafana, Loki, and Vector for end-to-end request tracing across `backend`, `auth-service`, `nginx`, PostgreSQL, the background worker, and the health monitor. Vector includes `ckc-worker-1` and `alphatrade-health-monitor`; the production `npm start` workflow enables this profile automatically so the Super Admin live-log console remains available:
 
 ```bash
 # local-only: Loki and Grafana bind to 127.0.0.1 on ports 3100 and 3001

@@ -1,7 +1,7 @@
 # Debugging and incident diagnosis
 
 > **Status:** Current read-only diagnosis guide
-> **Last code audit:** 2026-08-20
+> **Last code audit:** 2026-08-22
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Reliability contract:** [Reliability](./RELIABILITY.md)
 
@@ -66,9 +66,9 @@ FastAPI request logs and outbox rows can preserve correlation/entity IDs. A
 worker cycle may use its own correlation ID, so continue through the entity ID,
 outbox ID, or job ID when the original request ID stops appearing.
 
-The worker is not ingested by Vector/Loki in the current configuration. A
-complete browser-to-worker trace therefore requires direct bounded Compose
-worker logs.
+Vector/Loki ingests `ckc-worker-1` and `alphatrade-health-monitor`. Direct
+bounded Compose worker logs remain useful when Loki/Vector is unavailable or
+when confirming process startup and restart behavior.
 
 ## Health semantics
 

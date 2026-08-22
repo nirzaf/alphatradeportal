@@ -188,6 +188,69 @@ for (const requiredEdge of [
   }
 }
 
+const vectorConfig = readFileSync(
+  resolve(repositoryRoot, "observability/vector/vector.toml"),
+  "utf8",
+);
+const vectorIncludeMatch = vectorConfig.match(
+  /include_containers\s*=\s*\[([^\]]*)\]/,
+);
+const vectorIncludedContainers = vectorIncludeMatch
+  ? [...vectorIncludeMatch[1].matchAll(/["']([^"']+)["']/g)].map(
+      (item) => item[1],
+    )
+  : [];
+if (!vectorIncludedContainers.length) {
+  failures.push(
+    "observability/vector/vector.toml: could not derive docker_logs include_containers",
+  );
+}
+
+const criticalCentralLogContainers = [
+  "ckc-worker-1",
+  "alphatrade-health-monitor",
+];
+const operationalLoggingDocuments = [
+  "README.md",
+  "docs/CI_CD_SELF_HOSTED_RUNNERS.md",
+  "docs/DEBUGGING.md",
+  "docs/MAINTAINER_LOG_OPERATIONS.md",
+  "docs/PRODUCTION_DEPLOYMENT.md",
+  "docs/RELIABILITY.md",
+  "docs/VPS-INFRASTRUCTURE.md",
+];
+for (const container of criticalCentralLogContainers) {
+  if (!vectorIncludedContainers.includes(container)) {
+    failures.push(
+      `observability/vector/vector.toml: central logging must include ${container}`,
+    );
+  }
+  for (const relativePath of operationalLoggingDocuments) {
+    const markdown = readFileSync(resolve(repositoryRoot, relativePath), "utf8");
+    if (!markdown.includes(container)) {
+      failures.push(
+        `${relativePath}: central logging coverage must name Vector input ${container}`,
+      );
+    }
+  }
+}
+
+const staleWorkerExclusionPatterns = [
+  /worker[^.\n]{0,180}(?:not ingested|not present|absent|excluded?)[^.\n]{0,80}(?:Vector|Loki)/i,
+  /worker[^.\n]{0,180}lacks?[^.\n]{0,80}centralized log ingestion/i,
+  /(?:Vector|Loki)[^.\n]{0,180}(?:does not send|excludes?)[^.\n]{0,80}(?:worker|ckc-worker-1)/i,
+];
+if (vectorIncludedContainers.includes("ckc-worker-1")) {
+  for (const relativePath of operationalLoggingDocuments) {
+    const markdown = readFileSync(resolve(repositoryRoot, relativePath), "utf8");
+    if (staleWorkerExclusionPatterns.some((pattern) => pattern.test(markdown))) {
+      failures.push(
+        `${relativePath}: claims the worker is excluded from Vector/Loki, contradicting vector.toml`,
+      );
+    }
+  }
+}
+
 const packageJson = JSON.parse(readFileSync(resolve(repositoryRoot, "package.json"), "utf8"));
 if (packageJson.scripts?.["check:docs"] !== "node scripts/check-docs.mjs") {
   failures.push("package.json: check:docs must execute node scripts/check-docs.mjs");

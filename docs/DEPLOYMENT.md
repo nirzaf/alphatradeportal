@@ -1,7 +1,7 @@
 # Production deployment runbook
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-08-20
+> **Last code audit:** 2026-08-22
 > **Backend migration head:** `031_mail_transaction_events`
 > **Documentation map:** [Documentation handbook](./README.md)
 

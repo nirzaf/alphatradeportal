@@ -1,7 +1,7 @@
 # Reliability contract and failure model
 
 > **Status:** Current implemented guarantees and known gaps
-> **Last code audit:** 2026-08-21
+> **Last code audit:** 2026-08-22
 > **Backend migration head:** `031_mail_transaction_events`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
@@ -226,7 +226,9 @@ arbitrary message text or every IP address is safe to export.
 
 - FastAPI is still host-published on `0.0.0.0:8000`; it must be blocked from
   public ingress until Compose removes the binding.
-- Worker has no Docker healthcheck and is absent from Vector/Loki.
+- Worker has no Docker healthcheck; Vector/Loki does ingest `ckc-worker-1` and
+  `alphatrade-health-monitor`, while direct process/restart and queue checks
+  remain necessary for worker health.
 - Auth health does not verify auth database, session, or JWKS behavior.
 - Automated CD creates no pre-migration database dump.
 - Source rollback does not roll back database schema or data.

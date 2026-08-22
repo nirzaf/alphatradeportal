@@ -267,6 +267,7 @@ def test_admin_approval_generates_invoice_and_sms(client, admin_identity, monkey
         phone="+94779876543",
         delivery_address="Colombo 05",
         item_count=1,
+        inventory_reservation_active=False,
         created_at=datetime.now(timezone.utc),
     )
     item = OrderItem(

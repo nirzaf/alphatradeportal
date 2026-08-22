@@ -18,7 +18,13 @@ from app.platform.database.database import get_db
 from app.platform.observability.audit import AuditEvent
 from app.platform.auth.admin_client import AuthAuditLog
 from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, MailTransactionEvent, SmsOutbox
-from app.modules.orders.public import Order, OrderOverrideError, override_decision
+from app.modules.orders.public import (
+    Order,
+    OrderOverrideError,
+    ReservationReconciliationError,
+    override_decision,
+    reconcile_inventory_reservation,
+)
 from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
 from app.modules.media.public import MediaAssetJob
 from app.modules.administration.runtime_settings import (
@@ -35,7 +41,8 @@ from app.modules.buyers.public import (
     transition_buyer_account,
 )
 from app.modules.administration.schemas import (
-    AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
+    AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest,
+    ReservationReconciliationOut, ReservationReconciliationRequest, RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
     ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, CommunicationUsageOut, MailTransactionEventOut, MailTransactionListOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
     StatusRequest, SuperAdminUserList, SuperAdminUserOut,
@@ -714,6 +721,44 @@ async def override_order_decision(order_id: int, body: OrderDecisionOverride, re
     except OrderOverrideError as exc:
         raise HTTPException(status_code=404 if exc.code == "ORDER_NOT_FOUND" else 409, detail=exc.code) from exc
     return {"ok": True, "status": body.decision}
+
+
+@router.post(
+    "/orders/{order_id}/reservation-reconciliation",
+    response_model=ReservationReconciliationOut,
+)
+async def reconcile_order_reservation(
+    order_id: int,
+    body: ReservationReconciliationRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, Any]:
+    """Resolve a legacy reservation marker from operator-reviewed evidence."""
+    order_number = await db.scalar(select(Order.order_number).where(Order.id == order_id))
+    if order_number is None:
+        raise HTTPException(status_code=404, detail="ORDER_NOT_FOUND")
+    _require_confirmation(body.confirmation, f"RECONCILE {order_number}")
+    try:
+        order = await reconcile_inventory_reservation(
+            db,
+            order_id=order_id,
+            reservation_active=body.reservation_active,
+            actor_id=super_admin.id,
+            reason=body.reason,
+            request_id=request.headers.get("x-request-id"),
+            ip_address=request.client.host if request.client else None,
+        )
+    except ReservationReconciliationError as exc:
+        raise HTTPException(
+            status_code=404 if exc.code == "ORDER_NOT_FOUND" else 409,
+            detail=exc.code,
+        ) from exc
+    return {
+        "ok": True,
+        "order_number": order.order_number,
+        "reservation_active": bool(order.inventory_reservation_active),
+    }
 
 
 @router.get("/orders")

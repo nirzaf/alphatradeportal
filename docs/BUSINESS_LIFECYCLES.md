@@ -154,11 +154,17 @@ the reservation created for that order even if the runtime flag changes after
 submission. Reapproval uses the then-current runtime value and records whether
 it recreated the reservation. Historical orders whose original mode cannot be
 inferred safely retain a nullable compatibility marker. Inventory-affecting
-transitions and quantity reductions fail closed with
-`INVENTORY_RESERVATION_STATE_UNKNOWN` until an operator reconciles that marker;
-migration 030 does not guess or rewrite that history. The Orders module owns
-this reservation marker, and automatic reservation expiry never uses today's
-runtime value to infer a legacy NULL marker.
+transitions, quantity reductions, approval, and entry into processing fail
+closed with `INVENTORY_RESERVATION_STATE_UNKNOWN`; approval fails before
+invoice or communication side effects. A recently elevated Super Admin may
+reconcile a `submitted`, `approved`, or `processing` legacy order through
+`POST /api/v1/super-admin/orders/{order_id}/reservation-reconciliation`, with
+a 10–500 character reason and typed `RECONCILE <order-number>` confirmation.
+The locked operation records the reviewed `true` or `false` marker and an audit
+event without inferring from runtime settings or changing stock. Known markers
+and terminal/dispatched orders cannot be reconciled through that operation.
+Migration 030 does not guess or rewrite the history, and automatic reservation
+expiry never infers a legacy NULL marker from today's runtime value.
 
 | Event for current quantity `Q` | On-hand stock | Reserved stock |
 | --- | --- | --- |

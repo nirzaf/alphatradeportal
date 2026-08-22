@@ -281,6 +281,7 @@ authenticated session window.
 | POST | `/api/v1/super-admin/users/bulk-status` | Bulk status change (up to 100 users) |
 | GET | `/api/v1/super-admin/orders` | List approved/rejected orders eligible for override, including impact preview |
 | POST | `/api/v1/super-admin/orders/{order_id}/override-decision` | Override an approved decision to rejected or a rejected decision to approved |
+| POST | `/api/v1/super-admin/orders/{order_id}/reservation-reconciliation` | Resolve a legacy `NULL` reservation marker on a submitted/approved/processing order from reviewed evidence; requires recent elevation, reason, and `RECONCILE <order-number>` confirmation; never changes stock |
 | GET | `/api/v1/super-admin/settings` | Get runtime system settings |
 | PATCH | `/api/v1/super-admin/settings` | Update runtime system settings |
 | GET | `/api/v1/admin/business-content` | Read the approved customer-facing delivery, payment, warehouse, and finance content |

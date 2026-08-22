@@ -35,6 +35,10 @@ from app.platform.settings.runtime_values import get_runtime_values
 
 INVOICE_STATUSES = {"approved", "processing", "dispatched", "delivered"}
 INVENTORY_AFFECTING_TRANSITIONS = {"cancelled", "rejected", "dispatched"}
+RESERVATION_STATE_REQUIRED_TRANSITIONS = INVENTORY_AFFECTING_TRANSITIONS | {
+    "approved",
+    "processing",
+}
 
 
 class OrderLifecycleError(RuntimeError):
@@ -212,8 +216,8 @@ async def transition_order_lifecycle(
     if validation_error:
         raise OrderLifecycleError("INVALID_ORDER_STATUS_TRANSITION", validation_error)
 
-    inventory_effect_required = to_status in INVENTORY_AFFECTING_TRANSITIONS
-    if inventory_effect_required and order.inventory_reservation_active is None:
+    reservation_state_required = to_status in RESERVATION_STATE_REQUIRED_TRANSITIONS
+    if reservation_state_required and order.inventory_reservation_active is None:
         raise OrderLifecycleError(
             "INVENTORY_RESERVATION_STATE_UNKNOWN",
             "INVENTORY_RESERVATION_STATE_UNKNOWN",
