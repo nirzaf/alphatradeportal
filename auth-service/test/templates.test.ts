@@ -36,10 +36,11 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
   "mfa-reset": { name: "Admin" },
   "promo-new-products": { name: "Buyer", buyerName: "Buyer", businessName: "Buyer Stores", bannerUrl: "https://alphatradecentre.com/banner.jpg", linkUrl: "https://alphatradecentre.com", portalUrl: "https://alphatradecentre.com" },
   "promo-promotional-offers": { name: "Buyer", buyerName: "Buyer", businessName: "Buyer Stores", bannerUrl: "https://alphatradecentre.com/promo.jpg", linkUrl: "https://alphatradecentre.com", portalUrl: "https://alphatradecentre.com" },
+  "feedback-notification": { name: "Buyer", feedbackId: "42", sourcePortal: "buyer", category: "bug", subject: "Search issue", message: "The catalogue search does not show matching products.", submitterName: "Buyer", submitterEmail: "buyer@example.com", submitterRole: "buyer", businessName: "Buyer Stores", pagePath: "/catalog", url: "https://superadmin.alphatradecentre.com/?section=feedback&feedbackId=42" },
 };
 
 test("all mail templates use the complete official branded shell", () => {
-  assert.equal(MAIL_TEMPLATE_NAMES.length, 20);
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 21);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(template, "recipient@example.com", sampleData[template], brandContext);
 
@@ -202,4 +203,21 @@ test("missing promotional and security values fail safely", () => {
   const reset = renderTemplate("reset-password", "admin@example.com", { name: "Admin", url: null }, brandContext);
   assert.match(reset.text, /secure link is unavailable/i);
   assert.doesNotMatch(reset.html, /Reset password<\/a>/);
+});
+
+test("feedback notifications use a safe dynamic subject and escaped details", () => {
+  const rendered = renderTemplate("feedback-notification", "ops@example.com", {
+    sourcePortal: "buyer",
+    category: "bug",
+    feedbackId: "42",
+    subject: "<Search issue>",
+    message: "The search result needs attention.",
+    submitterName: "Buyer",
+    url: "https://superadmin.alphatradecentre.com/?section=feedback&feedbackId=42",
+  }, brandContext);
+
+  assert.equal(rendered.subject, "[AlphaTradeCentre Feedback] Buyer Portal · Bug · <Search issue>");
+  assert.match(rendered.html, /&lt;Search issue&gt;/);
+  assert.doesNotMatch(rendered.html, /<Search issue>/);
+  assert.match(rendered.text, /The search result needs attention/);
 });

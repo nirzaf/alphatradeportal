@@ -21,6 +21,7 @@ export const MAIL_TEMPLATE_NAMES = [
   "mfa-reset",
   "promo-new-products",
   "promo-promotional-offers",
+  "feedback-notification",
 ] as const;
 
 export type MailTemplate = typeof MAIL_TEMPLATE_NAMES[number];
@@ -205,6 +206,13 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     message: "Don't miss out on our latest exclusive promotional offers available now on the Alpha Trade Centre portal. Log in to discover special deals curated for wholesale buyers like you.",
     actionLabel: "View Offers",
     defaultAction: "buyer-portal",
+  },
+  "feedback-notification": {
+    subject: "New portal feedback received",
+    title: "Portal feedback received",
+    preheader: "A new feedback submission requires Super Admin review.",
+    message: "A feedback submission has been received from an Alpha Trade Centre portal user. Review the details below.",
+    actionLabel: "Open feedback in Super Admin Portal",
   },
 };
 
@@ -441,6 +449,31 @@ function templateDetails(template: MailTemplate, data: TemplateData, language: S
     details.push([labels.campaign, campaignLabel]);
     if (businessName) details.push([labels.forAccount, businessName]);
   }
+  if (template === "feedback-notification") {
+    const source = stringValue(data.sourcePortal);
+    const sourceLabel = source === "buyer" ? "Buyer Portal" : source === "admin" ? "Admin Portal" : "Portal";
+    const category = readableStatus(stringValue(data.category) || "general");
+    const feedbackId = stringValue(data.feedbackId);
+    const submittedAt = stringValue(data.submittedAt);
+    const feedbackSubject = stringValue(data.subject);
+    const message = stringValue(data.message);
+    const submitterName = stringValue(data.submitterName) || stringValue(data.name);
+    const submitterEmail = stringValue(data.submitterEmail);
+    const submitterRole = stringValue(data.submitterRole);
+    const business = stringValue(data.businessName);
+    const pagePath = stringValue(data.pagePath);
+    if (feedbackId) details.push(["Feedback reference", `#${feedbackId}`]);
+    details.push(["Source portal", sourceLabel]);
+    details.push(["Category", category]);
+    if (submittedAt) details.push(["Submitted at", submittedAt]);
+    if (feedbackSubject) details.push(["Subject", feedbackSubject]);
+    if (message) details.push(["Message", message]);
+    if (submitterName) details.push(["Submitted by", submitterName]);
+    if (submitterEmail) details.push(["Email", submitterEmail]);
+    if (submitterRole) details.push(["Role", submitterRole]);
+    if (business) details.push(["Business account", business]);
+    if (pagePath) details.push(["Page", pagePath]);
+  }
   return details;
 }
 
@@ -480,6 +513,13 @@ function dynamicSubject(template: MailTemplate, definition: TemplateDefinition, 
     const heading = language === "si" ? "ඇණවුම අවලංගුයි" : language === "ta" ? "ஆர்டர் ரத்து" : "Order Cancelled";
     const cancelled = language === "si" ? "ගැනුම්කරු විසින් අවලංගු කර ඇත" : language === "ta" ? "வாங்குபவரால் ரத்து செய்யப்பட்டது" : "cancelled by buyer";
     return `[${heading}] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${cancelled} | ALPHA TRADE CENTRE`;
+  }
+  if (template === "feedback-notification") {
+    const source = safeHeaderValue(stringValue(data.sourcePortal));
+    const sourceLabel = source === "buyer" ? "Buyer Portal" : source === "admin" ? "Admin Portal" : "Portal";
+    const category = safeHeaderValue(readableStatus(stringValue(data.category) || "general"));
+    const subject = safeHeaderValue(stringValue(data.subject)) || "Feedback received";
+    return `[AlphaTradeCentre Feedback] ${sourceLabel} · ${category} · ${subject}`.slice(0, 180);
   }
   return definition.subject;
 }

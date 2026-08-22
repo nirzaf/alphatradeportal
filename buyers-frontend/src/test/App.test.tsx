@@ -62,6 +62,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
 
 vi.mock("@alphatrade/shared/api", () => ({
   getCatalogProduct: vi.fn(),
+  submitBuyerFeedback: vi.fn(),
   ProfileModal: () => null,
   usePortalData: (() => {
     const portalState = {
@@ -94,6 +95,7 @@ vi.mock("@alphatrade/shared/api", () => ({
 }));
 
 vi.mock("@alphatrade/shared", () => ({
+  FeedbackDialog: () => null,
   Toast: () => null,
   resolveLocalizedText: (value: string) => value,
   useLanguage: () => ({

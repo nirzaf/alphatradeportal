@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { BrowserRouter, useLocation } from "react-router-dom";
-import { AsyncButton, Toast, useLanguage, useToast } from "@alphatrade/shared";
+import { AsyncButton, FeedbackDialog, Toast, useLanguage, useToast } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
-import { usePortalData, ProfileModal } from "@alphatrade/shared/api";
+import { usePortalData, ProfileModal, submitAdminFeedback } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import AdminEmailOtpScreen from "@/components/auth/AdminEmailOtpScreen";
 import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
@@ -27,6 +27,7 @@ function AppContent() {
   const { toast, showToast } = useToast();
   const location = useLocation();
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
   const [adminNavCollapsed, setAdminNavCollapsed] = useState(() => window.localStorage.getItem("atc.admin.navCollapsed") === "1");
 
@@ -44,6 +45,7 @@ function AppContent() {
         portalData={portalData}
         onLogout={() => void logout()}
         onProfile={() => setShowProfileModal(true)}
+        onFeedback={() => setShowFeedbackDialog(true)}
         onPortalRefresh={refetch}
           navOpen={adminNavOpen}
           onMenu={() => setAdminNavOpen(value => !value)}
@@ -62,6 +64,12 @@ function AppContent() {
       </main>
 
       {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
+      <FeedbackDialog
+        open={showFeedbackDialog}
+        onClose={() => setShowFeedbackDialog(false)}
+        submitFeedback={submitAdminFeedback}
+        onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
+      />
       {toast && <Toast message={toast} />}
       {error && <div className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold" role="alert">{t(error)}</div>}
     </>

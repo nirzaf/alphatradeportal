@@ -33,6 +33,12 @@ export type RecoverySummary = { status: "healthy" | "degraded" | "critical" | "u
 export type RecoveryPoint = { schemaVersion: number; recoveryPointId: string; status: "verified" | "incomplete"; createdAt: string; database: Record<string, unknown>; media: Record<string, unknown>; verification: Record<string, unknown>; applicationReleaseSha: string; checksums: Record<string, string> };
 export type RecoveryJob = { jobId: string; operation?: string; state: string; recoveryPointId?: string | null; requestedAt?: string | null; startedAt?: string | null; updatedAt?: string | null; finishedAt?: string | null; metadataOnly?: boolean; message?: string | null; failure?: string | null; productionModified?: boolean | null };
 export type RecoveryOperation = "sync_media" | "reconcile_media" | "verify_backups" | "archive_postgres" | "sync_postgres_warm_copy" | "restore_drill";
+export type FeedbackStatus = components["schemas"]["FeedbackDetail"]["status"];
+export type FeedbackSource = components["schemas"]["FeedbackDetail"]["sourcePortal"];
+export type FeedbackCategory = components["schemas"]["FeedbackDetail"]["category"];
+export type FeedbackListItem = components["schemas"]["FeedbackListItem"];
+export type FeedbackDetail = components["schemas"]["FeedbackDetail"];
+export type FeedbackFilters = { page?: number; status?: FeedbackStatus; source_portal?: FeedbackSource; category?: FeedbackCategory; search?: string; date_from?: string; date_to?: string };
 
 function queryString(values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams();
@@ -90,6 +96,9 @@ export const reprocessImageEnhancements = (productIds: number[], confirmation: C
 export const startRecoveryOperation = (operation: RecoveryOperation, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/backups/operations/${operation}`, { method: "POST", body: confirmedBody(confirmation) });
 export const stageRecoveryPoint = (recoveryPointId: string, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/restores/${encodeURIComponent(recoveryPointId)}/stage`, { method: "POST", body: confirmedBody(confirmation) });
 export const validateRecoveryJob = (jobId: string, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/restores/${encodeURIComponent(jobId)}/validate`, { method: "POST", body: confirmedBody(confirmation) });
+export const feedback = (filters: FeedbackFilters = {}) => request<{ items: FeedbackListItem[] } & PageMeta>(`/super-admin/feedback?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`);
+export const feedbackDetail = (id: number) => request<FeedbackDetail>(`/super-admin/feedback/${id}`);
+export const updateFeedback = (id: number, body: { status?: FeedbackStatus; internalNotes?: string | null }) => request<FeedbackDetail>(`/super-admin/feedback/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 
 export async function exportAudit(filters: Omit<AuditFilters, "page">): Promise<void> {
   const token = await getAccessToken();

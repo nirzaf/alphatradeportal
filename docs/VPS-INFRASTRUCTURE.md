@@ -48,6 +48,11 @@ PostgreSQL, auth-service, worker, and RustFS are internal-only in production.
 The app port 8000 should be removed by a future production override; until then
 the host firewall must block public access.
 
+Portal feedback is stored in the AlphaTrade PostgreSQL database and delivered
+through the existing worker-owned email outbox. The VPS exposes no feedback
+files, message archives, or provider credentials through the Super Admin portal;
+`FEEDBACK_NOTIFICATION_EMAIL` remains a root-only environment setting.
+
 The `certificates` Compose profile publishes host port 80 for Certbot. It must
 not be activated on this VPS while L4L Caddy owns port 80.
 

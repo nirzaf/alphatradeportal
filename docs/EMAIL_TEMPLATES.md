@@ -42,7 +42,7 @@ addresses, user-agent strings, or click URL query parameters/fragments.
 
 ## 1. Global Email Design System & Branding Shell
 
-All 20 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
+All 21 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
 
 ### Brand Tokens & Colors
 - **Primary Brand Red (`BRAND_RED`)**: `#ed1c24` (Top border accent, CTA buttons, highlight badges)
@@ -396,6 +396,17 @@ All 20 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
+#### 21. `feedback-notification`
+* **Purpose:** Internal notification sent to the configured feedback mailbox when an authenticated Buyer or Admin submits portal feedback.
+* **Dynamic Subject:** `[AlphaTradeCentre Feedback] Buyer Portal · Bug · Search issue`
+* **Preheader:** `A new feedback submission requires Super Admin review.`
+* **Title:** `Portal feedback received`
+* **Structured Details Box:** Feedback reference, source portal, category, submitted time, subject, message, submitter snapshot, business account, and optional page path.
+* **Action Button:** `Open feedback in Super Admin Portal` when the configured `SUPER_ADMIN_BASE_URL` is valid.
+* **Data Fields:** `feedbackId`, `submittedAt`, `sourcePortal`, `category`, `subject`, `message`, `submitterName`, `submitterEmail`, `submitterRole`, `businessName`, `pagePath`, `url`
+
+---
+
 ## 3. Data Fields Summary Matrix
 
 | Template Name | `name` | `code` | `url` | `businessName` | `orderNumber` | `status` | `reason` |
@@ -420,6 +431,7 @@ All 20 email templates share a responsive HTML email shell designed to render cl
 | `admin-order-cancelled` | ✓ | — | — | ✓ | ✓ | — | ✓ |
 | `promo-new-products` | ✓ | — | — | ✓ | — | — | — |
 | `promo-promotional-offers` | ✓ | — | — | ✓ | — | — | — |
+| `feedback-notification` | — | — | ✓ | ✓ | — | — | — |
 
 ---
 

@@ -20,6 +20,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
 }));
 
 vi.mock("@alphatrade/shared/api", () => ({
+  submitAdminFeedback: vi.fn(),
   RequestError: class RequestError extends Error {
     status: number;
     code: string | null;

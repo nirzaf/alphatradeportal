@@ -5,7 +5,7 @@ import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
   Bell, ChevronDown, Headphones, Heart, LayoutDashboard, ShoppingBag,
-  Sparkles, LogOut, ShoppingCart, Store, User as UserIcon,
+  Sparkles, LogOut, ShoppingCart, Store, User as UserIcon, MessageSquare,
 } from "lucide-react";
 
 type Props = {
@@ -16,6 +16,7 @@ type Props = {
   onOpenBuyerSection: (section: "overview" | "orders" | "saved") => void;
   onLogout: () => void | Promise<void>;
   onProfile: () => void;
+  onFeedback?: () => void;
   businessContent: BusinessContent;
   view?: "catalog" | "buyer";
 };
@@ -28,6 +29,7 @@ export default function Header({
   onOpenBuyerSection,
   onLogout,
   onProfile,
+  onFeedback,
   businessContent,
   view = "catalog",
 }: Props) {
@@ -265,6 +267,19 @@ export default function Header({
                 >
                   <UserIcon size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
                   <span>{t("manageProfile")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onFeedback?.();
+                  }}
+                  className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <MessageSquare size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+                  <span>{t("sendFeedback")}</span>
                 </button>
 
                 <div className="border-t border-slate-100 my-1" />

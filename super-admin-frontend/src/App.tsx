@@ -62,6 +62,7 @@ import ImageEnhancementUsagePanel from "@/components/ImageEnhancementUsagePanel"
 import CommunicationUsagePanel from "@/components/CommunicationUsagePanel";
 import MailTransactionsPanel from "@/components/MailTransactionsPanel";
 import RecoveryPanel from "@/components/RecoveryPanel";
+import FeedbackPanel from "@/components/FeedbackPanel";
 import CockpitOverview from "@/components/cockpit/CockpitOverview";
 
 type Section =
@@ -75,7 +76,8 @@ type Section =
   | "health"
   | "enhancement"
   | "communications"
-  | "recovery";
+  | "recovery"
+  | "feedback";
 type PrivilegedAction = {
   title: string;
   confirmation: string;
@@ -93,6 +95,7 @@ const sections: Section[] = [
   "enhancement",
   "communications",
   "recovery",
+  "feedback",
 ];
 const isSection = (value: string | null): value is Section =>
   sections.includes(value as Section);
@@ -734,6 +737,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [userPage, setUserPage] = useState(() => pageFromQuery("userPage"));
   const [orderPage, setOrderPage] = useState(() => pageFromQuery("orderPage"));
   const [auditPage, setAuditPage] = useState(() => pageFromQuery("auditPage"));
+  const [feedbackId, setFeedbackId] = useState<number | null>(() => {
+    const value = Number(searchParams.get("feedbackId"));
+    return Number.isInteger(value) && value > 0 ? value : null;
+  });
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState<Section | null>(null);
   const [userFilters, setUserFilters] = useState({
@@ -783,8 +790,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     next.set("auditTarget", auditFilters.target);
     next.set("auditFrom", auditFilters.date_from);
     next.set("auditTo", auditFilters.date_to);
+    if (feedbackId) next.set("feedbackId", String(feedbackId));
+    else next.delete("feedbackId");
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
-  }, [section, userPage, orderPage, auditPage, userFilters, orderFilters, auditFilters, searchParams, setSearchParams]);
+  }, [section, userPage, orderPage, auditPage, userFilters, orderFilters, auditFilters, feedbackId, searchParams, setSearchParams]);
+  useEffect(() => {
+    const value = Number(searchParams.get("feedbackId"));
+    const next = Number.isInteger(value) && value > 0 ? value : null;
+    setFeedbackId((current) => current === next ? current : next);
+  }, [searchParams]);
   const navTriggerRef = useRef<HTMLButtonElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () =>
@@ -932,6 +946,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       return;
     }
     setSection(next);
+    if (next !== "feedback") setFeedbackId(null);
     setSearchParams({ section: next }, { replace: true });
     setMobileNavOpen(false);
   };
@@ -940,6 +955,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     const nextSection = params.get("section");
     if (nextSection && isSection(nextSection)) {
       setSection(nextSection);
+      const feedbackQuery = Number(params.get("feedbackId"));
+      setFeedbackId(nextSection === "feedback" && Number.isInteger(feedbackQuery) && feedbackQuery > 0 ? feedbackQuery : null);
       setSearchParams(params, { replace: false });
       setMobileNavOpen(false);
     }
@@ -965,6 +982,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     ["settings", Settings, t("systemSettings")],
     ["health", ClipboardList, t("systemHealth")],
     ["recovery", Archive, t("backupRecovery")],
+    ["feedback", MessagesSquare, t("feedback")],
   ];
 
   return (
@@ -1780,6 +1798,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           {section === "enhancement" && <ImageEnhancementUsagePanel />}
           {section === "communications" && <><CommunicationUsagePanel /><MailTransactionsPanel /></>}
           {section === "recovery" && <RecoveryPanel onStepUpRequired={onStepUpRequired} />}
+          {section === "feedback" && <FeedbackPanel selectedFeedbackId={feedbackId} onSelectFeedback={(id) => { setFeedbackId(id); const next = new URLSearchParams(searchParams); next.set("section", "feedback"); if (id) next.set("feedbackId", String(id)); else next.delete("feedbackId"); setSearchParams(next, { replace: true }); }} onStepUpRequired={onStepUpRequired} />}
           {section === "health" && (
             <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">

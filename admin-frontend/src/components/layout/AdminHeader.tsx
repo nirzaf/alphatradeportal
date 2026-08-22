@@ -9,7 +9,7 @@ import {
 } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
-import { Activity, Bell, LogOut, Menu, ShieldCheck, X } from "lucide-react";
+import { Activity, Bell, LogOut, Menu, MessageSquare, ShieldCheck, X } from "lucide-react";
 
 type Props = {
   user: User;
@@ -19,6 +19,7 @@ type Props = {
   onMenu: () => void;
   navOpen: boolean;
   onPortalRefresh?: () => void | Promise<void>;
+  onFeedback?: () => void;
 };
 
 export default function AdminHeader({
@@ -29,6 +30,7 @@ export default function AdminHeader({
   onMenu,
   navOpen,
   onPortalRefresh,
+  onFeedback,
 }: Props) {
   const { t } = useLanguage();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -120,6 +122,9 @@ export default function AdminHeader({
                 </span>
               )}
             </button>
+          </Tooltip>
+          <Tooltip label={t("sendFeedback")}>
+            <IconButton className="size-11" label={t("sendFeedback")} icon={<MessageSquare size={18} />} onClick={onFeedback} />
           </Tooltip>
           <button
             className="flex items-center gap-2.5 p-1.5 pr-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-slate-100/80 transition-colors cursor-pointer text-left"

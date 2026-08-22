@@ -1,3 +1,5 @@
+import re
+
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -10,6 +12,8 @@ class Settings(BaseSettings):
     deployed_at: str = "unknown"
     base_domain: str = "localhost"
     buyer_base_url: str = ""
+    super_admin_base_url: str = ""
+    feedback_notification_email: str = "quadrtate.lk@gmail.com"
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
     auth_jwks_url: str = "http://auth-service:3000/api/auth/jwks"
     auth_jwt_issuer: str = "http://localhost:8080"
@@ -111,8 +115,18 @@ class Settings(BaseSettings):
             return "https://alphatradecentre.com"
         return "http://localhost:5173"
 
+    @property
+    def super_admin_portal_url(self) -> str:
+        if self.super_admin_base_url:
+            return self.super_admin_base_url.rstrip("/")
+        if self.base_domain and self.base_domain not in ("localhost", "127.0.0.1"):
+            return f"https://superadmin.{self.base_domain}"
+        return "http://localhost:5175"
+
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
+        if not self.feedback_notification_email.strip() or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", self.feedback_notification_email.strip()):
+            raise ValueError("FEEDBACK_NOTIFICATION_EMAIL must be a valid email address")
         if self.min_image_dimension_px < 1:
             raise ValueError("MIN_IMAGE_DIMENSION_PX must be at least 1")
         if self.max_image_dimension_px < self.min_image_dimension_px:

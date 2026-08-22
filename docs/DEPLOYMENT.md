@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `034_catalog_analytics`
+> **Backend migration head:** `035_portal_feedback`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -28,6 +28,10 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
   routine release.
 - Never print `.env`, provider credentials, private keys, tokens, OTPs, or
   personal data into CI output, logs, issues, or release records.
+- `FEEDBACK_NOTIFICATION_EMAIL` is a required production setting for the
+  authenticated portal feedback outbox notification. Validate its presence
+  without printing its value; feedback submission content remains in the
+  protected database and Super Admin review surface only.
 
 ## Release authority and trigger
 
@@ -83,7 +87,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `034_catalog_analytics`.
+The result must be `035_portal_feedback`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -178,7 +182,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `034_catalog_analytics`.
+The migration query must return `035_portal_feedback`.
 
 Migration 033 is a data migration: it replaces legacy categories and assigns
 products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is

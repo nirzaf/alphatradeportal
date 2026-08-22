@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-21 on the lifecycle-hardening branch
 >
-> **Backend migration head:** `034_catalog_analytics`
+> **Backend migration head:** `035_portal_feedback`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -18,7 +18,7 @@ FastAPI modular monolith. Both use PostgreSQL 18.4; RustFS stores media; a
 dedicated FastAPI worker drains durable email/SMS and image/media jobs and runs
 cleanup/expiry work. Better Auth issues EdDSA JWTs and owns OTP/provider
 delivery, while FastAPI verifies tokens against live portal profiles and owns
-commerce. The current database baseline is `034_catalog_analytics`, adding
+commerce. The current database baseline is `035_portal_feedback`, adding
 a signed, privacy-bounded provider event ledger after the Buyer status and
 versioned invoice hardening in migration 030, alongside the existing
 transaction, locking, idempotency, audit, notification, outbox, and privacy-safe

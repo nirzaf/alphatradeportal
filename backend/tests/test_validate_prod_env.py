@@ -54,6 +54,7 @@ def test_validate_production_env_passes_valid_config(tmp_path: Path):
         "HEALTH_MONITOR_INTERVAL_SECONDS=300\n"
         "HEALTH_MONITOR_TIMEOUT_SECONDS=5\n"
         "HEALTH_MONITOR_MAX_ATTEMPTS=2\n"
+        "FEEDBACK_NOTIFICATION_EMAIL=feedback@example.test\n"
     )
     errors = validate_production_env(env_file)
     assert errors == []

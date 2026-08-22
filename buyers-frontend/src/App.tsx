@@ -3,8 +3,8 @@ import { BrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { getCatalogProduct, useBusinessContent, usePortalData } from "@alphatrade/shared/api";
-import { Toast, resolveLocalizedText, useLanguage, useToast, type Product } from "@alphatrade/shared";
-import { ProfileModal } from "@alphatrade/shared/api";
+import { FeedbackDialog, Toast, resolveLocalizedText, useLanguage, useToast, type Product } from "@alphatrade/shared";
+import { ProfileModal, submitBuyerFeedback } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
 import AccountStatusScreen from "@/components/auth/AccountStatusScreen";
@@ -41,6 +41,7 @@ function AppContent() {
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
@@ -238,6 +239,7 @@ function AppContent() {
           onOpenBuyerSection={openBuyerSection}
           onLogout={logout}
           onProfile={() => setShowProfileModal(true)}
+          onFeedback={() => setShowFeedbackDialog(true)}
           businessContent={businessContent}
           view={view}
         />
@@ -297,6 +299,12 @@ function AppContent() {
               onClose={() => setShowProfileModal(false)}
             />
           )}
+          <FeedbackDialog
+            open={showFeedbackDialog}
+            onClose={() => setShowFeedbackDialog(false)}
+            submitFeedback={submitBuyerFeedback}
+            onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
+          />
           {showDeliveryPolicy && (
             <DeliveryPolicyModal content={businessContent} onClose={() => setShowDeliveryPolicy(false)} />
           )}
