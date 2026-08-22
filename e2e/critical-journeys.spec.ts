@@ -155,7 +155,7 @@ test("@smoke buyer completes a keyboard-operable order journey", async ({ page }
     await expect(submissionNotice).toBeVisible();
   }
 
-  await page.getByRole("button", { name: "Dashboard" }).click();
+  await page.getByRole("button", { name: "My orders" }).click();
   await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
 });
 
@@ -238,7 +238,8 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
   const buyerPage = await buyerContext.newPage();
   try {
     await browserSignIn(buyerPage, BUYER_URL, "buyer@e2e.example.com");
-    await buyerPage.getByRole("button", { name: "Dashboard" }).click();
+    await buyerPage.getByRole("button", { name: /Active Buyer/i }).click();
+    await buyerPage.getByRole("menuitem", { name: "Overview" }).click();
     await expect(buyerPage.getByRole("heading", { name: /Active Buyer/i })).toBeVisible();
     const downloadButton = buyerPage.getByRole("button", { name: `Download Invoice (PDF) ${criticalJourneyOrderNumber}` }).first();
     await expect(downloadButton).toBeVisible();

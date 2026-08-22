@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, type PortalData, type User } from "@alphatrade/shared";
 import { CartProvider } from "@/contexts/CartContext";
@@ -34,6 +34,8 @@ afterEach(cleanup);
 
 describe("Buyer header", () => {
   it("keeps product search out of the global navigation", () => {
+    const setView = vi.fn();
+    const onOpenBuyerSection = vi.fn();
     render(
       <LanguageProvider>
         <CartProvider products={[]}>
@@ -41,8 +43,8 @@ describe("Buyer header", () => {
             user={buyer}
             portalData={portalData}
             setCartOpen={vi.fn()}
-            setView={vi.fn()}
-            onOpenBuyerSection={vi.fn()}
+            setView={setView}
+            onOpenBuyerSection={onOpenBuyerSection}
             onLogout={vi.fn()}
             onProfile={vi.fn()}
             businessContent={{
@@ -56,5 +58,24 @@ describe("Buyer header", () => {
     );
 
     expect(screen.queryByRole("searchbox", { name: /Search products/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Catalog" }));
+    expect(setView).toHaveBeenCalledWith("catalog");
+
+    fireEvent.click(screen.getByRole("button", { name: "My orders" }));
+    expect(onOpenBuyerSection).toHaveBeenCalledWith("orders");
+
+    fireEvent.click(screen.getByRole("button", { name: /Trade Buyer/ }));
+    const menu = screen.getByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Overview" }));
+    expect(onOpenBuyerSection).toHaveBeenCalledWith("overview");
+
+    fireEvent.click(screen.getByRole("button", { name: /Trade Buyer/ }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "My orders" }));
+    expect(onOpenBuyerSection).toHaveBeenCalledWith("orders");
+
+    fireEvent.click(screen.getByRole("button", { name: /Trade Buyer/ }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Favourites" }));
+    expect(onOpenBuyerSection).toHaveBeenCalledWith("saved");
   });
 });

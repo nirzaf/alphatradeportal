@@ -18,6 +18,7 @@ checkout, and correct the documentation in the same change.
 | Product and repository overview | [Root README](../README.md) | Current |
 | Coding-agent rules and ownership boundaries | [AGENTS.md](../AGENTS.md) | Current |
 | Feature status and code navigation | [Project features](./PROJECT_FEATURES.md) | Canonical current specification |
+| Buyer Portal catalog modernization | [Buyer Portal goal](./GOAL.md) | Current implementation scope and completion report |
 | Buyer/order/inventory/invoice lifecycle | [Business lifecycles](./BUSINESS_LIFECYCLES.md) | Canonical current lifecycle reference |
 | Business API | [API guide](./API.md) and `openapi.json` | Generated spec is route authority |
 | Production release | [Deployment runbook](./DEPLOYMENT.md) | Canonical operator procedure |

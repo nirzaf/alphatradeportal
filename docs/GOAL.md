@@ -1369,9 +1369,8 @@ Table:
 ## 6. Responsive verification
 
 The implementation uses the existing mobile-first breakpoints and drawer/bottom
-navigation patterns. The repository's existing buyer responsive/E2E coverage
-remains the required verification surface for 320px through desktop widths;
-this change did not add a new viewport-specific layout contract.
+navigation patterns. The responsive E2E suite covers 320px, 360px, 375px,
+390px, 412px, 430px, 480px, 768px, 1024px, 1280px, 1440px, and 1920px.
 
 ## 7. Accessibility
 
@@ -1382,10 +1381,19 @@ continues to close through its scrim or Escape key.
 
 ## 8. Tests executed
 
-For this follow-up change, validation is not recorded as complete until the
-focused Buyer tests and the repository release gate are run against the new
-working tree. The previous deployed search relocation passed the repository
-release gate before these additional uncommitted navigation changes.
+Validation completed against the final working tree:
+
+- `npm run check:docs`: passed; all tracked Markdown files are indexed and
+  links are valid.
+- `npm run build`: passed for all frontends, backend, auth service, and E2E
+  TypeScript.
+- `npm run test:coverage`: passed; backend 407, Buyer 56, Admin 51, Super
+  Admin 25, shared 49, and auth 75 tests passed with 100% changed-line
+  coverage.
+- `npm run test:integration`: passed; 49 tests passed.
+- `npm run test:e2e`: passed, including the buyer navigation journey and
+  responsive widths through 1920px.
+- `npm run test:ci`: passed as the final release gate.
 
 ## 9. Documentation changed
 
@@ -1400,16 +1408,14 @@ contracts were changed.
 
 ## 11. Remaining recommendations
 
-- Run the focused Buyer tests and full release gate before deploying this
-  follow-up UI change.
+- The required focused tests and full release gate are complete before
+  deployment.
 - Consider Buy Again only after confirming a server-authoritative reorder
   contract for current price, stock, minimum quantity, and inactive products.
 
 ## 12. Repository status
 
 This report intentionally does not embed a stale `git diff --stat` or
-`git status --short` snapshot. The current working tree contains the UI and
-documentation changes described above; repository status should be captured at
-release time without exposing unrelated user work.
-
+`git status --short` snapshot. The release commit and deployment evidence are
+captured in the final task report without exposing unrelated user work.
 
