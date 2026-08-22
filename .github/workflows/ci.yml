@@ -94,6 +94,7 @@ jobs:
           export GRAFANA_POSTGRES_PASSWORD=ci-only-grafana-postgres
           export SEED_ADMIN_EMAIL=ci-admin@example.test
           export SEED_ADMIN_PASSWORD=ci-only-seed-password
+          export FEEDBACK_NOTIFICATION_EMAIL=ci-feedback@example.test
           docker compose -f docker-compose.test.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
           npm run check:compose
