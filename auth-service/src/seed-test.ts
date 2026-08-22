@@ -89,12 +89,15 @@ await database.query(
 const overrideOrder = await database.query<{ id: string }>(
   `INSERT INTO orders (
      order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,phone,
-     delivery_address,currency,created_at
+     delivery_address,currency,inventory_reservation_active,created_at
    )
    SELECT 'E2E-OVERRIDE-001',u.id,1250.00,'rejected',1,u.business_name,u.contact_name,u.phone,
-     '1 Test Lane, Colombo','LKR',NOW()
+     '1 Test Lane, Colombo','LKR',FALSE,NOW()
    FROM portal_users u WHERE u.auth_user_id='10000000-0000-4000-8000-000000000001'
-   ON CONFLICT (order_number) DO UPDATE SET status=EXCLUDED.status,total_amount=EXCLUDED.total_amount
+   ON CONFLICT (order_number) DO UPDATE SET
+     status=EXCLUDED.status,
+     total_amount=EXCLUDED.total_amount,
+     inventory_reservation_active=EXCLUDED.inventory_reservation_active
    RETURNING id`,
 );
 const overrideOrderId = overrideOrder.rows[0].id;
