@@ -125,7 +125,8 @@ key ID, issuer, audience, expiry, and then maps JWT `sub` to a live
   compatibility state as `mfa: true`; the backend legacy denial code remains
   `ADMIN_MFA_REQUIRED`.
 - Super Admin uses a separate session-bound email OTP elevation with a
-  seven-day validity window. Sensitive actions additionally retain reason and
+  seven-day read validity window. Sensitive actions additionally require a
+  fresh 15-minute step-up timestamp, retain reason and
   typed-confirmation requirements.
 - Missing signing keys, invalid/expired tokens, inactive users, role mismatch,
   absent Admin verification, or stale Super Admin elevation fail closed.

@@ -37,8 +37,8 @@ test "$(python3 scripts/migration_head.py)" = "031_mail_transaction_events"
 The migration helper derives the single head from revision/down-revision
 relationships. Do not hard-code an older revision in restore drills or release
 scripts. Migration 025 remains a historical reliability-invariant source;
-migration 030 is the current derived head and owns the later business-lifecycle
-hardening.
+migration 031 is the current derived head and owns the mail transaction ledger
+and later business-lifecycle hardening.
 
 Evidence: [migration-head helper](../../scripts/migration_head.py),
 [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),
@@ -81,7 +81,7 @@ The source invariants behind these checks are:
 | Invariant | Controlling source |
 | --- | --- |
 | FastAPI root has no worker loops | [FastAPI composition root](../../backend/app/main.py) |
-| One worker supervises outbox, product image, media, upload cleanup, reservation expiry, and invoice cleanup | [Worker composition root](../../backend/app/worker.py) |
+| One worker supervises outbox, product image, media, upload cleanup, reservation expiry, invoice cleanup, and bounded mail-transaction retention cleanup | [Worker composition root](../../backend/app/worker.py) |
 | Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable | [Notification outbox](../../backend/app/modules/notifications/outbox.py) |
 | Pool/connect/command/readiness timeouts are explicit | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
 | RustFS requests have bounded SDK timeouts and attempts | [Object storage](../../backend/app/platform/storage/object_storage.py) |
@@ -102,8 +102,9 @@ dispatched -> delivered
 Rejection and cancellation require reasons. Inventory reservation occurs on
 order creation when runtime-enabled. Fulfilment edits do not mutate inventory;
 dispatch deducts shipped quantity and clears the full reservation;
-rejection/cancellation release the full current reservation. Do not infer stock
-timing from UI labels.
+rejection/cancellation release the full current reservation. The persisted
+`inventory_reservation_active` marker is `NOT NULL` and owns later release or
+dispatch behavior; do not infer stock timing from UI labels or runtime settings.
 
 Run the full backend and PostgreSQL integration layers after changing these
 rules:

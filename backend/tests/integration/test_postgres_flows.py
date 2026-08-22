@@ -170,6 +170,13 @@ async def test_database_constraints_reject_invalid_product_and_order_state(api_c
                 {"order_id": created_order},
             )
 
+    with pytest.raises(IntegrityError):
+        async with async_session.begin() as session:
+            await session.execute(
+                text("UPDATE orders SET inventory_reservation_active=NULL WHERE id=:order_id"),
+                {"order_id": created_order},
+            )
+
 
 async def test_database_pool_exhaustion_and_slow_queries_are_bounded():
     bounded_pool = create_async_engine(
@@ -254,31 +261,20 @@ async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(a
         )
 
     no_reservation = await submit(api_client, quantity=1, key="expiry-marker-false")
-    legacy_unknown = await submit(api_client, quantity=1, key="expiry-marker-null")
-    assert no_reservation.status_code == legacy_unknown.status_code == 200
+    assert no_reservation.status_code == 200
     no_reservation_number = no_reservation.json()["order_number"]
-    legacy_number = legacy_unknown.json()["order_number"]
 
     async with async_session.begin() as session:
         await session.execute(
             text(
                 "UPDATE orders SET created_at=NOW() - INTERVAL '10 days' "
-                "WHERE order_number IN (:owned, :disabled, :legacy)"
+                "WHERE order_number IN (:owned, :disabled)"
             ),
             {
                 "owned": owned_number,
                 "disabled": no_reservation_number,
-                "legacy": legacy_number,
             },
         )
-        await session.execute(
-            text(
-                "UPDATE orders SET inventory_reservation_active=NULL "
-                "WHERE order_number=:legacy"
-            ),
-            {"legacy": legacy_number},
-        )
-
     async with async_session.begin() as session:
         released = await release_expired_reservations(
             session,
@@ -299,12 +295,6 @@ async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(a
     assert await scalar(
         f"SELECT inventory_reservation_active FROM orders WHERE order_number='{no_reservation_number}'"
     ) is False
-    assert await scalar(
-        f"SELECT status FROM orders WHERE order_number='{legacy_number}'"
-    ) == "submitted"
-    assert await scalar(
-        f"SELECT inventory_reservation_active IS NULL FROM orders WHERE order_number='{legacy_number}'"
-    ) is True
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
     assert await scalar(
         f"SELECT count(*) FROM order_status_history WHERE order_id=(SELECT id FROM orders WHERE order_number='{owned_number}') AND to_status='cancelled'"
@@ -318,81 +308,6 @@ async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(a
     assert await scalar(
         f"SELECT count(*) FROM email_outbox WHERE entity_id='{owned_number}' AND template='order-status-update'"
     ) == 1
-
-
-@pytest.mark.parametrize("inventory_enabled", [True, False])
-async def test_legacy_unknown_reservation_fails_closed_on_cancel(
-    api_client, inventory_enabled
-):
-    created = await submit(
-        api_client,
-        quantity=4,
-        key=f"legacy-cancel-{inventory_enabled}",
-    )
-    assert created.status_code == 200
-    order_number = created.json()["order_number"]
-    async with async_session.begin() as session:
-        await session.execute(
-            text(
-                "UPDATE orders SET inventory_reservation_active=NULL "
-                "WHERE order_number=:order_number"
-            ),
-            {"order_number": order_number},
-        )
-    await set_inventory_runtime(inventory_enabled)
-
-    cancelled = await api_client.post(
-        f"/api/orders/{order_number}/cancel",
-        headers=BUYER_HEADERS,
-        json={"reason": "Legacy reservation test"},
-    )
-
-    assert cancelled.status_code == 409
-    assert cancelled.json()["code"] == "INVENTORY_RESERVATION_STATE_UNKNOWN"
-    assert await scalar("SELECT status FROM orders") == "submitted"
-    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 4
-    assert await scalar("SELECT stock FROM products WHERE sku='INT-TEA'") == 10
-
-
-@pytest.mark.parametrize("inventory_enabled", [True, False])
-async def test_legacy_unknown_reservation_fails_closed_on_dispatch(
-    api_client, inventory_enabled
-):
-    created = await submit(
-        api_client,
-        quantity=4,
-        key=f"legacy-dispatch-{inventory_enabled}",
-    )
-    assert created.status_code == 200
-    order_id = await scalar("SELECT id FROM orders")
-    approved = await api_client.post(
-        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
-    )
-    assert approved.status_code == 200
-    processing = await api_client.patch(
-        f"/api/admin/orders/{order_id}/status",
-        headers=ADMIN_HEADERS,
-        json={"status": "processing"},
-    )
-    assert processing.status_code == 200
-    async with async_session.begin() as session:
-        await session.execute(
-            text("UPDATE orders SET inventory_reservation_active=NULL WHERE id=:order_id"),
-            {"order_id": order_id},
-        )
-    await set_inventory_runtime(inventory_enabled)
-
-    dispatched = await api_client.patch(
-        f"/api/admin/orders/{order_id}/status",
-        headers=ADMIN_HEADERS,
-        json={"status": "dispatched"},
-    )
-
-    assert dispatched.status_code == 409
-    assert dispatched.json()["code"] == "INVENTORY_RESERVATION_STATE_UNKNOWN"
-    assert await scalar("SELECT status FROM orders") == "processing"
-    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 4
-    assert await scalar("SELECT stock FROM products WHERE sku='INT-TEA'") == 10
 
 
 @pytest.mark.parametrize(

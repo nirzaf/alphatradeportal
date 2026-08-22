@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     auth_service_url: str = "http://auth-service:3000"
     internal_mail_token: str = "local-mail-token"
     internal_auth_admin_token: str = "local-auth-admin-token"
+    mail_provider: str = "smtp"
     usesend_webhook_secret: str = ""
     cors_origins: str = "http://localhost:5173,http://localhost:5174,http://localhost:5175"
     database_pool_size: int = Field(default=10, ge=1, le=50)
@@ -41,6 +42,9 @@ class Settings(BaseSettings):
     reservation_expiry_days: int = 7
     reservation_expiry_interval_seconds: int = 3600
     reservation_expiry_batch_size: int = 100
+    mail_transaction_retention_days: int = Field(default=180, ge=30, le=730)
+    mail_transaction_cleanup_interval_seconds: int = Field(default=86400, ge=3600, le=604800)
+    mail_transaction_cleanup_batch_size: int = Field(default=500, ge=25, le=5000)
     # RustFS / S3-compatible object storage for product images
     rustfs_endpoint: str = "http://rustfs:9000"
     rustfs_access_key: str = "alphatrade"
@@ -110,7 +114,13 @@ class Settings(BaseSettings):
         if self.environment.lower() == "production":
             if self.internal_mail_token == "local-mail-token":
                 raise ValueError("INTERNAL_MAIL_TOKEN must be configured in production")
-            if self.usesend_webhook_secret and len(self.usesend_webhook_secret) < 32:
+            if self.mail_provider.strip().lower() == "usesend":
+                webhook_secret = self.usesend_webhook_secret.strip()
+                if len(webhook_secret) < 32 or webhook_secret.lower().startswith("change-me"):
+                    raise ValueError(
+                        "USESEND_WEBHOOK_SECRET must be a dedicated secret of at least 32 characters when MAIL_PROVIDER=usesend"
+                    )
+            elif self.usesend_webhook_secret and len(self.usesend_webhook_secret) < 32:
                 raise ValueError("USESEND_WEBHOOK_SECRET must be at least 32 characters")
             if self.auth_jwt_issuer.startswith("http://localhost"):
                 raise ValueError("AUTH_JWT_ISSUER must be configured in production")

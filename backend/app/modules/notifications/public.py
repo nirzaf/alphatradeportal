@@ -17,6 +17,7 @@ from app.modules.notifications.localization import (
     order_approval_sms,
     order_status_sms,
 )
+from app.modules.notifications.usesend_webhook import USESEND_EVENT_TYPES
 from app.modules.notifications.service import create_notification
 
 __all__ = [
@@ -37,4 +38,5 @@ __all__ = [
     "try_deliver",
     "try_deliver_sms",
     "create_notification",
+    "USESEND_EVENT_TYPES",
 ]

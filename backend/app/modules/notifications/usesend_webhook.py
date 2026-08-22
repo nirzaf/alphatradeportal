@@ -32,6 +32,7 @@ EMAIL_EVENT_TYPES = frozenset(
         "email.clicked",
     }
 )
+USESEND_EVENT_TYPES = EMAIL_EVENT_TYPES | {"webhook.test"}
 MAX_WEBHOOK_BODY_BYTES = 256_000
 WEBHOOK_TOLERANCE_MS = 5 * 60 * 1000
 

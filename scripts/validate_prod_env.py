@@ -180,6 +180,11 @@ def validate_production_env(env_path: Path) -> list[str]:
         usesend_key = env.get("USESEND_API_KEY", "").strip()
         if is_placeholder(usesend_key):
             errors.append("USESEND_API_KEY is required when MAIL_PROVIDER=usesend.")
+        usesend_base_url = env.get("USESEND_API_BASE_URL", "").strip()
+        if not usesend_base_url or is_placeholder(usesend_base_url):
+            errors.append("USESEND_API_BASE_URL is required when MAIL_PROVIDER=usesend.")
+        elif not usesend_base_url.startswith("https://"):
+            errors.append("USESEND_API_BASE_URL must use HTTPS when MAIL_PROVIDER=usesend.")
         usesend_from = env.get("USESEND_FROM", "mail@alphatradecentre.com").strip()
         if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", usesend_from):
             errors.append("USESEND_FROM must be a valid mailbox or alias when MAIL_PROVIDER=usesend.")

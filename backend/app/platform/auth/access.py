@@ -8,6 +8,7 @@ from app.platform.auth.jwt_verifier import CurrentIdentity
 
 
 SUPER_ADMIN_ELEVATION_TTL_SECONDS = 60 * 60 * 24 * 7
+SUPER_ADMIN_STEP_UP_TTL_SECONDS = 15 * 60
 
 
 async def require_active_user(current_user: Annotated[AuthenticatedUser, Depends(get_current_portal_user)]) -> AuthenticatedUser:
@@ -70,7 +71,7 @@ async def require_recent_super_admin(
     now = int(time.time())
     is_fresh = (
         isinstance(elevated_at, int)
-        and now - SUPER_ADMIN_ELEVATION_TTL_SECONDS <= elevated_at <= now + 30
+        and now - SUPER_ADMIN_STEP_UP_TTL_SECONDS <= elevated_at <= now + 30
     )
     if not is_fresh:
         raise HTTPException(
@@ -91,4 +92,6 @@ __all__ = [
     "require_recent_super_admin",
     "require_role",
     "require_super_admin",
+    "SUPER_ADMIN_ELEVATION_TTL_SECONDS",
+    "SUPER_ADMIN_STEP_UP_TTL_SECONDS",
 ]

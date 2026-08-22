@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, JSON, String, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -64,9 +64,12 @@ class MailTransactionEvent(Base):
 
     __tablename__ = "mail_transaction_events"
     __table_args__ = (
+        CheckConstraint("recipient_count >= 0", name="recipient_count_nonnegative"),
+        CheckConstraint("attempt >= 1", name="attempt_positive"),
         Index("ix_mail_transaction_events_occurred_at", "occurred_at"),
         Index("ix_mail_transaction_events_event_type", "event_type"),
         Index("ix_mail_transaction_events_provider_email_id", "provider_email_id"),
+        Index("ix_mail_transaction_events_event_occurred", "event_type", "occurred_at"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
