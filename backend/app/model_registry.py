@@ -26,5 +26,6 @@ from app.modules.notifications.models import CommunicationDeliveryEvent, MailTra
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.modules.reporting.models import RetentionSnapshot
 from app.modules.analytics.models import CatalogAnalyticsEvent
+from app.modules.feedback.models import FeedbackEntry
 
 __all__ = [name for name in globals() if not name.startswith("_")]

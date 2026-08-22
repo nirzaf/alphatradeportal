@@ -36,6 +36,7 @@ describe("Buyer header", () => {
   it("keeps product search out of the global navigation", () => {
     const setView = vi.fn();
     const onOpenBuyerSection = vi.fn();
+    const onFeedback = vi.fn();
     render(
       <LanguageProvider>
         <CartProvider products={[]}>
@@ -45,6 +46,7 @@ describe("Buyer header", () => {
             setCartOpen={vi.fn()}
             setView={setView}
             onOpenBuyerSection={onOpenBuyerSection}
+            onFeedback={onFeedback}
             onLogout={vi.fn()}
             onProfile={vi.fn()}
             businessContent={{
@@ -77,5 +79,9 @@ describe("Buyer header", () => {
     fireEvent.click(screen.getByRole("button", { name: /Trade Buyer/ }));
     fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Favourites" }));
     expect(onOpenBuyerSection).toHaveBeenCalledWith("saved");
+
+    fireEvent.click(screen.getByRole("button", { name: /Trade Buyer/ }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Send feedback" }));
+    expect(onFeedback).toHaveBeenCalledOnce();
   });
 });

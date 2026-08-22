@@ -80,12 +80,17 @@ def validate_production_env(env_path: Path) -> list[str]:
         "BASE_DOMAIN",
         "AUTH_JWT_ISSUER",
         "AUTH_TRUSTED_ORIGINS",
+        "FEEDBACK_NOTIFICATION_EMAIL",
     ]
 
     for key in required_variables:
         val = env.get(key, "").strip()
         if is_placeholder(val):
             errors.append(f"Required variable '{key}' is missing or contains an unconfigured placeholder: '{val}'")
+
+    feedback_recipient = env.get("FEEDBACK_NOTIFICATION_EMAIL", "").strip()
+    if feedback_recipient and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", feedback_recipient):
+        errors.append("FEEDBACK_NOTIFICATION_EMAIL must be a valid email address.")
 
     invoice_signing_secret = env.get("INVOICE_SIGNING_SECRET", "").strip()
     if invoice_signing_secret and len(invoice_signing_secret) < 32:

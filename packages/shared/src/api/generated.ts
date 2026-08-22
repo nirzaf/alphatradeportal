@@ -162,6 +162,26 @@ export interface paths {
         patch: operations["patch_category_api_v1_admin_categories__category_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Admin Feedback
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["submit_admin_feedback_api_v1_admin_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/media": {
         parameters: {
             query?: never;
@@ -789,6 +809,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Buyer Feedback */
+        post: operations["submit_buyer_feedback_api_v1_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1211,6 +1248,41 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Feedback */
+        get: operations["list_feedback_api_v1_super_admin_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/feedback/{feedback_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Feedback */
+        get: operations["get_feedback_api_v1_super_admin_feedback__feedback_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Feedback */
+        patch: operations["update_feedback_api_v1_super_admin_feedback__feedback_id__patch"];
         trace?: never;
     };
     "/api/v1/super-admin/image-enhancements/reprocess": {
@@ -2133,6 +2205,159 @@ export interface components {
             completed: number;
             /** Oldestpendingat */
             oldestPendingAt: string | null;
+        };
+        /** FeedbackDetail */
+        FeedbackDetail: {
+            /** Id */
+            id: number;
+            /**
+             * Sourceportal
+             * @enum {string}
+             */
+            sourcePortal: "buyer" | "admin";
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "general" | "bug" | "feature_request" | "support" | "other";
+            /** Subject */
+            subject: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "in_review" | "resolved" | "dismissed";
+            /** Submittername */
+            submitterName?: string | null;
+            /** Submitteremail */
+            submitterEmail?: string | null;
+            /** Submitterbusinessname */
+            submitterBusinessName?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+            /** Message */
+            message: string;
+            /** Pagepath */
+            pagePath?: string | null;
+            /** Submitteruserid */
+            submitterUserId?: number | null;
+            /** Submitterauthuserid */
+            submitterAuthUserId?: string | null;
+            /** Submitterrole */
+            submitterRole?: string | null;
+            /** Internalnotes */
+            internalNotes?: string | null;
+            /** Resolvedat */
+            resolvedAt?: string | null;
+            /** Resolvedbyuserid */
+            resolvedByUserId?: number | null;
+        };
+        /** FeedbackListItem */
+        FeedbackListItem: {
+            /** Id */
+            id: number;
+            /**
+             * Sourceportal
+             * @enum {string}
+             */
+            sourcePortal: "buyer" | "admin";
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "general" | "bug" | "feature_request" | "support" | "other";
+            /** Subject */
+            subject: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "in_review" | "resolved" | "dismissed";
+            /** Submittername */
+            submitterName?: string | null;
+            /** Submitteremail */
+            submitterEmail?: string | null;
+            /** Submitterbusinessname */
+            submitterBusinessName?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+        };
+        /** FeedbackListOut */
+        FeedbackListOut: {
+            /** Items */
+            items: components["schemas"]["FeedbackListItem"][];
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Totalcount */
+            totalCount: number;
+            /** Nextpage */
+            nextPage: number | null;
+        };
+        /** FeedbackSubmissionIn */
+        FeedbackSubmissionIn: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "general" | "bug" | "feature_request" | "support" | "other";
+            /** Subject */
+            subject: string;
+            /** Message */
+            message: string;
+            /** Pagepath */
+            pagePath?: string | null;
+        };
+        /** FeedbackSubmissionOut */
+        FeedbackSubmissionOut: {
+            /** Id */
+            id: number;
+            /**
+             * Sourceportal
+             * @enum {string}
+             */
+            sourcePortal: "buyer" | "admin";
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "general" | "bug" | "feature_request" | "support" | "other";
+            /** Subject */
+            subject: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "in_review" | "resolved" | "dismissed";
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /** FeedbackUpdateIn */
+        FeedbackUpdateIn: {
+            /** Status */
+            status?: ("new" | "in_review" | "resolved" | "dismissed") | null;
+            /** Internalnotes */
+            internalNotes?: string | null;
         };
         /** FulfillmentItem */
         FulfillmentItem: {
@@ -3852,6 +4077,39 @@ export interface operations {
             };
         };
     };
+    submit_admin_feedback_api_v1_admin_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackSubmissionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackSubmissionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_media_assets_api_v1_admin_media_get: {
         parameters: {
             query?: {
@@ -5073,6 +5331,39 @@ export interface operations {
             };
         };
     };
+    submit_buyer_feedback_api_v1_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackSubmissionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackSubmissionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -5809,6 +6100,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatabaseRecordListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_feedback_api_v1_super_admin_feedback_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                status?: ("new" | "in_review" | "resolved" | "dismissed") | null;
+                source_portal?: ("buyer" | "admin") | null;
+                category?: ("general" | "bug" | "feature_request" | "support" | "other") | null;
+                search?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_feedback_api_v1_super_admin_feedback__feedback_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_feedback_api_v1_super_admin_feedback__feedback_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackDetail"];
                 };
             };
             /** @description Validation Error */

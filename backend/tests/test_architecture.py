@@ -22,6 +22,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
     "notifications": set(),
     "orders": {"buyers", "inventory", "media", "notifications"},
     "reporting": {"buyers", "catalog", "notifications", "orders"},
+    "feedback": {"buyers", "notifications"},
 }
 
 # Canonical public-facade contracts. Any symbol a feature module exposes to
@@ -154,6 +155,17 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "RetentionRow",
         "RetentionSnapshot",
         "UserRetentionRow",
+    },
+    "feedback": {
+        "FeedbackDetail",
+        "FeedbackEntry",
+        "FeedbackListItem",
+        "FeedbackListOut",
+        "FeedbackSubmissionIn",
+        "FeedbackSubmissionOut",
+        "FeedbackUpdateIn",
+        "create_feedback",
+        "to_submission_out",
     },
 }
 
@@ -288,14 +300,14 @@ def test_model_registry_contains_all_mapped_tables():
         "stock_adjustments", "media_assets", "media_asset_jobs", "orders",
         "order_items", "order_status_history", "idempotency_keys", "notifications",
         "email_outbox", "audit_events", "auth_audit_logs", "retention_snapshots",
-        "system_settings",
+        "system_settings", "feedback_entries",
     }
     assert expected <= set(Base.metadata.tables)
 
 
 def test_expected_module_routers_are_registered():
     paths = set(app.openapi()["paths"].keys())
-    assert {"/api/v1/notifications", "/api/v1/orders", "/api/v1/catalog", "/api/v1/portal"} <= paths
+    assert {"/api/v1/notifications", "/api/v1/orders", "/api/v1/catalog", "/api/v1/portal", "/api/v1/feedback"} <= paths
 
 
 def test_active_modules_do_not_import_legacy_horizontal_packages():
@@ -396,7 +408,7 @@ def test_feature_dependencies_match_expected_dag():
             elif mod == "app.modules" and imp.imported_name and imp.imported_name != src_module:
                 actual_dependencies[src_module].add(imp.imported_name)
 
-    all_modules = {"administration", "buyers", "catalog", "inventory", "media", "notifications", "orders", "reporting"}
+    all_modules = {"administration", "buyers", "catalog", "inventory", "media", "notifications", "orders", "reporting", "feedback"}
     actual_dag = {mod: actual_dependencies.get(mod, set()) for mod in all_modules}
     assert actual_dag == EXPECTED_MODULE_DEPENDENCIES, (
         f"Feature dependency DAG mismatch:\n"

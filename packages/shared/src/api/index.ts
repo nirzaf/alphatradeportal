@@ -14,6 +14,7 @@ export * from "./catalog";
 export * from "./notifications";
 export * from "./businessContent";
 export * from "./analytics";
+export * from "./feedback";
 export { usePortalData } from "../hooks/usePortalData";
 export { DEFAULT_BUSINESS_CONTENT, useBusinessContent } from "../hooks/useBusinessContent";
 export { default as NotificationMenu } from "../components/common/NotificationMenu";
