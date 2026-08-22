@@ -119,7 +119,13 @@ def test_catalog_listing_obeys_visibility(client, buyer_identity, monkeypatch):
     buyer = make_user()
     hidden = make_product(product_id=1, stock=10, reserved=2, show_stock=False)
     visible = make_product(product_id=2, stock=10, reserved=2, show_stock=True)
-    merged = FakeSession([FakeResult(buyer), FakeResult(value=2), FakeResult(rows=[hidden, visible]), FakeResult(rows=[])])
+    merged = FakeSession([
+        FakeResult(buyer),
+        FakeResult(value=2),
+        FakeResult(rows=[hidden, visible]),
+        FakeResult(rows=[]),  # active category localization
+        FakeResult(rows=[]),  # best-seller merchandising query
+    ])
     client.sessions.append(merged)
 
     response = client.get("/api/v1/catalog?page=1&limit=10", headers={"Authorization": "Bearer valid-token"})
@@ -137,7 +143,12 @@ def test_catalog_detail_obeys_visibility(client, buyer_identity, monkeypatch):
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user()
     product = make_product(product_id=1, stock=10, reserved=2, show_stock=False)
-    client.sessions.append(FakeSession([FakeResult(buyer), FakeResult(product), FakeResult(rows=[])]))
+    client.sessions.append(FakeSession([
+        FakeResult(buyer),
+        FakeResult(product),
+        FakeResult(rows=[]),  # active category localization
+        FakeResult(rows=[]),  # best-seller merchandising query
+    ]))
 
     response = client.get("/api/v1/catalog/1", headers={"Authorization": "Bearer valid-token"})
 

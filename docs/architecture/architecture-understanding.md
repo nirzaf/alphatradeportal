@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `033_catalog_category_refresh`
+> **Backend migration head:** `034_catalog_analytics`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -210,7 +210,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`033_catalog_category_refresh`**. Migration 025 adds
+The current Alembic head is **`034_catalog_analytics`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;

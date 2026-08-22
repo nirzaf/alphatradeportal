@@ -1,7 +1,7 @@
 # Business Lifecycles
 
 > **Authority:** current executable lifecycle reference, audited 2026-08-21.
-> Backend migration head: `033_catalog_category_refresh`.
+> Backend migration head: `034_catalog_analytics`.
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases

@@ -135,8 +135,8 @@ describe("buyer catalog and cart", () => {
       expect.any(AbortSignal),
     );
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "Price: high to low" } });
-    fireEvent.click(screen.getByRole("button", { name: /Beverages [0-9]+/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Verified suppliers" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Beverages [0-9]+/ })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Supplier assurance" }));
     fireEvent.click(screen.getByRole("button", { name: /View delivery policy/i }));
     expect(screen.getAllByRole("button", { name: /Beverages/ }).length).toBeGreaterThan(0);
 
@@ -246,7 +246,7 @@ describe("buyer catalog and cart", () => {
     expect(favorite.getAttribute("aria-pressed")).toBe("true");
 
     // Switch to Favourites tab
-    fireEvent.click(screen.getByRole("button", { name: /Favourites/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Favourites/i })[0]);
     expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
     expect(screen.queryByText("Basmati Rice")).toBeNull();
 

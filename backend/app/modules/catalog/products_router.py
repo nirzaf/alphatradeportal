@@ -10,7 +10,7 @@ frontend compatibility until the UI migrates.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -36,7 +36,10 @@ from app.modules.catalog.image_enhancement import (
 )
 from app.platform.database.pagination import page_params
 from app.modules.catalog.service import (
+    best_seller_ids,
     catalog_product_row,
+    discount_percent,
+    is_new_product,
     list_catalog_products,
     normalized_image_urls,
     require_active_category,
@@ -72,6 +75,8 @@ class CatalogPageResponse(BaseModel):
         image: str | None = None
         images: list[str] = Field(default_factory=list)
         badge: str | None = None
+        merchandisingBadge: Literal["best_seller", "new"] | None = None
+        discountPercent: int | None = None
         min: int = 1
         increment: int = 1
         maxQuantity: int | None = None
@@ -90,6 +95,7 @@ def _product_row(
     category_localized: dict[str, dict[str, str]] | None = None,
     *,
     enable_inventory: bool = False,
+    merchandising_badge: str | None = None,
 ) -> dict[str, Any]:
     show_stock = bool(getattr(product, "show_stock_to_buyers", False))
     is_in_stock = (product.available_stock > 0) if enable_inventory else (product.stock > 0 if product.stock is not None else True)
@@ -107,6 +113,8 @@ def _product_row(
         "image": product.preferred_image_urls[0] if product.preferred_image_urls else product.image_url,
         "images": product.preferred_image_urls,
         "badge": product.badge,
+        "merchandisingBadge": merchandising_badge,
+        "discountPercent": discount_percent(product.old_price, product.price),
         "min": product.minimum_order,
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
@@ -183,7 +191,22 @@ async def list_catalog(
             select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
         )).all()
         category_localized = {name: localized for name, localized in category_records if localized}
-    items = [_product_row(product, category_localized, enable_inventory=enable_inventory) for product in records]
+    best_sellers = await best_seller_ids(db) if records else set()
+    items = [
+        _product_row(
+            product,
+            category_localized,
+            enable_inventory=enable_inventory,
+            merchandising_badge=(
+                "best_seller"
+                if product.id in best_sellers
+                else "new"
+                if is_new_product(product.created_at)
+                else None
+            ),
+        )
+        for product in records
+    ]
     has_more = page * limit < total
     return {
         "products": items,
@@ -369,10 +392,18 @@ async def catalog_detail(
         select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
     )).all()
     category_localized = {name: localized for name, localized in category_records if localized}
+    best_sellers = await best_seller_ids(db)
     return _product_row(
         product,
         category_localized,
         enable_inventory=bool(runtime_values.get("enable_inventory", False)),
+        merchandising_badge=(
+            "best_seller"
+            if product.id in best_sellers
+            else "new"
+            if is_new_product(product.created_at)
+            else None
+        ),
     )
 
 

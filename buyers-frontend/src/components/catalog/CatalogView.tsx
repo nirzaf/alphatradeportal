@@ -10,6 +10,7 @@ import { CatalogSidebar } from "./CatalogSidebar";
 import { CatalogHero } from "./CatalogHero";
 import { CatalogToolbar } from "./CatalogToolbar";
 import { PromoBanner } from "./PromoBanner";
+import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 
 type Props = {
   categories: string[];
@@ -125,6 +126,8 @@ function CatalogViewContent({
 
   const activeRequestRef = useRef<{ controller: AbortController; generation: number } | null>(null);
   const requestGenerationRef = useRef(0);
+  const catalogViewTrackedRef = useRef(false);
+  const lastSearchEventRef = useRef<string | null>(null);
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
@@ -165,35 +168,41 @@ function CatalogViewContent({
 
   const setCategory = useCallback(
     (next: string) => {
+      if (next !== filters.category) {
+        trackCatalogEvent("category_selected", { category: next });
+      }
       setSearchQuery("");
       setFilters((prev) => ({ ...prev, category: next }));
       updateQuery({ category: next === DEFAULT_CATEGORY ? undefined : next, q: undefined });
     },
-    [setSearchQuery, updateQuery]
+    [filters.category, setSearchQuery, updateQuery]
   );
 
   const setSort = useCallback(
     (next: CatalogFilters["sort"]) => {
+      if (next !== filters.sort) trackCatalogEvent("filter_changed", { category: filters.category, metadata: { sort: next } });
       setFilters((prev) => ({ ...prev, sort: next }));
       updateQuery({ sort: next === "Featured" ? undefined : next });
     },
-    [updateQuery]
+    [filters.category, filters.sort, updateQuery]
   );
 
   const setInStockOnly = useCallback(
     (value: boolean) => {
+      if (value !== filters.inStockOnly) trackCatalogEvent("filter_changed", { category: filters.category, metadata: { inStock: value } });
       setFilters((prev) => ({ ...prev, inStockOnly: value }));
       updateQuery({ stock: value ? "1" : undefined });
     },
-    [updateQuery]
+    [filters.category, filters.inStockOnly, updateQuery]
   );
 
   const setSpecialOffersOnly = useCallback(
     (value: boolean) => {
+      if (value !== filters.specialOffersOnly) trackCatalogEvent("filter_changed", { category: filters.category, metadata: { specialOffers: value } });
       setFilters((prev) => ({ ...prev, specialOffersOnly: value }));
       updateQuery({ offers: value ? "1" : undefined });
     },
-    [updateQuery]
+    [filters.category, filters.specialOffersOnly, updateQuery]
   );
 
   const clearFilters = useCallback(() => {
@@ -259,6 +268,26 @@ function CatalogViewContent({
         setOfferCount(response?.facets?.offerCount ?? 0);
         setCategoryCounts(response?.facets?.categoryCounts ?? {});
         onCatalogProductsLoaded?.(normalized);
+        if (!catalogViewTrackedRef.current) {
+          catalogViewTrackedRef.current = true;
+          trackCatalogEvent("catalog_view", {
+            category: filters.category,
+            metadata: {
+              activeFilterCount: Number(filters.category !== DEFAULT_CATEGORY) + Number(filters.inStockOnly) + Number(filters.specialOffersOnly),
+            },
+          });
+        }
+        if (reset && searchDebounced.trim()) {
+          const searchKey = `${searchDebounced.trim()}::${response?.totalCount ?? normalized.length}`;
+          if (lastSearchEventRef.current !== searchKey) {
+            lastSearchEventRef.current = searchKey;
+            trackCatalogEvent("catalog_search", {
+              searchTerm: searchDebounced,
+              resultCount: response?.totalCount ?? normalized.length,
+              metadata: { zeroResult: (response?.totalCount ?? normalized.length) === 0 },
+            });
+          }
+        }
       } catch (err) {
         if (controller.signal.aborted || generation !== requestGenerationRef.current) return;
         const msg = err instanceof Error && err.message ? err.message : "unableLoadCatalog";
@@ -364,16 +393,19 @@ function CatalogViewContent({
   ]);
 
   const toggleFavorite = useCallback((productId: number) => {
+    const added = !favorites.includes(productId);
+    trackCatalogEvent("favourite_toggled", { productId, metadata: { state: added ? "added" : "removed" } });
     setFavorites((current) =>
       current.includes(productId)
         ? current.filter((value) => value !== productId)
         : [...current, productId]
     );
-  }, []);
+  }, [favorites]);
 
   const handleAddToCart = useCallback(
     (product: Product, quantityToAdd: number) => {
       add(product.id, quantityToAdd);
+      trackCatalogEvent("add_to_cart", { productId: product.id, category: product.category, quantity: quantityToAdd });
     },
     [add]
   );
@@ -405,7 +437,6 @@ function CatalogViewContent({
       <CatalogHero
         totalCount={totalCount}
         inStockCount={inStockCount}
-        categoriesCount={categories.length}
         onSupplierAssurance={onSupplierAssurance}
       />
 
@@ -415,6 +446,7 @@ function CatalogViewContent({
           <PromoBanner
             imageUrl={(businessContent?.promoBannerUrl || businessContent?.promo_banner_url)!}
             linkUrl={businessContent?.promo_banner_link_url || undefined}
+            campaignType={businessContent?.campaign_type}
           />
         )}
 
@@ -461,6 +493,11 @@ function CatalogViewContent({
             onSortChange={setSort}
             onOpenMobileFilters={() => setMobileFilters(true)}
             activeFilterCount={activeFilters.length}
+            categories={categories}
+            categoryCounts={categoryCounts}
+            favouritesCount={favorites.length}
+            onSelectCategory={setCategory}
+            compactCategoryVisible={filtersCollapsed}
           />
 
           {/* Active Filter Chips */}

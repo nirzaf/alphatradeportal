@@ -31,7 +31,7 @@ const markdownFiles = gitLines(
   "--exclude-standard",
   "--",
   "*.md",
-).filter((relativePath) => relativePath !== "docs/GOAL.md").sort();
+).filter((relativePath) => !["docs/GOAL.md", "docs/GOAL_BUYER_CATALOG_UX_ANALYTICS.md"].includes(relativePath)).sort();
 const failures = [];
 const warnings = [];
 

@@ -20,6 +20,7 @@ import DeliveryPolicyModal from "@/components/common/DeliveryPolicyModal";
 import SupplierAssuranceModal from "@/components/common/SupplierAssuranceModal";
 import TrackingDrawer from "@/components/common/TrackingDrawer";
 import MobileTabBar from "@/components/layout/MobileTabBar";
+import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 
 function AppContent() {
   const { t, language } = useLanguage();
@@ -81,6 +82,7 @@ function AppContent() {
   const openProduct = useCallback(
     (product: Product) => {
       setSelectedProduct(product);
+      trackCatalogEvent("product_view", { productId: product.id, category: product.category });
       const params = new URLSearchParams(window.location.search);
       params.set("product", String(product.id));
       const query = params.toString();
@@ -106,6 +108,10 @@ function AppContent() {
   }, []);
   const setSearchQuery = useCallback((next: string) => {
     setSearchQueryState(next);
+  }, []);
+  const openCart = useCallback(() => {
+    setCartOpen(true);
+    trackCatalogEvent("cart_opened");
   }, []);
 
   useEffect(() => {
@@ -227,12 +233,13 @@ function AppContent() {
         <Header
           user={user}
           portalData={portalData}
-          setCartOpen={setCartOpen}
+          setCartOpen={openCart}
           setView={setView}
           onOpenBuyerSection={openBuyerSection}
           onLogout={logout}
           onProfile={() => setShowProfileModal(true)}
           businessContent={businessContent}
+          view={view}
         />
 
         <main id="main-content" className="pb-[calc(84px+env(safe-area-inset-bottom,0px))] md:pb-0">
@@ -267,7 +274,7 @@ function AppContent() {
             view={view}
             setView={setView}
             onOpenBuyerSection={openBuyerSection}
-            setCartOpen={setCartOpen}
+            setCartOpen={openCart}
           />
 
           {cartOpen && (

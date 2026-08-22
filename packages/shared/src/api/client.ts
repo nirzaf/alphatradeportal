@@ -56,21 +56,27 @@ export function isAbortError(cause: unknown, signal?: AbortSignal | null): boole
   return false;
 }
 
-export async function request<T>(path: string, options?: RequestInit, retried = false): Promise<T> {
+export type RequestOptions = RequestInit & {
+  /** Keep non-critical telemetry from changing the authenticated app session. */
+  suppressUnauthorizedRedirect?: boolean;
+};
+
+export async function request<T>(path: string, options?: RequestOptions, retried = false): Promise<T> {
+  const { suppressUnauthorizedRedirect, ...fetchOptions } = options ?? {};
   const token = await getAccessToken(retried);
   let res: Response;
   try {
     res = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
+      ...fetchOptions,
       credentials: "include",
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options?.headers,
+        ...fetchOptions.headers,
       },
     });
   } catch (cause) {
-    if (isAbortError(cause, options?.signal)) {
+    if (isAbortError(cause, fetchOptions.signal)) {
       throw (cause instanceof DOMException && cause.name === "AbortError")
         ? cause
         : new DOMException("The user aborted a request.", "AbortError");
@@ -79,9 +85,11 @@ export async function request<T>(path: string, options?: RequestInit, retried = 
   }
   if (res.status === 401 && !retried) return request<T>(path, options, true);
   if (res.status === 401) {
-    clearAccessToken();
-    await authClient.signOut().catch(() => undefined);
-    window.location.href = "/";
+    if (!suppressUnauthorizedRedirect) {
+      clearAccessToken();
+      await authClient.signOut().catch(() => undefined);
+      window.location.href = "/";
+    }
     throw new RequestError("Unauthorized", 401);
   }
   if (!res.ok) throw await parseError(res, "Request failed");

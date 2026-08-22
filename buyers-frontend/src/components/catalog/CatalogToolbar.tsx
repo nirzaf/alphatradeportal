@@ -14,6 +14,11 @@ export interface CatalogToolbarProps {
   ) => void;
   onOpenMobileFilters: () => void;
   activeFilterCount?: number;
+  categories?: string[];
+  categoryCounts?: Record<string, number>;
+  favouritesCount?: number;
+  onSelectCategory?: (category: string) => void;
+  compactCategoryVisible?: boolean;
 }
 
 export function CatalogToolbar({
@@ -26,6 +31,11 @@ export function CatalogToolbar({
   onSortChange,
   onOpenMobileFilters,
   activeFilterCount = 0,
+  categories = [],
+  categoryCounts = {},
+  favouritesCount = 0,
+  onSelectCategory,
+  compactCategoryVisible = false,
 }: CatalogToolbarProps) {
   const { t, language, formatNumber } = useLanguage();
 
@@ -44,6 +54,27 @@ export function CatalogToolbar({
             : t("matchingProducts", { count: formatNumber(totalCount) })}
         </p>
       </div>
+
+      {onSelectCategory && (
+        <div className={`flex items-center gap-2 overflow-x-auto pb-1 ${compactCategoryVisible ? "lg:flex" : "lg:hidden"}`} aria-label={t("categories")}>
+          {["All products", "Favourites", ...categories.filter((category) => !["All products", "Favourites"].includes(category))].map((value) => {
+            const selected = category === value;
+            const count = value === "All products" ? totalCount : value === "Favourites" ? favouritesCount : categoryCounts[value] ?? 0;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onSelectCategory(value)}
+                className={`min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selected ? "border-brand bg-brand text-white" : "border-border bg-white text-slate-700 hover:border-brand/40 hover:bg-brand-soft"}`}
+              >
+                {value === "All products" ? t("allProducts") : value === "Favourites" ? t("favourites") : localizeCategory(value, language)}
+                <span className="ml-1.5 tabular-nums opacity-75">{formatNumber(count)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1 sm:max-w-[500px]">

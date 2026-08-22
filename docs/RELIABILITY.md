@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `033_catalog_category_refresh`
+> **Backend migration head:** `034_catalog_analytics`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -54,7 +54,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `033_catalog_category_refresh`.
+The expected result is `034_catalog_analytics`.
 
 Database writes follow this order:
 

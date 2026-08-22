@@ -25,5 +25,6 @@ from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import CommunicationDeliveryEvent, MailTransactionEvent, Notification
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.modules.reporting.models import RetentionSnapshot
+from app.modules.analytics.models import CatalogAnalyticsEvent
 
 __all__ = [name for name in globals() if not name.startswith("_")]

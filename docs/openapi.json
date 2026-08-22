@@ -2310,6 +2310,52 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/v1/analytics/events": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Ingest Catalog Events",
+        "operationId": "ingest_catalog_events_api_v1_analytics_events_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogAnalyticsBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogAnalyticsAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/business-content": {
       "get": {
         "tags": [
@@ -6465,6 +6511,184 @@
         ],
         "title": "BuyerSummary"
       },
+      "CatalogAnalyticsAccepted": {
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted",
+          "duplicates"
+        ],
+        "title": "CatalogAnalyticsAccepted"
+      },
+      "CatalogAnalyticsBatch": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogAnalyticsEventIn"
+            },
+            "type": "array",
+            "maxItems": 25,
+            "minItems": 1,
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "title": "CatalogAnalyticsBatch"
+      },
+      "CatalogAnalyticsEventIn": {
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sessionid"
+          },
+          "eventType": {
+            "type": "string",
+            "enum": [
+              "catalog_view",
+              "catalog_search",
+              "category_selected",
+              "filter_changed",
+              "product_view",
+              "favourite_toggled",
+              "add_to_cart",
+              "remove_from_cart",
+              "cart_opened",
+              "checkout_started",
+              "promo_impression",
+              "promo_clicked"
+            ],
+            "title": "Eventtype"
+          },
+          "productId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productid"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "searchTerm": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Searchterm"
+          },
+          "resultCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultcount"
+          },
+          "deviceClass": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "mobile",
+                  "tablet",
+                  "desktop",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviceclass"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "maxProperties": 12,
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eventId",
+          "sessionId",
+          "eventType"
+        ],
+        "title": "CatalogAnalyticsEventIn"
+      },
       "CatalogPageResponse": {
         "properties": {
           "products": {
@@ -6650,6 +6874,32 @@
               }
             ],
             "title": "Badge"
+          },
+          "merchandisingBadge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "best_seller",
+                  "new"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchandisingbadge"
+          },
+          "discountPercent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discountpercent"
           },
           "min": {
             "type": "integer",

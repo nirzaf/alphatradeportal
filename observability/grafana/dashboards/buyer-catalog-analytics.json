@@ -1,0 +1,101 @@
+{
+  "annotations": {"list": []},
+  "description": "Privacy-safe buyer catalog funnel and merchandising aggregates. No recipient, buyer, session, or raw event rows are exposed.",
+  "editable": false,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Catalog sessions (latest day)",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 5, "w": 6, "x": 0, "y": 0},
+      "targets": [{"format": "table", "rawSql": "SELECT catalog_sessions FROM catalog_analytics_daily_funnel ORDER BY day DESC LIMIT 1", "refId": "A"}],
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]}}, "overrides": []}
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Product-view sessions (latest day)",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 5, "w": 6, "x": 6, "y": 0},
+      "targets": [{"format": "table", "rawSql": "SELECT product_view_sessions FROM catalog_analytics_daily_funnel ORDER BY day DESC LIMIT 1", "refId": "A"}],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Add-to-cart sessions (latest day)",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 5, "w": 6, "x": 12, "y": 0},
+      "targets": [{"format": "table", "rawSql": "SELECT add_to_cart_sessions FROM catalog_analytics_daily_funnel ORDER BY day DESC LIMIT 1", "refId": "A"}],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Submitted orders (latest day)",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 5, "w": 6, "x": 18, "y": 0},
+      "targets": [{"format": "table", "rawSql": "SELECT submitted_orders FROM catalog_analytics_daily_funnel ORDER BY day DESC LIMIT 1", "refId": "A"}],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Catalog funnel by day",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 5},
+      "targets": [{"format": "time_series", "rawSql": "SELECT day AS time, catalog_sessions, product_view_sessions, add_to_cart_sessions, checkout_sessions, submitted_orders FROM catalog_analytics_daily_funnel WHERE $__timeFilter(day) ORDER BY day", "refId": "A"}],
+      "fieldConfig": {"defaults": {"custom": {"drawStyle": "line", "lineInterpolation": "smooth", "lineWidth": 2, "pointSize": 3, "showPoints": "auto", "spanNulls": true}}, "overrides": []}
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Top product engagement",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 5},
+      "targets": [{"format": "table", "rawSql": "SELECT product_name, category, SUM(views) AS views, SUM(add_to_cart_events) AS add_to_cart_events, SUM(add_to_cart_quantity) AS add_to_cart_quantity FROM catalog_analytics_product_performance WHERE day >= CURRENT_DATE - INTERVAL '30 days' GROUP BY product_name, category ORDER BY add_to_cart_events DESC, views DESC LIMIT 20", "refId": "A"}],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Category engagement",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 13},
+      "targets": [{"format": "table", "rawSql": "SELECT category, sessions, product_views, add_to_cart_events FROM catalog_analytics_category_performance ORDER BY add_to_cart_events DESC, product_views DESC", "refId": "A"}],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Search demand and zero-result terms",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 13},
+      "targets": [{"format": "table", "rawSql": "SELECT search_term, search_count, zero_result_count, average_result_count FROM catalog_analytics_search_performance ORDER BY zero_result_count DESC, search_count DESC LIMIT 30", "refId": "A"}],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Promotion performance",
+      "datasource": {"type": "postgres", "uid": "alphatrade-postgres"},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 13},
+      "targets": [{"format": "table", "rawSql": "SELECT campaign_type, impressions, clicks, click_through_rate FROM catalog_analytics_promo_performance ORDER BY impressions DESC", "refId": "A"}],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    }
+  ],
+  "refresh": "5m",
+  "schemaVersion": 39,
+  "tags": ["alphatrade", "buyer", "catalog", "privacy-safe"],
+  "templating": {"list": []},
+  "time": {"from": "now-30d", "to": "now"},
+  "timepicker": {},
+  "timezone": "utc",
+  "title": "AlphaTrade Buyer Catalog Analytics",
+  "uid": "alphatrade-buyer-catalog-analytics",
+  "version": 1
+}

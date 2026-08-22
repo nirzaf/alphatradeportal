@@ -121,6 +121,43 @@ describe("shared control-plane support", () => {
     });
   });
 
+  it("does not redirect the buyer for best-effort telemetry authorization failures", async () => {
+    const signOut = vi.mocked((await import("../src/auth/auth-client")).authClient.signOut);
+    signOut.mockClear();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ detail: "Unauthorized" }),
+      { status: 401, headers: { "content-type": "application/json" } },
+    )));
+
+    await expect(request("/analytics/events", { suppressUnauthorizedRedirect: true })).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it("refreshes then redirects after a normal unauthorized response", async () => {
+    const signOut = vi.mocked((await import("../src/auth/auth-client")).authClient.signOut);
+    signOut.mockClear();
+    vi.stubGlobal("window", { location: { href: "" } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ detail: "Unauthorized" }),
+      { status: 401, headers: { "content-type": "application/json" } },
+    )));
+
+    await expect(request("/private/orders")).rejects.toMatchObject({ status: 401 });
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(window.location.href).toBe("/");
+  });
+
+  it("preserves abort errors from interrupted requests", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("The user aborted a request.", "AbortError")));
+
+    await expect(request("/catalog", { signal: controller.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+
   it("loads a catalog product detail for URL-backed quick view", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ id: 42, name: "Tea", price: 10 }),

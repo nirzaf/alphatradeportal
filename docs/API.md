@@ -137,6 +137,7 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | GET | `/api/v1/catalog/v2` | Cursor-paginated catalog (default 24, max 100) with `sku`, facets, pg_trgm substring search, stable ordered preferred images, approved enhancements when available, and legacy-image fallback |
 | GET | `/api/v1/catalog/categories` | Active configurable product categories |
 | GET | `/api/v1/catalog/{product_id}` | Single product with ordered `images[]`, legacy `image`, and buyer-safe stock visibility |
+| POST | `/api/v1/analytics/events` | Buyer-only bounded batch of allowlisted catalog analytics events; buyer identity is derived from the authenticated session |
 
 The current active category set is `GLASSWARES`, `MELAMINEWARES`,
 `PLASTICWARES`, `TOYS`, `KITCHEN UTENSILS`, `CLEANING ITEMS`, and
@@ -413,7 +414,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `033_catalog_category_refresh`. Migration 013 adds
+- The backend schema head is `034_catalog_analytics`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -434,7 +435,9 @@ in the Super Admin audit trail.
   status checking plus invoice version/revocation; migration 031 adds the
   verified useSend mail transaction event ledger; migration 032 adds sanitized
   correlation metadata and search indexes; migration 033 replaces the legacy
-  catalog categories and reassigns existing products and is the current head.
+  catalog categories and reassigns existing products; migration 034 adds the
+  privacy-safe catalog analytics event table and aggregate reporting views and
+  is the current head.
   Migration 028 adds database check constraints for catalog, order, order-item,
   and email/SMS outbox invariants.
 - Admin products use strict `POST /api/v1/admin/products`, paginated
