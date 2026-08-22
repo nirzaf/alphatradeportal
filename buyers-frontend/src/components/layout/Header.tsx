@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage, cn } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
-import type { BusinessContent, PortalData, Product, User } from "@alphatrade/shared";
+import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
   Bell, ChevronDown, Headphones, LayoutDashboard, Sparkles,
-  LogOut, Package, Search, ShoppingCart, Store, User as UserIcon, X,
+  LogOut, ShoppingCart, Store, User as UserIcon,
 } from "lucide-react";
 
 type Props = {
@@ -16,10 +16,6 @@ type Props = {
   setView: (v: "catalog" | "buyer") => void;
   onLogout: () => void | Promise<void>;
   onProfile: () => void;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
-  searchProducts: Product[];
-  onProductSelect: (product: Product) => void;
   businessContent: BusinessContent;
 };
 
@@ -31,10 +27,6 @@ export default function Header({
   setView,
   onLogout,
   onProfile,
-  searchQuery,
-  onSearchChange,
-  searchProducts,
-  onProductSelect,
   businessContent,
 }: Props) {
   const { cartCount } = useCart();
@@ -42,22 +34,8 @@ export default function Header({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const accountMenuItemsRef = useRef<HTMLDivElement>(null);
-
-  const searchSuggestions = useMemo(() => {
-    const query = searchQuery.trim().toLocaleLowerCase();
-    if (!query) return [];
-    return searchProducts
-      .filter((product) =>
-        [product.name, product.sku, product.category, product.pack].some((value) =>
-          value?.toLocaleLowerCase().includes(query),
-        ),
-      )
-      .slice(0, 5);
-  }, [searchProducts, searchQuery]);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -66,44 +44,6 @@ export default function Header({
       await onLogout();
     } finally {
       setLoggingOut(false);
-    }
-  }
-
-  function handleCatalogSearch(query: string) {
-    setView("catalog");
-    onSearchChange(query);
-    setSearchOpen(Boolean(query.trim()));
-    setActiveSuggestion(-1);
-  }
-
-  function selectSearchSuggestion(product: Product) {
-    setView("catalog");
-    onSearchChange(product.name);
-    setSearchOpen(false);
-    setActiveSuggestion(-1);
-    onProductSelect(product);
-  }
-
-  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Escape") {
-      setSearchOpen(false);
-      setActiveSuggestion(-1);
-      return;
-    }
-    if (!searchSuggestions.length) return;
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setSearchOpen(true);
-      setActiveSuggestion((current) => (current + 1) % searchSuggestions.length);
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setSearchOpen(true);
-      setActiveSuggestion((current) =>
-        current <= 0 ? searchSuggestions.length - 1 : current - 1,
-      );
-    } else if (event.key === "Enter" && searchOpen && activeSuggestion >= 0) {
-      event.preventDefault();
-      selectSearchSuggestion(searchSuggestions[activeSuggestion]);
     }
   }
 
@@ -185,90 +125,6 @@ export default function Header({
         <a className="shrink-0 flex items-center" href="/" aria-label="ALPHA TRADE CENTRE">
           <BrandLogo />
         </a>
-
-        {/* Search Bar */}
-        <div className="hidden md:block relative flex-1 max-w-md mx-2">
-          <label className="sr-only" htmlFor="catalog-search">{t("searchProducts")}</label>
-          <Search
-            size={18}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            id="catalog-search"
-            name="catalog-search"
-            value={searchQuery}
-            onChange={(e) => handleCatalogSearch(e.target.value)}
-            onFocus={() => setSearchOpen(Boolean(searchQuery.trim()))}
-            onBlur={() => setSearchOpen(false)}
-            onKeyDown={handleSearchKeyDown}
-            placeholder={t("searchProducts")}
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={searchOpen && searchSuggestions.length > 0}
-            aria-controls="catalog-search-suggestions"
-            aria-activedescendant={
-              searchOpen && activeSuggestion >= 0
-                ? `catalog-search-option-${searchSuggestions[activeSuggestion]?.id}`
-                : undefined
-            }
-            autoComplete="off"
-            spellCheck={false}
-            className="w-full min-h-[42px] pl-10 pr-10 py-2 text-sm text-slate-900 bg-slate-100 hover:bg-slate-100/80 focus-visible:bg-white border border-transparent focus-visible:border-brand rounded-xl transition-[background-color,border-color,box-shadow,color] outline-none focus-visible:ring-3 focus-visible:ring-brand/20"
-          />
-          {searchQuery && (
-            <div className="absolute right-2.5 flex items-center">
-              <IconButton
-                className="size-7 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 grid place-items-center cursor-pointer"
-                label={t("clearSearch")}
-                icon={<X size={14} />}
-                onClick={() => handleCatalogSearch("")}
-              />
-            </div>
-          )}
-          {searchOpen && searchSuggestions.length > 0 && (
-            <div
-              id="catalog-search-suggestions"
-              role="listbox"
-              aria-label={t("searchProducts")}
-              className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
-            >
-              {searchSuggestions.map((product, index) => (
-                <button
-                  key={product.id}
-                  id={`catalog-search-option-${product.id}`}
-                  type="button"
-                  role="option"
-                  aria-selected={activeSuggestion === index}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setActiveSuggestion(index)}
-                  onClick={() => selectSearchSuggestion(product)}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer",
-                    activeSuggestion === index ? "bg-brand-soft" : "hover:bg-slate-50",
-                  )}
-                >
-                  <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
-                    {product.image || product.images[0] ? (
-                      <img src={product.image || product.images[0]} alt="" className="size-full object-cover" width={88} height={88} />
-                    ) : (
-                      <Package size={18} className="text-slate-400" aria-hidden="true" />
-                    )}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-slate-900">{product.name}</span>
-                    <span className="block truncate text-[11px] font-medium text-slate-500">
-                      {product.category} · {product.sku}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-xs font-extrabold tabular-nums text-slate-900">
-                    {formatCurrency(product.price)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
 
         {/* View Switch */}
         <div className="hidden lg:inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">

@@ -441,6 +441,8 @@ function CatalogViewContent({
             category={filters.category}
             totalCount={filters.category === "Favourites" ? displayedItems.length : totalCount}
             itemsCount={displayedItems.length}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
             sort={filters.sort}
             onSortChange={setSort}
             onOpenMobileFilters={() => setMobileFilters(true)}
