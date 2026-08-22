@@ -9,6 +9,7 @@ from app.modules.orders.lifecycle import (
 )
 from app.modules.orders.override import OrderOverrideError, override_decision
 from app.modules.orders.schemas import PriceWarning
+from app.modules.orders.state_machine import ORDER_STATUSES
 
 __all__ = [
     "IdempotencyKey",
@@ -19,6 +20,7 @@ __all__ = [
     "OrderOverrideError",
     "OrderStatusHistory",
     "OrderTransitionResult",
+    "ORDER_STATUSES",
     "PriceWarning",
     "override_decision",
     "invoice_is_available",
