@@ -29,6 +29,7 @@ from app.modules.catalog import router as catalog
 from app.modules.catalog import uploads_router as uploads
 from app.modules.media import router as media
 from app.modules.notifications import router as notifications
+from app.modules.notifications import webhook_router as provider_webhooks
 from app.modules.notifications.public import create_notification
 from app.platform.notification_hooks import register_notification_writer
 from app.modules.orders import admin_router as admin_orders
@@ -109,6 +110,7 @@ app.include_router(products.admin_product_bulk_router)
 app.include_router(products.admin_products_router)
 app.include_router(products.admin_categories_router)
 app.include_router(notifications.router)
+app.include_router(provider_webhooks.router)
 app.include_router(uploads.router)
 app.include_router(media.router)
 app.include_router(super_admin.router)

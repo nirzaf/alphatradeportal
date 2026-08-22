@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-21 on the lifecycle-hardening branch
 >
-> **Backend migration head:** `030_business_lifecycle`
+> **Backend migration head:** `031_mail_transaction_events`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -18,8 +18,9 @@ FastAPI modular monolith. Both use PostgreSQL 18.4; RustFS stores media; a
 dedicated FastAPI worker drains durable email/SMS and image/media jobs and runs
 cleanup/expiry work. Better Auth issues EdDSA JWTs and owns OTP/provider
 delivery, while FastAPI verifies tokens against live portal profiles and owns
-commerce. The current database baseline is `030_business_lifecycle`, adding
-Buyer status context/checking and versioned invoice revocation to the existing
+commerce. The current database baseline is `031_mail_transaction_events`, adding
+a signed, privacy-bounded provider event ledger after the Buyer status and
+versioned invoice hardening in migration 030, alongside the existing
 transaction, locking, idempotency, audit, notification, and outbox guarantees.
 
 ## Boundary map
@@ -96,7 +97,8 @@ Orders lifecycle, including shipment, expiry, and Super Admin override.
 - Migration `025_reliability_invariants` constrains order/outbox states and
   non-negative or positive price, stock, quantity, fulfilment, and retry data.
   Migration `030_business_lifecycle` adds canonical Buyer status and invoice
-  version/revocation constraints.
+  version/revocation constraints. Migration `031_mail_transaction_events` adds
+  idempotent useSend lifecycle-event storage for Super Admin operations.
 - Database pool acquisition/connect/command and readiness checks have explicit
   time limits; object storage has bounded SDK timeouts and attempts.
 - FastAPI errors preserve compatible `detail` and add `code`, safe `message`,
@@ -107,7 +109,9 @@ Orders lifecycle, including shipment, expiry, and Super Admin override.
   reservation-expiry, and invoice-object-cleanup loops. Email/SMS use lock-safe claims, ten-minute stale
   recovery, 15–300 second exponential delays, and a five-attempt terminal state.
 - Provider delivery keys are checked at the auth boundary; accepted-delivery
-  metrics exclude recipient, body, and OTP content.
+  metrics exclude recipient, body, and OTP content. Signed useSend lifecycle
+  callbacks retain operational metadata but never message bodies, OTP values,
+  webhook secrets, IP addresses, or user-agent data.
 - FastAPI disposes its engine, the worker cancels supervised tasks, and the auth
   service closes HTTP and drains its pool with a bounded forced-exit fallback.
 - Every SPA root uses the shared localized ErrorBoundary with a safe client

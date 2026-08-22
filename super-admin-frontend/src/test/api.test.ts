@@ -26,6 +26,7 @@ describe("Super Admin API client", () => {
     await api.logSources(); await api.logs({ service: "app", cursor: "123" }); await api.logTrace("trace-123");
     await api.communicationUsage({ date_from: "2026-08-01", date_to: "2026-08-31" });
     await api.communicationUsage({ month: "2026-08" });
+    await api.mailTransactions({ page: 2, event_type: "email.bounced", search: "buyer" });
     await api.cockpitSummary({ month: "2026-08" });
     await api.statusChange(1, "disabled", confirmation);
     await api.roleChange(1, "admin", confirmation);
@@ -34,7 +35,7 @@ describe("Super Admin API client", () => {
     await api.sessionsRevoke(1, confirmation); await api.overrideOrder(4, "approved", confirmation);
     await api.saveSettings({ enable_inventory: true }, confirmation);
     await api.outboxRetry(confirmation); await api.reprocessImageEnhancements([4, 5], confirmation);
-    expect(request).toHaveBeenCalledTimes(23);
+    expect(request).toHaveBeenCalledTimes(24);
     expect(request).toHaveBeenCalledWith(expect.stringContaining("role=buyer"));
     expect(request).toHaveBeenCalledWith("/system/logs/trace-123");
     expect(request).toHaveBeenCalledWith("/super-admin/users/bulk-status", expect.objectContaining({ method: "POST" }));

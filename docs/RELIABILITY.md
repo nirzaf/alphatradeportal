@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-21
-> **Backend migration head:** `030_business_lifecycle`
+> **Backend migration head:** `031_mail_transaction_events`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -37,6 +37,7 @@ authoritative.
 | Database constraints | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028 | Constraints do not replace service authorization or state-machine rules |
 | Durable background work | PostgreSQL claims/leases, attempt counts, due times, terminal states, and stale-claim recovery | Worker has no Docker healthcheck |
 | Provider failure | Bounded calls, safe error classification, persisted retry state | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it |
+| Provider mail events | useSend webhooks require HMAC-SHA256 over the raw body, a matching call/event header, a five-minute timestamp window, and idempotency by provider call ID | Message bodies, OTPs, attachments, provider secrets, tracking IPs, and user agents are not retained |
 | Graceful shutdown | FastAPI lifespan shutdown, auth HTTP/pool drain, worker signal handling, and 30-second Compose grace periods | A terminated claim relies on persisted lease recovery |
 | Release identity | Exact successful Release Gate SHA, `.release.env` metadata, and `.deployed-commit` | Release-gate-built images are not promoted; production rebuilds staged source |
 | Release activation | Staged validation/build before live mutation and protected `rsync --delete` | Production-only exclusions must remain aligned with the wrapper |
@@ -52,7 +53,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `030_business_lifecycle`.
+The expected result is `031_mail_transaction_events`.
 
 Database writes follow this order:
 

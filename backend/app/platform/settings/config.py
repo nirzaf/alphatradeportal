@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     auth_service_url: str = "http://auth-service:3000"
     internal_mail_token: str = "local-mail-token"
     internal_auth_admin_token: str = "local-auth-admin-token"
+    usesend_webhook_secret: str = ""
     cors_origins: str = "http://localhost:5173,http://localhost:5174,http://localhost:5175"
     database_pool_size: int = Field(default=10, ge=1, le=50)
     database_max_overflow: int = Field(default=20, ge=0, le=50)
@@ -109,6 +110,8 @@ class Settings(BaseSettings):
         if self.environment.lower() == "production":
             if self.internal_mail_token == "local-mail-token":
                 raise ValueError("INTERNAL_MAIL_TOKEN must be configured in production")
+            if self.usesend_webhook_secret and len(self.usesend_webhook_secret) < 32:
+                raise ValueError("USESEND_WEBHOOK_SECRET must be at least 32 characters")
             if self.auth_jwt_issuer.startswith("http://localhost"):
                 raise ValueError("AUTH_JWT_ISSUER must be configured in production")
             invoice_key = self.invoice_signing_secret.strip()

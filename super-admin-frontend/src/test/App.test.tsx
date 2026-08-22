@@ -32,6 +32,7 @@ vi.mock("@/api/superAdmin", () => ({
   health: vi.fn().mockResolvedValue({ status: "healthy", checks: { database: "ok", auth_service: "ok", gemini: "not_configured" }, settings: {}, outboxPending: 0, imageEnhancement: { queued: 0, processing: 0, failed: 0, lastError: null } }),
   imageEnhancementUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1, queued: 0, processing: 0, statusBreakdown: { completed: 3, failed: 1 }, daily: [{ date: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1 }] }),
   communicationUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-31", emailSent: 1247, smsSent: 683, totalSent: 1930 }),
+  mailTransactions: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 25, totalCount: 0, nextPage: null, eventCounts: {} }),
   cockpitSummary: vi.fn().mockResolvedValue({
     generatedAt: "2026-08-19T00:00:00Z",
     period: { dateFrom: "2026-08-01", dateTo: "2026-08-19", mode: "current_month" },

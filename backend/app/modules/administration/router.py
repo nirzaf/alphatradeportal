@@ -9,7 +9,7 @@ import csv
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import String, func, select, text
+from sqlalchemy import String, func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,7 +17,7 @@ from app.platform.settings.config import settings
 from app.platform.database.database import get_db
 from app.platform.observability.audit import AuditEvent
 from app.platform.auth.admin_client import AuthAuditLog
-from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, SmsOutbox
+from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, MailTransactionEvent, SmsOutbox
 from app.modules.orders.public import Order, OrderOverrideError, override_decision
 from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
 from app.modules.media.public import MediaAssetJob
@@ -37,7 +37,7 @@ from app.modules.buyers.public import (
 from app.modules.administration.schemas import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest, RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
-    ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, CommunicationUsageOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
+    ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, CommunicationUsageOut, MailTransactionEventOut, MailTransactionListOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
     StatusRequest, SuperAdminUserList, SuperAdminUserOut,
 )
 from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
@@ -479,6 +479,7 @@ async def list_users(
     role: Annotated[str | None, Query()] = None,
     account_status: Annotated[str | None, Query(alias="status")] = None,
 ) -> SuperAdminUserList:
+    base_conditions = []
     conditions = []
     params: dict[str, Any] = {"limit": limit, "offset": (page - 1) * limit}
     if search:
@@ -1320,3 +1321,108 @@ async def communication_usage(
         "smsSent": sms_sent,
         "totalSent": total_sent,
     }
+
+
+@router.get("/communications/transactions", response_model=MailTransactionListOut)
+async def mail_transactions(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _super_admin: SuperAdmin,
+    page: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    event_type: Annotated[str | None, Query(max_length=40)] = None,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+) -> MailTransactionListOut:
+    if date_from is not None and date_to is not None and date_to < date_from:
+        raise HTTPException(status_code=422, detail="INVALID_COMMUNICATION_DATE_RANGE")
+
+    base_conditions = []
+    conditions = []
+    if event_type:
+        if event_type not in {
+            "email.queued", "email.sent", "email.delivery_delayed", "email.delivered",
+            "email.bounced", "email.rejected", "email.rendering_failure", "email.complained",
+            "email.failed", "email.cancelled", "email.suppressed", "email.opened", "email.clicked",
+        }:
+            raise HTTPException(status_code=422, detail="INVALID_MAIL_EVENT_TYPE")
+        conditions.append(MailTransactionEvent.event_type == event_type)
+    if date_from is not None:
+        base_conditions.append(
+            MailTransactionEvent.occurred_at
+            >= datetime.combine(date_from, datetime.min.time(), tzinfo=timezone.utc)
+        )
+    if date_to is not None:
+        base_conditions.append(
+            MailTransactionEvent.occurred_at
+            < datetime.combine(date_to + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        )
+    normalized_search = search.strip() if search else ""
+    if normalized_search:
+        pattern = f"%{normalized_search}%"
+        base_conditions.append(
+            or_(
+                MailTransactionEvent.recipient.ilike(pattern),
+                MailTransactionEvent.sender.ilike(pattern),
+                MailTransactionEvent.subject.ilike(pattern),
+                MailTransactionEvent.provider_email_id.ilike(pattern),
+                MailTransactionEvent.template.ilike(pattern),
+            )
+        )
+
+    conditions.extend(base_conditions)
+    filtered = select(MailTransactionEvent)
+    if conditions:
+        filtered = filtered.where(*conditions)
+    total_count = int(
+        (await db.execute(select(func.count()).select_from(filtered.subquery()))).scalar_one()
+    )
+    rows = (
+        await db.execute(
+            filtered.order_by(MailTransactionEvent.occurred_at.desc(), MailTransactionEvent.id.desc())
+            .offset((page - 1) * limit)
+            .limit(limit)
+        )
+    ).scalars().all()
+
+    count_query = select(MailTransactionEvent.event_type, func.count()).group_by(
+        MailTransactionEvent.event_type
+    )
+    if base_conditions:
+        count_query = count_query.where(*base_conditions)
+    event_counts = {row[0]: int(row[1]) for row in (await db.execute(count_query)).all()}
+
+    _audit_log_access(
+        db,
+        actor_id=_super_admin.id,
+        event="super_admin_mail_transactions_viewed",
+        outcome="success",
+        request=request,
+        metadata={"page": page, "event_type": event_type, "search_used": bool(normalized_search)},
+    )
+    return MailTransactionListOut(
+        items=[
+            MailTransactionEventOut(
+                id=row.id,
+                providerEmailId=row.provider_email_id,
+                eventType=row.event_type,
+                status=row.status,
+                sender=row.sender,
+                recipient=row.recipient,
+                recipientCount=row.recipient_count,
+                subject=row.subject,
+                template=row.template,
+                deliveryKey=row.delivery_key,
+                details=row.details_json,
+                occurredAt=row.occurred_at,
+                attempt=row.attempt,
+            )
+            for row in rows
+        ],
+        page=page,
+        limit=limit,
+        totalCount=total_count,
+        nextPage=page + 1 if page * limit < total_count else None,
+        eventCounts=event_counts,
+    )

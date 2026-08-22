@@ -6,7 +6,7 @@ A B2B wholesale ordering platform for the Sri Lankan market, built on a **React 
 > use the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
 > authentication exceptions.
 
-> **Current backend migration head:** `030_business_lifecycle`
+> **Current backend migration head:** `031_mail_transaction_events`
 
 This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
 
@@ -63,6 +63,7 @@ the present checkout.
 | 4.0 | 2026-08-20 | — | Enterprise reliability hardening: database invariants and bounded pool/connect/command timeouts, cross-service release metadata, symmetric email/SMS recovery, accepted-delivery replay suppression plus Resend idempotency, frontend error isolation, graceful shutdown, staged deployment with automatic rollback, sanitized diagnostics, debugging/failure runbooks, and migration `025_reliability_invariants` |
 | 4.1 | 2026-08-21 | — | Null-safe contextual email rendering: the full mail catalog (now 20 templates after lifecycle hardening) normalizes null-like runtime values, uses localized context-aware fallbacks, omits unavailable optional details, and never fabricates missing OTPs or secure links |
 | 5.0 | 2026-08-21 | — | Canonical Buyer and Order lifecycle services; durable account/order communication; runtime-authoritative inventory and corrected fulfilment semantics; versioned/revocable invoices; category lifecycle protection; migration `030_business_lifecycle` |
+| 5.1 | 2026-08-22 | — | Verified useSend mail lifecycle webhooks with replay protection and idempotency, privacy-bounded transaction storage, provider metadata correlation, and a searchable elevated Super Admin transaction log; migration `031_mail_transaction_events` |
 | 4.2 | 2026-08-21 | — | Free self-hosted monitoring: Vector now captures the production worker and health-monitor events; a standard-library health monitor checks buyer/Admin/Super Admin, readiness, and JWKS surfaces every five minutes; Grafana exposes worker, outbox, backlog, HTTP, and health-failure signals without paid cloud services |
 | 4.3 | 2026-08-21 | — | Optional off-host monitoring: a tagged CloudWatch/SNS foundation, critical-event Vector sink, outside-in Python Lambda, five-minute EventBridge Scheduler, least-privilege execution roles, and external-health alarm are provisioned separately from the application release; local Loki/Grafana remains the default path |
 
@@ -473,6 +474,13 @@ All 20 English templates use the official embedded ATC
 logo, brand palette, responsive email-safe HTML, matching plain text, and
 contextual details where available. Provider secrets remain deployment-only.
 
+useSend lifecycle events are received at `POST /api/v1/webhooks/usesend` with
+HMAC-SHA256 signature verification, a five-minute replay window, matching
+call/event headers, and provider-call idempotency. The Super Admin
+Communications workspace exposes the verified event history without retaining
+message bodies, OTPs, attachments, provider secrets, tracking IPs, user agents,
+or click-query parameters.
+
 ### 11.2 Delivery reliability (Implemented)
 
 - Transactional outbox table (`email_outbox`): order creation never fails because the configured mail provider is down. Records: email type, recipient, delivery status, retry count, last error, related entity id, sent timestamp.
@@ -607,6 +615,8 @@ envelope:
 | POST | `/api/v1/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry terminal outbox entries | Implemented |
 | POST | `/api/v1/super-admin/image-enhancements/reprocess` | Super Admin (elevated) | Force queue up to 100 products for reprocessing with confirmation reason | Implemented |
 | GET | `/api/v1/super-admin/communications/usage` | Super Admin | View successful provider-accepted Email and SMS delivery counts for a custom date range or month filter | Implemented |
+| GET | `/api/v1/super-admin/communications/transactions` | Super Admin | Search and filter verified useSend mail lifecycle events | Implemented |
+| POST | `/api/v1/webhooks/usesend` | Signed provider webhook | Receive idempotent useSend email lifecycle events | Implemented |
 
 `GET /api/v1/health` is the process-liveness compatibility response. Docker,
 Nginx, deployment checks, and production acceptance use
@@ -852,7 +862,7 @@ intentionally bounded previews.
 | **Stock reservation model** *(optional module)* | Implemented | Runtime-authoritative `enable_inventory`; submission reserves only, fulfilment edits do not mutate inventory, dispatch deducts shipped quantity and clears the full reservation; lifecycle/integration tests (§7.2) |
 | **Abandoned reservation expiry** *(optional inventory module)* | Implemented | PostgreSQL worker selects only stale submitted orders marked `inventory_reservation_active=true`, independent of the current runtime flag, locks with `SKIP LOCKED`, and delegates system cancellation to the canonical lifecycle, producing one inventory/history/audit/notification/outbox effect set; false/legacy NULL markers are not mutated and NULL rows emit one bounded warning per sweep for manual review; configured by `RESERVATION_EXPIRY_*` |
 | **Optional idempotent order creation** | Implemented | When supplied, `Idempotency-Key` + SHA-256 payload hash provide TTL-bound replay/conflict protection; the buyer SPA sends `buyer-order-<uuid>` per cart fingerprint, deduplicating concurrent clicks and retaining the key for retries (§8.2); test_orders.py |
-| **Reliability, diagnostics, and recoverability contract** | Implemented | `docs/RELIABILITY.md` classifies existing/partial/missing/incorrect/not-justified mechanisms and defines invariants/failure matrix; migration `030_business_lifecycle`; `npm run diagnose`; bounded DB/storage/provider boundaries; symmetric outbox recovery; graceful shutdown; staged automatic deployment rollback; deterministic unit/integration coverage |
+| **Reliability, diagnostics, and recoverability contract** | Implemented | `docs/RELIABILITY.md` classifies existing/partial/missing/incorrect/not-justified mechanisms and defines invariants/failure matrix; migration `031_mail_transaction_events`; `npm run diagnose`; bounded DB/storage/provider boundaries; symmetric outbox recovery; graceful shutdown; staged automatic deployment rollback; deterministic unit/integration coverage |
 | **Immutable order snapshots** | Implemented | Buyer + product snapshots on Order/OrderItem at submission (§8.3); test_orders.py |
 | **Order state machine + history** | Implemented | `submitted → approved/rejected/cancelled`, `approved → processing/cancelled`, `processing → dispatched/cancelled`, `dispatched → delivered`; buyer cancellation is allowed through processing and blocked after dispatch; `backend/app/modules/orders/state_machine.py` + `order_status_history` (§9); test_orders.py |
 | **Admin order processing suite** | Implemented | `backend/app/modules/orders/admin_router.py`: list/detail, approve, reject, alter, fulfilment, and shipment. Alteration supports reduction/removal only while submitted; approval freezes quantity/price/total, while fulfilment remains editable on approved/processing orders; custom text is required for reason code `other`; full removal rejects submitted (§10.2) |
@@ -912,6 +922,7 @@ intentionally bounded previews.
 | Gemini product-image enhancement | Implemented | Existing product-image workflow plus Media Gallery queue in `backend/app/modules/media/media_enhancement.py`: manual queueing, server-side Gemini editing, candidate storage, approved-only catalog activation, Pillow/WebP validation, durable jobs, retry behavior; Admin review APIs and Super Admin bulk reprocessing/settings/health controls |
 | Super Admin AI enhancement usage reporting | Implemented | `GET /api/v1/super-admin/image-enhancements/usage` combines product-image and Media Gallery queue history with bounded inclusive date filters and audit logging | `super-admin-frontend/src/components/ImageEnhancementUsagePanel.tsx` provides month/date-range filters, totals, provider-attempt counts, status metrics, and an accessible daily activity chart |
 | Super Admin Communication usage reporting | Implemented | `GET /api/v1/super-admin/communications/usage` is compatibility-backed by the provider-accepted `communication_delivery_events` ledger; custom inclusive date range or month filtering remains supported | `super-admin-frontend/src/components/CommunicationUsagePanel.tsx` provides date range and month filters, Emails Sent, SMS Sent, Total Messages Sent cards, and responsive layout |
+| Super Admin mail transaction log | Implemented | Signed useSend events are stored idempotently in `mail_transaction_events`; sensitive bodies, OTPs, attachments, secrets, tracking IPs, user agents, and click-query parameters are excluded | `super-admin-frontend/src/components/MailTransactionsPanel.tsx` provides event counters, search, event filtering, pagination, and failure/bounce detail |
 | Super Admin cockpit overview | Implemented | `GET /api/v1/super-admin/cockpit/summary` is a protected, bounded reporting read model with strict UTC periods, commercial-order exclusions, period-scoped order average, authoritative buyer registration timestamps, inventory-flag awareness, queue/health/security signals, bounded Loki observations, merged business/auth activity, and sanitized activity; reporting depends on feature public facades only | `super-admin-frontend/src/components/cockpit/` provides localized period presets with explicit Apply behavior, needs-attention links, dedicated business/order/inventory/communication panels, recent buyer registrations, operations queues, security signals, health states, and recent activity while preserving existing sections/URLs |
 | Super Admin frontend (dedicated SPA) | Implemented | English-only operator UI; login/recovery → role check → email OTP elevation → cockpit sections for Overview, Users, Orders, Database, Logs, Audit, Image enhancement, Communications, Settings, and Health; curated record inspection, live-log monitoring, role/status filters, lifecycle controls, impact confirmation, exports, and diagnostics |
 | Super Admin nginx routing | Implemented | `superadmin.<BASE_DOMAIN>` server blocks generated from `nginx/nginx.conf` (HTTP + HTTPS), `snippets/super-admin-static.conf` serving `/usr/share/nginx/super-admin/` |
@@ -957,7 +968,7 @@ main.py (FastAPI app, router registration, health endpoints)
   │     ├── buyers/            users_router.py, onboarding_router.py, admin_router.py (approve/suspend/reject), schemas
   │     ├── catalog/           products_router.py (catalog + admin CRUD + categories), router.py (legacy bulk sync), uploads_router.py, image_enhancement.py, service.py, uploads.py, worker.py
   │     ├── orders/            router.py (submit/list/detail/cancel/invoice), admin_router.py (approve/reject/alter/status/items/shipment), state_machine.py, invoice_generator.py, invoice_tokens.py, reservation_expiry.py, override.py, worker.py
-  │     ├── notifications/     router.py, outbox.py (email + SMS outbox), sms_outbox.py, email_outbox.py, worker.py
+  │     ├── notifications/     router.py, outbox.py (email + SMS outbox), webhook_router.py + usesend_webhook.py (signed provider events), sms_outbox.py, email_outbox.py, worker.py
   │     ├── media/             router.py (media library CRUD/upload/enhance/sync), media_enhancement.py, worker.py
   │     ├── inventory/         services.py (feature-flagged stock checks/reservations)
   │     ├── reporting/         portal_router.py (buyer read model), cockpit_router.py + cockpit_service.py (Super Admin read model), models.py (RetentionSnapshot), schemas.py, public.py
@@ -971,8 +982,8 @@ main.py (FastAPI app, router registration, health endpoints)
   │     ├── storage/           object_storage.py (RustFS / S3 operations), image_processing.py (Gemini & WebP processing)
   │     ├── observability/     audit.py (AuditEvent & audit logging), observability.py, redaction.py
   │     └── settings/          runtime_values.py (dynamic-value projection), config.py (validated/static settings), secrets.py
-  └── migrations/              Alembic head 030_business_lifecycle
-                              (030 Buyer status context/check + invoice version/revocation; 025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
+  └── migrations/              Alembic head 031_mail_transaction_events
+                              (031 useSend mail transaction event ledger; 030 Buyer status context/check + invoice version/revocation; 025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
                                021 invoices + SMS outbox;
                                014 optimistic locking; 013 staged uploads;
                                012 pg_stat_statements; 020 media library)
@@ -1041,8 +1052,8 @@ provider outages do not break ordering.
   `idempotency_keys`, `notifications`, `email_outbox`, `sms_outbox`,
   `communication_delivery_events`, `media_assets`, `media_asset_jobs`,
   `audit_events`, `retention_snapshots`, `stock_adjustments`, and
-  `system_settings` (managed by Alembic; current head
-  `030_business_lifecycle`).
+  `system_settings`, and `mail_transaction_events` (managed by Alembic; current
+  head `031_mail_transaction_events`).
 - Cross-service joins are by `portal_users.auth_user_id → user.id`; the FastAPI app never writes to Better Auth tables.
 
 ---
@@ -1084,6 +1095,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Super Admin frontend language policy | — | The Super Admin shell currently mounts the shared provider with a fixed `en` locale, while all Cockpit strings are defined in the shared English/Tamil/Sinhala dictionaries for future locale selection | `super-admin-frontend/src/main.tsx`, `super-admin-frontend/src/App.tsx` |
 | Super Admin AI enhancement usage reporting | §10.3, §11.3 | `backend/app/modules/administration/router.py` and `backend/app/modules/administration/schemas.py` expose read-only, audited usage totals and daily aggregation across both enhancement queues | `super-admin-frontend/src/components/ImageEnhancementUsagePanel.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin Communication usage reporting | §10.3, §11.3 | `backend/app/modules/notifications/models.py` owns the metadata-only `communication_delivery_events` ledger; auth-service records provider-accepted sends with unique delivery keys; the compatibility route reads the ledger first | `super-admin-frontend/src/components/CommunicationUsagePanel.tsx`, `super-admin-frontend/src/api/superAdmin.ts` |
+| Super Admin mail transaction log | §10.3, §11.3 | `backend/app/modules/notifications/webhook_router.py` and `usesend_webhook.py` verify signed useSend callbacks and store an idempotent, privacy-bounded ledger in `mail_transaction_events`; `backend/app/modules/administration/router.py` exposes audited filtering and pagination | `super-admin-frontend/src/components/MailTransactionsPanel.tsx`, `super-admin-frontend/src/api/superAdmin.ts`; English/Tamil/Sinhala copy in `packages/shared/src/i18n.tsx`; migration `031_mail_transaction_events` |
 | Gemini product-image enhancement | §7, §10.3 | `backend/app/modules/catalog/image_enhancement.py`, `backend/app/modules/catalog/models.py`, migrations `006_image_enhancement.py` and `009_image_enhancement_approval.py`, `backend/app/modules/catalog/products_router.py`, `backend/app/modules/administration/router.py`; Media Gallery enhancement is separately owned by `backend/app/modules/media/media_enhancement.py` | `admin-frontend/src/components/dashboard/AdminDashboard.tsx`, `super-admin-frontend/src/App.tsx`, `admin-frontend/src/api/catalog.ts`, `super-admin-frontend/src/api/superAdmin.ts` |
 | Super Admin nginx + deployment | — | — | `nginx/nginx.conf` (superadmin server blocks), `nginx/snippets/super-admin-static.conf`, `docker-compose.prod.yml` (super-admin-frontend service), `.env.example` (SEED_SUPER_ADMIN_* vars) |
 | JWT/JWKS validation & permission gates | §5 | `backend/app/platform/auth/jwt_verifier.py`, `backend/app/platform/auth/jwks_cache.py`, `backend/app/platform/auth/dependencies.py`, `backend/app/platform/auth/access.py`, and compatibility exports in `backend/app/dependencies.py` | `packages/shared/src/auth/token-manager.ts`, `packages/shared/src/api/client.ts`; tests: `backend/tests/test_security.py` |
@@ -1124,7 +1136,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | `GET /api/v1/admin/buyers` | `BuyersSection.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/platform/auth/admin_client.py`, `backend/app/modules/administration/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `030_business_lifecycle`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; migration 030 adds account status context/check and invoice version/revocation |
+| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `031_mail_transaction_events`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; migration 031 adds signed provider mail-event storage; migration 030 adds account status context/check and invoice version/revocation |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Hosted `.github/workflows/ci.yml` runs fast checks; `.github/workflows/release-gate.yml` runs coverage, integration, and blocking E2E; restore drills remain manual, with `npm run test:ci` as the complete local release gate |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Reliability and debugging | §17–§20 | `backend/app/platform/http/`, `database/`, `observability/`, `storage/`; durable feature jobs under `backend/app/modules/*`; `scripts/diagnose.py`; `infra/github-runners/deploy-commit` | Shared `ErrorBoundary`, request-ID-aware `RequestError`, `docs/RELIABILITY.md`, `docs/DEBUGGING.md`, and AI maps in `AGENTS.md` |

@@ -9,6 +9,8 @@ export type ImageEnhancementSummary = { queued: number; processing: number; fail
 export type ImageEnhancementUsageDay = { date: string; requested: number; providerAttempts: number; completed: number; failed: number };
 export type ImageEnhancementUsage = { dateFrom: string; dateTo: string; requested: number; providerAttempts: number; completed: number; failed: number; queued: number; processing: number; statusBreakdown: Record<string, number>; daily: ImageEnhancementUsageDay[] };
 export type CommunicationUsage = { dateFrom: string; dateTo: string; emailSent: number; smsSent: number; totalSent: number };
+export type MailTransaction = { id: number; providerEmailId: string; eventType: string; status: string; sender: string | null; recipient: string | null; recipientCount: number; subject: string | null; template: string | null; deliveryKey: string | null; details: Record<string, string> | null; occurredAt: string; attempt: number };
+export type MailTransactionPage = { items: MailTransaction[]; page: number; limit: number; totalCount: number; nextPage: number | null; eventCounts: Record<string, number> };
 export type CockpitSummary = components["schemas"]["CockpitSummary"];
 export type QueueSummary = components["schemas"]["DeliveryQueue"];
 export type PageMeta = { page: number; limit: number; totalCount: number; nextPage: number | null };
@@ -52,6 +54,7 @@ export const orders = (filters: { page?: number; search?: string; decision?: str
 export const health = () => request<{status:string;checks:Record<string,string>;outboxPending:number;settings:Record<string,unknown>;imageEnhancement: ImageEnhancementSummary}>("/super-admin/system/health");
 export const imageEnhancementUsage = (filters: { date_from?: string; date_to?: string } = {}) => request<components["schemas"]["ImageEnhancementUsageOut"]>(`/super-admin/image-enhancements/usage?${queryString(filters)}`);
 export const communicationUsage = (filters: { date_from?: string; date_to?: string; month?: string } = {}) => request<components["schemas"]["CommunicationUsageOut"]>(`/super-admin/communications/usage?${queryString(filters)}`);
+export const mailTransactions = (filters: { page?: number; limit?: number; event_type?: string; search?: string; date_from?: string; date_to?: string } = {}) => request<MailTransactionPage>(`/super-admin/communications/transactions?${queryString({ ...filters, page: filters.page ?? 1, limit: filters.limit ?? 25 })}`);
 export const cockpitSummary = (filters: { date_from?: string; date_to?: string; month?: string } = {}) => request<CockpitSummary>(`/super-admin/cockpit/summary?${queryString(filters)}`);
 export const settings = () => request<{values:Record<string,unknown>}>("/super-admin/settings");
 export const databaseEntities = () => request<{entities: DatabaseEntity[]}>("/super-admin/database/entities");

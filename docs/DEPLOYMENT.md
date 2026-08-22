@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-20
-> **Backend migration head:** `030_business_lifecycle`
+> **Backend migration head:** `031_mail_transaction_events`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -83,7 +83,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `030_business_lifecycle`.
+The result must be `031_mail_transaction_events`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -178,7 +178,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `030_business_lifecycle`.
+The migration query must return `031_mail_transaction_events`.
 
 Verify Nginx and canonical readiness through the loopback Cloudflare origin.
 Set `BASE_DOMAIN` in the shell without printing `.env`:
@@ -382,7 +382,7 @@ release archives. The validator requires non-placeholder values for:
 
 Provider requirements are conditional:
 
-- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY` and a valid `USESEND_FROM` mailbox or alias.
+- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, a valid `USESEND_FROM` mailbox or alias, and a dedicated `USESEND_WEBHOOK_SECRET` of at least 32 characters. Configure the same secret on the useSend webhook without printing or committing it.
 - `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.

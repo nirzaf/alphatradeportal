@@ -183,6 +183,9 @@ def validate_production_env(env_path: Path) -> list[str]:
         usesend_from = env.get("USESEND_FROM", "mail@alphatradecentre.com").strip()
         if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", usesend_from):
             errors.append("USESEND_FROM must be a valid mailbox or alias when MAIL_PROVIDER=usesend.")
+        usesend_webhook_secret = env.get("USESEND_WEBHOOK_SECRET", "").strip()
+        if len(usesend_webhook_secret) < 32 or is_placeholder(usesend_webhook_secret):
+            errors.append("USESEND_WEBHOOK_SECRET must be a dedicated secret of at least 32 characters when MAIL_PROVIDER=usesend.")
     elif mail_provider == "smtp":
         smtp_password = env.get("SMTP_PASSWORD", "").strip()
         if is_placeholder(smtp_password):

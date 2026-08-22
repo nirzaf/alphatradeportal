@@ -126,6 +126,7 @@ services:
       TEST_DATABASE_URL: postgresql+asyncpg://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test
       ENABLE_INVENTORY: "true"
       INVOICE_SIGNING_SECRET: local-test-invoice-signing-secret-32-bytes
+      USESEND_WEBHOOK_SECRET: local-test-usesend-webhook-secret-32-bytes
     depends_on:
       test-db:
         condition: service_healthy

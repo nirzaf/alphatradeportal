@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `030_business_lifecycle`
+> **Backend migration head:** `031_mail_transaction_events`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -81,7 +81,7 @@ reporting -> buyers, catalog, notifications, orders
 
 | Claim | Confidence | Evidence |
 | --- | --- | --- |
-| The current single Alembic head is `030_business_lifecycle` | Source-confirmed | [Migration 030](../../backend/app/migrations/versions/030_business_lifecycle_hardening.py), [migration-head helper](../../scripts/migration_head.py) |
+| The current single Alembic head is `031_mail_transaction_events` | Source-confirmed | [Migration 031](../../backend/app/migrations/versions/031_mail_transaction_events.py), [migration-head helper](../../scripts/migration_head.py) |
 | Migration 025 constrains order/outbox states and price, stock, quantity, fulfilment, and retry values | Source-confirmed | [Migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py), [reliability tests](../../backend/tests/test_reliability_invariants.py) |
 | Request-scoped database sessions commit on success and roll back on exceptions | Source-confirmed | [Database module](../../backend/app/platform/database/database.py) |
 | Pool acquisition, connection, command, readiness, and object-storage waits are bounded | Source-confirmed | [Settings](../../backend/app/platform/settings/config.py), [database module](../../backend/app/platform/database/database.py), [health routes](../../backend/app/platform/http/health.py), [object storage](../../backend/app/platform/storage/object_storage.py) |
@@ -98,6 +98,8 @@ reporting -> buyers, catalog, notifications, orders
 | Super Admin manual retry resets failed email and SMS rows and writes an audit event | Source-confirmed and integration-tested | [Administration router](../../backend/app/modules/administration/router.py), [PostgreSQL integration tests](../../backend/tests/integration/test_super_admin_postgres.py) |
 | Auth checks the provider delivery key before replay and records provider-accepted metadata with a unique key | Source-confirmed | [Delivery ledger](../../auth-service/src/delivery-ledger.ts), [communication metrics](../../auth-service/src/communication-metrics.ts), migration 024 |
 | The delivery ledger excludes recipients, bodies, and OTP values | Source-confirmed | [Communication metrics](../../auth-service/src/communication-metrics.ts), migration 024 |
+| Signed useSend lifecycle callbacks are timestamp-bounded, HMAC-verified, idempotent by provider call ID, and exposed only to Super Admin through an audited paginated read | Source-confirmed and tested | [Webhook receiver](../../backend/app/modules/notifications/usesend_webhook.py), [webhook router](../../backend/app/modules/notifications/webhook_router.py), [administration router](../../backend/app/modules/administration/router.py), [webhook tests](../../backend/tests/test_usesend_webhook.py), migration 031 |
+| Provider lifecycle storage excludes message bodies, OTP values, webhook secrets, request IP/user-agent data, and click query strings/fragments | Source-confirmed and tested | [Webhook receiver](../../backend/app/modules/notifications/usesend_webhook.py), [webhook tests](../../backend/tests/test_usesend_webhook.py) |
 
 ## G. Errors, health, diagnostics, and frontend containment
 
