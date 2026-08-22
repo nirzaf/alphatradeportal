@@ -109,8 +109,8 @@ export default function CartDrawer({
             return (
               <div className="py-3.5 flex gap-3.5 items-start" key={id}>
                 <img
-                  className="size-16 rounded-xl object-cover bg-slate-100 shrink-0 border border-slate-200"
-                  src={p.image ?? ""}
+                  className="size-16 rounded-xl object-contain p-1 bg-slate-100 shrink-0 border border-slate-200"
+                  src={p.images?.[0] ?? p.image ?? ""}
                   alt={p.name}
                   width={82}
                   height={82}

@@ -36,3 +36,7 @@ function buildCatalogQuery(params: CatalogQuery): string {
 export function getCatalogPage(params: CatalogQuery = {}, signal?: AbortSignal) {
   return request<CatalogListResponse>(`/catalog/v2${buildCatalogQuery(params)}`, { signal });
 }
+
+export function getCatalogProduct(productId: number, signal?: AbortSignal) {
+  return request<Product>(`/catalog/${productId}`, { signal });
+}

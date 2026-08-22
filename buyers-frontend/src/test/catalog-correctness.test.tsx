@@ -1,0 +1,149 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { Product } from "@alphatrade/shared";
+import { LanguageProvider } from "@alphatrade/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import ProductDetailDrawer from "@/components/catalog/ProductDetailDrawer";
+import { ProductCard } from "@/components/catalog/ProductCard";
+import { CartProvider, useCart } from "@/contexts/CartContext";
+
+afterEach(cleanup);
+
+const product: Product = {
+  id: 7,
+  sku: "TEA-007",
+  name: "Bulk tea",
+  category: "Tea",
+  pack: "12 x 500g",
+  price: 100,
+  oldPrice: 120,
+  stock: 6,
+  inStock: true,
+  min: 2,
+  increment: 2,
+  maxQuantity: 6,
+  images: ["/tea-front.jpg", "/tea-side.jpg"],
+  description: "Wholesale tea",
+};
+
+function renderCard(props: Partial<React.ComponentProps<typeof ProductCard>> = {}) {
+  return render(
+    <LanguageProvider>
+      <ProductCard
+        product={product}
+        isFavorite={false}
+        onToggleFavorite={vi.fn()}
+        onProductClick={vi.fn()}
+        onAddToCart={vi.fn()}
+        {...props}
+      />
+    </LanguageProvider>,
+  );
+}
+
+describe("catalog purchase presentation", () => {
+  it("keeps card controls aligned with cart MOQ and increments", () => {
+    const onToggleFavorite = vi.fn();
+    const onProductClick = vi.fn();
+    const onAddToCart = vi.fn();
+    const onSetCartQty = vi.fn();
+    const onDecreaseCart = vi.fn();
+    renderCard({
+      isFavorite: true,
+      onToggleFavorite,
+      onProductClick,
+      onAddToCart,
+      onSetCartQty,
+      onDecreaseCart,
+      inCartQty: 2,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /favorite/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Bulk tea" }));
+    fireEvent.click(screen.getByRole("button", { name: /decrease bulk tea/i }));
+    fireEvent.click(screen.getByRole("button", { name: /increase bulk tea/i }));
+    const quantityInput = screen.getByRole("textbox");
+    fireEvent.change(quantityInput, { target: { value: "5" } });
+    fireEvent.blur(quantityInput);
+
+    expect(onToggleFavorite).toHaveBeenCalledWith(product.id);
+    expect(onProductClick).toHaveBeenCalledWith(product);
+    expect(onDecreaseCart).toHaveBeenCalledWith(product);
+    expect(onSetCartQty).toHaveBeenCalledWith(product, 6);
+    expect(screen.getByText(/2 in cart/i)).toBeTruthy();
+  });
+
+  it("adds the MOQ and exposes an unavailable state when stock is below MOQ", () => {
+    const onAddToCart = vi.fn();
+    const { rerender } = renderCard({ onAddToCart });
+    fireEvent.click(screen.getByRole("button", { name: /add to cart/i }));
+    expect(onAddToCart).toHaveBeenCalledWith(product, 2);
+
+    const unavailable = { ...product, stock: 1 };
+    rerender(
+      <LanguageProvider>
+        <ProductCard
+          product={unavailable}
+          isFavorite={false}
+          onToggleFavorite={vi.fn()}
+          onProductClick={vi.fn()}
+          onAddToCart={onAddToCart}
+        />
+      </LanguageProvider>,
+    );
+    expect((screen.getByRole("button", { name: /add to cart/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("product detail purchase flow", () => {
+  it("uses MOQ and increment controls and supports image navigation", () => {
+    const onClose = vi.fn();
+    render(
+      <LanguageProvider>
+        <CartProvider products={[product]}>
+          <ProductDetailDrawer product={product} onClose={onClose} />
+        </CartProvider>
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText("TEA-007")).toBeTruthy();
+    expect(screen.getAllByText(/save/i).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: /add to cart/i }));
+    expect(screen.getByText(/2 in cart/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /increase bulk tea/i }));
+    expect(screen.getByText(/4 in cart/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /decrease bulk tea/i }));
+    expect(screen.getByText(/2 in cart/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /next product image/i }));
+    fireEvent.click(screen.getByRole("button", { name: /view full screen/i }));
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    fireEvent.click(screen.getAllByRole("button", { name: /close full screen/i })[1]);
+    fireEvent.click(screen.getByRole("button", { name: /^close$/i }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+function CartEdgeHarness({ product: currentProduct }: { product: Product }) {
+  const { add, decrease, getProductQty, setProductQty } = useCart();
+  return (
+    <>
+      <output data-testid="edge-quantity">{getProductQty(currentProduct.id)}</output>
+      <button type="button" onClick={() => add(999)}>missing-add</button>
+      <button type="button" onClick={() => decrease(999)}>missing-decrease</button>
+      <button type="button" onClick={() => setProductQty(currentProduct.id, 100)}>set-edge</button>
+    </>
+  );
+}
+
+it("rejects cart writes for missing products and stock below MOQ", () => {
+  const unavailable = { ...product, stock: 1 };
+  render(
+    <CartProvider products={[unavailable]}>
+      <CartEdgeHarness product={unavailable} />
+    </CartProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "missing-add" }));
+  fireEvent.click(screen.getByRole("button", { name: "missing-decrease" }));
+  fireEvent.click(screen.getByRole("button", { name: "set-edge" }));
+  expect(screen.getByTestId("edge-quantity").textContent).toBe("0");
+});

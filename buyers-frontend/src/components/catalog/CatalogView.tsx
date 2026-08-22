@@ -84,7 +84,7 @@ function CatalogViewContent({
   onCatalogProductsLoaded,
   businessContent = DEFAULT_BUSINESS_CONTENT,
 }: Props) {
-  const { add, getProductQty } = useCart();
+  const { add, decrease, getProductQty, setProductQty } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
   const { t, language, formatNumber } = useLanguage();
   const [favorites, setFavorites] = useState<number[]>(() => {
@@ -378,6 +378,20 @@ function CatalogViewContent({
     [add]
   );
 
+  const handleSetCartQty = useCallback(
+    (product: Product, quantity: number) => {
+      setProductQty(product.id, quantity);
+    },
+    [setProductQty],
+  );
+
+  const handleDecreaseCart = useCallback(
+    (product: Product) => {
+      decrease(product.id);
+    },
+    [decrease],
+  );
+
   return (
     <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8 pb-20">
       {/* Breadcrumbs */}
@@ -526,6 +540,8 @@ function CatalogViewContent({
                     onToggleFavorite={toggleFavorite}
                     onProductClick={onProductClick}
                     onAddToCart={handleAddToCart}
+                    onSetCartQty={handleSetCartQty}
+                    onDecreaseCart={handleDecreaseCart}
                     inCartQty={getProductQty(product.id)}
                   />
                 </div>

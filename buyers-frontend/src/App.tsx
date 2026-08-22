@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
-import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
+import { getCatalogProduct, useBusinessContent, usePortalData } from "@alphatrade/shared/api";
 import { Toast, resolveLocalizedText, useLanguage, useToast, type Product } from "@alphatrade/shared";
 import { ProfileModal } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
@@ -77,6 +77,21 @@ function AppContent() {
     },
     [updateQuery],
   );
+
+  const openProduct = useCallback(
+    (product: Product) => {
+      setSelectedProduct(product);
+      const params = new URLSearchParams(searchParams);
+      params.set("product", String(product.id));
+      setSearchParams(params);
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const closeProduct = useCallback(() => {
+    setSelectedProduct(null);
+    updateQuery({ product: undefined });
+  }, [updateQuery]);
   const setSearchQuery = useCallback((next: string) => {
     setSearchQueryState(next);
   }, []);
@@ -119,6 +134,42 @@ function AppContent() {
       );
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    const rawProductId = searchParams.get("product");
+    if (!rawProductId) {
+      setSelectedProduct(null);
+      return;
+    }
+    const productId = Number(rawProductId);
+    if (!Number.isInteger(productId) || productId <= 0) {
+      setSelectedProduct(null);
+      updateQuery({ product: undefined });
+      return;
+    }
+    const cached = catalogProductCache.find((product) => product.id === productId);
+    if (cached) {
+      setSelectedProduct(cached);
+      return;
+    }
+    let active = true;
+    getCatalogProduct(productId)
+      .then((product) => {
+        if (!active) return;
+        setCatalogProductCache((current) =>
+          current.some((item) => item.id === product.id) ? current : [...current, product],
+        );
+        setSelectedProduct(product);
+      })
+      .catch(() => {
+        if (!active) return;
+        setSelectedProduct(null);
+        updateQuery({ product: undefined });
+      });
+    return () => {
+      active = false;
+    };
+  }, [catalogProductCache, searchParams, updateQuery]);
 
   const closeTrackingOrder = useCallback(() => {
     setTrackingOrder(null);
@@ -179,7 +230,7 @@ function AppContent() {
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
               onCatalogProductsLoaded={appendCatalogProducts}
-              onProductClick={setSelectedProduct}
+              onProductClick={openProduct}
               onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
               onSupplierAssurance={() => setShowSupplierAssurance(true)}
               businessContent={businessContent}
@@ -218,7 +269,7 @@ function AppContent() {
           {selectedProduct && (
             <ProductDetailDrawer
               product={selectedProduct}
-              onClose={() => setSelectedProduct(null)}
+              onClose={closeProduct}
             />
           )}
           {showProfileModal && (
