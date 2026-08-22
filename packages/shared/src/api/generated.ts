@@ -1043,6 +1043,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/super-admin/backups/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup Jobs */
+        get: operations["backup_jobs_api_v1_super_admin_backups_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/backups/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup Job */
+        get: operations["backup_job_api_v1_super_admin_backups_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/backups/operations/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Backup Operation */
+        post: operations["start_backup_operation_api_v1_super_admin_backups_operations__operation__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/backups/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup Summary */
+        get: operations["backup_summary_api_v1_super_admin_backups_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/super-admin/cockpit/summary": {
         parameters: {
             query?: never;
@@ -1258,6 +1326,57 @@ export interface paths {
         put?: never;
         /** Override Order Decision */
         post: operations["override_order_decision_api_v1_super_admin_orders__order_id__override_decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/recovery-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Recovery Points */
+        get: operations["list_recovery_points_api_v1_super_admin_recovery_points_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/restores/{job_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Staged Restore */
+        post: operations["validate_staged_restore_api_v1_super_admin_restores__job_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/super-admin/restores/{recovery_point_id}/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage Recovery Point */
+        post: operations["stage_recovery_point_api_v1_super_admin_restores__recovery_point_id__stage_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2846,6 +2965,135 @@ export interface components {
              */
             createdAt: string;
         };
+        /** RecoveryCheckOut */
+        RecoveryCheckOut: {
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "healthy" | "degraded" | "critical" | "unknown";
+            /** Completedat */
+            completedAt?: string | null;
+            /** Ageseconds */
+            ageSeconds?: number | null;
+            /** Warningafterseconds */
+            warningAfterSeconds: number;
+            /** Criticalafterseconds */
+            criticalAfterSeconds: number;
+        };
+        /** RecoveryJobListOut */
+        RecoveryJobListOut: {
+            /** Items */
+            items: components["schemas"]["RecoveryJobOut"][];
+            /** Totalcount */
+            totalCount: number;
+        };
+        /** RecoveryJobOut */
+        RecoveryJobOut: {
+            /** Jobid */
+            jobId: string;
+            /** Operation */
+            operation?: string | null;
+            /** State */
+            state: string;
+            /** Recoverypointid */
+            recoveryPointId?: string | null;
+            /** Requestedat */
+            requestedAt?: string | null;
+            /** Startedat */
+            startedAt?: string | null;
+            /** Updatedat */
+            updatedAt?: string | null;
+            /** Finishedat */
+            finishedAt?: string | null;
+            /**
+             * Metadataonly
+             * @default false
+             */
+            metadataOnly: boolean;
+            /** Message */
+            message?: string | null;
+            /** Failure */
+            failure?: string | null;
+            /** Productionmodified */
+            productionModified?: boolean | null;
+        };
+        /** RecoveryOperationRequest */
+        RecoveryOperationRequest: {
+            /** Reason */
+            reason: string;
+            /** Confirmation */
+            confirmation: string;
+        };
+        /** RecoveryPointListOut */
+        RecoveryPointListOut: {
+            /** Items */
+            items: components["schemas"]["RecoveryPointOut"][];
+            /** Totalcount */
+            totalCount: number;
+        };
+        /** RecoveryPointOut */
+        RecoveryPointOut: {
+            /** Schemaversion */
+            schemaVersion: number;
+            /** Recoverypointid */
+            recoveryPointId: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified" | "incomplete";
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Database */
+            database: {
+                [key: string]: unknown;
+            };
+            /** Media */
+            media: {
+                [key: string]: unknown;
+            };
+            /** Verification */
+            verification: {
+                [key: string]: unknown;
+            };
+            /** Applicationreleasesha */
+            applicationReleaseSha: string;
+            /** Checksums */
+            checksums: {
+                [key: string]: string;
+            };
+        };
+        /** RecoverySummaryOut */
+        RecoverySummaryOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "healthy" | "degraded" | "critical" | "unknown";
+            /**
+             * Checkedat
+             * Format: date-time
+             */
+            checkedAt: string;
+            /** Recoveryquarantine */
+            recoveryQuarantine: boolean;
+            /** Checks */
+            checks: components["schemas"]["RecoveryCheckOut"][];
+            /** Rpo */
+            rpo: {
+                [key: string]: number;
+            };
+            /** Rto */
+            rto: {
+                [key: string]: string;
+            };
+        };
         /** ReleaseUploadsRequest */
         ReleaseUploadsRequest: {
             /** Upload Ids */
@@ -2906,6 +3154,13 @@ export interface components {
             tracking_reference?: string | null;
             /** Status */
             status?: string | null;
+        };
+        /** StageRestoreRequest */
+        StageRestoreRequest: {
+            /** Reason */
+            reason: string;
+            /** Confirmation */
+            confirmation: string;
         };
         /** StagedUploadOut */
         StagedUploadOut: {
@@ -5197,6 +5452,112 @@ export interface operations {
             };
         };
     };
+    backup_jobs_api_v1_super_admin_backups_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryJobListOut"];
+                };
+            };
+        };
+    };
+    backup_job_api_v1_super_admin_backups_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_backup_operation_api_v1_super_admin_backups_operations__operation__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operation: "sync_media" | "reconcile_media" | "verify_backups" | "archive_postgres" | "sync_postgres_warm_copy" | "restore_drill";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryOperationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backup_summary_api_v1_super_admin_backups_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoverySummaryOut"];
+                };
+            };
+        };
+    };
     cockpit_summary_api_v1_super_admin_cockpit_summary_get: {
         parameters: {
             query?: {
@@ -5617,6 +5978,96 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_recovery_points_api_v1_super_admin_recovery_points_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryPointListOut"];
+                };
+            };
+        };
+    };
+    validate_staged_restore_api_v1_super_admin_restores__job_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryOperationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_recovery_point_api_v1_super_admin_restores__recovery_point_id__stage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recovery_point_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageRestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryJobOut"];
                 };
             };
             /** @description Validation Error */

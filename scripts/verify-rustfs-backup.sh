@@ -24,4 +24,5 @@ import json, pathlib, sys
 path, completed, mode = sys.argv[1:]
 pathlib.Path(path).write_text(json.dumps({"status":"success","mode":mode,"completedAt":completed,"missing":0}, indent=2) + "\n", encoding="utf-8")
 PY
+python3 "$(dirname "$0")/record-recovery-point.py" || true
 echo "[$now] RustFS SharePoint $mode verification succeeded" >> "$log_file"

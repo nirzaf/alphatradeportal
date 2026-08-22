@@ -313,6 +313,13 @@ the seven-day session elevation expires.
 | GET | `/api/v1/super-admin/cockpit/summary` | Read the protected Super Admin cockpit summary: period-scoped buyer, commercial-order, catalog/inventory, communication-ledger, queue, health, security, and bounded activity metrics |
 | POST | `/api/v1/super-admin/maintenance/outbox/retry` | Retry terminal outbox entries through the supported audited maintenance contract |
 | POST | `/api/v1/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |
+| GET | `/api/v1/super-admin/backups/summary` | Read sanitized backup health, RPO/RTO thresholds, and recovery-quarantine state |
+| GET | `/api/v1/super-admin/backups/jobs` | List bounded metadata for host backup and staged-recovery jobs |
+| GET | `/api/v1/super-admin/backups/jobs/{job_id}` | Read one sanitized backup/recovery job |
+| GET | `/api/v1/super-admin/recovery-points` | List paired database/media recovery-point metadata |
+| POST | `/api/v1/super-admin/backups/operations/{operation}` | Start one fixed safe host operation with audited reason and typed confirmation |
+| POST | `/api/v1/super-admin/restores/{recovery_point_id}/stage` | Stage a verified recovery point without modifying production |
+| POST | `/api/v1/super-admin/restores/{job_id}/validate` | Validate a staged recovery job without production cutover |
 
 `/api/v1/super-admin/cockpit/summary` accepts either `month=YYYY-MM` or the
 inclusive UTC pair `date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`. The default is the

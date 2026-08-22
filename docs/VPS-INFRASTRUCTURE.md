@@ -233,6 +233,24 @@ the systemd templates in `infra/systemd/`. RustFS also uses
 `rustfs/rustfs:latest`, so resolved image digests should be captured in release
 evidence.
 
+The root-owned `alphatrade-recovery-controller.service` exposes a fixed,
+newline-delimited JSON protocol through
+`/run/alphatrade/recovery-controller.sock`. It validates Unix peer credentials,
+accepts only allowlisted operation names and recovery-point/job identifiers,
+uses bounded atomic metadata files under `/var/lib/ckc-backup`, and has no
+network listener or Docker socket. The backend receives the socket through the
+production Compose override using the configured client group/UID. Install the
+controller and the fixed PostgreSQL archive, warm-copy, and restore-drill
+service templates before enabling the Super Admin Backup & Recovery page.
+
+The controller reuses the existing media timers and host backup scripts; the
+PostgreSQL service templates are manual adapters for the existing jobs and do
+not create a second scheduler. `scripts/record-recovery-point.py` writes a
+recovery point only after database, media, backup-verification, and media-
+reference reports are successful. A full media reconcile also writes a
+deterministic RustFS manifest checksum. Missing checksums produce an incomplete
+point that cannot be staged.
+
 ## Read-only operational snapshot
 
 Run from `/opt/ckc` without shell tracing:

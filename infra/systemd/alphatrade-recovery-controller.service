@@ -1,0 +1,25 @@
+[Unit]
+Description=AlphaTrade root-owned backup and staged recovery controller
+After=local-fs.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/ckc/scripts/alphatrade_recovery_controller.py
+EnvironmentFile=/etc/ckc-backup.env
+Environment=RECOVERY_CONTROLLER_SOCKET=/run/alphatrade/recovery-controller.sock
+Environment=RECOVERY_CONTROLLER_CLIENT_UID=999
+Environment=RECOVERY_CONTROLLER_GROUP_GID=999
+User=root
+Group=root
+RuntimeDirectory=alphatrade
+RuntimeDirectoryMode=0750
+Restart=always
+RestartSec=2s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ReadWritePaths=/run/alphatrade /var/lib/ckc-backup /var/log/ckc-backup
+
+[Install]
+WantedBy=multi-user.target
