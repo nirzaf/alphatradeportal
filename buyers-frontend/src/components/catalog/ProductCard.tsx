@@ -110,7 +110,7 @@ export function ProductCard({
   return (
     <article
       className={cn(
-        "productCard group flex flex-col w-full min-w-0 bg-surface rounded-2xl border border-border overflow-hidden",
+        "productCard group flex h-full flex-col w-full min-w-0 bg-surface rounded-2xl border border-border overflow-hidden",
         "transition-[border-color,box-shadow,transform,background-color] duration-200 hover:border-slate-300 hover:shadow-card-hover hover:-translate-y-0.5",
         "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
         isOutOfStock && "opacity-85 bg-slate-50/70",
