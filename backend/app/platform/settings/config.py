@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     gemini_output_quality: int = 88
     runtime_settings_encryption_key: str = ""
     invoice_signing_secret: str = ""
+    recovery_controller_socket: str = "/run/alphatrade/recovery-controller.sock"
+    recovery_controller_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
 
     model_config = SettingsConfigDict(
         env_file=".env",

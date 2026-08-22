@@ -28,6 +28,11 @@ export type LogEntry = { ts: string; service?: string | null; level?: string | n
 export type LogFilters = { service?: string; level?: string; q?: string; from?: string; to?: string; cursor?: string; limit?: number };
 export type LogQuery = { service: string; level?: string | null; from?: string | null; to?: string | null; query?: string | null; limit: number; results: LogEntry[]; cursor?: string | null };
 export type LogTrace = { correlation_id: string; count: number; from?: string | null; to?: string | null; duration_ms: number; events: Array<{ ts: string; service?: string | null; level?: string | null; message: unknown }> };
+export type RecoveryCheck = { name: string; status: "healthy" | "degraded" | "critical" | "unknown"; completedAt: string | null; ageSeconds: number | null; warningAfterSeconds: number; criticalAfterSeconds: number };
+export type RecoverySummary = { status: "healthy" | "degraded" | "critical" | "unknown"; checkedAt: string; recoveryQuarantine: boolean; checks: RecoveryCheck[]; rpo: Record<string, number>; rto: Record<string, string> };
+export type RecoveryPoint = { schemaVersion: number; recoveryPointId: string; status: "verified" | "incomplete"; createdAt: string; database: Record<string, unknown>; media: Record<string, unknown>; verification: Record<string, unknown>; applicationReleaseSha: string; checksums: Record<string, string> };
+export type RecoveryJob = { jobId: string; operation?: string; state: string; recoveryPointId?: string | null; requestedAt?: string | null; startedAt?: string | null; updatedAt?: string | null; finishedAt?: string | null; metadataOnly?: boolean; message?: string | null; failure?: string | null; productionModified?: boolean | null };
+export type RecoveryOperation = "sync_media" | "reconcile_media" | "verify_backups" | "archive_postgres" | "sync_postgres_warm_copy" | "restore_drill";
 
 function queryString(values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams();
@@ -66,6 +71,10 @@ export const databaseRecords = (entity: string, filters: { page?: number; search
 export const logSources = () => request<{sources: string[]}>("/super-admin/logs/sources");
 export const logs = (filters: LogFilters = {}) => request<LogQuery>(`/super-admin/logs?${queryString({ ...filters, limit: filters.limit ?? 200 })}`);
 export const logTrace = (correlationId: string) => request<LogTrace>(`/system/logs/${encodeURIComponent(correlationId)}`);
+export const recoverySummary = () => request<RecoverySummary>("/super-admin/backups/summary");
+export const recoveryPoints = () => request<{ items: RecoveryPoint[]; totalCount: number }>("/super-admin/recovery-points");
+export const recoveryJobs = () => request<{ items: RecoveryJob[]; totalCount: number }>("/super-admin/backups/jobs");
+export const recoveryJob = (jobId: string) => request<RecoveryJob>(`/super-admin/backups/jobs/${encodeURIComponent(jobId)}`);
 
 const confirmedBody = (confirmation: Confirmation, extra: Record<string, unknown> = {}) => JSON.stringify({ ...extra, ...confirmation });
 export const statusChange = (id:number,status:string,confirmation:Confirmation) => request(`/super-admin/users/${id}/status`,{method:"PATCH",body:confirmedBody(confirmation,{status})});
@@ -78,6 +87,9 @@ export const overrideOrder = (id:number,decision:string,confirmation:Confirmatio
 export const saveSettings = (values:Record<string,unknown>,confirmation:Confirmation) => request("/super-admin/settings",{method:"PATCH",body:confirmedBody(confirmation,{values})});
 export const outboxRetry = (confirmation:Confirmation) => request("/super-admin/maintenance/outbox/retry",{method:"POST",body:confirmedBody(confirmation)});
 export const reprocessImageEnhancements = (productIds: number[], confirmation: Confirmation, force = true) => request<{ok: boolean; queued: number; products: number}>("/super-admin/image-enhancements/reprocess", { method: "POST", body: confirmedBody(confirmation, { product_ids: productIds, force }) });
+export const startRecoveryOperation = (operation: RecoveryOperation, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/backups/operations/${operation}`, { method: "POST", body: confirmedBody(confirmation) });
+export const stageRecoveryPoint = (recoveryPointId: string, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/restores/${encodeURIComponent(recoveryPointId)}/stage`, { method: "POST", body: confirmedBody(confirmation) });
+export const validateRecoveryJob = (jobId: string, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/restores/${encodeURIComponent(jobId)}/validate`, { method: "POST", body: confirmedBody(confirmation) });
 
 export async function exportAudit(filters: Omit<AuditFilters, "page">): Promise<void> {
   const token = await getAccessToken();

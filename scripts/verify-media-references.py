@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -94,6 +95,7 @@ async def main() -> int:
 
     report = {
         "status": "success" if not missing and not unresolved else "failed",
+        "completedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "databaseReferences": len(references),
         "rustfsReferencedObjects": len(seen),
         "missing": missing,
@@ -102,6 +104,11 @@ async def main() -> int:
     status_path = Path(args.status_file)
     status_path.parent.mkdir(parents=True, exist_ok=True)
     status_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if report["status"] == "success":
+        recovery_script = Path(__file__).with_name("record-recovery-point.py")
+        import subprocess
+
+        subprocess.run(["python3", str(recovery_script)], check=False, capture_output=True, text=True)
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "success" else 1
 

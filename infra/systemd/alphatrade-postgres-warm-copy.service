@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the existing AlphaTrade PostgreSQL warm-copy job
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ckc/scripts/backup-to-neon.sh
+EnvironmentFile=/etc/ckc-backup.env
+User=root
+TimeoutStartSec=24h
