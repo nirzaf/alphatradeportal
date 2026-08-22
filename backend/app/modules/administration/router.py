@@ -21,9 +21,9 @@ from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOu
 from app.modules.orders.public import (
     Order,
     OrderOverrideError,
+    ORDER_STATUSES,
     override_decision,
 )
-from app.modules.orders.state_machine import ORDER_STATUSES
 from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
 from app.modules.media.public import MediaAssetJob
 from app.modules.administration.runtime_settings import (
