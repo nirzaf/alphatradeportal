@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-21
 >
-> **Expected migration head:** `032_mail_transaction_correlation`
+> **Expected migration head:** `033_catalog_category_refresh`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,14 +31,15 @@ with a historical test count or a production screenshot.
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "032_mail_transaction_correlation"
+test "$(python3 scripts/migration_head.py)" = "033_catalog_category_refresh"
 ```
 
 The migration helper derives the single head from revision/down-revision
 relationships. Do not hard-code an older revision in restore drills or release
 scripts. Migration 025 remains a historical reliability-invariant source;
-migration 031 owns the mail transaction ledger and migration 032 is the current
-derived head for its sanitized correlation metadata and search indexes.
+migration 031 owns the mail transaction ledger, migration 032 adds sanitized
+correlation metadata and search indexes, and migration 033 is the current
+derived head for the catalog category replacement and product reassignment.
 
 Evidence: [migration-head helper](../../scripts/migration_head.py),
 [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),

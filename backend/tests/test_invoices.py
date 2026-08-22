@@ -118,7 +118,9 @@ def test_invoice_pdf_generator():
     reader = PdfReader(BytesIO(pdf_bytes))
     invoice_text = "\n".join(page.extract_text() or "" for page in reader.pages)
     assert "mail@quadrate.lk" not in invoice_text
-    assert "mail@alphatradecentre.com" in invoice_text
+    assert "mail@alphatradecentre.com" not in invoice_text
+    assert "contact@alphatradecentre.com" in invoice_text
+    assert "No.32 MAIN STREET KURUNEGALA" in invoice_text
     assert reader.pages[0].images
 
 
@@ -151,8 +153,8 @@ def test_invoice_pdf_replaces_legacy_company_email_override():
         company_info={
             "name": "Alpha Trade Centre",
             "tagline": "Wholesale Trade",
-            "address": "100 Commercial Road",
-            "email": "MAIL@QUADRATE.LK",
+            "address": "No.32 MAIN STREET KURUNEGALA",
+            "email": "MAIL@ALPHATRADECENTRE.COM",
             "support": "support@alphatrade.lk",
             "phone": "+94 11 234 5678",
             "reg_no": "PV-00239481",
@@ -160,7 +162,9 @@ def test_invoice_pdf_replaces_legacy_company_email_override():
     )
     invoice_text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf_bytes)).pages)
     assert "mail@quadrate.lk" not in invoice_text.lower()
-    assert "mail@alphatradecentre.com" in invoice_text
+    assert "mail@alphatradecentre.com" not in invoice_text.lower()
+    assert "contact@alphatradecentre.com" in invoice_text.lower()
+    assert "no.32 main street kurunegala" in invoice_text.lower()
 
 
 def test_invoice_tokens():

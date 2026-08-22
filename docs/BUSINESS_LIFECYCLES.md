@@ -1,7 +1,7 @@
 # Business Lifecycles
 
 > **Authority:** current executable lifecycle reference, audited 2026-08-21.
-> Backend migration head: `032_mail_transaction_correlation`.
+> Backend migration head: `033_catalog_category_refresh`.
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -212,6 +212,13 @@ locked category. Deactivating a category is refused with
 `CATEGORY_HAS_ACTIVE_PRODUCTS` while active products reference it. Archived
 products do not block deactivation. Buyer catalog queries defensively require
 both an active product and active category, protecting against legacy rows.
+
+The canonical active category set is `GLASSWARES`, `MELAMINEWARES`,
+`PLASTICWARES`, `TOYS`, `KITCHEN UTENSILS`, `CLEANING ITEMS`, and
+`GENERAL HOUSEHOLDS`. Migration `033_catalog_category_refresh` replaces the
+legacy category set and reassigns existing products that have no supplied
+category mapping to `GENERAL HOUSEHOLDS`; Admin can subsequently move a
+product to a more specific active category.
 
 Product image enhancement remains asynchronous: source upload/claim, queued
 processing, candidate review, approved optimized image, or retryable failure.

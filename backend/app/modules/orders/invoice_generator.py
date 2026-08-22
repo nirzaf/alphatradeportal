@@ -30,11 +30,13 @@ BRAND_SUCCESS = colors.HexColor("#059669")  # Emerald 600
 
 INVOICE_LOGO_PATH = Path(__file__).resolve().parents[2] / "assets" / "atc-logo-transparent.png"
 LEGACY_INVOICE_EMAIL = "mail@quadrate.lk"
-OFFICIAL_INVOICE_EMAIL = "mail@alphatradecentre.com"
+LEGACY_ALPHA_INVOICE_EMAIL = "mail@alphatradecentre.com"
+OFFICIAL_INVOICE_EMAIL = "contact@alphatradecentre.com"
+OFFICIAL_INVOICE_ADDRESS = "No.32 MAIN STREET KURUNEGALA"
 DEFAULT_COMPANY_INFO = {
     "name": "ALPHA TRADE CENTRE (PVT) LTD",
     "tagline": "Wholesale Trade & Distribution Platform",
-    "address": "100 Commercial Road, Colombo 01, Sri Lanka",
+    "address": OFFICIAL_INVOICE_ADDRESS,
     "email": OFFICIAL_INVOICE_EMAIL,
     "support": "support@alphatrade.lk",
     "phone": "+94 11 234 5678",
@@ -50,7 +52,7 @@ def _sanitize_invoice_company_info(company_info: dict[str, str] | None) -> dict[
             company[key] = str(value)
             continue
         company[key] = re.sub(
-            re.escape(LEGACY_INVOICE_EMAIL),
+            f"{re.escape(LEGACY_INVOICE_EMAIL)}|{re.escape(LEGACY_ALPHA_INVOICE_EMAIL)}",
             OFFICIAL_INVOICE_EMAIL,
             value,
             flags=re.IGNORECASE,
@@ -240,7 +242,8 @@ def generate_order_invoice_pdf(
         Paragraph(company["tagline"], style_muted),
         Paragraph(company["address"], style_muted),
         Paragraph(f"Phone: {company['phone']}", style_muted),
-        Paragraph(f"Business Reg: {company['reg_no']} · {company['email']}", style_muted),
+        Paragraph(f"Business Reg: {company['reg_no']}", style_muted),
+        Paragraph(f"Email: {company['email']}", style_muted),
     ]
 
     logo = _invoice_logo()

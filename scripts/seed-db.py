@@ -12,15 +12,25 @@ from decimal import Decimal
 
 import asyncpg
 
+CATEGORY_NAMES = (
+    "GLASSWARES",
+    "MELAMINEWARES",
+    "PLASTICWARES",
+    "TOYS",
+    "KITCHEN UTENSILS",
+    "CLEANING ITEMS",
+    "GENERAL HOUSEHOLDS",
+)
+
 PRODUCTS = [
-    ("ATC-TEA-100", "Ceylon Premium Tea Bags", "Beverages", "Premium Ceylon black tea bags packed in high-quality boxes.", "100 bags x 12 boxes", 12850, 14200, 124, "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=700&q=85", "Best seller", 2, 1),
-    ("ATC-OIL-1L", "Pure Coconut Oil", "Cooking Essentials", "100% pure cold-pressed Sri Lankan coconut oil for cooking.", "1L x 12 bottles", 18600, None, 68, "https://images.unsplash.com/photo-1621939514649-280e2ee25f60?auto=format&fit=crop&w=700&q=85", "New", 1, 2),
-    ("ATC-CAS-250", "Roasted Cashew Nuts", "Snacks", "Oven roasted whole cashew nuts lightly salted for snacking.", "250g x 24 packs", 22400, 24800, 42, "https://images.unsplash.com/photo-1509912762294-a3ec5c8bf944?auto=format&fit=crop&w=700&q=85", "10% off", 1, 3),
-    ("ATC-RICE-5K", "Basmati Rice - Extra Long", "Rice & Grains", "Aromatic extra long grain premium aged basmati rice.", "5kg x 4 bags", 15900, None, 210, "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=85", None, 3, 4),
-    ("ATC-PAS-500", "Italian Style Pasta", "Pantry", "Traditional Italian style durum wheat semolina pasta.", "500g x 20 packs", 11800, None, 86, "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=700&q=85", "Popular", 2, 5),
-    ("ATC-MILK-1K", "Dairy Milk Powder", "Dairy", "Full cream instant dairy milk powder enriched with vitamins.", "1kg x 12 packs", 27600, None, 31, "https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=700&q=85", None, 1, 6),
-    ("ATC-HON-500", "Natural Bee Honey", "Cooking Essentials", "Pure raw organic bee honey harvested from wild forests.", "500ml x 12 jars", 19800, None, 55, "https://images.unsplash.com/photo-1471943311424-646960669fbc?auto=format&fit=crop&w=700&q=85", "New", 1, 7),
-    ("ATC-BIS-400", "Assorted Cream Biscuits", "Snacks", "Assorted delicious crispy cream biscuits in family packs.", "400g x 24 packs", 13600, None, 102, "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=700&q=85", None, 2, 8),
+    ("ATC-TEA-100", "Ceylon Premium Tea Bags", "GENERAL HOUSEHOLDS", "Premium Ceylon black tea bags packed in high-quality boxes.", "100 bags x 12 boxes", 12850, 14200, 124, "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=700&q=85", "Best seller", 2, 1),
+    ("ATC-OIL-1L", "Pure Coconut Oil", "GENERAL HOUSEHOLDS", "100% pure cold-pressed Sri Lankan coconut oil for cooking.", "1L x 12 bottles", 18600, None, 68, "https://images.unsplash.com/photo-1621939514649-280e2ee25f60?auto=format&fit=crop&w=700&q=85", "New", 1, 2),
+    ("ATC-CAS-250", "Roasted Cashew Nuts", "GENERAL HOUSEHOLDS", "Oven roasted whole cashew nuts lightly salted for snacking.", "250g x 24 packs", 22400, 24800, 42, "https://images.unsplash.com/photo-1509912762294-a3ec5c8bf944?auto=format&fit=crop&w=700&q=85", "10% off", 1, 3),
+    ("ATC-RICE-5K", "Basmati Rice - Extra Long", "GENERAL HOUSEHOLDS", "Aromatic extra long grain premium aged basmati rice.", "5kg x 4 bags", 15900, None, 210, "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=85", None, 3, 4),
+    ("ATC-PAS-500", "Italian Style Pasta", "GENERAL HOUSEHOLDS", "Traditional Italian style durum wheat semolina pasta.", "500g x 20 packs", 11800, None, 86, "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=700&q=85", "Popular", 2, 5),
+    ("ATC-MILK-1K", "Dairy Milk Powder", "GENERAL HOUSEHOLDS", "Full cream instant dairy milk powder enriched with vitamins.", "1kg x 12 packs", 27600, None, 31, "https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=700&q=85", None, 1, 6),
+    ("ATC-HON-500", "Natural Bee Honey", "GENERAL HOUSEHOLDS", "Pure raw organic bee honey harvested from wild forests.", "500ml x 12 jars", 19800, None, 55, "https://images.unsplash.com/photo-1471943311424-646960669fbc?auto=format&fit=crop&w=700&q=85", "New", 1, 7),
+    ("ATC-BIS-400", "Assorted Cream Biscuits", "GENERAL HOUSEHOLDS", "Assorted delicious crispy cream biscuits in family packs.", "400g x 24 packs", 13600, None, 102, "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=700&q=85", None, 2, 8),
 ]
 
 def required(name: str) -> str:
@@ -32,6 +42,16 @@ def required(name: str) -> str:
 
 
 async def seed_catalog(conn: asyncpg.Connection) -> None:
+    for sort_order, category_name in enumerate(CATEGORY_NAMES, start=1):
+        await conn.execute(
+            """
+            INSERT INTO product_categories (name, active, sort_order, created_at)
+            VALUES ($1, true, $2, NOW())
+            ON CONFLICT (name) DO UPDATE SET active=true, sort_order=EXCLUDED.sort_order
+            """,
+            category_name,
+            sort_order,
+        )
     for product in PRODUCTS:
         await conn.execute(
             """

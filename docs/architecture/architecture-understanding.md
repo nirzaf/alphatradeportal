@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `032_mail_transaction_correlation`
+> **Backend migration head:** `033_catalog_category_refresh`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -210,7 +210,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`032_mail_transaction_correlation`**. Migration 025 adds
+The current Alembic head is **`033_catalog_category_refresh`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;
@@ -224,7 +224,9 @@ Migrations 026–029 add localization/search support. Migration 030 validates
 historical Buyer statuses before adding status reason/timestamp and the status
 check, then adds non-negative invoice version and revocation time. Migration 031
 adds the privacy-bounded, idempotent useSend mail transaction event ledger;
-migration 032 adds sanitized correlation metadata and search indexes.
+migration 032 adds sanitized correlation metadata and search indexes. Migration
+033 replaces legacy catalog categories and reassigns existing products without
+an approved mapping to `GENERAL HOUSEHOLDS`.
 
 These database constraints complement, rather than replace, route and service
 validation. The database pool has configurable acquisition and connection
@@ -233,7 +235,7 @@ Readiness bounds PostgreSQL and auth checks independently at three seconds by
 default. Object storage uses five-second connect and fifteen-second read
 defaults with two standard SDK attempts.
 
-Primary evidence: [migration 032](../../backend/app/migrations/versions/032_mail_transaction_correlation.py),
+Primary evidence: [migration 033](../../backend/app/migrations/versions/033_catalog_category_refresh.py),
 [migration 030](../../backend/app/migrations/versions/030_business_lifecycle_hardening.py),
 [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),
 [database configuration](../../backend/app/platform/database/database.py),
