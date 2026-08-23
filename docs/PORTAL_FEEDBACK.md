@@ -64,6 +64,7 @@ internal-notes save. Unsaved drafts are preserved after recoverable errors and
 warn before closing. Submitted page paths are rendered as plain text.
 
 The private bucket has a mandatory lifecycle of no more than 14 days. The
+application and worker wait for private-bucket initialization to complete. The
 worker also removes referenced artifact objects and metadata after 14 days,
 marks the feedback artifact state as expired, and reconciles unreferenced
 objects. Orphan reconciliation lists only the `feedback/` prefix, scans every

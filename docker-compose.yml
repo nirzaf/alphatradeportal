@@ -185,6 +185,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      rustfs-init:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     healthcheck:
@@ -255,6 +257,8 @@ services:
       GEMINI_OUTPUT_QUALITY: ${GEMINI_OUTPUT_QUALITY:-88}
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      rustfs-init:
         condition: service_completed_successfully
     healthcheck:
       disable: true
