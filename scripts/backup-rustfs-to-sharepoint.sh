@@ -6,6 +6,8 @@ set -Eeuo pipefail
 #   RCLONE_CONFIG=/etc/ckc/rclone.conf
 #   RCLONE_SOURCE=rustfs:products
 #   RCLONE_DEST=alphatrade-sharepoint:RustFS-Backup/products
+#   RCLONE_FEEDBACK_SOURCE=rustfs:feedback-private
+#   RCLONE_FEEDBACK_DEST=alphatrade-sharepoint:RustFS-Backup/feedback-private
 # Optional: BACKUP_STATUS_DIR, BACKUP_LOCK_FILE, RCLONE_BWLIMIT, RCLONE_TRANSFERS,
 #           RCLONE_CHECKERS, RCLONE_MAX_AGE (defaults to 48h for recent mode).
 
@@ -19,6 +21,8 @@ source "$env_file"
 : "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
 : "${RCLONE_SOURCE:?RCLONE_SOURCE must be set}"
 : "${RCLONE_DEST:?RCLONE_DEST must be set}"
+: "${RCLONE_FEEDBACK_SOURCE:?RCLONE_FEEDBACK_SOURCE must be set}"
+: "${RCLONE_FEEDBACK_DEST:?RCLONE_FEEDBACK_DEST must be set}"
 
 status_dir="${BACKUP_STATUS_DIR:-/var/lib/ckc-backup}"
 log_dir="${BACKUP_LOG_DIR:-/var/log/ckc-backup}"
@@ -37,20 +41,26 @@ if [[ -n "${RCLONE_BWLIMIT:-10M}" ]]; then common_args+=(--bwlimit "$RCLONE_BWLI
 
 if [[ "$mode" == recent ]]; then
   rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_SOURCE" "$RCLONE_DEST"
+  rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
 else
   rclone copy "${common_args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
+  rclone copy "${common_args[@]}" "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
 fi
 
 source_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_SOURCE")"
 destination_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_DEST")"
+feedback_source_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_FEEDBACK_SOURCE")"
+feedback_destination_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_FEEDBACK_DEST")"
 completed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 completed_epoch="$(date +%s)"
-python3 - "$status_file" "$started_at" "$completed_at" "$mode" "$source_json" "$destination_json" <<'PY'
+python3 - "$status_file" "$started_at" "$completed_at" "$mode" "$source_json" "$destination_json" "$feedback_source_json" "$feedback_destination_json" <<'PY'
 import json, pathlib, sys
 
-path, started, completed, mode, source_raw, destination_raw = sys.argv[1:]
+path, started, completed, mode, source_raw, destination_raw, feedback_source_raw, feedback_destination_raw = sys.argv[1:]
 source = json.loads(source_raw)
 destination = json.loads(destination_raw)
+feedback_source = json.loads(feedback_source_raw)
+feedback_destination = json.loads(feedback_destination_raw)
 payload = {
     "status": "success",
     "mode": mode,
@@ -60,6 +70,10 @@ payload = {
     "sourceBytes": source.get("bytes", 0),
     "destinationObjects": destination.get("count", 0),
     "destinationBytes": destination.get("bytes", 0),
+    "feedbackSourceObjects": feedback_source.get("count", 0),
+    "feedbackSourceBytes": feedback_source.get("bytes", 0),
+    "feedbackDestinationObjects": feedback_destination.get("count", 0),
+    "feedbackDestinationBytes": feedback_destination.get("bytes", 0),
     "appendPreserving": True,
 }
 pathlib.Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

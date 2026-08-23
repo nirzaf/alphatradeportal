@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `035_portal_feedback`
+> **Backend migration head:** `036_feedback_artifacts`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -32,6 +32,9 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
   authenticated portal feedback outbox notification. Validate its presence
   without printing its value; feedback submission content remains in the
   protected database and Super Admin review surface only.
+- `FEEDBACK_STORAGE_BUCKET` is also required in production, must differ from
+  `RUSTFS_BUCKET`, and is initialized without a public-read policy. Artifacts
+  are retrieved only through authenticated Super Admin endpoints.
 
 ## Release authority and trigger
 
@@ -87,7 +90,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `035_portal_feedback`.
+The result must be `036_feedback_artifacts`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -182,7 +185,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `035_portal_feedback`.
+The migration query must return `036_feedback_artifacts`.
 
 Migration 033 is a data migration: it replaces legacy categories and assigns
 products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is
@@ -365,8 +368,10 @@ archives and independently verify every restore.
 
 Production media uses `scripts/backup-rustfs-to-sharepoint.sh`: a 15-minute
 recent `rclone copy` with `--max-age 48h --no-traverse` and a nightly full
-reconciliation. It backs up the entire `products` bucket, including staged
-originals and optimized derivatives; routine `sync` is prohibited so
+reconciliation. It backs up both the public `products` bucket and the private
+`FEEDBACK_STORAGE_BUCKET` artifact bucket through separate
+`RCLONE_SOURCE`/`RCLONE_DEST` and `RCLONE_FEEDBACK_SOURCE`/
+`RCLONE_FEEDBACK_DEST` settings; routine `sync` is prohibited so
 destination-only historical objects survive source deletion. Install the
 systemd templates in `infra/systemd/`, configure root-only
 `/etc/ckc-backup.env` and `rclone.conf`, and run the one-way checks plus

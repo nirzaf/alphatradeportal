@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-21
 >
-> **Expected migration head:** `035_portal_feedback`
+> **Expected migration head:** `036_feedback_artifacts`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "035_portal_feedback"
+test "$(python3 scripts/migration_head.py)" = "036_feedback_artifacts"
 ```
 
 The migration helper derives the single head from revision/down-revision

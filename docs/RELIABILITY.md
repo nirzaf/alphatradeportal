@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `035_portal_feedback`
+> **Backend migration head:** `036_feedback_artifacts`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -54,7 +54,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `035_portal_feedback`.
+The expected result is `036_feedback_artifacts`.
 
 Database writes follow this order:
 

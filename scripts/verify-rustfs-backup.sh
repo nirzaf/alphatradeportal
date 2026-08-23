@@ -10,6 +10,8 @@ source "$env_file"
 : "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
 : "${RCLONE_SOURCE:?RCLONE_SOURCE must be set}"
 : "${RCLONE_DEST:?RCLONE_DEST must be set}"
+: "${RCLONE_FEEDBACK_SOURCE:?RCLONE_FEEDBACK_SOURCE must be set}"
+: "${RCLONE_FEEDBACK_DEST:?RCLONE_FEEDBACK_DEST must be set}"
 
 status_dir="${BACKUP_STATUS_DIR:-/var/lib/ckc-backup}"
 log_dir="${BACKUP_LOG_DIR:-/var/log/ckc-backup}"
@@ -18,6 +20,7 @@ log_file="$log_dir/rustfs-verify.log"
 args=(--config "$RCLONE_CONFIG" --one-way --size-only --log-level INFO --log-file "$log_file")
 if [[ "$mode" == download ]]; then args+=(--download); fi
 rclone check "${args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
+rclone check "${args[@]}" "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
 now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 python3 - "$status_dir/verification-last-success.json" "$now" "$mode" <<'PY'
 import json, pathlib, sys

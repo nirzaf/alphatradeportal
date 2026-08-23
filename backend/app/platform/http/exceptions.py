@@ -88,7 +88,7 @@ async def http_error_handler(request: Request, exc: HTTPException):
             status_code=exc.status_code,
             message=message,
             request_id=request_id,
-            user_agent=request.headers.get("user-agent"),
+            user_agent=None if request.url.path.startswith(("/api/v1/feedback", "/api/v1/admin/feedback", "/api/v1/super-admin/feedback")) else request.headers.get("user-agent"),
             component="http",
         )
 

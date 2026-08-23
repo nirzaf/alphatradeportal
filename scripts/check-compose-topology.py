@@ -74,6 +74,10 @@ def main() -> int:
         "MAIL_TRANSACTION_CLEANUP_INTERVAL_SECONDS",
         "MAIL_TRANSACTION_CLEANUP_BATCH_SIZE",
         "MAIL_TRANSACTION_CLEANUP_MAX_BATCHES_PER_CYCLE",
+        "FEEDBACK_STORAGE_BUCKET",
+        "FEEDBACK_ARTIFACT_CLEANUP_INTERVAL_SECONDS",
+        "FEEDBACK_ARTIFACT_ORPHAN_AGE_HOURS",
+        "FEEDBACK_ARTIFACT_CLEANUP_BATCH_SIZE",
     }
     missing = required_worker_settings - worker_environment.keys()
     if missing:

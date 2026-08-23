@@ -68,9 +68,9 @@ describe("FeedbackPanel", () => {
 
     expect(await screen.findByText("Catalog search issue")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "catalog" } });
-    await waitFor(() => expect(feedback).toHaveBeenLastCalledWith(expect.objectContaining({ search: "catalog", page: 1 })));
+    await waitFor(() => expect(feedback).toHaveBeenLastCalledWith(expect.objectContaining({ search: "catalog", page: 1 }), expect.objectContaining({ signal: expect.anything() })));
     fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-08-01" } });
-    await waitFor(() => expect(feedback).toHaveBeenLastCalledWith(expect.objectContaining({ date_from: "2026-08-01T00:00:00Z", page: 1 })));
+    await waitFor(() => expect(feedback).toHaveBeenLastCalledWith(expect.objectContaining({ date_from: "2026-08-01T00:00:00Z", page: 1 }), expect.objectContaining({ signal: expect.anything() })));
 
     fireEvent.click(screen.getByRole("link", { name: "Catalog search issue, New" }));
     expect(onSelectFeedback).toHaveBeenCalledWith(7);
@@ -85,7 +85,7 @@ describe("FeedbackPanel", () => {
     expect(screen.getByText(/\/catalog\?q=tea/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Internal notes"), { target: { value: "Reviewed" } });
     fireEvent.click(screen.getByRole("button", { name: "Save feedback" }));
-    await waitFor(() => expect(updateFeedback).toHaveBeenCalledWith(7, { internalNotes: "Reviewed" }));
+    await waitFor(() => expect(updateFeedback).toHaveBeenCalledWith(7, { status: "new", internalNotes: "Reviewed" }));
   });
 
   it("requests a fresh elevated session when saving is rejected", async () => {
@@ -97,6 +97,7 @@ describe("FeedbackPanel", () => {
       </LanguageProvider>,
     );
     await screen.findByRole("heading", { name: "Catalog search issue" });
+    fireEvent.change(screen.getByLabelText("Internal notes"), { target: { value: "Reviewed" } });
     fireEvent.click(screen.getByRole("button", { name: "Save feedback" }));
     await waitFor(() => expect(onStepUpRequired).toHaveBeenCalledOnce());
   });

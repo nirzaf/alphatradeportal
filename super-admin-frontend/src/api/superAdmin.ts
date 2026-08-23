@@ -1,4 +1,4 @@
-import { API_BASE_URL, request } from "@alphatrade/shared/api";
+import { API_BASE_URL, request, requestFile } from "@alphatrade/shared/api";
 import { getAccessToken } from "@alphatrade/shared/auth";
 import type { components } from "@alphatrade/shared";
 
@@ -37,7 +37,9 @@ export type FeedbackStatus = components["schemas"]["FeedbackDetail"]["status"];
 export type FeedbackSource = components["schemas"]["FeedbackDetail"]["sourcePortal"];
 export type FeedbackCategory = components["schemas"]["FeedbackDetail"]["category"];
 export type FeedbackListItem = components["schemas"]["FeedbackListItem"];
-export type FeedbackDetail = components["schemas"]["FeedbackDetail"];
+export type FeedbackAttachment = { id: number; kind: "screenshot" | "diagnostics"; filename: string; mimeType: string; sizeBytes: number; sha256: string; width?: number | null; height?: number | null; createdAt: string };
+type GeneratedFeedbackDetail = components["schemas"]["FeedbackDetail"];
+export type FeedbackDetail = Omit<GeneratedFeedbackDetail, "artifactStatus" | "diagnosticEventCount" | "diagnosticErrorCount" | "attachments"> & { artifactStatus?: "complete" | "diagnostics_only" | "legacy_missing"; diagnosticEventCount?: number; diagnosticErrorCount?: number; attachments?: FeedbackAttachment[] };
 export type FeedbackFilters = { page?: number; status?: FeedbackStatus; source_portal?: FeedbackSource; category?: FeedbackCategory; search?: string; date_from?: string; date_to?: string };
 
 function queryString(values: Record<string, string | number | undefined>) {
@@ -96,9 +98,10 @@ export const reprocessImageEnhancements = (productIds: number[], confirmation: C
 export const startRecoveryOperation = (operation: RecoveryOperation, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/backups/operations/${operation}`, { method: "POST", body: confirmedBody(confirmation) });
 export const stageRecoveryPoint = (recoveryPointId: string, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/restores/${encodeURIComponent(recoveryPointId)}/stage`, { method: "POST", body: confirmedBody(confirmation) });
 export const validateRecoveryJob = (jobId: string, confirmation: Confirmation) => request<RecoveryJob>(`/super-admin/restores/${encodeURIComponent(jobId)}/validate`, { method: "POST", body: confirmedBody(confirmation) });
-export const feedback = (filters: FeedbackFilters = {}) => request<{ items: FeedbackListItem[] } & PageMeta>(`/super-admin/feedback?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`);
-export const feedbackDetail = (id: number) => request<FeedbackDetail>(`/super-admin/feedback/${id}`);
+export const feedback = (filters: FeedbackFilters = {}, options?: RequestInit) => request<{ items: FeedbackListItem[] } & PageMeta>(`/super-admin/feedback?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`, options);
+export const feedbackDetail = (id: number, options?: RequestInit) => request<FeedbackDetail>(`/super-admin/feedback/${id}`, options);
 export const updateFeedback = (id: number, body: { status?: FeedbackStatus; internalNotes?: string | null }) => request<FeedbackDetail>(`/super-admin/feedback/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+export const feedbackAttachment = (feedbackId: number, attachmentId: number, options?: RequestInit) => requestFile(`/super-admin/feedback/${feedbackId}/attachments/${attachmentId}`, options);
 
 export async function exportAudit(filters: Omit<AuditFilters, "page">): Promise<void> {
   const token = await getAccessToken();

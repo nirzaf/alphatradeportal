@@ -88,7 +88,7 @@ export default function Dialog({
 
   return (
     <>
-      <div className={cn("fixed inset-0 bg-[rgba(6,15,34,.52)] z-40 backdrop-blur-xs transition-opacity", overlayClassName)} onMouseDown={onClose} aria-hidden="true" />
+      <div data-feedback-exclude className={cn("fixed inset-0 bg-[rgba(6,15,34,.52)] z-40 backdrop-blur-xs transition-opacity", overlayClassName)} onMouseDown={onClose} aria-hidden="true" />
       <div
         ref={dialogRef}
         className={cn(defaultSurfaceClass, className)}
@@ -98,6 +98,7 @@ export default function Dialog({
         tabIndex={-1}
         onKeyDown={handleKeyDown}
         onMouseDown={event => event.stopPropagation()}
+        data-feedback-exclude
       >
         <div className="flex items-center justify-between gap-3 px-6 py-4.5 border-b border-slate-200 bg-gradient-to-r from-white via-white to-red-50/30 shrink-0">
           <div className="min-w-0 flex-1">

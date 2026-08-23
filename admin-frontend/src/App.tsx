@@ -51,7 +51,7 @@ function AppContent() {
           onMenu={() => setAdminNavOpen(value => !value)}
       />
 
-      <main id="main-content" className="min-h-[calc(100dvh-73px)] bg-slate-100/60">
+      <main id="main-content" data-feedback-capture-root className="min-h-[calc(100dvh-73px)] bg-slate-100/60">
         <AdminDashboard
           portalData={portalData}
           isFetching={isFetching}

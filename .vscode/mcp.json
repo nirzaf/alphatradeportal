@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "zoho-notebook": {
+      "type": "http",
+      "url": "https://notebook.zoho.com/api/mcp/v1"
+    }
+  }
+}

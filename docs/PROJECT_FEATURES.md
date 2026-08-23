@@ -6,7 +6,7 @@ A B2B wholesale ordering platform for the Sri Lankan market, built on a **React 
 > use the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
 > authentication exceptions.
 
-> **Current backend migration head:** `035_portal_feedback`
+> **Current backend migration head:** `036_feedback_artifacts`
 
 This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
 
@@ -886,7 +886,7 @@ intentionally bounded previews.
 | Localization shell | Implemented | Shared en/si/ta dictionaries, Buyer/Admin locale selection, runtime normalization, critical wording fixtures, and English fallback; Super Admin remains fixed to English (§12.1) |
 | si/ta product content & emails | Implemented | Catalog localized JSON fields, Admin translation editors, Buyer field-level fallback, locale-aware outbox payloads, and all 20 auth-service mail templates (§12.1) |
 | In-app notifications (API-backed) | Implemented | `backend/app/modules/notifications/router.py` + unread count in `/api/v1/portal`; order submission and buyer cancellation create individual active-admin/super-admin rows in the same transaction. Shared menus fetch, mark read, refresh the portal badge, route staff to the order workspace, and deep-link buyers to the exact order details drawer. |
-| Portal feedback | Implemented | Authenticated Buyer `/api/v1/feedback` and Admin `/api/v1/admin/feedback` submissions create server-side identity snapshots and one transactional `feedback-notification` outbox row; Super Admin `/api/v1/super-admin/feedback` provides bounded filters, detail review, status/internal-note updates, sanitized audit events, and `feedbackId` deep links. See `docs/PORTAL_FEEDBACK.md`. |
+| Portal feedback | Implemented | Authenticated Buyer `/api/v1/feedback` and Admin `/api/v1/admin/feedback` multipart submissions create server-side identity snapshots, required redacted diagnostics, optional screenshot artifacts in the private RustFS bucket, and one transactional `feedback-notification` outbox row; Super Admin `/api/v1/super-admin/feedback` provides bounded filters, detail review, combined status/internal-note updates, protected artifact downloads, sanitized audit events, and `feedbackId` deep links. See `docs/PORTAL_FEEDBACK.md`. |
 | Transactional email transport (UseSend production, Resend fallback) | Implemented | FastAPI internal mail client + centralized `auth-service/src/mailer.ts`; UseSend JSON/Base64 delivery, approved sender enforcement, durable idempotency, and automatic Resend fallback selected by `MAIL_FALLBACK_PROVIDER` |
 | Professional branded transactional templates | Implemented | 21 templates in `auth-service/src/templates.ts` (English/Sinhala/Tamil definitions), including feedback notification, distinct suspended and disabled account communication; official CID logo, responsive HTML/plain-text parity, contextual fallbacks, and no fabricated OTPs/links |
 | Email outbox for reliability | Implemented | `backend/app/modules/notifications/outbox.py`; retry tracking, max 5 attempts (§11.2) |
@@ -988,7 +988,7 @@ main.py (FastAPI app, router registration, health endpoints)
   │     ├── storage/           object_storage.py (RustFS / S3 operations), image_processing.py (Gemini & WebP processing)
   │     ├── observability/     audit.py (AuditEvent & audit logging), observability.py, redaction.py
   │     └── settings/          runtime_values.py (dynamic-value projection), config.py (validated/static settings), secrets.py
-  └── migrations/              Alembic head 035_portal_feedback
+  └── migrations/              Alembic head 036_feedback_artifacts
                               (033 canonical catalog categories and product reassignment; 031 useSend mail transaction event ledger; 030 Buyer status context/check + invoice version/revocation; 025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
                                021 invoices + SMS outbox;
                                014 optimistic locking; 013 staged uploads;
@@ -1060,7 +1060,7 @@ provider outages do not break ordering.
   `communication_delivery_events`, `media_assets`, `media_asset_jobs`,
   `audit_events`, `retention_snapshots`, `stock_adjustments`, and
   `system_settings`, and `mail_transaction_events` (managed by Alembic; current
-  head `035_portal_feedback`).
+  head `036_feedback_artifacts`).
 - Cross-service joins are by `portal_users.auth_user_id → user.id`; the FastAPI app never writes to Better Auth tables.
 
 ---
@@ -1143,7 +1143,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Admin buyer status filter | — | `GET /api/v1/admin/buyers` | `BuyersSection.tsx`: URL-restorable server search/status/page with active/pending/suspended/disabled/rejected options |
 | Super Admin control plane | §5.4, §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/platform/auth/admin_client.py`, `backend/app/modules/administration/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
-| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `035_portal_feedback`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; migration 031 adds signed provider mail-event storage; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and reassigns existing products; migration 034 adds privacy-safe buyer catalog analytics and aggregate views; migration 035 adds transactional portal feedback snapshots; migration 030 adds account status context/check and invoice version/revocation |
+| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `036_feedback_artifacts`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; migration 031 adds signed provider mail-event storage; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and reassigns existing products; migration 034 adds privacy-safe buyer catalog analytics and aggregate views; migration 035 adds transactional portal feedback snapshots; migration 030 adds account status context/check and invoice version/revocation |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Hosted `.github/workflows/ci.yml` runs fast checks; `.github/workflows/release-gate.yml` runs coverage, integration, and blocking E2E; restore drills remain manual, with `npm run test:ci` as the complete local release gate |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Reliability and debugging | §17–§20 | `backend/app/platform/http/`, `database/`, `observability/`, `storage/`; durable feature jobs under `backend/app/modules/*`; `scripts/diagnose.py`; `infra/github-runners/deploy-commit` | Shared `ErrorBoundary`, request-ID-aware `RequestError`, `docs/RELIABILITY.md`, `docs/DEBUGGING.md`, and AI maps in `AGENTS.md` |

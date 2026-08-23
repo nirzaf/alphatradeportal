@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useLanguage } from "../../i18n";
+import { recordClientError } from "../../diagnostics/clientDiagnostics";
 
 type ErrorBoundaryProps = { children: ReactNode };
 type ErrorBoundaryState = { failed: boolean; referenceId: string };
@@ -46,6 +47,7 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
+    recordClientError({ kind: "react_error", level: "error", name: error.name, message: error.message, stack: error.stack ?? null, componentStack: info.componentStack ?? null, referenceId: this.state.referenceId });
     console.error(JSON.stringify({
       timestamp: new Date().toISOString(),
       level: "ERROR",

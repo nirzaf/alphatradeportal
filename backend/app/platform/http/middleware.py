@@ -58,6 +58,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         response: Any | None = None
         status_code = 500
         suppress_request_log = request.url.path.startswith("/api/v1/health")
+        feedback_path = request.url.path.startswith("/api/v1/feedback") or request.url.path.startswith("/api/v1/admin/feedback") or request.url.path.startswith("/api/v1/super-admin/feedback")
         try:
             with observability_context(correlation_id=request_id, request_id=request_id, parent_correlation_id=parent_correlation_id):
                 response = await call_next(request)
@@ -76,7 +77,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
                     tenant=tenant,
                     role=role,
                     client_host=request.client.host if request.client else None,
-                    user_agent=request.headers.get("user-agent"),
+                    user_agent=None if feedback_path else request.headers.get("user-agent"),
                     parent_correlation_id=parent_correlation_id,
                 )
         return response

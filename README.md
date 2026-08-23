@@ -3,7 +3,7 @@
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
 > **Documentation status:** audited against the current codebase on 2026-08-22.
-> **Backend migration head:** `035_portal_feedback`
+> **Backend migration head:** `036_feedback_artifacts`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Documentation
@@ -157,7 +157,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
 │   │   │   ├── observability/      # structured events, audit helpers, context propagation, redaction
 │   │   │   └── settings/           # validated config, runtime values, secret helpers
-│   │   └── migrations/versions/    # Alembic through revision 035_portal_feedback
+│   │   └── migrations/versions/    # Alembic through revision 036_feedback_artifacts
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -520,7 +520,7 @@ protection, atomic order overrides, batch session revocation, read-only and
 redacted database inspection, filtered log/audit exports, password recovery,
 and the Super Admin browser journey. Run `npm run test:ci` locally before
 pushing; deploy only the exact commit that passed. Apply Alembic through the
-current head, `035_portal_feedback`, before recreating the API service.
+current head, `036_feedback_artifacts`, before recreating the API service.
 Migration 033 replaces the legacy product categories and moves existing
 products without a supplied mapping into `GENERAL HOUSEHOLDS`.
 

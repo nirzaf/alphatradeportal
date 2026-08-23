@@ -8,6 +8,7 @@ from app.modules.catalog.worker import image_enhancement_worker_loop, product_up
 from app.modules.media.worker import media_enhancement_worker_loop
 from app.modules.notifications.worker import mail_transaction_cleanup_loop, outbox_flush_loop
 from app.modules.analytics.worker import catalog_analytics_cleanup_loop
+from app.modules.feedback.worker import feedback_artifact_cleanup_loop
 from app.modules.orders.worker import invoice_cleanup_worker_loop, reservation_expiry_worker_loop
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -25,6 +26,7 @@ def _worker_loops():
         ("invoice_cleanup", invoice_cleanup_worker_loop),
         ("mail_transaction_cleanup", mail_transaction_cleanup_loop),
         ("catalog_analytics_cleanup", catalog_analytics_cleanup_loop),
+        ("feedback_artifact_cleanup", feedback_artifact_cleanup_loop),
     )
 
 

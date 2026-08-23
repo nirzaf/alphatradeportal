@@ -51,7 +51,9 @@ the host firewall must block public access.
 Portal feedback is stored in the AlphaTrade PostgreSQL database and delivered
 through the existing worker-owned email outbox. The VPS exposes no feedback
 files, message archives, or provider credentials through the Super Admin portal;
-`FEEDBACK_NOTIFICATION_EMAIL` remains a root-only environment setting.
+`FEEDBACK_NOTIFICATION_EMAIL` and `FEEDBACK_STORAGE_BUCKET` remain root-only
+environment settings, and the feedback bucket is never exposed through the
+RustFS public URL.
 
 The `certificates` Compose profile publishes host port 80 for Certbot. It must
 not be activated on this VPS while L4L Caddy owns port 80.
@@ -226,7 +228,7 @@ There are four distinct mechanisms:
 | `deploy-backups/pre-<sha>.tar.gz` | Previous application source | Same host; excludes DB, RustFS, secrets, and certificates |
 | Approved `pg_dump -Fc` | PostgreSQL and Better Auth tables in the shared database | Must be copied off-host and restore-tested; not automatic in CD |
 | `scripts/backup-to-neon.sh` | Fail-closed destructive logical mirror to one Neon target | Not retained history; historical recovery comes from the encrypted archive |
-| `scripts/backup-rustfs-to-sharepoint.sh` + `scripts/backup-postgres-archive.sh` | Append-preserving media copy (15-min recent with `--max-age 48h --no-traverse` + nightly full reconcile) and encrypted historical DB archives (`age` + SHA-256, hourly/daily/weekly/monthly promotion via `rclone copy`) | Requires `/etc/ckc-backup.env`, `rclone.conf` (root-only), and `AGE_RECIPIENT`/`RCLONE_*_DEST`; SharePoint version history and tenant provisioning remain operator-owned |
+| `scripts/backup-rustfs-to-sharepoint.sh` + `scripts/backup-postgres-archive.sh` | Append-preserving product-media and private-feedback-artifact copies (15-min recent with `--max-age 48h --no-traverse` + nightly full reconcile) and encrypted historical DB archives (`age` + SHA-256, hourly/daily/weekly/monthly promotion via `rclone copy`) | Requires `/etc/ckc-backup.env`, root-only `rclone.conf`, `RCLONE_SOURCE`/`RCLONE_DEST`, `RCLONE_FEEDBACK_SOURCE`/`RCLONE_FEEDBACK_DEST`, and `AGE_RECIPIENT`; SharePoint version history and tenant provisioning remain operator-owned |
 
 The Neon script is now fail-closed (`set -Eeuo pipefail`, target
 `ON_ERROR_STOP=1`), so every `pg_dump`/`psql` failure fails the job. Validate

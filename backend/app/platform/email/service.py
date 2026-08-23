@@ -4,7 +4,6 @@ import httpx
 
 from app.platform.settings.config import settings
 from app.platform.observability.observability import log_event, request_headers
-from app.platform.observability.redaction import redact_sensitive
 
 
 async def send_business_mail(
@@ -23,4 +22,4 @@ async def send_business_mail(
             headers["x-delivery-key"] = delivery_key[:180]
         response = await client.post("/internal/mail/send", headers=headers, json={"template": template, "to": to, "data": data})
         response.raise_for_status()
-    log_event(action="email.provider_response", status=200, level="INFO", status_code=response.status_code, message="Business email request accepted", template=template, component="mail_service", recipient=recipient_masked, payload=redact_sensitive(data))
+    log_event(action="email.provider_response", status=200, level="INFO", status_code=response.status_code, message="Business email request accepted", template=template, component="mail_service", recipient=recipient_masked, delivery_key=delivery_key[:180] if delivery_key else None)

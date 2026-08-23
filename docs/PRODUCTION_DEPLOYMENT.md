@@ -2,7 +2,7 @@
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-08-22
-> **Backend migration head:** `035_portal_feedback`
+> **Backend migration head:** `036_feedback_artifacts`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -118,7 +118,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `035_portal_feedback`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`.
+The current Alembic head is `036_feedback_artifacts`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`.
 
 Verify source and live migration state:
 
@@ -131,7 +131,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-Both values must be `035_portal_feedback`.
+Both values must be `036_feedback_artifacts`.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every
@@ -237,7 +237,11 @@ archives and uploads them to a restricted off-host destination.
 
 Production media backup is append-preserving: `rclone copy` transfers the
 entire `products` bucket, including `products/staged/` originals and
-`products/optimized/` derivatives, to the configured SharePoint destination.
+`products/optimized/` derivatives, and separately transfers the private
+`FEEDBACK_STORAGE_BUCKET` artifact bucket to its restricted SharePoint
+destination. Configure `RCLONE_SOURCE`/`RCLONE_DEST` and
+`RCLONE_FEEDBACK_SOURCE`/`RCLONE_FEEDBACK_DEST`; never point the feedback
+destination at a public media location.
 The 15-minute recent job uses `--max-age 48h --no-traverse`; the nightly
 reconciliation has no age filter. Routine `sync` is intentionally prohibited.
 `scripts/verify-rustfs-backup.sh` runs one-way checks, and
