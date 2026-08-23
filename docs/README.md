@@ -72,6 +72,8 @@ state as proof of the current checkout.
 | [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md) | Manual localization acceptance journey | Buyer/Admin localization or locale propagation changes |
 | [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md) | Cross-domain resilience behavior | Ordering, inventory, uploads, messaging, or concurrency semantics change |
 | [Test automation status](./TEST_AUTOMATION_STATUS.md) | Current blocking gates, coverage policy, and quarantine handling | Test workflows, thresholds, E2E suites, or release-gate behavior changes |
+| [Test automation baseline](./testing/TEST_AUTOMATION_PHASE0_PRECHANGE.md) | Historical pre-change audit | Re-run current tools; never overwrite the dated baseline |
+| [Test automation gap plan](./testing/TEST_AUTOMATION_GAP_PLAN.md) | Historical implementation plan | Test gaps, release gates, coverage, or quarantine policy history |
 
 ## Architecture documents
 
