@@ -286,7 +286,7 @@ const stringValue = (value: unknown): string => {
   return /^(?:null|undefined)$/i.test(normalized) ? "" : normalized;
 };
 
-const safeHeaderValue = (value: string): string => value.replaceAll(/[\r\n]+/g, " ").trim();
+const safeHeaderValue = (value: string): string => value.replaceAll(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();
 
 function safeWebUrl(value: string | undefined): string {
   if (!value) return "";
@@ -462,17 +462,28 @@ function templateDetails(template: MailTemplate, data: TemplateData, language: S
     const submitterRole = stringValue(data.submitterRole);
     const business = stringValue(data.businessName);
     const pagePath = stringValue(data.pagePath);
+    const screenshotStatus = stringValue(data.screenshotStatus);
+    const diagnosticsStatus = stringValue(data.diagnosticsStatus);
+    const diagnosticEventCount = stringValue(data.diagnosticEventCount);
+    const clientReleaseSha = stringValue(data.clientReleaseSha);
+    const submitterUserId = stringValue(data.submitterUserId);
     if (feedbackId) details.push(["Feedback reference", `#${feedbackId}`]);
     details.push(["Source portal", sourceLabel]);
     details.push(["Category", category]);
+    details.push(["Status", stringValue(data.status) || "new"]);
     if (submittedAt) details.push(["Submitted at", submittedAt]);
     if (feedbackSubject) details.push(["Subject", feedbackSubject]);
     if (message) details.push(["Message", message]);
     if (submitterName) details.push(["Submitted by", submitterName]);
     if (submitterEmail) details.push(["Email", submitterEmail]);
     if (submitterRole) details.push(["Role", submitterRole]);
+    if (submitterUserId) details.push(["Submitter portal user ID", submitterUserId]);
     if (business) details.push(["Business account", business]);
     if (pagePath) details.push(["Page", pagePath]);
+    details.push(["Screenshot", screenshotStatus || "not available"]);
+    details.push(["Diagnostic JSON", diagnosticsStatus || "not available"]);
+    details.push(["Diagnostic events", diagnosticEventCount || "0"]);
+    if (clientReleaseSha) details.push(["Client release", clientReleaseSha]);
   }
   return details;
 }

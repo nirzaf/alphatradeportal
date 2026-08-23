@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-20 at commit `b93342edc0ed`
 >
-> **Backend migration head:** `035_portal_feedback`
+> **Backend migration head:** `036_feedback_artifacts`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -210,7 +210,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`035_portal_feedback`**. Migration 025 adds
+The current Alembic head is **`036_feedback_artifacts`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;

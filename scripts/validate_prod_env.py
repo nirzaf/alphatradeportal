@@ -81,6 +81,7 @@ def validate_production_env(env_path: Path) -> list[str]:
         "AUTH_JWT_ISSUER",
         "AUTH_TRUSTED_ORIGINS",
         "FEEDBACK_NOTIFICATION_EMAIL",
+        "FEEDBACK_STORAGE_BUCKET",
     ]
 
     for key in required_variables:
@@ -91,6 +92,23 @@ def validate_production_env(env_path: Path) -> list[str]:
     feedback_recipient = env.get("FEEDBACK_NOTIFICATION_EMAIL", "").strip()
     if feedback_recipient and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", feedback_recipient):
         errors.append("FEEDBACK_NOTIFICATION_EMAIL must be a valid email address.")
+    feedback_bucket = env.get("FEEDBACK_STORAGE_BUCKET", "").strip()
+    rustfs_bucket = env.get("RUSTFS_BUCKET", "products").strip()
+    if feedback_bucket and (not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", feedback_bucket) or feedback_bucket == rustfs_bucket):
+        errors.append("FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET.")
+    for key, minimum, maximum in (
+        ("FEEDBACK_SCREENSHOT_UPLOAD_MAX_BYTES", 1, 8 * 1024 * 1024),
+        ("FEEDBACK_SCREENSHOT_STORED_MAX_BYTES", 1, 4 * 1024 * 1024),
+        ("FEEDBACK_DIAGNOSTICS_MAX_BYTES", 1024, 1024 * 1024),
+    ):
+        if key in env:
+            try:
+                value = int(env[key].strip())
+            except ValueError:
+                errors.append(f"{key} must be an integer between {minimum} and {maximum}.")
+            else:
+                if not minimum <= value <= maximum:
+                    errors.append(f"{key} must be an integer between {minimum} and {maximum}.")
 
     invoice_signing_secret = env.get("INVOICE_SIGNING_SECRET", "").strip()
     if invoice_signing_secret and len(invoice_signing_secret) < 32:

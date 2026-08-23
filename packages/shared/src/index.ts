@@ -24,6 +24,7 @@ export { default as ResponsiveTable, type ResponsiveTableColumn } from "./compon
 export { default as AsyncButton } from "./components/common/AsyncButton";
 export { default as AsyncState } from "./components/common/AsyncState";
 export { default as ErrorBoundary } from "./components/common/ErrorBoundary";
+export * from "./diagnostics";
 export { default as Pagination } from "./components/common/Pagination";
 export { default as IconButton, type IconButtonProps } from "./components/common/IconButton";
 export { default as Tooltip, type TooltipProps } from "./components/common/Tooltip";

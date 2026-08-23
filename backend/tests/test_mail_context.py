@@ -1,4 +1,5 @@
 from app.modules.notifications.email_outbox import EmailOutbox
+from app.platform.email.service import send_business_mail
 
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -35,6 +36,42 @@ def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
             "reason": "Registration documents need review.",
             "language": "en",
         }
+
+
+def test_business_mail_logs_only_safe_provider_metadata(monkeypatch):
+    class Response:
+        status_code = 202
+
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def post(self, *_args, **_kwargs):
+            return Response()
+
+    monkeypatch.setattr("app.platform.email.service.httpx.AsyncClient", lambda **_kwargs: Client())
+    monkeypatch.setattr("app.platform.email.service.request_headers", lambda: {})
+    log = __import__("unittest.mock", fromlist=["Mock"]).Mock()
+    monkeypatch.setattr("app.platform.email.service.log_event", log)
+
+    import asyncio
+    asyncio.run(send_business_mail(
+        "feedback-notification",
+        "ops@example.test",
+        {"subject": "SENTINEL_SUBJECT", "message": "SENTINEL_MESSAGE"},
+        delivery_key="delivery-sentinel",
+    ))
+    serialized = repr(log.call_args_list)
+    assert "SENTINEL_SUBJECT" not in serialized
+    assert "SENTINEL_MESSAGE" not in serialized
+    assert log.call_args_list[-1].kwargs["template"] == "feedback-notification"
+    assert log.call_args_list[-1].kwargs["recipient"] == "op***"
 
 
 def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypatch):

@@ -3,13 +3,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.feedback.models import FeedbackEntry
+from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
 from app.modules.feedback.schemas import (
     FeedbackCategory,
+    FeedbackAttachmentOut,
     FeedbackDetail,
     FeedbackListItem,
     FeedbackListOut,
@@ -20,6 +21,8 @@ from app.modules.feedback.schemas import (
 from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
 from app.platform.database.database import get_db
 from app.platform.observability import audit as audit_service
+from app.platform.settings.config import settings
+from app.platform.storage.object_storage import read_storage_object
 
 router = APIRouter(prefix="/api/v1/super-admin/feedback", tags=["super-admin-feedback"])
 
@@ -39,7 +42,7 @@ def _list_item(entry: FeedbackEntry) -> FeedbackListItem:
     )
 
 
-def _detail(entry: FeedbackEntry) -> FeedbackDetail:
+def _detail(entry: FeedbackEntry, attachments: list[FeedbackAttachment] | None = None) -> FeedbackDetail:
     item = _list_item(entry)
     return FeedbackDetail(
         **item.model_dump(),
@@ -51,13 +54,20 @@ def _detail(entry: FeedbackEntry) -> FeedbackDetail:
         internalNotes=entry.internal_notes,
         resolvedAt=entry.resolved_at,
         resolvedByUserId=entry.resolved_by_user_id,
+        artifactStatus=getattr(entry, "artifact_status", "legacy_missing") or "legacy_missing",
+        screenshotCaptureFailureCode=getattr(entry, "screenshot_capture_failure_code", None),
+        clientReleaseSha=getattr(entry, "client_release_sha", None),
+        diagnosticEventCount=getattr(entry, "diagnostic_event_count", 0) or 0,
+        diagnosticErrorCount=getattr(entry, "diagnostic_error_count", 0) or 0,
+        diagnosticsSchemaVersion=getattr(entry, "diagnostics_schema_version", None),
+        attachments=[FeedbackAttachmentOut(id=item.id, kind=item.kind, filename=item.filename, mimeType=item.mime_type, sizeBytes=item.size_bytes, sha256=item.sha256, width=item.width, height=item.height, createdAt=item.created_at) for item in (attachments or [])],
     )
 
 
 @router.get("", response_model=FeedbackListOut)
 async def list_feedback(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: SuperAdmin,
+    super_admin: SuperAdmin,
     page: int = Query(1, ge=1),
     limit: int = Query(25, ge=1, le=100),
     status_filter: FeedbackStatus | None = Query(default=None, alias="status"),
@@ -114,7 +124,8 @@ async def get_feedback(
     entry = await db.get(FeedbackEntry, feedback_id)
     if not entry:
         raise HTTPException(status_code=404, detail="FEEDBACK_NOT_FOUND")
-    return _detail(entry)
+    attachments = (await db.execute(select(FeedbackAttachment).where(FeedbackAttachment.feedback_id == feedback_id).order_by(FeedbackAttachment.id))).scalars().all()
+    return _detail(entry, list(attachments))
 
 
 @router.patch("/{feedback_id}", response_model=FeedbackDetail)
@@ -133,7 +144,7 @@ async def update_feedback(
     previous_status = entry.status
     previous_notes_present = bool(entry.internal_notes)
     if "status" in body.model_fields_set:
-        entry.status = body.status or "new"
+        entry.status = body.status
         if entry.status == "resolved":
             entry.resolved_at = datetime.now(timezone.utc)
             entry.resolved_by_user_id = super_admin.id
@@ -154,6 +165,30 @@ async def update_feedback(
         reason="Super Admin updated feedback",
         request_id=request.headers.get("x-correlation-id") or request.headers.get("x-request-id"),
         ip_address=request.client.host if request.client else None,
-        user_agent=request.headers.get("user-agent"),
-    )
-    return _detail(entry)
+            user_agent=None,
+        )
+    attachments = (await db.execute(select(FeedbackAttachment).where(FeedbackAttachment.feedback_id == feedback_id).order_by(FeedbackAttachment.id))).scalars().all()
+    return _detail(entry, list(attachments))
+
+
+@router.get("/{feedback_id}/attachments/{attachment_id}")
+async def get_feedback_attachment(
+    feedback_id: int,
+    attachment_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: SuperAdmin,
+) -> Response:
+    attachment = (await db.execute(select(FeedbackAttachment).where(FeedbackAttachment.id == attachment_id, FeedbackAttachment.feedback_id == feedback_id))).scalar_one_or_none()
+    if attachment is None:
+        raise HTTPException(status_code=404, detail="FEEDBACK_ATTACHMENT_NOT_FOUND")
+    try:
+        content, _ = await read_storage_object(attachment.object_key, bucket=attachment.bucket_name, max_bytes=settings.feedback_screenshot_stored_max_bytes if attachment.kind == "screenshot" else settings.feedback_diagnostics_max_bytes)
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="FEEDBACK_ATTACHMENT_UNAVAILABLE") from exc
+    await audit_service.record_event(db, event_type="super_admin_feedback_attachment_accessed", actor_id=super_admin.id, target_type="feedback", target_id=feedback_id, new={"attachment_kind": attachment.kind}, request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"), user_agent=None)
+    filename = f"feedback-{feedback_id}-{'screenshot.webp' if attachment.kind == 'screenshot' else 'diagnostics.json'}"
+    disposition = "inline" if attachment.kind == "screenshot" else "attachment"
+    content_type = attachment.mime_type if attachment.kind == "screenshot" else "application/json; charset=utf-8"
+    headers = {"Cache-Control": "private, no-store", "Pragma": "no-cache", "X-Content-Type-Options": "nosniff", "Content-Disposition": f'{disposition}; filename="{filename}"', "Content-Type": content_type}
+    return Response(content=content, headers=headers)

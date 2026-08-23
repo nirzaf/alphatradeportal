@@ -3,7 +3,7 @@
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
 > **Last code audit:** 2026-08-22
-> **Current backend migration head:** `035_portal_feedback`
+> **Current backend migration head:** `036_feedback_artifacts`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated
@@ -66,6 +66,7 @@ state as proof of the current checkout.
 | [AWS monitoring](./AWS_MONITORING.md) | Optional off-host CloudWatch/SNS alerts and scheduled public health checks | AWS monitoring resources, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
 | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md) | Privacy-safe catalog event ingestion, retention, and aggregate Grafana reporting | Analytics route, migration, worker, dashboard, or Grafana reader changes |
 | [Portal feedback](./PORTAL_FEEDBACK.md) | Authenticated Buyer/Admin feedback, transactional notification, and Super Admin review | Feedback routes, model, outbox template, filters, or review workflow changes |
+| [Zoho Notebook project context](./zoho-notebook-mcp.md) | Connected project-note retrieval guidance | Zoho Notebook context access or project-note workflow changes |
 | [Registration edge cases](./REGISTRATION_EDGE_CASES.md) | Buyer identity and duplicate-account guarantees | Registration, normalization, OTP, onboarding, or profile linking changes |
 | [Sinhala/Tamil glossary](./localization/SINHALA_TAMIL_GLOSSARY.md) | Approved Sinhala and Tamil terminology | Translation keys, terminology, or critical wording changes |
 | [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md) | Manual localization acceptance journey | Buyer/Admin localization or locale propagation changes |

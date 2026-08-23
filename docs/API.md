@@ -299,11 +299,12 @@ the seven-day session elevation expires.
 | GET | `/api/v1/admin/business-content` | Read the approved customer-facing delivery, payment, warehouse, and finance content |
 | PATCH | `/api/v1/admin/business-content` | Update customer-facing business content, including promotional banner settings (`promo_banner_url`, `promo_banner_link_url`, `campaign_type`, `promo_banner_active`); requires an audited reason (10–500 characters) |
 | POST | `/api/v1/admin/business-content/broadcast` | Broadcast `new_products` or `promotional_offers`: create an unread in-app notification for every active buyer, queue Text.lk SMS for buyers with a phone, and queue supplemental email for buyers whose portal profile has an email. Requires an active banner URL, returns `{notifications_created, sms_queued, emails_queued}`, and audits `admin_promo_broadcast` |
-| POST | `/api/v1/feedback` | Submit authenticated Buyer Portal feedback; source and identity snapshots are assigned server-side and one transactional notification is queued |
-| POST | `/api/v1/admin/feedback` | Submit authenticated Admin Console feedback; requires the existing Admin email-OTP gate |
+| POST | `/api/v1/feedback` | Submit multipart authenticated Buyer Portal feedback with required diagnostics and a sanitized screenshot normally required; source and identity snapshots are assigned server-side |
+| POST | `/api/v1/admin/feedback` | Submit multipart authenticated Admin Console feedback with required diagnostics and a sanitized screenshot normally required; requires the existing Admin email-OTP gate |
 | GET | `/api/v1/super-admin/feedback` | List bounded newest-first feedback entries with status, source, category, search, date, and pagination filters |
 | GET | `/api/v1/super-admin/feedback/{feedback_id}` | Read one feedback entry, including its server-side identity snapshot and internal notes |
 | PATCH | `/api/v1/super-admin/feedback/{feedback_id}` | Update only status and internal notes; requires a fresh Super Admin step-up and creates a sanitized audit event |
+| GET | `/api/v1/super-admin/feedback/{feedback_id}/attachments/{attachment_id}` | Retrieve a feedback screenshot inline or diagnostic JSON as a private authenticated Super Admin response; no public URL is returned |
 | GET | `/api/v1/business-content` | Public explicitly allowlisted customer-facing business content projection (no private/runtime secrets) |
 | GET | `/api/v1/super-admin/database/entities` | List the fixed registry of inspectable operational entities, fields, filters, sorting, and domain actions |
 | GET | `/api/v1/super-admin/database/entities/{entity}/records` | Read a bounded, filtered, sorted, redacted page of operational records; no mutation methods are exposed |
@@ -419,7 +420,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `035_portal_feedback`. Migration 013 adds
+- The backend schema head is `036_feedback_artifacts`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

@@ -1,6 +1,7 @@
 import { authClient } from "../auth/auth-client";
 import { clearAccessToken, getAccessToken } from "../auth/token-manager";
 import { API_BASE_URL } from "./base-url";
+import { recordApiFailure } from "../diagnostics/clientDiagnostics";
 
 export class RequestError extends Error {
   readonly status: number;
@@ -81,10 +82,13 @@ export async function request<T>(path: string, options?: RequestOptions, retried
         ? cause
         : new DOMException("The user aborted a request.", "AbortError");
     }
-    throw new RequestError(cause instanceof Error ? cause.message : "Network request failed");
+    const error = new RequestError("Network request failed");
+    recordApiFailure({ method: String(fetchOptions.method || "GET"), path, name: error.name, stack: error.stack });
+    throw error;
   }
   if (res.status === 401 && !retried) return request<T>(path, options, true);
   if (res.status === 401) {
+    recordApiFailure({ method: String(fetchOptions.method || "GET"), path, status: 401, code: "UNAUTHORIZED", requestId: res.headers.get("x-request-id") || res.headers.get("x-correlation-id"), name: "RequestError" });
     if (!suppressUnauthorizedRedirect) {
       clearAccessToken();
       await authClient.signOut().catch(() => undefined);
@@ -92,7 +96,11 @@ export async function request<T>(path: string, options?: RequestOptions, retried
     }
     throw new RequestError("Unauthorized", 401);
   }
-  if (!res.ok) throw await parseError(res, "Request failed");
+  if (!res.ok) {
+    const error = await parseError(res, "Request failed");
+    recordApiFailure({ method: String(fetchOptions.method || "GET"), path, status: error.status, code: error.code, requestId: error.requestId, name: error.name, stack: error.stack });
+    throw error;
+  }
   return res.json();
 }
 
@@ -127,16 +135,23 @@ export async function requestFile(path: string, options?: RequestInit, retried =
         ? cause
         : new DOMException("The user aborted a request.", "AbortError");
     }
-    throw new RequestError(cause instanceof Error ? cause.message : "Network request failed");
+    const error = new RequestError("Network request failed");
+    recordApiFailure({ method: String(options?.method || "GET"), path, name: error.name, stack: error.stack });
+    throw error;
   }
   if (response.status === 401 && !retried) return requestFile(path, options, true);
   if (response.status === 401) {
+    recordApiFailure({ method: String(options?.method || "GET"), path, status: 401, code: "UNAUTHORIZED", requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"), name: "RequestError" });
     clearAccessToken();
     await authClient.signOut().catch(() => undefined);
     window.location.href = "/";
     throw new RequestError("Unauthorized", 401);
   }
-  if (!response.ok) throw await parseError(response, "File request failed");
+  if (!response.ok) {
+    const error = await parseError(response, "File request failed");
+    recordApiFailure({ method: String(options?.method || "GET"), path, status: error.status, code: error.code, requestId: error.requestId, name: error.name, stack: error.stack });
+    throw error;
+  }
   return { blob: await response.blob(), filename: responseFilename(response) };
 }
 
@@ -157,15 +172,22 @@ export async function requestFormData<T>(path: string, body: FormData, options?:
         ? cause
         : new DOMException("The user aborted a request.", "AbortError");
     }
-    throw new RequestError(cause instanceof Error ? cause.message : "Network request failed");
+    const error = new RequestError("Network request failed");
+    recordApiFailure({ method: "POST", path, name: error.name, stack: error.stack });
+    throw error;
   }
   if (response.status === 401 && !retried) return requestFormData<T>(path, body, options, true);
   if (response.status === 401) {
+    recordApiFailure({ method: "POST", path, status: 401, code: "UNAUTHORIZED", requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"), name: "RequestError" });
     clearAccessToken();
     await authClient.signOut().catch(() => undefined);
     window.location.href = "/";
     throw new RequestError("Unauthorized", 401);
   }
-  if (!response.ok) throw await parseError(response, "Upload failed");
+  if (!response.ok) {
+    const error = await parseError(response, "Upload failed");
+    recordApiFailure({ method: "POST", path, status: error.status, code: error.code, requestId: error.requestId, name: error.name, stack: error.stack });
+    throw error;
+  }
   return response.json();
 }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 FeedbackCategory = Literal["general", "bug", "feature_request", "support", "other"]
 FeedbackStatus = Literal["new", "in_review", "resolved", "dismissed"]
 FeedbackSource = Literal["buyer", "admin"]
+ScreenshotCaptureFailureCode = Literal["SCREENSHOT_CAPTURE_UNSUPPORTED", "SCREENSHOT_CAPTURE_FAILED"]
 
 
 def _trim_required(value: object, *, field_name: str) -> str:
@@ -44,14 +45,20 @@ class FeedbackSubmissionIn(BaseModel):
         normalized = value.strip()
         if not normalized:
             return None
-        if len(normalized) > 1024 or any(ord(char) < 32 or ord(char) == 127 for char in normalized):
+        try:
+            decoded = unquote(normalized, errors="strict")
+        except ValueError as exc:
+            raise ValueError("page_path is invalid") from exc
+        if len(normalized) > 1024 or any(ord(char) < 32 or ord(char) == 127 for char in decoded):
             raise ValueError("page_path is invalid")
-        parsed = urlsplit(normalized)
-        if not normalized.startswith("/") or normalized.startswith("//") or parsed.scheme or parsed.netloc:
+        if "\\" in decoded or "?" in decoded or "#" in decoded:
+            raise ValueError("page_path must be a pathname")
+        parsed = urlsplit(decoded)
+        if not decoded.startswith("/") or decoded.startswith("//") or parsed.scheme or parsed.netloc:
             raise ValueError("page_path must be a relative path")
-        if normalized.lower().startswith(("javascript:", "data:")):
+        if decoded.lower().startswith(("javascript:", "data:")):
             raise ValueError("page_path is invalid")
-        return normalized
+        return decoded
 
 
 class FeedbackSubmissionOut(BaseModel):
@@ -80,6 +87,20 @@ class FeedbackListItem(BaseModel):
     updated_at: datetime = Field(alias="updatedAt")
 
 
+class FeedbackAttachmentOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    kind: Literal["screenshot", "diagnostics"]
+    filename: str
+    mime_type: str = Field(alias="mimeType")
+    size_bytes: int = Field(alias="sizeBytes")
+    sha256: str
+    width: int | None = None
+    height: int | None = None
+    created_at: datetime = Field(alias="createdAt")
+
+
 class FeedbackDetail(FeedbackListItem):
     message: str
     page_path: str | None = Field(default=None, alias="pagePath")
@@ -89,6 +110,13 @@ class FeedbackDetail(FeedbackListItem):
     internal_notes: str | None = Field(default=None, alias="internalNotes")
     resolved_at: datetime | None = Field(default=None, alias="resolvedAt")
     resolved_by_user_id: int | None = Field(default=None, alias="resolvedByUserId")
+    artifact_status: Literal["complete", "diagnostics_only", "legacy_missing"] = Field(default="legacy_missing", alias="artifactStatus")
+    screenshot_capture_failure_code: str | None = Field(default=None, alias="screenshotCaptureFailureCode")
+    client_release_sha: str | None = Field(default=None, alias="clientReleaseSha")
+    diagnostic_event_count: int = Field(default=0, alias="diagnosticEventCount")
+    diagnostic_error_count: int = Field(default=0, alias="diagnosticErrorCount")
+    diagnostics_schema_version: int | None = Field(default=None, alias="diagnosticsSchemaVersion")
+    attachments: list["FeedbackAttachmentOut"] = Field(default_factory=list)
 
 
 class FeedbackListOut(BaseModel):
@@ -116,6 +144,13 @@ class FeedbackUpdateIn(BaseModel):
             raise ValueError("internal_notes must be a string")
         normalized = value.strip()
         return normalized or None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def reject_explicit_null_status(cls, value: object):
+        if value is None:
+            raise ValueError("status cannot be null")
+        return value
 
     @model_validator(mode="after")
     def require_update_field(self):

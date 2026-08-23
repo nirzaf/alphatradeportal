@@ -2,6 +2,12 @@
 
 All authentication and business notification emails in Alpha Trade Centre are centralized in `auth-service/src/templates.ts` and delivered via `auth-service/src/mailer.ts`.
 
+The `feedback-notification` template includes the submitter's server-derived
+user ID, feedback status, artifact status, screenshot/diagnostics capture
+status, diagnostic event/error counts, and client release SHA. It includes
+artifact metadata only; screenshot or diagnostic payloads are never embedded in
+email and are available only through the protected Super Admin artifact route.
+
 FastAPI and backend background workers dispatch emails asynchronously through the Transactional Outbox pattern by calling `POST /internal/mail/send` on the auth service with `template`, `to`, and `data` JSON payloads.
 
 ### Null-safe rendering contract

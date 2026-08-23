@@ -55,9 +55,30 @@ def test_validate_production_env_passes_valid_config(tmp_path: Path):
         "HEALTH_MONITOR_TIMEOUT_SECONDS=5\n"
         "HEALTH_MONITOR_MAX_ATTEMPTS=2\n"
         "FEEDBACK_NOTIFICATION_EMAIL=feedback@example.test\n"
+        "FEEDBACK_STORAGE_BUCKET=feedback-private-prod\n"
     )
     errors = validate_production_env(env_file)
     assert errors == []
+
+
+def test_validate_production_env_rejects_unbounded_feedback_artifact_limits(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ENVIRONMENT=production\n"
+        "BASE_DOMAIN=alphatradecentre.com\n"
+        "DB_PASSWORD=real-secure-password\n"
+        "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
+        "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
+        "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+        "INVOICE_SIGNING_SECRET=real-invoice-signing-secret-1234567890\n"
+        "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
+        "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
+        "FEEDBACK_NOTIFICATION_EMAIL=feedback@example.test\n"
+        "FEEDBACK_STORAGE_BUCKET=feedback-private-prod\n"
+        "FEEDBACK_DIAGNOSTICS_MAX_BYTES=999999999\n"
+    )
+    errors = validate_production_env(env_file)
+    assert any("FEEDBACK_DIAGNOSTICS_MAX_BYTES" in error for error in errors)
 
 
 def test_validate_production_env_rejects_invalid_health_monitor_settings(tmp_path: Path):

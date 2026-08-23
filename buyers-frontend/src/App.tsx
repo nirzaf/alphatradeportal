@@ -244,7 +244,7 @@ function AppContent() {
           view={view}
         />
 
-        <main id="main-content" className="pb-[calc(84px+env(safe-area-inset-bottom,0px))] md:pb-0">
+        <main id="main-content" data-feedback-capture-root className="pb-[calc(84px+env(safe-area-inset-bottom,0px))] md:pb-0">
           {view === "catalog" && (
             <CatalogView
               categories={portalData?.categories ?? []}
@@ -299,12 +299,6 @@ function AppContent() {
               onClose={() => setShowProfileModal(false)}
             />
           )}
-          <FeedbackDialog
-            open={showFeedbackDialog}
-            onClose={() => setShowFeedbackDialog(false)}
-            submitFeedback={submitBuyerFeedback}
-            onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
-          />
           {showDeliveryPolicy && (
             <DeliveryPolicyModal content={businessContent} onClose={() => setShowDeliveryPolicy(false)} />
           )}
@@ -330,6 +324,12 @@ function AppContent() {
             </div>
           )}
         </main>
+        <FeedbackDialog
+          open={showFeedbackDialog}
+          onClose={() => setShowFeedbackDialog(false)}
+          submitFeedback={submitBuyerFeedback}
+          onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
+        />
       </div>
     </CartProvider>
   );

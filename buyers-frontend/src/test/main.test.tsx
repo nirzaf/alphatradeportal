@@ -12,6 +12,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => <div data-provider="auth">{children}</div>,
 }));
 vi.mock("@alphatrade/shared", () => ({
+  installClientDiagnostics: vi.fn(),
   ErrorBoundary: ({ children }: { children: ReactNode }) => <div data-provider="error">{children}</div>,
   LanguageProvider: ({ children }: { children: ReactNode }) => <div data-provider="language">{children}</div>,
 }));

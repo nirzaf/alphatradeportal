@@ -147,7 +147,7 @@ export default function BuyerDashboard({ user, portalData, isFetching, products,
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <span className="block text-[11px] font-black uppercase tracking-wider text-brand mb-1">{t("buyerDashboard")}</span>
-                <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("goodMorning", { name: user.name })}</h1>
+                <h1 data-feedback-sensitive className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("goodMorning", { name: user.name })}</h1>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">{t("buyerDashboardDesc")}</p>
               </div>
               <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={() => setView("catalog")}>

@@ -58,7 +58,14 @@ class Settings(BaseSettings):
     rustfs_access_key: str = "alphatrade"
     rustfs_secret_key: str = "alphatrade-secret"
     rustfs_bucket: str = "products"
+    feedback_storage_bucket: str = "feedback-private"
     rustfs_public_url: str = "http://localhost:9000"
+    feedback_screenshot_upload_max_bytes: int = Field(default=4 * 1024 * 1024, ge=1, le=8 * 1024 * 1024)
+    feedback_screenshot_stored_max_bytes: int = Field(default=2 * 1024 * 1024, ge=1, le=4 * 1024 * 1024)
+    feedback_diagnostics_max_bytes: int = Field(default=256 * 1024, ge=1024, le=1024 * 1024)
+    feedback_artifact_cleanup_interval_seconds: int = Field(default=86400, ge=60, le=604800)
+    feedback_artifact_orphan_age_hours: int = Field(default=24, ge=1, le=720)
+    feedback_artifact_cleanup_batch_size: int = Field(default=100, ge=1, le=1000)
     object_storage_connect_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
     object_storage_read_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     object_storage_max_attempts: int = Field(default=2, ge=1, le=5)
@@ -131,6 +138,8 @@ class Settings(BaseSettings):
             raise ValueError("MIN_IMAGE_DIMENSION_PX must be at least 1")
         if self.max_image_dimension_px < self.min_image_dimension_px:
             raise ValueError("MAX_IMAGE_DIMENSION_PX must be greater than or equal to MIN_IMAGE_DIMENSION_PX")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", self.feedback_storage_bucket) or self.feedback_storage_bucket == self.rustfs_bucket:
+            raise ValueError("FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET")
         if self.environment.lower() == "production":
             if self.internal_mail_token == "local-mail-token":
                 raise ValueError("INTERNAL_MAIL_TOKEN must be configured in production")

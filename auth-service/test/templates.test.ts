@@ -213,6 +213,12 @@ test("feedback notifications use a safe dynamic subject and escaped details", ()
     subject: "<Search issue>",
     message: "The search result needs attention.",
     submitterName: "Buyer",
+    status: "in_review",
+    submitterUserId: "7",
+    screenshotStatus: "captured",
+    diagnosticsStatus: "captured",
+    diagnosticEventCount: "3",
+    clientReleaseSha: "release-abc",
     url: "https://superadmin.alphatradecentre.com/?section=feedback&feedbackId=42",
   }, brandContext);
 
@@ -220,4 +226,10 @@ test("feedback notifications use a safe dynamic subject and escaped details", ()
   assert.match(rendered.html, /&lt;Search issue&gt;/);
   assert.doesNotMatch(rendered.html, /<Search issue>/);
   assert.match(rendered.text, /The search result needs attention/);
+  assert.match(rendered.text, /Status: in_review/);
+  assert.match(rendered.text, /Submitter portal user ID: 7/);
+  assert.match(rendered.text, /Screenshot: captured/);
+  assert.match(rendered.text, /Diagnostic events: 3/);
+  assert.match(rendered.text, /https:\/\/superadmin\.alphatradecentre\.com\/?\?section=feedback&feedbackId=42/);
+  assert.doesNotMatch(rendered.text, /feedback-private|object-key|base64/);
 });

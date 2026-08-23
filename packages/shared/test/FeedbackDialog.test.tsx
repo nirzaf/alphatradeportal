@@ -41,14 +41,16 @@ describe("FeedbackDialog", () => {
 
     fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "  Checkout issue  " } });
     fireEvent.change(screen.getByRole("textbox", { name: /^Message/ }), { target: { value: "  The order summary does not load.  " } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Submit feedback" }).getAttribute("disabled")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Submit feedback" }));
 
-    await waitFor(() => expect(submitFeedback).toHaveBeenCalledWith({
+    await waitFor(() => expect(submitFeedback).toHaveBeenCalledWith(expect.objectContaining({
       category: "general",
       subject: "Checkout issue",
       message: "The order summary does not load.",
       pagePath: "/orders",
-    }));
+    }), expect.objectContaining({ diagnostics: expect.any(Blob) })));
     expect(onSubmitted).toHaveBeenCalledWith(submittedFeedback);
     expect(onClose).toHaveBeenCalledOnce();
   });

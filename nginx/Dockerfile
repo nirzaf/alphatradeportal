@@ -4,7 +4,11 @@ FROM node:22.14.0-alpine AS apps-build
 
 ARG VITE_API_URL=
 ARG VITE_BASE_DOMAIN=localhost
+ARG VITE_RELEASE_SHA=unknown
+ARG VITE_APP_VERSION=unknown
 ENV VITE_BASE_DOMAIN=${VITE_BASE_DOMAIN}
+ENV VITE_RELEASE_SHA=${VITE_RELEASE_SHA}
+ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 WORKDIR /build
 

@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Initialize RustFS bucket for product image storage.
-
-Creates the bucket and sets a public-read policy so the CDN can serve
-objects without signed URLs.  Safe to run multiple times.
-"""
+"""Initialize the public product bucket and private feedback bucket."""
 import json
 import os
 import sys
@@ -17,6 +13,10 @@ def main() -> None:
     access_key = os.getenv("RUSTFS_ACCESS_KEY", "alphatrade")
     secret_key = os.getenv("RUSTFS_SECRET_KEY", "alphatrade-secret")
     bucket = os.getenv("RUSTFS_BUCKET", "products")
+    feedback_bucket = os.getenv("FEEDBACK_STORAGE_BUCKET", "feedback-private")
+    if feedback_bucket == bucket:
+        print("FEEDBACK_STORAGE_BUCKET must differ from RUSTFS_BUCKET", file=sys.stderr)
+        sys.exit(1)
 
     print(f"Connecting to RustFS at {endpoint}...")
     s3 = boto3.client(
@@ -26,17 +26,20 @@ def main() -> None:
         aws_secret_access_key=secret_key,
     )
 
-    # ── create bucket ──────────────────────────────────────────────
-    try:
-        s3.create_bucket(Bucket=bucket)
-        print(f"Bucket '{bucket}' created successfully")
-    except ClientError as e:
-        error_code = e.response["Error"]["Code"]
-        if error_code in ("BucketAlreadyExists", "BucketAlreadyOwnedByYou"):
-            print(f"Bucket '{bucket}' already exists")
-        else:
-            print(f"Error creating bucket: {e}", file=sys.stderr)
-            sys.exit(1)
+    def ensure_bucket(name: str) -> None:
+        try:
+            s3.create_bucket(Bucket=name)
+            print(f"Bucket '{name}' created successfully")
+        except ClientError as e:
+            error_code = e.response["Error"]["Code"]
+            if error_code in ("BucketAlreadyExists", "BucketAlreadyOwnedByYou"):
+                print(f"Bucket '{name}' already exists")
+            else:
+                print(f"Error creating bucket '{name}': {error_code}", file=sys.stderr)
+                sys.exit(1)
+
+    ensure_bucket(bucket)
+    ensure_bucket(feedback_bucket)
 
     # ── set public-read policy ─────────────────────────────────────
     policy = {
@@ -55,7 +58,17 @@ def main() -> None:
         s3.put_bucket_policy(Bucket=bucket, Policy=json.dumps(policy))
         print("Public-read bucket policy set")
     except ClientError as e:
-        print(f"Warning: could not set bucket policy: {e}", file=sys.stderr)
+        print(f"Warning: could not set public bucket policy: {e.response['Error'].get('Code', 'error')}", file=sys.stderr)
+
+    try:
+        s3.delete_bucket_policy(Bucket=feedback_bucket)
+        print("Private feedback bucket policy removed")
+    except ClientError as e:
+        code = e.response["Error"].get("Code", "error")
+        if code in {"NoSuchBucketPolicy", "NoSuchBucketPolicyConfiguration", "NoSuchBucket"}:
+            print("Private feedback bucket has no public policy")
+        else:
+            print(f"Warning: could not remove feedback bucket policy: {code}", file=sys.stderr)
 
 
 if __name__ == "__main__":
