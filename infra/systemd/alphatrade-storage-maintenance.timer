@@ -1,0 +1,11 @@
+[Unit]
+Description=Run AlphaTrade storage maintenance daily
+
+[Timer]
+OnCalendar=*-*-* 03:45:00 UTC
+RandomizedDelaySec=15m
+Persistent=true
+Unit=alphatrade-storage-maintenance.service
+
+[Install]
+WantedBy=timers.target

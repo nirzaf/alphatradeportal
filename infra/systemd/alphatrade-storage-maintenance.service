@@ -1,0 +1,23 @@
+[Unit]
+Description=AlphaTrade scoped CI and deployment storage maintenance
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/ckc
+ExecStart=/opt/ckc/scripts/cleanup-ci-storage.sh
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/opt/ckc/deploy-backups /run
+
+[Install]
+WantedBy=multi-user.target

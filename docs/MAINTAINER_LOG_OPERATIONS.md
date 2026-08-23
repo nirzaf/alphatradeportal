@@ -219,6 +219,29 @@ docker compose --env-file .env --env-file .release.env -p ckc \
 Never use an unbounded `docker logs` dump in a shared issue. Sanitize any output
 before it leaves the secured operator environment.
 
+## Storage maintenance and alert status
+
+Use the fixed units and bounded status metadata rather than ad-hoc pruning:
+
+```bash
+systemctl list-timers --all 'alphatrade-storage-*'
+systemctl --no-pager --full status alphatrade-storage-health.service
+journalctl -u alphatrade-storage-maintenance.service --since '2 days ago' --no-pager -n 100
+python3 -m json.tool /var/lib/ckc-backup/storage-health.json
+```
+
+Manual execution is allowed only through the scoped scripts:
+
+```bash
+cd /opt/ckc
+npm run storage:health
+npm run storage:cleanup
+```
+
+The cleanup must report `active CI workload` rather than prune when a release
+gate is using the dedicated CI daemon. Never replace it with `docker system
+prune` on the host.
+
 ## L4L identity-only verification
 
 The prior blanket prohibition on observation is replaced with a narrower rule:

@@ -1,0 +1,20 @@
+[Unit]
+Description=AlphaTrade host storage health and transition alerts
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/ckc
+ExecStart=/usr/bin/python3 /opt/ckc/scripts/check-storage-health.py
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/ckc-backup /run
+
+[Install]
+WantedBy=multi-user.target
