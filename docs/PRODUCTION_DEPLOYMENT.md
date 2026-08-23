@@ -2,7 +2,7 @@
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `036_feedback_artifacts`
+> **Backend migration head:** `037_feedback_artifact_retention`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -123,7 +123,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `036_feedback_artifacts`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`; migration 034 adds privacy-safe catalog analytics; migration 035 adds portal feedback metadata; and migration 036 adds private feedback-artifact metadata/status constraints.
+The current Alembic head is `037_feedback_artifact_retention`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`; migration 034 adds privacy-safe catalog analytics; migration 035 adds portal feedback metadata; migration 036 adds private feedback-artifact metadata/status constraints; and migration 037 adds the expired-artifact state for retention cleanup.
 
 Verify source and live migration state:
 
@@ -136,7 +136,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-Both values must be `036_feedback_artifacts`.
+Both values must be `037_feedback_artifact_retention`.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every

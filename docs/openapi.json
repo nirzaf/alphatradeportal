@@ -8200,7 +8200,8 @@
             "enum": [
               "complete",
               "diagnostics_only",
-              "legacy_missing"
+              "legacy_missing",
+              "expired"
             ],
             "title": "Artifactstatus",
             "default": "legacy_missing"

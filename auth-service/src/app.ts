@@ -32,6 +32,8 @@ const SENSITIVE_KEY = /(password|passwd|token|otp|secret|authorization|cookie|ap
 // UUIDs remain valid, as do safe opaque IDs such as corr-a1b2c3d4.
 const CORRELATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
 const DELIVERY_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,179}$/;
+const MAIL_ATTACHMENT_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,189}$/;
+const MAX_MAIL_ATTACHMENT_BYTES = 1024 * 1024;
 const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const PHONE_RE = /(?<!\d)(?:\+?94|0)7\d{8}(?!\d)/g;
 const URL_CREDENTIAL_RE = /([a-z][a-z0-9+.-]*:\/\/[^\s:/?#]+):[^\s@/?#]+@/gi;
@@ -839,14 +841,39 @@ app.post("/internal/mail/send", async (c) => {
     template?: unknown;
     to?: unknown;
     data?: Record<string, string | number | undefined>;
+    attachments?: unknown;
   } | null;
   if (!body || !isMailTemplate(body.template) || typeof body.to !== "string" || !body.to.includes("@")) {
     return c.json({ error: "Invalid mail request" }, 422);
+  }
+  let attachments: Array<{ filename: string; contentType: "application/json"; content: Buffer }> = [];
+  if (body.attachments !== undefined) {
+    if (!Array.isArray(body.attachments) || body.attachments.length > 1) {
+      return c.json({ error: "Invalid mail request" }, 422);
+    }
+    for (const attachment of body.attachments) {
+      if (!attachment || typeof attachment !== "object") return c.json({ error: "Invalid mail request" }, 422);
+      const candidate = attachment as Record<string, unknown>;
+      if (
+        typeof candidate.filename !== "string"
+        || !MAIL_ATTACHMENT_FILENAME_RE.test(candidate.filename)
+        || candidate.contentType !== "application/json"
+        || typeof candidate.contentBase64 !== "string"
+      ) return c.json({ error: "Invalid mail request" }, 422);
+      const content = Buffer.from(candidate.contentBase64, "base64");
+      if (
+        content.length === 0
+        || content.length > MAX_MAIL_ATTACHMENT_BYTES
+        || content.toString("base64") !== candidate.contentBase64
+      ) return c.json({ error: "Invalid mail request" }, 422);
+      attachments.push({ filename: candidate.filename, contentType: "application/json", content });
+    }
   }
   const context: DeliveryContext = {
     deliveryKey: sanitizeDeliveryKey(c.req.header("x-delivery-key")) ?? undefined,
     correlationId: sanitizeCorrelationId(c.req.header("x-correlation-id")) ?? sanitizeCorrelationId(c.req.header("x-request-id")),
     source: "backend",
+    ...(attachments.length ? { attachments } : {}),
   };
   if (context.deliveryKey && await communicationAlreadyAccepted(database, context.deliveryKey)) {
     return c.json({ ok: true, replayed: true });

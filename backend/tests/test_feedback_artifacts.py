@@ -15,7 +15,7 @@ from app.modules.feedback.artifacts import canonicalize_screenshot
 from app.modules.feedback.diagnostics import canonicalize_diagnostics
 from app.modules.feedback.router import _read_upload_bounded, _validate_form_keys, submit_admin_feedback, submit_buyer_feedback
 from app.modules.feedback.super_admin_router import get_feedback_attachment
-from app.modules.feedback.worker import _orphan_candidates, feedback_artifact_cleanup_loop, reconcile_feedback_artifacts
+from app.modules.feedback.worker import _orphan_candidates, expire_feedback_artifacts, feedback_artifact_cleanup_loop, reconcile_feedback_artifacts
 from app.platform.storage import object_storage
 from app.platform.storage.object_storage import StorageObjectPage
 
@@ -211,6 +211,36 @@ async def test_feedback_artifact_reconciliation_lists_deletes_and_logs(monkeypat
     assert log.call_args.kwargs["deleted"] == 1
     assert log.call_args.kwargs["pages_scanned"] == 1
     assert log.call_args.kwargs["objects_scanned"] == 2
+
+
+@pytest.mark.asyncio
+async def test_feedback_artifact_retention_deletes_objects_and_expires_metadata(monkeypatch):
+    attachment = SimpleNamespace(
+        id=9,
+        feedback_id=42,
+        object_key="feedback/42/private/diagnostics.json",
+        bucket_name="feedback-private",
+    )
+    db = SimpleNamespace(
+        execute=AsyncMock(side_effect=[
+            SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [attachment])),
+            SimpleNamespace(),
+            SimpleNamespace(scalar_one=lambda: 0),
+            SimpleNamespace(),
+        ]),
+        commit=AsyncMock(),
+    )
+    monkeypatch.setattr("app.modules.feedback.worker.async_session", lambda: _AsyncSessionContext(db))
+    deleted = AsyncMock(return_value=True)
+    monkeypatch.setattr("app.modules.feedback.worker.delete_storage_object", deleted)
+    monkeypatch.setattr("app.modules.feedback.worker.log_event", Mock())
+    monkeypatch.setattr("app.modules.feedback.worker.settings.feedback_artifact_retention_days", 14)
+
+    await expire_feedback_artifacts()
+
+    deleted.assert_awaited_once_with(attachment.object_key, "feedback-private")
+    db.commit.assert_awaited_once()
+    assert db.execute.await_count == 4
 
 
 @pytest.mark.asyncio

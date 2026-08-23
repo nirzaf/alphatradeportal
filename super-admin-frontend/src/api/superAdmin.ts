@@ -39,7 +39,7 @@ export type FeedbackCategory = components["schemas"]["FeedbackDetail"]["category
 export type FeedbackListItem = components["schemas"]["FeedbackListItem"];
 export type FeedbackAttachment = { id: number; kind: "screenshot" | "diagnostics"; filename: string; mimeType: string; sizeBytes: number; sha256: string; width?: number | null; height?: number | null; createdAt: string };
 type GeneratedFeedbackDetail = components["schemas"]["FeedbackDetail"];
-export type FeedbackDetail = Omit<GeneratedFeedbackDetail, "artifactStatus" | "diagnosticEventCount" | "diagnosticErrorCount" | "attachments"> & { artifactStatus?: "complete" | "diagnostics_only" | "legacy_missing"; diagnosticEventCount?: number; diagnosticErrorCount?: number; attachments?: FeedbackAttachment[] };
+export type FeedbackDetail = Omit<GeneratedFeedbackDetail, "artifactStatus" | "diagnosticEventCount" | "diagnosticErrorCount" | "attachments"> & { artifactStatus?: "complete" | "diagnostics_only" | "legacy_missing" | "expired"; diagnosticEventCount?: number; diagnosticErrorCount?: number; attachments?: FeedbackAttachment[] };
 export type FeedbackFilters = { page?: number; status?: FeedbackStatus; source_portal?: FeedbackSource; category?: FeedbackCategory; search?: string; date_from?: string; date_to?: string };
 
 function queryString(values: Record<string, string | number | undefined>) {

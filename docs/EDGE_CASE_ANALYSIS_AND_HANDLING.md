@@ -172,7 +172,7 @@ Authoritative sources:
 - Migration `024_communication_ledger` adds the metadata-only
   `communication_delivery_events` ledger with a unique delivery key for
   provider-accepted communication accounting and replay suppression.
-- The current Alembic head is `036_feedback_artifacts`. Migration 025 adds database
+- The current Alembic head is `037_feedback_artifact_retention`. Migration 025 adds database
   invariants for catalog, order, adjustment, and outbox state while preserving
   the earlier feature migrations.
 - Email/SMS and media/image work run through durable queues handled by the

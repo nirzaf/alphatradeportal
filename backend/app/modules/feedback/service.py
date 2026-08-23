@@ -89,7 +89,9 @@ async def create_feedback(
         if not await put_storage_object(diagnostic_bytes, diagnostic_key, bucket=app_settings.feedback_storage_bucket, content_type="application/json"):
             raise _http_error("ARTIFACT_STORAGE_UNAVAILABLE")
         uploaded.append(diagnostic_key)
-        db.add(FeedbackAttachment(feedback_id=entry.id, kind="diagnostics", bucket_name=app_settings.feedback_storage_bucket, object_key=diagnostic_key, filename=f"feedback-{entry.id}-diagnostics.json", mime_type="application/json", size_bytes=len(diagnostic_bytes), sha256=hashlib.sha256(diagnostic_bytes).hexdigest()))
+        diagnostic_filename = f"feedback-{entry.id}-diagnostics.json"
+        diagnostic_sha256 = hashlib.sha256(diagnostic_bytes).hexdigest()
+        db.add(FeedbackAttachment(feedback_id=entry.id, kind="diagnostics", bucket_name=app_settings.feedback_storage_bucket, object_key=diagnostic_key, filename=diagnostic_filename, mime_type="application/json", size_bytes=len(diagnostic_bytes), sha256=diagnostic_sha256))
 
         if screenshot_raw is not None:
             screenshot = canonicalize_screenshot(screenshot_raw, upload_max_bytes=app_settings.feedback_screenshot_upload_max_bytes, stored_max_bytes=app_settings.feedback_screenshot_stored_max_bytes)
@@ -101,7 +103,7 @@ async def create_feedback(
 
         await queue_email(
             db, "feedback-notification", app_settings.feedback_notification_email,
-            {"name": "Administrator", "feedbackId": str(entry.id), "submittedAt": created_at.isoformat(), "sourcePortal": source_portal, "category": body.category, "status": entry.status, "subject": body.subject, "message": body.message, "submitterName": submitter.contact_name, "submitterEmail": submitter.email or "", "submitterRole": submitter.role, "submitterUserId": str(submitter.id), "businessName": submitter.business_name, "pagePath": body.page_path or "", "screenshotStatus": "captured" if screenshot_raw is not None else "not available", "diagnosticsStatus": "captured", "diagnosticEventCount": str(event_count), "clientReleaseSha": entry.client_release_sha or "unknown", "url": _feedback_url(app_settings, entry.id) or ""},
+            {"name": "Administrator", "feedbackId": str(entry.id), "submittedAt": created_at.isoformat(), "sourcePortal": source_portal, "category": body.category, "status": entry.status, "subject": body.subject, "message": body.message, "submitterName": submitter.contact_name, "submitterEmail": submitter.email or "", "submitterRole": submitter.role, "submitterUserId": str(submitter.id), "businessName": submitter.business_name, "pagePath": body.page_path or "", "screenshotStatus": "captured" if screenshot_raw is not None else "not available", "diagnosticsStatus": "captured", "diagnosticEventCount": str(event_count), "clientReleaseSha": entry.client_release_sha or "unknown", "url": _feedback_url(app_settings, entry.id) or "", "_attachments": [{"bucket": app_settings.feedback_storage_bucket, "objectKey": diagnostic_key, "filename": diagnostic_filename, "contentType": "application/json", "sizeBytes": len(diagnostic_bytes), "sha256": diagnostic_sha256}]},
             entity_type="feedback", entity_id=entry.id, language="en",
         )
     except HTTPException:

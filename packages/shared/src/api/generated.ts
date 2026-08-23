@@ -2239,7 +2239,7 @@ export interface components {
              * @default legacy_missing
              * @enum {string}
              */
-            artifactStatus: "complete" | "diagnostics_only" | "legacy_missing";
+            artifactStatus: "complete" | "diagnostics_only" | "legacy_missing" | "expired";
             /** Screenshotcapturefailurecode */
             screenshotCaptureFailureCode?: string | null;
             /** Clientreleasesha */

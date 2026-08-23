@@ -110,7 +110,7 @@ class FeedbackDetail(FeedbackListItem):
     internal_notes: str | None = Field(default=None, alias="internalNotes")
     resolved_at: datetime | None = Field(default=None, alias="resolvedAt")
     resolved_by_user_id: int | None = Field(default=None, alias="resolvedByUserId")
-    artifact_status: Literal["complete", "diagnostics_only", "legacy_missing"] = Field(default="legacy_missing", alias="artifactStatus")
+    artifact_status: Literal["complete", "diagnostics_only", "legacy_missing", "expired"] = Field(default="legacy_missing", alias="artifactStatus")
     screenshot_capture_failure_code: str | None = Field(default=None, alias="screenshotCaptureFailureCode")
     client_release_sha: str | None = Field(default=None, alias="clientReleaseSha")
     diagnostic_event_count: int = Field(default=0, alias="diagnosticEventCount")

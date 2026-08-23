@@ -3,7 +3,7 @@
 > **Status:** Current implementation
 > **Last code audit:** 2026-08-23
 > **Owner:** Backend feedback module, shared feedback dialog, private artifacts, and Super Admin portal
-> **Migration:** `036_feedback_artifacts`
+> **Migration:** `037_feedback_artifact_retention`
 
 Portal feedback is an authenticated channel for Buyer Portal and Admin Console
 users. It accepts multipart text fields, a sanitized viewport screenshot when
@@ -46,10 +46,12 @@ in the private `FEEDBACK_STORAGE_BUCKET`, which must be distinct from
 
 The email goes to `FEEDBACK_NOTIFICATION_EMAIL` (production value:
 `quadrtate.lk@gmail.com`). It includes feedback identity, status, user ID,
-capture status, diagnostic event count, and the authenticated Super Admin deep
-link. It contains no binary attachment, base64 data, bucket name, object key,
-or storage URL. Full feedback content and artifact content are excluded from
-application log metadata.
+capture status, diagnostic event count, the authenticated Super Admin deep
+link, and the canonical redacted diagnostic JSON as one bounded attachment.
+The screenshot remains available only through authenticated Super Admin
+retrieval and is never attached to email. Bucket names, object keys, and
+storage URLs are not sent to the mail service. Full feedback content and
+artifact content are excluded from application log metadata.
 
 ## Super Admin review
 
@@ -61,14 +63,15 @@ legacy-missing and diagnostics-only states, and one explicit combined status /
 internal-notes save. Unsaved drafts are preserved after recoverable errors and
 warn before closing. Submitted page paths are rendered as plain text.
 
-The artifact cleanup worker lists only the `feedback/` prefix, scans every
+The private bucket has a mandatory lifecycle of no more than 14 days. The
+worker also removes referenced artifact objects and metadata after 14 days,
+marks the feedback artifact state as expired, and reconciles unreferenced
+objects. Orphan reconciliation lists only the `feedback/` prefix, scans every
 storage page before deleting anything, and selects only the globally oldest
-eligible objects up to the configured batch size. It deletes only objects older
-than `FEEDBACK_ARTIFACT_ORPHAN_AGE_HOURS` that are not referenced by
-`feedback_attachments`; listing failures and malformed continuation responses
-fail closed, while individual delete failures do not stop the remaining
-bounded attempts. Logs contain counts and durations, never object keys or
-continuation tokens.
+eligible objects up to the configured batch size. Listing failures and
+malformed continuation responses fail closed, while individual delete failures
+do not stop the remaining bounded attempts. Logs contain counts and durations,
+never object keys or continuation tokens.
 
 ## Validation
 

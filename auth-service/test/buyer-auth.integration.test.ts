@@ -232,6 +232,33 @@ test("internal backend mail preserves the business correlation for provider deli
   });
 });
 
+test("internal backend mail accepts one bounded diagnostic JSON attachment", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  const response = await harness.postWithHeaders(
+    "/internal/mail/send",
+    {
+      template: "feedback-notification",
+      to: "ops@example.test",
+      data: { feedbackId: "42" },
+      attachments: [{
+        filename: "feedback-42-diagnostics.json",
+        contentType: "application/json",
+        contentBase64: Buffer.from('{"events":[]}').toString("base64"),
+      }],
+    },
+    undefined,
+    new Headers({ "x-internal-mail-token": "mail-token" }),
+  );
+
+  assert.equal(response.response.status, 200);
+  const context = harness.mailCalls[0]?.context as { attachments: Array<{ filename: string; contentType: string; content: Buffer }> };
+  assert.equal(context.attachments[0]?.filename, "feedback-42-diagnostics.json");
+  assert.equal(context.attachments[0]?.contentType, "application/json");
+  assert.equal(context.attachments[0]?.content.toString(), '{"events":[]}');
+});
+
 test("SMS-only registration verifies the phone and permits mobile sign-in", async (t) => {
   const harness = await createHarness();
   t.after(() => harness.database.close());
