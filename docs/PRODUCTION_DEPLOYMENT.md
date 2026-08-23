@@ -219,6 +219,14 @@ The optional AWS path is documented in `docs/AWS_MONITORING.md`; its Vector
 sink is disabled unless `AWS_CLOUDWATCH_ENABLED=true` is explicitly enabled
 with root-only credentials during an authorized production release.
 
+The optional AWS incident bridge is also off-host and separately provisioned.
+It needs no VPS AWS credential: SNS invokes a least-privilege Lambda, while the
+production runner executes only the deployed read-only diagnostic script after
+the GitHub workflow verifies the dedicated App identity and bridge marker. The
+GitHub App private key remains in one SSM `SecureString`; it is not a production
+Compose setting. Incident artifacts contain fixed metadata only, are capped at
+256 KiB, and expire after three days.
+
 Use canonical authenticated Super Admin log endpoints under
 `/api/v1/super-admin/logs`. Redaction is defense in depth, not permission to
 include secrets or personal data in logs.

@@ -6,7 +6,8 @@ set -Eeuo pipefail
 
 aws_region="${AWS_REGION:-us-east-1}"
 base_domain="${BASE_DOMAIN:-alphatradecentre.com}"
-topic_arn="${SNS_TOPIC_ARN:-arn:aws:sns:${aws_region}:$(aws sts get-caller-identity --query Account --output text):alphatrade-production-alerts}"
+topic_name="${SNS_TOPIC_NAME:-alphatrade-production-alerts}"
+topic_arn="${SNS_TOPIC_ARN:-}"
 lambda_name="${LAMBDA_FUNCTION_NAME:-alphatrade-external-health-check}"
 lambda_role_name="${LAMBDA_ROLE_NAME:-alphatrade-external-health-check}"
 scheduler_role_name="${SCHEDULER_ROLE_NAME:-alphatrade-health-scheduler}"
@@ -25,17 +26,33 @@ case "$base_domain" in
     ;;
 esac
 
-account_id="$(aws sts get-caller-identity --query Account --output text)"
-lambda_role_arn="arn:aws:iam::${account_id}:role/${lambda_role_name}"
-scheduler_role_arn="arn:aws:iam::${account_id}:role/${scheduler_role_name}"
-lambda_log_group_arn="arn:aws:logs:${aws_region}:${account_id}:log-group:${log_group_name}:*"
-
 tag_args=(
   Key=Application,Value=AlphaTrade
   Key=Environment,Value=production
   Key=ManagedBy,Value=Codex
   Key=FreeTierGuardrail,Value=true
 )
+
+account_id="$(aws sts get-caller-identity --query Account --output text)"
+if [[ -z "$topic_arn" ]]; then
+  [[ "$topic_name" =~ ^[A-Za-z0-9_-]{1,256}$ ]] || {
+    echo "SNS_TOPIC_NAME is invalid" >&2
+    exit 1
+  }
+  topic_arn="$(aws sns create-topic \
+    --name "$topic_name" \
+    --tags "${tag_args[@]}" \
+    --region "$aws_region" \
+    --query TopicArn \
+    --output text)"
+fi
+[[ "$topic_arn" == "arn:aws:sns:${aws_region}:${account_id}:"* ]] || {
+  echo "SNS_TOPIC_ARN must belong to the authenticated account and selected region" >&2
+  exit 1
+}
+lambda_role_arn="arn:aws:iam::${account_id}:role/${lambda_role_name}"
+scheduler_role_arn="arn:aws:iam::${account_id}:role/${scheduler_role_name}"
+lambda_log_group_arn="arn:aws:logs:${aws_region}:${account_id}:log-group:${log_group_name}:*"
 
 ensure_role() {
   local role_name="$1"
@@ -168,6 +185,7 @@ aws cloudwatch put-metric-alarm \
   --statistic Sum \
   --period 300 \
   --evaluation-periods 2 \
+  --datapoints-to-alarm 2 \
   --threshold 1 \
   --comparison-operator GreaterThanOrEqualToThreshold \
   --treat-missing-data notBreaching \
@@ -207,4 +225,12 @@ else
 fi
 
 printf '%s\n' "Provisioned Lambda ${lambda_name}, schedule ${schedule_name}, and alarm AlphaTrade-External-Health-Errors in ${aws_region}."
+if [[ "${ENABLE_INCIDENT_BRIDGE:-false}" == "true" ]]; then
+  AWS_REGION="$aws_region" \
+  BASE_DOMAIN="$base_domain" \
+  SNS_TOPIC_ARN="$topic_arn" \
+    "${project_root}/infra/aws/deploy-incident-bridge.sh"
+else
+  printf '%s\n' "Incident bridge remains disabled. Set ENABLE_INCIDENT_BRIDGE=true with the documented GitHub App configuration to provision it."
+fi
 printf '%s\n' "CloudWatch Vector shipping remains opt-in: set AWS_CLOUDWATCH_ENABLED=true and install credentials only during an authorized production release."

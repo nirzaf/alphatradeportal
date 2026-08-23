@@ -273,6 +273,29 @@ These checks prove AWS resource configuration only; they do not prove the
 SNS email endpoint has been confirmed or that the optional Vector sink is
 enabled on the VPS.
 
+When the sanitized incident bridge is enabled, verify its function,
+single-invocation concurrency, and managed error alarm separately:
+
+```bash
+aws lambda get-function \
+  --function-name alphatrade-incident-bridge \
+  --region us-east-1 \
+  --query 'Configuration.{state:State,lastUpdate:LastUpdateStatus}'
+aws lambda get-function-concurrency \
+  --function-name alphatrade-incident-bridge \
+  --region us-east-1
+aws cloudwatch describe-alarms \
+  --alarm-names AlphaTrade-Incident-Bridge-Errors \
+  --region us-east-1 \
+  --query 'MetricAlarms[].{state:StateValue,actions:AlarmActions}'
+```
+
+Bridge provisioning remains separate from Production CD and requires current
+AWS authentication plus the dedicated GitHub App/SSM setup. The release must
+not install AWS credentials on the VPS. Use the explicit smoke test documented
+in [AWS monitoring](./AWS_MONITORING.md) to verify create/comment/close without
+starting production diagnostics.
+
 ## Service and port expectations
 
 | Service | Expected production exposure |

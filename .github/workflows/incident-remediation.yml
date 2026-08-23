@@ -1,0 +1,199 @@
+name: Production Incident Evidence
+
+on:
+  issues:
+    types: [opened, reopened]
+
+concurrency:
+  group: production-incident-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  authorize:
+    name: Authorize monitoring incident
+    if: >-
+      github.event.repository.private == true &&
+      github.event.issue.user.type == 'Bot' &&
+      github.event.issue.user.login == vars.INCIDENT_BRIDGE_BOT_LOGIN &&
+      toJSON(github.event.issue.user.id) == vars.INCIDENT_BRIDGE_BOT_ID &&
+      contains(github.event.issue.labels.*.name, 'production-incident') &&
+      contains(github.event.issue.labels.*.name, 'agent-ready')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      authorized: ${{ steps.validate.outputs.authorized }}
+      issue-number: ${{ steps.validate.outputs.issue-number }}
+    steps:
+      - name: Validate bridge marker and numeric issue identifier
+        id: validate
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          const issueNumber = event.issue?.number;
+          const body = event.issue?.body;
+          const marker = /<!-- alphatrade-incident:v1 fingerprint=([a-f0-9]{64}) -->/g;
+          const matches = typeof body === 'string' ? [...body.matchAll(marker)] : [];
+          if (!Number.isSafeInteger(issueNumber) || issueNumber < 1 || matches.length !== 1) {
+            throw new Error('Incident marker or issue identifier is invalid');
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `authorized=true\nissue-number=${issueNumber}\n`);
+          NODE
+
+  collect:
+    name: Collect sanitized production evidence
+    needs: authorize
+    if: needs.authorize.outputs.authorized == 'true'
+    runs-on: [self-hosted, linux, alphatrade-prod]
+    timeout-minutes: 10
+    steps:
+      - name: Prepare private incident workspace
+        id: prepare
+        env:
+          ISSUE_NUMBER: ${{ needs.authorize.outputs.issue-number }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        shell: bash
+        run: |
+          [[ "$ISSUE_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]]
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          umask 077
+          incident_dir="$(mktemp -d "/tmp/alphatrade-incident-${RUN_ID}-${RUN_ATTEMPT}-${ISSUE_NUMBER}.XXXXXX")"
+          chmod 700 "$incident_dir"
+          printf 'directory=%s\n' "$incident_dir" >> "$GITHUB_OUTPUT"
+
+      - name: Collect bounded read-only diagnostics
+        id: collect
+        continue-on-error: true
+        env:
+          INCIDENT_DIR: ${{ steps.prepare.outputs.directory }}
+          ISSUE_NUMBER: ${{ needs.authorize.outputs.issue-number }}
+        shell: bash
+        run: |
+          test -x /opt/ckc/scripts/diagnose.py
+          python3 /opt/ckc/scripts/diagnose.py \
+            --production \
+            --incident-json \
+            --incident-id "github-issue:${ISSUE_NUMBER}" \
+            --since-seconds 900 \
+            --output-file "${INCIDENT_DIR}/incident.json"
+          python3 - "${INCIDENT_DIR}/incident.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          if payload.get("schema_version") != 1 or path.stat().st_size > 256 * 1024:
+              raise SystemExit("Incident artifact contract validation failed")
+          PY
+
+      - name: Upload short-retention incident artifact
+        id: upload
+        if: steps.collect.outcome == 'success'
+        uses: actions/upload-artifact@v6
+        with:
+          name: production-incident-${{ needs.authorize.outputs.issue-number }}-${{ github.run_id }}
+          path: ${{ steps.prepare.outputs.directory }}/incident.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Comment sanitized evidence summary
+        if: steps.collect.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ needs.authorize.outputs.issue-number }}
+          INCIDENT_FILE: ${{ steps.prepare.outputs.directory }}/incident.json
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const fs = require('node:fs');
+          const incident = JSON.parse(fs.readFileSync(process.env.INCIDENT_FILE, 'utf8'));
+          const safe = (value, fallback = 'unknown') => (
+            typeof value === 'string' && /^[A-Za-z0-9:._/-]{1,128}$/.test(value) ? value : fallback
+          );
+          const serviceFailures = Array.isArray(incident.services)
+            ? incident.services.filter((service) => service.state !== 'running' || !['healthy', 'unknown'].includes(service.health)).length
+            : 0;
+          const body = [
+            'Sanitized production evidence is ready.',
+            '',
+            `- Collection: ${safe(incident.collection_status)}`,
+            `- Deployed commit: ${safe(incident.deployed_commit)}`,
+            `- Readiness: ${safe(incident.readiness?.status)}`,
+            `- Migration: ${safe(incident.migration?.status)}`,
+            `- Services requiring review: ${serviceFailures}`,
+            `- Structured events: ${Array.isArray(incident.events) ? incident.events.length : 0}`,
+            `- Artifact retention: 3 days`,
+            '',
+            `[View workflow evidence](${process.env.ARTIFACT_URL || process.env.RUN_URL})`,
+            '',
+            'No source change, agent run, pull request, or deployment was started.',
+          ].join('\n');
+          const response = await fetch(
+            `https://api.github.com/repos/${process.env.GH_REPOSITORY}/issues/${process.env.ISSUE_NUMBER}/comments`,
+            {
+              method: 'POST',
+              headers: {
+                Accept: 'application/vnd.github+json',
+                Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                'Content-Type': 'application/json',
+                'User-Agent': 'AlphaTrade-Incident-Evidence/1.0',
+                'X-GitHub-Api-Version': '2022-11-28',
+              },
+              body: JSON.stringify({ body }),
+            },
+          );
+          if (!response.ok) throw new Error(`GitHub comment failed with status ${response.status}`);
+          NODE
+
+      - name: Comment evidence collection failure
+        if: steps.collect.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ needs.authorize.outputs.issue-number }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const body = `Sanitized production evidence collection failed. No artifact was uploaded and no remediation was started.\n\n[View workflow run](${process.env.RUN_URL})`;
+          const response = await fetch(
+            `https://api.github.com/repos/${process.env.GH_REPOSITORY}/issues/${process.env.ISSUE_NUMBER}/comments`,
+            {
+              method: 'POST',
+              headers: {
+                Accept: 'application/vnd.github+json',
+                Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                'Content-Type': 'application/json',
+                'User-Agent': 'AlphaTrade-Incident-Evidence/1.0',
+                'X-GitHub-Api-Version': '2022-11-28',
+              },
+              body: JSON.stringify({ body }),
+            },
+          );
+          if (!response.ok) throw new Error(`GitHub comment failed with status ${response.status}`);
+          NODE
+
+      - name: Remove private incident workspace
+        if: always()
+        env:
+          INCIDENT_DIR: ${{ steps.prepare.outputs.directory }}
+        shell: bash
+        run: |
+          if [[ "$INCIDENT_DIR" =~ ^/tmp/alphatrade-incident-[0-9]+-[0-9]+-[0-9]+\.[A-Za-z0-9]+$ ]] && [[ -d "$INCIDENT_DIR" ]] && [[ ! -L "$INCIDENT_DIR" ]]; then
+            rm -rf -- "$INCIDENT_DIR"
+          fi
+
+      - name: Fail when evidence collection failed
+        if: steps.collect.outcome != 'success'
+        run: exit 1

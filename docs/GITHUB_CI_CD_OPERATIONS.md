@@ -90,6 +90,25 @@ boundary, and post-release evidence are maintained only in
 [DEPLOYMENT.md](./DEPLOYMENT.md). Do not manually copy source to `/opt/ckc`
 for a routine release.
 
+## Production incident evidence workflow
+
+`Production Incident Evidence` is independent of release authorization. It is
+triggered by an opened/reopened private-repository issue, but the production job
+runs only after a hosted authorization job verifies the dedicated monitoring
+App's exact bot login and numeric user ID, both fixed incident labels, one valid
+bridge marker, and a numeric issue number.
+
+The production job does not check out repository source. It invokes only the
+deployed `/opt/ckc/scripts/diagnose.py` in read-only incident mode, uploads the
+bounded JSON for three days, posts a sanitized summary, and cleans its private
+temporary directory. Issue title/body/comment text is not executable input.
+Workflow permissions are limited to `contents: read` and `issues: write`.
+
+This workflow cannot authorize Release Gate or Production CD and does not start
+an agent, branch, pull request, or deployment. A fix still follows the exact
+release model above. AWS ingestion and recovery closure are documented in
+[AWS monitoring](./AWS_MONITORING.md).
+
 ## Reruns and release records
 
 - A workflow rerun must retain the same reviewed event SHA.

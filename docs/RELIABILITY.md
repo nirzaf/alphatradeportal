@@ -289,6 +289,14 @@ arbitrary message text or every IP address is safe to export.
 These risks must be included in release and incident decisions; documentation
 must not present them as completed guarantees.
 
+The optional AWS incident bridge narrows—not expands—the production evidence
+boundary. It converts only allowlisted external-health state transitions into
+one deduplicated private issue. A separate GitHub trust gate permits the
+production runner to emit a fixed-schema, size/time/row-bounded artifact from
+the deployed read-only diagnostic script. Raw logs, issue instructions,
+database rows, contact data, provider payloads, and secrets are excluded. The
+bridge cannot start remediation or bypass Release Gate/Production CD.
+
 ## Verification commands
 
 ```bash

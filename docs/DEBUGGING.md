@@ -37,17 +37,49 @@ The command reports:
 `--job-id` is not a generic queue lookup. It checks only
 `product_image_jobs` and `media_asset_jobs`.
 
+### Machine-readable production incident evidence
+
+The trusted incident workflow uses a separate metadata-only mode:
+
+```bash
+private_dir="$(mktemp -d /tmp/alphatrade-incident-manual.XXXXXX)"
+chmod 700 "$private_dir"
+python3 /opt/ckc/scripts/diagnose.py \
+  --production \
+  --incident-json \
+  --incident-id manual:example-1 \
+  --since-seconds 900 \
+  --output-file "$private_dir/incident.json"
+```
+
+`--since-seconds` accepts 60–1800 seconds. The output parent must be an
+owner-only directory, and `incident.json` must not already exist or be a
+symlink. The script writes atomically with mode `0600`, caps the document at
+256 KiB and structured events at 100, and reports unavailable sources as a
+partial collection rather than copying raw logs.
+
+The version-1 schema contains only incident/release identifiers, readiness,
+migration status, allowlisted Compose state/restart counts, allowlisted typed
+event fields, source availability, and truncation state. It never includes raw
+messages, request/provider payloads, database rows, recipient/contact data,
+addresses, IPs, user agents, headers, cookies, credentials, OTPs, or `.env`
+values. Do not weaken this contract to diagnose a specific incident; use the
+existing human-operated bounded tools for authorized deeper investigation.
+
 ## Data-handling limits
 
 The Python diagnostic does not open or print `.env`. Its Docker Compose
 subprocess may load environment files for interpolation. Never enable shell
 tracing around it.
 
-The sanitizer recognizes bearer credentials, URL credentials, common secret
+The human-readable sanitizer recognizes bearer credentials, URL credentials, common secret
 assignments, email addresses, Sri Lankan mobile numbers, and selected JSON
 keys. It does not guarantee removal of every IP address or personal value from
 arbitrary free text. Nginx structured logs include `remote_addr`. Review output
 before sharing it.
+
+Incident JSON does not rely on free-text redaction as its primary boundary: it
+selects a fixed field schema and validates values before serialization.
 
 ## Request and background flow
 

@@ -50,6 +50,27 @@ the command may load environment files for interpolation. Do not use `set -x`.
 `--job-id` checks only product-image and media-asset job tables. It is not a
 generic worker-queue lookup.
 
+## Automated availability incident handoff
+
+When the optional AWS incident bridge is enabled, only the allowlisted
+`AlphaTrade-External-Health-Errors` transition can create an agent-ready issue.
+The workflow first validates the dedicated GitHub App bot login and numeric ID,
+both fixed labels, a versioned bridge marker, and the numeric issue ID on a
+hosted runner. Only then may `[self-hosted, linux, alphatrade-prod]` execute the
+already-deployed diagnostic script.
+
+The issue title, body, labels, comments, alarm reason, and SNS payload are never
+command input. The production job accepts only the validated numeric issue ID,
+uses a private temporary directory, uploads a maximum 256 KiB artifact for
+three days, and removes the directory on every outcome. It does not check out
+source, obtain an elevated portal token, start a coding agent, modify data, or
+deploy.
+
+An `agent-ready` issue is therefore a durable evidence queue, not authorization
+to remediate automatically. Review the artifact and reproduce the fault before
+changing source. See [AWS monitoring](./AWS_MONITORING.md) for App, SSM,
+deduplication, smoke-test, and recovery-closure operations.
+
 ## Release and Compose state
 
 Use the deployment marker, not Git metadata:
@@ -266,6 +287,10 @@ Once the cause is established:
 5. Let successful `Release Gate` trigger `Production CD` through `workflow_run`.
 6. Verify `.deployed-commit`, canonical readiness, migration, worker state,
    relevant business flow, and L4L identities.
+
+If work began from an automated availability incident, keep the issue open
+through this normal release path. The bridge closes it only after CloudWatch's
+configured recovery periods and an independent public probe both succeed.
 
 Do not manually overlay source, manually rewrite `.deployed-commit`, or bypass a
 failed CI run.

@@ -93,7 +93,7 @@ All commands below are declared verbatim in the listed manifests.
 | Command | Source | Purpose |
 | --- | --- | --- |
 | `npm run dev` | root `package.json` | Frontend dev server (Vite) |
-| `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend + super-admin-frontend, backend (compileall), auth-service, e2e (tsc) |
+| `npm run build` | root `package.json` | Build buyers-frontend + admin-frontend + super-admin-frontend, backend (compileall), auth-service, e2e (tsc), and syntax-check incident infrastructure |
 | `npm run check:docs` | root `package.json` | Validate all tracked Markdown files, relative links, documentation-index coverage, portable paths, and current migration-head references |
 | `npm run check:api-contract` | root `package.json` | Regenerate shared OpenAPI TypeScript types and fail on contract drift |
 | `npm run test` | root `package.json` | All services: backend pytest (`test:backend`), shared package Vitest (`test:shared`), buyers-frontend typecheck + Vitest (`test:buyers-frontend`), admin-frontend Vitest (`test:admin-frontend`), super-admin-frontend Vitest (`test:super-admin-frontend`), auth-service typecheck + Vitest (`test:auth`) |
@@ -103,7 +103,7 @@ All commands below are declared verbatim in the listed manifests.
 | `npm run test:coverage` | root `package.json` | Run test suites and verify coverage floors |
 | `npm run test:ci` | root `package.json` | Full local release gate: documentation, build, coverage, integration, and E2E |
 | `npm run test:operational` | root `package.json` | Automated PostgreSQL backup and restore verification drill |
-| `npm run diagnose -- [--production] [--correlation-id ID] [--order-id ID] [--job-id ID]` | root `package.json` | Read-only sanitized release, health, Compose, migration, entity, and focused-log diagnostics |
+| `npm run diagnose -- [--production] [--correlation-id ID] [--order-id ID] [--job-id ID]` | root `package.json` | Read-only sanitized human diagnostics; the trusted production workflow additionally uses fixed-schema `--incident-json`, bounded `--since-seconds`, and private atomic `--output-file` |
 | `npm run test:otp` | root `package.json` | Query latest test OTP from isolated container logs or file |
 | `npm run db:migrate` | root `package.json` | Alembic migrations for the backend |
 | `npm run db:seed` | root `package.json` | Seed PostgreSQL via `scripts/seed-db.py` |

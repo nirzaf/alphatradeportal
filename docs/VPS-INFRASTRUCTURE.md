@@ -288,6 +288,14 @@ The diagnostic Python code does not open or print `.env`; the Compose commands
 it invokes may load environment files for variable interpolation. Never use
 `set -x` around production diagnostics.
 
+The optional AWS incident workflow uses this same deployed script through a
+fixed `--incident-json` interface. The production runner supplies only a
+validated numeric GitHub issue ID and fixed 15-minute window; output is written
+to an owner-only temporary directory, uploaded for three days, and removed.
+No AWS credential or GitHub App key is installed on the VPS, and the workflow
+does not check out or execute issue-selected source. AWS/GitHub provisioning is
+owned by [AWS monitoring](./AWS_MONITORING.md), outside host systemd scheduling.
+
 ## Current source-level risks
 
 - FastAPI is host-published on `0.0.0.0:8000`.
