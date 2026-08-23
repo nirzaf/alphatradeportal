@@ -40,7 +40,9 @@ injected at runtime; never commit them.
 The source-controlled runner Compose file requires:
 
 - repository URL;
-- current GitHub Actions runner version;
+- GitHub Actions runner version 2.327.1 or newer (required by Node 24-based
+  JavaScript actions);
+- the source-controlled Node.js 24.19.0 runner runtime;
 - short-lived CI and production registration tokens;
 - an absolute deploy-key path on the runner host;
 - an absolute reviewed `known_hosts` path; and
