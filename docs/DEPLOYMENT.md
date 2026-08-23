@@ -35,8 +35,9 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 - `FEEDBACK_STORAGE_BUCKET` defaults to the dedicated `feedback-private`
   bucket, must differ from `RUSTFS_BUCKET`, and is initialized without a
   public-read policy. Initialization also applies the maximum 14-day artifact
-  lifecycle. Artifacts are retrieved only through authenticated Super Admin
-  endpoints.
+  lifecycle. Application and worker startup wait for this one-shot initializer
+  to complete successfully. Artifacts are retrieved only through authenticated
+  Super Admin endpoints.
 
 ## Release authority and trigger
 
