@@ -514,7 +514,7 @@ Run `npm run test` for the fast unit, component, typecheck, and backend suite. T
 | `npm run test:coverage` | Enforce global service floors plus 80% executable changed-line coverage against `origin/main` |
 | `npm run test:ci` | Run documentation checks, build, coverage, PostgreSQL integration, and the blocking Chromium browser gate |
 | `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
-| `npm run diagnose -- --correlation-id <id>` | Print a read-only sanitized health, Compose, migration, entity, and focused-log diagnostic snapshot |
+| `npm run diagnose -- --correlation-id <id>` | Print a read-only sanitized health, Compose, migration, entity, and focused-log diagnostic snapshot; trusted automation may use the production-only fixed-schema incident mode documented in `docs/DEBUGGING.md` |
 
 Super Admin release checks are part of the same local gate. They cover the
 seven-day elevated session, typed confirmations, last-operator concurrency

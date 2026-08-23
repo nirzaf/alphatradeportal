@@ -62,7 +62,7 @@ state as proof of the current checkout.
 | [Debugging](./DEBUGGING.md) | Safe request-to-provider troubleshooting workflow | Error contracts, diagnostics, health checks, or service boundaries change |
 | [Reliability](./RELIABILITY.md) | Invariants, failure matrix, retry policy, and residual risks | Transactions, timeouts, retries, shutdown, constraints, or recovery behavior changes |
 | [Email templates](./EMAIL_TEMPLATES.md) | Message catalog and delivery ownership | Template keys, fields, subjects, channels, or provider routing change |
-| [AWS monitoring](./AWS_MONITORING.md) | Optional off-host CloudWatch/SNS alerts and scheduled public health checks | AWS monitoring resources, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
+| [AWS monitoring](./AWS_MONITORING.md) | Optional off-host CloudWatch/SNS checks plus the sanitized GitHub incident bridge | AWS monitoring resources, incident App/SSM/workflow contracts, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
 | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md) | Privacy-safe catalog event ingestion, retention, and aggregate Grafana reporting | Analytics route, migration, worker, dashboard, or Grafana reader changes |
 | [Portal feedback](./PORTAL_FEEDBACK.md) | Authenticated Buyer/Admin feedback, transactional notification, and Super Admin review | Feedback routes, model, outbox template, filters, or review workflow changes |
 | [Zoho Notebook project context](./zoho-notebook-mcp.md) | Connected project-note retrieval guidance | Zoho Notebook context access or project-note workflow changes |
