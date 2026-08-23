@@ -22,7 +22,7 @@ for unit in "${units[@]}"; do
   install -o root -g root -m 0644 "$app_dir/infra/systemd/$unit" "/etc/systemd/system/$unit"
 done
 
-install -o root -g root -m 0755 \
+chmod 0755 \
   "$app_dir/scripts/cleanup-ci-storage.sh" \
   "$app_dir/scripts/prune-deploy-backups.sh" \
   "$app_dir/scripts/check-storage-health.py" \
