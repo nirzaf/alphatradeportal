@@ -13,6 +13,13 @@ export type DeliveryContext = {
   deliveryKey?: string;
   source?: "auth" | "backend";
   correlationId?: string | null;
+  attachments?: MailAttachment[];
+};
+
+export type MailAttachment = {
+  filename: string;
+  contentType: "application/json";
+  content: Buffer;
 };
 
 export type TrackedMailSender = (

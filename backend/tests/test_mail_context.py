@@ -74,6 +74,55 @@ def test_business_mail_logs_only_safe_provider_metadata(monkeypatch):
     assert log.call_args_list[-1].kwargs["recipient"] == "op***"
 
 
+def test_business_mail_resolves_and_verifies_private_json_attachment(monkeypatch):
+    import asyncio
+    import hashlib
+    from unittest.mock import AsyncMock
+
+    diagnostic = b'{"events":[]}'
+    captured = {}
+
+    class Response:
+        status_code = 202
+
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def post(self, *_args, **kwargs):
+            captured.update(kwargs["json"])
+            return Response()
+
+    monkeypatch.setattr("app.platform.email.service.httpx.AsyncClient", lambda **_kwargs: Client())
+    monkeypatch.setattr("app.platform.email.service.request_headers", lambda: {})
+    monkeypatch.setattr("app.platform.email.service.read_storage_object", AsyncMock(return_value=(diagnostic, "application/json")))
+
+    asyncio.run(send_business_mail("feedback-notification", "ops@example.test", {
+        "subject": "Feedback",
+        "_attachments": [{
+            "bucket": "feedback-private",
+            "objectKey": "feedback/42/private/diagnostics.json",
+            "filename": "feedback-42-diagnostics.json",
+            "contentType": "application/json",
+            "sizeBytes": len(diagnostic),
+            "sha256": hashlib.sha256(diagnostic).hexdigest(),
+        }],
+    }))
+
+    assert "_attachments" not in captured["data"]
+    assert captured["attachments"] == [{
+        "filename": "feedback-42-diagnostics.json",
+        "contentType": "application/json",
+        "contentBase64": "eyJldmVudHMiOltdfQ==",
+    }]
+
+
 def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", _admin_identity)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")

@@ -40,7 +40,7 @@ class FeedbackEntry(Base):
         CheckConstraint("source_portal IN ('buyer','admin')", name="valid_feedback_source_portal"),
         CheckConstraint("category IN ('general','bug','feature_request','support','other')", name="valid_feedback_category"),
         CheckConstraint("status IN ('new','in_review','resolved','dismissed')", name="valid_feedback_status"),
-        CheckConstraint("artifact_status IN ('complete','diagnostics_only','legacy_missing')", name="valid_feedback_artifact_status"),
+        CheckConstraint("artifact_status IN ('complete','diagnostics_only','legacy_missing','expired')", name="valid_feedback_artifact_status"),
         CheckConstraint("diagnostic_event_count >= 0", name="valid_feedback_diagnostic_event_count"),
         CheckConstraint("diagnostic_error_count >= 0", name="valid_feedback_diagnostic_error_count"),
         Index("ix_feedback_entries_status_created_at", "status", "created_at"),

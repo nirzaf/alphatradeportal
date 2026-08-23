@@ -240,6 +240,14 @@ async def test_feedback_snapshot_and_notification_are_created_together(monkeypat
     assert args[3]["feedbackId"] == "42"
     assert args[3]["sourcePortal"] == "buyer"
     assert args[3]["url"].endswith("section=feedback&feedbackId=42")
+    assert args[3]["_attachments"] == [{
+        "bucket": "feedback-private",
+        "objectKey": session.added[1].object_key,
+        "filename": "feedback-42-diagnostics.json",
+        "contentType": "application/json",
+        "sizeBytes": session.added[1].size_bytes,
+        "sha256": session.added[1].sha256,
+    }]
     assert kwargs["entity_type"] == "feedback"
     assert kwargs["entity_id"] == 42
 

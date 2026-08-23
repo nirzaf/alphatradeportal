@@ -14,6 +14,10 @@ def main() -> None:
     secret_key = os.getenv("RUSTFS_SECRET_KEY", "alphatrade-secret")
     bucket = os.getenv("RUSTFS_BUCKET", "products")
     feedback_bucket = os.getenv("FEEDBACK_STORAGE_BUCKET", "feedback-private")
+    feedback_retention_days = int(os.getenv("FEEDBACK_ARTIFACT_RETENTION_DAYS", "14"))
+    if not 1 <= feedback_retention_days <= 14:
+        print("FEEDBACK_ARTIFACT_RETENTION_DAYS must be between 1 and 14", file=sys.stderr)
+        sys.exit(1)
     if feedback_bucket == bucket:
         print("FEEDBACK_STORAGE_BUCKET must differ from RUSTFS_BUCKET", file=sys.stderr)
         sys.exit(1)
@@ -69,6 +73,23 @@ def main() -> None:
             print("Private feedback bucket has no public policy")
         else:
             print(f"Warning: could not remove feedback bucket policy: {code}", file=sys.stderr)
+
+    try:
+        s3.put_bucket_lifecycle_configuration(
+            Bucket=feedback_bucket,
+            LifecycleConfiguration={
+                "Rules": [{
+                    "ID": "expire-feedback-artifacts",
+                    "Status": "Enabled",
+                    "Filter": {"Prefix": "feedback/"},
+                    "Expiration": {"Days": feedback_retention_days},
+                }],
+            },
+        )
+        print(f"Private feedback retention set to {feedback_retention_days} days")
+    except ClientError as e:
+        print(f"Error setting private feedback retention: {e.response['Error'].get('Code', 'error')}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

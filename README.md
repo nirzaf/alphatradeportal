@@ -3,7 +3,7 @@
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
 > **Documentation status:** audited against the current codebase on 2026-08-23.
-> **Backend migration head:** `036_feedback_artifacts`
+> **Backend migration head:** `037_feedback_artifact_retention`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Documentation
@@ -159,7 +159,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
 │   │   │   ├── observability/      # structured events, audit helpers, context propagation, redaction
 │   │   │   └── settings/           # validated config, runtime values, secret helpers
-│   │   └── migrations/versions/    # Alembic through revision 036_feedback_artifacts
+│   │   └── migrations/versions/    # Alembic through revision 037_feedback_artifact_retention
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -522,7 +522,7 @@ protection, atomic order overrides, batch session revocation, read-only and
 redacted database inspection, filtered log/audit exports, password recovery,
 and the Super Admin browser journey. Run `npm run test:ci` locally before
 pushing; deploy only the exact commit that passed. Apply Alembic through the
-current head, `036_feedback_artifacts`, before recreating the API service.
+current head, `037_feedback_artifact_retention`, before recreating the API service.
 Migration 033 replaces the legacy product categories and moves existing
 products without a supplied mapping into `GENERAL HOUSEHOLDS`.
 
@@ -736,7 +736,8 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `FEEDBACK_NOTIFICATION_EMAIL` | Internal mailbox for feedback outbox notifications | – |
 | `FEEDBACK_DIAGNOSTICS_MAX_BYTES` | Maximum canonical diagnostics payload | `262144` |
 | `FEEDBACK_ARTIFACT_ORPHAN_AGE_HOURS` / `FEEDBACK_ARTIFACT_CLEANUP_BATCH_SIZE` | Age threshold and bounded deletion batch for unreferenced feedback artifacts | `24` / `100` |
-| `FEEDBACK_ARTIFACT_CLEANUP_INTERVAL_SECONDS` | Feedback artifact reconciliation interval | `86400` |
+| `FEEDBACK_ARTIFACT_CLEANUP_INTERVAL_SECONDS` | Feedback artifact reconciliation interval | `3600` |
+| `FEEDBACK_ARTIFACT_RETENTION_DAYS` | Maximum private feedback artifact retention | `14` |
 | `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` |
 | `RUSTFS_PUBLIC_URL` | Public CDN base URL | `http://localhost:9000` |
 | `OBJECT_STORAGE_CONNECT_TIMEOUT_SECONDS` / `OBJECT_STORAGE_READ_TIMEOUT_SECONDS` | RustFS/S3 connection and response deadlines | `5` / `15` |

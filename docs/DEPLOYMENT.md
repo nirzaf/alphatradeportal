@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `036_feedback_artifacts`
+> **Backend migration head:** `037_feedback_artifact_retention`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -32,9 +32,11 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
   authenticated portal feedback outbox notification. Validate its presence
   without printing its value; feedback submission content remains in the
   protected database and Super Admin review surface only.
-- `FEEDBACK_STORAGE_BUCKET` is also required in production, must differ from
-  `RUSTFS_BUCKET`, and is initialized without a public-read policy. Artifacts
-  are retrieved only through authenticated Super Admin endpoints.
+- `FEEDBACK_STORAGE_BUCKET` defaults to the dedicated `feedback-private`
+  bucket, must differ from `RUSTFS_BUCKET`, and is initialized without a
+  public-read policy. Initialization also applies the maximum 14-day artifact
+  lifecycle. Artifacts are retrieved only through authenticated Super Admin
+  endpoints.
 
 ## Release authority and trigger
 
@@ -90,7 +92,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `036_feedback_artifacts`.
+The result must be `037_feedback_artifact_retention`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -185,7 +187,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `036_feedback_artifacts`.
+The migration query must return `037_feedback_artifact_retention`.
 
 Migration 033 is a data migration: it replaces legacy categories and assigns
 products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is

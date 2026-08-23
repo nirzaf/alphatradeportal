@@ -49,6 +49,21 @@ test("Resend payload uses the centralized sender and high-priority headers", () 
   }]);
 });
 
+test("provider payloads include a diagnostic JSON attachment", () => {
+  const payload = resendMessagePayload(
+    "ops@example.com",
+    "Feedback",
+    "Feedback",
+    "<p>Feedback</p>",
+    Buffer.from("official-logo"),
+    [{ filename: "feedback-42-diagnostics.json", contentType: "application/json", content: Buffer.from('{"events":[]}') }],
+  );
+
+  assert.equal(payload.attachments[1]?.filename, "feedback-42-diagnostics.json");
+  assert.equal(payload.attachments[1]?.content_type, "application/json");
+  assert.equal(payload.attachments[1]?.content, Buffer.from('{"events":[]}').toString("base64"));
+});
+
 test("UseSend payload uses the approved mailbox and Base64 inline logo attachment", () => {
   const payload = usesendMessagePayload("buyer@example.com", "OTP", "Code: 123456", "<p>Code: 123456</p>", Buffer.from("official-logo"));
 

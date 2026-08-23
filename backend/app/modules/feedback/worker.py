@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 import heapq
 from time import monotonic
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, update
 
 from app.platform.database.database import async_session
-from app.modules.feedback.models import FeedbackAttachment
+from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.storage.object_storage import delete_storage_object, list_storage_objects_page
@@ -126,9 +126,63 @@ async def reconcile_feedback_artifacts() -> None:
     )
 
 
+async def expire_feedback_artifacts() -> None:
+    """Delete referenced feedback artifacts after the privacy retention window."""
+    started = monotonic()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=settings.feedback_artifact_retention_days)
+    deleted_count = 0
+    delete_attempts = 0
+    affected_feedback_ids: set[int] = set()
+    async with async_session() as db:
+        rows = (
+            await db.execute(
+                select(FeedbackAttachment)
+                .where(FeedbackAttachment.created_at <= cutoff)
+                .order_by(FeedbackAttachment.created_at, FeedbackAttachment.id)
+                .limit(settings.feedback_artifact_cleanup_batch_size)
+            )
+        ).scalars().all()
+        for attachment in rows:
+            delete_attempts += 1
+            try:
+                deleted_successfully = await delete_storage_object(attachment.object_key, attachment.bucket_name)
+            except Exception:
+                deleted_successfully = False
+            if not deleted_successfully:
+                continue
+            await db.execute(delete(FeedbackAttachment).where(FeedbackAttachment.id == attachment.id))
+            affected_feedback_ids.add(attachment.feedback_id)
+            deleted_count += 1
+
+        for feedback_id in affected_feedback_ids:
+            remaining = int((await db.execute(
+                select(func.count()).select_from(FeedbackAttachment).where(FeedbackAttachment.feedback_id == feedback_id)
+            )).scalar_one())
+            if remaining == 0:
+                await db.execute(
+                    update(FeedbackEntry)
+                    .where(FeedbackEntry.id == feedback_id)
+                    .values(artifact_status="expired")
+                )
+        await db.commit()
+
+    log_event(
+        action="feedback.artifact_retention",
+        status=200,
+        component="feedback_worker",
+        retention_days=settings.feedback_artifact_retention_days,
+        eligible=len(rows),
+        delete_attempts=delete_attempts,
+        deleted=deleted_count,
+        duration_ms=round((monotonic() - started) * 1000),
+        message="Feedback artifact retention completed",
+    )
+
+
 async def feedback_artifact_cleanup_loop() -> None:
     while True:
         try:
+            await expire_feedback_artifacts()
             await reconcile_feedback_artifacts()
         except asyncio.CancelledError:
             raise
@@ -137,4 +191,4 @@ async def feedback_artifact_cleanup_loop() -> None:
         await asyncio.sleep(settings.feedback_artifact_cleanup_interval_seconds)
 
 
-__all__ = ["feedback_artifact_cleanup_loop", "reconcile_feedback_artifacts", "_orphan_candidates"]
+__all__ = ["feedback_artifact_cleanup_loop", "expire_feedback_artifacts", "reconcile_feedback_artifacts", "_orphan_candidates"]

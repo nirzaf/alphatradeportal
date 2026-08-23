@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
-> **Backend migration head:** `036_feedback_artifacts`
+> **Backend migration head:** `037_feedback_artifact_retention`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -213,7 +213,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`036_feedback_artifacts`**. Migration 025 adds
+The current Alembic head is **`037_feedback_artifact_retention`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;

@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `036_feedback_artifacts`
+> **Backend migration head:** `037_feedback_artifact_retention`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -35,7 +35,7 @@ authoritative.
 | Reservation expiry authority | Expiry selects only stale submitted orders with `inventory_reservation_active IS TRUE`, independent of the current runtime flag, and delegates cancellation to the canonical lifecycle | False markers are inert; the database rejects NULL ownership markers |
 | Account restriction | Current portal status blocks APIs immediately; remote session revocation happens after commit | Auth-service cleanup failure leaves the account blocked and is logged |
 | Invoice revocation | Current order state, revocation timestamp, and version are checked on every download; archived object deletion retries in a worker | Cache cleanup failure cannot restore invoice validity |
-| Feedback artifacts | Authenticated submissions persist database metadata and private diagnostics/screenshot objects transactionally; cleanup scans paginated storage completely, deletes only old unreferenced objects, and fails closed on incomplete listing | Object-storage listing or deletion failures require worker retry/observation; feedback content remains private and is not included in logs |
+| Feedback artifacts | Authenticated submissions persist database metadata and private diagnostics/screenshot objects transactionally; diagnostic JSON is attached to the notification email; bucket lifecycle and worker metadata cleanup enforce a maximum 14-day artifact window; orphan cleanup scans paginated storage completely and fails closed on incomplete listing | Object-storage listing or deletion failures require worker retry/observation; feedback content remains private and is not included in application logs |
 | Database constraints | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028 | Constraints do not replace service authorization or state-machine rules |
 | Durable background work | PostgreSQL claims/leases, attempt counts, due times, terminal states, and stale-claim recovery | Worker has no Docker healthcheck |
 | Provider failure | Bounded calls, safe error classification, persisted retry state | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it |
@@ -55,7 +55,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `036_feedback_artifacts`.
+The expected result is `037_feedback_artifact_retention`.
 
 Database writes follow this order:
 
