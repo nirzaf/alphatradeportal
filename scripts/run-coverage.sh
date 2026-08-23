@@ -6,10 +6,13 @@ cd "$repo_dir"
 
 integration_database_url="${TEST_DATABASE_URL:-}"
 unset TEST_DATABASE_URL
+artifact_dir="$repo_dir/test-artifacts/coverage"
+mkdir -p "$artifact_dir"
 python3 -m pytest -m "not integration" \
   --cov=backend/app \
   --cov-branch \
   --cov-report= \
+  --junitxml="$artifact_dir/unit.xml" \
   backend/tests
 if [ -n "$integration_database_url" ]; then
   export TEST_DATABASE_URL="$integration_database_url"

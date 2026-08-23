@@ -7,7 +7,7 @@ source "$repo_dir/scripts/test-environment.sh"
 compose_file="$repo_dir/docker-compose.test.yml"
 project_name="${COMPOSE_PROJECT_NAME:-alphatrade-test}"
 compose=(docker compose -p "$project_name" -f "$compose_file")
-artifact_dir="$repo_dir/.test-artifacts/integration"
+artifact_dir="$repo_dir/test-artifacts/integration"
 
 cleanup() {
   "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
