@@ -2,7 +2,7 @@
 
 > **Status:** Current claim-to-source index
 >
-> **Source audit:** 2026-08-20 at commit `b93342edc0ed`
+> **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
 > **Backend migration head:** `036_feedback_artifacts`
 >
@@ -81,7 +81,7 @@ reporting -> buyers, catalog, notifications, orders
 
 | Claim | Confidence | Evidence |
 | --- | --- | --- |
-| The current single Alembic head is `036_feedback_artifacts` | Source-confirmed | [Migration 034](../../backend/app/migrations/versions/036_feedback_artifacts.py), [migration-head helper](../../scripts/migration_head.py) |
+| The current single Alembic head is `036_feedback_artifacts` | Source-confirmed | [Migration 036](../../backend/app/migrations/versions/036_feedback_artifacts.py), [migration-head helper](../../scripts/migration_head.py) |
 | Migration 025 constrains order/outbox states and price, stock, quantity, fulfilment, and retry values | Source-confirmed | [Migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py), [reliability tests](../../backend/tests/test_reliability_invariants.py) |
 | Request-scoped database sessions commit on success and roll back on exceptions | Source-confirmed | [Database module](../../backend/app/platform/database/database.py) |
 | Pool acquisition, connection, command, readiness, and object-storage waits are bounded | Source-confirmed | [Settings](../../backend/app/platform/settings/config.py), [database module](../../backend/app/platform/database/database.py), [health routes](../../backend/app/platform/http/health.py), [object storage](../../backend/app/platform/storage/object_storage.py) |
@@ -92,7 +92,7 @@ reporting -> buyers, catalog, notifications, orders
 
 | Claim | Confidence | Evidence |
 | --- | --- | --- |
-| FastAPI does not start background loops; the dedicated worker supervises seven loops, including bounded mail-transaction retention | Source-confirmed | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [worker tests](../../backend/tests/test_worker.py), [mail cleanup](../../backend/app/modules/notifications/mail_transaction_cleanup.py) |
+| FastAPI does not start background loops; the dedicated worker supervises nine loops, including catalog-analytics retention and paginated feedback-artifact cleanup | Source-confirmed | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [worker tests](../../backend/tests/test_worker.py), [analytics cleanup](../../backend/app/modules/analytics/worker.py), [feedback cleanup](../../backend/app/modules/feedback/worker.py) |
 | Email and SMS use pending/processing/sent/failed durable states, lock-safe claims, and stale-processing recovery | Source-confirmed | [Notification outbox](../../backend/app/modules/notifications/outbox.py), [email model](../../backend/app/modules/notifications/email_outbox.py), [SMS model](../../backend/app/modules/notifications/sms_outbox.py) |
 | Retry delay is exponential from 15 to 300 seconds; terminal failure occurs at five attempts; stale processing is recovered after ten minutes | Source-confirmed | [Notification outbox](../../backend/app/modules/notifications/outbox.py) |
 | Super Admin manual retry resets failed email and SMS rows and writes an audit event | Source-confirmed and integration-tested | [Administration router](../../backend/app/modules/administration/router.py), [PostgreSQL integration tests](../../backend/tests/integration/test_super_admin_postgres.py) |

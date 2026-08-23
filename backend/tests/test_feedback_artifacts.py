@@ -17,6 +17,7 @@ from app.modules.feedback.router import _read_upload_bounded, _validate_form_key
 from app.modules.feedback.super_admin_router import get_feedback_attachment
 from app.modules.feedback.worker import _orphan_candidates, feedback_artifact_cleanup_loop, reconcile_feedback_artifacts
 from app.platform.storage import object_storage
+from app.platform.storage.object_storage import StorageObjectPage
 
 
 def test_diagnostics_are_strictly_canonicalized_and_server_enveloped():
@@ -43,6 +44,7 @@ def test_diagnostics_are_strictly_canonicalized_and_server_enveloped():
         submitter_user_id=42,
         server_release_sha="server-release",
         feedback_created_at=datetime(2026, 8, 23, tzinfo=timezone.utc),
+        max_bytes=256 * 1024,
     )
     output = serialized.decode()
     assert "abc123" not in output
@@ -113,6 +115,7 @@ def _canonicalize_payload(payload):
         submitter_user_id=42,
         server_release_sha="server-release",
         feedback_created_at=datetime(2026, 8, 23, tzinfo=timezone.utc),
+        max_bytes=256 * 1024,
     )
 
 
@@ -129,6 +132,7 @@ def test_diagnostics_rejects_malformed_paths_invalid_json_and_oversized_document
             submitter_user_id=42,
             server_release_sha="server-release",
             feedback_created_at=datetime.now(timezone.utc),
+            max_bytes=256 * 1024,
         )
 
     events = [{
@@ -192,10 +196,11 @@ async def test_feedback_artifact_reconciliation_lists_deletes_and_logs(monkeypat
     now = datetime.now(timezone.utc)
     db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: ["feedback/kept"]))))
     monkeypatch.setattr("app.modules.feedback.worker.async_session", lambda: _AsyncSessionContext(db))
-    monkeypatch.setattr("app.modules.feedback.worker.list_storage_objects", AsyncMock(return_value=[
+    list_pages = AsyncMock(return_value=StorageObjectPage([
         {"Key": "feedback/kept", "LastModified": now - timedelta(days=2)},
         {"Key": "feedback/orphan", "LastModified": now - timedelta(days=2)},
-    ]))
+    ], None))
+    monkeypatch.setattr("app.modules.feedback.worker.list_storage_objects_page", list_pages)
     deleted = AsyncMock(return_value=True)
     monkeypatch.setattr("app.modules.feedback.worker.delete_storage_object", deleted)
     log = Mock()
@@ -204,6 +209,8 @@ async def test_feedback_artifact_reconciliation_lists_deletes_and_logs(monkeypat
     await reconcile_feedback_artifacts()
     deleted.assert_awaited_once_with("feedback/orphan", "feedback-private")
     assert log.call_args.kwargs["deleted"] == 1
+    assert log.call_args.kwargs["pages_scanned"] == 1
+    assert log.call_args.kwargs["objects_scanned"] == 2
 
 
 @pytest.mark.asyncio
@@ -278,14 +285,11 @@ async def test_storage_helpers_bound_reads_and_report_provider_failures(monkeypa
         def close(self):
             self.closed = True
 
-    class Paginator:
-        def paginate(self, **_kwargs):
-            return [{"Contents": [{"Key": "one"}]}, {"Contents": [{"Key": "two"}]}]
-
     class Client:
         def __init__(self):
             self.mode = "ok"
             self.body = Body([b"hello"])
+            self.list_calls = []
 
         def delete_object(self, **_kwargs):
             if self.mode == "error":
@@ -300,8 +304,11 @@ async def test_storage_helpers_bound_reads_and_report_provider_failures(monkeypa
                 raise ClientError({"Error": {"Code": "NoSuchKey", "Message": "missing"}}, "GetObject")
             return {"Body": self.body, "ContentType": "application/json"}
 
-        def get_paginator(self, _name):
-            return Paginator()
+        def list_objects_v2(self, **kwargs):
+            self.list_calls.append(kwargs)
+            if kwargs.get("ContinuationToken"):
+                return {"Contents": [{"Key": "two"}], "IsTruncated": False}
+            return {"Contents": [{"Key": "one"}], "IsTruncated": True, "NextContinuationToken": "next"}
 
     client = Client()
 
@@ -316,6 +323,10 @@ async def test_storage_helpers_bound_reads_and_report_provider_failures(monkeypa
     content, content_type = await object_storage.read_storage_object("key", bucket="feedback-private")
     assert content == b"hello" and content_type == "application/json" and client.body.closed
     assert await object_storage.list_storage_objects("feedback/", bucket="feedback-private", max_items=1) == [{"Key": "one"}]
+    page = await object_storage.list_storage_objects_page("feedback/", bucket="feedback-private", continuation_token="next", page_size=5000)
+    assert page.items == [{"Key": "two"}]
+    assert page.next_continuation_token is None
+    assert client.list_calls[-1] == {"Bucket": "feedback-private", "Prefix": "feedback/", "MaxKeys": 1000, "ContinuationToken": "next"}
 
     client.mode = "error"
     assert await object_storage.delete_storage_object("key", "feedback-private") is False

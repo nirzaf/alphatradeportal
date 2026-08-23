@@ -78,7 +78,10 @@ async def create_feedback(
             diagnostics_raw, source_portal=source_portal, request_id=request_id,
             submitter_user_id=submitter.id, server_release_sha=app_settings.release_sha,
             feedback_created_at=created_at,
+            max_bytes=app_settings.feedback_diagnostics_max_bytes,
         )
+        if len(diagnostic_bytes) > app_settings.feedback_diagnostics_max_bytes:
+            raise _http_error("DIAGNOSTICS_TOO_LARGE")
         entry.diagnostic_event_count = event_count
         entry.diagnostic_error_count = error_count
         entry.diagnostics_schema_version = document.schemaVersion

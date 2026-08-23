@@ -1,7 +1,7 @@
 # Production deployment runbook
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-08-22
+> **Last code audit:** 2026-08-23
 > **Backend migration head:** `036_feedback_artifacts`
 > **Documentation map:** [Documentation handbook](./README.md)
 

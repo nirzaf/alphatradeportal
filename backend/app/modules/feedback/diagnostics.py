@@ -82,7 +82,18 @@ def _safe_path(value: str | None) -> str | None:
     return parsed.path[:1024] or "/"
 
 
-def canonicalize_diagnostics(raw: bytes, *, source_portal: str, request_id: str | None, submitter_user_id: int, server_release_sha: str, feedback_created_at: datetime) -> tuple[bytes, DiagnosticDocument, int, int]:
+def canonicalize_diagnostics(
+    raw: bytes,
+    *,
+    source_portal: str,
+    request_id: str | None,
+    submitter_user_id: int,
+    server_release_sha: str,
+    feedback_created_at: datetime,
+    max_bytes: int,
+) -> tuple[bytes, DiagnosticDocument, int, int]:
+    if max_bytes <= 0:
+        raise ValueError("DIAGNOSTICS_TOO_LARGE")
     try:
         document = DiagnosticDocument.model_validate_json(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
@@ -114,7 +125,7 @@ def canonicalize_diagnostics(raw: bytes, *, source_portal: str, request_id: str 
         },
     }
     serialized = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8")
-    if len(serialized) > 256 * 1024:
+    if len(serialized) > max_bytes:
         raise ValueError("DIAGNOSTICS_TOO_LARGE")
     error_count = sum(1 for event in document.events if event.level == "error")
     return serialized, document, len(document.events), error_count

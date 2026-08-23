@@ -2,7 +2,7 @@
 
 > **Status:** Current compact source model
 >
-> **Source audit:** 2026-08-21 on the lifecycle-hardening branch
+> **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
 > **Backend migration head:** `036_feedback_artifacts`
 >
@@ -20,10 +20,11 @@ cleanup/expiry work. Better Auth issues EdDSA JWTs and owns OTP/provider
 delivery, while FastAPI verifies tokens against live portal profiles and owns
 commerce. The current database baseline is `036_feedback_artifacts`, adding
 a signed, privacy-bounded provider event ledger after the Buyer status and
-versioned invoice hardening in migration 030, alongside the existing
-transaction, locking, idempotency, audit, notification, outbox, and privacy-safe
-catalog analytics guarantees. Migration 033 remains the category replacement
-baseline immediately before the current analytics head.
+versioned invoice hardening in migration 030, followed by privacy-safe catalog
+analytics in migration 034, portal feedback metadata in migration 035, and
+private artifact constraints in migration 036. The platform retains its
+transaction, locking, idempotency, audit, notification, outbox, and privacy
+boundaries.
 
 ## Boundary map
 
@@ -45,8 +46,10 @@ outside this boundary and is not part of portal release operations.
 
 ## Modular-monolith contract
 
-Eight feature modules own business behavior: administration, buyers, catalog,
-inventory, media, notifications, orders, and reporting. Cross-cutting auth,
+Business behavior is organized into administration, analytics, buyers, catalog,
+feedback, inventory, media, notifications, orders, and reporting packages.
+The enforced feature DAG covers all except the standalone analytics ingestion /
+retention package. Cross-cutting auth,
 database, HTTP, observability, settings, provider, and storage infrastructure
 lives in `backend/app/platform`.
 
@@ -112,7 +115,8 @@ Orders lifecycle, including shipment, expiry, and Super Admin override.
   and `request_id`; correlation headers are returned to clients.
 - Liveness is process-only. Readiness performs bounded PostgreSQL and auth
   checks and includes safe release metadata.
-- The dedicated worker supervises outbox, product-image, media, staged-upload,
+- The dedicated worker supervises outbox, catalog-analytics retention,
+  feedback-artifact cleanup, product-image, media, staged-upload,
   reservation-expiry, invoice-object-cleanup, and mail-transaction-retention
   loops. Email/SMS use lock-safe claims, ten-minute stale
   recovery, 15–300 second exponential delays, and a five-attempt terminal state.

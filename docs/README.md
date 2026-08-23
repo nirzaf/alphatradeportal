@@ -2,7 +2,7 @@
 
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
-> **Last code audit:** 2026-08-22
+> **Last code audit:** 2026-08-23
 > **Current backend migration head:** `036_feedback_artifacts`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
@@ -18,8 +18,7 @@ checkout, and correct the documentation in the same change.
 | Product and repository overview | [Root README](../README.md) | Current |
 | Coding-agent rules and ownership boundaries | [AGENTS.md](../AGENTS.md) | Current |
 | Feature status and code navigation | [Project features](./PROJECT_FEATURES.md) | Canonical current specification |
-| Buyer Portal catalog modernization | [Buyer catalog UX and analytics](./GOAL_BUYER_CATALOG_UX_ANALYTICS.md) | Current implementation scope and acceptance contract |
-| Buyer catalog UX and analytics | [Buyer catalog UX and analytics](./GOAL_BUYER_CATALOG_UX_ANALYTICS.md) | Current implementation scope and acceptance contract |
+| Buyer catalog UX and analytics | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md) | Current privacy-safe event and aggregate-reporting contract |
 | Buyer/order/inventory/invoice lifecycle | [Business lifecycles](./BUSINESS_LIFECYCLES.md) | Canonical current lifecycle reference |
 | Business API | [API guide](./API.md) and `openapi.json` | Generated spec is route authority |
 | Production release | [Deployment runbook](./DEPLOYMENT.md) | Canonical operator procedure |
@@ -98,7 +97,6 @@ for release decisions.
 | [Code review](./CODE_REVIEW.md) | Historical review | Findings, dispositions, and remediation history |
 | [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md) | Historical audit | Ordering-phase architecture outcome |
 | [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md) | Historical audit with reusable checks | Viewport findings and authenticated browser recipe |
-| [UI guidelines audit](../ui-guidelines-audit-2026-08-21.md) | Historical audit | Web interface guidelines audit and remediations |
 
 ## Provider submission artifacts
 
@@ -106,6 +104,16 @@ The [Text.lk sender-ID package README](../output/textlk-sender-id-package/README
 describes a provider application evidence bundle. It is not runtime
 configuration, does not contain credentials, and does not prove sender-ID
 approval or live delivery.
+
+## Consolidation boundaries
+
+Keep one authoritative procedure per concern. [Deployment](./DEPLOYMENT.md) is
+the only full production release, verification, and rollback procedure;
+[Production configuration](./PRODUCTION_DEPLOYMENT.md) records configuration
+and manual recovery references; [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)
+describes workflow triggers and gate ownership; and [self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md)
+describes runner trust and setup. Link to those pages instead of copying their
+commands into another Markdown file.
 
 ## Change-impact map
 

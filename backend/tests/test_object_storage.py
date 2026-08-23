@@ -37,10 +37,6 @@ async def test_object_storage_operations_handle_success_errors_and_bounded_reads
         def close(self):
             self.closed = True
 
-    class Paginator:
-        def paginate(self, **_kwargs):
-            return [{"Contents": [{"Key": "one"}]}, {"Contents": [{"Key": "two"}]}]
-
     class Client:
         def __init__(self):
             self.mode = "ok"
@@ -59,8 +55,10 @@ async def test_object_storage_operations_handle_success_errors_and_bounded_reads
                 raise ClientError({"Error": {"Code": "NoSuchKey", "Message": "missing"}}, "GetObject")
             return {"Body": self.body, "ContentType": "application/json"}
 
-        def get_paginator(self, _name):
-            return Paginator()
+        def list_objects_v2(self, **kwargs):
+            if kwargs.get("ContinuationToken"):
+                return {"Contents": [{"Key": "two"}], "IsTruncated": False}
+            return {"Contents": [{"Key": "one"}], "IsTruncated": True, "NextContinuationToken": "next"}
 
     client = Client()
 

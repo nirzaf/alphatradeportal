@@ -2,7 +2,7 @@
 
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
-> **Documentation status:** audited against the current codebase on 2026-08-22.
+> **Documentation status:** audited against the current codebase on 2026-08-23.
 > **Backend migration head:** `036_feedback_artifacts`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
@@ -53,7 +53,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 | Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
 | Email delivery | UseSend HTTPS API (production); Resend fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
 | SMS delivery | Text.lk via `sms_outbox` queue | Mandatory buyer registration OTP, invoice download links, promotional campaign broadcasts |
-| Background worker | Python async supervisor | Processes email/SMS outboxes, reservation expiry, invoice cache rendering/cleanup, staged-upload cleanup, product-image enhancement, and media enhancement jobs with recoverable claims |
+| Background worker | Python async supervisor | Processes email/SMS outboxes, catalog analytics retention, feedback-artifact cleanup, reservation expiry, invoice cache rendering/cleanup, staged-upload cleanup, product-image enhancement, and media enhancement jobs with recoverable claims |
 | Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
 | Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
 | Database | PostgreSQL 18.4 | Primary data store |
@@ -137,7 +137,7 @@ AlphaTradeBuyersPortal/
 ├── backend/                        # FastAPI backend
 │   ├── app/
 │   │   ├── main.py                 # FastAPI application, CORS, lifespan, router registration, health endpoints
-│   │   ├── worker.py               # Background worker: outboxes, reservation/invoice cleanup, Gemini jobs
+│   │   ├── worker.py               # Background worker: outboxes, analytics/feedback retention, reservation/invoice cleanup, Gemini jobs
 │   │   ├── dependencies.py         # Compatibility facade for platform auth dependencies
 │   │   ├── modules/                # Feature-owned business logic (one package per domain)
 │   │   │   ├── buyers/             # users, onboarding, profile/location validation, admin status operations, models, schemas
@@ -147,6 +147,8 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── media/              # media library CRUD/upload/enhance/sync, durable enhancement worker
 │   │   │   ├── inventory/          # services (feature-flagged stock checks/reservations)
 │   │   │   ├── reporting/          # portal/admin read models plus protected Super Admin cockpit summary
+│   │   │   ├── analytics/           # privacy-safe catalog event retention worker
+│   │   │   ├── feedback/            # authenticated feedback submissions, private artifacts, review, cleanup
 │   │   │   └── administration/     # Super Admin, business content/broadcast, system logs, runtime settings, safe database inspection
 │   │   ├── platform/               # Cross-cutting infrastructure shared by all modules
 │   │   │   ├── auth/               # JWT/JWKS verification, identity mapping, role/elevation gates, auth-service admin client
@@ -730,6 +732,11 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `RUSTFS_ACCESS_KEY` | RustFS S3 access key | `alphatrade` |
 | `RUSTFS_SECRET_KEY` | RustFS S3 secret key | – |
 | `RUSTFS_BUCKET` | Object storage bucket name | `products` |
+| `FEEDBACK_STORAGE_BUCKET` | Private object-storage bucket for feedback artifacts; must differ from `RUSTFS_BUCKET` | `feedback-private` |
+| `FEEDBACK_NOTIFICATION_EMAIL` | Internal mailbox for feedback outbox notifications | – |
+| `FEEDBACK_DIAGNOSTICS_MAX_BYTES` | Maximum canonical diagnostics payload | `262144` |
+| `FEEDBACK_ARTIFACT_ORPHAN_AGE_HOURS` / `FEEDBACK_ARTIFACT_CLEANUP_BATCH_SIZE` | Age threshold and bounded deletion batch for unreferenced feedback artifacts | `24` / `100` |
+| `FEEDBACK_ARTIFACT_CLEANUP_INTERVAL_SECONDS` | Feedback artifact reconciliation interval | `86400` |
 | `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` |
 | `RUSTFS_PUBLIC_URL` | Public CDN base URL | `http://localhost:9000` |
 | `OBJECT_STORAGE_CONNECT_TIMEOUT_SECONDS` / `OBJECT_STORAGE_READ_TIMEOUT_SECONDS` | RustFS/S3 connection and response deadlines | `5` / `15` |

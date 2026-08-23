@@ -95,7 +95,7 @@ All 21 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
-## 2. Full Catalog of Email Templates (20 Templates)
+## 2. Full Catalog of Email Templates (21 Templates)
 
 ---
 

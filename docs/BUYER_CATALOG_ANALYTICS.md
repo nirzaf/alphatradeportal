@@ -33,7 +33,7 @@ promotion links.
 
 ## Storage and retention
 
-Migration `036_feedback_artifacts` owns `catalog_analytics_events` and its
+Migration `034_catalog_analytics` owns `catalog_analytics_events` and its
 privacy-safe aggregate views. The daily worker removes records older than
 `ANALYTICS_RETENTION_DAYS` (default 400) in bounded transactions. The table is
 not exposed through the Super Admin raw-record registry or downloadable data

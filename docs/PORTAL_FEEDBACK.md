@@ -1,6 +1,7 @@
 # Portal Feedback
 
 > **Status:** Current implementation
+> **Last code audit:** 2026-08-23
 > **Owner:** Backend feedback module, shared feedback dialog, private artifacts, and Super Admin portal
 > **Migration:** `036_feedback_artifacts`
 
@@ -37,9 +38,11 @@ allowing a trusted diagnostics-only submission.
 
 Screenshots are validated, metadata-stripped, resized, and re-encoded as WebP.
 Diagnostic JSON is strictly validated, redacted server-side, wrapped with
-trusted server metadata, and canonically serialized. Both artifacts use
-unpredictable keys in the private `FEEDBACK_STORAGE_BUCKET`, which must be
-distinct from `RUSTFS_BUCKET`. No public or pre-signed URL is returned.
+trusted server metadata, and canonically serialized. The configured
+`FEEDBACK_DIAGNOSTICS_MAX_BYTES` limit is enforced before and after canonical
+serialization; the default is 256 KiB. Both artifacts use unpredictable keys
+in the private `FEEDBACK_STORAGE_BUCKET`, which must be distinct from
+`RUSTFS_BUCKET`. No public or pre-signed URL is returned.
 
 The email goes to `FEEDBACK_NOTIFICATION_EMAIL` (production value:
 `quadrtate.lk@gmail.com`). It includes feedback identity, status, user ID,
@@ -58,8 +61,14 @@ legacy-missing and diagnostics-only states, and one explicit combined status /
 internal-notes save. Unsaved drafts are preserved after recoverable errors and
 warn before closing. Submitted page paths are rendered as plain text.
 
-The artifact cleanup worker lists only the `feedback/` prefix, deletes only old
-unreferenced objects in bounded batches, and never deletes referenced objects.
+The artifact cleanup worker lists only the `feedback/` prefix, scans every
+storage page before deleting anything, and selects only the globally oldest
+eligible objects up to the configured batch size. It deletes only objects older
+than `FEEDBACK_ARTIFACT_ORPHAN_AGE_HOURS` that are not referenced by
+`feedback_attachments`; listing failures and malformed continuation responses
+fail closed, while individual delete failures do not stop the remaining
+bounded attempts. Logs contain counts and durations, never object keys or
+continuation tokens.
 
 ## Validation
 
@@ -68,5 +77,9 @@ npm run check:docs
 npm run check:api-contract
 npm run build
 python3 -m pytest -m "not integration" backend/tests
+PYTHONPATH=backend python3 -m pytest -q \
+  backend/tests/test_feedback_artifact_cleanup.py \
+  backend/tests/test_feedback_diagnostics_limits.py \
+  backend/tests/test_feedback_authorization_http.py
 pnpm --filter @alphatrade/shared run test
 ```

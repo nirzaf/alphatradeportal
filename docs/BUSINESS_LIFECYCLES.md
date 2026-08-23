@@ -1,6 +1,6 @@
 # Business Lifecycles
 
-> **Authority:** current executable lifecycle reference, audited 2026-08-21.
+> **Authority:** current executable lifecycle reference, audited 2026-08-23.
 > Backend migration head: `036_feedback_artifacts`.
 
 This document describes the business state machines implemented by the portal.
@@ -14,7 +14,7 @@ are deliberately separate concepts.
 | Buyer | Completes phone-first onboarding, submits orders, and cancels an owned order before dispatch. |
 | Admin | Reviews Buyer accounts and orders, alters quantities, records fulfilment and shipment details, and manages catalog publication. An email-OTP-verified Admin session is required. |
 | Super Admin | Uses recent elevated access for exceptional Buyer administration and approved/rejected order-decision overrides. |
-| System worker | Drains durable communication outboxes, runs product/media/upload work, expires submitted-order reservations, removes archived invoice cache objects, and commits bounded mail-transaction retention batches. |
+| System worker | Drains durable communication outboxes, runs catalog analytics retention and private feedback-artifact cleanup, runs product/media/upload work, expires submitted-order reservations, removes archived invoice cache objects, and commits bounded mail-transaction retention batches. |
 
 ## 2. Buyer identity lifecycle
 
