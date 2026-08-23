@@ -36,6 +36,11 @@ jobs:
           git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
           git checkout --detach "${GITHUB_SHA}"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Use repository Node.js runtime
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Verify runner toolchains
         run: |
           python --version

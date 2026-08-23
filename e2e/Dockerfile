@@ -1,4 +1,8 @@
+FROM node:24.19.0-bookworm-slim AS node-runtime
+
 FROM mcr.microsoft.com/playwright:v1.62.1-noble
+
+COPY --from=node-runtime /usr/local/ /usr/local/
 
 WORKDIR /workspace
 

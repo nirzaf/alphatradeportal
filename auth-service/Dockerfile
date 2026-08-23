@@ -1,4 +1,4 @@
-FROM node:22.14.0-alpine AS build
+FROM node:24.19.0-alpine AS build
 WORKDIR /workspace
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -18,7 +18,7 @@ ENV NODE_OPTIONS=--experimental-strip-types
 WORKDIR /workspace/auth-service
 CMD ["pnpm", "run", "auth:migrate"]
 
-FROM node:22.14.0-alpine AS runtime
+FROM node:24.19.0-alpine AS runtime
 WORKDIR /workspace
 ENV NODE_ENV=production
 ENV NODE_OPTIONS=--experimental-strip-types
