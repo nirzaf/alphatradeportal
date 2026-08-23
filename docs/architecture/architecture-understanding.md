@@ -2,7 +2,7 @@
 
 > **Status:** Current source model
 >
-> **Source audit:** 2026-08-20 at commit `b93342edc0ed`
+> **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
 > **Backend migration head:** `036_feedback_artifacts`
 >
@@ -63,7 +63,7 @@ and [production Compose](../../docker-compose.prod.yml).
 | Nginx | Host routing, static files, API proxy, request IDs, rate limits, CDN proxy | Public ingress; `/api/auth/*` is matched before general `/api/*` |
 | `auth-service` | Better Auth identities, sessions, OTP, EdDSA JWT/JWKS, mail/SMS provider boundary, delivery ledger | Handles SIGTERM/SIGINT, stops accepting HTTP, drains the database pool, and has a bounded forced-exit timer |
 | FastAPI `app` | Portal APIs, authorization, business transactions, health/readiness | Thin composition root; no background worker loops |
-| FastAPI `worker` | Email/SMS outbox, product-image jobs, media jobs, staged-upload cleanup, reservation expiry, invoice cache rendering/cleanup | One supervised task group; signal-driven cancellation; persisted jobs recover interrupted claims |
+| FastAPI `worker` | Email/SMS outbox, catalog-analytics retention, private feedback-artifact reconciliation, product-image jobs, media jobs, staged-upload cleanup, reservation expiry, invoice cache rendering/cleanup | One supervised task group; signal-driven cancellation; persisted jobs recover interrupted claims |
 | PostgreSQL 18.4 | Shared identity, portal, commerce, audit, queue, and reporting data | Alembic for FastAPI schema; Better Auth migration for auth schema |
 | RustFS | S3-compatible originals and generated media | Bounded SDK timeouts and attempts; database/storage compensation is explicit |
 | Loki, Vector, Grafana | Structured log collection, retention, search, and operator dashboards | Loopback-only operator services in production |
@@ -182,16 +182,19 @@ transactions. Buyer and Order lifecycle writes enqueue durable email/SMS rows
 atomically, and the worker performs delivery afterward. Invoice cache deletion
 is also post-commit and retryable; database revocation remains authoritative.
 
-The dedicated worker supervises seven independent loops:
+The dedicated worker supervises nine independent loops:
 
 1. email and SMS outbox flush;
 2. product-image enhancement;
 3. media-library enhancement;
 4. staged-upload cleanup;
 5. order-reservation expiry;
-6. pending-cache invoice rendering and archived `invoice-object-cleanup`.
+6. pending-cache invoice rendering and archived `invoice-object-cleanup`;
 7. bounded `mail-transaction-retention` cleanup with one committed SQL batch per
-   transaction.
+   transaction;
+8. bounded `catalog-analytics-cleanup` retention; and
+9. paginated `feedback-artifact-cleanup`, which scans private storage to
+   completion before deleting only old, unreferenced objects.
 
 Email/SMS claims use short transactions and lock-safe claiming. Delivery uses
 detached sessions, records success/failure afterward, recovers rows left in
@@ -226,7 +229,9 @@ check, then adds non-negative invoice version and revocation time. Migration 031
 adds the privacy-bounded, idempotent useSend mail transaction event ledger;
 migration 032 adds sanitized correlation metadata and search indexes. Migration
 033 replaces legacy catalog categories and reassigns existing products without
-an approved mapping to `GENERAL HOUSEHOLDS`.
+an approved mapping to `GENERAL HOUSEHOLDS`. Migration 034 adds privacy-safe
+catalog analytics, migration 035 adds portal feedback metadata, and migration
+036 adds private artifact metadata/status constraints.
 
 These database constraints complement, rather than replace, route and service
 validation. The database pool has configurable acquisition and connection

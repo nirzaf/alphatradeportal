@@ -1,7 +1,7 @@
 # Production configuration reference
 
 > **Status:** Current source-controlled production reference
-> **Last code audit:** 2026-08-22
+> **Last code audit:** 2026-08-23
 > **Backend migration head:** `036_feedback_artifacts`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
@@ -34,7 +34,7 @@ rewrite except for auth-service routes.
 | `migrate` | `ckc-migrate-1` | Alembic one-shot migration |
 | `auth-service` | `alphatrade-auth` | Better Auth/Hono; Docker health probes process `/health` |
 | `app` | `alphatrade-app` | FastAPI; Docker health probes dependency readiness |
-| `worker` | `ckc-worker-1` | Dedicated background supervisor; Docker healthcheck intentionally disabled |
+| `worker` | `ckc-worker-1` | Dedicated background supervisor for outbox, analytics retention, feedback-artifact reconciliation, enhancement, expiry, and invoice cleanup; Docker healthcheck intentionally disabled |
 | `rustfs` | `alphatrade-rustfs` | S3-compatible object storage; healthcheck enabled |
 | `nginx` | `alphatrade-nginx` | Static assets and reverse proxy; no Docker healthcheck |
 | `loki` | `alphatrade-loki` | Log store; observability profile |
@@ -110,6 +110,11 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ### Object storage and image processing
 
 - RustFS credentials and `RUSTFS_PUBLIC_URL` remain server-side.
+- `FEEDBACK_STORAGE_BUCKET` is a separate private bucket for feedback
+  artifacts; cleanup scans paginated `feedback/` objects and deletes only old
+  unreferenced objects within its configured batch limit.
+- `FEEDBACK_DIAGNOSTICS_MAX_BYTES` bounds the canonical stored diagnostic JSON;
+  `FEEDBACK_NOTIFICATION_EMAIL` remains an internal server-side setting.
 - `GEMINI_API_KEY` remains server-side and may be absent when enhancement is
   disabled.
 - RustFS currently uses `rustfs/rustfs:latest`. Record the resolved digest for
@@ -118,7 +123,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `036_feedback_artifacts`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`.
+The current Alembic head is `036_feedback_artifacts`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`; migration 034 adds privacy-safe catalog analytics; migration 035 adds portal feedback metadata; and migration 036 adds private feedback-artifact metadata/status constraints.
 
 Verify source and live migration state:
 

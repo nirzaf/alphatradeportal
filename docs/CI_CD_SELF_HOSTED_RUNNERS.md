@@ -1,7 +1,7 @@
 # Self-hosted CI and production runners
 
 > **Status:** Current runner trust and workflow reference
-> **Last code audit:** 2026-08-22
+> **Last code audit:** 2026-08-23
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -135,38 +135,13 @@ There is no `workflow_dispatch` production path. Pull-request CI cannot deploy.
 Re-running the upstream or deployment job must continue to use the same
 reviewed SHA.
 
-## Exact production release behavior
+## Deployment procedure ownership
 
-The wrapper:
-
-1. Archives, hashes, uploads, and re-verifies the exact SHA.
-2. Extracts to `/opt/ckc-deploy-staging/<sha>`.
-3. Validates the live root-only `.env` with staged code.
-4. Writes staged release metadata and validates staged Compose.
-5. Builds staged source before live mutation.
-6. Creates a previous-source snapshot under `/opt/ckc/deploy-backups/`.
-7. Activates with protected `rsync -a --delete`, preserving secrets,
-   certificates, backups, and data paths.
-8. Writes `/opt/ckc/.deployed-commit`.
-9. Starts the `ckc` project with observability and no build; Compose runs its
-   migration dependencies.
-10. Gates public API readiness, app health, auth health, and buyer HTTP 200.
-
-The source snapshot is not a PostgreSQL or RustFS backup. CD does not run
-`pg_dump`, Alembic downgrade, or database restore.
-
-## Failure and rollback semantics
-
-- Failure before activation leaves the live tree unchanged.
-- Failure after activation triggers automatic restoration of the previous
-  source snapshot, rebuild, stack restart, and public readiness check.
-- The workflow remains failed even when rollback succeeds.
-- If automatic rollback fails, the wrapper identifies the source archive for
-  incident recovery.
-- Database schema and data are never automatically rolled back.
-
-Do not describe the process as retaining or switching image tags. Current
-rollback rebuilds the previous source snapshot.
+The production runner's only application action is invoking the reviewed
+exact-SHA deploy wrapper. The complete staged build, health gates, rollback
+boundary, backup precautions, and post-release evidence are maintained once in
+the [production deployment runbook](./DEPLOYMENT.md). Do not copy those steps
+into runner documentation or manually overlay source on the VPS.
 
 ## Automated versus manual verification
 

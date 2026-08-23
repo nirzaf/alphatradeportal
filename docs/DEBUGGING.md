@@ -1,7 +1,7 @@
 # Debugging and incident diagnosis
 
 > **Status:** Current read-only diagnosis guide
-> **Last code audit:** 2026-08-22
+> **Last code audit:** 2026-08-23
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Reliability contract:** [Reliability](./RELIABILITY.md)
 
@@ -123,6 +123,8 @@ test.
 | Buyer remains logged in after restriction | Current `portal_users.status`, request ID, and auth cleanup log | Portal API denial is authoritative; distinguish expected stale browser cookie from failed post-commit session revocation |
 | Invoice link unexpectedly unavailable | Order status, `invoice_version`, `invoice_revoked_at`, asset status | Compare token version without logging the token; cancelled/rejected invoices must stay unavailable |
 | Revoked invoice object still present | Archived `media_assets` invoice row and invoice-cleanup worker logs | Verify business revocation first, then retryable object cleanup; never reactivate the invoice |
+| Feedback screenshot/diagnostics missing | `feedback_entries.artifact_status`, attachment rows, and feedback worker summary | Verify the private bucket and attachment reference first; do not infer a missing object from a failed cleanup scan |
+| Feedback artifact cleanup reports a listing failure | Worker summary/error classification and storage service health | Treat incomplete pagination as fail-closed; rerun after storage availability is restored and do not delete manually |
 | Inventory drift | Runtime effective `enable_inventory`, order lines, product stock/reserved values | Confirm one lifecycle path and full reservation semantics; do not infer behavior from static env alone |
 | Email/SMS delayed | Outbox status, attempt, due time, safe provider code | Distinguish queued, claimed, failed, and provider-accepted states |
 | Image/media/invoice cleanup job stuck | Job/asset status, attempt or archive timestamps | Check direct worker logs and stale-lease/archived-object recovery |

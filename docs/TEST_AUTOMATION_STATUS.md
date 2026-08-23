@@ -1,7 +1,7 @@
 # Test Automation Status
 
 > **Status:** Current implementation record
-> **Last updated:** 2026-08-21
+> **Last updated:** 2026-08-23
 
 This document records the executable test gates and the remaining operational
 boundary. The two supplied pre-change planning documents remain historical
@@ -37,7 +37,9 @@ Lifecycle-specific fast coverage includes the complete Buyer transition matrix
 (`test_inventory_lifecycle.py`), current-version invoice access and stale-token
 rejection (`test_invoices.py`), category guards (`test_product_routes.py`), and
 canonical worker/route delegation (`test_orders.py`,
-`test_reservation_expiry.py`). Docker-backed PostgreSQL remains the authority
+`test_reservation_expiry.py`). Feedback hardening has dedicated authorization,
+diagnostics-limit, object-storage pagination, and cleanup tests. Docker-backed
+PostgreSQL remains the authority
 for constraints and concurrent row-lock behavior.
 
 The 2026-08-20 local baseline and enforced floors are:

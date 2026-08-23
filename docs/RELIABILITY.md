@@ -1,7 +1,7 @@
 # Reliability contract and failure model
 
 > **Status:** Current implemented guarantees and known gaps
-> **Last code audit:** 2026-08-22
+> **Last code audit:** 2026-08-23
 > **Backend migration head:** `036_feedback_artifacts`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
@@ -35,6 +35,7 @@ authoritative.
 | Reservation expiry authority | Expiry selects only stale submitted orders with `inventory_reservation_active IS TRUE`, independent of the current runtime flag, and delegates cancellation to the canonical lifecycle | False markers are inert; the database rejects NULL ownership markers |
 | Account restriction | Current portal status blocks APIs immediately; remote session revocation happens after commit | Auth-service cleanup failure leaves the account blocked and is logged |
 | Invoice revocation | Current order state, revocation timestamp, and version are checked on every download; archived object deletion retries in a worker | Cache cleanup failure cannot restore invoice validity |
+| Feedback artifacts | Authenticated submissions persist database metadata and private diagnostics/screenshot objects transactionally; cleanup scans paginated storage completely, deletes only old unreferenced objects, and fails closed on incomplete listing | Object-storage listing or deletion failures require worker retry/observation; feedback content remains private and is not included in logs |
 | Database constraints | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028 | Constraints do not replace service authorization or state-machine rules |
 | Durable background work | PostgreSQL claims/leases, attempt counts, due times, terminal states, and stale-claim recovery | Worker has no Docker healthcheck |
 | Provider failure | Bounded calls, safe error classification, persisted retry state | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it |
@@ -91,6 +92,12 @@ Archived invoice assets form a durable cleanup queue. The invoice cleanup loop
 uses `SKIP LOCKED`; successful object deletion marks the asset deleted, while a
 storage failure leaves it archived for a later sweep. Order/invoice revocation
 commits before this provider operation.
+
+Feedback artifacts use the same post-commit storage boundary but have no
+database cleanup queue. The feedback worker completes the bounded storage scan
+before attempting deletes, compares object keys against the attachment
+reference set, and never treats a truncated listing without a continuation
+token as safe to reconcile.
 
 The worker supervises its loops and handles SIGTERM/SIGINT, but Docker health is
 disabled because it is not an HTTP process. Reliability evidence for the worker

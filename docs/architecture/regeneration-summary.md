@@ -2,7 +2,7 @@
 
 > **Status:** Current procedure
 >
-> **Last source audit:** 2026-08-21
+> **Last source audit:** 2026-08-23
 >
 > **Current migration baseline:** `036_feedback_artifacts`
 >

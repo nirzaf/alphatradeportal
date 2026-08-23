@@ -130,7 +130,8 @@ documentation map, and [docs/API.md](docs/API.md) for the API reference.
   provider outbox in one request-scoped PostgreSQL transaction. Provider I/O
   never belongs inside the business transaction.
 - **Background flow:** dedicated `backend/app/worker.py` supervises email/SMS
-  outbox, product-image, media, staged-upload cleanup, reservation-expiry, and
+  outbox, catalog-analytics retention, private feedback-artifact cleanup,
+  product-image, media, staged-upload cleanup, reservation-expiry, and
   invoice-cache rendering/cleanup loops. Claims use `SKIP LOCKED` or leases;
   failures persist attempt/due/error; stale claims are recoverable; terminal
   email and SMS use the audited retry.

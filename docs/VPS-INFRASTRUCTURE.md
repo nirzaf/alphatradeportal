@@ -1,7 +1,7 @@
 # VPS infrastructure and isolation model
 
 > **Status:** Current source-controlled topology; live state requires observation
-> **Last code audit:** 2026-08-22
+> **Last code audit:** 2026-08-23
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -49,7 +49,9 @@ The app port 8000 should be removed by a future production override; until then
 the host firewall must block public access.
 
 Portal feedback is stored in the AlphaTrade PostgreSQL database and delivered
-through the existing worker-owned email outbox. The VPS exposes no feedback
+through the existing worker-owned email outbox. The worker also reconciles
+private feedback artifacts using a complete paginated storage scan before any
+bounded deletion attempts. The VPS exposes no feedback
 files, message archives, or provider credentials through the Super Admin portal;
 `FEEDBACK_NOTIFICATION_EMAIL` and `FEEDBACK_STORAGE_BUCKET` remain root-only
 environment settings, and the feedback bucket is never exposed through the

@@ -32,6 +32,9 @@ const markdownFiles = gitLines(
   "--",
   "*.md",
 ).filter((relativePath) => !["docs/GOAL.md", "docs/GOAL_BUYER_CATALOG_UX_ANALYTICS.md"].includes(relativePath)).sort();
+const presentMarkdownFiles = markdownFiles.filter((relativePath) =>
+  existsSync(resolve(repositoryRoot, relativePath)),
+);
 const failures = [];
 const warnings = [];
 
@@ -44,7 +47,7 @@ const documentationIndex = existsSync(documentationIndexPath)
   ? readFileSync(documentationIndexPath, "utf8")
   : "";
 
-for (const relativePath of markdownFiles) {
+for (const relativePath of presentMarkdownFiles) {
   const absolutePath = resolve(repositoryRoot, relativePath);
   const markdown = readFileSync(absolutePath, "utf8");
   let insideFence = false;

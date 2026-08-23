@@ -2,7 +2,7 @@
 
 > **Status:** Current executable-check guide
 >
-> **Last source audit:** 2026-08-21
+> **Last source audit:** 2026-08-23
 >
 > **Expected migration head:** `036_feedback_artifacts`
 >
@@ -83,7 +83,7 @@ The source invariants behind these checks are:
 | Invariant | Controlling source |
 | --- | --- |
 | FastAPI root has no worker loops | [FastAPI composition root](../../backend/app/main.py) |
-| One worker supervises outbox, product image, media, upload cleanup, reservation expiry, invoice cleanup, and bounded mail-transaction retention cleanup | [Worker composition root](../../backend/app/worker.py) |
+| One worker supervises outbox, catalog-analytics retention, paginated feedback-artifact cleanup, product image, media, upload cleanup, reservation expiry, invoice cleanup, and bounded mail-transaction retention cleanup | [Worker composition root](../../backend/app/worker.py) |
 | Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable | [Notification outbox](../../backend/app/modules/notifications/outbox.py) |
 | Pool/connect/command/readiness timeouts are explicit | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
 | RustFS requests have bounded SDK timeouts and attempts | [Object storage](../../backend/app/platform/storage/object_storage.py) |
