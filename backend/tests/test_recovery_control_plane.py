@@ -45,6 +45,29 @@ def test_controller_exposes_sanitized_summary_and_fixed_operations(tmp_path, mon
     assert controller.handle({"operation": "start_operation", "name": "rm -rf /"}) == {"ok": False, "error": "OPERATION_NOT_ALLOWED"}
 
 
+def test_controller_includes_fresh_storage_health_checks(tmp_path, monkeypatch):
+    controller = load_controller()
+    status_dir = tmp_path / "status"
+    status_dir.mkdir()
+    for name in ("postgres-last-success.json", "rustfs-last-success.json", "verification-last-success.json", "media-reference-last-success.json"):
+        write_status(status_dir, name)
+    checked_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    (status_dir / "storage-health.json").write_text(json.dumps({
+        "checkedAt": checked_at,
+        "rootDisk": {"status": "degraded"},
+        "ciCache": {"status": "healthy"},
+    }), encoding="utf-8")
+    monkeypatch.setattr(controller, "STATUS_DIR", status_dir)
+    monkeypatch.setattr(controller, "RECOVERY_DIR", status_dir / "recovery-points")
+    monkeypatch.setattr(controller, "JOB_DIR", status_dir / "jobs")
+
+    summary = controller.handle({"operation": "summary"})
+    checks = {item["name"]: item for item in summary["checks"]}
+    assert summary["status"] == "degraded"
+    assert checks["root-disk"]["status"] == "degraded"
+    assert checks["ci-docker-cache"]["status"] == "healthy"
+
+
 def test_controller_stages_and_validates_only_verified_recovery_points(tmp_path, monkeypatch):
     controller = load_controller()
     recovery_dir = tmp_path / "recovery-points"

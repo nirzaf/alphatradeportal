@@ -21,6 +21,8 @@ jobs:
     name: Full release gate
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 90
+    env:
+      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
       - name: Clean workspace
         run: |
@@ -58,6 +60,12 @@ jobs:
           python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
           pnpm install --frozen-lockfile
           pnpm exec playwright install chromium
+      - name: Protect the active CI Docker workload from scheduled cleanup
+        run: |
+          docker run -d --pull=missing \
+            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
+            --label com.alphatrade.ci.lock=true \
+            alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run documentation, contract, and build checks
         run: |
           npm run check:docs
@@ -86,6 +94,9 @@ jobs:
       - name: Remove workspace state
         if: always()
         run: |
+          if [ -x scripts/cleanup-ci-run.sh ]; then
+            scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
+          fi
           rm -f .env .env.ci .env.test || true
           if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi
 
@@ -94,6 +105,8 @@ jobs:
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 60
     continue-on-error: true
+    env:
+      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
       - name: Clean workspace
         run: |
@@ -119,6 +132,12 @@ jobs:
           npm install --global pnpm@10.32.1
           pnpm install --frozen-lockfile
           pnpm exec playwright install chromium
+      - name: Protect the active CI Docker workload from scheduled cleanup
+        run: |
+          docker run -d --pull=missing \
+            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
+            --label com.alphatrade.ci.lock=true \
+            alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run quarantine suite
         run: npm run test:e2e:quarantine
       - name: Upload quarantine artifacts
@@ -134,4 +153,7 @@ jobs:
       - name: Remove workspace state
         if: always()
         run: |
+          if [ -x scripts/cleanup-ci-run.sh ]; then
+            scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
+          fi
           if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi

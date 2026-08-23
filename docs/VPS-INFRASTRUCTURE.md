@@ -260,6 +260,19 @@ reference reports are successful. A full media reconcile also writes a
 deterministic RustFS manifest checksum. Missing checksums produce an incomplete
 point that cannot be staged.
 
+Storage accumulation prevention uses two additional root-owned timers:
+
+| Unit | Cadence | Scope |
+| --- | --- | --- |
+| `alphatrade-storage-maintenance.timer` | Daily at 03:45 UTC with randomized delay | Dedicated `ci-dind` images/build cache older than 24 hours and AlphaTrade deployment source archives beyond the newest five |
+| `alphatrade-storage-health.timer` | Every 15 minutes | Root filesystem usage and dedicated CI cache size; writes bounded metadata and sends state-transition/recovery email alerts |
+
+Root disk thresholds are warning at 70%, critical at 80%, and emergency at
+90%. Dedicated CI cache thresholds are 20, 30, and 40 GiB. Fresh storage
+metadata is added to the Super Admin Backup & Recovery summary. Cleanup uses a
+global maintenance lock, skips active CI workloads, and never runs a host-wide
+Docker prune or accesses the co-located L4L stack.
+
 ## Read-only operational snapshot
 
 Run from `/opt/ckc` without shell tracing:

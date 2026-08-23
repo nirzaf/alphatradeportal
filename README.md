@@ -672,6 +672,8 @@ Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERAT
 | `npm run test:coverage` | Enforce service and changed-line coverage floors |
 | `npm run test:ci` | Run the complete local release gate, including documentation checks |
 | `npm run test:operational` | Execute the PostgreSQL backup/restore drill; exercises the test RustFS bucket and reference checks when Docker is available |
+| `npm run storage:health` | Record root-disk and dedicated CI-cache health and send a transition/recovery alert when configured |
+| `npm run storage:cleanup` | Run the guarded cleanup limited to the dedicated AlphaTrade CI Docker daemon and deployment source-backup retention |
 | `npm run backup:postgres` | Create an encrypted historical PostgreSQL archive and `rclone copy` it off-host (`scripts/backup-postgres-archive.sh`) |
 | `npm run backup:media` | Recent append-preserving RustFS → SharePoint copy (`--max-age 48h --no-traverse`) |
 | `npm run backup:media:reconcile` | Full append-preserving RustFS → SharePoint reconcile without an age filter |

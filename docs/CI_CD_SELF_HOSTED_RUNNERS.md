@@ -198,6 +198,16 @@ automate this evidence.
 - Never mount the VPS Docker socket or `/opt/ckc/.env` into either runner.
 - Do not use global Docker cleanup on the shared production VPS.
 
+Each CI job sets a unique `alphatrade-ci-<run>-<job>` Compose project and keeps
+a labeled workload sentinel running while Docker-backed work is active. The
+always-run teardown calls `scripts/cleanup-ci-run.sh`, which removes only that
+job's test stack, volumes, sentinel, and Compose-labeled images. The host's
+daily `alphatrade-storage-maintenance.timer` operates only inside the dedicated
+`ci-dind` daemon, refuses to prune while a live workload is present, removes
+stale sentinels and disposable test containers after three hours, prunes
+unused dedicated-daemon containers, networks, volumes and aged images, and
+keeps 10 GiB of BuildKit cache. It never prunes the shared host Docker daemon.
+
 ## Reproducibility caveat
 
 The application images are built from the exact staged commit, but the base

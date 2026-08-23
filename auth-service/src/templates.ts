@@ -22,6 +22,7 @@ export const MAIL_TEMPLATE_NAMES = [
   "promo-new-products",
   "promo-promotional-offers",
   "feedback-notification",
+  "system-alert",
 ] as const;
 
 export type MailTemplate = typeof MAIL_TEMPLATE_NAMES[number];
@@ -213,6 +214,13 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     preheader: "A new feedback submission requires Super Admin review.",
     message: "A feedback submission has been received from an Alpha Trade Centre portal user. Review the details below.",
     actionLabel: "Open feedback in Super Admin Portal",
+  },
+  "system-alert": {
+    subject: "AlphaTradeCentre system alert",
+    title: "Storage health requires attention",
+    preheader: "An AlphaTradeCentre operational storage threshold changed.",
+    message: "The automated storage monitor detected a health-state change. Review the verified details below and open Backup & Recovery for current operational status.",
+    actionLabel: "Open Backup & Recovery",
   },
 };
 
@@ -485,6 +493,20 @@ function templateDetails(template: MailTemplate, data: TemplateData, language: S
     details.push(["Diagnostic events", diagnosticEventCount || "0"]);
     if (clientReleaseSha) details.push(["Client release", clientReleaseSha]);
   }
+  if (template === "system-alert") {
+    const severity = readableStatus(stringValue(data.severity) || "unknown");
+    details.push(["Severity", severity]);
+    const rootDiskUsage = stringValue(data.rootDiskUsage);
+    const diskAvailable = stringValue(data.diskAvailable);
+    const ciCacheUsage = stringValue(data.ciCacheUsage);
+    const checkedAt = stringValue(data.checkedAt);
+    const recommendedAction = stringValue(data.recommendedAction);
+    if (rootDiskUsage) details.push(["Root disk usage", rootDiskUsage]);
+    if (diskAvailable) details.push(["Disk available", diskAvailable]);
+    if (ciCacheUsage) details.push(["CI cache usage", ciCacheUsage]);
+    if (checkedAt) details.push(["Checked at", checkedAt]);
+    if (recommendedAction) details.push(["Recommended action", recommendedAction]);
+  }
   return details;
 }
 
@@ -531,6 +553,10 @@ function dynamicSubject(template: MailTemplate, definition: TemplateDefinition, 
     const category = safeHeaderValue(readableStatus(stringValue(data.category) || "general"));
     const subject = safeHeaderValue(stringValue(data.subject)) || "Feedback received";
     return `[AlphaTradeCentre Feedback] ${sourceLabel} · ${category} · ${subject}`.slice(0, 180);
+  }
+  if (template === "system-alert") {
+    const severity = safeHeaderValue(readableStatus(stringValue(data.severity) || "unknown"));
+    return `[AlphaTradeCentre System] Storage ${severity}`.slice(0, 180);
   }
   return definition.subject;
 }

@@ -48,7 +48,7 @@ addresses, user-agent strings, or click URL query parameters/fragments.
 
 ## 1. Global Email Design System & Branding Shell
 
-All 21 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
+All 22 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
 
 ### Brand Tokens & Colors
 - **Primary Brand Red (`BRAND_RED`)**: `#ed1c24` (Top border accent, CTA buttons, highlight badges)
@@ -413,6 +413,15 @@ All 21 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
+#### 22. `system-alert`
+* **Purpose:** Internal operational alert emitted when automated host storage health changes state or recovers.
+* **Dynamic Subject:** `[AlphaTradeCentre System] Storage Critical`
+* **Structured Details Box:** Severity, root disk usage, available disk, dedicated CI cache usage, check time, and recommended action.
+* **Action Button:** `Open Backup & Recovery` links to the Super Admin portal.
+* **Data Fields:** `severity`, `rootDiskUsage`, `diskAvailable`, `ciCacheUsage`, `checkedAt`, `recommendedAction`, `url`
+
+---
+
 ## 3. Data Fields Summary Matrix
 
 | Template Name | `name` | `code` | `url` | `businessName` | `orderNumber` | `status` | `reason` |
@@ -438,6 +447,7 @@ All 21 email templates share a responsive HTML email shell designed to render cl
 | `promo-new-products` | ✓ | — | — | ✓ | — | — | — |
 | `promo-promotional-offers` | ✓ | — | — | ✓ | — | — | — |
 | `feedback-notification` | — | — | ✓ | ✓ | — | — | — |
+| `system-alert` | ✓ | — | ✓ | — | — | — | — |
 
 ---
 

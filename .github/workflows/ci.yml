@@ -18,6 +18,8 @@ jobs:
     name: Repository checks
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 45
+    env:
+      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
       - name: Clean workspace
         run: |
@@ -46,6 +48,12 @@ jobs:
           python --version
           node --version
           npm --version
+      - name: Protect the active CI Docker workload from scheduled cleanup
+        run: |
+          docker run -d --pull=missing \
+            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
+            --label com.alphatrade.ci.lock=true \
+            alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Create isolated Python environment
         run: |
           python -m venv .runner-cache/ci-venv
@@ -107,5 +115,8 @@ jobs:
       - name: Remove workspace secrets and generated state
         if: always()
         run: |
+          if [ -x scripts/cleanup-ci-run.sh ]; then
+            scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
+          fi
           rm -f .env .env.ci .env.test || true
           if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi

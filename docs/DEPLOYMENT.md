@@ -138,10 +138,32 @@ The deployment wrapper performs these operations:
     `--no-build`. Compose dependency conditions run `auth-migrate` and `migrate`
     before dependent services become available.
 12. Performs the automated health gates below.
+13. After readiness succeeds and automatic rollback is no longer required,
+    keeps the five newest valid `pre-<sha>.tar.gz` source snapshots and removes
+    older deployment source archives. Database, media, secrets, certificates,
+    and unrelated files are never retention targets.
 
 The protected `rsync --delete` is intentional: it removes obsolete tracked
 source while preserving production-only secrets, backups, certificates, and
 data paths. Do not replace it with an unprotected sync or a tar overlay.
+
+## Storage maintenance installation
+
+After the release containing the storage controls is active, install the
+root-owned timers once from `/opt/ckc`:
+
+```bash
+sudo /opt/ckc/scripts/install-storage-maintenance.sh
+systemctl list-timers --all 'alphatrade-storage-*'
+```
+
+The daily maintenance job is scoped to the dedicated AlphaTrade CI
+Docker-in-Docker daemon and deployment source archives. The 15-minute health
+job records root-disk and CI-cache metadata in `/var/lib/ckc-backup` and sends
+a transition/recovery email through the existing auth-service mail boundary.
+Set `STORAGE_ALERT_EMAIL` in the root-only production `.env`, or the monitor
+falls back to `FEEDBACK_NOTIFICATION_EMAIL`. No AWS credentials are installed
+on the VPS and no custom CloudWatch metrics are emitted.
 
 ## Automated health gates
 

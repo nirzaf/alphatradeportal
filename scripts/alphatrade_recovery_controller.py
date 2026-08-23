@@ -89,6 +89,23 @@ def status_report(filename: str, warning: int, critical: int) -> dict[str, Any]:
     return {"name": filename.removesuffix(".json"), "status": level, "completedAt": completed, "ageSeconds": age, "warningAfterSeconds": warning, "criticalAfterSeconds": critical}
 
 
+def storage_status_reports() -> list[dict[str, Any]]:
+    payload = read_json(STATUS_DIR / "storage-health.json")
+    if not payload:
+        return []
+    checked_at = payload.get("checkedAt")
+    checked_epoch = safe_timestamp(checked_at)
+    age = max(0, int(time.time() - checked_epoch)) if checked_epoch is not None else None
+    reports: list[dict[str, Any]] = []
+    for name, key in (("root-disk", "rootDisk"), ("ci-docker-cache", "ciCache")):
+        component = payload.get(key)
+        status = component.get("status") if isinstance(component, dict) else "unknown"
+        if status not in {"healthy", "degraded", "critical"} or age is None or age > 1_800:
+            status = "unknown"
+        reports.append({"name": name, "status": status, "completedAt": checked_at, "ageSeconds": age, "warningAfterSeconds": 900, "criticalAfterSeconds": 1_800})
+    return reports
+
+
 def summary() -> dict[str, Any]:
     checks = [
         status_report("postgres-last-success.json", 7_200, 14_400),
@@ -96,6 +113,7 @@ def summary() -> dict[str, Any]:
         status_report("verification-last-success.json", 86_400, 172_800),
         status_report("media-reference-last-success.json", 86_400, 172_800),
     ]
+    checks.extend(storage_status_reports())
     levels = {item["status"] for item in checks}
     overall = "critical" if "critical" in levels else "unknown" if "unknown" in levels else "degraded" if "degraded" in levels else "healthy"
     quarantine = read_json(STATUS_DIR / "recovery-quarantine.json")

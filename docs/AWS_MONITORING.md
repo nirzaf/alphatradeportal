@@ -13,8 +13,8 @@ from the application release workflow.
 The operator script at `infra/aws/deploy-monitoring.sh` is idempotent and
 provisions:
 
-- `/alphatrade/production`, with 14-day retention, four log metric filters,
-  and four SNS-backed alarms;
+- `/alphatrade/production`, with 14-day retention for the optional critical-log
+  forwarding path;
 - the standard SNS topic `alphatrade-production-alerts`;
 - the 128 MB arm64 Lambda `alphatrade-external-health-check`, with a 14-day
   function-log retention policy;
@@ -24,6 +24,12 @@ provisions:
 
 The email subscription is separate from the infrastructure health of the
 topic. It remains unusable until the endpoint owner confirms the SNS email.
+
+Host disk and dedicated CI-cache alerts do not require AWS credentials or
+custom CloudWatch metrics. `alphatrade-storage-health.timer` sends transition
+and recovery notifications through AlphaTrade's existing transactional mail
+boundary. The outside-in Lambda/SNS alarm remains the independent alert path
+when the VPS or application mail path is unavailable.
 
 ## Provision or update
 
