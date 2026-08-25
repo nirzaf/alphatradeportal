@@ -34,7 +34,8 @@ unrelated `l4l` Compose project outside the CircleCI workspace.
 The release checks are separate CircleCI steps so a slow stage remains visible
 and cannot hide later diagnostics behind the provider's per-step log limit. The
 integration and E2E Compose runners also use quiet image builds on CI; failed
-runs still retain their scoped Compose state and service logs as test artifacts.
+runs redirect the complete build transcript to the scoped test artifacts and
+retain their Compose state and service logs as test artifacts.
 
 ## CircleCI project setup
 
