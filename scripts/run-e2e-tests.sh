@@ -23,7 +23,12 @@ compose=(docker compose -p "$project_name" -f "$compose_file")
 
 compose_build() {
   if [ "${CI:-}" = "true" ]; then
-    "${compose[@]}" build --quiet "$@"
+    build_log="$artifacts_dir/compose-build.log"
+    mkdir -p "$artifacts_dir"
+    if ! "${compose[@]}" build --quiet "$@" >> "$build_log" 2>&1; then
+      tail -n 200 "$build_log"
+      return 1
+    fi
   else
     "${compose[@]}" build "$@"
   fi
