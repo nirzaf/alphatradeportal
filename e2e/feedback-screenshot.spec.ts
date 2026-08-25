@@ -16,7 +16,7 @@ test("@regression Buyer feedback captures a sanitized Tailwind 4 screenshot", as
   await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
   await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
 
-  await page.getByRole("button", { name: /E2E Active Buyer/i }).click();
+  await page.getByRole("button", { name: /Active Buyer/i }).click();
   await page.getByRole("menuitem", { name: "Send feedback" }).click();
 
   await expectScreenshotReady(page);
