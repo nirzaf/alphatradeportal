@@ -58,7 +58,7 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
   `backend/app/modules/administration/runtime_settings.py`. Fulfilment edits do
   not mutate stock; dispatch deducts the shipped quantity and clears the full
   current order reservation.
-- All auth and business email is centralized in `auth-service/src/mailer.ts`. FastAPI calls `/internal/mail/send` via `INTERNAL_MAIL_TOKEN` (`backend/app/platform/email/service.py`); the auth service selects `MAIL_PROVIDER=resend` or the supported SMTP fallback. Production currently uses the Resend HTTPS API. Never expose provider credentials to the browser or commit them.
+- All auth and business email is centralized in `auth-service/src/mailer.ts`. FastAPI calls `/internal/mail/send` via `INTERNAL_MAIL_TOKEN` (`backend/app/platform/email/service.py`); production selects the UseSend HTTPS API as the primary provider (`MAIL_PROVIDER=usesend`) and falls back to Resend when configured (`MAIL_FALLBACK_PROVIDER=resend`). SMTP remains a supported development/rollback transport. Never expose provider credentials to the browser or commit them.
 - Nginx must match `/api/auth/*` before the general `/api/*` location: auth traffic proxies to `auth-service:3000`, all other application API traffic proxies to FastAPI. Frontends derive the API origin from `VITE_API_URL` or `VITE_BASE_DOMAIN`; do not hard-code a base domain in executable source.
 - `docs/PROJECT_FEATURES.md` is the authoritative spec; its §22 (status matrix) and §24 (navigation guide) must be updated in the same merge as any feature change.
 - Every tracked Markdown file must be indexed by `docs/README.md`. Run
