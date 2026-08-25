@@ -21,6 +21,14 @@ artifacts_dir="$repo_dir/test-artifacts"
 project_name="${COMPOSE_PROJECT_NAME:-alphatrade-test}"
 compose=(docker compose -p "$project_name" -f "$compose_file")
 
+compose_build() {
+  if [ "${CI:-}" = "true" ]; then
+    "${compose[@]}" build --quiet "$@"
+  else
+    "${compose[@]}" build "$@"
+  fi
+}
+
 cleanup() {
   exit_code=$?
   if [ "$exit_code" -ne 0 ]; then
@@ -37,7 +45,7 @@ cleanup() {
 trap cleanup EXIT
 
 "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
-"${compose[@]}" build test-migrate test-auth-migrate test-seed test-auth test-app test-rustfs-init test-e2e
+compose_build test-migrate test-auth-migrate test-seed test-auth test-app test-rustfs-init test-e2e
 "${compose[@]}" up -d --wait test-db test-mailpit test-resend-failure test-rustfs
 "${compose[@]}" run --rm --no-deps test-migrate
 "${compose[@]}" run --rm --no-deps test-auth-migrate

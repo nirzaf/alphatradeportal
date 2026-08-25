@@ -14,7 +14,12 @@ wrapper. The VPS-hosted GitHub Actions runners remain provisioned but idle.
 
 ```text
 CircleCI checkout at CIRCLE_SHA1
-  -> full documentation/build/coverage/integration/blocking-E2E gate
+  -> documentation/localization gate
+  -> API contract gate
+  -> build gate
+  -> coverage gate
+  -> PostgreSQL integration gate
+  -> blocking-E2E gate
   -> warn-only quarantine E2E evidence
   -> deploy job only on main
   -> exact SHA to infra/github-runners/deploy-commit
@@ -25,6 +30,11 @@ The deploy job does not rebuild a branch tip, access the VPS Docker socket, or
 read production `.env` data. It reuses the reviewed host wrapper, which keeps
 production-only secrets, databases, RustFS data, certificates, backups, and the
 unrelated `l4l` Compose project outside the CircleCI workspace.
+
+The release checks are separate CircleCI steps so a slow stage remains visible
+and cannot hide later diagnostics behind the provider's per-step log limit. The
+integration and E2E Compose runners also use quiet image builds on CI; failed
+runs still retain their scoped Compose state and service logs as test artifacts.
 
 ## CircleCI project setup
 
