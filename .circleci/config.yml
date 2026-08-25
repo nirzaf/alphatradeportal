@@ -17,6 +17,7 @@ jobs:
             echo "export COMPOSE_PROJECT_NAME=alphatrade-ci-${workflow_slug}-${CIRCLE_JOB}" >> "$BASH_ENV"
             echo 'export E2E_BROWSERS=chromium' >> "$BASH_ENV"
             echo 'export DOCKER_BUILDKIT=1' >> "$BASH_ENV"
+            echo 'export BUILDKIT_PROGRESS=quiet' >> "$BASH_ENV"
       - run:
           name: Use repository toolchains
           no_output_timeout: 20m
@@ -76,17 +77,32 @@ jobs:
             fi
             test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
       - run:
-          name: Run full release gate
-          no_output_timeout: 90m
+          name: Check documentation and localization
+          no_output_timeout: 15m
           command: |
             set -euo pipefail
             npm run check:docs
             npm run check:i18n
-            npm run check:api-contract
-            npm run build
-            npm run test:coverage
-            npm run test:integration
-            npm run test:e2e:blocking
+      - run:
+          name: Check API contract
+          no_output_timeout: 15m
+          command: npm run check:api-contract
+      - run:
+          name: Build application and infrastructure
+          no_output_timeout: 30m
+          command: npm run build
+      - run:
+          name: Run coverage gate
+          no_output_timeout: 60m
+          command: npm run test:coverage
+      - run:
+          name: Run PostgreSQL integration gate
+          no_output_timeout: 45m
+          command: npm run test:integration
+      - run:
+          name: Run blocking browser gate
+          no_output_timeout: 60m
+          command: npm run test:e2e:blocking
       - run:
           name: Run quarantine browser suite
           no_output_timeout: 60m

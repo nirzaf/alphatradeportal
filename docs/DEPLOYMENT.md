@@ -69,9 +69,12 @@ never deploy.
 | Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci` |
 | Production CD | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
-The CircleCI release gate runs the Docker-backed coverage, PostgreSQL
-integration, and blocking E2E stages before Production CD. The legacy GitHub
-`CI` and `Release Gate` workflows are guarded and idle by default. Run the
+The CircleCI release gate exposes documentation/localization, API contract,
+build, Docker-backed coverage, PostgreSQL integration, and blocking E2E as
+separate visible steps before Production CD. CI-only Compose image builds use
+quiet progress output to keep provider logs bounded; failure diagnostics remain
+available in the scoped test artifacts. The legacy GitHub `CI` and `Release
+Gate` workflows are guarded and idle by default. Run the
 local gate before pushing a release candidate:
 
 ```bash

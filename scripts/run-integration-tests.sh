@@ -9,6 +9,14 @@ project_name="${COMPOSE_PROJECT_NAME:-alphatrade-test}"
 compose=(docker compose -p "$project_name" -f "$compose_file")
 artifact_dir="$repo_dir/test-artifacts/integration"
 
+compose_build() {
+  if [ "${CI:-}" = "true" ]; then
+    "${compose[@]}" build --quiet "$@"
+  else
+    "${compose[@]}" build "$@"
+  fi
+}
+
 cleanup() {
   "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
 }
@@ -47,10 +55,10 @@ fi
 
 cleanup
 mkdir -p "$artifact_dir"
-"${compose[@]}" build test-migrate test-auth-migrate
+compose_build test-migrate test-auth-migrate
 "${compose[@]}" up -d --wait test-db
 
 "${compose[@]}" run --rm --no-deps test-migrate
 "${compose[@]}" run --rm --no-deps test-auth-migrate
-"${compose[@]}" build test-integration
+compose_build test-integration
 "${compose[@]}" run --rm --no-deps test-integration
