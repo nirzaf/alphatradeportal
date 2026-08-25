@@ -7,7 +7,8 @@
 
 This is the canonical release, verification, and rollback procedure for ALPHA
 TRADE CENTRE. Executable authority remains in
-[`cd.yml`](../.github/workflows/cd.yml),
+[`config.yml`](../.circleci/config.yml),
+[`cd.yml`](../.github/workflows/cd.yml) (guarded legacy fallback),
 [`deploy-commit`](../infra/github-runners/deploy-commit), the two Compose files,
 and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
@@ -43,31 +44,35 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
 The production path is automatic and exact-commit based:
 
-1. `CI` runs for pull requests to `main` and pushes to `main` on
-   `[self-hosted, linux, alphatrade-ci]`.
-2. `Production CD` listens for a completed `workflow_run` named `Release Gate` on
-   `main`.
-3. CD proceeds only when the upstream conclusion is `success`, the upstream
-   branch is `main`, and the upstream event was `push`.
-4. CD runs on `[self-hosted, linux, alphatrade-prod]` in the GitHub
-   `production` environment.
-5. CD fetches and verifies `github.event.workflow_run.head_sha`, then passes
-   that exact 40-character SHA to `infra/github-runners/deploy-commit`.
+1. CircleCI checks out the exact `CIRCLE_SHA1` on its cloud machine executor.
+2. The CircleCI release gate runs documentation, build, coverage, PostgreSQL
+   integration, and blocking Playwright checks; quarantine Playwright remains
+   warn-only.
+3. The deploy job is filtered to `main` and requires the successful release
+   gate.
+4. CircleCI passes that exact 40-character SHA to
+   `infra/github-runners/deploy-commit` using a restricted production context.
+5. The VPS wrapper performs the same staged build, activation, rollback, and
+   health checks documented below.
 
-There is no production `workflow_dispatch`. Pull-request CI never deploys.
+The GitHub self-hosted workflows are guarded manual fallbacks and remain idle
+unless their explicit legacy repository variables are enabled. Pull requests
+never deploy.
 
 ## CI, local, and CD scope
 
 | Gate | Current scope |
 | --- | --- |
-| GitHub CI | Unit tests and typechecks for backend, shared, buyer, Admin, Super Admin, and auth; documentation and API-contract checks; all builds; test and production Compose configuration validation |
-| Release gate | Hosted `Release Gate` workflow or local `npm run test:ci`: documentation, build, coverage, PostgreSQL integration, and blocking Playwright E2E |
+| CircleCI CI/CD | Full documentation, build, coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment |
+| GitHub self-hosted fallback | Guarded manual workflows; idle by default while CircleCI owns automatic releases |
+| Release gate | CircleCI release gate or local `npm run test:ci`: documentation, build, coverage, PostgreSQL integration, and Playwright E2E |
 | Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci` |
 | Production CD | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
-The fast `CI` workflow does not run the Docker-backed coverage, PostgreSQL
-integration, or E2E stages. The hosted `Release Gate` workflow runs those stages
-before Production CD. Run the local gate before pushing a release candidate:
+The CircleCI release gate runs the Docker-backed coverage, PostgreSQL
+integration, and blocking E2E stages before Production CD. The legacy GitHub
+`CI` and `Release Gate` workflows are guarded and idle by default. Run the
+local gate before pushing a release candidate:
 
 ```bash
 npm run check:docs

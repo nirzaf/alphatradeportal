@@ -1,10 +1,7 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +13,7 @@ permissions:
 jobs:
   quality:
     name: Repository checks
+    if: ${{ vars.LEGACY_GITHUB_CI_ENABLED == 'true' }}
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 45
     env:

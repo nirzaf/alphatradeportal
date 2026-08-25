@@ -1,11 +1,12 @@
 # Self-hosted CI and production runners
 
-> **Status:** Current runner trust and workflow reference
+> **Status:** Current runner trust and guarded fallback reference
 > **Last code audit:** 2026-08-23
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
-This guide is authoritative only for the source-controlled runner model in
+CircleCI is the active automatic CI/CD provider. This guide is authoritative
+only for the source-controlled runner model in
 [`infra/github-runners`](../infra/github-runners/) and its two workflows.
 Registration state, runner version, online status, and host credentials must be
 verified in GitHub and on the runner host.
@@ -14,8 +15,8 @@ verified in GitHub and on the runner host.
 
 | Runner | Exact labels | Purpose | Production capability |
 | --- | --- | --- | --- |
-| CI | `self-hosted,linux,alphatrade-ci` | Unit/typecheck, documentation/API contract, builds, Compose validation | None |
-| Production | `self-hosted,linux,alphatrade-prod` | Deploy one successful Release Gate push SHA | Root SSH deployment through read-only-mounted key and known-hosts files |
+| CI | `self-hosted,linux,alphatrade-ci` | Guarded legacy unit/typecheck, documentation/API contract, builds, Compose validation | None; idle by default |
+| Production | `self-hosted,linux,alphatrade-prod` | Guarded legacy deployment of one successful Release Gate push SHA | Root SSH deployment through read-only-mounted key and known-hosts files; idle by default |
 
 The production key file is mounted read-only inside the runner container. The
 credential itself is not read-only: it authorizes root-level deployment on the
@@ -63,12 +64,10 @@ production deploy credential into the CI runner.
 
 ## CI workflow
 
-[`ci.yml`](../.github/workflows/ci.yml) runs on:
+[`ci.yml`](../.github/workflows/ci.yml) exposes a manual fallback only. Its job
+requires `LEGACY_GITHUB_CI_ENABLED=true` and is idle by default.
 
-- pull requests targeting `main`; and
-- pushes to `main`.
-
-The job is `Repository checks`, runs on
+When enabled, the job is `Repository checks`, runs on
 `[self-hosted, linux, alphatrade-ci]`, and has a 45-minute timeout. It cleans the
 workspace, fetches only the exact `GITHUB_SHA`, checks it out detached, and
 fails before running tests if `HEAD` does not match that SHA. Both jobs in the
@@ -110,11 +109,12 @@ for migration, database, backup, or restore changes:
 npm run test:operational
 ```
 
-The source-controlled `Release Gate` workflow runs Docker-backed coverage,
-integration, and blocking Chromium E2E on `alphatrade-ci`. Quarantine E2E is
-warn-only and cannot authorize deployment.
+The source-controlled `Release Gate` workflow is now a guarded manual fallback.
+It requires `LEGACY_GITHUB_CI_ENABLED=true` and is idle by default. CircleCI
+runs the equivalent Docker-backed coverage, integration, and blocking Chromium
+E2E gate; quarantine E2E is warn-only and cannot authorize deployment.
 
-## Production CD trigger
+## Legacy production CD trigger
 
 [`cd.yml`](../.github/workflows/cd.yml) uses `workflow_run`:
 
@@ -133,9 +133,11 @@ The job runs on `[self-hosted, linux, alphatrade-prod]` in the GitHub
 bash infra/github-runners/deploy-commit "$RELEASE_SHA"
 ```
 
-There is no `workflow_dispatch` production path. Pull-request CI cannot deploy.
-Re-running the upstream or deployment job must continue to use the same
-reviewed SHA.
+The legacy job additionally requires `LEGACY_GITHUB_CD_ENABLED=true` and is
+not part of the normal release path. The active CircleCI production trigger,
+context, SSH-key boundary, and exact-SHA hand-off are documented in
+[CIRCLECI_CI_CD.md](./CIRCLECI_CI_CD.md). Re-running any provider's gate or
+deployment must continue to use the same reviewed SHA.
 
 ## Deployment procedure ownership
 
@@ -217,11 +219,12 @@ resolved digest and replace the floating tag in a future infrastructure change.
 
 ## Verification checklist
 
-- CI runner appears online with label `alphatrade-ci` only.
-- Production runner appears online with label `alphatrade-prod` only.
-- A pull request runs CI and cannot start production CD.
-- A failed `main` CI run cannot start deployment.
-- A successful `main` push deploys `workflow_run.head_sha` exactly.
+- Self-hosted CI and production runners remain provisioned but idle while
+  CircleCI owns automatic releases.
+- CircleCI release gate and deploy jobs use cloud machine executors.
+- A pull request runs the CircleCI gate and cannot start production CD.
+- A failed `main` CircleCI gate cannot start deployment.
+- A successful `main` CircleCI push deploys `CIRCLE_SHA1` exactly.
 - `/opt/ckc/.deployed-commit` equals that SHA after successful gates.
 - A controlled post-activation failure exercises automatic source rollback in
   an approved non-production or maintenance test.

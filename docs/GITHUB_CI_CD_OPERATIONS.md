@@ -1,6 +1,6 @@
 # GitHub CI and production CD operations
 
-> **Status:** Current GitHub release-operations guide
+> **Status:** Guarded legacy GitHub release-operations guide
 > **Last code audit:** 2026-08-23
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
@@ -9,13 +9,22 @@ This page is the concise reference for workflow triggers, gate ownership, and
 exact-SHA selection. It intentionally does not duplicate the deployment
 runbook's staging, health, rollback, backup, or recovery commands.
 
+## Provider ownership
+
+Automatic CI/CD is currently owned by [CircleCI](./CIRCLECI_CI_CD.md). The
+GitHub workflows remain in the repository for emergency fallback but their
+automatic push and pull-request triggers are disabled. Their jobs require the
+explicit repository variables `LEGACY_GITHUB_CI_ENABLED=true` and
+`LEGACY_GITHUB_CD_ENABLED=true`; those variables are unset by default so the
+self-hosted runners stay idle.
+
 ## Release model
 
 Production deploys an exact successful Release Gate commit; it does not deploy
 a branch tip selected later and does not promote prebuilt CI images.
 
 ```text
-push to main
+push to main (legacy mode only)
   -> CI on alphatrade-ci for the push SHA
   -> successful completed Release Gate workflow_run
   -> Production CD on alphatrade-prod
@@ -23,8 +32,8 @@ push to main
   -> deploy-commit exact-SHA staged release
 ```
 
-Pull-request CI never deploys. Production CD has no `workflow_dispatch` entry.
-The runner trust boundary is documented separately in
+This diagram is not the active path while CircleCI owns releases. Pull-request
+CI never deploys. The runner trust boundary is documented separately in
 [Self-hosted CI and production runners](./CI_CD_SELF_HOSTED_RUNNERS.md).
 
 ## Gate ownership
@@ -51,12 +60,13 @@ npm run test:operational
 
 ## Fast CI workflow
 
-`CI` runs on `[self-hosted, linux, alphatrade-ci]` for pull requests targeting
-`main` and pushes to `main`. It cleans its workspace, fetches only the event
-SHA, checks it out detached, and verifies `HEAD == GITHUB_SHA` before checks
-run. The separate Release Gate applies the same source-identity rule. For
-changed-line coverage, it points `origin/main` at the verified candidate's
-first parent while keeping the worktree on the candidate SHA.
+When the legacy variable is explicitly enabled, `CI` runs on
+`[self-hosted, linux, alphatrade-ci]` for a manual run. It cleans its workspace,
+fetches only the event SHA, checks it out detached, and verifies
+`HEAD == GITHUB_SHA` before checks run. The separate Release Gate applies the
+same source-identity rule. For changed-line coverage, it points `origin/main`
+at the verified candidate's first parent while keeping the worktree on the
+candidate SHA.
 
 The fast workflow runs:
 

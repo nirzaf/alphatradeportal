@@ -1,0 +1,163 @@
+version: 2.1
+
+jobs:
+  release_gate:
+    machine:
+      image: ubuntu-2404:current
+      docker_layer_caching: false
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Prepare isolated CircleCI environment
+          command: |
+            set -euo pipefail
+            workflow_slug="${CIRCLE_WORKFLOW_ID//-/}"
+            workflow_slug="${workflow_slug:0:12}"
+            echo "export COMPOSE_PROJECT_NAME=alphatrade-ci-${workflow_slug}-${CIRCLE_JOB}" >> "$BASH_ENV"
+            echo 'export E2E_BROWSERS=chromium' >> "$BASH_ENV"
+            echo 'export DOCKER_BUILDKIT=1' >> "$BASH_ENV"
+      - run:
+          name: Use repository toolchains
+          no_output_timeout: 20m
+          command: |
+            set -euo pipefail
+            node_version="$(tr -d '[:space:]' < .nvmrc)"
+            nvm_dir="${NVM_DIR:-$HOME/.nvm}"
+            if [ -s "$nvm_dir/nvm.sh" ]; then
+              # shellcheck disable=SC1090
+              . "$nvm_dir/nvm.sh"
+            fi
+            if ! command -v nvm >/dev/null 2>&1; then
+              curl --fail --silent --show-error --location \
+                https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+              # shellcheck disable=SC1090
+              . "$nvm_dir/nvm.sh"
+            fi
+            if [ "$(node --version 2>/dev/null || true)" != "v${node_version}" ]; then
+              nvm install "$node_version"
+            fi
+            nvm use "$node_version"
+            printf 'export NVM_DIR=%q\n' "$nvm_dir" >> "$BASH_ENV"
+            printf '[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" && nvm use --silent %q >/dev/null\n' "$node_version" >> "$BASH_ENV"
+            node --version
+            npm --version
+            python3 --version
+            docker --version
+            docker compose version
+      - run:
+          name: Install test dependencies
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            if ! python3 -c 'import venv' >/dev/null 2>&1; then
+              sudo apt-get update
+              sudo apt-get install --yes python3-venv
+            fi
+            python3 -m venv .circleci-venv
+            printf 'export PATH=%q:$PATH\n' "$PWD/.circleci-venv/bin" >> "$BASH_ENV"
+            # shellcheck disable=SC1091
+            . "$BASH_ENV"
+            python -m pip install --disable-pip-version-check \
+              -r backend/requirements.txt \
+              -r backend/requirements-test.txt
+            npm install --global pnpm@10.32.1
+            pnpm install --frozen-lockfile
+            pnpm exec playwright install --with-deps chromium
+      - run:
+          name: Verify exact source and coverage base
+          command: |
+            set -euo pipefail
+            test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
+            if [ "${CIRCLE_BRANCH:-}" = "main" ]; then
+              git update-ref refs/remotes/origin/main "${CIRCLE_SHA1}^"
+            else
+              git fetch --no-tags --depth=2 origin main
+            fi
+            test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
+      - run:
+          name: Run full release gate
+          no_output_timeout: 90m
+          command: |
+            set -euo pipefail
+            npm run check:docs
+            npm run check:i18n
+            npm run check:api-contract
+            npm run build
+            npm run test:coverage
+            npm run test:integration
+            npm run test:e2e:blocking
+      - run:
+          name: Run quarantine browser suite
+          no_output_timeout: 60m
+          command: |
+            set +e
+            npm run test:e2e:quarantine
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "Quarantine E2E failed; continuing as warn-only evidence (exit ${status})."
+            fi
+            exit 0
+      - store_test_results:
+          path: test-artifacts
+      - store_artifacts:
+          path: test-artifacts
+          destination: test-artifacts
+      - store_artifacts:
+          path: playwright-report
+          destination: playwright-report
+      - run:
+          name: Remove CircleCI workspace state
+          when: always
+          command: |
+            if [ -x scripts/cleanup-ci-run.sh ]; then
+              scripts/cleanup-ci-run.sh "${COMPOSE_PROJECT_NAME:-alphatrade-circleci-cleanup}" || true
+            fi
+            rm -rf .circleci-venv .env .env.ci .env.test
+
+  deploy:
+    machine:
+      image: ubuntu-2404:current
+      docker_layer_caching: false
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Verify exact release commit
+          command: |
+            set -euo pipefail
+            test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
+            test "${CIRCLE_BRANCH:-}" = "main"
+      - add_ssh_keys
+      - run:
+          name: Prepare reviewed deployment SSH inputs
+          command: |
+            set -euo pipefail
+            key_candidates=("$HOME"/.ssh/id_rsa_*)
+            if [ "${#key_candidates[@]}" -ne 1 ] || [ ! -f "${key_candidates[0]}" ]; then
+              echo "Expected exactly one CircleCI additional SSH deploy key; refusing deployment."
+              exit 1
+            fi
+            test -s "$HOME/.ssh/known_hosts"
+            echo "export DEPLOY_KEY_PATH=${key_candidates[0]}" >> "$BASH_ENV"
+            echo "export DEPLOY_KNOWN_HOSTS_PATH=$HOME/.ssh/known_hosts" >> "$BASH_ENV"
+            test -n "${DEPLOY_HOST:-}"
+            test -n "${DEPLOY_USER:-}"
+            test -n "${DEPLOY_BASE_DOMAIN:-}"
+      - run:
+          name: Deploy exact CircleCI commit through host wrapper
+          no_output_timeout: 45m
+          command: bash infra/github-runners/deploy-commit "$CIRCLE_SHA1"
+
+workflows:
+  release:
+    jobs:
+      - release_gate
+      - deploy:
+          context:
+            - alphatrade-production
+          requires:
+            - release_gate
+          filters:
+            branches:
+              only: main
