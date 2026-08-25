@@ -1,7 +1,7 @@
 import { recordCaptureFailure } from "./clientDiagnostics";
 
 export async function captureFeedbackScreenshot(root: HTMLElement): Promise<Blob> {
-  const { default: html2canvas } = await import("html2canvas");
+  const { default: html2canvas } = await import("html2canvas-pro");
   const rect = root.getBoundingClientRect();
   const cropY = Math.max(0, -rect.top);
   const width = Math.max(1, Math.min(root.scrollWidth || root.clientWidth || window.innerWidth, window.innerWidth));
@@ -15,6 +15,7 @@ export async function captureFeedbackScreenshot(root: HTMLElement): Promise<Blob
       y: cropY,
       width,
       height,
+      scale: 1,
       windowWidth: window.innerWidth,
       windowHeight: window.innerHeight,
       onclone: (clonedDocument) => {

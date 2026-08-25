@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const html2canvasMock = vi.hoisted(() => vi.fn());
-vi.mock("html2canvas", () => ({ default: html2canvasMock }));
+vi.mock("html2canvas-pro", () => ({ default: html2canvasMock }));
 
 import { captureFeedbackScreenshot } from "../src/diagnostics/screenshot";
 import { getFeedbackDiagnosticsSnapshot, resetClientDiagnosticsForTests } from "../src/diagnostics/clientDiagnostics";
@@ -56,7 +56,7 @@ describe("feedback screenshot capture", () => {
     expect(result).toBeInstanceOf(Blob);
     expect(result.type).toBe("image/webp");
     expect(html2canvasMock).toHaveBeenCalledOnce();
-    expect(html2canvasMock.mock.calls[0][1]).toMatchObject({ x: 0, y: 20, width: 900, height: 680, allowTaint: false, useCORS: true });
+    expect(html2canvasMock.mock.calls[0][1]).toMatchObject({ x: 0, y: 20, width: 900, height: 680, scale: 1, allowTaint: false, useCORS: true });
   });
 
   it("retries with external images replaced and reports stable capture failures", async () => {
