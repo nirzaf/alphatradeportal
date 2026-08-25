@@ -28,6 +28,13 @@ or arbitrary server logs are captured.
 Page paths are canonical same-application pathnames: no query, fragment, host,
 scheme, backslash, percent-decoded backslash, or control character.
 
+Buyer and Admin use the same shared capture implementation. The capture engine
+supports the modern CSS color functions emitted by Tailwind CSS 4, including
+`oklch()`, and renders at a bounded 1x scale so high-density displays do not
+produce unexpectedly oversized uploads. A second attempt replaces external
+images with neutral placeholders when cross-origin image loading prevents the
+first capture.
+
 ## Transaction, storage, and mail behavior
 
 The feedback row, one diagnostics attachment, optional screenshot attachment,
@@ -86,4 +93,5 @@ PYTHONPATH=backend python3 -m pytest -q \
   backend/tests/test_feedback_diagnostics_limits.py \
   backend/tests/test_feedback_authorization_http.py
 pnpm --filter @alphatrade/shared run test
+pnpm exec playwright test e2e/feedback-screenshot.spec.ts --project=chromium
 ```
