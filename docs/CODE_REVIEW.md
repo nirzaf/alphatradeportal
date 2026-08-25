@@ -37,6 +37,12 @@
 > That deployment description has since been superseded by the exact-SHA
 > GitHub Actions CI/CD path documented in the current deployment guides.
 
+> **Mail-provider supersession:** The dated mail-provider statement in this
+> historical review is not current release evidence. Production uses UseSend
+> as the primary HTTPS provider and Resend as the fallback; see the current
+> [Deployment](DEPLOYMENT.md) and [Production deployment](PRODUCTION_DEPLOYMENT.md)
+> guides.
+
 > **HEAD `83c366b` addendum (2026-08-13):** PostgreSQL is pinned to 18.4 and
 > production tuning now includes bounded application pools, worker-based async
 > I/O, WAL/autovacuum tuning, statement timing, and `pg_stat_statements` from

@@ -43,6 +43,12 @@
 > refreshes are also represented in the current Markdown model; the original
 > 2026-08-09 findings remain historical.
 
+> **Mail-provider supersession:** The dated 2026-08-14 refresh above is
+> historical and no longer describes the production provider order. Current
+> production mail uses UseSend as the primary HTTPS provider, with Resend as
+> the configured fallback. See [Deployment](../DEPLOYMENT.md) and
+> [Production deployment](../PRODUCTION_DEPLOYMENT.md).
+
 ## 1. What was checked
 
 Every claim in the model was re-checked against code/config with direct greps:
