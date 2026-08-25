@@ -33,9 +33,12 @@ unrelated `l4l` Compose project outside the CircleCI workspace.
 
 The release checks are separate CircleCI steps so a slow stage remains visible
 and cannot hide later diagnostics behind the provider's per-step log limit. The
-integration and E2E Compose runners also use quiet image builds on CI; failed
-runs redirect the complete build transcript to the scoped test artifacts and
-retain their Compose state and service logs as test artifacts.
+PostgreSQL integration gate starts only the disposable database container and
+uses the repository's direct-host integration path, avoiding redundant backend
+image builds while preserving the same migrations and tests. The E2E Compose
+runner uses quiet image builds on CI; failed runs redirect the complete build
+transcript to the scoped test artifacts and retain its Compose state and
+service logs as test artifacts.
 
 ## CircleCI project setup
 

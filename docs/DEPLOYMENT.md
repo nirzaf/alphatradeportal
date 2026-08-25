@@ -71,10 +71,13 @@ never deploy.
 
 The CircleCI release gate exposes documentation/localization, API contract,
 build, Docker-backed coverage, PostgreSQL integration, and blocking E2E as
-separate visible steps before Production CD. CI-only Compose image builds use
-quiet progress output and retain their complete build transcript as scoped
-artifacts to keep provider logs bounded; failure diagnostics remain available
-in those artifacts. The legacy GitHub `CI` and `Release Gate` workflows are
+separate visible steps before Production CD. The PostgreSQL integration gate
+uses one disposable database container and the repository's direct-host test
+path, avoiding redundant backend image builds. CI-only Compose image builds for
+the E2E gate use quiet progress output and retain their complete build
+transcript as scoped artifacts to keep provider logs bounded; failure
+diagnostics remain available in those artifacts. The legacy GitHub `CI` and
+`Release Gate` workflows are
 guarded and idle by default. Run the
 local gate before pushing a release candidate:
 
