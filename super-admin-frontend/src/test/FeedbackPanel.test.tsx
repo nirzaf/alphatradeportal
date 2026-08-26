@@ -9,11 +9,13 @@ vi.mock("@/api/superAdmin", () => ({
   feedback: vi.fn(),
   feedbackDetail: vi.fn(),
   updateFeedback: vi.fn(),
+  feedbackAttachment: vi.fn(),
 }));
 
 const feedback = vi.mocked(api.feedback);
 const feedbackDetail = vi.mocked(api.feedbackDetail);
 const updateFeedback = vi.mocked(api.updateFeedback);
+const feedbackAttachment = vi.mocked(api.feedbackAttachment);
 
 const item = {
   id: 7,
@@ -56,7 +58,10 @@ describe("FeedbackPanel", () => {
     updateFeedback.mockResolvedValue({ ...detail, status: "resolved", internalNotes: "Reviewed" });
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it("filters, opens a feedback detail, and saves status and notes", async () => {
     const onSelectFeedback = vi.fn();
@@ -100,5 +105,44 @@ describe("FeedbackPanel", () => {
     fireEvent.change(screen.getByLabelText("Internal notes"), { target: { value: "Reviewed" } });
     fireEvent.click(screen.getByRole("button", { name: "Save feedback" }));
     await waitFor(() => expect(onStepUpRequired).toHaveBeenCalledOnce());
+  });
+
+  it("updates the table status as soon as the save succeeds", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <FeedbackPanel selectedFeedbackId={7} onSelectFeedback={vi.fn()} onStepUpRequired={vi.fn()} />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "Catalog search issue" });
+
+    fireEvent.change(screen.getByRole("dialog").querySelector("#feedback-detail-status") as HTMLSelectElement, { target: { value: "resolved" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save feedback" }));
+
+    await waitFor(() => expect(updateFeedback).toHaveBeenCalledWith(7, expect.objectContaining({ status: "resolved" })));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Catalog search issue, Resolved" })).toBeTruthy());
+  });
+
+  it("opens a screenshot in a large viewer and revokes its object URL", async () => {
+    const screenshot = { id: 22, kind: "screenshot" as const, filename: "feedback.png", mimeType: "image/png", sizeBytes: 128, sha256: "sha256", width: 1600, height: 900, createdAt: "2026-08-23T00:00:00Z" };
+    feedbackDetail.mockResolvedValue({ ...detail, artifactStatus: "complete", diagnosticEventCount: 1, diagnosticErrorCount: 0, attachments: [screenshot] });
+    feedbackAttachment.mockResolvedValue({ blob: new Blob(["image"], { type: "image/png" }), filename: screenshot.filename });
+    const createObjectURL = vi.fn(() => "blob:feedback-preview");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <FeedbackPanel selectedFeedbackId={7} onSelectFeedback={vi.fn()} onStepUpRequired={vi.fn()} />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "Catalog search issue" });
+    fireEvent.click(screen.getByRole("button", { name: "Preview screenshot" }));
+
+    expect(feedbackAttachment).toHaveBeenCalledWith(7, 22, { signal: expect.any(AbortSignal) });
+    expect((await screen.findByRole("img", { name: "Sanitized feedback screenshot" })).getAttribute("src")).toBe("blob:feedback-preview");
+
+    const closeButtons = screen.getAllByRole("button", { name: "Close" });
+    fireEvent.click(closeButtons[closeButtons.length - 1]);
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:feedback-preview"));
   });
 });
