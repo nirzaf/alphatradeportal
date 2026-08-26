@@ -312,7 +312,7 @@ the seven-day session elevation expires.
 | GET | `/api/v1/super-admin/logs` | Query redacted Loki entries by service, level, text, time window, and incremental cursor |
 | GET | `/api/v1/super-admin/logs/export` | Export the same bounded redacted log query as CSV or JSON |
 | GET | `/api/v1/super-admin/audit-logs` | Combined audit logs filtered by source, event, actor, target, and date |
-| GET | `/api/v1/super-admin/audit-logs/export` | Stream the same filtered logs as formula-safe CSV (50,000-row cap) |
+| GET | `/api/v1/super-admin/audit-logs/export` | Download the same filtered audit logs as formula-safe CSV or JSON with a 50,000-row cap (`format=csv|json`; CSV is the default) |
 | GET | `/api/v1/super-admin/system/health` | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics |
 | GET | `/api/v1/super-admin/image-enhancements/usage` | View bounded AI enhancement job/provider-attempt totals and daily activity for the current month or a supplied UTC date range (maximum 367 days) |
 | GET | `/api/v1/super-admin/communications/usage` | View successful provider-accepted Email and SMS delivery totals for a custom date range or month filter |

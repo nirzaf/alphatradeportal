@@ -637,6 +637,18 @@ async def test_audit_filters_and_csv_escape_formula_cells(api_client):
     assert "'=IMPORTXML" in exported.text
     assert "'+danger" in exported.text
 
+    json_exported = await api_client.get(
+        "/api/super-admin/audit-logs/export?source=business&event_type=formula_test&format=json",
+        headers=AUTH,
+    )
+    assert json_exported.status_code == 200
+    assert json_exported.headers["content-type"].startswith("application/json")
+    assert "filename=super-admin-audit.json" in json_exported.headers["content-disposition"]
+    json_payload = json_exported.json()
+    assert len(json_payload["rows"]) == 1
+    assert json_payload["rows"][0]["source"] == "business"
+    assert json_payload["rows"][0]["reason"] == "+danger"
+
 
 @pytest.mark.asyncio
 async def test_concurrent_outbox_workers_skip_locked_rows(monkeypatch):

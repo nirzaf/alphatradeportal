@@ -103,13 +103,13 @@ export const feedbackDetail = (id: number, options?: RequestInit) => request<Fee
 export const updateFeedback = (id: number, body: { status?: FeedbackStatus; internalNotes?: string | null }) => request<FeedbackDetail>(`/super-admin/feedback/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 export const feedbackAttachment = (feedbackId: number, attachmentId: number, options?: RequestInit) => requestFile(`/super-admin/feedback/${feedbackId}/attachments/${attachmentId}`, options);
 
-export async function exportAudit(filters: Omit<AuditFilters, "page">): Promise<void> {
+export async function exportAudit(filters: Omit<AuditFilters, "page">, format: "csv" | "json" = "csv"): Promise<void> {
   const token = await getAccessToken();
-  const response = await fetch(`${API_BASE_URL}/super-admin/audit-logs/export?${queryString(filters)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+  const response = await fetch(`${API_BASE_URL}/super-admin/audit-logs/export?${queryString({ ...filters, format })}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
   if (!response.ok) throw new Error("AUDIT_EXPORT_FAILED");
   const url = URL.createObjectURL(await response.blob());
   const anchor = document.createElement("a");
-  anchor.href = url; anchor.download = "super-admin-audit.csv"; anchor.click();
+  anchor.href = url; anchor.download = `super-admin-audit.${format}`; anchor.click();
   URL.revokeObjectURL(url);
 }
 

@@ -1033,10 +1033,19 @@ async def export_audit_logs(
     source: Literal["business", "auth"] | None = None, event_type: str | None = None,
     actor: int | None = None, target: str | None = None,
     date_from: datetime | None = None, date_to: datetime | None = None,
+    format: Literal["csv", "json"] = Query(default="csv"),
 ) -> StreamingResponse:
     rows = await _audit_rows(db, 50_001, source=source, event_type=event_type, actor=actor, target=target, date_from=date_from, date_to=date_to)
     if len(rows) > 50_000:
         raise HTTPException(status_code=422, detail="AUDIT_EXPORT_LIMIT_EXCEEDED")
+
+    if format == "json":
+        response = {"rows": [row.model_dump(mode="json") for row in rows]}
+        return StreamingResponse(
+            iter([json.dumps(response)]),
+            media_type="application/json",
+            headers={"Content-Disposition": "attachment; filename=super-admin-audit.json"},
+        )
 
     async def stream_csv() -> AsyncIterator[str]:
         output = StringIO()
