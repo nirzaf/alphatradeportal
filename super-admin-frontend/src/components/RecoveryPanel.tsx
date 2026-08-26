@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Clock, Database, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { AsyncButton, Dialog, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -55,8 +55,11 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const loadInFlight = useRef(false);
 
   const load = useCallback(async () => {
+    if (loadInFlight.current) return;
+    loadInFlight.current = true;
     setLoading(true);
     setError("");
     try {
@@ -72,6 +75,7 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
       if (cause instanceof RequestError && ["SUPER_ADMIN_STEP_UP_REQUIRED", "SUPER_ADMIN_ELEVATION_EXPIRED", "SUPER_ADMIN_ELEVATION_REQUIRED"].includes(cause.code || "")) onStepUpRequired();
       setError(cause instanceof Error ? cause.message : t("recoveryLoadFailed"));
     } finally {
+      loadInFlight.current = false;
       setLoading(false);
     }
   }, [onStepUpRequired, t]);
@@ -79,7 +83,9 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!jobs.some((job) => ["requested", "running", "staging", "validating"].includes(job.state))) return;
-    const timer = window.setInterval(() => void load(), 10_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 10_000);
     return () => window.clearInterval(timer);
   }, [jobs, load]);
 

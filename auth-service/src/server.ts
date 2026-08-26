@@ -3,6 +3,7 @@ import { createAuthApp } from "./app.js";
 import { auth, database, trackedMailSender, trackedSmsGateway } from "./auth.js";
 import { assertProductionSecrets, config } from "./config.js";
 import { createGracefulShutdown } from "./server-lifecycle.js";
+import { closeMailer } from "./mailer.js";
 
 assertProductionSecrets();
 
@@ -28,7 +29,7 @@ console.info(JSON.stringify({
   release: config.releaseSha,
 }));
 
-const shutdown = createGracefulShutdown({ server, database, environment: config.environment });
+const shutdown = createGracefulShutdown({ server, database, environment: config.environment, cleanup: closeMailer });
 
 process.once("SIGTERM", () => shutdown("SIGTERM"));
 process.once("SIGINT", () => shutdown("SIGINT"));

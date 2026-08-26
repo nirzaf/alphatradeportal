@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { BrowserRouter, useInRouterContext, useLocation, useSearchParams } from "react-router-dom";
 import {
   Activity,
@@ -56,14 +56,23 @@ import * as api from "@/api/superAdmin";
 import SuperAdminNavigation, {
   SuperAdminNavTrigger,
 } from "@/components/SuperAdminNavigation";
-import DatabasePanel from "@/components/DatabasePanel";
-import LogsPanel from "@/components/LogsPanel";
-import ImageEnhancementUsagePanel from "@/components/ImageEnhancementUsagePanel";
-import CommunicationUsagePanel from "@/components/CommunicationUsagePanel";
-import MailTransactionsPanel from "@/components/MailTransactionsPanel";
-import RecoveryPanel from "@/components/RecoveryPanel";
-import FeedbackPanel from "@/components/FeedbackPanel";
-import CockpitOverview from "@/components/cockpit/CockpitOverview";
+
+const loadDatabasePanel = () => import("@/components/DatabasePanel");
+const loadLogsPanel = () => import("@/components/LogsPanel");
+const loadImageEnhancementUsagePanel = () => import("@/components/ImageEnhancementUsagePanel");
+const loadCommunicationUsagePanel = () => import("@/components/CommunicationUsagePanel");
+const loadMailTransactionsPanel = () => import("@/components/MailTransactionsPanel");
+const loadRecoveryPanel = () => import("@/components/RecoveryPanel");
+const loadFeedbackPanel = () => import("@/components/FeedbackPanel");
+const loadCockpitOverview = () => import("@/components/cockpit/CockpitOverview");
+const DatabasePanel = lazy(loadDatabasePanel);
+const LogsPanel = lazy(loadLogsPanel);
+const ImageEnhancementUsagePanel = lazy(loadImageEnhancementUsagePanel);
+const CommunicationUsagePanel = lazy(loadCommunicationUsagePanel);
+const MailTransactionsPanel = lazy(loadMailTransactionsPanel);
+const RecoveryPanel = lazy(loadRecoveryPanel);
+const FeedbackPanel = lazy(loadFeedbackPanel);
+const CockpitOverview = lazy(loadCockpitOverview);
 
 type Section =
   | "overview"
@@ -78,6 +87,19 @@ type Section =
   | "communications"
   | "recovery"
   | "feedback";
+const sectionPreload: Partial<Record<Section, () => Promise<unknown>>> = {
+  overview: loadCockpitOverview,
+  database: loadDatabasePanel,
+  logs: loadLogsPanel,
+  enhancement: async () => {
+    await loadImageEnhancementUsagePanel();
+  },
+  communications: async () => {
+    await Promise.all([loadCommunicationUsagePanel(), loadMailTransactionsPanel()]);
+  },
+  recovery: loadRecoveryPanel,
+  feedback: loadFeedbackPanel,
+};
 type PrivilegedAction = {
   title: string;
   confirmation: string;
@@ -1059,6 +1081,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           mobileNavOpen={mobileNavOpen}
           onClose={() => setMobileNavOpen(false)}
           onNavigate={(value) => isSection(value) && navigate(value)}
+          onPrefetch={(value) => {
+            if (isSection(value)) void sectionPreload[value]?.();
+          }}
           collapsed={sidebarCollapsed}
           onToggleCollapsed={() =>
             setSidebarCollapsed((value) => {
@@ -1072,6 +1097,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           }
         />
         <main id="super-admin-main" className="min-w-0 w-full max-w-[1600px] justify-self-center overflow-x-clip px-[clamp(16px,4vw,64px)] py-[clamp(28px,4vw,42px)] pb-[72px]" tabIndex={-1}>
+          <Suspense fallback={<div className="min-h-48 grid place-items-center text-sm font-semibold text-ink-muted" aria-live="polite">{t("loadingPortal")}</div>}>
           <div className="flex items-end justify-between gap-4 mb-[26px]">
             <div>
               <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
@@ -1849,6 +1875,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
               </button>
             </section>
           )}
+          </Suspense>
         </main>
       </div>
       {action && (

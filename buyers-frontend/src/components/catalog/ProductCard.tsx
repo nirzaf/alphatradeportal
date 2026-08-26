@@ -31,7 +31,7 @@ export interface ProductCardProps {
   inCartQty?: number;
 }
 
-export function ProductCard({
+function ProductCardComponent({
   product,
   isFavorite,
   onToggleFavorite,
@@ -55,6 +55,12 @@ export function ProductCard({
   const [justAdded, setJustAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const imgSrc = product.images?.[0] ?? product.image ?? "";
+  const webpSources = (product.imageSources ?? [])
+    .filter((source) => source.type === "image/webp")
+    .sort((left, right) => left.width - right.width);
+  const avifSources = (product.imageSources ?? [])
+    .filter((source) => source.type === "image/avif")
+    .sort((left, right) => left.width - right.width);
 
   useEffect(() => {
     const next = inCartQty > 0 ? inCartQty : minQty;
@@ -166,19 +172,35 @@ export function ProductCard({
         >
           {imgSrc ? (
             <>
-              <img
-                src={imgSrc}
-                alt=""
-                width={640}
-                height={480}
-                loading="lazy"
-                decoding="async"
-                onError={() => setImageFailed(true)}
-                className={cn(
-                  "w-full h-full object-contain object-center p-4 transition-transform duration-300 group-hover:scale-[1.02]",
-                  imageFailed && "hidden",
+          <picture className="block size-full">
+                {avifSources.length > 0 && (
+                  <source
+                    type="image/avif"
+                    srcSet={avifSources.map((source) => `${source.url} ${source.width}w`).join(", ")}
+                    sizes="(min-width: 1536px) 260px, (min-width: 1280px) 300px, (min-width: 640px) 45vw, 92vw"
+                  />
                 )}
-              />
+                {webpSources.length > 0 && (
+                  <source
+                    type="image/webp"
+                    srcSet={webpSources.map((source) => `${source.url} ${source.width}w`).join(", ")}
+                    sizes="(min-width: 1536px) 260px, (min-width: 1280px) 300px, (min-width: 640px) 45vw, 92vw"
+                  />
+                )}
+                <img
+                  src={imgSrc}
+                  alt=""
+                  width={640}
+                  height={480}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setImageFailed(true)}
+                  className={cn(
+                    "w-full h-full object-contain object-center p-4 transition-transform duration-300 group-hover:scale-[1.02]",
+                    imageFailed && "hidden",
+                  )}
+                />
+              </picture>
               {imageFailed && (
                 <span className="absolute inset-0 flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400" aria-hidden="true">
                   <PackageSearch className="size-9" strokeWidth={1.5} />
@@ -389,3 +411,5 @@ export function ProductCard({
     </article>
   );
 }
+
+export const ProductCard = React.memo(ProductCardComponent);

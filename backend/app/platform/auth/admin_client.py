@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.platform.database.database import Base
 from app.platform.settings.config import settings
 from app.platform.observability.observability import log_event, request_headers
+from app.platform.http.client import get_http_client
 
 
 class AuthAuditLog(Base):
@@ -44,8 +45,8 @@ async def invoke(auth_user_id: str, action: str) -> None:
         target_auth_user_id=auth_user_id,
         component="auth_admin_service",
     )
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.post(url, headers=headers)
+    client = await get_http_client("auth-admin", timeout=10.0)
+    response = await client.post(url, headers=headers)
     if response.status_code >= 400:
         log_event(
             action="auth.admin.action.failed",
@@ -88,12 +89,12 @@ async def revoke_sessions_batch(auth_user_ids: list[str]) -> None:
         component="auth_admin_service",
         target_count=len(auth_user_ids),
     )
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.post(
-            url,
-            headers=headers,
-            json={"authUserIds": auth_user_ids},
-        )
+    client = await get_http_client("auth-admin", timeout=10.0)
+    response = await client.post(
+        url,
+        headers=headers,
+        json={"authUserIds": auth_user_ids},
+    )
     if response.status_code >= 400:
         log_event(
             action="auth.admin.sessions.revoke.failed",

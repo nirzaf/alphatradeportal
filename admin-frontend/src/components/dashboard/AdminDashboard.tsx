@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import {
   AsyncButton,
@@ -38,23 +38,12 @@ import type {
   StagedProductUpload,
 } from "@/api/catalog";
 import { listAdminOrders } from "@/api/adminOrders";
-import AdminOrderDetailModal from "./AdminOrderDetailModal";
-import BuyersSection from "./BuyersSection";
-import CatalogSection from "./CatalogSection";
-import CategoryManagerDialog from "./CategoryManagerDialog";
-import OrdersSection from "./OrdersSection";
-import OverviewSection from "./OverviewSection";
-import ProductDetailModal from "./ProductDetailModal";
 import ProductFormFields from "./ProductFormFields";
 import type {
   ProductFormErrors,
   ProductFormField,
   ProductFormState,
 } from "./ProductFormFields";
-import MediaSection from "./MediaSection";
-import MediaPickerModal from "./MediaPickerModal";
-import AdminUserManual from "../manual/AdminUserManual";
-import BusinessContentSection from "./BusinessContentSection";
 import { useLanguage } from "@alphatrade/shared";
 import {
   BarChart3,
@@ -71,6 +60,25 @@ import {
   Truck,
   Users,
 } from "lucide-react";
+
+const AdminOrderDetailModal = lazy(() => import("./AdminOrderDetailModal"));
+const loadBuyersSection = () => import("./BuyersSection");
+const loadCatalogSection = () => import("./CatalogSection");
+const loadOrdersSection = () => import("./OrdersSection");
+const loadOverviewSection = () => import("./OverviewSection");
+const loadMediaSection = () => import("./MediaSection");
+const loadAdminUserManual = () => import("../manual/AdminUserManual");
+const loadBusinessContentSection = () => import("./BusinessContentSection");
+const BuyersSection = lazy(loadBuyersSection);
+const CatalogSection = lazy(loadCatalogSection);
+const CategoryManagerDialog = lazy(() => import("./CategoryManagerDialog"));
+const OrdersSection = lazy(loadOrdersSection);
+const OverviewSection = lazy(loadOverviewSection);
+const ProductDetailModal = lazy(() => import("./ProductDetailModal"));
+const MediaSection = lazy(loadMediaSection);
+const MediaPickerModal = lazy(() => import("./MediaPickerModal"));
+const AdminUserManual = lazy(loadAdminUserManual);
+const BusinessContentSection = lazy(loadBusinessContentSection);
 
 type Props = {
   portalData: PortalData;
@@ -90,6 +98,15 @@ type AdminSection =
   | "media"
   | "manual"
   | "business-content";
+const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
+  overview: loadOverviewSection,
+  orders: loadOrdersSection,
+  buyers: loadBuyersSection,
+  catalog: loadCatalogSection,
+  media: loadMediaSection,
+  manual: loadAdminUserManual,
+  "business-content": loadBusinessContentSection,
+};
 type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & {
   price: string;
   stock: string;
@@ -1406,6 +1423,8 @@ function AdminDashboardContent({
         )}
         {failedItems.length > 0 && (
           <button
+            onMouseEnter={() => void adminSectionPreload.overview()}
+            onFocus={() => void adminSectionPreload.overview()}
             type="button"
             className="text-xs font-bold text-purple-700 hover:underline border-0 bg-transparent cursor-pointer"
             onClick={() =>
@@ -1656,6 +1675,8 @@ function AdminDashboardContent({
           </div>
 
           <button
+            onMouseEnter={() => void adminSectionPreload.orders()}
+            onFocus={() => void adminSectionPreload.orders()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
                 ? "size-11 mx-auto justify-center"
@@ -1674,6 +1695,8 @@ function AdminDashboardContent({
           </button>
 
           <button
+            onMouseEnter={() => void adminSectionPreload.buyers()}
+            onFocus={() => void adminSectionPreload.buyers()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
                 ? "size-11 mx-auto justify-center"
@@ -1692,6 +1715,8 @@ function AdminDashboardContent({
           </button>
 
           <button
+            onMouseEnter={() => void adminSectionPreload.catalog()}
+            onFocus={() => void adminSectionPreload.catalog()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
                 ? "size-11 mx-auto justify-center"
@@ -1710,6 +1735,8 @@ function AdminDashboardContent({
           </button>
 
           <button
+            onMouseEnter={() => void adminSectionPreload.media()}
+            onFocus={() => void adminSectionPreload.media()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
                 ? "size-11 mx-auto justify-center"
@@ -1728,6 +1755,8 @@ function AdminDashboardContent({
           </button>
 
           <button
+            onMouseEnter={() => void adminSectionPreload["business-content"]()}
+            onFocus={() => void adminSectionPreload["business-content"]()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
                 ? "size-11 mx-auto justify-center"
@@ -1746,6 +1775,8 @@ function AdminDashboardContent({
           </button>
 
           <button
+            onMouseEnter={() => void adminSectionPreload.manual()}
+            onFocus={() => void adminSectionPreload.manual()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed
                 ? "size-11 mx-auto justify-center"
@@ -1811,6 +1842,7 @@ function AdminDashboardContent({
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+        <Suspense fallback={<div className="min-h-48 grid place-items-center text-sm font-semibold text-slate-500" aria-live="polite">{t("loadingPortal")}</div>}>
         {section === "overview" && (
           <OverviewSection
             portalData={portalData}
@@ -2146,6 +2178,7 @@ function AdminDashboardContent({
             }}
           />
         )}
+        </Suspense>
         {statusRequest && (
           <Dialog
             kicker={t("confirmStatusChange")}
@@ -2288,18 +2321,20 @@ function AdminDashboardContent({
         )}
       </main>
 
-      {pickerTarget !== null && (
-        <MediaPickerModal
-          onClose={() => setPickerTarget(null)}
-          onSelect={handleMediaPickerSelect}
-          multiple={true}
-          selectedUrls={
-            pickerTarget === "new"
-              ? newProduct.image_urls
-              : (editingProduct?.images ?? [])
-          }
-        />
-      )}
+      <Suspense fallback={null}>
+        {pickerTarget !== null && (
+          <MediaPickerModal
+            onClose={() => setPickerTarget(null)}
+            onSelect={handleMediaPickerSelect}
+            multiple={true}
+            selectedUrls={
+              pickerTarget === "new"
+                ? newProduct.image_urls
+                : (editingProduct?.images ?? [])
+            }
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

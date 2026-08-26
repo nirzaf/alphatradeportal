@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `037_feedback_artifact_retention`
+> **Backend migration head:** `041_responsive_image_derivatives`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -55,7 +55,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `037_feedback_artifact_retention`.
+The expected result is `041_responsive_image_derivatives`.
 
 Database writes follow this order:
 

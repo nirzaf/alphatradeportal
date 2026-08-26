@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import insert, or_, select, update
+from sqlalchemy import case, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.media.models import MediaAsset
@@ -13,6 +13,32 @@ from app.modules.media.models import MediaAsset
 class InvoiceCacheAssetClaim:
     asset_id: int
     object_key: str
+
+
+@dataclass(frozen=True)
+class InvoiceCacheAssetRead:
+    object_key: str
+    mime_type: str
+
+
+async def get_active_invoice_cache_asset(
+    db: AsyncSession,
+    asset_id: int | None,
+) -> InvoiceCacheAssetRead | None:
+    if asset_id is None:
+        return None
+    row = (
+        await db.execute(
+            select(MediaAsset.object_key, MediaAsset.mime_type).where(
+                MediaAsset.id == asset_id,
+                MediaAsset.status == "active",
+                MediaAsset.object_key.like("invoices/%"),
+            )
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    return InvoiceCacheAssetRead(object_key=str(row.object_key), mime_type=str(row.mime_type))
 
 
 async def create_invoice_cache_asset(
@@ -125,6 +151,48 @@ async def mark_invoice_cache_active(
         )
     )
     return bool(result.rowcount)
+
+
+async def finalize_invoice_cache_batch(
+    db: AsyncSession,
+    *,
+    active_sizes: dict[int, int],
+    pending_ids: list[int],
+    archived_ids: list[int],
+) -> None:
+    """Finalize one claimed invoice batch with a constant number of statements."""
+    now = datetime.now(timezone.utc)
+    if active_sizes:
+        await db.execute(
+            update(MediaAsset)
+            .where(
+                MediaAsset.id.in_(active_sizes),
+                MediaAsset.status == "invoice_cache_processing",
+            )
+            .values(
+                status="active",
+                size_bytes=case(active_sizes, value=MediaAsset.id),
+                updated_at=now,
+            )
+        )
+    if pending_ids:
+        await db.execute(
+            update(MediaAsset)
+            .where(
+                MediaAsset.id.in_(pending_ids),
+                MediaAsset.status == "invoice_cache_processing",
+            )
+            .values(status="invoice_cache_pending", updated_at=now)
+        )
+    if archived_ids:
+        await db.execute(
+            update(MediaAsset)
+            .where(
+                MediaAsset.id.in_(archived_ids),
+                MediaAsset.status == "invoice_cache_processing",
+            )
+            .values(status="archived", updated_at=now)
+        )
 
 
 async def claim_archived_invoice_cache_assets(

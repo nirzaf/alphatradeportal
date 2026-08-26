@@ -1,12 +1,15 @@
 import inspect
+from datetime import datetime, timezone
+from decimal import Decimal
 
 import pytest
 
-from .conftest import FakeResult, FakeSession, make_user
+from .conftest import FakeResult, FakeRow, FakeSession, make_user
 from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement
 from app.modules.catalog import router as catalog, products_router as products
 from app.modules.catalog.schemas import ProductCreate as LegacyProductCreate, ProductBulkImport
-from app.modules.catalog.service import _build_filter_conditions, require_active_category, sync_product_images
+from app.modules.catalog import service as catalog_service
+from app.modules.catalog.service import _build_filter_conditions, list_catalog_products, require_active_category, sync_product_images
 
 
 def test_catalog_filters_require_an_active_category_and_apply_optional_inventory_filters():
@@ -149,3 +152,111 @@ def test_legacy_product_schema_rejects_thirteen_unique_images():
             image_url="https://cdn.example/cover.jpg",
             image_urls=[f"https://cdn.example/{index}.jpg" for index in range(12)],
         )
+
+
+class CatalogSession(FakeSession):
+    def __init__(self, results, bind):
+        super().__init__(results)
+        self.bind = bind
+
+    def get_bind(self):
+        return self.bind
+
+
+@pytest.mark.asyncio
+async def test_catalog_facets_are_bounded_and_continuation_reuses_cached_metadata():
+    catalog_service._best_seller_cache.clear()
+    catalog_service._category_localization_cache.clear()
+    now = datetime.now(timezone.utc)
+    products_for_first_page = []
+    for product_id in (1, 2):
+        product = Product(
+            id=product_id,
+            sku=f"SKU-{product_id}",
+            name=f"Product {product_id}",
+            description="Performance fixture",
+            category="GLASSWARES",
+            pack="case",
+            price=Decimal("2500.00"),
+            old_price=Decimal("3000.00") if product_id == 1 else None,
+            stock=20,
+            reserved_stock=2,
+            minimum_order=1,
+            order_increment=1,
+            featured_rank=product_id,
+            show_stock_to_buyers=True,
+            active=True,
+            created_at=now,
+        )
+        product.images = []
+        products_for_first_page.append(product)
+
+    bind = object()
+    first_page = CatalogSession(
+        [
+            FakeResult(rows=products_for_first_page),
+            FakeResult(rows=[FakeRow(product_id=1)]),
+            FakeResult(rows=[FakeRow(category="GLASSWARES", count=2, localized={"si": "වීදුරු භාණ්ඩ"})]),
+            FakeResult(
+                rows=[
+                    FakeRow(
+                        row_type="aggregate",
+                        total_count=2,
+                        in_stock_count=2,
+                        offer_count=1,
+                        bucket=None,
+                        bucket_count=None,
+                    ),
+                    FakeRow(
+                        row_type="bucket",
+                        total_count=None,
+                        in_stock_count=None,
+                        offer_count=None,
+                        bucket=0,
+                        bucket_count=2,
+                    ),
+                ]
+            ),
+        ],
+        bind,
+    )
+
+    items, cursor, total, facets = await list_catalog_products(
+        db=first_page,
+        limit=1,
+        enable_inventory=True,
+        include_facets=True,
+    )
+
+    assert len(first_page.statements) == 4
+    assert total == 2
+    assert cursor is not None
+    assert facets == {
+        "totalCount": 2,
+        "inStockCount": 2,
+        "offerCount": 1,
+        "categoryCounts": {"GLASSWARES": 2},
+        "priceBuckets": [{"min": 0.0, "max": 4999.99, "count": 2}],
+    }
+    assert items[0]["merchandisingBadge"] == "best_seller"
+    assert items[0]["categoryLocalized"] == {"si": "වීදුරු භාණ්ඩ"}
+
+    continuation_product = products_for_first_page[1]
+    continuation = CatalogSession([FakeResult(rows=[continuation_product])], bind)
+    continued_items, next_cursor, continued_total, continued_facets = await list_catalog_products(
+        db=continuation,
+        cursor=cursor,
+        limit=1,
+        include_facets=False,
+    )
+
+    assert len(continuation.statements) == 1
+    assert [item["id"] for item in continued_items] == [2]
+    assert next_cursor is None
+    assert continued_total is None
+    assert continued_facets is None
+    assert continued_items[0]["categoryLocalized"] == {"si": "වීදුරු භාණ්ඩ"}
+
+
+def test_catalog_cache_scope_fails_open_without_a_session_bind():
+    assert catalog_service._cache_scope(object()) is None

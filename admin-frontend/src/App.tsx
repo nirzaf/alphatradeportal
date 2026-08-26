@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { BrowserRouter, useLocation } from "react-router-dom";
-import { AsyncButton, FeedbackDialog, Toast, useLanguage, useToast } from "@alphatrade/shared";
+import { AsyncButton, Toast, useLanguage, useToast } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import { usePortalData, ProfileModal, submitAdminFeedback } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
@@ -9,6 +9,8 @@ import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 import AdminHeader from "@/components/layout/AdminHeader";
 import AdminDashboard from "@/components/dashboard/AdminDashboard";
 import AdminAuthShell from "@/components/auth/AdminAuthShell";
+
+const FeedbackDialog = lazy(() => import("@alphatrade/shared/components/common/FeedbackDialog"));
 
 function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
   const { t } = useLanguage();
@@ -23,7 +25,7 @@ function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
 function AppContent() {
   const { t } = useLanguage();
   const { user, loading: authLoading, mfaEnabled, logout } = useAuth();
-  const { portalData, isFetching, error, refetch } = usePortalData(!!user);
+  const { portalData, isFetching, error, refetch } = usePortalData(!!user, true);
   const { toast, showToast } = useToast();
   const location = useLocation();
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -64,12 +66,16 @@ function AppContent() {
       </main>
 
       {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
-      <FeedbackDialog
-        open={showFeedbackDialog}
-        onClose={() => setShowFeedbackDialog(false)}
-        submitFeedback={submitAdminFeedback}
-        onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
-      />
+      {showFeedbackDialog && (
+        <Suspense fallback={null}>
+          <FeedbackDialog
+            open
+            onClose={() => setShowFeedbackDialog(false)}
+            submitFeedback={submitAdminFeedback}
+            onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
+          />
+        </Suspense>
+      )}
       {toast && <Toast message={toast} />}
       {error && <div className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold" role="alert">{t(error)}</div>}
     </>

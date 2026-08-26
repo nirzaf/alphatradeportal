@@ -22,7 +22,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.platform.database.database import get_db
-from app.platform.settings.runtime_values import get_runtime_values
+from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import get_runtime_value, get_runtime_values
 from app.modules.catalog.models import Product, ProductCategory, ProductImage
 from app.platform.auth.access import require_active_user, require_role
 from app.platform.auth.identity import AuthenticatedUser
@@ -43,6 +44,7 @@ from app.modules.catalog.service import (
     list_catalog_products,
     normalized_image_urls,
     require_active_category,
+    invalidate_catalog_caches,
     sync_product_images,
 )
 from app.modules.catalog.uploads import claim_uploads
@@ -54,6 +56,12 @@ admin_product_bulk_router = APIRouter(prefix="/api/v1/admin/products", tags=["ad
 admin_categories_router = APIRouter(prefix="/api/v1/admin/categories", tags=["admin-categories"])
 
 SORTABLE_FIELDS = {"price", "name", "created_at", "featured_rank"}
+
+
+class ResponsiveImageSource(BaseModel):
+    url: str
+    width: int = Field(ge=1)
+    mimeType: Literal["image/webp", "image/avif"]
 
 
 class CatalogPageResponse(BaseModel):
@@ -74,6 +82,7 @@ class CatalogPageResponse(BaseModel):
         showStockToBuyers: bool = False
         image: str | None = None
         images: list[str] = Field(default_factory=list)
+        imageSources: list[ResponsiveImageSource] = Field(default_factory=list)
         badge: str | None = None
         merchandisingBadge: Literal["best_seller", "new"] | None = None
         discountPercent: int | None = None
@@ -85,9 +94,9 @@ class CatalogPageResponse(BaseModel):
     items: list[CatalogProduct]
     nextCursor: str | None = None
     limit: int
-    totalCount: int
+    totalCount: int | None = None
     hasMore: bool
-    facets: dict[str, Any]
+    facets: dict[str, Any] | None = None
 
 
 def _product_row(
@@ -98,6 +107,8 @@ def _product_row(
     merchandising_badge: str | None = None,
 ) -> dict[str, Any]:
     show_stock = bool(getattr(product, "show_stock_to_buyers", False))
+    primary_image = product.images[0] if product.images else None
+    primary_source = product.preferred_image_urls[0] if product.preferred_image_urls else product.image_url
     is_in_stock = (product.available_stock > 0) if enable_inventory else (product.stock > 0 if product.stock is not None else True)
     row: dict[str, Any] = {
         "id": product.id,
@@ -112,6 +123,11 @@ def _product_row(
         "oldPrice": product.old_price,
         "image": product.preferred_image_urls[0] if product.preferred_image_urls else product.image_url,
         "images": product.preferred_image_urls,
+        "imageSources": (
+            primary_image.responsive_sources
+            if primary_image is not None and primary_image.responsive_source_url == primary_source
+            else []
+        ),
         "badge": product.badge,
         "merchandisingBadge": merchandising_badge,
         "discountPercent": discount_percent(product.old_price, product.price),
@@ -131,7 +147,7 @@ def _product_row(
     return row
 
 
-@catalog_router.get("")
+@catalog_router.get("", deprecated=True, summary="Offset catalog listing (compatibility)")
 async def list_catalog(
     db: Annotated[AsyncSession, Depends(get_db)],
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
@@ -218,7 +234,7 @@ async def list_catalog(
     }
 
 
-@catalog_router.get("/v2", deprecated=True, summary="Cursor catalog listing (legacy resource variant)")
+@catalog_router.get("/v2", summary="Canonical cursor catalog listing")
 async def list_catalog_v2(
     db: Annotated[AsyncSession, Depends(get_db)],
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
@@ -229,8 +245,11 @@ async def list_catalog_v2(
     on_offer: bool | None = None,
     in_stock: bool | None = None,
     sort: str = "featured_rank",
+    include_facets: bool | None = None,
 ) -> CatalogPageResponse:
-    runtime_values = await get_runtime_values(db)
+    enable_inventory = bool(
+        await get_runtime_value(db, "enable_inventory", settings.enable_inventory)
+    )
     items, next_cursor, total_count, metadata = await list_catalog_products(
         db=db,
         search=search,
@@ -240,7 +259,8 @@ async def list_catalog_v2(
         sort=sort,
         cursor=cursor,
         limit=limit,
-        enable_inventory=bool(runtime_values.get("enable_inventory", False)),
+        enable_inventory=enable_inventory,
+        include_facets=(cursor is None) if include_facets is None else include_facets,
     )
     return CatalogPageResponse(
         products=items,
@@ -317,6 +337,7 @@ async def create_category(
     category = ProductCategory(name=name, localized=body.localized, sort_order=body.sort_order, active=True)
     db.add(category)
     await db.flush()
+    invalidate_catalog_caches()
     return {"ok": True, "category": {"id": category.id, "name": category.name, "localized": category.localized, "sortOrder": category.sort_order, "active": True}}
 
 
@@ -369,6 +390,7 @@ async def patch_category(
         category.active = updates["active"]
     if "localized" in updates:
         category.localized = updates["localized"]
+    invalidate_catalog_caches()
     return {"ok": True}
 
 

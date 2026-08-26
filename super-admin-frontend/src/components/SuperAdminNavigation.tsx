@@ -18,6 +18,7 @@ type Props = {
   mobileNavOpen: boolean;
   onClose: () => void;
   onNavigate: (section: string) => void;
+  onPrefetch?: (section: string) => void;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
 };
@@ -54,6 +55,7 @@ export default function SuperAdminNavigation({
   mobileNavOpen,
   onClose,
   onNavigate,
+  onPrefetch = () => undefined,
   collapsed = false,
   onToggleCollapsed = () => undefined,
 }: Props) {
@@ -130,6 +132,8 @@ export default function SuperAdminNavigation({
               title={collapsed ? label : undefined}
               aria-current={section === key ? "page" : undefined}
               onClick={() => onNavigate(key)}
+              onMouseEnter={() => onPrefetch(key)}
+              onFocus={() => onPrefetch(key)}
             >
               <Icon size={18} aria-hidden="true" className="flex-none" />
               <span

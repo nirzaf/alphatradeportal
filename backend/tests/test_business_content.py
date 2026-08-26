@@ -1,9 +1,16 @@
 import pytest
+import json
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from starlette.requests import Request
 from pydantic import ValidationError
 
+from app.modules.administration import business_content_router
 from app.modules.administration.business_content_router import PUBLIC_CONTENT_KEYS
 from app.modules.administration.content_schemas import BusinessContentPatch
-from app.modules.administration.runtime_settings import SETTING_VALIDATORS
+from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, SystemSetting
+from .conftest import FakeResult, FakeSession, make_user
 
 
 def test_business_content_registry_is_explicit_and_policy_focused():
@@ -67,27 +74,11 @@ def test_promo_banner_url_validator_accepts_valid_paths():
 
 
 @pytest.mark.asyncio
-async def test_broadcast_promo_banner_executes_cleanly_with_active_buyers(monkeypatch):
-    from starlette.requests import Request
+async def test_broadcast_promo_banner_enqueues_durable_job_without_request_time_fanout(monkeypatch):
     from starlette.datastructures import Headers
-    from app.modules.buyers.models import User
     from app.modules.administration.business_content_router import broadcast_promo_banner
-    from app.modules.notifications.models import Notification
-    from .conftest import FakeResult, FakeSession, make_user
 
     admin = make_user(user_id=1, role="admin", email="admin@alphatrade.test")
-    buyer1 = make_user(user_id=10, role="buyer", email="buyer1@example.com")
-    buyer1.phone = "+94771234567"
-    buyer1.business_name = "SuperMart"
-    buyer1.contact_name = "Kamal"
-    buyer1.status = "active"
-
-    buyer2 = make_user(user_id=11, role="buyer", email="buyer2@example.com")
-    buyer2.phone = "+94777654321"
-    buyer2.business_name = "City Foods"
-    buyer2.contact_name = "Nimal"
-    buyer2.status = "active"
-
     mock_values = {
         "promo_banner_active": True,
         "promo_banner_url": "https://cdn.alphatrade.test/promo.jpg",
@@ -95,28 +86,99 @@ async def test_broadcast_promo_banner_executes_cleanly_with_active_buyers(monkey
         "campaign_type": "new_products",
     }
 
-    async def mock_get_values(db):
+    async def mock_get_values(_db):
         return mock_values
 
-    monkeypatch.setattr("app.modules.administration.business_content_router.get_values", mock_get_values)
+    job = SimpleNamespace(
+        id="11111111-1111-4111-8111-111111111111",
+        campaign_type="new_products",
+        status="queued",
+        processed_count=0,
+        notifications_queued=0,
+        sms_queued=0,
+        emails_queued=0,
+        last_error=None,
+        created_at=datetime.now(timezone.utc),
+        completed_at=None,
+    )
+    create_job = AsyncMock(return_value=job)
+    audit = AsyncMock()
+    monkeypatch.setattr(business_content_router, "get_values", mock_get_values)
+    monkeypatch.setattr(business_content_router, "create_campaign_job", create_job)
+    monkeypatch.setattr(business_content_router, "record_audit_event", audit)
 
-    session = FakeSession([FakeResult(rows=[buyer1, buyer2])])
+    session = FakeSession([])
     req = Request({"type": "http", "headers": Headers({"x-request-id": "req-123"}).raw})
 
     result = await broadcast_promo_banner(
         request=req,
         db=session,
         admin=admin,
+        idempotency_key="campaign-request-123",
     )
 
     assert result["ok"] is True
     assert result["campaign_type"] == "new_products"
-    assert result["sms_queued"] == 2
-    assert result["emails_queued"] == 2
-    assert result["notifications_created"] == 2
-    notifications = [item for item in session.added if isinstance(item, Notification)]
-    assert [item.user_id for item in notifications] == [10, 11]
-    assert all(item.type == "campaign" for item in notifications)
-    assert all(item.entity_type == "campaign" for item in notifications)
-    assert all(item.entity_id == "new_products" for item in notifications)
-    assert all(item.read_at is None for item in notifications)
+    assert result["status"] == "queued"
+    assert result["sms_queued"] == 0
+    assert result["emails_queued"] == 0
+    assert result["notifications_created"] == 0
+    create_job.assert_awaited_once()
+    assert create_job.await_args.kwargs["idempotency_key"] == "campaign-request-123"
+    assert session.added == []
+    audit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_public_business_content_supports_etag_revalidation(monkeypatch):
+    monkeypatch.setattr(
+        business_content_router,
+        "get_values",
+        AsyncMock(return_value=dict(SETTING_DEFAULTS)),
+    )
+    request = Request({"type": "http", "method": "GET", "path": "/api/v1/business-content", "headers": []})
+
+    response = await business_content_router.get_public_business_content(request, FakeSession([]))
+    payload = json.loads(response.body)
+    assert payload["content"]["delivery_enabled"] is True
+    assert response.headers["cache-control"] == "public, max-age=60, stale-while-revalidate=300"
+
+    cached_request = Request({
+        "type": "http",
+        "method": "GET",
+        "path": "/api/v1/business-content",
+        "headers": [(b"if-none-match", response.headers["etag"].encode())],
+    })
+    cached = await business_content_router.get_public_business_content(cached_request, FakeSession([]))
+    assert cached.status_code == 304
+
+
+@pytest.mark.asyncio
+async def test_business_content_patch_fetches_existing_settings_once(monkeypatch):
+    class BusinessContentSession(FakeSession):
+        async def execute(self, statement, *args, **kwargs):
+            self.statements.append(statement)
+            if not self.results:
+                raise AssertionError("Unexpected business-content query")
+            return self.results.pop(0)
+
+    admin = make_user(role="admin")
+    existing = SystemSetting(key="delivery_headline", value_json="Old", updated_by=admin.id)
+    session = BusinessContentSession([FakeResult(rows=[existing])])
+    monkeypatch.setattr(business_content_router, "record_audit_event", AsyncMock())
+    monkeypatch.setattr(
+        business_content_router,
+        "get_values",
+        AsyncMock(return_value={**SETTING_DEFAULTS, "delivery_headline": "Updated"}),
+    )
+    request = Request({"type": "http", "method": "PATCH", "path": "/api/v1/admin/business-content", "headers": []})
+    body = BusinessContentPatch(
+        values={"delivery_headline": "Updated", "promo_banner_active": True},
+        reason="Refreshing buyer-facing presentation settings",
+    )
+
+    result = await business_content_router.patch_admin_business_content(body, request, session, admin)
+
+    assert existing.value_json == "Updated"
+    assert len(session.added) == 1
+    assert result["values"]["delivery_headline"] == "Updated"

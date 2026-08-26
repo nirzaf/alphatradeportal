@@ -11,8 +11,9 @@ does not by itself prove that the JSON was regenerated from the running app.
 FastAPI business endpoints are canonical under `/api/v1`. Existing `/api/*`
 application callers remain temporarily supported by a compatibility rewrite;
 Better Auth remains separately owned under `/api/auth/*`. The catalog cursor
-variant is intentionally retained as the deprecated resource path
-`/api/v1/catalog/v2`, not as a global `/api/v2` boundary.
+endpoint is intentionally retained at the canonical resource path
+`/api/v1/catalog/v2`, not as a global `/api/v2` boundary. The older offset
+`/api/v1/catalog` route is deprecated for compatibility.
 
 ## Viewing the docs
 
@@ -89,6 +90,19 @@ Admin session verification is likewise email based:
 2. `POST /api/auth/admin/verify-otp` — consumes the code and stamps the current session
 
 ## Endpoint inventory
+
+### Buyer bootstrap and catalog
+
+- `GET /api/v1/buyer/dashboard` returns only Buyer dashboard statistics,
+  recent orders, categories, retention data, and unread notification count.
+  It does not serialize the product catalog.
+- `GET /api/v1/portal` remains a one-release compatibility endpoint. New Buyer
+  clients do not use its legacy `products` field.
+- `GET /api/v1/catalog/v2` is the canonical cursor catalog. Optional
+  `include_facets` defaults to true on the first page and false when `cursor`
+  is supplied. Continuation responses may therefore return `facets: null` and
+  `totalCount: null`; clients retain the metadata from the first page.
+- `GET /api/v1/catalog` is the deprecated offset variant.
 
 ### Log and trace APIs
 
@@ -420,7 +434,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `037_feedback_artifact_retention`. Migration 013 adds
+- The backend schema head is `041_responsive_image_derivatives`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -442,8 +456,12 @@ in the Super Admin audit trail.
   verified useSend mail transaction event ledger; migration 032 adds sanitized
   correlation metadata and search indexes; migration 033 replaces the legacy
   catalog categories and reassigns existing products; migration 034 adds the
-  privacy-safe catalog analytics event table and aggregate reporting views and
-  is the current head.
+  privacy-safe catalog analytics event table and aggregate reporting views;
+  migrations 035–037 add portal feedback and bounded private-artifact
+  retention; migration 038 adds concurrent hot-path pagination, queue,
+  relation, and search indexes; migration 039 adds outbox claim ownership;
+  migration 040 adds durable campaign fan-out; and migration 041 adds responsive
+  image metadata and durable derivative cleanup as the current head.
   Migration 028 adds database check constraints for catalog, order, order-item,
   and email/SMS outbox invariants.
 - Admin products use strict `POST /api/v1/admin/products`, paginated

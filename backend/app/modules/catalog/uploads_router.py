@@ -135,6 +135,7 @@ async def _stage_image(
             Key=object_key,
             Body=content,
             ContentType=mime_type,
+            CacheControl="public, max-age=31536000, immutable",
         )
     except (BotoCoreError, ClientError) as error:
         raise HTTPException(status_code=502, detail="UPLOAD_STORAGE_FAILED") from error

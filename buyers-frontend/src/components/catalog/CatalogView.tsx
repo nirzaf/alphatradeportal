@@ -96,6 +96,7 @@ function CatalogViewContent({
       return [];
     }
   });
+  const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
 
   useEffect(() => {
     try {
@@ -247,6 +248,7 @@ function CatalogViewContent({
             on_offer: filters.specialOffersOnly || undefined,
             in_stock: filters.inStockOnly || undefined,
             sort: toBackendSort(filters.sort),
+            include_facets: reset,
           },
           controller.signal
         );
@@ -263,10 +265,13 @@ function CatalogViewContent({
         });
         setNextCursor(response?.nextCursor ?? null);
         setHasMore(response?.hasMore ?? false);
-        setTotalCount(response?.totalCount ?? normalized.length);
-        setInStockCount(response?.facets?.inStockCount ?? 0);
-        setOfferCount(response?.facets?.offerCount ?? 0);
-        setCategoryCounts(response?.facets?.categoryCounts ?? {});
+        if (response?.totalCount != null) setTotalCount(response.totalCount);
+        else if (reset) setTotalCount(normalized.length);
+        if (response?.facets) {
+          setInStockCount(response.facets.inStockCount ?? 0);
+          setOfferCount(response.facets.offerCount ?? 0);
+          setCategoryCounts(response.facets.categoryCounts ?? {});
+        }
         onCatalogProductsLoaded?.(normalized);
         if (!catalogViewTrackedRef.current) {
           catalogViewTrackedRef.current = true;
@@ -339,10 +344,10 @@ function CatalogViewContent({
 
   const displayedItems = useMemo(() => {
     if (filters.category === "Favourites") {
-      return items.filter((product) => favorites.includes(product.id));
+      return items.filter((product) => favoriteIds.has(product.id));
     }
     return items;
-  }, [items, favorites, filters.category]);
+  }, [items, favoriteIds, filters.category]);
 
   const activeFilters = useMemo(() => {
     const chips: { key: string; label: string; remove: () => void }[] = [];
@@ -393,14 +398,14 @@ function CatalogViewContent({
   ]);
 
   const toggleFavorite = useCallback((productId: number) => {
-    const added = !favorites.includes(productId);
-    trackCatalogEvent("favourite_toggled", { productId, metadata: { state: added ? "added" : "removed" } });
-    setFavorites((current) =>
-      current.includes(productId)
-        ? current.filter((value) => value !== productId)
-        : [...current, productId]
-    );
-  }, [favorites]);
+    setFavorites((current) => {
+      const added = !current.includes(productId);
+      trackCatalogEvent("favourite_toggled", { productId, metadata: { state: added ? "added" : "removed" } });
+      return added
+        ? [...current, productId]
+        : current.filter((value) => value !== productId);
+    });
+  }, []);
 
   const handleAddToCart = useCallback(
     (product: Product, quantityToAdd: number) => {
@@ -573,7 +578,7 @@ function CatalogViewContent({
                 <div key={product.id} className="h-full [content-visibility:auto] [contain-intrinsic-size:auto_520px]">
                   <ProductCard
                     product={product}
-                    isFavorite={favorites.includes(product.id)}
+                    isFavorite={favoriteIds.has(product.id)}
                     onToggleFavorite={toggleFavorite}
                     onProductClick={onProductClick}
                     onAddToCart={handleAddToCart}

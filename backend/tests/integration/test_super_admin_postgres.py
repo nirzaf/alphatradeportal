@@ -661,9 +661,9 @@ async def test_concurrent_outbox_workers_skip_locked_rows(monkeypatch):
     monkeypatch.setattr(outbox_service, "send_business_mail", fake_send)
     async with engine.begin() as connection:
         await connection.execute(text("""
-            INSERT INTO email_outbox (template,recipient,data,status,retry_count)
-            VALUES ('test','one@example.test','{}','pending',0),
-                   ('test','two@example.test','{}','pending',0)
+            INSERT INTO email_outbox (template,recipient,data,status,retry_count,next_attempt_at)
+            VALUES ('test','one@example.test','{}','pending',0,NOW()),
+                   ('test','two@example.test','{}','pending',0,NOW())
         """))
 
     async def flush():
@@ -745,6 +745,9 @@ async def test_stale_processing_rows_are_recovered_before_flush(monkeypatch):
                 """
             ),
             {"stale": stale_time, "active": active_time},
+        )
+        await session.execute(
+            text("UPDATE email_outbox SET next_attempt_at = NOW() WHERE recipient='pending@example.test'")
         )
         assert await session.scalar(
             text("SELECT count(*) FROM email_outbox WHERE recipient='stale@example.test'")

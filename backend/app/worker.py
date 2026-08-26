@@ -4,7 +4,8 @@ import signal
 
 from app.platform.database.database import engine
 from app.modules.administration.public import get_values
-from app.modules.catalog.worker import image_enhancement_worker_loop, product_upload_worker_loop
+from app.modules.administration.worker import campaign_fanout_worker_loop
+from app.modules.catalog.worker import image_enhancement_worker_loop, image_variant_worker_loop, product_upload_worker_loop
 from app.modules.media.worker import media_enhancement_worker_loop
 from app.modules.notifications.worker import mail_transaction_cleanup_loop, outbox_flush_loop
 from app.modules.analytics.worker import catalog_analytics_cleanup_loop
@@ -13,13 +14,17 @@ from app.modules.orders.worker import invoice_cleanup_worker_loop, reservation_e
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import register_settings_provider
+from app.platform.http.client import close_http_clients
+from app.platform.concurrency import close_cpu_executor
 
 
 def _worker_loops():
     """Resolve loop factories at startup so supervision remains testable."""
-    return (
+    loops = (
         ("outbox", lambda: outbox_flush_loop(runtime_settings_provider=get_values)),
+        ("campaign_fanout", campaign_fanout_worker_loop),
         ("product_image", image_enhancement_worker_loop),
+        ("image_variants", image_variant_worker_loop),
         ("media", media_enhancement_worker_loop),
         ("product_upload", product_upload_worker_loop),
         ("reservation_expiry", reservation_expiry_worker_loop),
@@ -28,6 +33,25 @@ def _worker_loops():
         ("catalog_analytics_cleanup", catalog_analytics_cleanup_loop),
         ("feedback_artifact_cleanup", feedback_artifact_cleanup_loop),
     )
+    if settings.worker_group == "all":
+        return loops
+    groups = {
+        "notification": {"outbox", "campaign_fanout"},
+        "media": {"product_image", "image_variants", "media", "invoice_cleanup"},
+        "maintenance": {
+            "product_upload",
+            "reservation_expiry",
+            "mail_transaction_cleanup",
+            "catalog_analytics_cleanup",
+            "feedback_artifact_cleanup",
+        },
+    }
+    # `core` remains a one-release compatibility role for local operators. It
+    # combines notification and maintenance loops; production runs them in
+    # separate services so a cleanup failure cannot stop provider delivery.
+    groups["core"] = groups["notification"] | groups["maintenance"]
+    selected_names = groups[settings.worker_group]
+    return tuple((name, factory) for name, factory in loops if name in selected_names)
 
 
 async def main() -> None:
@@ -44,6 +68,7 @@ async def main() -> None:
         action="worker.started",
         status=200,
         component="worker",
+        worker_group=settings.worker_group,
         release=settings.release_sha,
         version=settings.app_version,
         message="Background worker supervision started",
@@ -79,6 +104,8 @@ async def main() -> None:
         )
         raise
     finally:
+        await close_http_clients()
+        await close_cpu_executor()
         await engine.dispose()
         log_event(
             action="worker.shutdown_completed",

@@ -8,6 +8,42 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.platform.database.database import Base
 from app.platform.settings.config import settings
 from app.platform.settings.secrets import decrypt_secret
+from app.platform.cache import AsyncTTLCache
+
+_settings_cache = AsyncTTLCache[int, dict[str, Any]](ttl_seconds=10.0, max_entries=8)
+
+# These values change write behaviour, queue processing, authentication-adjacent
+# retention, or external provider execution. They must never inherit the short
+# presentation cache: operators and lifecycle code need the persisted value on
+# the very next transaction.
+LIVE_RUNTIME_KEYS = frozenset(
+    {
+        "buyer_maintenance_mode",
+        "enable_inventory",
+        "outbox_flush_enabled",
+        "outbox_flush_interval_seconds",
+        "outbox_flush_batch_size",
+        "idempotency_ttl_hours",
+        "image_enhancement_enabled",
+        "image_enhancement_model",
+        "image_enhancement_output_size",
+        "image_enhancement_quality",
+        "image_enhancement_max_attempts",
+        "image_enhancement_worker_enabled",
+        "image_enhancement_prompt",
+    }
+)
+
+
+def _cache_scope(db: AsyncSession) -> int | None:
+    try:
+        return id(db.get_bind())
+    except (AttributeError, RuntimeError):
+        return None
+
+
+def invalidate_settings_cache() -> None:
+    _settings_cache.clear()
 
 
 class SystemSetting(Base):
@@ -161,19 +197,41 @@ def _valid_localized_content(value: Any) -> bool:
 
 
 async def get_values(db: AsyncSession) -> dict[str, Any]:
-    rows = (await db.execute(select(SystemSetting))).scalars().all()
-    values = default_values()
-    values.update({row.key: row.value_json for row in rows if row.key in values})
-    localized_row = next((row for row in rows if row.key == "localized"), None)
-    if localized_row is None and any(row.key in LOCALIZED_CONTENT_KEYS for row in rows):
-        values["localized"] = {
-            key: {"en": str(values[key]), "si": "", "ta": ""}
-            for key in LOCALIZED_CONTENT_KEYS
+    async def load_cached_presentation_values() -> dict[str, Any]:
+        rows = (await db.execute(select(SystemSetting))).scalars().all()
+        values = default_values()
+        values.update({row.key: row.value_json for row in rows if row.key in values})
+        localized_row = next((row for row in rows if row.key == "localized"), None)
+        if localized_row is None and any(row.key in LOCALIZED_CONTENT_KEYS for row in rows):
+            values["localized"] = {
+                key: {"en": str(values[key]), "si": "", "ta": ""}
+                for key in LOCALIZED_CONTENT_KEYS
+            }
+        secret_row = next((row for row in rows if row.key == "image_enhancement_api_key"), None)
+        values["image_enhancement_api_key_configured"] = bool(
+            settings.gemini_api_key or (secret_row and decrypt_secret(str(secret_row.value_json)))
+        )
+        return {
+            key: value
+            for key, value in values.items()
+            if key not in LIVE_RUNTIME_KEYS
         }
-    secret_row = next((row for row in rows if row.key == "image_enhancement_api_key"), None)
-    values["image_enhancement_api_key_configured"] = bool(
-        settings.gemini_api_key or (secret_row and decrypt_secret(str(secret_row.value_json)))
-    )
+
+    scope = _cache_scope(db)
+    if scope is None:
+        cached_values = await load_cached_presentation_values()
+    else:
+        cached_values = await _settings_cache.get_or_load(
+            scope,
+            load_cached_presentation_values,
+        )
+
+    live_rows = (
+        await db.execute(select(SystemSetting).where(SystemSetting.key.in_(LIVE_RUNTIME_KEYS)))
+    ).scalars().all()
+    values = default_values()
+    values.update(cached_values)
+    values.update({row.key: row.value_json for row in live_rows})
     return values
 
 
@@ -184,7 +242,11 @@ async def get_gemini_api_key(db: AsyncSession) -> str:
 
 
 async def buyer_writes_blocked(db: AsyncSession) -> bool:
-    return bool((await get_values(db))["buyer_maintenance_mode"])
+    result = await db.execute(
+        select(SystemSetting.value_json).where(SystemSetting.key == "buyer_maintenance_mode")
+    )
+    value = result.scalar_one_or_none()
+    return bool(value) if value is not None else False
 
 
 __all__ = [
@@ -196,4 +258,5 @@ __all__ = [
     "default_values",
     "get_gemini_api_key",
     "get_values",
+    "invalidate_settings_cache",
 ]

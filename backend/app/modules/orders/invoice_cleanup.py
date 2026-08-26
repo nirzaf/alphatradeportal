@@ -1,16 +1,17 @@
 """Retryable cleanup for archived invoice cache objects."""
 
 import asyncio
+from collections import defaultdict
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
+from app.platform.concurrency import run_cpu_bound
 
 from app.modules.media.public import (
-    archive_invoice_cache_asset,
     claim_archived_invoice_cache_assets,
     claim_pending_invoice_cache_assets,
-    mark_invoice_cache_active,
+    finalize_invoice_cache_batch,
     mark_invoice_cache_deleted,
     mark_invoice_cache_pending,
     restore_archived_invoice_cache_asset,
@@ -29,13 +30,39 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
     # Release claim locks before CPU rendering and object-storage network I/O.
     await db.commit()
 
-    cached = 0
-    for claim in claims:
-        order = (
-            await db.execute(
-                select(Order).where(Order.invoice_asset_id == claim.asset_id)
+    claim_asset_ids = [claim.asset_id for claim in claims]
+    orders_by_asset_id: dict[int, Order] = {}
+    items_by_order_id: dict[int, list[OrderItem]] = defaultdict(list)
+    if claim_asset_ids:
+        claimed_orders = list(
+            (
+                await db.execute(select(Order).where(Order.invoice_asset_id.in_(claim_asset_ids)))
+            ).scalars().all()
+        )
+        orders_by_asset_id = {
+            int(order.invoice_asset_id): order
+            for order in claimed_orders
+            if order.invoice_asset_id is not None
+        }
+        order_ids = [order.id for order in claimed_orders]
+        if order_ids:
+            claimed_items = list(
+                (
+                    await db.execute(
+                        select(OrderItem)
+                        .where(OrderItem.order_id.in_(order_ids))
+                        .order_by(OrderItem.order_id, OrderItem.product_id, OrderItem.id)
+                    )
+                ).scalars().all()
             )
-        ).scalar_one_or_none()
+            for item in claimed_items:
+                items_by_order_id[item.order_id].append(item)
+
+    uploaded: dict[int, tuple[Order, int]] = {}
+    pending_ids: list[int] = []
+    archived_ids: list[int] = []
+    for claim in claims:
+        order = orders_by_asset_id.get(claim.asset_id)
         cacheable = bool(
             order
             and order.status in {"approved", "processing", "dispatched", "delivered"}
@@ -43,20 +70,11 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
             and int(order.invoice_version or 0) > 0
         )
         if not cacheable or order is None:
-            await archive_invoice_cache_asset(db, claim.asset_id)
-            await db.commit()
+            archived_ids.append(claim.asset_id)
             continue
         claimed_invoice_version = int(order.invoice_version)
-        items = list(
-            (
-                await db.execute(
-                    select(OrderItem)
-                    .where(OrderItem.order_id == order.id)
-                    .order_by(OrderItem.product_id, OrderItem.id)
-                )
-            ).scalars().all()
-        )
-        pdf_bytes = await run_in_threadpool(generate_order_invoice_pdf, order, items)
+        items = items_by_order_id.get(order.id, [])
+        pdf_bytes = await run_cpu_bound(generate_order_invoice_pdf, order, items)
         try:
             await run_in_threadpool(
                 get_s3_client().put_object,
@@ -66,8 +84,7 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
                 ContentType="application/pdf",
             )
         except Exception as error:  # noqa: BLE001 - pending row remains durable for retry
-            await mark_invoice_cache_pending(db, claim.asset_id)
-            await db.commit()
+            pending_ids.append(claim.asset_id)
             log_event(
                 action="order.invoice.cache_failed",
                 status=503,
@@ -79,38 +96,52 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
                 message="Invoice cache upload failed; dynamic invoice remains available",
             )
             continue
-        current_order = (
-            await db.execute(
-                select(Order)
-                .where(Order.id == order.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
+        uploaded[claim.asset_id] = (order, len(pdf_bytes))
+
+    current_orders: dict[int, Order] = {}
+    if uploaded:
+        current_orders = {
+            current.id: current
+            for current in (
+                await db.execute(
+                    select(Order)
+                    .where(Order.id.in_([order.id for order, _size in uploaded.values()]))
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalars().all()
+        }
+
+    active_sizes: dict[int, int] = {}
+    obsolete_keys: list[str] = []
+    claim_by_asset = {claim.asset_id: claim for claim in claims}
+    for asset_id, (snapshot, size_bytes) in uploaded.items():
+        current = current_orders.get(snapshot.id)
         cache_still_current = bool(
-            current_order
-            and current_order.invoice_asset_id == claim.asset_id
-            and int(current_order.invoice_version or 0) == claimed_invoice_version
-            and current_order.status in {"approved", "processing", "dispatched", "delivered"}
-            and current_order.invoice_revoked_at is None
+            current
+            and current.invoice_asset_id == asset_id
+            and int(current.invoice_version or 0) == int(snapshot.invoice_version or 0)
+            and current.status in {"approved", "processing", "dispatched", "delivered"}
+            and current.invoice_revoked_at is None
         )
         if cache_still_current:
-            finalized = await mark_invoice_cache_active(
-                db,
-                claim.asset_id,
-                size_bytes=len(pdf_bytes),
-            )
+            active_sizes[asset_id] = size_bytes
         else:
-            await archive_invoice_cache_asset(db, claim.asset_id)
-            finalized = False
-        await db.commit()
-        if finalized:
-            cached += 1
-        else:
-            # The invoice was revoked or superseded while rendering. Remove
-            # the just-uploaded cache; business state remains authoritative.
-            await delete_storage_object(claim.object_key)
-    return cached
+            archived_ids.append(asset_id)
+            obsolete_keys.append(claim_by_asset[asset_id].object_key)
+
+    await finalize_invoice_cache_batch(
+        db,
+        active_sizes=active_sizes,
+        pending_ids=pending_ids,
+        archived_ids=archived_ids,
+    )
+    await db.commit()
+    for object_key in obsolete_keys:
+        # The invoice was revoked or superseded while rendering. Remove the
+        # just-uploaded cache; business state remains authoritative.
+        await delete_storage_object(object_key)
+    return len(active_sizes)
 
 
 async def cleanup_archived_invoices(db: AsyncSession, *, batch_size: int = 25) -> int:

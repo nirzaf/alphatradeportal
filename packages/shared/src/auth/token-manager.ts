@@ -2,6 +2,7 @@ import { authClient } from "./auth-client";
 
 let accessToken: string | null = null;
 let accessTokenExpiresAt = 0;
+let refreshPromise: Promise<string | null> | null = null;
 
 export function setAccessToken(token: string | null): void {
   if (!token) {
@@ -23,15 +24,22 @@ function readExpiry(token: string): number {
 
 export async function getAccessToken(force = false): Promise<string | null> {
   if (!force && accessToken && accessTokenExpiresAt > Date.now() + 30_000) return accessToken;
-  const result = await authClient.token();
-  if (result.error || !result.data?.token) {
-    clearAccessToken();
-    return null;
-  }
-  const token = result.data.token as string;
-  accessToken = token;
-  accessTokenExpiresAt = readExpiry(token);
-  return token;
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = authClient.token()
+    .then((result: any) => {
+      if (result.error || !result.data?.token) {
+        clearAccessToken();
+        return null;
+      }
+      const token = result.data.token as string;
+      accessToken = token;
+      accessTokenExpiresAt = readExpiry(token);
+      return token;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
 }
 
 export function getAccessTokenClaims(): Record<string, unknown> {

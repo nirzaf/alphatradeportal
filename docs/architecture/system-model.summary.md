@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
-> **Backend migration head:** `037_feedback_artifact_retention`
+> **Backend migration head:** `041_responsive_image_derivatives`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -18,11 +18,10 @@ FastAPI modular monolith. Both use PostgreSQL 18.4; RustFS stores media; a
 dedicated FastAPI worker drains durable email/SMS and image/media jobs and runs
 cleanup/expiry work. Better Auth issues EdDSA JWTs and owns OTP/provider
 delivery, while FastAPI verifies tokens against live portal profiles and owns
-commerce. The current database baseline is `037_feedback_artifact_retention`, adding
-a signed, privacy-bounded provider event ledger after the Buyer status and
-versioned invoice hardening in migration 030, followed by privacy-safe catalog
-analytics in migration 034, portal feedback metadata in migration 035, and
-private artifact constraints in migration 036. The platform retains its
+commerce. The current database baseline is `041_responsive_image_derivatives`,
+following the communication, catalog analytics, feedback, hot-index, outbox
+ownership, and durable campaign migrations with responsive-image metadata and
+cleanup. The platform retains its
 transaction, locking, idempotency, audit, notification, outbox, and privacy
 boundaries.
 

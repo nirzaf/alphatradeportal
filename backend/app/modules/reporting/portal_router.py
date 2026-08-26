@@ -1,12 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.platform.database.database import get_db
-from app.platform.auth.access import ActiveUser
+from app.platform.auth.access import ActiveUser, require_role
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.settings.runtime_values import get_runtime_values
 from app.modules.notifications.public import Notification
 from app.modules.catalog.public import Product, ProductCategory, ProductImage
@@ -14,6 +15,8 @@ from app.modules.reporting.models import RetentionSnapshot
 from app.platform.observability.observability import log_event
 from app.modules.reporting.schemas import (
     OrderRow,
+    AdminRetentionResponse,
+    BuyerDashboardResponse,
     PortalResponse,
     PortalStats,
     ProductRow,
@@ -24,17 +27,18 @@ from app.modules.reporting.schemas import (
 router = APIRouter(prefix="/api/v1", tags=["portal"])
 
 
-@router.get("/portal", response_model=PortalResponse)
-async def get_portal_data(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: ActiveUser,
+async def _build_portal_data(
+    db: AsyncSession,
+    current_user: AuthenticatedUser,
+    *,
+    include_products: bool,
 ) -> PortalResponse:
     is_admin = current_user.role == "admin"
     runtime_values = await get_runtime_values(db)
     enable_inventory = bool(runtime_values.get("enable_inventory", False))
     # Staff catalog management is server-paginated. Avoid transferring the old
     # 1,000-row bootstrap payload to the Admin SPA on every portal refresh.
-    product_records = [] if is_admin else (
+    product_records = [] if is_admin or not include_products else (
         await db.execute(
             select(Product)
             .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
@@ -96,50 +100,11 @@ async def get_portal_data(
     )
     unread_notifications = int(unread_result.scalar_one())
 
+    # Retention is intentionally excluded from the generic bootstrap. Admins
+    # load it from the bounded reporting endpoint below; buyers never pay for
+    # an account-wide order-history aggregation.
     retention: list[RetentionRow] = []
     user_retention: list[UserRetentionRow] = []
-
-    if is_admin:
-        retention_result = await db.execute(
-            select(
-                RetentionSnapshot.period_days.label("periodDays"),
-                RetentionSnapshot.rate,
-                RetentionSnapshot.snapshot_date.label("snapshotDate"),
-            ).order_by(RetentionSnapshot.snapshot_date, RetentionSnapshot.period_days)
-        )
-        retention = [
-            RetentionRow(
-                periodDays=row.periodDays,
-                rate=row.rate,
-                snapshotDate=row.snapshotDate.isoformat(),
-            )
-            for row in retention_result.all()
-        ]
-
-        user_retention_result = await db.execute(text("""
-            SELECT u.id, u.business_name AS business, u.contact_name AS contact, u.status,
-                   TO_CHAR(COALESCE(u.last_active_at, MAX(o.created_at), u.created_at), 'DD Mon YYYY') AS "lastActive",
-                   COUNT(DISTINCT o.id) AS orders,
-                   LEAST(100, COUNT(DISTINCT CASE WHEN o.created_at >= NOW() - INTERVAL '7 days'
-                         THEN DATE(o.created_at) END) * 20) AS "retention7",
-                   LEAST(100, COUNT(DISTINCT CASE WHEN o.created_at >= NOW() - INTERVAL '30 days'
-                         THEN DATE(o.created_at) END) * 20) AS "retention30",
-                   LEAST(100, COUNT(DISTINCT CASE WHEN o.created_at >= NOW() - INTERVAL '90 days'
-                         THEN DATE(o.created_at) END) * 12) AS "retention90"
-            FROM portal_users u
-            LEFT JOIN orders o ON o.buyer_id = u.id
-            WHERE u.role = 'buyer'
-            GROUP BY u.id
-            ORDER BY "retention30" DESC, "lastActive" DESC NULLS LAST
-        """))
-        user_retention = [UserRetentionRow(**dict(row._mapping)) for row in user_retention_result.all()]
-        log_event(
-            action="portal.buyer_activity_matrix.viewed",
-            message=f"Buyer activity matrix computed for {len(user_retention)} buyers",
-            outcome="success",
-            buyers_count=len(user_retention),
-            retention_snapshots_count=len(retention),
-        )
 
     if is_admin:
         order_query = """
@@ -219,4 +184,115 @@ async def get_portal_data(
         orders=orders,
         stats=stats,
         unreadNotifications=unread_notifications,
+    )
+
+
+@router.get("/portal", response_model=PortalResponse)
+async def get_portal_data(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: ActiveUser,
+) -> PortalResponse:
+    """Compatibility bootstrap retained for one release."""
+    return await _build_portal_data(db, current_user, include_products=True)
+
+
+@router.get("/buyer/dashboard", response_model=BuyerDashboardResponse)
+async def get_buyer_dashboard(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[AuthenticatedUser, Depends(require_role("buyer"))],
+) -> BuyerDashboardResponse:
+    """Lean buyer bootstrap; catalog products are owned by /catalog/v2."""
+    portal = await _build_portal_data(db, buyer, include_products=False)
+    return BuyerDashboardResponse(**portal.model_dump(exclude={"products"}))
+
+
+@router.get("/admin/reporting/retention", response_model=AdminRetentionResponse)
+async def get_admin_retention(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+) -> AdminRetentionResponse:
+    """Return retention snapshots plus a page-scoped buyer activity matrix."""
+
+    total = int(
+        (
+            await db.execute(
+                text("SELECT COUNT(*) FROM portal_users WHERE role = 'buyer'")
+            )
+        ).scalar_one()
+    )
+    rows = (
+        await db.execute(
+            text(
+                """
+                WITH buyer_page AS (
+                    SELECT id, business_name, contact_name, status,
+                           last_active_at, created_at
+                    FROM portal_users
+                    WHERE role = 'buyer'
+                    ORDER BY created_at DESC, id DESC
+                    OFFSET :offset LIMIT :limit
+                ), order_aggregate AS (
+                    SELECT o.buyer_id,
+                           COUNT(*) AS orders,
+                           MAX(o.created_at) AS latest_order_at,
+                           COUNT(DISTINCT DATE(o.created_at))
+                               FILTER (WHERE o.created_at >= NOW() - INTERVAL '7 days') AS active_days_7,
+                           COUNT(DISTINCT DATE(o.created_at))
+                               FILTER (WHERE o.created_at >= NOW() - INTERVAL '30 days') AS active_days_30,
+                           COUNT(DISTINCT DATE(o.created_at))
+                               FILTER (WHERE o.created_at >= NOW() - INTERVAL '90 days') AS active_days_90
+                    FROM orders o
+                    JOIN buyer_page p ON p.id = o.buyer_id
+                    GROUP BY o.buyer_id
+                )
+                SELECT p.id, p.business_name AS business, p.contact_name AS contact, p.status,
+                       TO_CHAR(COALESCE(p.last_active_at, a.latest_order_at, p.created_at), 'DD Mon YYYY') AS "lastActive",
+                       COALESCE(a.orders, 0) AS orders,
+                       LEAST(100, COALESCE(a.active_days_7, 0) * 20) AS "retention7",
+                       LEAST(100, COALESCE(a.active_days_30, 0) * 20) AS "retention30",
+                       LEAST(100, COALESCE(a.active_days_90, 0) * 12) AS "retention90"
+                FROM buyer_page p
+                LEFT JOIN order_aggregate a ON a.buyer_id = p.id
+                ORDER BY p.created_at DESC, p.id DESC
+                """
+            ),
+            {"offset": (page - 1) * limit, "limit": limit},
+        )
+    ).all()
+    snapshot_rows = (
+        await db.execute(
+            select(
+                RetentionSnapshot.period_days.label("periodDays"),
+                RetentionSnapshot.rate,
+                RetentionSnapshot.snapshot_date.label("snapshotDate"),
+            )
+            .order_by(RetentionSnapshot.snapshot_date.desc(), RetentionSnapshot.period_days)
+            .limit(180)
+        )
+    ).all()
+    users = [UserRetentionRow(**dict(row._mapping)) for row in rows]
+    retention = [
+        RetentionRow(
+            periodDays=row.periodDays,
+            rate=row.rate,
+            snapshotDate=row.snapshotDate.isoformat(),
+        )
+        for row in reversed(snapshot_rows)
+    ]
+    log_event(
+        action="portal.buyer_activity_matrix.viewed",
+        message=f"Admin viewed a bounded buyer activity page ({len(users)} rows)",
+        outcome="success",
+        page=page,
+        limit=limit,
+        total=total,
+    )
+    return AdminRetentionResponse(
+        retention=retention,
+        users=users,
+        page=page,
+        limit=limit,
+        totalCount=total,
     )

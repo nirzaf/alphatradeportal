@@ -55,7 +55,10 @@ def test_business_mail_logs_only_safe_provider_metadata(monkeypatch):
         async def post(self, *_args, **_kwargs):
             return Response()
 
-    monkeypatch.setattr("app.platform.email.service.httpx.AsyncClient", lambda **_kwargs: Client())
+    async def client_factory(*_args, **_kwargs):
+        return Client()
+
+    monkeypatch.setattr("app.platform.email.service.get_http_client", client_factory)
     monkeypatch.setattr("app.platform.email.service.request_headers", lambda: {})
     log = __import__("unittest.mock", fromlist=["Mock"]).Mock()
     monkeypatch.setattr("app.platform.email.service.log_event", log)
@@ -99,7 +102,10 @@ def test_business_mail_resolves_and_verifies_private_json_attachment(monkeypatch
             captured.update(kwargs["json"])
             return Response()
 
-    monkeypatch.setattr("app.platform.email.service.httpx.AsyncClient", lambda **_kwargs: Client())
+    async def client_factory(*_args, **_kwargs):
+        return Client()
+
+    monkeypatch.setattr("app.platform.email.service.get_http_client", client_factory)
     monkeypatch.setattr("app.platform.email.service.request_headers", lambda: {})
     monkeypatch.setattr("app.platform.email.service.read_storage_object", AsyncMock(return_value=(diagnostic, "application/json")))
 

@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     super_admin_base_url: str = ""
     feedback_notification_email: str = "quadrtate.lk@gmail.com"
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
+    database_application_name: str = "alphatrade-backend"
     auth_jwks_url: str = "http://auth-service:3000/api/auth/jwks"
     auth_jwt_issuer: str = "http://localhost:8080"
     auth_jwt_audience: str = "alpha-trade-fastapi"
@@ -40,8 +41,14 @@ class Settings(BaseSettings):
     outbox_flush_enabled: bool = True
     outbox_flush_interval_seconds: int = 5
     outbox_flush_batch_size: int = 20
+    outbox_email_delivery_concurrency: int = Field(default=4, ge=1, le=20)
+    outbox_sms_delivery_concurrency: int = Field(default=4, ge=1, le=20)
     outbox_pending_warning_threshold: int = 50
     outbox_failed_warning_threshold: int = 1
+    campaign_fanout_batch_size: int = Field(default=100, ge=10, le=500)
+    campaign_worker_interval_seconds: float = Field(default=2.0, ge=0.1, le=60)
+    campaign_job_lease_seconds: int = Field(default=120, ge=30, le=900)
+    campaign_job_max_attempts: int = Field(default=5, ge=1, le=20)
     # Unapproved reservations auto-release after this many days (spec §7.2).
     reservation_expiry_days: int = 7
     reservation_expiry_interval_seconds: int = 3600
@@ -97,6 +104,8 @@ class Settings(BaseSettings):
     invoice_signing_secret: str = ""
     recovery_controller_socket: str = "/run/alphatrade/recovery-controller.sock"
     recovery_controller_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    worker_group: str = "all"
+    media_cpu_concurrency: int = Field(default=2, ge=1, le=4)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -139,6 +148,10 @@ class Settings(BaseSettings):
             raise ValueError("MIN_IMAGE_DIMENSION_PX must be at least 1")
         if self.max_image_dimension_px < self.min_image_dimension_px:
             raise ValueError("MAX_IMAGE_DIMENSION_PX must be greater than or equal to MIN_IMAGE_DIMENSION_PX")
+        if self.worker_group not in {"all", "core", "notification", "media", "maintenance"}:
+            raise ValueError("WORKER_GROUP must be one of: all, core, notification, media, maintenance")
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]{3,63}", self.database_application_name):
+            raise ValueError("DATABASE_APPLICATION_NAME must be a bounded PostgreSQL application name")
         if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", self.feedback_storage_bucket) or self.feedback_storage_bucket == self.rustfs_bucket:
             raise ValueError("FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET")
         if self.environment.lower() == "production":

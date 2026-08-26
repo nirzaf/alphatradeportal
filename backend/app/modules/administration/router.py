@@ -9,7 +9,7 @@ import csv
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import String, func, or_, select, text
+from sqlalchemy import String, func, literal_column, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +32,7 @@ from app.modules.administration.runtime_settings import (
     SystemSetting,
     get_gemini_api_key,
     get_values,
+    invalidate_settings_cache,
 )
 from app.modules.buyers.public import (
     BuyerLifecycleError,
@@ -58,6 +59,20 @@ from app.platform.settings.secrets import encrypt_secret
 from app.platform.observability.observability import log_event
 
 router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin"])
+
+
+def _order_search_document():
+    empty = literal_column("''")
+    separator = literal_column("' '")
+    return (
+        func.coalesce(Order.order_number, empty)
+        + separator
+        + func.coalesce(Order.business_name, empty)
+        + separator
+        + func.coalesce(Order.contact_name, empty)
+        + separator
+        + func.coalesce(Order.po_reference, empty)
+    )
 SUPER_ADMIN_LOCK_ID = 821_034_117
 
 
@@ -739,11 +754,7 @@ async def list_eligible_orders(
         conditions.append(Order.status == decision)
     if search:
         pattern = f"%{search.strip()}%"
-        conditions.append(
-            Order.order_number.ilike(pattern)
-            | Order.business_name.ilike(pattern)
-            | Order.contact_name.ilike(pattern)
-        )
+        conditions.append(_order_search_document().ilike(pattern))
     total = int(
         await db.scalar(select(func.count()).select_from(Order).where(*conditions)) or 0
     )
@@ -751,7 +762,7 @@ async def list_eligible_orders(
         await db.execute(
             select(Order)
             .where(*conditions)
-            .order_by(Order.created_at.desc())
+            .order_by(Order.created_at.desc(), Order.id.desc())
             .offset((page - 1) * limit)
             .limit(limit)
         )
@@ -827,6 +838,7 @@ async def patch_settings(body: SettingPatch, request: Request, db: Annotated[Asy
             db.add(SystemSetting(key=key, value_json=value, updated_by=super_admin.id))
         audit_values[key] = value
     await audit_service.record_event(db, event_type="super_admin_settings_changed", actor_id=super_admin.id, target_type="system_settings", new=audit_values, reason=body.reason, request_id=request.headers.get("x-request-id"))
+    invalidate_settings_cache()
     return {"values": await get_values(db)}
 
 
@@ -1224,7 +1236,9 @@ async def retry_outbox(body: ReasonRequest, request: Request, db: Annotated[Asyn
         entry.status = "pending"
         entry.retry_count = 0
         entry.last_error = None
-        entry.next_attempt_at = None
+        entry.claimed_at = None
+        entry.claim_token = None
+        entry.next_attempt_at = datetime.now(timezone.utc)
     retried = len(failed_email) + len(failed_sms)
     await audit_service.record_event(
         db,

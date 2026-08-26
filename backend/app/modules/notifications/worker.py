@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 import time
+import random
 from typing import Any
 
 from app.platform.database.database import async_session
@@ -39,11 +40,11 @@ async def outbox_flush_loop(
         attempt += 1
         job_id = new_correlation_id()
         started = time.perf_counter()
+        processed = 0
         try:
             async with async_session() as session:
                 values = await settings_fn(session)
                 with observability_context(correlation_id=job_id):
-                    processed = 0
                     if values.get("outbox_flush_enabled", settings.outbox_flush_enabled):
                         batch_size = values.get("outbox_flush_batch_size", settings.outbox_flush_batch_size)
                         processed = await outbox_service.flush_pending(session, max_items=batch_size)
@@ -79,7 +80,11 @@ async def outbox_flush_loop(
                 component_id="background",
                 error=exc,
             )
-        await asyncio.sleep(interval_seconds)
+        if processed:
+            await asyncio.sleep(0.1)
+        else:
+            jitter = random.uniform(0, min(1.0, max(0.0, interval_seconds * 0.1)))
+            await asyncio.sleep(interval_seconds + jitter)
 
 
 async def run_mail_transaction_cleanup_cycle(

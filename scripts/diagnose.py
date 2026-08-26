@@ -46,12 +46,12 @@ INCIDENT_SCHEMA_VERSION = 1
 INCIDENT_EVENT_LIMIT = 100
 INCIDENT_DOCUMENT_LIMIT = 256 * 1024
 INCIDENT_SERVICES = frozenset({
-    "app", "auth-service", "worker", "nginx", "db", "rustfs", "loki", "vector",
+    "app", "auth-service", "worker", "worker-media", "nginx", "db", "rustfs", "loki", "vector",
 })
 INCIDENT_LOG_SERVICES = frozenset({
     "alphatrade-app", "alphatrade-auth", "alphatrade-nginx", "alphatrade-db",
     "alphatrade-loki", "alphatrade-vector", "alphatrade-health-monitor", "ckc-worker-1",
-    "backend", "auth-service", "worker", "nginx", "health-monitor",
+    "ckc-worker-media-1", "backend", "auth-service", "worker", "worker-media", "nginx", "health-monitor",
 })
 INCIDENT_READINESS_CHECKS = frozenset({"database", "auth_service", "auth-service"})
 INCIDENT_EVENT_FIELDS = (
@@ -195,7 +195,7 @@ def print_database_snapshot(compose: list[str], order_id: str | None, job_id: st
 
 
 def print_focused_logs(compose: list[str], focus: str, lines: int) -> None:
-    result = run([*compose, "logs", "--no-color", "--tail", str(lines), "app", "auth-service", "worker", "nginx"], timeout=30)
+    result = run([*compose, "logs", "--no-color", "--tail", str(lines), "app", "auth-service", "worker", "worker-media", "nginx"], timeout=30)
     if result is None or result.returncode != 0:
         print(sanitize_text((result.stderr if result else "logs unavailable").strip()))
         return

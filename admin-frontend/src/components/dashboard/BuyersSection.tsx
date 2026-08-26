@@ -77,13 +77,13 @@ export default function BuyersSection({
         </div>
         <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 shadow-xs">
           <b className="font-display font-extrabold text-2xl text-emerald-800 block tabular-nums">
-            {formatNumber(portalData.userRetention.filter((buyer) => buyer.status === "active").length)}
+            {formatNumber(portalData.stats?.activeBuyers ?? 0)}
           </b>
           <small className="text-xs font-semibold text-emerald-700">{t("active")}</small>
         </div>
         <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/40 shadow-xs col-span-2 sm:col-span-1">
           <b className="font-display font-extrabold text-2xl text-amber-800 block tabular-nums">
-            {formatNumber(portalData.userRetention.filter((buyer) => isPendingApproval(buyer.status)).length)}
+            {formatNumber(portalData.stats?.pendingBuyers ?? 0)}
           </b>
           <small className="text-xs font-semibold text-amber-700">{t("pending")}</small>
         </div>

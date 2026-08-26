@@ -1,0 +1,126 @@
+# Performance architecture and operating contract
+
+> Documentation map: [README](./README.md)
+> Backend migration head: `041_responsive_image_derivatives`
+
+This document records the production performance controls implemented for the
+single-VPS AlphaTrade deployment. Performance claims require measurements from
+production-like data; source review and successful builds are not latency
+evidence.
+
+## Database budget and indexes
+
+The production API pool is capped at `5 + 3` overflow connections per process.
+The notification, media, and maintenance workers each use `2 + 1`, and
+auth-service is capped at 8. Engine connections use LIFO reuse, pre-ping, and a
+30-minute recycle interval. Four API processes plus the three workers and auth
+produce a configured steady-state ceiling of 49 connections, leaving PostgreSQL
+capacity for migrations and operations.
+
+Migration `038_performance_hot_path_indexes` adds concurrent composite and
+partial indexes for order pagination, buyer/status filters, reservation expiry,
+order relations, idempotency cleanup, outbox due/stale claims, media queues,
+invoice cache claims, media URL synchronization, and the exact Admin order
+search expression. Existing indexes remain until `pg_stat_user_indexes`
+confirms they are redundant after a normal traffic cycle. Migration 039 adds
+outbox claim ownership, migration 040 adds durable campaign fan-out, and the
+current head, migration 041, adds responsive-image metadata and cleanup.
+
+## API and query controls
+
+- `GET /api/v1/buyer/dashboard` is the lean Buyer bootstrap. Catalog products
+  are loaded only by the canonical cursor endpoint `GET /api/v1/catalog/v2`.
+- Catalog continuation requests default `include_facets` to false, avoiding
+  repeated exact totals/facets. Clients preserve first-page metadata.
+- Media synchronization, business-content updates, and invoice cache workers
+  batch their database reads rather than querying per row.
+- Order collection relationships use explicit `lazy="raise"`; callers must
+  select the required collections deliberately.
+- Active invoice cache objects are served after ownership/token validation;
+  dynamic rendering remains the availability fallback.
+- Public business content uses ETag validation and a 60-second shared-cache
+  window with five-minute stale-while-revalidate.
+
+## Worker and provider isolation
+
+Production runs separate `notification`, `media`, and `maintenance` worker
+groups. Notifications own outboxes and campaign fan-out; media owns image/media
+jobs and invoice rendering; maintenance owns expiry and retention work. Pillow
+and PDF processing execute through a bounded media CPU executor outside the
+event loop. Email and SMS delivery use separate bounded concurrency limits
+(default four) with one database session per claimed delivery. Provider I/O
+remains outside claim transactions and retains ownership-token finalization,
+stale-claim recovery, and idempotency keys.
+
+Process-owned HTTP clients reuse bounded keep-alive pools for auth, mail, SMS,
+JWKS, and media downloads. They are closed during graceful shutdown.
+
+## Frontend and asset budgets
+
+Buyer dashboard/drawers, Admin sections/tools, and Super Admin panels load on
+demand behind focused Suspense boundaries. Vite separates React, icons, auth,
+localization, and general vendor code. `npm run check:bundle-size` enforces:
+
+- Buyer entry JavaScript at or below 220 KiB gzip.
+- Admin and Super Admin entry JavaScript at or below 250 KiB gzip.
+- No emitted JavaScript chunk above 500 KiB raw.
+
+The shared brand component renders its inline SVG instead of loading oversized
+raster logos. Product images retain lazy loading and `content-visibility`.
+The media worker generates immutable 320, 640, and 960-pixel AVIF and WebP
+variants, and cards expose them through AVIF-first `picture`, `srcset`, and
+`sizes`. Public CDN image responses include WebP, AVIF, and SVG and are
+immutable for one year. Private
+feedback and invoice access remains authenticated and uncacheable.
+
+## Measurement and acceptance
+
+Before and after a performance release, record the top
+`pg_stat_statements`, active/pool connections, query plans for catalog/order
+searches, queue depth and oldest age, provider latency, worker event-loop lag,
+route transfer size, LCP, INP, and CLS. Use the same data volume and traffic
+profile for comparison.
+
+Target acceptance remains: database ceiling at most 50, warm catalog page at
+most four SQL statements, cold page at most seven, constant media-sync query
+count, no duplicate outbox delivery, 30% lower catalog/dashboard p95 latency,
+LCP at most 2.5 seconds, INP at most 200 milliseconds, and CLS at most 0.1.
+
+Release the migration/pool budget, API changes, worker split, and frontend
+chunks as separately reversible stages. Do not add Redis, PgBouncer, a paid
+image service, or PostgreSQL memory changes without live evidence.
+
+## Evidence-gated follow-up
+
+Existing order pages remain bounded and page-based for compatibility; cursor
+variants are deferred until production plans show offset depth is material.
+Redis, PgBouncer, locale-dictionary splitting, and dynamic request-time image
+resizing remain intentionally excluded. The responsive-image backfill is
+worker-driven and must be monitored for storage growth.
+
+The 30 percent latency target and Core Web Vitals targets remain rollout
+acceptance checks. They are not claimed by this source-only implementation and
+must be measured with production-like data before and after release.
+
+## Local verification evidence
+
+The implementation was verified on 2026-08-27 against source baseline
+`8f65144900e6204dced0cb792261eaa5e4514e81`:
+
+- `npm run check:docs` passed with migration head
+  `041_responsive_image_derivatives`.
+- `npm run check:api-contract` confirmed generated TypeScript matches the
+  checked-in OpenAPI document.
+- `npm run test:ci` passed, including all production builds, incident-bridge
+  tests, changed-line coverage at 81%, 52 PostgreSQL integration tests, and 158
+  Playwright journeys.
+- The isolated migration test upgraded from an empty database through 041,
+  downgraded through 038 to 037, and upgraded to 041 again.
+- Production builds measured entry chunks at 99,339 bytes gzip for Buyer,
+  97,690 for Admin, and 91,926 for Super Admin; every emitted JavaScript chunk
+  remained below 500,000 raw bytes.
+- The production Python image generated both AVIF and WebP derivatives in a
+  container-level codec smoke test.
+
+These are compatibility and implementation results, not proof of the p95 or
+Core Web Vitals targets. Those remain production-like rollout measurements.

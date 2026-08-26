@@ -7,6 +7,7 @@ from PIL import Image
 from starlette.requests import Request
 
 from app.modules.media.public import MediaAsset
+from app.modules.catalog.models import Product, ProductImage
 from app.modules.media import router as media
 from app.modules.media.router import (
     MediaUpdateRequest,
@@ -28,7 +29,6 @@ class RecordingMediaSession(FakeSession):
         self.statements = []
 
     async def execute(self, statement, *args, **kwargs):
-        self.statements.append(statement)
         return await super().execute(statement, *args, **kwargs)
 
 
@@ -187,3 +187,50 @@ async def test_delete_media_asset_checks_usage_and_job_state(monkeypatch):
 
     assert result == {"ok": True, "id": 7}
     assert db.deleted == [asset]
+
+
+class SyncMediaSession(RecordingMediaSession):
+    async def scalar(self, _statement):
+        return len(self.added)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("image_count", [1, 100])
+async def test_catalog_media_sync_query_count_is_constant(image_count):
+    products = []
+    rows = []
+    urls = []
+    for index in range(image_count):
+        product = Product(
+            id=index + 1,
+            sku=f"SKU-{index + 1}",
+            name=f"Product {index + 1}",
+            description="Media sync fixture",
+            category="GLASSWARES",
+            pack="case",
+            price=1,
+            stock=1,
+        )
+        image = ProductImage(
+            id=index + 1,
+            product_id=product.id,
+            url=f"https://cdn.example/products/{index + 1}.jpg",
+            position=0,
+        )
+        products.append(product)
+        rows.append((image, product, None))
+        urls.append(image.url)
+
+    existing = urls[::2]
+    session = SyncMediaSession([
+        FakeResult(rows=rows),
+        FakeResult(rows=[]),
+        FakeResult(rows=existing),
+    ])
+    request = Request({"type": "http", "method": "POST", "path": "/api/v1/admin/media/sync", "headers": []})
+
+    result = await media.sync_catalog_media(request, session, make_user(role="admin"))
+
+    assert len(session.statements) == 3
+    assert result.syncedCount == image_count - len(existing)
+    assert result.skippedCount == len(existing)

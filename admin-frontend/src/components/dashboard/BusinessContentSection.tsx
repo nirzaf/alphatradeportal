@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Image as ImageIcon, Radio, Save, Trash2, Truck } from "lucide-react";
 import { AsyncButton, Dialog, useLanguage, type BusinessContentLocalizedKey, type Language } from "@alphatrade/shared";
-import { broadcastPromo, getBusinessContent, saveBusinessContent, type BusinessContentValues } from "@/api/businessContent";
+import { broadcastPromo, getBusinessContent, getPromoBroadcastJob, saveBusinessContent, type BusinessContentValues, type CampaignJobResponse } from "@/api/businessContent";
 import MediaPickerModal from "./MediaPickerModal";
 
 type Props = { onSaved?: () => void };
@@ -17,7 +17,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [showBroadcastConfirm, setShowBroadcastConfirm] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
-  const [broadcastResult, setBroadcastResult] = useState<{ sms_queued: number; emails_queued: number; notifications_created: number } | null>(null);
+  const [broadcastResult, setBroadcastResult] = useState<CampaignJobResponse | null>(null);
   const [broadcastError, setBroadcastError] = useState("");
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
 
@@ -29,6 +29,35 @@ export default function BusinessContentSection({ onSaved }: Props) {
       .finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [t]);
+
+  useEffect(() => {
+    if (!broadcastResult || !["queued", "processing"].includes(broadcastResult.status)) return;
+    let active = true;
+    let timeoutId: number | undefined;
+    const poll = async () => {
+      if (!active) return;
+      if (document.visibilityState !== "visible") {
+        timeoutId = window.setTimeout(poll, 2000);
+        return;
+      }
+      try {
+        const next = await getPromoBroadcastJob(broadcastResult.job_id);
+        if (!active) return;
+        setBroadcastResult(next);
+        if (next.status === "failed") setBroadcastError(next.last_error || t("unableLoad"));
+        if (["queued", "processing"].includes(next.status)) timeoutId = window.setTimeout(poll, 1500);
+      } catch (cause) {
+        if (!active) return;
+        setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
+        timeoutId = window.setTimeout(poll, 5000);
+      }
+    };
+    timeoutId = window.setTimeout(poll, 800);
+    return () => {
+      active = false;
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
+  }, [broadcastResult?.job_id, broadcastResult?.status, t]);
 
   function update(key: keyof BusinessContentValues, value: string | boolean) {
     setValues((current) => current ? { ...current, [key]: key === "delivery_free_threshold" ? Number(value) : value } : current);
@@ -83,7 +112,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
     setShowBroadcastConfirm(false);
     try {
       const result = await broadcastPromo();
-      setBroadcastResult({ sms_queued: result.sms_queued, emails_queued: result.emails_queued, notifications_created: result.notifications_created });
+      setBroadcastResult(result);
     } catch (cause) {
       setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
     } finally {
@@ -264,12 +293,17 @@ export default function BusinessContentSection({ onSaved }: Props) {
               </button>
             </div>
 
-            {broadcastResult && (
+            {broadcastResult && broadcastResult.status === "completed" && (
               <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800" role="status">
                 {t("broadcastSuccess")
                   .replace("{sms}", String(broadcastResult.sms_queued))
                   .replace("{email}", String(broadcastResult.emails_queued))
                   .replace("{notifications}", String(broadcastResult.notifications_created))}
+              </p>
+            )}
+            {broadcastResult && ["queued", "processing"].includes(broadcastResult.status) && (
+              <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-800" role="status">
+                {t("broadcastQueued").replace("{count}", String(broadcastResult.processed_count))}
               </p>
             )}
             {broadcastError && (

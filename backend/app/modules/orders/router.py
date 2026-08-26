@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
+from app.platform.concurrency import run_cpu_bound
 
 from app.platform.database.database import get_db
 from app.platform.database.pagination import page_params
@@ -32,6 +33,9 @@ from app.modules.buyers.public import User
 from app.modules.inventory.public import lock_and_validate_products_for_order, reserve_stock_for_items
 from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf
+from app.modules.media.public import get_active_invoice_cache_asset
+from app.platform.settings.config import settings
+from app.platform.storage.object_storage import read_storage_object
 from app.modules.orders.invoice_tokens import verify_invoice_token
 from app.modules.orders.lifecycle import (
     OrderLifecycleError,
@@ -53,6 +57,39 @@ from app.modules.orders.schemas import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["orders"])
+
+
+async def _invoice_pdf_bytes(db: AsyncSession, order: Order) -> bytes:
+    cache_asset = await get_active_invoice_cache_asset(db, order.invoice_asset_id)
+    if cache_asset is not None:
+        try:
+            cached, mime_type = await read_storage_object(
+                cache_asset.object_key,
+                bucket=settings.rustfs_bucket,
+                max_bytes=16 * 1024 * 1024,
+            )
+            if (mime_type in {None, "application/pdf"}) and cached.startswith(b"%PDF"):
+                return cached
+        except Exception:  # noqa: BLE001 - dynamic rendering is the availability fallback
+            log_event(
+                action="order.invoice.cache_read_failed",
+                status=200,
+                level="WARN",
+                component="orders",
+                order_id=order.order_number,
+                message="Invoice cache unavailable; rendering dynamically",
+            )
+
+    items = list(
+        (
+            await db.execute(
+                select(OrderItem)
+                .where(OrderItem.order_id == order.id)
+                .order_by(OrderItem.product_id, OrderItem.id)
+            )
+        ).scalars().all()
+    )
+    return await run_cpu_bound(generate_order_invoice_pdf, order, items)
 
 
 def _payload_hash(body: OrderCreate) -> str:
@@ -613,10 +650,7 @@ async def download_order_invoice(
         if user is None or (user.role == "buyer" and user.id != order.buyer_id):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
-    items_res = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
-    items = list(items_res.scalars().all())
-
-    pdf_bytes = await run_in_threadpool(generate_order_invoice_pdf, order, items)
+    pdf_bytes = await _invoice_pdf_bytes(db, order)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -648,10 +682,7 @@ async def download_invoice_by_token(
     if claims.get("order_id") != order.id or claims.get("invoice_version") != order.invoice_version:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invoice download link is no longer valid")
 
-    items_res = await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))
-    items = list(items_res.scalars().all())
-
-    pdf_bytes = await run_in_threadpool(generate_order_invoice_pdf, order, items)
+    pdf_bytes = await _invoice_pdf_bytes(db, order)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

@@ -3,11 +3,12 @@ import type { components } from "./generated";
 import type { CatalogFacets, Product } from "../types";
 
 type GeneratedCatalogPage = components["schemas"]["CatalogPageResponse"];
-export type CatalogListResponse = Omit<GeneratedCatalogPage, "products" | "items" | "nextCursor" | "facets"> & {
+export type CatalogListResponse = Omit<GeneratedCatalogPage, "products" | "items" | "nextCursor" | "facets" | "totalCount"> & {
   products: Product[];
   items: Product[];
   nextCursor: string | null;
-  facets: CatalogFacets;
+  totalCount: number | null;
+  facets: CatalogFacets | null;
 };
 
 export type CatalogQuery = {
@@ -18,6 +19,7 @@ export type CatalogQuery = {
   on_offer?: boolean;
   in_stock?: boolean;
   sort?: string;
+  include_facets?: boolean;
 };
 
 function buildCatalogQuery(params: CatalogQuery): string {
@@ -29,6 +31,7 @@ function buildCatalogQuery(params: CatalogQuery): string {
   if (params.on_offer !== undefined) query.set("on_offer", String(params.on_offer));
   if (params.in_stock !== undefined) query.set("in_stock", String(params.in_stock));
   if (params.sort) query.set("sort", params.sort);
+  if (params.include_facets !== undefined) query.set("include_facets", String(params.include_facets));
   const search = query.toString();
   return search ? `?${search}` : "";
 }

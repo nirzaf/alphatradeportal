@@ -11,7 +11,7 @@ from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
@@ -40,6 +40,20 @@ from app.platform.observability.observability import log_event
 router = APIRouter(prefix="/api/v1/admin/orders", tags=["admin-orders"])
 
 SORTABLE_FIELDS = {"created_at", "total_amount", "status"}
+
+
+def _admin_search_document():
+    empty = literal_column("''")
+    separator = literal_column("' '")
+    return (
+        func.coalesce(Order.order_number, empty)
+        + separator
+        + func.coalesce(Order.business_name, empty)
+        + separator
+        + func.coalesce(Order.contact_name, empty)
+        + separator
+        + func.coalesce(Order.po_reference, empty)
+    )
 
 REASON_LABELS: dict[str, str] = {
     "out_of_stock": "Out of Stock",
@@ -225,14 +239,7 @@ async def list_orders_admin(
         query = query.where(Order.buyer_id == buyer_id)
     if search:
         like = f"%{search}%"
-        query = query.where(
-            or_(
-                Order.order_number.ilike(like),
-                Order.business_name.ilike(like),
-                Order.contact_name.ilike(like),
-                Order.po_reference.ilike(like),
-            )
-        )
+        query = query.where(_admin_search_document().ilike(like))
     if date_from:
         query = query.where(Order.created_at >= date_from)
     if date_to:
@@ -241,9 +248,11 @@ async def list_orders_admin(
     sort_dir = "desc" if sort.startswith("-") else "asc"
     raw_field = sort.lstrip("+-")
     sort_field = getattr(Order, raw_field if raw_field in SORTABLE_FIELDS else "created_at")
-    query = query.order_by(sort_field.asc() if sort_dir == "asc" else sort_field.desc())
+    sort_expression = sort_field.asc() if sort_dir == "asc" else sort_field.desc()
+    id_expression = Order.id.asc() if sort_dir == "asc" else Order.id.desc()
+    query = query.order_by(sort_expression, id_expression)
 
-    count_query = select(func.count()).select_from(query.subquery())
+    count_query = select(func.count()).select_from(query.order_by(None).subquery())
     total_count = (await db.execute(count_query)).scalar_one()
 
     result = await db.execute(query.offset(offset).limit(limit))

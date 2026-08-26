@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { BusinessContent, PortalData, Product } from "@alphatrade/shared";
+import type { BusinessContent, PortalData } from "@alphatrade/shared";
 import { localizeStatus, ResponsiveTable, resolveLocalizedText, useLanguage } from "@alphatrade/shared";
 import {
   Check, CircleDollarSign, Clock3,
@@ -44,14 +44,13 @@ type Props = {
   user: { name: string };
   portalData: PortalData;
   isFetching: boolean;
-  products: Product[];
   setView: (v: "catalog" | "buyer") => void;
   setTrackingOrder: (o: any) => void;
   showToast: (msg: string) => void;
   businessContent: BusinessContent;
 };
 
-export default function BuyerDashboard({ user, portalData, isFetching, products, setView, setTrackingOrder, showToast, businessContent }: Props) {
+export default function BuyerDashboard({ user, portalData, isFetching, setView, setTrackingOrder, showToast, businessContent }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   type BuyerSection = "overview" | "orders" | "saved" | "reorders";

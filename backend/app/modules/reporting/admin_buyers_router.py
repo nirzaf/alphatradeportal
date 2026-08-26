@@ -35,17 +35,30 @@ async def list_buyers(
     count_result = await db.execute(text(f"SELECT COUNT(*) FROM portal_users u WHERE {where_clause}"), params)
     total = int(count_result.scalar_one())
     sql = text(f"""
-        SELECT u.id, u.business_name AS business, u.contact_name AS contact, u.email,
-               u.district, u.business_type AS type, u.status,
-               (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE buyer_id = u.id) AS spend,
-               (SELECT COUNT(*) FROM orders WHERE buyer_id = u.id) AS orders,
-               TO_CHAR(COALESCE(u.last_active_at, MAX(o.created_at), u.created_at), 'DD Mon YYYY') AS "lastActive"
-        FROM portal_users u
-        LEFT JOIN orders o ON o.buyer_id = u.id
-        WHERE {where_clause}
-        GROUP BY u.id
-        ORDER BY u.created_at DESC
-        OFFSET :offset LIMIT :limit
+        WITH buyer_page AS (
+            SELECT u.id, u.business_name, u.contact_name, u.email, u.district,
+                   u.business_type, u.status, u.last_active_at, u.created_at
+            FROM portal_users u
+            WHERE {where_clause}
+            ORDER BY u.created_at DESC, u.id DESC
+            OFFSET :offset LIMIT :limit
+        ), order_aggregate AS (
+            SELECT o.buyer_id,
+                   COALESCE(SUM(o.total_amount), 0) AS spend,
+                   COUNT(*) AS orders,
+                   MAX(o.created_at) AS latest_order_at
+            FROM orders o
+            JOIN buyer_page p ON p.id = o.buyer_id
+            GROUP BY o.buyer_id
+        )
+        SELECT p.id, p.business_name AS business, p.contact_name AS contact,
+               p.email, p.district, p.business_type AS type, p.status,
+               COALESCE(a.spend, 0) AS spend,
+               COALESCE(a.orders, 0) AS orders,
+               TO_CHAR(COALESCE(p.last_active_at, a.latest_order_at, p.created_at), 'DD Mon YYYY') AS "lastActive"
+        FROM buyer_page p
+        LEFT JOIN order_aggregate a ON a.buyer_id = p.id
+        ORDER BY p.created_at DESC, p.id DESC
     """)
     result = await db.execute(sql, params)
     buyers = [

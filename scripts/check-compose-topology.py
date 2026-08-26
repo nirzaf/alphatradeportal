@@ -82,12 +82,55 @@ def main() -> int:
     missing = required_worker_settings - worker_environment.keys()
     if missing:
         raise AssertionError(f"production worker is missing mail cleanup settings: {sorted(missing)}")
+    if worker_environment.get("WORKER_GROUP") != "notification":
+        raise AssertionError("production worker must run the notification worker group")
+    if str(worker_environment.get("DATABASE_POOL_SIZE")) != "2" or str(
+        worker_environment.get("DATABASE_MAX_OVERFLOW")
+    ) != "1":
+        raise AssertionError("production notification worker pool must be capped at 2 + 1")
+
+    media_worker_environment = service(production, "worker-media").get("environment", {})
+    if media_worker_environment.get("WORKER_GROUP") != "media":
+        raise AssertionError("production worker-media must run the media worker group")
+    if str(media_worker_environment.get("DATABASE_POOL_SIZE")) != "2":
+        raise AssertionError("production worker-media database pool must be capped at 2")
+
+    maintenance_worker_environment = service(production, "worker-maintenance").get("environment", {})
+    if maintenance_worker_environment.get("WORKER_GROUP") != "maintenance":
+        raise AssertionError("production worker-maintenance must run the maintenance worker group")
+    if str(maintenance_worker_environment.get("DATABASE_POOL_SIZE")) != "2" or str(
+        maintenance_worker_environment.get("DATABASE_MAX_OVERFLOW")
+    ) != "1":
+        raise AssertionError("production maintenance worker pool must be capped at 2 + 1")
+
+    app_environment = service(production, "app").get("environment", {})
+    auth_environment = service(production, "auth-service").get("environment", {})
+    configured_ceiling = (
+        4 * (int(app_environment["DATABASE_POOL_SIZE"]) + int(app_environment["DATABASE_MAX_OVERFLOW"]))
+        + sum(
+            int(environment["DATABASE_POOL_SIZE"]) + int(environment["DATABASE_MAX_OVERFLOW"])
+            for environment in (
+                worker_environment,
+                media_worker_environment,
+                maintenance_worker_environment,
+            )
+        )
+        + int(auth_environment["AUTH_DATABASE_POOL_MAX"])
+    )
+    if configured_ceiling > 50:
+        raise AssertionError(
+            f"production database connection ceiling exceeds 50: {configured_ceiling}"
+        )
 
     local_app_ports = service(local, "app").get("ports") or []
     if "0.0.0.0:8000:8000" not in normalized_ports(local_app_ports) and "8000:8000" not in normalized_ports(local_app_ports):
         raise AssertionError("local development app must keep its published 8000 port")
 
-    print("Compose topology contract passed: production app/database/RustFS are unpublished, Nginx is loopback-only, and worker retention settings are present.")
+    print(
+        "Compose topology contract passed: production app/database/RustFS are unpublished, "
+        "Nginx is loopback-only, worker roles are isolated, and the database ceiling is "
+        f"{configured_ceiling}."
+    )
     return 0
 
 

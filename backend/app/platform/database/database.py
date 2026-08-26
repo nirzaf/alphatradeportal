@@ -1,7 +1,10 @@
 import time
 import re
+from contextvars import ContextVar
+from typing import Any
 
 from sqlalchemy import MetaData, event
+from sqlalchemy.exc import TimeoutError as SqlAlchemyTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -33,19 +36,72 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=convention)
 
 
+_ACQUISITION_STARTED_AT: ContextVar[float | None] = ContextVar(
+    "alphatrade_database_acquisition_started_at", default=None
+)
+
+
+class InstrumentedAsyncSession(AsyncSession):
+    """Measure pool waits without changing query or transaction semantics."""
+
+    async def execute(self, statement: Any, params: Any = None, **kwargs: Any):  # type: ignore[override]
+        token = _ACQUISITION_STARTED_AT.set(time.perf_counter())
+        try:
+            return await super().execute(statement, params=params, **kwargs)
+        finally:
+            _ACQUISITION_STARTED_AT.reset(token)
+
+    async def commit(self) -> None:
+        token = _ACQUISITION_STARTED_AT.set(time.perf_counter())
+        try:
+            await super().commit()
+        finally:
+            _ACQUISITION_STARTED_AT.reset(token)
+
+
 engine = create_async_engine(
     settings.database_url,
     pool_size=settings.database_pool_size,
     max_overflow=settings.database_max_overflow,
     pool_timeout=settings.database_pool_timeout_seconds,
     pool_pre_ping=True,
+    pool_use_lifo=True,
+    pool_recycle=1800,
     connect_args={
         "timeout": settings.database_connect_timeout_seconds,
         "command_timeout": settings.database_command_timeout_seconds,
+        "server_settings": {"application_name": settings.database_application_name},
     },
     echo=False,
 )
-async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+async_session = async_sessionmaker(engine, class_=InstrumentedAsyncSession, expire_on_commit=False)
+
+
+def pool_snapshot() -> dict[str, int | str]:
+    """Return low-cardinality pool telemetry without database credentials."""
+    pool = engine.sync_engine.pool
+    return {
+        "application_name": settings.database_application_name,
+        "size": pool.size(),
+        "checked_out": pool.checkedout(),
+        "overflow": pool.overflow(),
+    }
+
+
+@event.listens_for(engine.sync_engine, "checkout")
+def _on_pool_checkout(_dbapi_connection, _connection_record, _connection_proxy):  # noqa: ARG001
+    started_at = _ACQUISITION_STARTED_AT.get()
+    acquisition_ms = None if started_at is None else (time.perf_counter() - started_at) * 1000
+    snapshot = pool_snapshot()
+    log_event(
+        action="database.pool.checkout",
+        status=200,
+        level="DEBUG",
+        message="Database connection checked out",
+        component="database",
+        acquisition_ms=round(acquisition_ms, 2) if acquisition_ms is not None else None,
+        **snapshot,
+    )
 
 
 @event.listens_for(engine.sync_engine, "before_cursor_execute")
@@ -100,6 +156,19 @@ async def get_db() -> AsyncSession:  # type: ignore[misc]
         try:
             yield session
             await session.commit()
+        except SqlAlchemyTimeoutError as exc:
+            await session.rollback()
+            log_event(
+                action="database.pool.timeout",
+                status=503,
+                level="ERROR",
+                message="Database pool checkout timed out",
+                component="database",
+                timeout_seconds=settings.database_pool_timeout_seconds,
+                error=exc,
+                **pool_snapshot(),
+            )
+            raise
         except Exception:
             await session.rollback()
             raise

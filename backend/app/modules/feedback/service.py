@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.platform.concurrency import run_cpu_bound
 
 from app.modules.buyers.public import User
 from app.modules.feedback.artifacts import canonicalize_screenshot
@@ -74,9 +75,13 @@ async def create_feedback(
     created_at = entry.created_at or datetime.now(timezone.utc)
     uploaded: list[str] = []
     try:
-        diagnostic_bytes, document, event_count, error_count = canonicalize_diagnostics(
-            diagnostics_raw, source_portal=source_portal, request_id=request_id,
-            submitter_user_id=submitter.id, server_release_sha=app_settings.release_sha,
+        diagnostic_bytes, document, event_count, error_count = await run_cpu_bound(
+            canonicalize_diagnostics,
+            diagnostics_raw,
+            source_portal=source_portal,
+            request_id=request_id,
+            submitter_user_id=submitter.id,
+            server_release_sha=app_settings.release_sha,
             feedback_created_at=created_at,
             max_bytes=app_settings.feedback_diagnostics_max_bytes,
         )
@@ -94,7 +99,12 @@ async def create_feedback(
         db.add(FeedbackAttachment(feedback_id=entry.id, kind="diagnostics", bucket_name=app_settings.feedback_storage_bucket, object_key=diagnostic_key, filename=diagnostic_filename, mime_type="application/json", size_bytes=len(diagnostic_bytes), sha256=diagnostic_sha256))
 
         if screenshot_raw is not None:
-            screenshot = canonicalize_screenshot(screenshot_raw, upload_max_bytes=app_settings.feedback_screenshot_upload_max_bytes, stored_max_bytes=app_settings.feedback_screenshot_stored_max_bytes)
+            screenshot = await run_cpu_bound(
+                canonicalize_screenshot,
+                screenshot_raw,
+                upload_max_bytes=app_settings.feedback_screenshot_upload_max_bytes,
+                stored_max_bytes=app_settings.feedback_screenshot_stored_max_bytes,
+            )
             screenshot_key = f"feedback/{entry.id}/{uuid.uuid4()}/screenshot.webp"
             if not await put_storage_object(screenshot.content, screenshot_key, bucket=app_settings.feedback_storage_bucket, content_type=screenshot.mime_type):
                 raise _http_error("ARTIFACT_STORAGE_UNAVAILABLE")

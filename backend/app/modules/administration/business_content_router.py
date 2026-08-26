@@ -1,19 +1,34 @@
 """Audited business-content controls for Admin and public buyer display."""
 
+import hashlib
+import json
+import re
 from typing import Annotated, Any
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import and_, select
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
 from app.modules.administration.content_schemas import BusinessContentPatch
-from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, get_values, SystemSetting
+from app.modules.administration.runtime_settings import (
+    SETTING_DEFAULTS,
+    SETTING_VALIDATORS,
+    SystemSetting,
+    get_values,
+    invalidate_settings_cache,
+)
 from app.platform.auth.access import Admin
 from app.platform.auth.identity import AuthenticatedUser
-from app.modules.buyers.public import User
-from app.modules.notifications.public import Notification, campaign_sms, queue_email, queue_sms
+from app.modules.administration.campaigns import (
+    CAMPAIGN_TEMPLATES,
+    create_campaign_job,
+    get_campaign_job,
+    serialize_campaign,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
 
@@ -49,11 +64,21 @@ def _content(values: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/business-content")
 async def get_public_business_content(
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> dict[str, Any]:
+) -> Response:
     """Return approved customer-facing business facts without requiring admin access."""
 
-    return {"content": _content(await get_values(db))}
+    payload = {"content": _content(await get_values(db))}
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    etag = f'"{hashlib.sha256(encoded).hexdigest()}"'
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return JSONResponse(payload, headers=headers)
 
 
 @router.get("/admin/business-content")
@@ -78,12 +103,22 @@ async def patch_admin_business_content(
     if invalid_keys:
         raise HTTPException(status_code=422, detail=f"Unsupported content setting '{invalid_keys[0]}'")
 
+    keys_to_update = tuple(body.values)
+    existing_by_key = {}
+    if keys_to_update:
+        existing_by_key = {
+            setting.key: setting
+            for setting in (
+                await db.execute(select(SystemSetting).where(SystemSetting.key.in_(keys_to_update)))
+            ).scalars().all()
+        }
+
     audit_values: dict[str, Any] = {}
     for key, value in body.values.items():
         validator = SETTING_VALIDATORS.get(key)
         if validator is None or not validator(value):
             raise HTTPException(status_code=422, detail=f"Invalid content setting '{key}'")
-        existing = (await db.execute(select(SystemSetting).where(SystemSetting.key == key))).scalar_one_or_none()
+        existing = existing_by_key.get(key)
         if existing:
             existing.value_json = value
             existing.updated_by = admin.id
@@ -101,34 +136,22 @@ async def patch_admin_business_content(
             reason=body.reason,
             request_id=request.headers.get("x-request-id"),
         )
+        invalidate_settings_cache()
     return {"values": _content(await get_values(db))}
 
 
-_CAMPAIGN_TEMPLATES: dict[str, dict[str, str]] = {
-    "new_products": {
-        "email_template": "promo-new-products",
-        "sms_message": "New products have arrived at Alpha Trade Centre! Visit our portal to discover the latest wholesale inventory. Shop now: {portal_url}",
-        "notification_title": "New products have arrived",
-        "notification_body": "Explore the latest wholesale products now available at Alpha Trade Centre.",
-    },
-    "promotional_offers": {
-        "email_template": "promo-promotional-offers",
-        "sms_message": "Exclusive promotional offers are now live at Alpha Trade Centre! Don't miss out on special deals. Shop now: {portal_url}",
-        "notification_title": "New promotional offers are live",
-        "notification_body": "Open the catalog to view the latest wholesale offers from Alpha Trade Centre.",
-    },
-}
-
 _PORTAL_URL = "https://alphatradecentre.com"
+_IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,79}$")
 
 
-@router.post("/admin/business-content/broadcast")
+@router.post("/admin/business-content/broadcast", status_code=status.HTTP_202_ACCEPTED)
 async def broadcast_promo_banner(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Admin,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> dict[str, Any]:
-    """Broadcast a promotional campaign notification, SMS, and email to all active buyers."""
+    """Create a durable campaign job; fan-out never runs in this request."""
 
     values = await get_values(db)
     banner_url: str = str(values.get("promo_banner_url", ""))
@@ -147,93 +170,48 @@ async def broadcast_promo_banner(
             detail="Cannot broadcast: no promotional banner image is set.",
         )
 
-    campaign = _CAMPAIGN_TEMPLATES.get(campaign_type, _CAMPAIGN_TEMPLATES["promotional_offers"])
-    email_template = campaign["email_template"]
-
-    # Fetch all active buyers
-    result = await db.execute(
-        select(User).where(
-            and_(User.role == "buyer", User.status == "active")
-        )
+    if campaign_type not in CAMPAIGN_TEMPLATES:
+        campaign_type = "promotional_offers"
+    resolved_idempotency_key = idempotency_key.strip() if idempotency_key else str(uuid4())
+    if not _IDEMPOTENCY_KEY_RE.fullmatch(resolved_idempotency_key):
+        raise HTTPException(status_code=422, detail="INVALID_IDEMPOTENCY_KEY")
+    job = await create_campaign_job(
+        db,
+        campaign_type=campaign_type,
+        banner_url=banner_url,
+        link_url=link_url or _PORTAL_URL,
+        created_by=admin.id,
+        idempotency_key=resolved_idempotency_key,
     )
-    buyers = result.scalars().all()
-
-    sms_queued = 0
-    emails_queued = 0
-    notifications_created = 0
     request_id = request.headers.get("x-request-id")
-
-    for buyer in buyers:
-        db.add(
-            Notification(
-                user_id=buyer.id,
-                type="campaign",
-                title=campaign["notification_title"],
-                body=campaign["notification_body"],
-                title_key="notificationCampaignTitle",
-                body_key="notificationCampaignBody",
-                variables_json={"campaignType": campaign_type},
-                entity_type="campaign",
-                entity_id=campaign_type,
-            )
-        )
-        notifications_created += 1
-
-        # SMS — mandatory channel, send to all buyers with a phone number
-        if buyer.phone:
-            await queue_sms(
-                db,
-                recipient=buyer.phone,
-                message=campaign_sms(campaign_type, link_url or _PORTAL_URL, buyer.language_preference),
-                purpose="promo-broadcast",
-                language=buyer.language_preference,
-                entity_type="campaign",
-                entity_id=campaign_type,
-            )
-            sms_queued += 1
-
-        # Email — supplemental, only if buyer has a verified email
-        if buyer.email:
-            await queue_email(
-                db,
-                template=email_template,
-                recipient=buyer.email,
-                data={
-                    "name": buyer.contact_name or buyer.business_name or "",
-                    "buyerName": buyer.contact_name or buyer.business_name,
-                    "businessName": buyer.business_name,
-                    "campaignType": campaign_type,
-                    "bannerUrl": banner_url,
-                    "portalUrl": link_url or _PORTAL_URL,
-                    "linkUrl": link_url or _PORTAL_URL,
-                },
-                entity_type="campaign",
-                entity_id=campaign_type,
-                language=buyer.language_preference,
-            )
-            emails_queued += 1
-
     await record_audit_event(
         db,
-        event_type="admin_promo_broadcast",
+        event_type="admin_promo_broadcast_requested",
         actor_id=admin.id,
-        target_type="system_settings",
+        target_type="campaign_job",
+        target_id=job.id,
         new={
             "campaign_type": campaign_type,
             "banner_url": banner_url,
             "link_url": link_url,
-            "sms_queued": sms_queued,
-            "emails_queued": emails_queued,
-            "notifications_created": notifications_created,
+            "status": job.status,
         },
         reason=f"Admin broadcast: {campaign_type} campaign",
         request_id=request_id,
     )
 
-    return {
-        "ok": True,
-        "campaign_type": campaign_type,
-        "sms_queued": sms_queued,
-        "emails_queued": emails_queued,
-        "notifications_created": notifications_created,
-    }
+    return {"ok": True, **serialize_campaign(job)}
+
+
+@router.get("/admin/business-content/broadcast/{job_id}")
+async def get_promo_broadcast_job(
+    job_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Admin,
+) -> dict[str, Any]:
+    if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
+        raise HTTPException(status_code=404, detail="CAMPAIGN_JOB_NOT_FOUND")
+    job = await get_campaign_job(db, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="CAMPAIGN_JOB_NOT_FOUND")
+    return serialize_campaign(job)

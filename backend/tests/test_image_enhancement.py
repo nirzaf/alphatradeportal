@@ -109,6 +109,7 @@ def test_previous_approved_image_remains_live_during_reprocessing():
 
 @pytest.mark.asyncio
 async def test_review_approval_promotes_candidate_atomically():
+    image = ProductImage(id=1, product_id=10, url="https://cdn.example/original.jpg", position=0)
     enhancement = ProductImageEnhancement(
         product_image_id=1,
         optimized_url="https://cdn.example/old-approved.webp",
@@ -118,7 +119,7 @@ async def test_review_approval_promotes_candidate_atomically():
         model="gemini-3.1-flash-image",
         prompt_version="test",
     )
-    session = FakeSession([FakeResult(rows=[enhancement])])
+    session = FakeSession([FakeResult(rows=[(enhancement, image)])])
 
     discarded = await review_product_images(session, 10, [1], "approve", 7)
 
@@ -131,6 +132,7 @@ async def test_review_approval_promotes_candidate_atomically():
 
 @pytest.mark.asyncio
 async def test_review_rejection_keeps_previous_approved_image():
+    image = ProductImage(id=1, product_id=10, url="https://cdn.example/original.jpg", position=0)
     enhancement = ProductImageEnhancement(
         product_image_id=1,
         optimized_url="https://cdn.example/approved.webp",
@@ -140,7 +142,7 @@ async def test_review_rejection_keeps_previous_approved_image():
         model="gemini-3.1-flash-image",
         prompt_version="test",
     )
-    session = FakeSession([FakeResult(rows=[enhancement])])
+    session = FakeSession([FakeResult(rows=[(enhancement, image)])])
 
     discarded = await review_product_images(session, 10, [1], "reject", 7)
 
@@ -152,6 +154,7 @@ async def test_review_rejection_keeps_previous_approved_image():
 
 @pytest.mark.asyncio
 async def test_review_rejects_stale_or_partial_selection_without_changes():
+    image = ProductImage(id=1, product_id=10, url="https://cdn.example/original.jpg", position=0)
     enhancement = ProductImageEnhancement(
         product_image_id=1,
         candidate_url="https://cdn.example/candidate.webp",
@@ -160,7 +163,7 @@ async def test_review_rejects_stale_or_partial_selection_without_changes():
         model="gemini-3.1-flash-image",
         prompt_version="test",
     )
-    session = FakeSession([FakeResult(rows=[enhancement])])
+    session = FakeSession([FakeResult(rows=[(enhancement, image)])])
 
     with pytest.raises(ImageEnhancementError, match="IMAGE_ENHANCEMENT_REVIEW_CONFLICT"):
         await review_product_images(session, 10, [1], "approve", 7)
@@ -274,15 +277,17 @@ async def test_original_download_rejects_unsafe_or_unavailable_sources(monkeypat
     with pytest.raises(ImageEnhancementError, match="SOURCE_IMAGE_UNAVAILABLE"):
         await _download_original("s3://private/source.jpg")
 
-    monkeypatch.setattr(image_enhancement.httpx, "AsyncClient", lambda **_kwargs: HttpClient(HttpResponse(status_code=503)))
+    async def unavailable_client(*_args, **_kwargs):
+        return HttpClient(HttpResponse(status_code=503))
+
+    monkeypatch.setattr(image_enhancement, "get_http_client", unavailable_client)
     with pytest.raises(ImageEnhancementError, match="SOURCE_IMAGE_UNAVAILABLE"):
         await _download_original("https://cdn.test/source.jpg")
 
-    monkeypatch.setattr(
-        image_enhancement.httpx,
-        "AsyncClient",
-        lambda **_kwargs: HttpClient(HttpResponse(content=b"x" * (15 * 1024 * 1024 + 1))),
-    )
+    async def oversized_client(*_args, **_kwargs):
+        return HttpClient(HttpResponse(content=b"x" * (15 * 1024 * 1024 + 1)))
+
+    monkeypatch.setattr(image_enhancement, "get_http_client", oversized_client)
     with pytest.raises(ImageEnhancementError, match="SOURCE_IMAGE_UNAVAILABLE"):
         await _download_original("https://cdn.test/source.jpg")
 
@@ -291,10 +296,10 @@ async def test_original_download_rejects_unsafe_or_unavailable_sources(monkeypat
 async def test_original_download_detects_image_format_instead_of_trusting_header(monkeypatch):
     source = io.BytesIO()
     Image.new("RGB", (20, 20), "white").save(source, format="PNG")
-    monkeypatch.setattr(
-        image_enhancement.httpx,
-        "AsyncClient", lambda **_kwargs: HttpClient(HttpResponse(content=source.getvalue(), content_type="text/plain; charset=utf-8")),
-    )
+    async def png_client(*_args, **_kwargs):
+        return HttpClient(HttpResponse(content=source.getvalue(), content_type="text/plain; charset=utf-8"))
+
+    monkeypatch.setattr(image_enhancement, "get_http_client", png_client)
     data, content_type = await _download_original("http://cdn.test/source")
     assert data == source.getvalue()
     assert content_type == "image/png"

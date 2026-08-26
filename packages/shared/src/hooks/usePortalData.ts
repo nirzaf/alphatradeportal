@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PortalData, Product } from "../types";
-import { getPortalData } from "../api/portal";
+import type { PortalData } from "../types";
+import { getAdminRetention, getBuyerDashboard, getPortalData } from "../api/portal";
 import type { TranslationKey } from "../i18n";
 
-export function usePortalData(authenticated: boolean) {
-  const [products, setProducts] = useState<Product[]>([]);
+export function usePortalData(authenticated: boolean, staff = false) {
   const [portalData, setPortalData] = useState<PortalData>({
     products: [], categories: [],
     retention: [], userRetention: [], orders: [], stats: null,
@@ -18,24 +17,17 @@ export function usePortalData(authenticated: boolean) {
     const currentRequest = ++requestId.current;
     setIsFetching(true);
     setError("");
-    return getPortalData()
-      .then(data => {
-        const liveProducts = Array.isArray(data.products) ? data.products.map(p => ({
-          ...p,
-          id: Number(p.id),
-          price: Number(p.price),
-          oldPrice: p.oldPrice == null ? undefined : Number(p.oldPrice),
-          stock: p.stock == null ? null : Number(p.stock),
-          inStock: p.inStock ?? (p.stock == null ? true : Number(p.stock) > 0),
-          availability: p.availability,
-          showStockToBuyers: p.showStockToBuyers ?? p.show_stock_to_buyers ?? false,
-          min: Number(p.min),
-          images: Array.isArray(p.images) ? p.images : (p.image ? [p.image] : []),
-        })) : [];
+    const request = staff
+      ? Promise.all([getPortalData(), getAdminRetention()]).then(([portal, reporting]) => ({
+          ...portal,
+          retention: reporting.retention,
+          userRetention: reporting.users,
+        }))
+      : getBuyerDashboard();
+    return request.then(data => {
         if (currentRequest !== requestId.current) return;
-        setProducts(liveProducts);
         setPortalData({
-          products: liveProducts,
+          products: [],
           categories: Array.isArray(data.categories) ? data.categories : [],
           retention: Array.isArray(data.retention) ? data.retention : [],
           userRetention: Array.isArray(data.userRetention) ? data.userRetention : [],
@@ -46,12 +38,12 @@ export function usePortalData(authenticated: boolean) {
       })
       .catch(() => { if (currentRequest === requestId.current) setError("unableLoad"); })
       .finally(() => { if (currentRequest === requestId.current) setIsFetching(false); });
-  }, [authenticated]);
+  }, [authenticated, staff]);
 
   useEffect(() => {
     fetchPortalData();
     return () => { requestId.current += 1; };
   }, [fetchPortalData]);
 
-  return { products, portalData, isFetching, error, refetch: fetchPortalData };
+  return { portalData, isFetching, error, refetch: fetchPortalData };
 }
