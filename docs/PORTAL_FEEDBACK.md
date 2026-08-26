@@ -1,7 +1,7 @@
 # Portal Feedback
 
 > **Status:** Current implementation
-> **Last code audit:** 2026-08-23
+> **Last code audit:** 2026-08-26
 > **Owner:** Backend feedback module, shared feedback dialog, private artifacts, and Super Admin portal
 > **Migration:** `037_feedback_artifact_retention`
 
@@ -31,9 +31,12 @@ scheme, backslash, percent-decoded backslash, or control character.
 Buyer and Admin use the same shared capture implementation. The capture engine
 supports the modern CSS color functions emitted by Tailwind CSS 4, including
 `oklch()`, and renders at a bounded 1x scale so high-density displays do not
-produce unexpectedly oversized uploads. A second attempt replaces external
-images with neutral placeholders when cross-origin image loading prevents the
-first capture.
+produce unexpectedly oversized uploads. Before rendering, cross-origin and
+invalid images, CSS background URLs, SVG image nodes, video, and iframe content
+are neutralized in the cloned document; image loading is bounded to two seconds.
+If the first render still fails, a second attempt neutralizes all images before
+rendering. This prevents a slow or misconfigured CDN asset from making feedback
+capture fail or hang while preserving the surrounding UI evidence.
 
 ## Transaction, storage, and mail behavior
 
