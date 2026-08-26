@@ -5,23 +5,51 @@ on:
     workflows: [Release Gate]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: "Exact 40-character SHA of a successful manual Release Gate run"
+        required: true
+        type: string
 
 concurrency:
   group: alphatrade-production
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
   deploy:
     name: Deploy exact CI commit
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    if: >-
+      ${{
+        (github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push') ||
+        (github.event_name == 'workflow_dispatch' && inputs.release_sha != '')
+      }}
     runs-on: [self-hosted, linux, alphatrade-prod]
     environment:
       name: production
     timeout-minutes: 45
+    env:
+      RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_sha }}
     steps:
+      - name: Verify manual Release Gate approval
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! printf '%s' "$RELEASE_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "release_sha must be a 40-character lowercase commit SHA" >&2
+            exit 1
+          fi
+          gate_count="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/release-gate.yml/runs?branch=main&event=workflow_dispatch&status=completed&head_sha=${RELEASE_SHA}&per_page=100" \
+            --jq '[.workflow_runs[] | select(.head_branch == "main" and .head_sha == env.RELEASE_SHA and .conclusion == "success")] | length')"
+          test "$gate_count" -ge 1
       - name: Clean workspace
         run: |
           if [ -d .git ]; then
@@ -29,8 +57,6 @@ jobs:
             git clean -ffdx
           fi
       - name: Fetch exact release commit
-        env:
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           if [ ! -d .git ]; then
             git init
@@ -42,11 +68,14 @@ jobs:
           git checkout --detach FETCH_HEAD
       - name: Verify trusted release identity
         run: |
-          test "$(git rev-parse HEAD)" = "${{ github.event.workflow_run.head_sha }}"
-          test "${{ github.event.workflow_run.head_branch }}" = main
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            test "${{ github.event.workflow_run.head_branch }}" = main
+          else
+            test "$GITHUB_REF_NAME" = main
+          fi
       - name: Deploy through host maintenance wrapper
         env:
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
           DEPLOY_BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
           DEPLOY_HOST: DEPLOYMENT_HOST_REDACTED
         run: bash infra/github-runners/deploy-commit "$RELEASE_SHA"
