@@ -8,6 +8,8 @@ from app.platform.database.database import engine
 from app.platform.http.exceptions import register_exception_handlers
 from app.platform.http.health import router as health_router
 from app.platform.http.middleware import register_middleware
+from app.platform.http.client import close_http_clients
+from app.platform.concurrency import close_cpu_executor
 from app.platform.observability.observability import configure_logging, log_event
 from app.platform.auth.dependencies import register_user_loader
 from app.platform.settings.runtime_values import register_settings_provider
@@ -80,6 +82,8 @@ async def lifespan(app: FastAPI):
             component="server",
             message="Backend service shutdown started",
         )
+        await close_http_clients()
+        await close_cpu_executor()
         await engine.dispose()
         log_event(
             action="server.shutdown_completed",

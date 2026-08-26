@@ -7,6 +7,7 @@ not need to know about business modules.
 from app.platform.auth.admin_client import AuthAuditLog
 from app.platform.observability.audit import AuditEvent
 from app.modules.administration.runtime_settings import SystemSetting
+from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
 from app.modules.buyers.models import User
 from app.modules.catalog.models import (
     Product,
@@ -15,6 +16,7 @@ from app.modules.catalog.models import (
     ProductImageEnhancement,
     ProductImageJob,
     StagedProductUpload,
+    DerivedAssetCleanupJob,
 )
 from app.modules.inventory.models import StockAdjustment
 from app.modules.media.models import (

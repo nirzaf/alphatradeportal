@@ -73,6 +73,9 @@ export function usesendMessagePayload(
 
 export function mailTransportOptions() {
   const transportOptions = {
+    pool: true,
+    maxConnections: 4,
+    maxMessages: 100,
     host: config.smtp.host,
     port: config.smtp.port,
     secure: false,
@@ -87,6 +90,12 @@ export function mailTransportOptions() {
     return { ...transportOptions, auth: { user: config.smtp.user, pass: config.smtp.password } };
   }
   return transportOptions;
+}
+
+export async function closeMailer(): Promise<void> {
+  const activeTransporter = transporter;
+  transporter = undefined;
+  if (activeTransporter) activeTransporter.close();
 }
 
 function getTransporter(): Transporter {

@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `037_feedback_artifact_retention`
+> **Backend migration head:** `041_responsive_image_derivatives`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -74,6 +74,12 @@ Gate for that same SHA before the production runner is allowed to proceed.
 | Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci` |
 | Production CD | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
+Production starts separate `worker` (`WORKER_GROUP=core`) and `worker-media`
+(`WORKER_GROUP=media`) services. The API uses a `5 + 3` pool budget, the core
+worker `3 + 2`, the media worker `2 + 1`, and auth-service 10. Release health
+verification must include both worker containers; do not collapse them into one
+process because media/PDF CPU isolation is part of the performance contract.
+
 The GitHub self-hosted Release Gate exposes documentation/localization, API
 contract, build, Docker-backed coverage, PostgreSQL integration, and blocking
 Playwright E2E as separate visible blocking steps before Production CD. The
@@ -105,7 +111,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `037_feedback_artifact_retention`.
+The result must be `041_responsive_image_derivatives`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -222,7 +228,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `037_feedback_artifact_retention`.
+The migration query must return `041_responsive_image_derivatives`.
 
 Migration 033 is a data migration: it replaces legacy categories and assigns
 products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is

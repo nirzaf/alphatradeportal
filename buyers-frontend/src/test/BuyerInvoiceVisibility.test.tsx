@@ -30,7 +30,6 @@ describe("buyer dashboard invoice availability", () => {
             user={{ name: "Buyer" }}
             portalData={portalData}
             isFetching={false}
-            products={[]}
             setView={vi.fn()}
             setTrackingOrder={vi.fn()}
             showToast={vi.fn()}

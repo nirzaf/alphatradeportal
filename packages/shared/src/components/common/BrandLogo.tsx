@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import transparentLogo from "../../assets/atc-logo-transparent.png";
-import whiteLogo from "../../assets/atc-logo-white.png";
 
 type BrandLogoProps = {
   variant?: "transparent" | "white";
@@ -42,25 +40,20 @@ export default function BrandLogo({
   className = "",
   alt = "ALPHA TRADE CENTRE",
 }: BrandLogoProps) {
-  const [imgSrc, setImgSrc] = useState<string>(() => src ?? (variant === "white" ? whiteLogo : transparentLogo));
+  const [imgSrc, setImgSrc] = useState<string | undefined>(src);
   const [useFallbackLogo, setUseFallbackLogo] = useState(false);
   const classes = ["block", "h-9", "w-auto", "max-w-full", "max-h-full", "object-contain", className].filter(Boolean).join(" ");
 
   useEffect(() => {
-    setImgSrc(src ?? (variant === "white" ? whiteLogo : transparentLogo));
+    setImgSrc(src);
     setUseFallbackLogo(false);
-  }, [src, variant]);
+  }, [src]);
 
   const handleError = () => {
-    const publicFallback = variant === "white" ? "/atc-logo-white.png" : "/atc-logo-transparent.png";
-    if (imgSrc !== publicFallback) {
-      setImgSrc(publicFallback);
-    } else {
-      setUseFallbackLogo(true);
-    }
+    setUseFallbackLogo(true);
   };
 
-  if (useFallbackLogo) {
+  if (!imgSrc || useFallbackLogo) {
     return <BrandLogoFallback variant={variant} alt={alt} className={className} />;
   }
 

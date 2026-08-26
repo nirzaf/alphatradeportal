@@ -49,6 +49,12 @@ export type Product = {
   maxQuantity?: number;
   image?: string | null;
   images: string[];
+  imageSources?: Array<{
+    url: string;
+    width: number;
+    height?: number;
+    type: "image/webp" | "image/avif";
+  }>;
   badge?: string;
   merchandisingBadge?: "best_seller" | "new";
   discountPercent?: number | null;
@@ -76,9 +82,9 @@ export type CatalogListResponse = {
   items: Product[];
   nextCursor: string | null;
   limit: number;
-  totalCount: number;
+  totalCount: number | null;
   hasMore: boolean;
-  facets: CatalogFacets;
+  facets: CatalogFacets | null;
 };
 
 export type ProductImageAsset = {

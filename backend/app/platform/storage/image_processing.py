@@ -17,6 +17,8 @@ from app.platform.google_genai import genai, types
 from app.platform.settings.config import settings
 from app.platform.storage.object_storage import get_s3_client
 from app.platform.observability.observability import log_event
+from app.platform.http.client import get_http_client
+from app.platform.concurrency import run_cpu_bound
 
 try:
     import pillow_heif
@@ -42,19 +44,27 @@ class ImageEnhancementError(RuntimeError):
 _get_s3_client = get_s3_client
 
 
+def _detect_image_format(data: bytes) -> str:
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.load()
+            return (image.format or "").upper()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+        raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
+
+
 async def download_original_image(url: str) -> tuple[bytes, str]:
     if not url.startswith(("http://", "https://")):
         raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
-    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0), follow_redirects=False) as client:
-        response = await client.get(url)
+    client = await get_http_client(
+        "media-image-download",
+        timeout=httpx.Timeout(15.0, connect=5.0),
+        follow_redirects=False,
+    )
+    response = await client.get(url)
     if response.status_code != 200 or not response.content or len(response.content) > MAX_SOURCE_BYTES:
         raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
-    try:
-        with Image.open(io.BytesIO(response.content)) as image:
-            image.load()
-            detected_format = (image.format or "").upper()
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
-        raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
+    detected_format = await run_cpu_bound(_detect_image_format, response.content)
     mime_type = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "AVIF": "image/avif"}.get(detected_format)
     if mime_type is None:
         raise ImageEnhancementError("SOURCE_IMAGE_UNSUPPORTED_FORMAT")

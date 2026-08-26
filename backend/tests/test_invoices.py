@@ -15,6 +15,7 @@ from app.modules.orders.invoice_tokens import _get_signing_key, generate_invoice
 from app.modules.orders.lifecycle import invoice_is_available
 from app.modules.orders.invoice_cleanup import cache_pending_invoices, cleanup_archived_invoices
 from app.modules.orders.models import Order, OrderItem
+from app.modules.media.public import InvoiceCacheAssetClaim
 from app.platform.settings.config import settings
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -258,14 +259,73 @@ async def test_invoice_cache_upload_runs_from_worker_after_business_commit(monke
 
     session = RecordingSession([
         FakeResult(rows=[row]),
-        FakeResult(order),
+        FakeResult(rows=[order]),
         FakeResult(rows=[order_item]),
-        FakeResult(order),
+        FakeResult(rows=[order]),
         FakeResult(),
     ])
     assert await cache_pending_invoices(session) == 1
     assert uploads[0]["Key"] == row.object_key
-    assert session.executed[-1][0][0].compile().params["size_bytes"] == len(uploads[0]["Body"])
+    final_params = session.executed[-1][0][0].compile().params
+    assert len(uploads[0]["Body"]) in final_params.values()
+
+
+@pytest.mark.parametrize("claim_count", [1, 10])
+@pytest.mark.asyncio
+async def test_invoice_cache_batch_query_count_does_not_grow_with_claims(monkeypatch, claim_count):
+    claims = [
+        InvoiceCacheAssetClaim(asset_id=index, object_key=f"invoices/{index}.pdf")
+        for index in range(1, claim_count + 1)
+    ]
+    orders = [
+        Order(
+            id=index,
+            order_number=f"AT-CACHE-{index}",
+            buyer_id=1,
+            total_amount=Decimal("1000"),
+            status="approved",
+            invoice_asset_id=index,
+            invoice_version=1,
+            created_at=datetime.now(timezone.utc),
+        )
+        for index in range(1, claim_count + 1)
+    ]
+    items = [
+        OrderItem(
+            id=index,
+            order_id=index,
+            product_id=1,
+            quantity=1,
+            unit_price=Decimal("1000"),
+            line_total=Decimal("1000"),
+            product_name="Tea",
+        )
+        for index in range(1, claim_count + 1)
+    ]
+    session = FakeSession(
+        [FakeResult(rows=orders), FakeResult(rows=items), FakeResult(rows=orders)]
+    )
+    monkeypatch.setattr(
+        "app.modules.orders.invoice_cleanup.claim_pending_invoice_cache_assets",
+        AsyncMock(return_value=claims),
+    )
+    monkeypatch.setattr(
+        "app.modules.orders.invoice_cleanup.run_cpu_bound",
+        AsyncMock(return_value=b"%PDF-test"),
+    )
+    monkeypatch.setattr(
+        "app.modules.orders.invoice_cleanup.run_in_threadpool",
+        AsyncMock(return_value=None),
+    )
+    finalize = AsyncMock(return_value=None)
+    monkeypatch.setattr(
+        "app.modules.orders.invoice_cleanup.finalize_invoice_cache_batch",
+        finalize,
+    )
+
+    assert await cache_pending_invoices(session, batch_size=claim_count) == claim_count
+    assert len(session.statements) == 3
+    finalize.assert_awaited_once()
 
 
 @pytest.mark.asyncio

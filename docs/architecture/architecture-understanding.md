@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
-> **Backend migration head:** `037_feedback_artifact_retention`
+> **Backend migration head:** `041_responsive_image_derivatives`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -213,7 +213,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`037_feedback_artifact_retention`**. Migration 025 adds
+The current Alembic head is **`041_responsive_image_derivatives`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;
@@ -231,7 +231,10 @@ migration 032 adds sanitized correlation metadata and search indexes. Migration
 033 replaces legacy catalog categories and reassigns existing products without
 an approved mapping to `GENERAL HOUSEHOLDS`. Migration 034 adds privacy-safe
 catalog analytics, migration 035 adds portal feedback metadata, and migration
-036 adds private artifact metadata/status constraints.
+036 adds private artifact metadata/status constraints. Migration 037 adds
+artifact expiry state, migration 038 adds query-shaped hot indexes, migration
+039 adds outbox claim ownership, migration 040 adds durable campaign fan-out,
+and migration 041 adds responsive-image metadata and cleanup.
 
 These database constraints complement, rather than replace, route and service
 validation. The database pool has configurable acquisition and connection

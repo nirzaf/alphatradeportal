@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { Product } from "@alphatrade/shared";
 
@@ -109,6 +109,18 @@ import App from "@/App";
 import { getCatalogProduct } from "@alphatrade/shared/api";
 
 afterEach(cleanup);
+beforeEach(() => {
+  vi.mocked(getCatalogProduct).mockResolvedValue({
+    id: 7,
+    sku: "SKU-7",
+    name: "Catalog item",
+    category: "Tea",
+    pack: "Case",
+    price: 10,
+    min: 1,
+    images: [],
+  });
+});
 
 describe("Buyer app workflow navigation", () => {
   it("opens the URL-backed My Orders section from the header workflow action", async () => {
@@ -130,13 +142,13 @@ describe("Buyer app workflow navigation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open product" }));
 
-    expect(await screen.findByText("Catalog item")).toBeTruthy();
+    const closeProductButton = await screen.findByRole("button", { name: "Close product" });
     expect(pushState).toHaveBeenCalledOnce();
     expect(window.location.search).toContain("q=tea");
     expect(window.location.search).toContain("category=Tea");
     expect(window.location.search).toContain("product=7");
 
-    fireEvent.click(screen.getByRole("button", { name: "Close product" }));
+    fireEvent.click(closeProductButton);
     expect(window.location.search).toBe("?q=tea&category=Tea");
   });
 

@@ -41,11 +41,31 @@ export interface paths {
         put?: never;
         /**
          * Broadcast Promo Banner
-         * @description Broadcast a promotional campaign notification, SMS, and email to all active buyers.
+         * @description Create a durable campaign job; fan-out never runs in this request.
          *
          *     **Requires admin role and MFA.**
          */
         post: operations["broadcast_promo_banner_api_v1_admin_business_content_broadcast_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/business-content/broadcast/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Promo Broadcast Job
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_promo_broadcast_job_api_v1_admin_business_content_broadcast__job_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -641,6 +661,28 @@ export interface paths {
         patch: operations["update_product_status_api_v1_admin_products__product_id__status_patch"];
         trace?: never;
     };
+    "/api/v1/admin/reporting/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Admin Retention
+         * @description Return retention snapshots plus a page-scoped buyer activity matrix.
+         *
+         *     **Requires admin role and MFA.**
+         */
+        get: operations["get_admin_retention_api_v1_admin_reporting_retention_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/upload/product-image": {
         parameters: {
             query?: never;
@@ -738,6 +780,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/buyer/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Buyer Dashboard
+         * @description Lean buyer bootstrap; catalog products are owned by /catalog/v2.
+         */
+        get: operations["get_buyer_dashboard_api_v1_buyer_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog": {
         parameters: {
             query?: never;
@@ -745,7 +807,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Catalog */
+        /**
+         * Offset catalog listing (compatibility)
+         * @deprecated
+         */
         get: operations["list_catalog_api_v1_catalog_get"];
         put?: never;
         post?: never;
@@ -779,10 +844,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Cursor catalog listing (legacy resource variant)
-         * @deprecated
-         */
+        /** Canonical cursor catalog listing */
         get: operations["list_catalog_v2_api_v1_catalog_v2_get"];
         put?: never;
         post?: never;
@@ -1053,7 +1115,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Portal Data */
+        /**
+         * Get Portal Data
+         * @description Compatibility bootstrap retained for one release.
+         */
         get: operations["get_portal_data_api_v1_portal_get"];
         put?: never;
         post?: never;
@@ -1761,6 +1826,19 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** AdminRetentionResponse */
+        AdminRetentionResponse: {
+            /** Retention */
+            retention?: components["schemas"]["RetentionRow"][];
+            /** Users */
+            users?: components["schemas"]["UserRetentionRow"][];
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Totalcount */
+            totalCount: number;
+        };
         /** AttentionItem */
         AttentionItem: {
             /** Code */
@@ -1884,6 +1962,29 @@ export interface components {
             };
             /** Reason */
             reason: string;
+        };
+        /** BuyerDashboardResponse */
+        BuyerDashboardResponse: {
+            /** Categories */
+            categories?: string[];
+            /** Categorylocalized */
+            categoryLocalized?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /** Retention */
+            retention?: components["schemas"]["RetentionRow"][];
+            /** Userretention */
+            userRetention?: components["schemas"]["UserRetentionRow"][];
+            /** Orders */
+            orders?: components["schemas"]["OrderRow"][];
+            stats?: components["schemas"]["PortalStats"] | null;
+            /**
+             * Unreadnotifications
+             * @default 0
+             */
+            unreadNotifications: number;
         };
         /** BuyerListResponse */
         BuyerListResponse: {
@@ -2024,13 +2125,13 @@ export interface components {
             /** Limit */
             limit: number;
             /** Totalcount */
-            totalCount: number;
+            totalCount?: number | null;
             /** Hasmore */
             hasMore: boolean;
             /** Facets */
-            facets: {
+            facets?: {
                 [key: string]: unknown;
-            };
+            } | null;
         };
         /** CatalogProduct */
         CatalogProduct: {
@@ -2084,6 +2185,8 @@ export interface components {
             image?: string | null;
             /** Images */
             images?: string[];
+            /** Imagesources */
+            imageSources?: components["schemas"]["ResponsiveImageSource"][];
             /** Badge */
             badge?: string | null;
             /** Merchandisingbadge */
@@ -3489,6 +3592,18 @@ export interface components {
             /** Upload Ids */
             upload_ids: string[];
         };
+        /** ResponsiveImageSource */
+        ResponsiveImageSource: {
+            /** Url */
+            url: string;
+            /** Width */
+            width: number;
+            /**
+             * Mimetype
+             * @enum {string}
+             */
+            mimeType: "image/webp" | "image/avif";
+        };
         /** RetentionRow */
         RetentionRow: {
             /** Perioddays */
@@ -3925,8 +4040,43 @@ export interface operations {
     broadcast_promo_banner_api_v1_admin_business_content_broadcast_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_promo_broadcast_job_api_v1_admin_business_content_broadcast__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -3940,6 +4090,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5142,6 +5301,38 @@ export interface operations {
             };
         };
     };
+    get_admin_retention_api_v1_admin_reporting_retention_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRetentionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     upload_product_image_api_v1_admin_upload_product_image_post: {
         parameters: {
             query?: never;
@@ -5291,9 +5482,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_buyer_dashboard_api_v1_buyer_dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerDashboardResponse"];
                 };
             };
         };
@@ -5369,6 +5578,7 @@ export interface operations {
                 on_offer?: boolean | null;
                 in_stock?: boolean | null;
                 sort?: string;
+                include_facets?: boolean | null;
             };
             header?: never;
             path?: never;

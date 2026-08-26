@@ -39,8 +39,23 @@ export function saveBusinessContent(values: Partial<BusinessContentValues>, reas
 }
 
 export function broadcastPromo() {
-  return request<{ ok: boolean; campaign_type: string; sms_queued: number; emails_queued: number; notifications_created: number }>(
+  return request<CampaignJobResponse & { ok: boolean }>(
     "/admin/business-content/broadcast",
-    { method: "POST" },
+    { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } },
   );
+}
+
+export type CampaignJobResponse = {
+  job_id: string;
+  campaign_type: string;
+  status: "queued" | "processing" | "completed" | "failed";
+  processed_count: number;
+  sms_queued: number;
+  emails_queued: number;
+  notifications_created: number;
+  last_error?: string | null;
+};
+
+export function getPromoBroadcastJob(jobId: string) {
+  return request<CampaignJobResponse>(`/admin/business-content/broadcast/${encodeURIComponent(jobId)}`);
 }

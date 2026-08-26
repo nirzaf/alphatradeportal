@@ -63,6 +63,8 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             with observability_context(correlation_id=request_id, request_id=request_id, parent_correlation_id=parent_correlation_id):
                 response = await call_next(request)
                 status_code = response.status_code
+                if request.url.path.startswith("/api/") and "cache-control" not in response.headers:
+                    response.headers["Cache-Control"] = "private, no-store"
         finally:
             set_response_correlation_headers(response, request_id, parent_correlation_id)
             tenant = request.headers.get("x-tenant")

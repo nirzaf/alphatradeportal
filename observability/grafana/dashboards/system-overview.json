@@ -200,7 +200,7 @@
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
-          "expr": "sum(count_over_time({service=\"ckc-worker-1\"} | json | action=\"worker.supervision_failed\" [5m]))",
+          "expr": "sum(count_over_time({service=~\"ckc-worker-(1|media-1)\"} | json | action=\"worker.supervision_failed\" [5m]))",
           "queryType": "range",
           "refId": "A"
         }

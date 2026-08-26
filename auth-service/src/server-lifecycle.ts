@@ -3,6 +3,7 @@ type TimerControl = { cancel: () => void };
 type ShutdownDependencies = {
   server: { close: (callback: (error?: Error) => void) => void };
   database: { end: () => Promise<unknown> };
+  cleanup?: () => Promise<unknown>;
   environment: string;
   timeoutMs?: number;
   scheduleTimeout?: (callback: () => void, delayMs: number) => TimerControl;
@@ -21,6 +22,7 @@ function defaultScheduleTimeout(callback: () => void, delayMs: number): TimerCon
 export function createGracefulShutdown({
   server,
   database,
+  cleanup = async () => undefined,
   environment,
   timeoutMs = 15_000,
   scheduleTimeout = defaultScheduleTimeout,
@@ -65,6 +67,7 @@ export function createGracefulShutdown({
 
     server.close(async (error?: Error) => {
       forcedExit.cancel();
+      await cleanup().catch(() => undefined);
       await database.end().catch(() => undefined);
       setExitCode(error ? 1 : 0);
       logInfo(JSON.stringify({

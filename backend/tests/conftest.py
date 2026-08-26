@@ -43,6 +43,16 @@ class FakeResult:
     def scalar(self):
         return self.value
 
+    def one(self):
+        if self.rows:
+            return self.rows[0]
+        return self.value
+
+    def one_or_none(self):
+        if self.rows:
+            return self.rows[0]
+        return self.value
+
     def scalars(self):
         return self
 
@@ -51,6 +61,9 @@ class FakeResult:
 
     def first(self):
         return self.rows[0] if self.rows else None
+
+    def __iter__(self):
+        return iter(self.rows)
 
 
 class FakeSession:
@@ -70,6 +83,10 @@ class FakeSession:
         if is_runtime_settings_query:
             return FakeResult(rows=[])
         statement_str = str(statement) if statement is not None else ""
+        if "FROM system_settings" in statement_str:
+            return FakeResult(value=None)
+        if "SELECT media_assets.object_key, media_assets.mime_type" in statement_str:
+            return FakeResult(rows=[])
         if ("users.role IN" in statement_str or "role IN" in statement_str) and not self.results:
             return FakeResult(rows=[])
         if not self.results:

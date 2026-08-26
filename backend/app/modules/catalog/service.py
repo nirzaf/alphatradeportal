@@ -7,13 +7,29 @@ import json
 from typing import Any, Literal
 
 from fastapi import HTTPException
-from sqlalchemy import String, and_, cast, func, literal_column, or_, select, text
+from sqlalchemy import and_, func, literal, literal_column, or_, select, text, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.modules.catalog.models import Product, ProductCategory, ProductImage
 from app.platform.database.database import Base
+from app.platform.cache import AsyncTTLCache
+
+_best_seller_cache = AsyncTTLCache[int, set[int]](ttl_seconds=60.0, max_entries=8)
+_category_localization_cache = AsyncTTLCache[int, dict[str, dict[str, str]]](ttl_seconds=60.0, max_entries=8)
+
+
+def _cache_scope(db: AsyncSession) -> int | None:
+    try:
+        return id(db.get_bind())
+    except (AttributeError, RuntimeError):
+        return None
+
+
+def invalidate_catalog_caches() -> None:
+    _best_seller_cache.clear()
+    _category_localization_cache.clear()
 
 
 def normalized_image_urls(image_urls: list[str], legacy_image_url: str | None = None) -> list[str]:
@@ -170,7 +186,10 @@ def _build_filter_conditions(
     if search_condition is not None:
         category_search = select(ProductCategory.id).where(
             ProductCategory.name == Product.category,
-            cast(ProductCategory.localized, String).ilike(f"%{search.strip()}%"),
+            text(
+                "(COALESCE(product_categories.name, '') || ' ' || "
+                "COALESCE(product_categories.localized::text, '')) ILIKE :category_pattern"
+            ).bindparams(category_pattern=f"%{search.strip()}%"),
         ).exists()
         conditions.append(or_(search_condition, category_search))
     if category:
@@ -209,21 +228,48 @@ def catalog_product_row(
     merchandising_badge: str | None = None,
 ) -> dict[str, Any]:
     preferred_images = product.preferred_image_urls
+    primary_image = product.images[0] if product.images else None
+    primary_source = preferred_images[0] if preferred_images else product.image_url
+    responsive_sources = (
+        primary_image.responsive_sources
+        if primary_image is not None and primary_image.responsive_source_url == primary_source
+        else None
+    )
     show_stock = getattr(product, "show_stock_to_buyers", False)
     is_in_stock = (product.available_stock > 0) if include_inventory else (product.stock > 0 if product.stock is not None else True)
+    card_localized = None
+    if product.localized:
+        card_localized = {
+            language: {
+                key: value
+                for key in ("name", "pack")
+                if (value := fields.get(key))
+            }
+            for language, fields in product.localized.items()
+            if isinstance(fields, dict)
+        }
+        card_localized = {
+            language: fields for language, fields in card_localized.items() if fields
+        } or None
     row: dict[str, Any] = {
         "id": product.id,
         "sku": product.sku,
         "name": product.name,
-        "description": product.description or "",
-        "localized": product.localized,
+        # Keep the compatibility fields while avoiding detail-only payload on
+        # every card. The detail route hydrates description and full galleries.
+        "description": "",
+        "localized": card_localized,
         "category": product.category,
         "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
         "price": product.price,
         "oldPrice": product.old_price,
         "image": preferred_images[0] if preferred_images else product.image_url,
+        # Retain the compatibility gallery for one release. Buyer cards consume
+        # only the primary image and hydrate detail on intent/open, while older
+        # API clients may still depend on the ordered gallery field.
         "images": preferred_images,
+        "imageSources": responsive_sources or [],
         "badge": product.badge,
         "merchandisingBadge": merchandising_badge,
         "discountPercent": discount_percent(product.old_price, product.price),
@@ -289,6 +335,28 @@ async def best_seller_ids(db: AsyncSession, *, now: datetime | None = None) -> s
     return {int(row.product_id) for row in rows}
 
 
+async def cached_best_seller_ids(db: AsyncSession) -> set[int]:
+    scope = _cache_scope(db)
+    if scope is None:
+        return await best_seller_ids(db)
+    return await _best_seller_cache.get_or_load(scope, lambda: best_seller_ids(db))
+
+
+async def cached_category_localizations(db: AsyncSession) -> dict[str, dict[str, str]]:
+    scope = _cache_scope(db)
+    async def load() -> dict[str, dict[str, str]]:
+        records = (
+            await db.execute(
+                select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
+            )
+        ).all()
+        return {name: localized for name, localized in records if localized}
+
+    if scope is None:
+        return await load()
+    return await _category_localization_cache.get_or_load(scope, load)
+
+
 async def list_catalog_products(
     *,
     db: AsyncSession,
@@ -300,7 +368,8 @@ async def list_catalog_products(
     cursor: str | None = None,
     limit: int = 24,
     enable_inventory: bool = False,
-) -> tuple[list[dict[str, Any]], str | None, int, dict[str, Any]]:
+    include_facets: bool = True,
+) -> tuple[list[dict[str, Any]], str | None, int | None, dict[str, Any] | None]:
     sort_field, descending = parse_catalog_sort(sort)
     if limit <= 0:
         raise HTTPException(status_code=422, detail="Invalid page limit")
@@ -325,7 +394,7 @@ async def list_catalog_products(
     data_query = _apply_sort(data_query, sort_field, descending)
     records = (await db.execute(data_query)).scalars().all()
 
-    best_sellers = await best_seller_ids(db) if records else set()
+    best_sellers = await cached_best_seller_ids(db) if records else set()
 
     has_next = len(records) > limit
     if has_next:
@@ -336,65 +405,102 @@ async def list_catalog_products(
         last_product = records[-1]
         next_cursor = encode_catalog_cursor(getattr(last_product, sort_field), last_product.id)
 
-    total_count_query = select(func.count()).select_from(Product).where(
-        *_build_filter_conditions(search=search, category=category, on_offer=on_offer, in_stock=in_stock, enable_inventory=enable_inventory),
-    )
-    total = int((await db.execute(total_count_query)).scalar_one())
-
-    facet_base_conditions = _build_filter_conditions(
-        search=search,
-        category=None,
-        on_offer=on_offer,
-        in_stock=in_stock,
-        enable_inventory=enable_inventory,
-    )
-    category_rows = (
-        await db.execute(
+    total: int | None = None
+    metadata: dict[str, Any] | None = None
+    if include_facets:
+        facet_base_conditions = _build_filter_conditions(
+            search=search,
+            category=None,
+            on_offer=on_offer,
+            in_stock=in_stock,
+            enable_inventory=enable_inventory,
+        )
+        category_counts = (
             select(Product.category.label("category"), func.count(Product.id).label("count"))
             .where(*facet_base_conditions)
             .group_by(Product.category)
-            .order_by(Product.category.asc())
+            .subquery()
         )
-    ).all()
-
-    stock_conditions = facet_base_conditions
-    if enable_inventory:
-        stock_conditions = stock_conditions + [Product.stock > Product.reserved_stock]
-    in_stock_query = await db.execute(select(func.count()).select_from(Product).where(*stock_conditions))
-    offer_conditions = [*facet_base_conditions, Product.old_price.is_not(None)]
-    offer_query = await db.execute(select(func.count()).select_from(Product).where(*offer_conditions))
-    price_bucket_expression = func.floor(Product.price / literal_column("5000"))
-    bucket_query = (
-        await db.execute(
-            select(
-                price_bucket_expression.label("bucket"),
-                func.count(Product.id).label("count"),
+        category_rows = (
+            await db.execute(
+                select(category_counts.c.category, category_counts.c.count, ProductCategory.localized)
+                .join(ProductCategory, ProductCategory.name == category_counts.c.category)
+                .order_by(category_counts.c.category.asc())
             )
-            .where(*facet_base_conditions)
-            .group_by(price_bucket_expression)
-            .order_by("bucket")
+        ).all()
+
+        stock_conditions = facet_base_conditions
+        if enable_inventory:
+            stock_conditions = stock_conditions + [Product.stock > Product.reserved_stock]
+        price_bucket_expression = func.floor(Product.price / literal_column("5000"))
+        aggregate_and_bucket_rows = (
+            await db.execute(
+                union_all(
+                    select(
+                        literal("aggregate").label("row_type"),
+                        func.count().filter(*_build_filter_conditions(
+                            search=search,
+                            category=category,
+                            on_offer=on_offer,
+                            in_stock=in_stock,
+                            enable_inventory=enable_inventory,
+                        )).label("total_count"),
+                        func.count().filter(*stock_conditions).label("in_stock_count"),
+                        func.count().filter(
+                            Product.old_price.is_not(None), *facet_base_conditions
+                        ).label("offer_count"),
+                        literal(None).label("bucket"),
+                        literal(None).label("bucket_count"),
+                    ).select_from(Product),
+                    select(
+                        literal("bucket").label("row_type"),
+                        literal(None).label("total_count"),
+                        literal(None).label("in_stock_count"),
+                        literal(None).label("offer_count"),
+                        price_bucket_expression.label("bucket"),
+                        func.count(Product.id).label("bucket_count"),
+                    )
+                    .where(*facet_base_conditions)
+                    .group_by(price_bucket_expression),
+                )
+            )
+        ).all()
+        aggregate_counts = next(
+            row for row in aggregate_and_bucket_rows if row.row_type == "aggregate"
         )
-    )
+        total = int(aggregate_counts.total_count or 0)
+        price_buckets = []
+        for row in aggregate_and_bucket_rows:
+            if row.row_type != "bucket":
+                continue
+            start = int(row.bucket) * 5000
+            price_buckets.append(
+                {
+                    "min": float(start),
+                    "max": float(start + 4999.99),
+                    "count": int(row.bucket_count),
+                }
+            )
+        price_buckets.sort(key=lambda item: item["min"])
 
-    price_buckets = []
-    for bucket, count in bucket_query:
-        start = int(bucket) * 5000
-        end = float(start + 4999.99)
-        price_buckets.append({"min": float(start), "max": end, "count": int(count)})
+        metadata = {
+            "totalCount": total,
+            "inStockCount": int(aggregate_counts.in_stock_count or 0),
+            "offerCount": int(aggregate_counts.offer_count or 0),
+            "categoryCounts": {row.category: int(row.count) for row in category_rows},
+            "priceBuckets": price_buckets,
+        }
 
-    metadata = {
-        "totalCount": total,
-        "inStockCount": int(in_stock_query.scalar_one()),
-        "offerCount": int(offer_query.scalar_one()),
-        "categoryCounts": {row.category: int(row.count) for row in category_rows},
-        "priceBuckets": price_buckets,
-    }
-
+    if include_facets:
+        category_localized = {
+            row.category: row.localized for row in category_rows if row.localized
+        }
+        scope = _cache_scope(db)
+        if scope is not None:
+            _category_localization_cache.set(scope, category_localized)
+    else:
+        category_localized = await cached_category_localizations(db)
     include_inventory = enable_inventory
-    category_records = (await db.execute(
-        select(ProductCategory.name, ProductCategory.localized).where(ProductCategory.active.is_(True))
-    )).all()
-    category_localized = {name: localized for name, localized in category_records if localized}
     items = [
         catalog_product_row(
             product,

@@ -1,7 +1,7 @@
 # Business Lifecycles
 
 > **Authority:** current executable lifecycle reference, audited 2026-08-23.
-> Backend migration head: `037_feedback_artifact_retention`.
+> Backend migration head: `041_responsive_image_derivatives`.
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases

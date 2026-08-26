@@ -3,7 +3,7 @@
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
 > **Last code audit:** 2026-08-23
-> **Current backend migration head:** `037_feedback_artifact_retention`
+> **Current backend migration head:** `041_responsive_image_derivatives`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated
@@ -59,9 +59,12 @@ state as proof of the current checkout.
 | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md) | Active GitHub self-hosted release operations | CI/CD trigger or recovery process changes |
 | [CircleCI CI/CD](./CIRCLECI_CI_CD.md) | Inactive CircleCI fallback configuration | CircleCI config, deployment context, SSH key, or provider ownership changes |
 | [VPS infrastructure](./VPS-INFRASTRUCTURE.md) | Host topology, ports, projects, and preservation boundaries | VPS services, ports, tunnel, storage, or security posture changes |
+| [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md) | Dated read-only production host audit and evidence | New VPS audit observation or replacement report |
 | [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md) | Daily health/log observation and escalation loop | Logging, Loki, diagnostics, or maintenance procedures change |
 | [Debugging](./DEBUGGING.md) | Safe request-to-provider troubleshooting workflow | Error contracts, diagnostics, health checks, or service boundaries change |
 | [Reliability](./RELIABILITY.md) | Invariants, failure matrix, retry policy, and residual risks | Transactions, timeouts, retries, shutdown, constraints, or recovery behavior changes |
+| [Performance](./PERFORMANCE.md) | Database, worker, API, frontend, caching, and measurement contract | Query shape, pool budget, worker composition, cache policy, assets, or bundle budgets change |
+| [Performance implementation matrix](./PERFORMANCE_IMPLEMENTATION_MATRIX.md) | Requirement-by-requirement implementation and evidence ledger | Any performance-remediation phase changes state or gains new proof |
 | [Email templates](./EMAIL_TEMPLATES.md) | Message catalog and delivery ownership | Template keys, fields, subjects, channels, or provider routing change |
 | [AWS monitoring](./AWS_MONITORING.md) | Optional off-host CloudWatch/SNS checks plus the sanitized GitHub incident bridge | AWS monitoring resources, incident App/SSM/workflow contracts, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
 | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md) | Privacy-safe catalog event ingestion, retention, and aggregate Grafana reporting | Analytics route, migration, worker, dashboard, or Grafana reader changes |

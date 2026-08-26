@@ -26,15 +26,18 @@ except Exception:
     pass
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 from starlette.concurrency import run_in_threadpool
+from app.platform.concurrency import run_cpu_bound
 
 from app.platform.google_genai import genai, types
 from app.platform.settings.config import settings
 from app.platform.storage.object_storage import get_s3_client
-from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
+from app.modules.catalog.models import DerivedAssetCleanupJob, ProductImage, ProductImageEnhancement, ProductImageJob
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
 from app.platform.settings.runtime_values import get_gemini_api_key, get_runtime_values as get_values
+from app.platform.http.client import get_http_client
 
 STATUS_QUEUED = "queued"
 STATUS_PROCESSING = "processing"
@@ -182,20 +185,28 @@ def preferred_image_url(image: ProductImage) -> str:
 async def _download_original(url: str) -> tuple[bytes, str]:
     if not url.startswith(("http://", "https://")):
         raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
-    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0), follow_redirects=False) as client:
-        response = await client.get(url)
+    client = await get_http_client(
+        "product-image-download",
+        timeout=httpx.Timeout(15.0, connect=5.0),
+        follow_redirects=False,
+    )
+    response = await client.get(url)
     if response.status_code != 200 or not response.content or len(response.content) > MAX_SOURCE_BYTES:
         raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
-    try:
-        with Image.open(io.BytesIO(response.content)) as image:
-            image.load()
-            detected_format = (image.format or "").upper()
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
-        raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
+    detected_format = await run_cpu_bound(_detect_image_format, response.content)
     mime_type = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "AVIF": "image/avif"}.get(detected_format)
     if mime_type is None:
         raise ImageEnhancementError("SOURCE_IMAGE_UNSUPPORTED_FORMAT")
     return response.content, mime_type
+
+
+def _detect_image_format(data: bytes) -> str:
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.load()
+            return (image.format or "").upper()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+        raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
 
 
 def _extract_generated_image(response: Any) -> bytes:
@@ -317,7 +328,7 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
     job = (
         await db.execute(
             select(ProductImageJob)
-            .options(selectinload(ProductImageJob.enhancement).selectinload(ProductImageEnhancement.product_image))
+            .options(joinedload(ProductImageJob.enhancement).joinedload(ProductImageEnhancement.product_image))
             .where(ProductImageJob.id == job_id)
         )
     ).scalar_one_or_none()
@@ -358,7 +369,8 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
             await get_gemini_api_key(db),
             str(values["image_enhancement_prompt"]),
         )
-        optimized, width, height = _prepare_web_image(
+        optimized, width, height = await run_cpu_bound(
+            _prepare_web_image,
             generated,
             int(values["image_enhancement_output_size"]),
             int(values["image_enhancement_quality"]),
@@ -562,14 +574,15 @@ async def review_product_images(
     reviewer_id: int,
 ) -> list[str]:
     """Atomically approve or reject pending candidates and return stale assets to clean up."""
-    enhancements = (
+    rows = (
         await db.execute(
-            select(ProductImageEnhancement)
+            select(ProductImageEnhancement, ProductImage)
             .join(ProductImage, ProductImage.id == ProductImageEnhancement.product_image_id)
             .where(ProductImage.product_id == product_id, ProductImage.id.in_(image_ids))
             .with_for_update()
         )
-    ).scalars().all()
+    ).all()
+    enhancements = [enhancement for enhancement, _image in rows]
     if len(enhancements) != len(image_ids) or any(
         item.status != STATUS_PENDING_APPROVAL or not item.candidate_url for item in enhancements
     ):
@@ -577,6 +590,7 @@ async def review_product_images(
 
     discarded_urls: list[str] = []
     reviewed_at = _utcnow()
+    images_by_id = {image.id: image for _enhancement, image in rows}
     for enhancement in enhancements:
         candidate_url = enhancement.candidate_url
         if decision == "approve":
@@ -584,6 +598,24 @@ async def review_product_images(
                 discarded_urls.append(enhancement.optimized_url)
             enhancement.optimized_url = candidate_url
             enhancement.status = STATUS_APPROVED
+            image = images_by_id[enhancement.product_image_id]
+            old_keys = [
+                source.get("objectKey")
+                for source in (image.responsive_sources or [])
+                if isinstance(source, dict) and isinstance(source.get("objectKey"), str)
+            ]
+            if old_keys:
+                await db.execute(
+                    pg_insert(DerivedAssetCleanupJob)
+                    .values([{"object_key": key} for key in old_keys])
+                    .on_conflict_do_nothing(index_elements=[DerivedAssetCleanupJob.object_key])
+                )
+            image.responsive_sources = None
+            image.responsive_source_url = None
+            image.responsive_source_sha256 = None
+            image.responsive_last_error = None
+            image.responsive_attempts = 0
+            image.responsive_next_attempt_at = reviewed_at
         else:
             discarded_urls.append(candidate_url)
             enhancement.status = STATUS_REJECTED

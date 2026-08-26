@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.platform.database.database import Base
 
@@ -61,6 +61,9 @@ class Order(Base):
 
     # Idempotency linkage (spec §8.2)
     idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    items: Mapped[list["OrderItem"]] = relationship(back_populates="order", lazy="raise")
+    history: Mapped[list["OrderStatusHistory"]] = relationship(back_populates="order", lazy="raise")
+    adjustments: Mapped[list["OrderItemAdjustment"]] = relationship(back_populates="order", lazy="raise")
 
 
 class OrderItem(Base):
@@ -87,6 +90,7 @@ class OrderItem(Base):
     original_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     line_total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     fulfilled_quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    order: Mapped[Order] = relationship(back_populates="items", lazy="raise")
 
 
 class OrderStatusHistory(Base):
@@ -103,6 +107,7 @@ class OrderStatusHistory(Base):
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    order: Mapped[Order] = relationship(back_populates="history", lazy="raise")
 
 
 class IdempotencyKey(Base):
@@ -139,3 +144,4 @@ class OrderItemAdjustment(Base):
     custom_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     actor_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("portal_users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    order: Mapped[Order] = relationship(back_populates="adjustments", lazy="raise")

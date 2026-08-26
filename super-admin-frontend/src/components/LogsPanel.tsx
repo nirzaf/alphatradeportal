@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Pause, Play, Search } from "lucide-react";
 import { AsyncButton, useLanguage } from "@alphatrade/shared";
 import * as api from "@/api/superAdmin";
@@ -63,6 +63,7 @@ export default function LogsPanel() {
   const [error, setError] = useState("");
   const [traceId, setTraceId] = useState("");
   const [trace, setTrace] = useState<api.LogTrace | null>(null);
+  const loadInFlight = useRef(false);
 
   useEffect(() => {
     void api
@@ -83,6 +84,8 @@ export default function LogsPanel() {
   );
   const load = useCallback(
     async (incremental: boolean) => {
+      if (loadInFlight.current) return;
+      loadInFlight.current = true;
       setLoading(true);
       setError("");
       try {
@@ -99,6 +102,7 @@ export default function LogsPanel() {
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : t("logsLoadFailed"));
       } finally {
+        loadInFlight.current = false;
         setLoading(false);
       }
     },
@@ -110,7 +114,9 @@ export default function LogsPanel() {
   }, [requestFilters]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!live || requestFilters.to) return;
-    const timer = window.setInterval(() => void load(true), 5_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load(true);
+    }, 5_000);
     return () => window.clearInterval(timer);
   }, [live, load, requestFilters.to]);
 

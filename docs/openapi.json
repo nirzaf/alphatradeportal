@@ -88,27 +88,105 @@
           "business-content"
         ],
         "summary": "Broadcast Promo Banner",
-        "description": "Broadcast a promotional campaign notification, SMS, and email to all active buyers.\n\n**Requires admin role and MFA.**",
+        "description": "Create a durable campaign job; fan-out never runs in this request.\n\n**Requires admin role and MFA.**",
         "operationId": "broadcast_promo_banner_api_v1_admin_business_content_broadcast_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Broadcast Promo Banner Api V1 Admin Business Content Broadcast Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/business-content/broadcast/{job_id}": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Get Promo Broadcast Job",
+        "operationId": "get_promo_broadcast_job_api_v1_admin_business_content_broadcast__job_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Broadcast Promo Banner Api V1 Admin Business Content Broadcast Post"
+                  "additionalProperties": true,
+                  "title": "Response Get Promo Broadcast Job Api V1 Admin Business Content Broadcast  Job Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
           }
         },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ]
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/buyers": {
@@ -2205,6 +2283,68 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/v1/admin/reporting/retention": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Get Admin Retention",
+        "description": "Return retention snapshots plus a page-scoped buyer activity matrix.\n\n**Requires admin role and MFA.**",
+        "operationId": "get_admin_retention_api_v1_admin_reporting_retention_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRetentionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/upload/product-image": {
       "post": {
         "tags": [
@@ -2416,10 +2556,33 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/buyer/dashboard": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Get Buyer Dashboard",
+        "description": "Lean buyer bootstrap; catalog products are owned by /catalog/v2.",
+        "operationId": "get_buyer_dashboard_api_v1_buyer_dashboard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Get Public Business Content Api V1 Business Content Get"
+                  "$ref": "#/components/schemas/BuyerDashboardResponse"
                 }
               }
             }
@@ -2437,8 +2600,9 @@
         "tags": [
           "catalog"
         ],
-        "summary": "List Catalog",
+        "summary": "Offset catalog listing (compatibility)",
         "operationId": "list_catalog_api_v1_catalog_get",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -2604,9 +2768,8 @@
         "tags": [
           "catalog"
         ],
-        "summary": "Cursor catalog listing (legacy resource variant)",
+        "summary": "Canonical cursor catalog listing",
         "operationId": "list_catalog_v2_api_v1_catalog_v2_get",
-        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -2713,6 +2876,22 @@
               "type": "string",
               "default": "featured_rank",
               "title": "Sort"
+            }
+          },
+          {
+            "name": "include_facets",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Include Facets"
             }
           }
         ],
@@ -3441,6 +3620,7 @@
           "portal"
         ],
         "summary": "Get Portal Data",
+        "description": "Compatibility bootstrap retained for one release.",
         "operationId": "get_portal_data_api_v1_portal_get",
         "responses": {
           "200": {
@@ -6520,6 +6700,43 @@
         ],
         "title": "AdminOrderStatusUpdate"
       },
+      "AdminRetentionResponse": {
+        "properties": {
+          "retention": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionRow"
+            },
+            "type": "array",
+            "title": "Retention"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/UserRetentionRow"
+            },
+            "type": "array",
+            "title": "Users"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "Totalcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "limit",
+          "totalCount"
+        ],
+        "title": "AdminRetentionResponse"
+      },
       "AttentionItem": {
         "properties": {
           "code": {
@@ -6921,6 +7138,65 @@
           "reason"
         ],
         "title": "BusinessContentPatch"
+      },
+      "BuyerDashboardResponse": {
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "categoryLocalized": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Categorylocalized"
+          },
+          "retention": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionRow"
+            },
+            "type": "array",
+            "title": "Retention"
+          },
+          "userRetention": {
+            "items": {
+              "$ref": "#/components/schemas/UserRetentionRow"
+            },
+            "type": "array",
+            "title": "Userretention"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderRow"
+            },
+            "type": "array",
+            "title": "Orders"
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortalStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unreadNotifications": {
+            "type": "integer",
+            "title": "Unreadnotifications",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "BuyerDashboardResponse"
       },
       "BuyerListResponse": {
         "properties": {
@@ -7331,7 +7607,14 @@
             "title": "Limit"
           },
           "totalCount": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Totalcount"
           },
           "hasMore": {
@@ -7339,8 +7622,15 @@
             "title": "Hasmore"
           },
           "facets": {
-            "additionalProperties": true,
-            "type": "object",
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Facets"
           }
         },
@@ -7349,9 +7639,7 @@
           "products",
           "items",
           "limit",
-          "totalCount",
-          "hasMore",
-          "facets"
+          "hasMore"
         ],
         "title": "CatalogPageResponse"
       },
@@ -7473,6 +7761,13 @@
             },
             "type": "array",
             "title": "Images"
+          },
+          "imageSources": {
+            "items": {
+              "$ref": "#/components/schemas/ResponsiveImageSource"
+            },
+            "type": "array",
+            "title": "Imagesources"
           },
           "badge": {
             "anyOf": [
@@ -11923,6 +12218,34 @@
           "upload_ids"
         ],
         "title": "ReleaseUploadsRequest"
+      },
+      "ResponsiveImageSource": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Width"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/webp",
+              "image/avif"
+            ],
+            "title": "Mimetype"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "width",
+          "mimeType"
+        ],
+        "title": "ResponsiveImageSource"
       },
       "RetentionRow": {
         "properties": {

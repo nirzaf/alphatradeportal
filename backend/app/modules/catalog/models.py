@@ -83,11 +83,32 @@ class ProductImage(Base):
     )
     url: Mapped[str] = mapped_column(Text, nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    responsive_sources: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
+    responsive_source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    responsive_source_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    responsive_last_error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    responsive_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    responsive_next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    responsive_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     product: Mapped[Product] = relationship(back_populates="images")
     enhancement: Mapped["ProductImageEnhancement | None"] = relationship(
         back_populates="product_image", cascade="all, delete-orphan", uselist=False
     )
+
+
+class DerivedAssetCleanupJob(Base):
+    __tablename__ = "derived_asset_cleanup_jobs"
+    __table_args__ = (CheckConstraint("status IN ('pending','processing')", name="cleanup_status"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    object_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class StagedProductUpload(Base):

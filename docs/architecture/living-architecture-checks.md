@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-23
 >
-> **Expected migration head:** `037_feedback_artifact_retention`
+> **Expected migration head:** `041_responsive_image_derivatives`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "037_feedback_artifact_retention"
+test "$(python3 scripts/migration_head.py)" = "041_responsive_image_derivatives"
 ```
 
 The migration helper derives the single head from revision/down-revision

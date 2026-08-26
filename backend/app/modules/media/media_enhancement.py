@@ -7,8 +7,8 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
-from sqlalchemy.orm import selectinload
+from app.platform.concurrency import run_cpu_bound
+from sqlalchemy.orm import joinedload
 
 from app.platform.database.database import async_session
 from app.modules.media.models import MediaAsset, MediaAssetJob
@@ -57,7 +57,7 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
     job = (
         await db.execute(
             select(MediaAssetJob)
-            .options(selectinload(MediaAssetJob.asset))
+            .options(joinedload(MediaAssetJob.asset))
             .where(MediaAssetJob.id == job_id)
         )
     ).scalar_one_or_none()
@@ -77,7 +77,7 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
             await get_gemini_api_key(db),
             str(values["image_enhancement_prompt"]),
         )
-        prepared_webp, _, _ = await run_in_threadpool(
+        prepared_webp, _, _ = await run_cpu_bound(
             _prepare_web_image,
             generated,
             int(values["image_enhancement_output_size"]),

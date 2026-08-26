@@ -42,6 +42,14 @@ class UserRetentionRow(BaseModel):
     retention90: int
 
 
+class AdminRetentionResponse(BaseModel):
+    retention: list[RetentionRow] = Field(default_factory=list)
+    users: list[UserRetentionRow] = Field(default_factory=list)
+    page: int
+    limit: int
+    totalCount: int
+
+
 class OrderRow(BaseModel):
     id: str
     date: str
@@ -70,4 +78,14 @@ class PortalResponse(BaseModel):
     userRetention: list[UserRetentionRow]
     orders: list[OrderRow]
     stats: PortalStats | None
+    unreadNotifications: int = 0
+
+
+class BuyerDashboardResponse(BaseModel):
+    categories: list[str] = Field(default_factory=list)
+    categoryLocalized: dict[str, dict[str, str]] = Field(default_factory=dict)
+    retention: list[RetentionRow] = Field(default_factory=list)
+    userRetention: list[UserRetentionRow] = Field(default_factory=list)
+    orders: list[OrderRow] = Field(default_factory=list)
+    stats: PortalStats | None = None
     unreadNotifications: int = 0

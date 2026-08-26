@@ -1,35 +1,38 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { BrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { getCatalogProduct, useBusinessContent, usePortalData } from "@alphatrade/shared/api";
-import { FeedbackDialog, Toast, resolveLocalizedText, useLanguage, useToast, type Product } from "@alphatrade/shared";
-import { ProfileModal, submitBuyerFeedback } from "@alphatrade/shared/api";
+import { Toast, resolveLocalizedText, useLanguage, useToast, type Product } from "@alphatrade/shared";
+import { submitBuyerFeedback } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
-import ProfileSetupScreen from "@/components/auth/ProfileSetupScreen";
-import AccountStatusScreen from "@/components/auth/AccountStatusScreen";
-import AdminRedirectScreen from "@/components/auth/AdminRedirectScreen";
-import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
-import PhoneEnrollmentScreen from "@/components/auth/PhoneEnrollmentScreen";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
-import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
-import CartDrawer from "@/components/catalog/CartDrawer";
-import ProductDetailDrawer from "@/components/catalog/ProductDetailDrawer";
-import DeliveryPolicyModal from "@/components/common/DeliveryPolicyModal";
-import SupplierAssuranceModal from "@/components/common/SupplierAssuranceModal";
-import TrackingDrawer from "@/components/common/TrackingDrawer";
 import MobileTabBar from "@/components/layout/MobileTabBar";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
+
+const ProfileSetupScreen = lazy(() => import("@/components/auth/ProfileSetupScreen"));
+const AccountStatusScreen = lazy(() => import("@/components/auth/AccountStatusScreen"));
+const AdminRedirectScreen = lazy(() => import("@/components/auth/AdminRedirectScreen"));
+const ResetPasswordScreen = lazy(() => import("@/components/auth/ResetPasswordScreen"));
+const PhoneEnrollmentScreen = lazy(() => import("@/components/auth/PhoneEnrollmentScreen"));
+const BuyerDashboard = lazy(() => import("@/components/dashboard/buyer/BuyerDashboard"));
+const CartDrawer = lazy(() => import("@/components/catalog/CartDrawer"));
+const ProductDetailDrawer = lazy(() => import("@/components/catalog/ProductDetailDrawer"));
+const DeliveryPolicyModal = lazy(() => import("@/components/common/DeliveryPolicyModal"));
+const SupplierAssuranceModal = lazy(() => import("@/components/common/SupplierAssuranceModal"));
+const TrackingDrawer = lazy(() => import("@/components/common/TrackingDrawer"));
+const FeedbackDialog = lazy(() => import("@alphatrade/shared/components/common/FeedbackDialog"));
+const ProfileModal = lazy(() => import("@alphatrade/shared/components/common/ProfileModal"));
 
 function AppContent() {
   const { t, language } = useLanguage();
   const { user, loading: authLoading, logout, refreshUser } = useAuth();
-  const { products, portalData, isFetching, error, refetch } =
+  const { portalData, isFetching, error, refetch } =
     usePortalData(!!user);
   const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] =
-    useState<Product[]>(products);
+    useState<Product[]>([]);
   const { toast, showToast } = useToast();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -50,14 +53,14 @@ function AppContent() {
   );
 
   const updateQuery = useCallback(
-    (updates: Record<string, string | undefined>) => {
+    (updates: Record<string, string | undefined>, replace = true) => {
       const params = new URLSearchParams(searchParams);
       Object.entries(updates).forEach(([key, value]) => {
         if (!value) params.delete(key);
         else params.set(key, value);
       });
       const query = params.toString();
-      setSearchParams(query, { replace: true });
+      setSearchParams(query, { replace });
     },
     [searchParams, setSearchParams],
   );
@@ -83,17 +86,23 @@ function AppContent() {
   const openProduct = useCallback(
     (product: Product) => {
       setSelectedProduct(product);
+      getCatalogProduct(product.id)
+        .then((detail) => {
+          setCatalogProductCache((current) => {
+            const map = new Map(current.map((item) => [item.id, item]));
+            map.set(detail.id, detail);
+            return [...map.values()];
+          });
+          setSelectedProduct((current) => current?.id === detail.id ? detail : current);
+        })
+        .catch(() => {
+          // The card remains usable if detail hydration fails; the shared API
+          // error path still reports failures for direct/deep-link requests.
+      });
       trackCatalogEvent("product_view", { productId: product.id, category: product.category });
-      const params = new URLSearchParams(window.location.search);
-      params.set("product", String(product.id));
-      const query = params.toString();
-      window.history.pushState(
-        window.history.state,
-        "",
-        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
-      );
+      updateQuery({ product: String(product.id) }, false);
     },
-    [],
+    [updateQuery],
   );
 
   const closeProduct = useCallback(() => {
@@ -115,27 +124,24 @@ function AppContent() {
     trackCatalogEvent("cart_opened");
   }, []);
 
-  useEffect(() => {
-    setCatalogProductCache((current) => {
-      const productMap = new Map<number, Product>(
-        current.map((item) => [item.id, item]),
-      );
-      for (const product of products) {
-        if (!productMap.has(product.id)) {
-          productMap.set(product.id, product);
-        }
-      }
-      return [...productMap.values()];
-    });
-  }, [products]);
-
   const appendCatalogProducts = useCallback((nextProducts: Product[]) => {
     setCatalogProductCache((current) => {
       const productMap = new Map<number, Product>(
         current.map((item) => [item.id, item]),
       );
       for (const product of nextProducts) {
-        productMap.set(product.id, product);
+        const current = productMap.get(product.id);
+        productMap.set(
+          product.id,
+          current?.description
+            ? {
+                ...product,
+                description: current.description,
+                localized: current.localized ?? product.localized,
+                images: current.images?.length ? current.images : product.images,
+              }
+            : product,
+        );
       }
       return [...productMap.values()];
     });
@@ -196,7 +202,7 @@ function AppContent() {
   }, [updateQuery]);
 
   if (location.pathname === "/reset-password")
-    return <ResetPasswordScreen />;
+    return <Suspense fallback={null}><ResetPasswordScreen /></Suspense>;
   if (authLoading)
     return (
       <main
@@ -208,19 +214,21 @@ function AppContent() {
     );
   if (!user) return <LoginScreen />;
   if (user.status === "phone_verification_required")
-    return <PhoneEnrollmentScreen />;
+    return <Suspense fallback={null}><PhoneEnrollmentScreen /></Suspense>;
   if (user.status === "profile_required")
-    return <ProfileSetupScreen onSwitchToSignIn={logout} />;
+    return <Suspense fallback={null}><ProfileSetupScreen onSwitchToSignIn={logout} /></Suspense>;
   if (user.status !== "active")
     return (
-      <AccountStatusScreen
-        status={user.status}
-        reason={user.status_reason}
-        changedAt={user.status_changed_at}
-      />
+      <Suspense fallback={null}>
+        <AccountStatusScreen
+          status={user.status}
+          reason={user.status_reason}
+          changedAt={user.status_changed_at}
+        />
+      </Suspense>
     );
   if (user.role === "admin" || user.role === "super_admin")
-    return <AdminRedirectScreen />;
+    return <Suspense fallback={null}><AdminRedirectScreen /></Suspense>;
 
   return (
     <CartProvider products={catalogProductCache}>
@@ -245,6 +253,7 @@ function AppContent() {
         />
 
         <main id="main-content" data-feedback-capture-root className="pb-[calc(84px+env(safe-area-inset-bottom,0px))] md:pb-0">
+          <Suspense fallback={<div className="min-h-48 grid place-items-center font-semibold text-slate-500" aria-live="polite">{t("loadingPortal")}</div>}>
           {view === "catalog" && (
             <CatalogView
               categories={portalData?.categories ?? []}
@@ -263,7 +272,6 @@ function AppContent() {
               user={user}
               portalData={portalData}
               isFetching={isFetching}
-              products={products}
               setView={setView}
               setTrackingOrder={setTrackingOrder}
               showToast={showToast}
@@ -308,12 +316,15 @@ function AppContent() {
               onClose={() => setShowSupplierAssurance(false)}
             />
           )}
-          {trackingOrder && (
-            <TrackingDrawer
-              order={trackingOrder}
-              onClose={closeTrackingOrder}
-            />
-          )}
+          </Suspense>
+          <Suspense fallback={null}>
+            {trackingOrder && (
+              <TrackingDrawer
+                order={trackingOrder}
+                onClose={closeTrackingOrder}
+              />
+            )}
+          </Suspense>
           {toast && <Toast message={toast} />}
           {error && (
             <div
@@ -324,12 +335,16 @@ function AppContent() {
             </div>
           )}
         </main>
-        <FeedbackDialog
-          open={showFeedbackDialog}
-          onClose={() => setShowFeedbackDialog(false)}
-          submitFeedback={submitBuyerFeedback}
-          onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
-        />
+        {showFeedbackDialog && (
+          <Suspense fallback={null}>
+            <FeedbackDialog
+              open
+              onClose={() => setShowFeedbackDialog(false)}
+              submitFeedback={submitBuyerFeedback}
+              onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
+            />
+          </Suspense>
+        )}
       </div>
     </CartProvider>
   );

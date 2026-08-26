@@ -72,16 +72,43 @@ async def get_gemini_api_key(db: AsyncSession) -> str:
     return settings.gemini_api_key
 
 
+async def get_runtime_value(db: AsyncSession, key: str, default: Any = None) -> Any:
+    """Read one operational setting directly, bypassing presentation caches."""
+    result = await db.execute(
+        select(_system_settings_table.c.value).where(_system_settings_table.c.key == key)
+    )
+    value = result.scalar_one_or_none()
+    if value is None:
+        return default
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (TypeError, json.JSONDecodeError):
+            return value
+    return value
+
+
 async def buyer_writes_blocked(db: AsyncSession) -> bool:
     """Check if buyer write operations are currently restricted by maintenance mode."""
-    values = await get_runtime_values(db)
-    return bool(values.get("buyer_maintenance_mode", False))
+    result = await db.execute(
+        select(_system_settings_table.c.value).where(
+            _system_settings_table.c.key == "buyer_maintenance_mode"
+        )
+    )
+    value = result.scalar_one_or_none()
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except Exception:
+            pass
+    return bool(value) if value is not None else False
 
 
 __all__ = [
     "SettingsProvider",
     "buyer_writes_blocked",
     "get_gemini_api_key",
+    "get_runtime_value",
     "get_runtime_values",
     "register_settings_provider",
 ]

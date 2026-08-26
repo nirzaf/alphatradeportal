@@ -6,7 +6,7 @@ A B2B wholesale ordering platform for the Sri Lankan market, built on a **React 
 > use the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
 > authentication exceptions.
 
-> **Current backend migration head:** `037_feedback_artifact_retention`
+> **Current backend migration head:** `041_responsive_image_derivatives`
 
 This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
 
@@ -866,7 +866,8 @@ intentionally bounded previews.
 | Live DB status enforcement on every request | Implemented | `backend/app/platform/auth/dependencies.py` maps the JWT identity and `backend/app/platform/auth/access.py` enforces active status, role, Admin OTP compatibility state, and seven-day Super Admin elevation |
 | Buyer onboarding & profile submission | Implemented | `backend/app/modules/buyers/onboarding_router.py` performs server-side trimming, required-field validation, and Province → District → City hierarchy validation using `backend/app/modules/buyers/locations.py`; profile updates apply equivalent validation |
 | Buyer approval/suspend/disable | Implemented | `backend/app/modules/buyers/lifecycle.py` is shared by Admin and Super Admin; persists reason/timestamp, queues localized notification/email/SMS, and never marks email verified |
-| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView`; canonical offset `GET /api/v1/catalog`; cursor `GET /api/v1/catalog/v2` is retained as a deprecated resource variant and includes SKU, facets, all ordered preferred images, approved enhancements, and legacy fallback; Catalog V2 search combines the existing GIN FTS expression with the migration-023 `pg_trgm` substring index across name, SKU, category, badge, and pack |
+| Catalog browse/search/filter/sort | Implemented | Frontend `CatalogView`; canonical cursor `GET /api/v1/catalog/v2` includes SKU, optional first-page facets/totals, ordered preferred images, approved enhancements, and legacy fallback; deprecated offset `GET /api/v1/catalog` remains for one compatibility release; Catalog V2 search combines the existing GIN FTS expression with the migration-023 `pg_trgm` substring index across name, SKU, category, badge, and pack |
+| End-to-end performance controls | Implemented; production measurement pending | Migrations 038–041 add hot-path indexes, outbox claim ownership, durable campaign fan-out, and responsive-image derivatives; explicit API/notification/media/maintenance/auth connection budgets cap normal runtime demand at 49; Buyer startup uses `/api/v1/buyer/dashboard`; continuation catalog pages omit repeated facets by default; N+1 worker reads are batched; provider HTTP clients are reused; outbox delivery is bounded and concurrent; navigation panels are lazy-loaded and bundle budgets are enforced. See `docs/PERFORMANCE.md`; latency acceptance remains measurement-dependent. |
 | Buyer catalog merchandising and analytics | Implemented | Controlled API merchandising fields (`discountPercent`, `merchandisingBadge`) use discount precedence, deterministic trailing-90-day best-seller qualification, and a 30-day new-product window; `ProductCard.tsx`/`ProductDetailDrawer.tsx` provide equal-height controls and image fallbacks; `POST /api/v1/analytics/events`, migration 034, bounded retention worker, aggregate views, and the read-only Grafana dashboard record catalog engagement without buyer-level analytics exposure |
 | Cart & order submission with locking | Implemented | `backend/app/modules/orders/router.py`; row locking ordered by product id (§7.2) |
 | **Stock reservation model** *(optional module)* | Implemented | Runtime-authoritative `enable_inventory`; submission reserves only, fulfilment edits do not mutate inventory, dispatch deducts shipped quantity and clears the full reservation; lifecycle/integration tests (§7.2) |
@@ -995,7 +996,7 @@ main.py (FastAPI app, router registration, health endpoints)
   │     ├── storage/           object_storage.py (RustFS / S3 operations), image_processing.py (Gemini & WebP processing)
   │     ├── observability/     audit.py (AuditEvent & audit logging), observability.py, redaction.py
   │     └── settings/          runtime_values.py (dynamic-value projection), config.py (validated/static settings), secrets.py
-  └── migrations/              Alembic head 037_feedback_artifact_retention
+  └── migrations/              Alembic head 041_responsive_image_derivatives
                               (033 canonical catalog categories and product reassignment; 031 useSend mail transaction event ledger; 030 Buyer status context/check + invoice version/revocation; 025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
                                021 invoices + SMS outbox;
                                014 optimistic locking; 013 staged uploads;
@@ -1067,7 +1068,7 @@ provider outages do not break ordering.
   `communication_delivery_events`, `media_assets`, `media_asset_jobs`,
   `audit_events`, `retention_snapshots`, `stock_adjustments`, and
   `system_settings`, and `mail_transaction_events` (managed by Alembic; current
-  head `037_feedback_artifact_retention`).
+  head `041_responsive_image_derivatives`).
 - Cross-service joins are by `portal_users.auth_user_id → user.id`; the FastAPI app never writes to Better Auth tables.
 
 ---
@@ -1152,7 +1153,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Super Admin control plane | §5.4, §10.3 | `backend/app/modules/administration/router.py`, `backend/app/modules/administration/database_inspector.py`, `backend/app/platform/auth/admin_client.py`, `backend/app/modules/administration/runtime_settings.py` | Separate `super-admin-frontend/` workspace with Database and Logs panels; not part of `admin-frontend`; `nginx/snippets/super-admin-static.conf` |
 | Monorepo workspace & shared package | — | — | `pnpm-workspace.yaml` (`buyers-frontend`, `admin-frontend`, `super-admin-frontend`, `packages/shared`, `auth-service`), `packages/shared/package.json` (source-only exports), root `package.json` aggregate scripts |
 | Portal feedback and private artifacts | §10.3, §11 | `backend/app/modules/feedback/` owns authenticated submissions, canonical diagnostics/screenshot artifacts, private storage access, 14-day expiry, and paginated orphan cleanup; migrations `035_portal_feedback.py`, `036_feedback_artifacts.py`, and `037_feedback_artifact_retention.py` | `packages/shared/src/components/common/FeedbackDialog.tsx` and `packages/shared/src/diagnostics/screenshot.ts` provide the shared modern-CSS-compatible Buyer/Admin capture flow; `super-admin-frontend/src/components/FeedbackPanel.tsx` provides protected review; see `docs/PORTAL_FEEDBACK.md` |
-| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `037_feedback_artifact_retention`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; migration 031 adds signed provider mail-event storage; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and reassigns existing products; migration 034 adds privacy-safe buyer catalog analytics and aggregate views; migration 035 adds transactional portal feedback snapshots; migration 036 adds artifact metadata/status constraints; migration 037 adds explicit expired-artifact state |
+| Database schema & migrations | §14 | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `041_responsive_image_derivatives`; bounded engine configuration in `backend/app/platform/database/database.py` | PostgreSQL 18.4 runtime/CI; migrations 031–037 retain the communication/catalog/feedback lifecycle history; migration 038 adds concurrent hot-path indexes, 039 adds outbox claim tokens, 040 adds durable campaign jobs, and 041 adds responsive-image metadata and cleanup |
 | Tests | §20 | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt` | Hosted `.github/workflows/ci.yml` runs fast checks; `.github/workflows/release-gate.yml` runs coverage, integration, and blocking E2E; restore drills remain manual, with `npm run test:ci` as the complete local release gate |
 | Deployment & operations | §18, §19 | — | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md` |
 | Reliability and debugging | §17–§20 | `backend/app/platform/http/`, `database/`, `observability/`, `storage/`; durable feature jobs under `backend/app/modules/*`; `scripts/diagnose.py`; `infra/github-runners/deploy-commit` | Shared `ErrorBoundary`, request-ID-aware `RequestError`, `docs/RELIABILITY.md`, `docs/DEBUGGING.md`, and AI maps in `AGENTS.md` |

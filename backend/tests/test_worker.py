@@ -21,6 +21,42 @@ class SessionContext:
         return False
 
 
+@pytest.mark.parametrize(
+    ("group", "expected"),
+    [
+        ("notification", {"outbox", "campaign_fanout"}),
+        ("media", {"product_image", "image_variants", "media", "invoice_cleanup"}),
+        (
+            "maintenance",
+            {
+                "product_upload",
+                "reservation_expiry",
+                "mail_transaction_cleanup",
+                "catalog_analytics_cleanup",
+                "feedback_artifact_cleanup",
+            },
+        ),
+    ],
+)
+def test_worker_role_selects_only_its_owned_loops(monkeypatch, group, expected):
+    monkeypatch.setattr(root_worker.settings, "worker_group", group)
+    assert {name for name, _factory in root_worker._worker_loops()} == expected
+
+
+def test_core_worker_role_remains_a_compatibility_alias(monkeypatch):
+    monkeypatch.setattr(root_worker.settings, "worker_group", "core")
+    names = {name for name, _factory in root_worker._worker_loops()}
+    assert names == {
+        "outbox",
+        "campaign_fanout",
+        "product_upload",
+        "reservation_expiry",
+        "mail_transaction_cleanup",
+        "catalog_analytics_cleanup",
+        "feedback_artifact_cleanup",
+    }
+
+
 @pytest.mark.asyncio
 async def test_outbox_flush_loop_runs_flush_and_snapshot_when_enabled(monkeypatch):
     calls: list[str] = []
@@ -158,12 +194,16 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
         registered_provider = provider
 
     monkeypatch.setattr(root_worker, "outbox_flush_loop", failing_worker)
+    monkeypatch.setattr(root_worker, "campaign_fanout_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "image_enhancement_worker_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "image_variant_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "media_enhancement_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "product_upload_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "reservation_expiry_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "invoice_cleanup_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "mail_transaction_cleanup_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "catalog_analytics_cleanup_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "feedback_artifact_cleanup_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "register_settings_provider", fake_register_settings_provider)
     monkeypatch.setattr(root_worker, "engine", MockEngine())
 

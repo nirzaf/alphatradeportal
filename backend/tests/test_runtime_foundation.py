@@ -121,7 +121,13 @@ async def test_runtime_settings_merge_known_rows_and_decrypt_secret(monkeypatch)
         SystemSetting(key="image_enhancement_api_key", value_json=secret),
         SystemSetting(key="unknown_setting", value_json="ignored"),
     ]
-    session = RuntimeSession([FakeResult(rows=rows), FakeResult(rows=[rows[1]])])
+    session = RuntimeSession(
+        [
+            FakeResult(rows=rows),
+            FakeResult(rows=[rows[0]]),
+            FakeResult(rows=[rows[1]]),
+        ]
+    )
 
     values = await runtime_settings.get_values(session)
     key = await runtime_settings.get_gemini_api_key(session)
@@ -135,7 +141,7 @@ async def test_runtime_settings_merge_known_rows_and_decrypt_secret(monkeypatch)
 @pytest.mark.asyncio
 async def test_runtime_settings_fall_back_to_environment_and_expose_maintenance(monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "environment-key")
-    session = RuntimeSession([FakeResult(rows=[]), FakeResult(rows=[SystemSetting(key="buyer_maintenance_mode", value_json=True)])])
+    session = RuntimeSession([FakeResult(rows=[]), FakeResult(value=True)])
 
     assert await runtime_settings.get_gemini_api_key(session) == "environment-key"
     assert await runtime_settings.buyer_writes_blocked(session) is True
@@ -427,7 +433,16 @@ def test_production_postgres_18_profile_enables_safe_vps_optimizations():
     assert "memory: 2G" in production
     assert "shm_size: 256m" in production
     assert "DATABASE_POOL_SIZE: 5" in production
-    assert "DATABASE_MAX_OVERFLOW: 5" in production
+    assert "DATABASE_MAX_OVERFLOW: 3" in production
+    assert "WORKER_GROUP: notification" in production
+    assert "DATABASE_APPLICATION_NAME: alphatrade-api" in production
+    assert "DATABASE_APPLICATION_NAME: alphatrade-worker-notification" in production
+    assert "worker-media:" in production
+    assert "worker-maintenance:" in production
+    assert "DATABASE_APPLICATION_NAME: alphatrade-worker-media" in production
+    assert "DATABASE_APPLICATION_NAME: alphatrade-worker-maintenance" in production
+    assert "DATABASE_POOL_SIZE: 2" in production
+    assert "DATABASE_MAX_OVERFLOW: 1" in production
 
 
 def test_production_release_is_staged_health_gated_and_rollback_capable():

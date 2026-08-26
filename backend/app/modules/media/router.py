@@ -262,6 +262,7 @@ async def upload_media_assets(
                     Key=object_key,
                     Body=content,
                     ContentType=mime_type,
+                    CacheControl="public, max-age=31536000, immutable",
                 )
             except (BotoCoreError, ClientError) as error:
                 raise HTTPException(status_code=502, detail="UPLOAD_STORAGE_FAILED") from error
@@ -504,6 +505,25 @@ async def sync_catalog_media(
     result = await db.execute(stmt)
     rows = result.all()
 
+    standalone_products = (await db.execute(
+        select(Product).where(Product.image_url.is_not(None))
+    )).scalars().all()
+    source_urls = {
+        url
+        for url in [
+            *((image.url or "").strip() for image, _product, _enhancement in rows),
+            *((product.image_url or "").strip() for product in standalone_products),
+        ]
+        if url
+    }
+    existing_urls = set()
+    if source_urls:
+        existing_urls = set(
+            (await db.execute(
+                select(MediaAsset.public_url).where(MediaAsset.public_url.in_(source_urls))
+            )).scalars().all()
+        )
+
     synced_count = 0
     skipped_count = 0
 
@@ -512,10 +532,7 @@ async def sync_catalog_media(
         if not url:
             continue
 
-        existing_asset = (await db.execute(
-            select(MediaAsset).where(MediaAsset.public_url == url)
-        )).scalar_one_or_none()
-        if existing_asset:
+        if url in existing_urls:
             skipped_count += 1
             continue
 
@@ -553,20 +570,16 @@ async def sync_catalog_media(
             enhancement_status=enhancement_status,
         )
         db.add(asset)
+        existing_urls.add(url)
         synced_count += 1
 
-    standalone_products = (await db.execute(
-        select(Product).where(Product.image_url.is_not(None))
-    )).scalars().all()
     for product in standalone_products:
         url = (product.image_url or "").strip()
         if not url:
             continue
 
-        existing_asset = (await db.execute(
-            select(MediaAsset).where(MediaAsset.public_url == url)
-        )).scalar_one_or_none()
-        if existing_asset:
+        if url in existing_urls:
+            skipped_count += 1
             continue
 
         parsed = urlparse(url)
@@ -591,6 +604,7 @@ async def sync_catalog_media(
             enhancement_status="not_started",
         )
         db.add(asset)
+        existing_urls.add(url)
         synced_count += 1
 
     await db.commit()

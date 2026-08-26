@@ -36,7 +36,7 @@ async def release_expired_reservations(
                 Order.created_at <= cutoff,
                 Order.inventory_reservation_active.is_(True),
             )
-            .order_by(Order.id)
+            .order_by(Order.created_at, Order.id)
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
@@ -106,14 +106,21 @@ async def worker_loop() -> None:
                     job_type="reservation_expiry_sweep",
                     attempt=attempt,
                 )
-                async with async_session() as session:
-                    released = await release_expired_reservations(
-                        session,
-                        job_id=job_id,
-                        job_type="reservation_expiry_sweep",
-                        attempt=attempt,
-                    )
-                    await session.commit()
+                released = 0
+                chunk_size = min(settings.reservation_expiry_batch_size, 20)
+                while released < settings.reservation_expiry_batch_size:
+                    async with async_session() as session:
+                        chunk_released = await release_expired_reservations(
+                            session,
+                            job_id=job_id,
+                            job_type="reservation_expiry_sweep",
+                            attempt=attempt,
+                            batch_size=min(chunk_size, settings.reservation_expiry_batch_size - released),
+                        )
+                        await session.commit()
+                    released += chunk_released
+                    if chunk_released < chunk_size:
+                        break
                 log_event(
                     action="inventory.reservations.sweep_completed",
                     status=200,

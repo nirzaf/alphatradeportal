@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy.dialects import postgresql
@@ -110,3 +112,33 @@ async def test_order_without_reservation_is_not_expired_when_runtime_inventory_i
     assert await reservation_expiry.release_expired_reservations(session) == 0
     order_sql = str(session.statements[0].compile(dialect=postgresql.dialect()))
     assert "inventory_reservation_active IS true" in order_sql
+
+
+@pytest.mark.asyncio
+async def test_reservation_worker_commits_between_bounded_chunks(monkeypatch):
+    sessions = [FakeSession([]), FakeSession([])]
+
+    class Context:
+        def __init__(self, session):
+            self.session = session
+
+        async def __aenter__(self):
+            return self.session
+
+        async def __aexit__(self, *_args):
+            return False
+
+    contexts = [Context(session) for session in sessions]
+    monkeypatch.setattr(reservation_expiry, "async_session", lambda: contexts.pop(0))
+    release = AsyncMock(side_effect=[20, 5])
+    monkeypatch.setattr(reservation_expiry, "release_expired_reservations", release)
+    monkeypatch.setattr(reservation_expiry.settings, "reservation_expiry_batch_size", 25)
+
+    async def stop_after_cycle(_seconds):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(reservation_expiry.asyncio, "sleep", stop_after_cycle)
+    with pytest.raises(asyncio.CancelledError):
+        await reservation_expiry.worker_loop()
+
+    assert [call.kwargs["batch_size"] for call in release.await_args_list] == [20, 5]

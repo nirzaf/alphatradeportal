@@ -92,6 +92,23 @@ describe("catalog purchase presentation", () => {
     );
     expect((screen.getByRole("button", { name: /add to cart/i }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("advertises responsive card derivatives while retaining the original fallback", () => {
+    const responsiveProduct: Product = {
+      ...product,
+      imageSources: [
+        { url: "/tea-320.webp", width: 320, height: 160, type: "image/webp" },
+        { url: "/tea-640.webp", width: 640, height: 320, type: "image/webp" },
+      ],
+    };
+    const { container } = renderCard({ product: responsiveProduct });
+
+    const image = container.querySelector("img") as HTMLImageElement;
+    const source = image.parentElement?.querySelector("source");
+    expect(image.getAttribute("src")).toBe("/tea-front.jpg");
+    expect(source?.getAttribute("srcset")).toContain("/tea-320.webp 320w");
+    expect(source?.getAttribute("sizes")).toContain("92vw");
+  });
 });
 
 describe("product detail purchase flow", () => {

@@ -115,7 +115,7 @@ describe("admin application workflows", () => {
     window.history.replaceState(null, "", "/?section=manual");
     render(<LanguageProvider><App /></LanguageProvider>);
 
-    expect(screen.getByRole("heading", { name: "User manual" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "User manual" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Maintain the catalog/ }));
     fireEvent.click(screen.getByRole("button", { name: /Open section/ }));
 
