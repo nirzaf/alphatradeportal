@@ -44,6 +44,8 @@ The source-controlled runner Compose file requires:
 - GitHub Actions runner version 2.327.1 or newer (required by Node 24-based
   JavaScript actions);
 - the source-controlled Node.js 24.19.0 runner runtime;
+- matching runner and Node architecture build arguments (`x64` by default;
+  use `RUNNER_ARCH=arm64 NODE_ARCH=arm64` on ARM64 runner hosts);
 - short-lived CI and production registration tokens;
 - an absolute deploy-key path on the runner host;
 - an absolute reviewed `known_hosts` path; and
@@ -58,6 +60,10 @@ docker compose -f docker-compose.runners.yml config --quiet
 docker compose -f docker-compose.runners.yml up -d --build
 docker compose -f docker-compose.runners.yml ps
 ```
+
+On ARM64 hosts, export `RUNNER_ARCH=arm64` and `NODE_ARCH=arm64` for the
+Compose commands above. The production runner remains x64 by default unless
+its host is explicitly provisioned with matching ARM64 deployment tooling.
 
 Do not print the runner environment or registration tokens. Do not mount the
 production deploy credential into the CI runner.
