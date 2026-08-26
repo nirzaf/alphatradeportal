@@ -38,6 +38,14 @@ def assert_no_host_ports(config: dict, name: str) -> None:
         raise AssertionError(f"production service {name} publishes host ports: {ports!r}")
 
 
+def assert_healthcheck_disabled(config: dict, name: str) -> None:
+    healthcheck = service(config, name).get("healthcheck") or {}
+    if healthcheck.get("disable") is not True:
+        raise AssertionError(
+            f"production service {name} must disable the backend HTTP healthcheck"
+        )
+
+
 def normalized_ports(ports: list[object]) -> set[str]:
     values = set()
     for port in ports:
@@ -114,6 +122,9 @@ def main() -> int:
         maintenance_worker_environment.get("DATABASE_MAX_OVERFLOW")
     ) != "1":
         raise AssertionError("production maintenance worker pool must be capped at 2 + 1")
+
+    for worker_name in ("worker", "worker-media", "worker-maintenance"):
+        assert_healthcheck_disabled(production, worker_name)
 
     app_environment = service(production, "app").get("environment", {})
     auth_environment = service(production, "auth-service").get("environment", {})
