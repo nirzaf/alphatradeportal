@@ -1,14 +1,16 @@
 # CircleCI CI and production CD
 
 > **Status:** Current CircleCI release-operations guide
-> **Last code audit:** 2026-08-25
+> **Last code audit:** 2026-08-26
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
 CircleCI is the active automatic CI/CD provider for this repository. The
-CircleCI cloud machine executor runs the complete release gate, and only a
+CircleCI cloud machine executor runs the automated release gates, and only a
 successful `main` workflow can invoke the existing exact-SHA deployment
-wrapper. The VPS-hosted GitHub Actions runners remain provisioned but idle.
+wrapper. Blocking browser E2E is an operator responsibility before the release
+is pushed or merged to `main`. The VPS-hosted GitHub Actions runners remain
+provisioned but idle.
 
 ## Pipeline contract
 
@@ -19,8 +21,6 @@ CircleCI checkout at CIRCLE_SHA1
   -> build gate
   -> coverage gate
   -> PostgreSQL integration gate
-  -> blocking-E2E gate
-  -> warn-only quarantine E2E evidence
   -> deploy job only on main
   -> exact SHA to infra/github-runners/deploy-commit
   -> staged VPS release and existing health gates
@@ -35,10 +35,23 @@ The release checks are separate CircleCI steps so a slow stage remains visible
 and cannot hide later diagnostics behind the provider's per-step log limit. The
 PostgreSQL integration gate starts only the disposable database container and
 uses the repository's direct-host integration path, avoiding redundant backend
-image builds while preserving the same migrations and tests. The E2E Compose
-runner uses quiet image builds on CI; failed runs redirect the complete build
-transcript to the scoped test artifacts and retain its Compose state and
-service logs as test artifacts.
+image builds while preserving the same migrations and tests. CircleCI does not
+install browser binaries, run Playwright, or upload Playwright reports.
+
+## Local pre-release browser check
+
+Before pushing or merging a change that will trigger a production deployment,
+the developer or operator must run the blocking browser suite locally and
+confirm that it succeeds:
+
+```bash
+npm run test:e2e:blocking
+```
+
+Playwright, its tests, and the local E2E Compose services remain part of the
+repository. CircleCI intentionally does not run browser E2E or the local
+quarantine suite; documentation/localization, API contract, build, coverage,
+and PostgreSQL integration remain automated blocking release gates.
 
 ## CircleCI project setup
 

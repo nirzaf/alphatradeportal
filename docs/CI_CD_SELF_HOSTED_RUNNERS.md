@@ -111,8 +111,10 @@ npm run test:operational
 
 The source-controlled `Release Gate` workflow is now a guarded manual fallback.
 It requires `LEGACY_GITHUB_CI_ENABLED=true` and is idle by default. CircleCI
-runs the equivalent Docker-backed coverage, integration, and blocking Chromium
-E2E gate; quarantine E2E is warn-only and cannot authorize deployment.
+runs the equivalent Docker-backed coverage and PostgreSQL integration gates;
+browser E2E is a local pre-release responsibility and cannot authorize
+deployment through CircleCI. The legacy fallback may still run its own E2E
+stages when explicitly enabled.
 
 ## Legacy production CD trigger
 

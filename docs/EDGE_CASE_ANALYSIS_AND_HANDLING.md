@@ -220,7 +220,9 @@ Source inspection and automated tests establish repository behavior, not live
 provider or production behavior. The fast hosted CI workflow covers the
 unit/typecheck, documentation/API-contract, build, and Compose checks configured
 there. The separate `Release Gate` workflow covers PostgreSQL integration,
-coverage, and blocking E2E before CD. Backup/restore verification is the separate
+coverage, and PostgreSQL integration before CD. Blocking Playwright E2E is the
+separate local/manual pre-release browser check using
+`npm run test:e2e:blocking`; backup/restore verification is the separate
 local/manual `npm run test:operational` gate.
 
 Production claims require independent evidence for the deployed commit,
