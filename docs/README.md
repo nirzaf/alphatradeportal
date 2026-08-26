@@ -56,8 +56,8 @@ state as proof of the current checkout.
 | [Deployment](./DEPLOYMENT.md) | Full tunnel-aware production release, verification, and rollback procedure | Workflow, Compose, host, secrets, migration, health, backup, or rollback behavior changes |
 | [Production deployment](./PRODUCTION_DEPLOYMENT.md) | Compact production configuration reference | Production variables, providers, database profile, or certificate strategy changes |
 | [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md) | Runner trust boundaries and setup | Runner images, labels, mounts, credentials, or workflow behavior changes |
-| [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md) | Guarded legacy GitHub release operations | CI/CD trigger or recovery process changes |
-| [CircleCI CI/CD](./CIRCLECI_CI_CD.md) | Active CircleCI release pipeline and guarded GitHub fallback | CircleCI config, deployment context, SSH key, or provider ownership changes |
+| [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md) | Active GitHub self-hosted release operations | CI/CD trigger or recovery process changes |
+| [CircleCI CI/CD](./CIRCLECI_CI_CD.md) | Inactive CircleCI fallback configuration | CircleCI config, deployment context, SSH key, or provider ownership changes |
 | [VPS infrastructure](./VPS-INFRASTRUCTURE.md) | Host topology, ports, projects, and preservation boundaries | VPS services, ports, tunnel, storage, or security posture changes |
 | [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md) | Daily health/log observation and escalation loop | Logging, Loki, diagnostics, or maintenance procedures change |
 | [Debugging](./DEBUGGING.md) | Safe request-to-provider troubleshooting workflow | Error contracts, diagnostics, health checks, or service boundaries change |

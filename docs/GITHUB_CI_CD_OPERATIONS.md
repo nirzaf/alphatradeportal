@@ -1,6 +1,6 @@
 # GitHub CI and production CD operations
 
-> **Status:** Guarded legacy GitHub release-operations guide
+> **Status:** Current GitHub self-hosted release-operations guide
 > **Last code audit:** 2026-08-23
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
@@ -11,12 +11,10 @@ runbook's staging, health, rollback, backup, or recovery commands.
 
 ## Provider ownership
 
-Automatic CI/CD is currently owned by [CircleCI](./CIRCLECI_CI_CD.md). The
-GitHub workflows remain in the repository for emergency fallback but their
-automatic push and pull-request triggers are disabled. Their jobs require the
-explicit repository variables `LEGACY_GITHUB_CI_ENABLED=true` and
-`LEGACY_GITHUB_CD_ENABLED=true`; those variables are unset by default so the
-self-hosted runners stay idle.
+Automatic CI/CD is currently owned by the GitHub self-hosted workflows. The
+workflows run on the `alphatrade-ci` and `alphatrade-prod` runners and deploy
+only the exact successful `main` push SHA. The CircleCI configuration is
+retained but has no active workflows.
 
 ## Release model
 
@@ -32,8 +30,7 @@ push to main (legacy mode only)
   -> deploy-commit exact-SHA staged release
 ```
 
-This diagram is not the active path while CircleCI owns releases. Pull-request
-CI never deploys. The runner trust boundary is documented separately in
+Pull-request CI never deploys. The runner trust boundary is documented separately in
 [Self-hosted CI and production runners](./CI_CD_SELF_HOSTED_RUNNERS.md).
 
 ## Gate ownership
@@ -41,7 +38,7 @@ CI never deploys. The runner trust boundary is documented separately in
 | Layer | What it proves | What it does not prove |
 | --- | --- | --- |
 | Fast GitHub CI | Unit tests and typechecks, docs/API contract, builds, and Compose configuration | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
-| `Release Gate` / local `npm run test:ci` | Documentation, build, coverage, PostgreSQL integration, and blocking Playwright E2E | Production state and restore drill |
+| `Release Gate` / local `npm run test:ci` | Documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E | Production state and restore drill |
 | Local `npm run test:operational` | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available | Production backup, Neon, SharePoint credentials, provider recovery |
 | Production CD | Exact-source validation, staged build, activation, migration/startup, and bounded health gates | Automatic database backup/downgrade, worker progress, complete business smoke test |
 
@@ -76,8 +73,8 @@ The fast workflow runs:
 - all application builds; and
 - test and production Compose configuration validation.
 
-Coverage, PostgreSQL integration, and blocking E2E remain in the separate
-Release Gate workflow. Quarantine E2E and the operational restore drill are
+Coverage, PostgreSQL integration, and blocking E2E run in the separate Release
+Gate workflow. Quarantine E2E and the operational restore drill are
 warn-only/manual and cannot authorize deployment.
 
 ## Production CD selection

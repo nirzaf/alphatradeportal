@@ -16,9 +16,7 @@ permissions:
 jobs:
   deploy:
     name: Deploy exact CI commit
-    # CircleCI owns automatic releases. This legacy workflow remains inert
-    # unless an operator explicitly enables the repository variable.
-    if: ${{ vars.LEGACY_GITHUB_CD_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
     runs-on: [self-hosted, linux, alphatrade-prod]
     environment:
       name: production

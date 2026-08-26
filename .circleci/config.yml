@@ -159,15 +159,4 @@ jobs:
           no_output_timeout: 45m
           command: bash infra/github-runners/deploy-commit "$CIRCLE_SHA1"
 
-workflows:
-  release:
-    jobs:
-      - release_gate
-      - deploy:
-          context:
-            - alphatrade-production
-          requires:
-            - release_gate
-          filters:
-            branches:
-              only: main
+workflows: {}
