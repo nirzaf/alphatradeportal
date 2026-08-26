@@ -78,6 +78,7 @@ def main() -> int:
         "FEEDBACK_ARTIFACT_CLEANUP_INTERVAL_SECONDS",
         "FEEDBACK_ARTIFACT_ORPHAN_AGE_HOURS",
         "FEEDBACK_ARTIFACT_CLEANUP_BATCH_SIZE",
+        "INVOICE_SIGNING_SECRET",
     }
     missing = required_worker_settings - worker_environment.keys()
     if missing:
@@ -90,12 +91,23 @@ def main() -> int:
         raise AssertionError("production notification worker pool must be capped at 2 + 1")
 
     media_worker_environment = service(production, "worker-media").get("environment", {})
+    missing = required_worker_settings - media_worker_environment.keys()
+    if missing:
+        raise AssertionError(
+            f"production media worker is missing shared worker settings: {sorted(missing)}"
+        )
     if media_worker_environment.get("WORKER_GROUP") != "media":
         raise AssertionError("production worker-media must run the media worker group")
     if str(media_worker_environment.get("DATABASE_POOL_SIZE")) != "2":
         raise AssertionError("production worker-media database pool must be capped at 2")
 
     maintenance_worker_environment = service(production, "worker-maintenance").get("environment", {})
+    missing = required_worker_settings - maintenance_worker_environment.keys()
+    if missing:
+        raise AssertionError(
+            "production maintenance worker is missing shared worker settings: "
+            f"{sorted(missing)}"
+        )
     if maintenance_worker_environment.get("WORKER_GROUP") != "maintenance":
         raise AssertionError("production worker-maintenance must run the maintenance worker group")
     if str(maintenance_worker_environment.get("DATABASE_POOL_SIZE")) != "2" or str(

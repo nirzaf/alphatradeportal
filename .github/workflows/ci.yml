@@ -101,6 +101,7 @@ jobs:
           export BETTER_AUTH_SECRET=ci-only-auth-secret
           export INTERNAL_AUTH_ADMIN_TOKEN=ci-only-auth-token
           export INTERNAL_MAIL_TOKEN=ci-only-mail-token
+          export INVOICE_SIGNING_SECRET=ci-only-invoice-signing-secret-32-bytes
           export RUSTFS_ACCESS_KEY=ci-only-rustfs
           export RUSTFS_SECRET_KEY=ci-only-rustfs-secret
           export RUSTFS_PUBLIC_URL=http://localhost:9000
