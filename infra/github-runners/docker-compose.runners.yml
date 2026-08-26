@@ -18,6 +18,8 @@ services:
       dockerfile: Dockerfile.runner
       args:
         RUNNER_VERSION: ${RUNNER_VERSION:?Set the current GitHub-provided runner version}
+        RUNNER_ARCH: ${RUNNER_ARCH:-x64}
+        NODE_ARCH: ${NODE_ARCH:-x64}
     environment:
       RUNNER_URL: ${RUNNER_URL:?Set the repository URL}
       RUNNER_TOKEN: ${CI_RUNNER_TOKEN:?Inject a short-lived CI registration token}
@@ -34,6 +36,8 @@ services:
       dockerfile: Dockerfile.runner
       args:
         RUNNER_VERSION: ${RUNNER_VERSION:?Set the current GitHub-provided runner version}
+        RUNNER_ARCH: ${RUNNER_ARCH:-x64}
+        NODE_ARCH: ${NODE_ARCH:-x64}
     environment:
       RUNNER_URL: ${RUNNER_URL:?Set the repository URL}
       RUNNER_TOKEN: ${PROD_RUNNER_TOKEN:?Inject a short-lived production registration token}
