@@ -122,10 +122,18 @@ rsync -a --delete \
   "$stage_dir/" "$app_dir/"
 printf '%s\n' "$release_sha" > "$app_dir/.deployed-commit"
 
-compose --profile observability up -d --no-build
+compose --profile observability up -d --no-build --force-recreate
 sleep 10
-compose up -d --no-build nginx
-curl --fail --silent --show-error -A 'Mozilla/5.0' "https://api.$base_domain/api/health/ready" >/dev/null
+readiness_payload="$(curl --fail --silent --show-error -A 'Mozilla/5.0' "https://api.$base_domain/api/health/ready")"
+printf '%s' "$readiness_payload" | python3 -c '
+import json
+import sys
+
+expected_sha = sys.argv[1]
+payload = json.load(sys.stdin)
+if payload.get("release") != expected_sha:
+    raise SystemExit("Live readiness release does not match the deployed release")
+' "$release_sha"
 test "$(docker inspect -f '{{.State.Health.Status}}' alphatrade-app)" = healthy
 test "$(docker inspect -f '{{.State.Health.Status}}' alphatrade-auth)" = healthy
 test "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://$base_domain/")" = 200
