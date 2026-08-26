@@ -50,16 +50,19 @@ The production path is automatic and exact-commit based:
    or operator runs `npm run test:e2e:blocking` locally and confirms it passes.
 3. The GitHub Release Gate runs documentation/localization, API contract,
    build, coverage, PostgreSQL integration, and blocking Playwright checks.
-4. Production CD runs only after the successful push-triggered Release Gate on
-   `main`.
+4. Production CD runs automatically after the successful push-triggered Release
+   Gate on `main`. If GitHub does not materialize a push workflow run, the
+   operator may use the guarded manual CD dispatch only after a successful
+   manual Release Gate exists for the exact SHA.
 5. GitHub CD passes that exact 40-character SHA to
    `infra/github-runners/deploy-commit` using a restricted production context.
 6. The VPS wrapper performs the same staged build, activation, rollback, and
    health checks documented below.
 
-The GitHub self-hosted workflows are guarded manual fallbacks and remain idle
-unless their explicit legacy repository variables are enabled. Pull requests
-never deploy.
+The GitHub self-hosted workflows are the active release path. Pull requests
+never deploy. Manual Production CD is an outage-recovery path: it requires a
+40-character SHA and the workflow itself verifies a successful manual Release
+Gate for that same SHA before the production runner is allowed to proceed.
 
 ## CI, local, and CD scope
 

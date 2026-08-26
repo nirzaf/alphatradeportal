@@ -121,6 +121,12 @@ PostgreSQL integration, and blocking Playwright E2E before CD. Browser E2E is
 also the documented local pre-release check; the local command is
 `npm run test:e2e:blocking`.
 
+If GitHub receives a `main` push but does not create the expected push
+workflow run, an operator can dispatch Production CD manually with
+`release_sha=<exact-sha>`. The production job validates the SHA format and
+requires GitHub to report a successful manual Release Gate for that exact SHA
+on `main`; no un-gated manual deployment is permitted.
+
 ## Legacy production CD trigger
 
 [`cd.yml`](../.github/workflows/cd.yml) uses `workflow_run`:

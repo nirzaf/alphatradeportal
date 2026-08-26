@@ -1,7 +1,7 @@
 # GitHub CI and production CD operations
 
 > **Status:** Current GitHub self-hosted release-operations guide
-> **Last code audit:** 2026-08-23
+> **Last code audit:** 2026-08-26
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -79,14 +79,17 @@ warn-only/manual and cannot authorize deployment.
 
 ## Production CD selection
 
-`Production CD` starts only when the completed upstream workflow is named
-`Release Gate`, its conclusion is `success`, its event is a `push`, its branch
-and `head_branch` are `main`, and the configured branch filter matches.
+`Production CD` starts automatically when the completed upstream workflow is
+named `Release Gate`, its conclusion is `success`, its event is a `push`, its
+branch and `head_branch` are `main`, and the configured branch filter matches.
+During a GitHub push-trigger outage, an operator may manually dispatch
+Production CD with an exact SHA only after a successful manual Release Gate
+run exists for that same SHA on `main`. The deployment job validates the
+40-character SHA and queries GitHub for that successful gate before it runs.
 
 The deployment job runs on `[self-hosted, linux, alphatrade-prod]` in the
-GitHub `production` environment. It fetches
-`github.event.workflow_run.head_sha`, verifies the detached checkout equals
-that SHA, and invokes:
+GitHub `production` environment. It fetches the selected exact SHA, verifies
+the detached checkout equals that SHA, and invokes:
 
 ```bash
 bash infra/github-runners/deploy-commit "$RELEASE_SHA"
@@ -119,6 +122,10 @@ release model above. AWS ingestion and recovery closure are documented in
 ## Reruns and release records
 
 - A workflow rerun must retain the same reviewed event SHA.
+- Manual CD recovery requires `gh workflow run cd.yml --ref main -f
+  release_sha=<exact-sha>` after `gh workflow run release-gate.yml --ref main`
+  completes successfully for that SHA. It cannot deploy a SHA without a
+  successful matching Release Gate record.
 - If source changes are required, create a new commit, rerun the local release
   gate, and push the new commit to `main`.
 - Never rewrite `.deployed-commit` or modify live source to bypass CD.
