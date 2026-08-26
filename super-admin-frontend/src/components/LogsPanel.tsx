@@ -46,7 +46,7 @@ const LEVEL_BORDER: Record<string, string> = {
 };
 
 export default function LogsPanel() {
-  const { t, formatDate } = useLanguage();
+  const { t, formatDateTime } = useLanguage();
   const [sources, setSources] = useState<string[]>([]);
   const [entries, setEntries] = useState<api.LogEntry[]>([]);
   const [filters, setFilters] = useState({
@@ -283,7 +283,13 @@ export default function LogsPanel() {
               key={`${entry.ts}-${index}`}
             >
               <header className="flex flex-wrap items-start gap-2.5 mb-[7px] text-slate-400 text-[9px]">
-                <time>{date ? formatDate(date.toISOString()) : entry.ts}</time>
+                {date ? (
+                  <time dateTime={date.toISOString()}>
+                    {formatDateTime(date)}
+                  </time>
+                ) : (
+                  <time>{entry.ts}</time>
+                )}
                 <span className="px-1.5 py-0.5 rounded bg-slate-800">
                   {entry.service || t("unknownService")}
                 </span>

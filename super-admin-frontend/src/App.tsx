@@ -719,7 +719,7 @@ function Denied() {
 }
 
 function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequired: () => void }) {
-  const { t, formatDate, language } = useLanguage();
+  const { t, formatDate, formatDateTime, language } = useLanguage();
   const { logout } = useAuth();
   const { toast, showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1662,7 +1662,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       key: "date",
                       label: t("date"),
                       render: (row) =>
-                        row.created_at ? formatDate(row.created_at) : "",
+                        row.created_at ? (
+                          <time dateTime={row.created_at}>
+                            {formatDateTime(row.created_at)}
+                          </time>
+                        ) : "",
                     },
                     {
                       key: "event",

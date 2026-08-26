@@ -175,6 +175,33 @@ describe("super-admin portal", () => {
     expect(auditEventType.getAttribute("autocomplete")).toBe("off");
   });
 
+  it("shows date and time for audit log entries", async () => {
+    vi.mocked(api.audit).mockResolvedValueOnce({
+      items: [{
+        source: "auth",
+        event_type: "super_admin_otp_verified",
+        outcome: "success",
+        actor_id: 6,
+        target_id: null,
+        reason: null,
+        created_at: "2026-08-26T09:07:05Z",
+      }],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Audit logs" }));
+    await screen.findByText("super_admin_otp_verified");
+
+    const timestamp = document.querySelector(
+      'time[datetime="2026-08-26T09:07:05Z"]',
+    );
+    expect(timestamp).not.toBeNull();
+    expect(timestamp?.textContent).toMatch(/\d{1,2}:\d{2}:\d{2}/);
+  });
+
   it("lists every order status while keeping overrides limited to eligible decisions", async () => {
     vi.mocked(api.orders).mockResolvedValueOnce({
       items: [
@@ -203,6 +230,7 @@ describe("super-admin portal", () => {
     render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Live logs" }));
     expect(await screen.findByText("request complete")).toBeTruthy();
+    expect(document.querySelector("time")?.textContent).toMatch(/\d{1,2}:\d{2}:\d{2}/);
     const liveButton = screen.getByRole("button", { name: "Pause live logs" });
     expect(liveButton.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(liveButton);

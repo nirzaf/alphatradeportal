@@ -4,6 +4,7 @@ import {
   categoryNames,
   formatCurrencyForLanguage,
   formatDateForLanguage,
+  formatDateTimeForLanguage,
   formatNumberForLanguage,
   statusNames,
   translate,
@@ -113,5 +114,15 @@ describe("translation contract", () => {
       ...formatted,
       si: { ...formatted.si, date: "<localized August>" },
     }).toMatchSnapshot();
+  });
+
+  it("formats timestamps with both date and time", () => {
+    const formatted = formatDateTimeForLanguage(
+      "en",
+      new Date(2026, 7, 14, 9, 7, 5),
+    );
+
+    expect(formatted).toContain("2026");
+    expect(formatted).toMatch(/\d{1,2}:\d{2}:\d{2}/);
   });
 });
