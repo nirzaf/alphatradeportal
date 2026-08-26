@@ -322,11 +322,11 @@ pushes to `main`. It fetches the exact event SHA, runs backend and frontend unit
 and type checks, validates documentation and generated API contracts, builds
 all artifacts, and validates test/production Compose configuration.
 
-The active CircleCI release gate runs documentation/localization, API contract,
-build, coverage, and PostgreSQL integration. Blocking Playwright E2E is run
-locally with `npm run test:e2e:blocking` before a deployment-triggering change;
-the comprehensive local `npm run test:ci` additionally includes that browser
-check. The fast CI workflow remains limited to
+The active GitHub self-hosted Release Gate runs documentation/localization, API
+contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E.
+The same browser check is run locally with `npm run test:e2e:blocking` before a
+deployment-triggering change; the comprehensive local `npm run test:ci`
+additionally includes it. The fast CI workflow remains limited to
 unit/typecheck/build/documentation/API/Compose checks.
 
 Production CD starts only after a successful `main` push CI run. The
@@ -360,7 +360,7 @@ Evidence: [CI workflow](../../.github/workflows/ci.yml),
 | Browser E2E | Stateful buyer/admin journeys once; responsive matrix across requested profiles | `npm run test:e2e` |
 | Coverage | Per-package floors plus changed-line coverage when `origin/main` exists | `npm run test:coverage` |
 | Operational | Backup, restore, migrate-to-derived-head, and data assertions | `npm run test:operational` |
-| Active CircleCI release gate | Documentation/localization, API contract, build, coverage, and PostgreSQL integration | CircleCI `release` workflow |
+| Active self-hosted release gate | Documentation/localization, API contract, build, coverage, integration, and blocking E2E | GitHub `Release Gate` workflow |
 | Comprehensive local release gate | Documentation, build, coverage, integration, and blocking E2E | `npm run test:ci` |
 
 Do not copy historical test counts into current release evidence. Record the

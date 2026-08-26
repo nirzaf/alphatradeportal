@@ -12,12 +12,12 @@ discovery artifacts; they are not release evidence.
 | Gate | Command/workflow | Purpose |
 | --- | --- | --- |
 | Fast CI | `CI` | Unit tests, typechecks, builds, docs, API contract, and Compose validation |
-| CircleCI release | CircleCI `release` workflow | Documentation/localization, API contract, build, coverage, and disposable PostgreSQL integration |
+| Self-hosted release | GitHub `Release Gate` workflow | Documentation/localization, API contract, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E |
 | Comprehensive local release | `npm run test:ci` | Documentation, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E |
 | Changed-line coverage | `npm run test:coverage` | Per-service floors plus 80% changed executable-line coverage |
 | Browser smoke/regression | `npm run test:e2e:blocking` | Isolated Chromium journeys excluding quarantine-tagged tests |
 
-Production CD consumes only a successful CircleCI `release` workflow for the
+Production CD consumes only a successful GitHub `Release Gate` workflow for the
 exact `main` push SHA. The repository still requires branch protection to mark
 the workflow checks as required; workflow files alone cannot enable that
 setting.

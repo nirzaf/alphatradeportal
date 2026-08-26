@@ -1,42 +1,25 @@
 # CircleCI CI and production CD
 
-> **Status:** Current CircleCI release-operations guide
+> **Status:** Inactive CircleCI fallback configuration
 > **Last code audit:** 2026-08-26
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
-CircleCI is the active automatic CI/CD provider for this repository. The
-CircleCI cloud machine executor runs the automated release gates, and only a
-successful `main` workflow can invoke the existing exact-SHA deployment
-wrapper. Blocking browser E2E is an operator responsibility before the release
-is pushed or merged to `main`. The VPS-hosted GitHub Actions runners remain
-provisioned but idle.
+GitHub Actions self-hosted runners are the active automatic CI/CD provider for
+this repository. The CircleCI configuration is retained for reference but has
+no active workflows. See [Self-hosted CI and production runners](./CI_CD_SELF_HOSTED_RUNNERS.md)
+for the active release path.
 
-## Pipeline contract
+## Inactive pipeline contract
 
 ```text
-CircleCI checkout at CIRCLE_SHA1
-  -> documentation/localization gate
-  -> API contract gate
-  -> build gate
-  -> coverage gate
-  -> PostgreSQL integration gate
-  -> deploy job only on main
-  -> exact SHA to infra/github-runners/deploy-commit
-  -> staged VPS release and existing health gates
+CircleCI automatic release workflows: disabled
 ```
 
-The deploy job does not rebuild a branch tip, access the VPS Docker socket, or
-read production `.env` data. It reuses the reviewed host wrapper, which keeps
-production-only secrets, databases, RustFS data, certificates, backups, and the
-unrelated `l4l` Compose project outside the CircleCI workspace.
-
-The release checks are separate CircleCI steps so a slow stage remains visible
-and cannot hide later diagnostics behind the provider's per-step log limit. The
-PostgreSQL integration gate starts only the disposable database container and
-uses the repository's direct-host integration path, avoiding redundant backend
-image builds while preserving the same migrations and tests. CircleCI does not
-install browser binaries, run Playwright, or upload Playwright reports.
+No CircleCI job can deploy production. The active GitHub workflows retain the
+reviewed host wrapper, exact-SHA checks, production-only secrets, databases,
+RustFS data, certificates, backups, and the unrelated `l4l` Compose project
+outside the CI workspace.
 
 ## Local pre-release browser check
 
@@ -49,17 +32,17 @@ npm run test:e2e:blocking
 ```
 
 Playwright, its tests, and the local E2E Compose services remain part of the
-repository. CircleCI intentionally does not run browser E2E or the local
-quarantine suite; documentation/localization, API contract, build, coverage,
-and PostgreSQL integration remain automated blocking release gates.
+repository. Browser E2E is run locally before the active GitHub release gate;
+documentation/localization, API contract, build, coverage, PostgreSQL
+integration, and blocking Playwright E2E remain automated blocking gates in the
+self-hosted release workflow.
 
 ## CircleCI project setup
 
 The repository configuration is [`.circleci/config.yml`](../.circleci/config.yml).
-In the CircleCI organization, follow the `AlphaTradeBuyersPortal` project and
-choose the option to use the repository's `.circleci/config.yml`. CircleCI
-cannot activate the project until that file exists on the selected remote
-branch.
+The CircleCI project is not part of the active automatic release path. Do not
+enable an automatic CircleCI trigger while the self-hosted GitHub workflows own
+production releases.
 
 Create a restricted context named `alphatrade-production` for the deploy job.
 It must contain only these non-secret connection values:
@@ -84,9 +67,9 @@ key after suspected exposure.
 
 ## Release and rollback evidence
 
-Before relying on CircleCI branch protection, configure the repository's
-required status check to the successful CircleCI release workflow and verify a
-non-deploy branch cannot reach the deploy job. A `main` deployment must record:
+The CircleCI project is inactive. Branch protection should require the
+successful GitHub Release Gate workflow and verify a non-deploy branch cannot
+reach the deploy job. A `main` deployment must record:
 
 - CircleCI workflow and job URLs;
 - `CIRCLE_SHA1`;
@@ -94,25 +77,20 @@ non-deploy branch cannot reach the deploy job. A `main` deployment must record:
 - the existing public readiness, app/auth health, migration, worker, and L4L
   non-interference evidence.
 
-Use [DEPLOYMENT.md](./DEPLOYMENT.md) for release verification and rollback. A
-failed CircleCI deploy is handled by the wrapper's existing source rollback;
-CircleCI does not add database downgrade, RustFS bucket swapping, or arbitrary
-remote shell access.
+Use [DEPLOYMENT.md](./DEPLOYMENT.md) for release verification and rollback. The
+active GitHub deploy is handled by the wrapper's existing source rollback; the
+inactive CircleCI configuration does not add database downgrade, RustFS bucket
+swapping, or arbitrary remote shell access.
 
 ## GitHub self-hosted runner state
 
-`.github/workflows/ci.yml` and `release-gate.yml` now expose only guarded
-manual workflows. Their jobs require `LEGACY_GITHUB_CI_ENABLED=true`, which is
-unset by default. `cd.yml` additionally requires
-`LEGACY_GITHUB_CD_ENABLED=true` and a successful push-triggered Release Gate.
-This keeps the self-hosted `alphatrade-ci` and `alphatrade-prod` runners idle
-without deleting their source-controlled infrastructure or emergency fallback
-definition.
+`.github/workflows/ci.yml`, `release-gate.yml`, and `cd.yml` are the active
+self-hosted workflows. The CircleCI project remains configured but has no
+active workflows, preventing competing deployments.
 
-Do not enable the legacy variables while CircleCI is the active provider. If a
-provider migration is required later, first update branch protection, run a
-full gate on the replacement provider, and verify exact-SHA deployment
-evidence before changing the variables.
+If the provider changes again, first update branch protection, disable the
+current provider, run a full gate on the replacement provider, and verify
+exact-SHA deployment evidence before changing workflow ownership.
 
 ## Validation
 
@@ -124,6 +102,6 @@ npm run check:docs
 bash -n infra/github-runners/deploy-commit
 ```
 
-The CircleCI deploy job requires the `alphatrade-production` context and the
-project SSH key setup; configuration validation alone does not prove those
-external settings or a production release.
+The inactive CircleCI deploy job is not part of production release validation.
+The self-hosted workflow's runner labels, production environment, SSH controls,
+and deployment wrapper remain the authoritative external settings.

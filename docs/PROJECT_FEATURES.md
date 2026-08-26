@@ -829,12 +829,12 @@ The release is production-ready when:
 
 1. All **Planned (high priority)** items — idempotency, order state machine with history, admin order processing — are Implemented and covered by tests 9 and 12; where the deployment enables the inventory module, stock reservation (test 8) and cancellation stock release (test 10) additionally pass.
 2. Hosted CI passes its unit/typecheck, documentation/API-contract, build, and
-   Compose-validation jobs. Before release, the active CircleCI release gate
-   runs documentation/localization, API contract, build, coverage, and migrated
-   PostgreSQL integration. The developer or operator separately runs local
-   `npm run test:e2e:blocking`; local `npm run test:ci` remains comprehensive.
-   A status row must not imply that CircleCI runs browser E2E or that quarantine
-   or operational restore checks authorize deployment.
+   Compose-validation jobs. Before release, the active self-hosted GitHub
+   Release Gate runs documentation/localization, API contract, build, coverage,
+   migrated PostgreSQL integration, and blocking E2E. The developer or operator
+   also runs local `npm run test:e2e:blocking`; local `npm run test:ci` remains
+   comprehensive. A status row must not imply that quarantine or operational
+   restore checks authorize deployment.
 3. §17 NFR targets signed off by stakeholders and measured in staging.
 4. One successful backup-restore drill documented.
 5. Security checklist §15 has no open items; VPS hardening (fail2ban, firewall, key-only SSH) closed per the infrastructure report.
@@ -911,7 +911,7 @@ intentionally bounded previews.
 | Automated backups + restore drills | Implemented (V1 control plane) | Existing host jobs remain authoritative. `alphatrade-recovery-controller.service` exposes sanitized health, paired Recovery Points, bounded job history, fixed backup operations, and metadata-only staged restore validation through the Super Admin portal. `scripts/record-recovery-point.py` pairs database/media checksums and verification metadata; live production cutover and rollback remain deliberately unavailable in V1 (§19) |
 | PostgreSQL 18.4 runtime and major-upgrade safety | Implemented | Runtime/CI images are pinned to `postgres:18.4-alpine`; PostgreSQL 18's `/var/lib/postgresql` mount is used; §18 and `docs/PRODUCTION_DEPLOYMENT.md` require a verified logical restore into a fresh volume while retaining the PostgreSQL 16 rollback volume |
 | PostgreSQL 18 production performance profile | Implemented | Four-worker AIO (the VPS blocks `io_uring`), 512 MB shared buffers within a 2 GB limit, SSD planner/I/O concurrency, compressed WAL, smoother checkpoints, lower autovacuum thresholds, data/WAL I/O timing, `pg_stat_statements`, and bounded per-worker FastAPI pools; fsync, full-page writes, synchronous commit, and checksums remain enabled |
-| Release testing gates | Implemented with evidence split | Fast hosted CI runs unit/typecheck, documentation/API-contract, builds, and Compose validation. Active CircleCI release runs documentation/localization, API contract, build, coverage, and PostgreSQL integration; local `npm run test:ci` additionally runs blocking E2E, while local E2E is required before a deployment-triggering change. Quarantine and restore verification remain warn-only/manual gates |
+| Release testing gates | Implemented with evidence split | Fast hosted CI runs unit/typecheck, documentation/API-contract, builds, and Compose validation. Active self-hosted GitHub Release Gate runs documentation/localization, API contract, build, coverage, PostgreSQL integration, and blocking E2E; local `npm run test:ci` remains the comprehensive local gate. Quarantine and restore verification remain warn-only/manual gates |
 | Shared `BrandLogo` component | Implemented | `packages/shared/src/components/common/BrandLogo.tsx`; SVG logo with `variant` prop ("white" or default); used across all auth screens and headers |
 | Shared `Dialog` component | Implemented | `packages/shared/src/components/common/Dialog.tsx`; accessible modal with kicker/title/close label; replaces ad-hoc product modal and buyer status `window.prompt` |
 | Shared `ResponsiveTable` component | Implemented | `packages/shared/src/components/common/ResponsiveTable.tsx`; type-safe columns, mobile card layout via `data-label`, empty/loading states |
