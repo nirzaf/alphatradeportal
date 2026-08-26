@@ -45,14 +45,15 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 The production path is automatic and exact-commit based:
 
 1. CircleCI checks out the exact `CIRCLE_SHA1` on its cloud machine executor.
-2. The CircleCI release gate runs documentation, build, coverage, PostgreSQL
-   integration, and blocking Playwright checks; quarantine Playwright remains
-   warn-only.
-3. The deploy job is filtered to `main` and requires the successful release
+2. Before pushing or merging the deployment-triggering change, the developer
+   or operator runs `npm run test:e2e:blocking` locally and confirms it passes.
+3. The CircleCI release gate runs documentation/localization, API contract,
+   build, coverage, and PostgreSQL integration checks.
+4. The deploy job is filtered to `main` and requires the successful release
    gate.
-4. CircleCI passes that exact 40-character SHA to
+5. CircleCI passes that exact 40-character SHA to
    `infra/github-runners/deploy-commit` using a restricted production context.
-5. The VPS wrapper performs the same staged build, activation, rollback, and
+6. The VPS wrapper performs the same staged build, activation, rollback, and
    health checks documented below.
 
 The GitHub self-hosted workflows are guarded manual fallbacks and remain idle
@@ -63,21 +64,20 @@ never deploy.
 
 | Gate | Current scope |
 | --- | --- |
-| CircleCI CI/CD | Full documentation, build, coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment |
+| CircleCI CI/CD | Documentation/localization, API contract, build, coverage, PostgreSQL integration, and exact-SHA `main` deployment |
 | GitHub self-hosted fallback | Guarded manual workflows; idle by default while CircleCI owns automatic releases |
-| Release gate | CircleCI release gate or local `npm run test:ci`: documentation, build, coverage, PostgreSQL integration, and Playwright E2E |
+| Local pre-release check | `npm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged |
+| Release gate | CircleCI release gate: documentation/localization, API contract, build, coverage, and PostgreSQL integration; local `npm run test:ci` remains the comprehensive local gate |
 | Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci` |
 | Production CD | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
 The CircleCI release gate exposes documentation/localization, API contract,
-build, Docker-backed coverage, PostgreSQL integration, and blocking E2E as
-separate visible steps before Production CD. The PostgreSQL integration gate
-uses one disposable database container and the repository's direct-host test
-path, avoiding redundant backend image builds. CI-only Compose image builds for
-the E2E gate use quiet progress output and retain their complete build
-transcript as scoped artifacts to keep provider logs bounded; failure
-diagnostics remain available in those artifacts. The legacy GitHub `CI` and
-`Release Gate` workflows are
+build, Docker-backed coverage, and PostgreSQL integration as separate visible
+blocking steps before Production CD. Blocking Playwright E2E is a local
+pre-release responsibility and is not executed by CircleCI. The PostgreSQL
+integration gate uses one disposable database container and the repository's
+direct-host test path, avoiding redundant backend image builds. The legacy
+GitHub `CI` and `Release Gate` workflows are
 guarded and idle by default. Run the
 local gate before pushing a release candidate:
 

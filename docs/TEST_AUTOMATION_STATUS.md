@@ -1,7 +1,7 @@
 # Test Automation Status
 
 > **Status:** Current implementation record
-> **Last updated:** 2026-08-23
+> **Last updated:** 2026-08-26
 
 This document records the executable test gates and the remaining operational
 boundary. The two supplied pre-change planning documents remain historical
@@ -12,13 +12,15 @@ discovery artifacts; they are not release evidence.
 | Gate | Command/workflow | Purpose |
 | --- | --- | --- |
 | Fast CI | `CI` | Unit tests, typechecks, builds, docs, API contract, and Compose validation |
-| Full release | `Release Gate` / `npm run test:ci` | Coverage, disposable PostgreSQL integration, and blocking Playwright E2E |
+| CircleCI release | CircleCI `release` workflow | Documentation/localization, API contract, build, coverage, and disposable PostgreSQL integration |
+| Comprehensive local release | `npm run test:ci` | Documentation, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E |
 | Changed-line coverage | `npm run test:coverage` | Per-service floors plus 80% changed executable-line coverage |
 | Browser smoke/regression | `npm run test:e2e:blocking` | Isolated Chromium journeys excluding quarantine-tagged tests |
 
-Production CD consumes only a successful `Release Gate` run for the exact
-`main` push SHA. The repository still requires GitHub branch protection to mark
-the workflow checks as required; workflow files alone cannot enable that setting.
+Production CD consumes only a successful CircleCI `release` workflow for the
+exact `main` push SHA. The repository still requires branch protection to mark
+the workflow checks as required; workflow files alone cannot enable that
+setting.
 
 ## Playwright suites
 

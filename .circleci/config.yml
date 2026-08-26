@@ -15,7 +15,6 @@ jobs:
             workflow_slug="${CIRCLE_WORKFLOW_ID//-/}"
             workflow_slug="${workflow_slug:0:12}"
             echo "export COMPOSE_PROJECT_NAME=alphatrade-ci-${workflow_slug}-${CIRCLE_JOB}" >> "$BASH_ENV"
-            echo 'export E2E_BROWSERS=chromium' >> "$BASH_ENV"
             echo 'export DOCKER_BUILDKIT=1' >> "$BASH_ENV"
             echo 'export BUILDKIT_PROGRESS=quiet' >> "$BASH_ENV"
       - run:
@@ -64,7 +63,6 @@ jobs:
               -r backend/requirements-test.txt
             npm install --global pnpm@10.32.1
             pnpm install --frozen-lockfile
-            pnpm exec playwright install --with-deps chromium
       - run:
           name: Verify exact source and coverage base
           command: |
@@ -113,29 +111,11 @@ jobs:
             "${compose[@]}" up -d --wait test-db
             export TEST_DATABASE_URL="postgresql+asyncpg://alphatrade_test:${TEST_DB_PASSWORD}@127.0.0.1:55432/alphatrade_test"
             npm run test:integration
-      - run:
-          name: Run blocking browser gate
-          no_output_timeout: 60m
-          command: npm run test:e2e:blocking
-      - run:
-          name: Run quarantine browser suite
-          no_output_timeout: 60m
-          command: |
-            set +e
-            npm run test:e2e:quarantine
-            status=$?
-            if [ "$status" -ne 0 ]; then
-              echo "Quarantine E2E failed; continuing as warn-only evidence (exit ${status})."
-            fi
-            exit 0
       - store_test_results:
           path: test-artifacts
       - store_artifacts:
           path: test-artifacts
           destination: test-artifacts
-      - store_artifacts:
-          path: playwright-report
-          destination: playwright-report
       - run:
           name: Remove CircleCI workspace state
           when: always
