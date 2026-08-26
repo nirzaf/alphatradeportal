@@ -173,6 +173,8 @@ describe("super-admin portal", () => {
     const auditEventType = screen.getByRole("textbox", { name: "Event type" });
     expect(auditEventType.getAttribute("name")).toBe("audit-event-type");
     expect(auditEventType.getAttribute("autocomplete")).toBe("off");
+    fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
+    expect(api.exportAudit).toHaveBeenCalledWith(expect.anything(), "json");
   });
 
   it("shows date and time for audit log entries", async () => {

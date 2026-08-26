@@ -617,7 +617,7 @@ envelope:
 | GET | `/api/v1/super-admin/logs` | Super Admin (elevated) | Search and incrementally poll redacted Loki logs | Implemented |
 | GET | `/api/v1/super-admin/logs/export` | Super Admin (elevated) | Export a bounded matching log slice as CSV/JSON | Implemented |
 | GET | `/api/v1/super-admin/audit-logs` | Super Admin (elevated) | Combined business + auth audit logs | Implemented |
-| GET | `/api/v1/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV | Implemented |
+| GET | `/api/v1/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV or JSON | Implemented |
 | GET | `/api/v1/super-admin/system/health` | Super Admin (elevated) | System health (DB, auth, storage, outbox) | Implemented |
 | POST | `/api/v1/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Retry terminal outbox entries | Implemented |
 | POST | `/api/v1/super-admin/image-enhancements/reprocess` | Super Admin (elevated) | Force queue up to 100 products for reprocessing with confirmation reason | Implemented |

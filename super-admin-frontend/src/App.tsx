@@ -1648,6 +1648,14 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     <Download size={15} aria-hidden="true" />
                     {t("exportCsv")}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void api.exportAudit(auditFilters, "json")}
+                    className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  >
+                    <Download size={15} aria-hidden="true" />
+                    {t("exportJson")}
+                  </button>
                 </form>
                 <ResponsiveTable
                   rows={audits}

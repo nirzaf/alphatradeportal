@@ -43,15 +43,21 @@ describe("Super Admin API client", () => {
 
   it("downloads safe audit exports and reports failures", async () => {
     const click = vi.fn();
+    const anchor = { click, href: "", download: "" } as unknown as HTMLAnchorElement;
     const createElement = document.createElement.bind(document);
-    vi.spyOn(document, "createElement").mockImplementation((tag: string) => tag === "a" ? ({ click } as unknown as HTMLAnchorElement) : createElement(tag));
+    vi.spyOn(document, "createElement").mockImplementation((tag: string) => tag === "a" ? anchor : createElement(tag));
     vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:test"), revokeObjectURL: vi.fn() });
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response("csv", { status: 200 }))));
     await api.exportAudit({ source: "business" });
+    expect(anchor.download).toBe("super-admin-audit.csv");
+    await api.exportAudit({ source: "business" }, "json");
+    expect(anchor.download).toBe("super-admin-audit.json");
     await api.exportLogs({ service: "app", cursor: "123", limit: 10 }, "csv");
     expect(click).toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining("format=csv"), expect.anything());
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("format=json"), expect.anything());
     expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining("cursor="), expect.anything());
+    expect(anchor.download).toBe("super-admin-logs.csv");
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("failed", { status: 500 })));
     await expect(api.exportAudit({})).rejects.toThrow("AUDIT_EXPORT_FAILED");
