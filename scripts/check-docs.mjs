@@ -27,8 +27,6 @@ function normalizeMarkdownTarget(rawTarget) {
 const markdownFiles = gitLines(
   "ls-files",
   "--cached",
-  "--others",
-  "--exclude-standard",
   "--",
   "*.md",
 ).filter((relativePath) => !["docs/GOAL.md", "docs/GOAL_BUYER_CATALOG_UX_ANALYTICS.md"].includes(relativePath)).sort();
