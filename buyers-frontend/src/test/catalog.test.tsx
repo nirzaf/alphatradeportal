@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BrowserRouter, useSearchParams } from "react-router-dom";
 import { LanguageProvider, type Product } from "@alphatrade/shared";
 import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
@@ -153,6 +154,35 @@ describe("buyer catalog and cart", () => {
     );
     expect(window.location.search).toContain("category=Beverages");
     expect(window.location.search).toContain("sort=Price%3A+high+to+low");
+  });
+
+  it("does not reload the catalog when opening a product drawer", async () => {
+    mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
+
+    function ProductQueryHarness() {
+      const [, setSearchParams] = useSearchParams();
+      return (
+        <CatalogView
+          categories={["Beverages", "Rice"]}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          onProductClick={(product) => setSearchParams({ product: String(product.id) })}
+          onDeliveryPolicy={vi.fn()}
+          onSupplierAssurance={vi.fn()}
+        />
+      );
+    }
+
+    render(<BrowserRouter><ProductQueryHarness /></BrowserRouter>, { wrapper: Providers });
+
+    await screen.findByText("Ceylon Tea");
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalled());
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    const initialCallCount = mockedGetCatalogPage.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: /View details: Ceylon Tea/i }));
+
+    await waitFor(() => expect(window.location.search).toContain("product=1"));
+    expect(mockedGetCatalogPage).toHaveBeenCalledTimes(initialCallCount);
   });
 
   it("ignores an obsolete response when the search changes", async () => {

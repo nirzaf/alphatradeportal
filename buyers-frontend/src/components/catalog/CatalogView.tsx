@@ -129,6 +129,7 @@ function CatalogViewContent({
   const requestGenerationRef = useRef(0);
   const catalogViewTrackedRef = useRef(false);
   const lastSearchEventRef = useRef<string | null>(null);
+  const lastSuccessfulCatalogKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
@@ -158,14 +159,15 @@ function CatalogViewContent({
   }, [searchParams]);
 
   const updateQuery = useCallback((updates: Record<string, string | undefined>) => {
-    const params = new URLSearchParams(searchParams);
-    Object.entries(updates).forEach(([key, value]) => {
-      if (!value) params.delete(key);
-      else params.set(key, value);
-    });
-    const query = params.toString();
-    setSearchParams(query, { replace: true });
-  }, [searchParams, setSearchParams]);
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      Object.entries(updates).forEach(([key, value]) => {
+        if (!value) params.delete(key);
+        else params.set(key, value);
+      });
+      return params.toString() === current.toString() ? current : params;
+    }, { replace: true });
+  }, [setSearchParams]);
 
   const setCategory = useCallback(
     (next: string) => {
@@ -225,8 +227,16 @@ function CatalogViewContent({
   }, [setSearchQuery, updateQuery]);
 
   const loadCatalog = useCallback(
-    async (cursor: string | null, reset: boolean) => {
+    async (cursor: string | null, reset: boolean, force = false) => {
       if (!reset && activeRequestRef.current) return;
+      const catalogKey = JSON.stringify({
+        category: filters.category,
+        sort: filters.sort,
+        inStockOnly: filters.inStockOnly,
+        specialOffersOnly: filters.specialOffersOnly,
+        search: searchDebounced,
+      });
+      if (reset && !force && lastSuccessfulCatalogKeyRef.current === catalogKey) return;
       if (reset) activeRequestRef.current?.controller.abort();
 
       const generation = reset ? requestGenerationRef.current + 1 : requestGenerationRef.current;
@@ -257,6 +267,7 @@ function CatalogViewContent({
 
         const rawProducts = response?.products ?? response?.items ?? [];
         const normalized = Array.isArray(rawProducts) ? rawProducts.map(normalizeProductRow) : [];
+        if (reset) lastSuccessfulCatalogKeyRef.current = catalogKey;
         setItems((previous) => {
           if (reset) return normalized;
           const merged = new Map(previous.map((product) => [product.id, product]));
@@ -563,7 +574,7 @@ function CatalogViewContent({
               <span>{t(errorMessage === "unableLoad" ? "unableLoad" : "unableLoadCatalog")}</span>
               <button
                 type="button"
-                onClick={() => void loadCatalog(null, true)}
+                onClick={() => void loadCatalog(null, true, true)}
                 className="min-h-11 px-3.5 py-2 text-xs font-bold text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-100 hover:border-red-400 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
               >
                 {t("retry")}
