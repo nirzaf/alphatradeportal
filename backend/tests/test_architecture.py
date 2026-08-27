@@ -134,6 +134,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "try_deliver",
         "try_deliver_sms",
         "create_notification",
+        "notify_image_enhancement_ready",
     },
     "orders": {
         "IdempotencyKey",

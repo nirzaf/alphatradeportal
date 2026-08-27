@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-23
 >
-> **Current migration baseline:** `042_gemini_batch_cost_controls`
+> **Current migration baseline:** `043_mai_queue_notifications`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -47,7 +47,7 @@ python3 scripts/migration_head.py
 ```
 
 The expected head for this 2026-08-21 baseline is
-`042_gemini_batch_cost_controls`. If the helper reports another head, update all
+`043_mai_queue_notifications`. If the helper reports another head, update all
 current architecture and reliability documents from the new migration before
 continuing. Preserve unrelated worktree changes; do not clean or reset them.
 
@@ -155,7 +155,7 @@ Run the targeted architecture and documentation gates:
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "042_gemini_batch_cost_controls"
+test "$(python3 scripts/migration_head.py)" = "043_mai_queue_notifications"
 PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
 npm run check:api-contract
 git diff --check

@@ -465,6 +465,42 @@ def test_production_release_is_staged_health_gated_and_rollback_capable():
     assert production.count("stop_grace_period: 30s") >= 4
 
 
+def test_release_runs_scoped_storage_cleanup_only_after_health_gates():
+    deployment = (REPOSITORY_ROOT / "infra" / "github-runners" / "deploy-commit").read_text(
+        encoding="utf-8"
+    )
+    cleanup = (REPOSITORY_ROOT / "scripts" / "cleanup-post-deploy-storage.sh").read_text(
+        encoding="utf-8"
+    )
+
+    health_gate = deployment.index("test \"$(curl --silent")
+    rollback_disabled = deployment.index("deployment_mutated=false", health_gate)
+    cleanup_call = deployment.index("cleanup-post-deploy-storage.sh", rollback_disabled)
+    assert health_gate < rollback_disabled < cleanup_call
+    assert "the healthy release remains active" in deployment
+    assert 'app_dir" != "/opt/ckc"' in cleanup
+    assert 'compose_project" != "ckc"' in cleanup
+    assert "migrate|auth-migrate|rustfs-init|seed|seed-auth|loki-init" in cleanup
+    assert 'label=com.docker.compose.project=$compose_project' in cleanup
+    assert "docker system prune" not in cleanup
+    assert "l4l" not in cleanup
+
+
+def test_ci_cleanup_prunes_only_an_idle_isolated_daemon():
+    per_job = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-run.sh").read_text(encoding="utf-8")
+    scheduled = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-storage.sh").read_text(
+        encoding="utf-8"
+    )
+
+    assert 'elif [[ -n "$active_ids" ]]' in per_job
+    assert 'skip_reason="active CI workload"' in per_job
+    assert "docker builder prune -a -f" in per_job
+    assert "CI_STORAGE_PRUNE_ALL" in scheduled
+    assert 'if [[ "$non_lock" == true || "$fresh_lock" == true ]]' in scheduled
+    assert "docker system prune" not in per_job
+    assert "docker system prune" not in scheduled
+
+
 def test_auth_database_pool_and_queries_have_explicit_bounds():
     source = (REPOSITORY_ROOT / "auth-service" / "src" / "auth.ts").read_text(encoding="utf-8")
     for option in (

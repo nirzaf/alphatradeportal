@@ -159,7 +159,7 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
     monkeypatch.setattr(media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True}))
     monkeypatch.setattr(media, "get_gemini_api_key", AsyncMock(return_value="configured"))
 
-    async def fake_enqueue(_db, queued_asset):
+    async def fake_enqueue(_db, queued_asset, **_kwargs):
         queued_asset.enhancement_status = "queued"
 
     monkeypatch.setattr(media, "enqueue_media_asset", fake_enqueue)

@@ -19,6 +19,7 @@ from app.modules.notifications.localization import (
 )
 from app.modules.notifications.usesend_webhook import USESEND_EVENT_TYPES
 from app.modules.notifications.service import create_notification
+from app.modules.notifications.image_enhancement_ready import notify_image_enhancement_ready
 
 __all__ = [
     "EmailOutbox",
@@ -38,5 +39,6 @@ __all__ = [
     "try_deliver",
     "try_deliver_sms",
     "create_notification",
+    "notify_image_enhancement_ready",
     "USESEND_EVENT_TYPES",
 ]

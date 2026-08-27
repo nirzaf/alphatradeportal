@@ -36,13 +36,24 @@ from app.platform.storage.image_processing import (
     generate_gemini_image,
     poll_gemini_batch,
     prepare_gemini_input,
+    prepare_image_provider_input,
     submit_gemini_batch,
 )
+from app.platform.storage.image_provider_registry import (
+    requires_committed_rate_limit,
+    supports_batch_image,
+)
+from app.platform.storage.image_provider_rate_limit import reserve_image_provider_slot
 from app.platform.storage.object_storage import get_s3_client
 from app.modules.catalog.models import DerivedAssetCleanupJob, ProductImage, ProductImageEnhancement, ProductImageJob
+from app.platform.notification_hooks import publish_image_enhancement_ready
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
-from app.platform.settings.runtime_values import get_gemini_api_key, get_runtime_values as get_values
+from app.platform.settings.runtime_values import (
+    get_gemini_api_key,
+    get_image_provider_api_key,
+    get_runtime_values as get_values,
+)
 from app.platform.http.client import get_http_client
 
 STATUS_QUEUED = "queued"
@@ -71,6 +82,18 @@ def _prompt_version(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
 
 
+def _prepare_provider_input(data: bytes, max_dimension: int, model: str) -> tuple[bytes, str]:
+    if supports_batch_image(model):
+        return prepare_gemini_input(data, max_dimension)
+    return prepare_image_provider_input(data, max_dimension, model)
+
+
+async def _get_provider_api_key(db: AsyncSession, model: str) -> str:
+    if supports_batch_image(model):
+        return await get_gemini_api_key(db)
+    return await get_image_provider_api_key(db, model)
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -88,7 +111,7 @@ def _idempotency_key(image: ProductImage, values: dict[str, Any]) -> str:
             str(values["image_enhancement_input_max_dimension"]),
             str(values["image_enhancement_output_size"]),
             str(values["image_enhancement_quality"]),
-            "batch" if values["image_enhancement_batch_enabled"] else "standard",
+            "batch" if values["image_enhancement_batch_enabled"] and supports_batch_image(model) else "standard",
         )
     )
 
@@ -99,10 +122,12 @@ async def enqueue_product_images(
     *,
     image_ids: list[int] | None = None,
     force: bool = False,
+    requested_by: int | None = None,
 ) -> int:
     """Create idempotent queue entries for the product's original images."""
     values = await get_values(db)
-    if not values["image_enhancement_enabled"] or not await get_gemini_api_key(db):
+    model = str(values["image_enhancement_model"])
+    if not values["image_enhancement_enabled"] or not await _get_provider_api_key(db, model):
         return 0
     query = select(ProductImage).options(selectinload(ProductImage.enhancement)).where(ProductImage.product_id == product_id)
     if image_ids:
@@ -137,7 +162,12 @@ async def enqueue_product_images(
         key = _idempotency_key(image, values)
         existing_job = (await db.execute(select(ProductImageJob).where(ProductImageJob.idempotency_key == key))).scalar_one_or_none()
         if existing_job is None:
-            db.add(ProductImageJob(enhancement_id=enhancement.id, idempotency_key=key, status=STATUS_QUEUED))
+            db.add(ProductImageJob(
+                enhancement_id=enhancement.id,
+                idempotency_key=key,
+                status=STATUS_QUEUED,
+                requested_by=requested_by,
+            ))
             queued += 1
         elif existing_job.status in {STATUS_FAILED, STATUS_PAUSED, JOB_DONE} or force:
             existing_job.status = STATUS_QUEUED
@@ -146,6 +176,7 @@ async def enqueue_product_images(
             existing_job.last_error = None
             existing_job.provider_batch_name = None
             existing_job.provider_batch_submitted_at = None
+            existing_job.requested_by = requested_by
             enhancement.attempts = 0
             queued += 1
     return queued
@@ -326,7 +357,11 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
     job = (
         await db.execute(
             select(ProductImageJob)
-            .options(joinedload(ProductImageJob.enhancement).joinedload(ProductImageEnhancement.product_image))
+            .options(
+                joinedload(ProductImageJob.enhancement)
+                .joinedload(ProductImageEnhancement.product_image)
+                .joinedload(ProductImage.product)
+            )
             .where(ProductImageJob.id == job_id)
         )
     ).scalar_one_or_none()
@@ -357,9 +392,9 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
     try:
         if enhancement is None or image is None:
             raise ImageEnhancementError("IMAGE_SOURCE_NOT_FOUND")
-        api_key = await get_gemini_api_key(db)
+        api_key = await _get_provider_api_key(db, enhancement.model)
         prompt = str(values["image_enhancement_prompt"])
-        if values["image_enhancement_batch_enabled"]:
+        if values["image_enhancement_batch_enabled"] and supports_batch_image(enhancement.model):
             if job.provider_batch_name:
                 if _batch_is_expired(job, int(values["image_enhancement_batch_max_age_hours"])):
                     job.provider_batch_name = None
@@ -383,9 +418,10 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                 source_sha256 = hashlib.sha256(original).hexdigest()
                 enhancement.source_sha256 = source_sha256
                 prepared_input, prepared_mime_type = await run_cpu_bound(
-                    prepare_gemini_input,
+                    _prepare_provider_input,
                     original,
                     int(values["image_enhancement_input_max_dimension"]),
+                    enhancement.model,
                 )
                 job.provider_batch_name = await submit_gemini_batch(
                     prepared_input,
@@ -421,10 +457,24 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
             source_sha256 = hashlib.sha256(original).hexdigest()
             enhancement.source_sha256 = source_sha256
             prepared_input, prepared_mime_type = await run_cpu_bound(
-                prepare_gemini_input,
+                _prepare_provider_input,
                 original,
                 int(values["image_enhancement_input_max_dimension"]),
+                enhancement.model,
             )
+            next_slot = await reserve_image_provider_slot(db, enhancement.model)
+            if next_slot is not None:
+                job.status = STATUS_QUEUED
+                job.available_at = next_slot
+                job.locked_until = None
+                job.attempts = max(0, job.attempts - 1)
+                enhancement.status = STATUS_QUEUED
+                enhancement.attempts = job.attempts
+                enhancement.leased_until = None
+                await db.commit()
+                return
+            if requires_committed_rate_limit(enhancement.model):
+                await db.commit()
             generated = await _generate_image(
                 prepared_input,
                 prepared_mime_type,
@@ -452,6 +502,17 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
         job.status = JOB_DONE
         job.locked_until = None
         job.last_error = None
+        await publish_image_enhancement_ready(
+            db,
+            requested_by=job.requested_by,
+            entity_type="product_image",
+            entity_id=image.id,
+            product_id=image.product_id,
+            image_id=image.id,
+            original_url=image.url,
+            enhanced_url=optimized_url,
+            label=getattr(image.__dict__.get("product"), "name", "Product image"),
+        )
         await db.commit()
         log_event(
             action="product.image.enhancement.completed",
@@ -581,7 +642,8 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
 
 async def process_one_available_job(db: AsyncSession, *, worker_cycle_id: str | None = None, cycle_attempt: int | None = None) -> bool:
     values = await get_values(db)
-    if not await get_gemini_api_key(db) or not values["image_enhancement_enabled"] or not values["image_enhancement_worker_enabled"]:
+    model = str(values["image_enhancement_model"])
+    if not await _get_provider_api_key(db, model) or not values["image_enhancement_enabled"] or not values["image_enhancement_worker_enabled"]:
         return False
     now = _utcnow()
     scan_started = time.perf_counter()

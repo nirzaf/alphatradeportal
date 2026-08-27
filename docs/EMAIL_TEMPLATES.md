@@ -422,6 +422,15 @@ All 22 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
+#### 23. `image-enhancement-ready`
+* **Purpose:** Notify the Admin or Super Admin who requested an image enhancement that the queued candidate is ready for review.
+* **Preheader:** The enhanced image is ready for authenticated review in the Admin Console.
+* **Structured Content:** Side-by-side original and enhanced image previews using immutable public media URLs.
+* **Action Buttons:** `Review to approve`, `Review to reject`, and `Open review in Admin Console` open the authenticated review interface. Email links never mutate approval state; the reviewer must confirm the decision in the Admin Console so mail scanners cannot approve or reject an image.
+* **Data Fields:** `name`, `imageLabel`, `originalImageUrl`, `enhancedImageUrl`, `approveReviewUrl`, `rejectReviewUrl`, `reviewUrl`
+
+---
+
 ## 3. Data Fields Summary Matrix
 
 | Template Name | `name` | `code` | `url` | `businessName` | `orderNumber` | `status` | `reason` |
@@ -448,6 +457,7 @@ All 22 email templates share a responsive HTML email shell designed to render cl
 | `promo-promotional-offers` | ✓ | — | — | ✓ | — | — | — |
 | `feedback-notification` | — | — | ✓ | ✓ | — | — | — |
 | `system-alert` | ✓ | — | ✓ | — | — | — | — |
+| `image-enhancement-ready` | ✓ | — | ✓ | — | — | — | — |
 
 ---
 

@@ -103,7 +103,7 @@ export function patchProduct(productId: number, updates: {
 }
 
 export function queueImageEnhancements(productId: number, options: { image_ids?: number[]; force?: boolean } = {}) {
-  return request<{ ok: boolean; queued: number; items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`, {
+  return request<{ ok: boolean; queued: number; message?: string; items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`, {
     method: "POST", body: JSON.stringify(options),
   });
 }

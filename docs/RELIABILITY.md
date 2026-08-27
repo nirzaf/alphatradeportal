@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `042_gemini_batch_cost_controls`
+> **Backend migration head:** `043_mai_queue_notifications`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -55,7 +55,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `042_gemini_batch_cost_controls`.
+The expected result is `043_mai_queue_notifications`.
 
 Database writes follow this order:
 
@@ -131,7 +131,7 @@ transaction. A later-batch failure therefore cannot roll back earlier commits.
 | UseSend | Bounded request; Resend fallback once | Durable email outbox |
 | Text.lk | Bounded request and response validation | OTP fails clearly; business SMS outbox retries |
 | Object storage | Bounded connect/read with limited attempts | Owning upload/job state |
-| Gemini | Bounded request with persisted attempt/lease and durable Batch API reference; default Flash Lite 1K jobs poll without holding a database lease | Product/media worker policy; terminal provider jobs re-enter bounded retry while transient polling failures preserve the existing provider job |
+| Image providers | Gemini uses bounded requests with persisted attempt/lease and durable Batch API references; default Flash Lite 1K jobs poll without holding a database lease. Microsoft Foundry MAI 2.5 Flash uses bounded immediate image-edit requests because no MAI Batch API is documented. | Product/media worker policy; provider credentials stay server-side; terminal jobs re-enter bounded retry while transient Gemini polling failures preserve the existing provider job |
 | Loki query | Bounded timeout, window, result count, and response size | Operator narrows or retries query |
 
 Do not document a provider idempotency retention duration as a local guarantee.

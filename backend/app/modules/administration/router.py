@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import get_image_provider_api_key
 from app.platform.database.database import get_db
 from app.platform.observability.audit import AuditEvent
 from app.platform.auth.admin_client import AuthAuditLog
@@ -1090,7 +1091,9 @@ async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_adm
             except httpx.HTTPError:
                 checks[name] = "unavailable"
     values = await get_values(db)
-    if values["image_enhancement_enabled"] and not await get_gemini_api_key(db):
+    if values["image_enhancement_enabled"] and not await get_image_provider_api_key(
+        db, str(values["image_enhancement_model"])
+    ):
         checks["gemini"] = "not_configured"
     elif not values["image_enhancement_enabled"]:
         checks["gemini"] = "disabled"
@@ -1214,7 +1217,7 @@ async def reprocess_image_enhancements(
         raise HTTPException(status_code=404, detail="One or more products were not found")
     queued = 0
     for product_id in products:
-        queued += await enqueue_product_images(db, product_id, force=body.force)
+        queued += await enqueue_product_images(db, product_id, force=body.force, requested_by=admin.id)
     await audit_service.record_event(
         db,
         event_type="super_admin_image_enhancement_reprocess",

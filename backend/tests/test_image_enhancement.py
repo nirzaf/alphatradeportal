@@ -177,7 +177,7 @@ def enhancement_values(**overrides):
     values = {
         "image_enhancement_enabled": True,
         "image_enhancement_worker_enabled": True,
-        "image_enhancement_model": "test-model",
+        "image_enhancement_model": "gemini-3.1-flash-lite-image",
         "image_enhancement_prompt": "Create a faithful square catalog image",
         "image_enhancement_batch_enabled": False,
         "image_enhancement_batch_poll_interval_seconds": 30,
@@ -247,7 +247,7 @@ async def test_enhancement_status_serializes_images_with_and_without_state():
     enhanced = ProductImage(id=2, product_id=7, url="https://cdn.test/two.jpg", position=1)
     enhanced.enhancement = ProductImageEnhancement(
         product_image_id=2, source_sha256="a" * 64, status=STATUS_APPROVED,
-        model="test", prompt_version="test", optimized_url="https://cdn.test/two.webp",
+        model="gemini-3.1-flash-lite-image", prompt_version="test", optimized_url="https://cdn.test/two.webp",
         attempts=2, reviewed_by=9,
     )
     rows = await enhancement_status(FakeSession([FakeResult(rows=[original, enhanced])]), 7)
@@ -390,7 +390,7 @@ def make_job(attempts=1):
     image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
     enhancement = ProductImageEnhancement(
         id=2, product_image_id=1, source_sha256="a" * 64, status=STATUS_QUEUED,
-        model="test", prompt_version="test", attempts=attempts,
+        model="gemini-3.1-flash-lite-image", prompt_version="test", attempts=attempts,
         candidate_url="https://cdn.test/previous.webp",
     )
     enhancement.product_image = image

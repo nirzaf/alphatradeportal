@@ -8,6 +8,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.platform.database.database import Base
 from app.platform.settings.config import settings
 from app.platform.settings.secrets import decrypt_secret
+from app.platform.settings.runtime_values import image_provider_configured
+from app.platform.storage.image_provider_registry import (
+    image_provider_catalog,
+    image_provider_for_model,
+)
 from app.platform.cache import AsyncTTLCache
 
 _settings_cache = AsyncTTLCache[int, dict[str, Any]](ttl_seconds=10.0, max_entries=8)
@@ -100,6 +105,19 @@ def default_values() -> dict[str, Any]:
     Reading these at call time keeps the service aligned with test overrides and
     deployment configuration while database values remain the runtime override.
     """
+    def provider_configured(provider_id: str) -> bool:
+        if provider_id == "azure-mai":
+            return bool(settings.azure_mai_api_key or settings.azure_mai_use_entra_id)
+        if provider_id == "google-gemini":
+            return bool(settings.gemini_api_key)
+        return False
+
+    provider_catalog = image_provider_catalog(configured=provider_configured)
+    allowed_models = [
+        str(model["id"])
+        for provider in provider_catalog
+        for model in provider["models"]  # type: ignore[index]
+    ]
     return {
         "buyer_maintenance_mode": False,
         "delivery_enabled": True,
@@ -129,7 +147,7 @@ def default_values() -> dict[str, Any]:
         "outbox_flush_interval_seconds": settings.outbox_flush_interval_seconds,
         "outbox_flush_batch_size": settings.outbox_flush_batch_size,
         "idempotency_ttl_hours": settings.idempotency_ttl_hours,
-        "image_enhancement_enabled": bool(settings.gemini_api_key) and settings.gemini_worker_enabled,
+        "image_enhancement_enabled": image_provider_configured(settings.gemini_model) and settings.gemini_worker_enabled,
         "image_enhancement_model": settings.gemini_model,
         "image_enhancement_batch_enabled": settings.gemini_batch_enabled,
         "image_enhancement_batch_poll_interval_seconds": settings.gemini_batch_poll_interval_seconds,
@@ -140,8 +158,9 @@ def default_values() -> dict[str, Any]:
         "image_enhancement_max_attempts": settings.gemini_max_attempts,
         "image_enhancement_worker_enabled": settings.gemini_worker_enabled,
         "image_enhancement_prompt": DEFAULT_ENHANCEMENT_PROMPT,
-        "image_enhancement_api_key_configured": bool(settings.gemini_api_key),
-        "image_enhancement_allowed_models": settings.gemini_allowed_model_list,
+        "image_enhancement_api_key_configured": image_provider_configured(settings.gemini_model),
+        "image_enhancement_allowed_models": allowed_models,
+        "image_enhancement_providers": provider_catalog,
     }
 
 
@@ -177,13 +196,21 @@ SETTING_VALIDATORS = {
     "outbox_flush_batch_size": lambda value: isinstance(value, int) and 1 <= value <= 100,
     "idempotency_ttl_hours": lambda value: isinstance(value, int) and 1 <= value <= 168,
     "image_enhancement_enabled": lambda value: isinstance(value, bool),
-    "image_enhancement_model": lambda value: isinstance(value, str) and value in settings.gemini_allowed_model_list,
+    "image_enhancement_model": lambda value: isinstance(value, str) and _registered_image_model(value),
     "image_enhancement_output_size": lambda value: isinstance(value, int) and value in {1024, 1200, 2048, 4096},
     "image_enhancement_quality": lambda value: isinstance(value, int) and 60 <= value <= 95,
     "image_enhancement_max_attempts": lambda value: isinstance(value, int) and 1 <= value <= 5,
     "image_enhancement_worker_enabled": lambda value: isinstance(value, bool),
     "image_enhancement_prompt": lambda value: isinstance(value, str) and 20 <= len(value) <= 4000,
 }
+
+
+def _registered_image_model(value: str) -> bool:
+    try:
+        image_provider_for_model(value)
+        return True
+    except ValueError:
+        return False
 
 
 def _valid_localized_content(value: Any) -> bool:
@@ -212,8 +239,12 @@ async def get_values(db: AsyncSession) -> dict[str, Any]:
                 for key in LOCALIZED_CONTENT_KEYS
             }
         secret_row = next((row for row in rows if row.key == "image_enhancement_api_key"), None)
-        values["image_enhancement_api_key_configured"] = bool(
-            settings.gemini_api_key or (secret_row and decrypt_secret(str(secret_row.value_json)))
+        selected_model = str(values["image_enhancement_model"])
+        selected_provider = image_provider_for_model(selected_model)
+        values["image_enhancement_api_key_configured"] = (
+            image_provider_configured(selected_model)
+            if selected_provider.id != "google-gemini"
+            else bool(settings.gemini_api_key or (secret_row and decrypt_secret(str(secret_row.value_json))))
         )
         return {
             key: value

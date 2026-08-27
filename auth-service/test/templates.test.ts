@@ -37,11 +37,12 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
   "promo-new-products": { name: "Buyer", buyerName: "Buyer", businessName: "Buyer Stores", bannerUrl: "https://alphatradecentre.com/banner.jpg", linkUrl: "https://alphatradecentre.com", portalUrl: "https://alphatradecentre.com" },
   "promo-promotional-offers": { name: "Buyer", buyerName: "Buyer", businessName: "Buyer Stores", bannerUrl: "https://alphatradecentre.com/promo.jpg", linkUrl: "https://alphatradecentre.com", portalUrl: "https://alphatradecentre.com" },
   "feedback-notification": { name: "Buyer", feedbackId: "42", sourcePortal: "buyer", category: "bug", subject: "Search issue", message: "The catalogue search does not show matching products.", submitterName: "Buyer", submitterEmail: "buyer@example.com", submitterRole: "buyer", businessName: "Buyer Stores", pagePath: "/catalog", url: "https://superadmin.alphatradecentre.com/?section=feedback&feedbackId=42" },
+  "image-enhancement-ready": { name: "Admin", label: "Roasted Cashew Nuts", originalImageUrl: "https://cdn.alphatradecentre.com/original.webp", enhancedImageUrl: "https://cdn.alphatradecentre.com/enhanced.webp", approveUrl: "https://admin.alphatradecentre.com/?section=catalog&productId=7&reviewIntent=approve", rejectUrl: "https://admin.alphatradecentre.com/?section=catalog&productId=7&reviewIntent=reject", url: "https://admin.alphatradecentre.com/?section=catalog&productId=7" },
   "system-alert": { name: "Operations Team", severity: "critical", rootDiskUsage: "82.4%", diskAvailable: "28.5 GiB", ciCacheUsage: "31.2 GiB", checkedAt: "2026-08-23T12:00:00Z", recommendedAction: "Review host storage maintenance.", url: "https://superadmin.alphatradecentre.com/?section=recovery" },
 };
 
 test("all mail templates use the complete official branded shell", () => {
-  assert.equal(MAIL_TEMPLATE_NAMES.length, 22);
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 23);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(template, "recipient@example.com", sampleData[template], brandContext);
 
@@ -241,4 +242,19 @@ test("system alerts include bounded storage context and a safe dynamic subject",
   assert.match(rendered.text, /Root disk usage: 82\.4%/);
   assert.match(rendered.text, /CI cache usage: 31\.2 GiB/);
   assert.match(rendered.text, /Open Backup & Recovery/);
+});
+
+test("image enhancement mail compares both images and uses review-only action links", () => {
+  const rendered = renderTemplate(
+    "image-enhancement-ready",
+    "admin@example.com",
+    sampleData["image-enhancement-ready"],
+    brandContext,
+  );
+  assert.match(rendered.html, /original\.webp/);
+  assert.match(rendered.html, /enhanced\.webp/);
+  assert.match(rendered.html, /reviewIntent=approve/);
+  assert.match(rendered.html, /reviewIntent=reject/);
+  assert.match(rendered.html, /only saved after you confirm it there/);
+  assert.doesNotMatch(rendered.html, /\/image-enhancements\/review/);
 });

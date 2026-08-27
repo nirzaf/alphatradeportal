@@ -9,12 +9,24 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 NotificationWriter = Callable[..., Awaitable[None]]
+ImageEnhancementNotifier = Callable[..., Awaitable[None]]
 _writer: NotificationWriter | None = None
+_image_enhancement_notifier: ImageEnhancementNotifier | None = None
 
 
 def register_notification_writer(writer: NotificationWriter) -> None:
     global _writer
     _writer = writer
+
+
+def register_image_enhancement_notifier(notifier: ImageEnhancementNotifier) -> None:
+    global _image_enhancement_notifier
+    _image_enhancement_notifier = notifier
+
+
+async def publish_image_enhancement_ready(db: AsyncSession, **payload: Any) -> None:
+    if _image_enhancement_notifier is not None:
+        await _image_enhancement_notifier(db, **payload)
 
 
 async def publish_notification(

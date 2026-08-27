@@ -22,6 +22,7 @@ export const MAIL_TEMPLATE_NAMES = [
   "promo-new-products",
   "promo-promotional-offers",
   "feedback-notification",
+  "image-enhancement-ready",
   "system-alert",
 ] as const;
 
@@ -215,6 +216,13 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     message: "A feedback submission has been received from an Alpha Trade Centre portal user. Review the details below.",
     actionLabel: "Open feedback in Super Admin Portal",
   },
+  "image-enhancement-ready": {
+    subject: "Enhanced image ready for review | ALPHA TRADE CENTRE",
+    title: "Enhanced image ready for review",
+    preheader: "Compare the original and enhanced image in the Admin Console.",
+    message: "Your queued image enhancement is complete. Compare both images below, then open the authenticated Admin Console to approve or reject the result.",
+    actionLabel: "Open review in Admin Console",
+  },
   "system-alert": {
     subject: "AlphaTradeCentre system alert",
     title: "Storage health requires attention",
@@ -248,6 +256,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<Exclude<SupportedMailLocale, "en">,
     "mfa-reset": { subject: "ඔබගේ ALPHA TRADE CENTRE MFA නැවත සකසා ඇත", title: "බහු-සාධක සත්‍යාපනය නැවත සකසා ඇත", preheader: "ඔබගේ ගිණුමේ MFA ක්‍රම නැවත සකසා ඇත.", message: "Super Administrator කෙනෙකු ඔබගේ සත්‍යාපකය සහ උපස්ථ කේත නැවත සකසා ඇත. පරිපාලක විශේෂාංග භාවිත කිරීමට පෙර නැවත පිවිස MFA සකසන්න.", securityNote: "මෙම වෙනස අනපේක්ෂිත නම්, වහාම ALPHA TRADE CENTRE අමතන්න." },
     "promo-new-products": { subject: "ALPHA TRADE CENTRE වෙත නව නිෂ්පාදන පැමිණ ඇත", title: "නව නිෂ්පාදන පැමිණ ඇත", preheader: "නව තොග දැන් පෝර්ටලයේ ඇත.", message: "නව නිෂ්පාදන පැමිණ ඇති අතර දැන් තොග ඇණවුම් සඳහා ලබා ගත හැකි බව සතුටින් දන්වමු. නව එකතු කිරීම් බලන්න.", actionLabel: "නව නිෂ්පාදන බලන්න", defaultAction: "buyer-portal" },
     "promo-promotional-offers": { subject: "ALPHA TRADE CENTRE හි විශේෂ ප්‍රචාරණ දීමනා", title: "විශේෂ දීමනා දැන් ඇත", preheader: "විශේෂ ප්‍රචාරණ දීමනා පෝර්ටලයේ දැන් ලබා ගත හැක.", message: "තොග ගැනුම්කරුවන් සඳහා සකස් කළ නවතම විශේෂ දීමනා දැන් ලබා ගත හැක. පෝර්ටලයට පිවිස දීමනා බලන්න.", actionLabel: "දීමනා බලන්න", defaultAction: "buyer-portal" },
+    "image-enhancement-ready": { subject: "වැඩිදියුණු කළ රූපය සමාලෝචනයට සූදානම්", title: "වැඩිදියුණු කළ රූපය සූදානම්", preheader: "මුල් සහ වැඩිදියුණු කළ රූපය Admin Console හි සසඳන්න.", message: "ඔබගේ පෝලිම්ගත රූප වැඩිදියුණු කිරීම සම්පූර්ණයි. රූප දෙක සසඳා, ප්‍රතිඵලය අනුමත කිරීමට හෝ ප්‍රතික්ෂේප කිරීමට ආරක්ෂිත Admin Console විවෘත කරන්න.", actionLabel: "Admin Console හි සමාලෝචනය කරන්න" },
   },
   ta: {
     "verify-email": { subject: "உங்கள் ALPHA TRADE CENTRE மின்னஞ்சலைச் சரிபார்க்கவும்", title: "மின்னஞ்சல் முகவரியைச் சரிபார்க்கவும்", preheader: "உங்கள் கணக்கைப் பாதுகாக்க மின்னஞ்சல் முகவரியை உறுதிப்படுத்தவும்.", message: "உள்நுழைவதற்கு முன் இந்த மின்னஞ்சல் முகவரி உங்களுடையது என்பதை உறுதிப்படுத்தவும்.", actionLabel: "மின்னஞ்சலைச் சரிபார்க்கவும்", securityNote: "இந்தக் கணக்கை நீங்கள் உருவாக்கவில்லை என்றால், இந்த மின்னஞ்சலைப் புறக்கணிக்கலாம்." },
@@ -270,6 +279,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<Exclude<SupportedMailLocale, "en">,
     "mfa-reset": { subject: "உங்கள் ALPHA TRADE CENTRE MFA மீட்டமைக்கப்பட்டது", title: "பல காரணி சரிபார்ப்பு மீட்டமைக்கப்பட்டது", preheader: "உங்கள் கணக்கிலுள்ள MFA முறைகள் மீட்டமைக்கப்பட்டன.", message: "Super Administrator ஒருவர் உங்கள் authenticator மற்றும் backup codes-ஐ மீட்டமைத்துள்ளார். நிர்வாக அம்சங்களைப் பயன்படுத்துவதற்கு முன் உள்நுழைந்து MFA-ஐ மீண்டும் அமைக்கவும்.", securityNote: "இந்த மாற்றத்தை நீங்கள் எதிர்பார்க்கவில்லை என்றால், உடனடியாக ALPHA TRADE CENTRE-ஐத் தொடர்புகொள்ளவும்." },
     "promo-new-products": { subject: "ALPHA TRADE CENTRE-க்கு புதிய தயாரிப்புகள் வந்துள்ளன", title: "புதிய தயாரிப்புகள் வந்துள்ளன", preheader: "புதிய மொத்த விற்பனை கையிருப்பு இப்போது போர்டலில் கிடைக்கிறது.", message: "புதிய தயாரிப்புகள் இப்போது மொத்த விற்பனை ஆர்டர்களுக்குக் கிடைக்கின்றன. சமீபத்திய சேர்த்தல்களைப் பார்க்கவும்.", actionLabel: "புதிய தயாரிப்புகளைப் பார்க்கவும்", defaultAction: "buyer-portal" },
     "promo-promotional-offers": { subject: "ALPHA TRADE CENTRE-இல் சிறப்பு பிரச்சார சலுகைகள்", title: "சிறப்பு சலுகைகள் இப்போது உள்ளன", preheader: "சிறப்பு பிரச்சார சலுகைகள் இப்போது போர்டலில் கிடைக்கின்றன.", message: "மொத்த வாங்குபவர்களுக்காகத் தேர்ந்தெடுக்கப்பட்ட சமீபத்திய சலுகைகள் இப்போது கிடைக்கின்றன. போர்டலில் உள்நுழைந்து சலுகைகளைப் பார்க்கவும்.", actionLabel: "சலுகைகளைப் பார்க்கவும்", defaultAction: "buyer-portal" },
+    "image-enhancement-ready": { subject: "மேம்படுத்தப்பட்ட படம் பரிசீலனைக்குத் தயாராக உள்ளது", title: "மேம்படுத்தப்பட்ட படம் தயாராக உள்ளது", preheader: "அசல் மற்றும் மேம்படுத்தப்பட்ட படத்தை Admin Console-இல் ஒப்பிடவும்.", message: "வரிசைப்படுத்தப்பட்ட பட மேம்பாடு முடிந்தது. இரண்டு படங்களையும் ஒப்பிட்டு, முடிவை அனுமதிக்க அல்லது நிராகரிக்க பாதுகாப்பான Admin Console-ஐத் திறக்கவும்.", actionLabel: "Admin Console-இல் பரிசீலிக்கவும்" },
   },
 };
 
@@ -601,6 +611,19 @@ function actionHtml(actionLabel: string | undefined, actionUrl: string): string 
     <p style="margin:0 0 22px;color:#697488;font-size:11px;line-height:17px;">If the button does not work, copy and paste this link into your browser:<br><a href="${escapedUrl}" style="color:${BRAND_RED_DARK};text-decoration:underline;overflow-wrap:anywhere;">${escapedUrl}</a></p>`;
 }
 
+function enhancementReviewHtml(data: TemplateData): string {
+  const originalUrl = safeWebUrl(stringValue(data.originalImageUrl));
+  const enhancedUrl = safeWebUrl(stringValue(data.enhancedImageUrl));
+  const approveUrl = safeWebUrl(stringValue(data.approveUrl));
+  const rejectUrl = safeWebUrl(stringValue(data.rejectUrl));
+  if (!originalUrl || !enhancedUrl) return "";
+  const imageCell = (label: string, url: string) => `<td width="50%" valign="top" style="padding:6px;"><div style="margin-bottom:7px;color:#697488;font-size:11px;font-weight:700;text-transform:uppercase;">${label}</div><img src="${escapeHtml(url)}" width="248" alt="${label}" style="display:block;width:100%;max-width:248px;height:auto;border:1px solid #e4e8ef;border-radius:8px;"></td>`;
+  const button = (label: string, url: string, color: string) => url
+    ? `<td style="padding:6px;"><a href="${escapeHtml(url)}" target="_blank" style="display:inline-block;padding:12px 20px;border-radius:6px;background:${color};color:#fff;font-size:13px;font-weight:700;text-decoration:none;">${label}</a></td>`
+    : "";
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;background:${BRAND_RED_SOFT};"><tr>${imageCell("Original", originalUrl)}${imageCell("Enhanced", enhancedUrl)}</tr></table><table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;"><tr>${button("Review to approve", approveUrl, BRAND_RED)}${button("Review to reject", rejectUrl, "#3d4654")}</tr></table><p style="margin:-12px 0 20px;color:#697488;font-size:11px;line-height:17px;">For security, these buttons open the authenticated Admin Console. The decision is only saved after you confirm it there.</p>`;
+}
+
 export function renderTemplate(
   template: MailTemplate,
   _to: string,
@@ -629,6 +652,9 @@ export function renderTemplate(
   const detailText = details.map(([label, value]) => `${label}: ${value}`).join("\n");
   const codeText = code ? `\n\n${labels.verificationCode}: ${code}` : "";
   const actionText = definition.actionLabel && actionUrl ? `\n\n${definition.actionLabel}: ${actionUrl}` : "";
+  const enhancementText = template === "image-enhancement-ready"
+    ? `\n\nOriginal image: ${safeWebUrl(stringValue(data.originalImageUrl))}\nEnhanced image: ${safeWebUrl(stringValue(data.enhancedImageUrl))}\nReview to approve: ${safeWebUrl(stringValue(data.approveUrl))}\nReview to reject: ${safeWebUrl(stringValue(data.rejectUrl))}`
+    : "";
   const recoveryTextBlock = recoveryText ? `\n\n${recoveryText}` : "";
   const securityText = definition.securityNote ? `\n\n${labels.securityNotice}: ${definition.securityNote}` : "";
   const text = [
@@ -640,6 +666,7 @@ export function renderTemplate(
     detailText ? `\n${detailText}` : "",
     codeText,
     actionText,
+    enhancementText,
     recoveryTextBlock,
     securityText,
     "",
@@ -688,6 +715,7 @@ export function renderTemplate(
               <p style="margin:0;color:#3d4654;font-size:15px;line-height:24px;">${escapeHtml(definition.message)}</p>
               ${promoBannerHtml}
               ${detailsHtml(details)}
+              ${template === "image-enhancement-ready" ? enhancementReviewHtml(data) : ""}
               ${codeHtml(code, labels.verificationCode)}
               ${actionHtml(definition.actionLabel, actionUrl)}
               ${recoveryText ? `<p style="margin:20px 0 0;color:#697488;font-size:13px;line-height:20px;">${escapeHtml(recoveryText)}</p>` : ""}

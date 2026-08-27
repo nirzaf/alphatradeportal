@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
 from app.platform.settings.secrets import decrypt_secret
+from app.platform.storage.image_provider_registry import image_provider_for_model
 
 _system_settings_table = table(
     "system_settings",
@@ -36,7 +37,7 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
         "enable_inventory": settings.enable_inventory,
         "idempotency_ttl_hours": settings.idempotency_ttl_hours,
         "buyer_maintenance_mode": False,
-        "image_enhancement_enabled": bool(settings.gemini_api_key) and settings.gemini_worker_enabled,
+        "image_enhancement_enabled": image_provider_configured(settings.gemini_model) and settings.gemini_worker_enabled,
         "image_enhancement_model": settings.gemini_model,
         "image_enhancement_batch_enabled": settings.gemini_batch_enabled,
         "image_enhancement_batch_poll_interval_seconds": settings.gemini_batch_poll_interval_seconds,
@@ -45,7 +46,7 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
         "image_enhancement_output_size": settings.gemini_output_size,
         "image_enhancement_quality": settings.gemini_output_quality,
         "image_enhancement_max_attempts": settings.gemini_max_attempts,
-        "image_enhancement_api_key_configured": bool(settings.gemini_api_key),
+        "image_enhancement_api_key_configured": image_provider_configured(settings.gemini_model),
     }
     for row in rows:
         key = row["key"]
@@ -58,7 +59,10 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
         values[key] = val
 
     secret_val = values.get("image_enhancement_api_key")
-    if secret_val:
+    selected_model = str(values.get("image_enhancement_model", settings.gemini_model))
+    if image_provider_for_model(selected_model).id != "google-gemini":
+        values["image_enhancement_api_key_configured"] = image_provider_configured(selected_model)
+    elif secret_val:
         decrypted = decrypt_secret(str(secret_val))
         values["image_enhancement_api_key_configured"] = bool(settings.gemini_api_key or decrypted)
     return values
@@ -74,6 +78,20 @@ async def get_gemini_api_key(db: AsyncSession) -> str:
         if decrypted:
             return decrypted
     return settings.gemini_api_key
+
+
+def image_provider_configured(model: str) -> bool:
+    provider = image_provider_for_model(model)
+    if provider.id == "azure-mai":
+        return bool(settings.azure_mai_api_key or settings.azure_mai_use_entra_id)
+    return bool(settings.gemini_api_key)
+
+
+async def get_image_provider_api_key(db: AsyncSession, model: str) -> str:
+    """Resolve only the credential for the selected allowlisted image provider."""
+    if image_provider_for_model(model).id == "azure-mai":
+        return settings.azure_mai_api_key
+    return await get_gemini_api_key(db)
 
 
 async def get_runtime_value(db: AsyncSession, key: str, default: Any = None) -> Any:
@@ -112,6 +130,8 @@ __all__ = [
     "SettingsProvider",
     "buyer_writes_blocked",
     "get_gemini_api_key",
+    "get_image_provider_api_key",
+    "image_provider_configured",
     "get_runtime_value",
     "get_runtime_values",
     "register_settings_provider",

@@ -21,6 +21,7 @@ from app.platform.storage.gemini_image import (
     prepare_model_input,
     submit_batch_image,
 )
+from app.platform.storage.mai_image import MaiImageProviderError, edit_image, is_mai_image_model
 from app.platform.storage.object_storage import get_s3_client
 from app.platform.observability.observability import log_event
 from app.platform.http.client import get_http_client
@@ -37,6 +38,8 @@ MAX_MODEL_BYTES = 25 * 1024 * 1024
 NON_RETRYABLE_ERROR_CODES = {
     "GEMINI_AUTH_FAILED",
     "GEMINI_REQUEST_REJECTED",
+    "MAI_AUTH_FAILED",
+    "MAI_REQUEST_REJECTED",
     "SOURCE_IMAGE_INVALID",
     "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
     "MODEL_RETURNED_INVALID_IMAGE",
@@ -168,8 +171,10 @@ async def delete_derived_asset(url: str, prefix_folder: str = "products/optimize
 
 async def generate_gemini_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
     try:
+        if is_mai_image_model(model):
+            return await edit_image(data, mime_type, model, api_key, prompt)
         return await generate_image(data, mime_type, model, api_key, prompt)
-    except GeminiImageProviderError as error:
+    except (GeminiImageProviderError, MaiImageProviderError) as error:
         raise ImageEnhancementError(error.code) from error
 
 
@@ -181,6 +186,20 @@ def prepare_gemini_input(data: bytes, max_dimension: int) -> tuple[bytes, str]:
         return prepare_model_input(data, max_dimension)
     except GeminiImageProviderError as error:
         raise ImageEnhancementError(error.code) from error
+
+
+def prepare_image_provider_input(data: bytes, max_dimension: int, model: str) -> tuple[bytes, str]:
+    prepared, mime_type = prepare_gemini_input(data, max_dimension)
+    if not is_mai_image_model(model):
+        return prepared, mime_type
+    try:
+        with Image.open(io.BytesIO(prepared)) as image:
+            image.load()
+            output = io.BytesIO()
+            image.convert("RGB").save(output, format="PNG", optimize=True)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as error:
+        raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from error
+    return output.getvalue(), "image/png"
 
 
 async def submit_gemini_batch(

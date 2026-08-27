@@ -161,6 +161,10 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
     await markRead(notification);
     if (notification.entity_type === "order" && notification.entity_id) {
       handleNavigate(`section=orders&orderSearch=${encodeURIComponent(notification.entity_id)}`);
+    } else if (notification.entity_type === "product_image" && notification.entity_id) {
+      handleNavigate(`section=catalog&productId=${encodeURIComponent(notification.entity_id)}`);
+    } else if (notification.entity_type === "media_asset" && notification.entity_id) {
+      handleNavigate(`section=media&mediaAssetId=${encodeURIComponent(notification.entity_id)}`);
     }
   }
 
@@ -198,7 +202,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
           <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">{localizedNotificationText(notification, "body")}</span>
           <span className="block text-[10px] text-slate-400 mt-1">{formatDate(notification.created_at)}</span>
         </span>
-        {notification.entity_type === "order" && <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0 mt-2" aria-hidden="true" />}
+        {notification.entity_type && <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0 mt-2" aria-hidden="true" />}
       </button>
     );
   }

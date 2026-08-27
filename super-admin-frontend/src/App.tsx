@@ -143,6 +143,15 @@ function editableSettings(values: Record<string, unknown>) {
   );
 }
 
+type ImageProviderOption = {
+  id: string;
+  label: string;
+  configured: boolean;
+  supportsBatch: boolean;
+  requestIntervalSeconds: number;
+  models: Array<{ id: string; label: string }>;
+};
+
 function AppContent() {
   const location = useLocation();
   const auth = useAuth();
@@ -1783,6 +1792,37 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   </span>
                 </label>
               ))}
+              <div className="grid gap-2 border-b border-border-subtle px-[22px] py-[17px]">
+                <label htmlFor="default-image-enhancement-model" className="text-[13px] font-bold">
+                  Default image enhancement model
+                </label>
+                <p className="m-0 text-xs leading-relaxed text-ink-muted">
+                  Newly queued jobs use this model. Existing queued jobs keep the model selected when they were created.
+                </p>
+                <select
+                  id="default-image-enhancement-model"
+                  name="default-image-enhancement-model"
+                  value={String(settings.image_enhancement_model ?? "")}
+                  onChange={(event) => {
+                    setSettingsDirty(true);
+                    setSettings((current) => ({ ...current, image_enhancement_model: event.target.value }));
+                  }}
+                  className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                >
+                  {((settings.image_enhancement_providers as ImageProviderOption[] | undefined) ?? []).map((provider) => (
+                    <optgroup key={provider.id} label={`${provider.label}${provider.configured ? "" : " — not configured"}`}>
+                      {provider.models.map((model) => (
+                        <option key={model.id} value={model.id} disabled={!provider.configured}>
+                          {model.label}{provider.requestIntervalSeconds ? ` — 1 request / ${provider.requestIntervalSeconds}s` : provider.supportsBatch ? " — Batch supported" : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <span className="text-[11px] text-ink-muted" role="status">
+                  Provider credentials remain deployment secrets and are never returned to this portal.
+                </span>
+              </div>
               <button type="submit" className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 w-max m-[18px_22px]">
                 <Save size={16} aria-hidden="true" />
                 {t("saveSettings")}

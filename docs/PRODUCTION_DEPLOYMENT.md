@@ -2,7 +2,7 @@
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `042_gemini_batch_cost_controls`
+> **Backend migration head:** `043_mai_queue_notifications`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -123,7 +123,7 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The current Alembic head is `042_gemini_batch_cost_controls`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`; migration 034 adds privacy-safe catalog analytics; migration 035 adds portal feedback metadata; migration 036 adds private feedback-artifact metadata/status constraints; migration 037 adds the expired-artifact state for retention cleanup; migration 038 adds concurrent hot-path indexes; migration 039 adds outbox claim ownership; migration 040 adds durable campaign fan-out; migration 041 adds responsive-image metadata and durable derivative cleanup; and migration 042 adds restart-safe Gemini Batch API metadata plus cost-optimized persisted defaults.
+The current Alembic head is `043_mai_queue_notifications`. Migration 031 adds the idempotent, privacy-bounded useSend mail lifecycle event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`; migration 034 adds privacy-safe catalog analytics; migration 035 adds portal feedback metadata; migration 036 adds private feedback-artifact metadata/status constraints; migration 037 adds the expired-artifact state for retention cleanup; migration 038 adds concurrent hot-path indexes; migration 039 adds outbox claim ownership; migration 040 adds durable campaign fan-out; migration 041 adds responsive-image metadata and durable derivative cleanup; migration 042 adds restart-safe Gemini Batch API metadata plus cost-optimized persisted defaults; and migration 043 adds the global MAI request throttle and enhancement requester ownership.
 
 Verify source and live migration state:
 
@@ -136,7 +136,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-Both values must be `042_gemini_batch_cost_controls`.
+Both values must be `043_mai_queue_notifications`.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every
