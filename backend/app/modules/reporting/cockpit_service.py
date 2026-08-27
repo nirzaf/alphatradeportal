@@ -91,6 +91,7 @@ async def _queue_summary(
     *,
     statuses: tuple[str, ...] = ("pending", "processing", "failed"),
     pending_statuses: tuple[str, ...] = ("pending",),
+    processing_statuses: tuple[str, ...] = ("processing",),
 ) -> dict[str, Any]:
     counts = await db.execute(
         select(model.status, func.count()).where(model.status.in_(statuses)).group_by(model.status)
@@ -103,7 +104,7 @@ async def _queue_summary(
     )
     return {
         "pending": sum(values.get(status, 0) for status in pending_statuses),
-        "processing": values.get("processing", 0),
+        "processing": sum(values.get(status, 0) for status in processing_statuses),
         "failed": values.get("failed", 0),
         "oldestPendingAt": oldest,
     }
@@ -272,8 +273,9 @@ async def _images(db: AsyncSession, period: ResolvedPeriod) -> tuple[dict[str, A
     image_queue = await _queue_summary(
         db,
         ProductImageJob,
-        statuses=("queued", "processing", "failed"),
+        statuses=("queued", "processing", "provider_pending", "failed"),
         pending_statuses=("queued",),
+        processing_statuses=("processing", "provider_pending"),
     )
     completed = await _count(
         db,
@@ -284,11 +286,11 @@ async def _images(db: AsyncSession, period: ResolvedPeriod) -> tuple[dict[str, A
     media_queue = {"pending": 0, "processing": 0, "failed": 0, "completed": 0, "oldestPendingAt": None}
     try:
         async with db.begin_nested():
-            rows = (await db.execute(text("SELECT status, count(*) FROM media_asset_jobs WHERE status IN ('queued','pending','processing','failed') GROUP BY status"))).all()
+            rows = (await db.execute(text("SELECT status, count(*) FROM media_asset_jobs WHERE status IN ('queued','pending','processing','provider_pending','failed') GROUP BY status"))).all()
             media_counts = {str(row[0]): int(row[1]) for row in rows}
             oldest_media = (await db.execute(text("SELECT min(created_at) FROM media_asset_jobs WHERE status IN ('queued','pending')"))).scalar_one_or_none()
             completed_media = await _count(db, text("SELECT count(*) FROM media_asset_jobs WHERE status = 'completed' AND updated_at >= :start AND updated_at < :end").bindparams(start=period.start, end=period.end))
-            media_queue = {"pending": media_counts.get("queued", 0) + media_counts.get("pending", 0), "processing": media_counts.get("processing", 0), "failed": media_counts.get("failed", 0), "completed": completed_media, "oldestPendingAt": oldest_media}
+            media_queue = {"pending": media_counts.get("queued", 0) + media_counts.get("pending", 0), "processing": media_counts.get("processing", 0) + media_counts.get("provider_pending", 0), "failed": media_counts.get("failed", 0), "completed": completed_media, "oldestPendingAt": oldest_media}
     except Exception:
         # Media is optional in some development databases; report it as an
         # empty/degraded queue without preventing the rest of the cockpit.

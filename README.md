@@ -3,7 +3,7 @@
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
 > **Documentation status:** audited against the current codebase on 2026-08-23.
-> **Backend migration head:** `041_responsive_image_derivatives`
+> **Backend migration head:** `042_gemini_batch_cost_controls`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Documentation
@@ -159,7 +159,7 @@ AlphaTradeBuyersPortal/
 │   │   │   ├── storage/            # object_storage.py (RustFS/S3)
 │   │   │   ├── observability/      # structured events, audit helpers, context propagation, redaction
 │   │   │   └── settings/           # validated config, runtime values, secret helpers
-│   │   └── migrations/versions/    # Alembic through revision 041_responsive_image_derivatives
+│   │   └── migrations/versions/    # Alembic through revision 042_gemini_batch_cost_controls
 │   ├── Dockerfile
 │   ├── alembic.ini
 │   └── requirements.txt
@@ -522,7 +522,7 @@ protection, atomic order overrides, batch session revocation, read-only and
 redacted database inspection, filtered log/audit exports, password recovery,
 and the Super Admin browser journey. Run `npm run test:ci` locally before
 pushing; deploy only the exact commit that passed. Apply Alembic through the
-current head, `041_responsive_image_derivatives`, before recreating the API service.
+current head, `042_gemini_batch_cost_controls`, before recreating the API service.
 Migration 033 replaces the legacy product categories and moves existing
 products without a supplied mapping into `GENERAL HOUSEHOLDS`.
 
@@ -746,4 +746,8 @@ See [`.env.example`](.env.example) for the full list. Key variables:
 | `OBJECT_STORAGE_MAX_ATTEMPTS` | Bounded storage SDK attempts | `2` |
 | `INVOICE_SIGNING_SECRET` | Dedicated secret for seven-day public invoice tokens; production requires at least 32 characters | – |
 | `GEMINI_API_KEY` | Server-only image enhancement credential | – |
+| `GEMINI_MODEL` / `GEMINI_ALLOWED_MODELS` | Default and allowlisted image-editing models; cost-optimized default is `gemini-3.1-flash-lite-image`, with standard Flash retained only as an explicit rollback option | Flash Lite / Flash Lite + Flash |
+| `GEMINI_BATCH_ENABLED` | Use the discounted asynchronous Batch API for queued product and Media Gallery enhancements | `true` |
+| `GEMINI_BATCH_POLL_INTERVAL_SECONDS` / `GEMINI_BATCH_MAX_AGE_HOURS` | Restart-safe provider-job polling cadence and terminal age guard | `30` / `26` |
+| `GEMINI_INPUT_MAX_DIMENSION` / `GEMINI_OUTPUT_SIZE` | Maximum provider input dimension and stored square WebP dimension; Flash Lite output is explicitly 1K | `1024` / `1024` |
 | `RELEASE_SHA` / `DEPLOYED_AT` | Immutable release identity written by deployment automation | `unknown` outside deployment |

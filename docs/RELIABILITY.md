@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `041_responsive_image_derivatives`
+> **Backend migration head:** `042_gemini_batch_cost_controls`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -55,7 +55,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `041_responsive_image_derivatives`.
+The expected result is `042_gemini_batch_cost_controls`.
 
 Database writes follow this order:
 
@@ -131,7 +131,7 @@ transaction. A later-batch failure therefore cannot roll back earlier commits.
 | UseSend | Bounded request; Resend fallback once | Durable email outbox |
 | Text.lk | Bounded request and response validation | OTP fails clearly; business SMS outbox retries |
 | Object storage | Bounded connect/read with limited attempts | Owning upload/job state |
-| Gemini | Bounded request with persisted attempt/lease | Product/media worker policy |
+| Gemini | Bounded request with persisted attempt/lease and durable Batch API reference; default Flash Lite 1K jobs poll without holding a database lease | Product/media worker policy; terminal provider jobs re-enter bounded retry while transient polling failures preserve the existing provider job |
 | Loki query | Bounded timeout, window, result count, and response size | Operator narrows or retries query |
 
 Do not document a provider idempotency retention duration as a local guarantee.

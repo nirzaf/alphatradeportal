@@ -16,7 +16,7 @@ and the required regression evidence exist.
 | 2 | Reduce catalog fan-out and payload | Implemented | Continuations omit facets; category/best-seller caches are bounded, single-flight, and defensively copied; aggregate and price facets share one statement; list descriptions are detail-hydrated | Production query-plan and p95 measurement only |
 | 3 | Remove N+1 patterns | Implemented | Media synchronization, invoice claims, and business-content writes use batched reads; order collections use `lazy="raise"`; constant-query tests cover media and invoice batches | Production query-plan observation only |
 | 4 | Reporting and retention aggregation | Implemented | Admin buyers use a page-scoped grouped order aggregate; retention moved to a bounded paginated endpoint | Production plan/latency observation only |
-| 5 | Query-shaped indexes | Implemented | Migration 038 adds concurrent indexes matching order, queue, media, idempotency, reservation, relation, and Admin-search predicates; fresh-schema integration migration passes through head 041 | Observe `pg_stat_user_indexes` for a normal traffic cycle before removing older indexes |
+| 5 | Query-shaped indexes | Implemented | Migration 038 adds concurrent indexes matching order, queue, media, idempotency, reservation, relation, and Admin-search predicates; fresh-schema integration migration passes through head 042 | Observe `pg_stat_user_indexes` for a normal traffic cycle before removing older indexes |
 | 6 | PostgreSQL connection budget and telemetry | Implemented | API, three worker classes, and auth-service have explicit pools and `application_name`; pool wait/timeout and slow-query telemetry are bounded; production ceiling is 49 | Validate live connection and pool-wait telemetry after rollout |
 | 7 | Worker class isolation | Implemented | Notification, media, and maintenance workers have independent loop ownership, pools, memory limits, and restart boundaries | Production saturation observation only |
 | 8 | CPU work outside the event loop | Implemented | Pillow/PDF work uses the bounded media CPU executor; media work is process-separated from delivery and maintenance loops | Production event-loop lag measurement only |
@@ -29,6 +29,7 @@ and the required regression evidence exist.
 | 15 | React/Vite route splitting | Implemented | Navigation panels and heavy tools are lazy, likely routes prefetch on intent, feedback capture stays dynamic, and CI enforces entry/chunk budgets | Route-level production transfer traces only |
 | 16 | React state and render isolation | Implemented | Product cards are memoized; favorites use a memoized set; cart selectors isolate item subscriptions; search remains debounced and abortable | Browser profiler confirmation under production-like catalog size |
 | 17 | Responsive immutable image derivatives | Implemented | Migration 041 persists typed derivative metadata and durable cleanup; the media worker generates 320/640/960 AVIF and WebP variants under immutable keys; cards render AVIF-first `picture/srcset/sizes`; production-container codec smoke passed | Existing-image backfill duration and object-storage growth must be measured during rollout |
+| 18 | Gemini image-processing cost controls | Implemented | Migration 042 persists provider batch references; Flash Lite 1K is the default; asynchronous enhancement jobs use durable Gemini Batch submission/polling; model inputs are bounded to 1024px WebP; synchronous standard-model processing remains an explicit rollback path | Confirm provider acceptance and compare billed image cost and completion latency after rollout |
 
 ## Evidence policy
 
@@ -38,6 +39,6 @@ and the required regression evidence exist.
   same data and traffic profile before and after the change.
 - Expected improvements remain hypotheses until the acceptance measurements in
   [Performance](./PERFORMANCE.md) have been captured.
-- Local release evidence: changed-line coverage 81%, PostgreSQL integration
+- Local release evidence: changed-line coverage 83%, PostgreSQL integration
   52/52, Playwright 158/158, and all three entry chunks below their gzip budget.
 - No production deployment is part of this implementation task.

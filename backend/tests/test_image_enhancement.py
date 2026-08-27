@@ -1,5 +1,6 @@
 import base64
 import io
+from datetime import datetime, timezone
 
 import pytest
 from botocore.exceptions import ClientError
@@ -13,6 +14,7 @@ from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
     JOB_DONE,
     JOB_FAILED,
+    JOB_PROVIDER_PENDING,
     STATUS_APPROVED,
     STATUS_FAILED,
     STATUS_PENDING_APPROVAL,
@@ -177,6 +179,10 @@ def enhancement_values(**overrides):
         "image_enhancement_worker_enabled": True,
         "image_enhancement_model": "test-model",
         "image_enhancement_prompt": "Create a faithful square catalog image",
+        "image_enhancement_batch_enabled": False,
+        "image_enhancement_batch_poll_interval_seconds": 30,
+        "image_enhancement_batch_max_age_hours": 26,
+        "image_enhancement_input_max_dimension": 1024,
         "image_enhancement_output_size": 1200,
         "image_enhancement_quality": 88,
         "image_enhancement_max_attempts": 3,
@@ -348,25 +354,17 @@ async def test_generation_requires_key_and_extracts_model_response(monkeypatch):
     with pytest.raises(ImageEnhancementError, match="GEMINI_NOT_CONFIGURED"):
         await _generate_image(b"image", "image/png", "model", "", "prompt")
 
-    class Models:
-        def generate_content(self, **_kwargs):
-            return Response()
-
-    monkeypatch.setattr(image_enhancement.genai, "Client", lambda **_kwargs: type("Client", (), {"models": Models()})())
-
-    async def direct_thread(function, **kwargs):
-        return function(**kwargs)
-
-    monkeypatch.setattr(image_enhancement.asyncio, "to_thread", direct_thread)
+    monkeypatch.setattr(
+        image_enhancement,
+        "generate_gemini_image",
+        lambda *_args: async_value(b"generated-image"),
+    )
     assert await _generate_image(b"image", "image/png", "model", "key", "prompt") == b"generated-image"
 
-    class ProviderError(Exception):
-        code = 429
+    async def provider_failure(*_args):
+        raise ImageEnhancementError("GEMINI_RATE_LIMITED")
 
-    async def provider_failure(_function, **_kwargs):
-        raise ProviderError("provider throttled")
-
-    monkeypatch.setattr(image_enhancement.asyncio, "to_thread", provider_failure)
+    monkeypatch.setattr(image_enhancement, "generate_gemini_image", provider_failure)
     with pytest.raises(ImageEnhancementError, match="GEMINI_RATE_LIMITED"):
         await _generate_image(b"image", "image/png", "model", "key", "prompt")
 
@@ -411,6 +409,7 @@ async def test_process_job_commits_candidate_and_removes_superseded_asset(monkey
     monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
+    monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png"))
     monkeypatch.setattr(image_enhancement, "_generate_image", lambda *_args: async_value(b"generated"))
     monkeypatch.setattr(image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1200, 1200))
     monkeypatch.setattr(image_enhancement, "_upload_optimized", lambda _data: async_value("https://cdn.test/new.webp"))
@@ -426,6 +425,82 @@ async def test_process_job_commits_candidate_and_removes_superseded_asset(monkey
 
 
 @pytest.mark.asyncio
+async def test_process_job_persists_batch_reference_before_polling(monkeypatch):
+    job, enhancement = make_job()
+    session = WorkerSession([FakeResult(job)])
+    submitted = datetime(2026, 8, 27, tzinfo=timezone.utc)
+    monkeypatch.setattr(image_enhancement, "_utcnow", lambda: submitted)
+    monkeypatch.setattr(
+        image_enhancement,
+        "get_values",
+        lambda _db: async_value(enhancement_values(image_enhancement_batch_enabled=True)),
+    )
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
+    monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/webp"))
+    monkeypatch.setattr(
+        image_enhancement,
+        "submit_gemini_batch",
+        lambda *_args, **_kwargs: async_value("batches/product-3"),
+    )
+
+    await _process_job(session, job.id)
+
+    assert job.status == JOB_PROVIDER_PENDING
+    assert job.provider_batch_name == "batches/product-3"
+    assert job.provider_batch_submitted_at == submitted
+    assert enhancement.status == "queued"
+    assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_process_job_finishes_existing_batch_without_redownloading_source(monkeypatch):
+    job, enhancement = make_job()
+    job.provider_batch_name = "batches/product-3"
+    job.provider_batch_submitted_at = datetime.now(timezone.utc)
+    session = WorkerSession([FakeResult(job)])
+    monkeypatch.setattr(
+        image_enhancement,
+        "get_values",
+        lambda _db: async_value(enhancement_values(image_enhancement_batch_enabled=True)),
+    )
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    monkeypatch.setattr(
+        image_enhancement,
+        "poll_gemini_batch",
+        lambda *_args: async_value(type("Poll", (), {"pending": False, "image": b"generated"})()),
+    )
+    monkeypatch.setattr(
+        image_enhancement,
+        "_download_original",
+        lambda _url: pytest.fail("persisted batches must not re-download the source"),
+    )
+    monkeypatch.setattr(image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024))
+    monkeypatch.setattr(image_enhancement, "_upload_optimized", lambda _data: async_value("https://cdn.test/new.webp"))
+    monkeypatch.setattr(image_enhancement, "delete_derived_asset", lambda _url: async_value(None))
+
+    await _process_job(session, job.id)
+
+    assert job.status == JOB_DONE
+    assert enhancement.status == STATUS_PENDING_APPROVAL
+    assert enhancement.candidate_url == "https://cdn.test/new.webp"
+
+
+@pytest.mark.asyncio
+async def test_worker_poll_claim_does_not_increment_provider_submission_attempts(monkeypatch):
+    job, enhancement = make_job(attempts=1)
+    job.status = JOB_PROVIDER_PENDING
+    job.provider_batch_name = "batches/product-3"
+    session = WorkerSession([FakeResult(job)], {(ProductImageEnhancement, enhancement.id): enhancement})
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    monkeypatch.setattr(image_enhancement, "_process_job", lambda *_args: async_value(None))
+
+    assert await process_one_available_job(session) is True
+    assert job.attempts == 1
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("attempts", "expected_status"), [(1, STATUS_QUEUED), (3, STATUS_FAILED)])
 async def test_process_job_rolls_back_and_retries_or_exhausts(monkeypatch, attempts, expected_status):
     job, enhancement = make_job(attempts)
@@ -435,6 +510,7 @@ async def test_process_job_rolls_back_and_retries_or_exhausts(monkeypatch, attem
     )
     monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
     monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
+    monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png"))
 
     async def fail_generation(*_args):
         raise ImageEnhancementError("MODEL_UNAVAILABLE")
@@ -460,6 +536,7 @@ async def test_process_job_does_not_retry_permanent_provider_auth_failure(monkey
     )
     monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
     monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
+    monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png"))
     async def fail_generation(*_args):
         raise ImageEnhancementError("GEMINI_AUTH_FAILED")
 

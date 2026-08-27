@@ -1,7 +1,7 @@
 # Business Lifecycles
 
 > **Authority:** current executable lifecycle reference, audited 2026-08-23.
-> Backend migration head: `041_responsive_image_derivatives`.
+> Backend migration head: `042_gemini_batch_cost_controls`.
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -221,7 +221,12 @@ category mapping to `GENERAL HOUSEHOLDS`; Admin can subsequently move a
 product to a more specific active category.
 
 Product image enhancement remains asynchronous: source upload/claim, queued
-processing, candidate review, approved optimized image, or retryable failure.
+processing, durable Gemini Batch API submission/polling, candidate review,
+approved optimized image, or retryable failure. The default provider path uses
+`gemini-3.1-flash-lite-image` at its minimum supported 1K output; provider input
+is resized to a maximum 1024px and encoded as WebP before submission. Persisted
+batch references prevent worker restarts from re-submitting and re-charging the
+same in-flight request.
 Catalog display keeps the original safe fallback until an optimized asset is
 approved.
 

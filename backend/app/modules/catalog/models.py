@@ -183,6 +183,8 @@ class ProductImageJob(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    provider_batch_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    provider_batch_submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

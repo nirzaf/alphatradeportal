@@ -1,0 +1,217 @@
+"""Cost-bounded Gemini image editing transport.
+
+The application queues non-urgent image edits, so Batch API is the default.
+Provider batch names are persisted by the owning domain job before polling.
+This module never logs provider responses or credentials.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+from dataclasses import dataclass
+from typing import Any
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from app.platform.google_genai import genai, types
+from app.platform.settings.config import settings
+
+MINIMUM_PROVIDER_IMAGE_SIZE = "1K"
+TERMINAL_FAILURE_STATES = {
+    "JOB_STATE_CANCELLED",
+    "JOB_STATE_EXPIRED",
+    "JOB_STATE_FAILED",
+}
+SUCCESS_STATES = {"JOB_STATE_SUCCEEDED", "JOB_STATE_PARTIALLY_SUCCEEDED"}
+
+
+class GeminiImageProviderError(RuntimeError):
+    """Safe provider classification without provider payloads."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class BatchImagePoll:
+    state: str
+    image: bytes | None = None
+
+    @property
+    def pending(self) -> bool:
+        return self.image is None
+
+
+def _provider_error_code(error: Exception) -> str:
+    status_code = getattr(error, "code", None) or getattr(error, "status_code", None)
+    if status_code in {401, 403}:
+        return "GEMINI_AUTH_FAILED"
+    if status_code == 429:
+        return "GEMINI_RATE_LIMITED"
+    if isinstance(status_code, int) and status_code >= 500:
+        return "GEMINI_PROVIDER_UNAVAILABLE"
+    return "GEMINI_REQUEST_REJECTED"
+
+
+def _client(api_key: str):
+    if not api_key:
+        raise GeminiImageProviderError("GEMINI_NOT_CONFIGURED")
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=settings.gemini_request_timeout_seconds * 1000),
+    )
+
+
+def _generation_config() -> types.GenerateContentConfig:
+    # Flash Lite Image supports only 1K. Explicitly selecting it prevents a
+    # future provider default from silently increasing output-token cost.
+    return types.GenerateContentConfig(
+        response_modalities=["IMAGE"],
+        image_config=types.ImageConfig(
+            aspect_ratio="1:1",
+            image_size=MINIMUM_PROVIDER_IMAGE_SIZE,
+        ),
+    )
+
+
+def _extract_image(response: Any) -> bytes:
+    for candidate in getattr(response, "candidates", None) or []:
+        content = getattr(candidate, "content", None)
+        for part in getattr(content, "parts", None) or []:
+            inline_data = getattr(part, "inline_data", None)
+            data = getattr(inline_data, "data", None) if inline_data else None
+            if isinstance(data, bytes) and data:
+                return data
+            if isinstance(data, str) and data:
+                import base64
+                import binascii
+
+                try:
+                    return base64.b64decode(data, validate=True)
+                except (binascii.Error, TypeError, ValueError) as error:
+                    raise GeminiImageProviderError("MODEL_RETURNED_INVALID_IMAGE") from error
+    raise GeminiImageProviderError("MODEL_RETURNED_NO_IMAGE")
+
+
+def prepare_model_input(data: bytes, max_dimension: int) -> tuple[bytes, str]:
+    """Bound provider input dimensions and inline Batch API payload size."""
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            source.load()
+            image = ImageOps.exif_transpose(source).convert("RGBA")
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as error:
+        raise GeminiImageProviderError("SOURCE_IMAGE_INVALID") from error
+
+    image.thumbnail((max_dimension, max_dimension), Image.Resampling.LANCZOS)
+    background = Image.new("RGBA", image.size, (255, 255, 255, 255))
+    background.alpha_composite(image)
+    output = io.BytesIO()
+    background.convert("RGB").save(output, format="WEBP", quality=85, method=4)
+    return output.getvalue(), "image/webp"
+
+
+async def generate_image(
+    data: bytes,
+    mime_type: str,
+    model: str,
+    api_key: str,
+    prompt: str,
+) -> bytes:
+    client = _client(api_key)
+    try:
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model=model,
+            contents=[types.Part.from_bytes(data=data, mime_type=mime_type), prompt],
+            config=_generation_config(),
+        )
+    except GeminiImageProviderError:
+        raise
+    except Exception as error:  # noqa: BLE001 - map provider SDK failures to safe codes
+        raise GeminiImageProviderError(_provider_error_code(error)) from error
+    return _extract_image(response)
+
+
+async def submit_batch_image(
+    data: bytes,
+    mime_type: str,
+    model: str,
+    api_key: str,
+    prompt: str,
+    *,
+    display_name: str,
+) -> str:
+    client = _client(api_key)
+    request = types.InlinedRequest(
+        contents=[
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part.from_bytes(data=data, mime_type=mime_type),
+                    types.Part.from_text(text=prompt),
+                ],
+            )
+        ],
+        config=_generation_config(),
+    )
+    try:
+        batch_job = await asyncio.to_thread(
+            client.batches.create,
+            model=model,
+            src=[request],
+            config=types.CreateBatchJobConfig(display_name=display_name[:128]),
+        )
+    except Exception as error:  # noqa: BLE001 - map provider SDK failures to safe codes
+        raise GeminiImageProviderError(_provider_error_code(error)) from error
+    batch_name = getattr(batch_job, "name", None)
+    if not isinstance(batch_name, str) or not batch_name.startswith("batches/"):
+        raise GeminiImageProviderError("GEMINI_BATCH_SUBMISSION_FAILED")
+    return batch_name
+
+
+def _state_name(state: Any) -> str:
+    name = getattr(state, "name", None)
+    if isinstance(name, str):
+        return name
+    value = getattr(state, "value", None)
+    if isinstance(value, str):
+        return value
+    return str(state or "JOB_STATE_UNSPECIFIED")
+
+
+async def poll_batch_image(batch_name: str, api_key: str) -> BatchImagePoll:
+    if not batch_name.startswith("batches/") or len(batch_name) > 255:
+        raise GeminiImageProviderError("GEMINI_BATCH_REFERENCE_INVALID")
+    client = _client(api_key)
+    try:
+        batch_job = await asyncio.to_thread(client.batches.get, name=batch_name)
+    except Exception as error:  # noqa: BLE001 - map provider SDK failures to safe codes
+        raise GeminiImageProviderError(_provider_error_code(error)) from error
+
+    state = _state_name(getattr(batch_job, "state", None))
+    if state in TERMINAL_FAILURE_STATES:
+        raise GeminiImageProviderError("GEMINI_BATCH_FAILED")
+    if state not in SUCCESS_STATES:
+        if state == "JOB_STATE_UNSPECIFIED":
+            raise GeminiImageProviderError("GEMINI_PROVIDER_UNAVAILABLE")
+        return BatchImagePoll(state=state)
+
+    destination = getattr(batch_job, "dest", None)
+    responses = getattr(destination, "inlined_responses", None) or []
+    if len(responses) != 1 or getattr(responses[0], "error", None):
+        raise GeminiImageProviderError("GEMINI_BATCH_FAILED")
+    response = getattr(responses[0], "response", None)
+    if response is None:
+        raise GeminiImageProviderError("MODEL_RETURNED_NO_IMAGE")
+    return BatchImagePoll(state=state, image=_extract_image(response))
+
+
+__all__ = [
+    "BatchImagePoll",
+    "GeminiImageProviderError",
+    "generate_image",
+    "poll_batch_image",
+    "prepare_model_input",
+    "submit_batch_image",
+]

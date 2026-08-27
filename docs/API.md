@@ -434,7 +434,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `041_responsive_image_derivatives`. Migration 013 adds
+- The backend schema head is `042_gemini_batch_cost_controls`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -460,8 +460,10 @@ in the Super Admin audit trail.
   migrations 035–037 add portal feedback and bounded private-artifact
   retention; migration 038 adds concurrent hot-path pagination, queue,
   relation, and search indexes; migration 039 adds outbox claim ownership;
-  migration 040 adds durable campaign fan-out; and migration 041 adds responsive
-  image metadata and durable derivative cleanup as the current head.
+  migration 040 adds durable campaign fan-out; migration 041 adds responsive
+  image metadata and durable derivative cleanup; and migration 042 adds durable
+  Gemini Batch API references and cost-optimized image settings as the current
+  head.
   Migration 028 adds database check constraints for catalog, order, order-item,
   and email/SMS outbox invariants.
 - Admin products use strict `POST /api/v1/admin/products`, paginated

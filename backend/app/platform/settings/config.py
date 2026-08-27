@@ -92,13 +92,17 @@ class Settings(BaseSettings):
     slow_query_threshold_ms: int = 1000
     # Gemini image enhancement. The API key is supplied only through deployment secrets.
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.1-flash-image"
-    gemini_allowed_models: str = "gemini-3.1-flash-image"
+    gemini_model: str = "gemini-3.1-flash-lite-image"
+    gemini_allowed_models: str = "gemini-3.1-flash-lite-image,gemini-3.1-flash-image"
     gemini_prompt_version: str = "product-white-background-v1"
     gemini_worker_enabled: bool = True
+    gemini_batch_enabled: bool = True
+    gemini_batch_poll_interval_seconds: int = Field(default=30, ge=10, le=300)
+    gemini_batch_max_age_hours: int = Field(default=26, ge=24, le=48)
+    gemini_input_max_dimension: int = Field(default=1024, ge=512, le=2048)
     gemini_max_attempts: int = 3
     gemini_request_timeout_seconds: int = 120
-    gemini_output_size: int = 1200
+    gemini_output_size: int = 1024
     gemini_output_quality: int = 88
     runtime_settings_encryption_key: str = ""
     invoice_signing_secret: str = ""
