@@ -1,7 +1,6 @@
 """Platform image processing and Gemini transformation infrastructure."""
 from __future__ import annotations
 
-import asyncio
 import base64
 import binascii
 import io
@@ -13,8 +12,15 @@ from botocore.exceptions import BotoCoreError, ClientError
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
-from app.platform.google_genai import genai, types
 from app.platform.settings.config import settings
+from app.platform.storage.gemini_image import (
+    BatchImagePoll,
+    GeminiImageProviderError,
+    generate_image,
+    poll_batch_image,
+    prepare_model_input,
+    submit_batch_image,
+)
 from app.platform.storage.object_storage import get_s3_client
 from app.platform.observability.observability import log_event
 from app.platform.http.client import get_http_client
@@ -161,34 +167,46 @@ async def delete_derived_asset(url: str, prefix_folder: str = "products/optimize
 
 
 async def generate_gemini_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
-    if not api_key:
-        raise ImageEnhancementError("GEMINI_NOT_CONFIGURED")
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(timeout=settings.gemini_request_timeout_seconds * 1000),
-    )
     try:
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=model,
-            contents=[types.Part.from_bytes(data=data, mime_type=mime_type), prompt],
-            config=types.GenerateContentConfig(
-                response_modalities=["IMAGE"],
-                image_config=types.ImageConfig(aspect_ratio="1:1"),
-            ),
-        )
-    except Exception as exc:  # noqa: BLE001 - provider SDK errors need safe retry codes
-        provider_code = getattr(exc, "code", None)
-        if provider_code in {401, 403}:
-            error_code = "GEMINI_AUTH_FAILED"
-        elif provider_code == 429:
-            error_code = "GEMINI_RATE_LIMITED"
-        elif isinstance(provider_code, int) and provider_code >= 500:
-            error_code = "GEMINI_PROVIDER_UNAVAILABLE"
-        else:
-            error_code = "GEMINI_REQUEST_REJECTED"
-        raise ImageEnhancementError(error_code) from exc
-    return extract_generated_image(response)
+        return await generate_image(data, mime_type, model, api_key, prompt)
+    except GeminiImageProviderError as error:
+        raise ImageEnhancementError(error.code) from error
 
 
 _generate_image = generate_gemini_image
+
+
+def prepare_gemini_input(data: bytes, max_dimension: int) -> tuple[bytes, str]:
+    try:
+        return prepare_model_input(data, max_dimension)
+    except GeminiImageProviderError as error:
+        raise ImageEnhancementError(error.code) from error
+
+
+async def submit_gemini_batch(
+    data: bytes,
+    mime_type: str,
+    model: str,
+    api_key: str,
+    prompt: str,
+    *,
+    display_name: str,
+) -> str:
+    try:
+        return await submit_batch_image(
+            data,
+            mime_type,
+            model,
+            api_key,
+            prompt,
+            display_name=display_name,
+        )
+    except GeminiImageProviderError as error:
+        raise ImageEnhancementError(error.code) from error
+
+
+async def poll_gemini_batch(batch_name: str, api_key: str) -> BatchImagePoll:
+    try:
+        return await poll_batch_image(batch_name, api_key)
+    except GeminiImageProviderError as error:
+        raise ImageEnhancementError(error.code) from error

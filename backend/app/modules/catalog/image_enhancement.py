@@ -30,8 +30,14 @@ from sqlalchemy.orm import joinedload, selectinload
 from starlette.concurrency import run_in_threadpool
 from app.platform.concurrency import run_cpu_bound
 
-from app.platform.google_genai import genai, types
 from app.platform.settings.config import settings
+from app.platform.storage.image_processing import (
+    ImageEnhancementError,
+    generate_gemini_image,
+    poll_gemini_batch,
+    prepare_gemini_input,
+    submit_gemini_batch,
+)
 from app.platform.storage.object_storage import get_s3_client
 from app.modules.catalog.models import DerivedAssetCleanupJob, ProductImage, ProductImageEnhancement, ProductImageJob
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -48,6 +54,7 @@ STATUS_FAILED = "failed"
 STATUS_PAUSED = "paused"
 JOB_DONE = "completed"
 JOB_FAILED = "failed"
+JOB_PROVIDER_PENDING = "provider_pending"
 IMAGE_JOB_LEASE_SECONDS = 120
 MAX_SOURCE_BYTES = 15 * 1024 * 1024
 MAX_MODEL_BYTES = 25 * 1024 * 1024
@@ -64,10 +71,6 @@ def _prompt_version(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
 
 
-class ImageEnhancementError(RuntimeError):
-    """A safe, user-facing processing failure without provider details."""
-
-
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -76,7 +79,18 @@ def _idempotency_key(image: ProductImage, values: dict[str, Any]) -> str:
     source_identity = hashlib.sha256(image.url.encode("utf-8")).hexdigest()
     prompt_version = _prompt_version(str(values["image_enhancement_prompt"]))
     model = str(values["image_enhancement_model"])
-    return f"{image.id}:{source_identity}:{model}:{prompt_version}:{values['image_enhancement_output_size']}:{values['image_enhancement_quality']}"
+    return ":".join(
+        (
+            str(image.id),
+            source_identity,
+            model,
+            prompt_version,
+            str(values["image_enhancement_input_max_dimension"]),
+            str(values["image_enhancement_output_size"]),
+            str(values["image_enhancement_quality"]),
+            "batch" if values["image_enhancement_batch_enabled"] else "standard",
+        )
+    )
 
 
 async def enqueue_product_images(
@@ -130,6 +144,8 @@ async def enqueue_product_images(
             existing_job.available_at = _utcnow()
             existing_job.attempts = 0
             existing_job.last_error = None
+            existing_job.provider_batch_name = None
+            existing_job.provider_batch_submitted_at = None
             enhancement.attempts = 0
             queued += 1
     return queued
@@ -292,34 +308,16 @@ async def delete_derived_asset(url: str) -> None:
 
 
 async def _generate_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
-    if not api_key:
-        raise ImageEnhancementError("GEMINI_NOT_CONFIGURED")
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(timeout=settings.gemini_request_timeout_seconds * 1000),
-    )
-    try:
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=model,
-            contents=[types.Part.from_bytes(data=data, mime_type=mime_type), prompt],
-            config=types.GenerateContentConfig(
-                response_modalities=["IMAGE"],
-                image_config=types.ImageConfig(aspect_ratio="1:1"),
-            ),
-        )
-    except Exception as exc:  # noqa: BLE001 - provider SDK errors need safe retry codes
-        provider_code = getattr(exc, "code", None)
-        if provider_code in {401, 403}:
-            error_code = "GEMINI_AUTH_FAILED"
-        elif provider_code == 429:
-            error_code = "GEMINI_RATE_LIMITED"
-        elif isinstance(provider_code, int) and provider_code >= 500:
-            error_code = "GEMINI_PROVIDER_UNAVAILABLE"
-        else:
-            error_code = "GEMINI_REQUEST_REJECTED"
-        raise ImageEnhancementError(error_code) from exc
-    return _extract_generated_image(response)
+    return await generate_gemini_image(data, mime_type, model, api_key, prompt)
+
+
+def _batch_is_expired(job: ProductImageJob, max_age_hours: int) -> bool:
+    submitted_at = job.provider_batch_submitted_at
+    if submitted_at is None:
+        return False
+    if submitted_at.tzinfo is None:
+        submitted_at = submitted_at.replace(tzinfo=timezone.utc)
+    return submitted_at + timedelta(hours=max_age_hours) <= _utcnow()
 
 
 async def _process_job(db: AsyncSession, job_id: int) -> None:
@@ -359,16 +357,81 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
     try:
         if enhancement is None or image is None:
             raise ImageEnhancementError("IMAGE_SOURCE_NOT_FOUND")
-        original, mime_type = await _download_original(image.url)
-        source_sha256 = hashlib.sha256(original).hexdigest()
-        enhancement.source_sha256 = source_sha256
-        generated = await _generate_image(
-            original,
-            mime_type,
-            enhancement.model,
-            await get_gemini_api_key(db),
-            str(values["image_enhancement_prompt"]),
-        )
+        api_key = await get_gemini_api_key(db)
+        prompt = str(values["image_enhancement_prompt"])
+        if values["image_enhancement_batch_enabled"]:
+            if job.provider_batch_name:
+                if _batch_is_expired(job, int(values["image_enhancement_batch_max_age_hours"])):
+                    job.provider_batch_name = None
+                    job.provider_batch_submitted_at = None
+                    raise ImageEnhancementError("GEMINI_BATCH_FAILED")
+                poll = await poll_gemini_batch(job.provider_batch_name, api_key)
+                if poll.pending:
+                    job.status = JOB_PROVIDER_PENDING
+                    job.available_at = _utcnow() + timedelta(
+                        seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
+                    )
+                    job.locked_until = None
+                    enhancement.leased_until = None
+                    await db.commit()
+                    return
+                generated = poll.image
+                if generated is None:
+                    raise ImageEnhancementError("MODEL_RETURNED_NO_IMAGE")
+            else:
+                original, mime_type = await _download_original(image.url)
+                source_sha256 = hashlib.sha256(original).hexdigest()
+                enhancement.source_sha256 = source_sha256
+                prepared_input, prepared_mime_type = await run_cpu_bound(
+                    prepare_gemini_input,
+                    original,
+                    int(values["image_enhancement_input_max_dimension"]),
+                )
+                job.provider_batch_name = await submit_gemini_batch(
+                    prepared_input,
+                    prepared_mime_type,
+                    enhancement.model,
+                    api_key,
+                    prompt,
+                    display_name=f"alphatrade-product-image-{job.id}",
+                )
+                job.provider_batch_submitted_at = _utcnow()
+                job.status = JOB_PROVIDER_PENDING
+                job.available_at = _utcnow() + timedelta(
+                    seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
+                )
+                job.locked_until = None
+                enhancement.leased_until = None
+                await db.commit()
+                log_event(
+                    action="product.image.enhancement.batch_submitted",
+                    status=202,
+                    level="INFO",
+                    message="Product image enhancement batch submitted",
+                    component="image_enhancement",
+                    job_id=str(job.id),
+                    job_type="product_image_enhancement",
+                    attempt=attempt,
+                    product_image_id=product_image_id,
+                    product_id=product_id,
+                )
+                return
+        else:
+            original, mime_type = await _download_original(image.url)
+            source_sha256 = hashlib.sha256(original).hexdigest()
+            enhancement.source_sha256 = source_sha256
+            prepared_input, prepared_mime_type = await run_cpu_bound(
+                prepare_gemini_input,
+                original,
+                int(values["image_enhancement_input_max_dimension"]),
+            )
+            generated = await _generate_image(
+                prepared_input,
+                prepared_mime_type,
+                enhancement.model,
+                api_key,
+                prompt,
+            )
         optimized, width, height = await run_cpu_bound(
             _prepare_web_image,
             generated,
@@ -440,11 +503,26 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                 job.last_error = safe_error
                 enhancement.attempts = attempts
                 enhancement.last_error = safe_error
-                exhausted = attempts >= max_attempts or safe_error in NON_RETRYABLE_ERROR_CODES
+                provider_batch_active = bool(job.provider_batch_name) and safe_error in {
+                    "GEMINI_PROVIDER_UNAVAILABLE",
+                    "GEMINI_RATE_LIMITED",
+                } and not _batch_is_expired(job, int(values["image_enhancement_batch_max_age_hours"]))
+                if provider_batch_active:
+                    job.status = JOB_PROVIDER_PENDING
+                    job.available_at = _utcnow() + timedelta(
+                        seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
+                    )
+                    enhancement.status = STATUS_PROCESSING
+                    exhausted = False
+                else:
+                    if safe_error == "GEMINI_BATCH_FAILED":
+                        job.provider_batch_name = None
+                        job.provider_batch_submitted_at = None
+                    exhausted = attempts >= max_attempts or safe_error in NON_RETRYABLE_ERROR_CODES
                 if exhausted:
                     job.status = JOB_FAILED
                     enhancement.status = STATUS_FAILED
-                else:
+                elif not provider_batch_active:
                     job.status = STATUS_QUEUED
                     backoff_seconds = min(300, 15 * (2 ** max(0, attempts - 1)))
                     job.available_at = _utcnow() + timedelta(seconds=backoff_seconds)
@@ -514,6 +592,7 @@ async def process_one_available_job(db: AsyncSession, *, worker_cycle_id: str | 
                 ProductImageJob.available_at <= now,
                 or_(
                     ProductImageJob.status == STATUS_QUEUED,
+                    ProductImageJob.status == JOB_PROVIDER_PENDING,
                     and_(ProductImageJob.status == STATUS_PROCESSING, ProductImageJob.locked_until < now),
                 ),
             )
@@ -539,7 +618,8 @@ async def process_one_available_job(db: AsyncSession, *, worker_cycle_id: str | 
         return False
     job.status = STATUS_PROCESSING
     job.locked_until = now + timedelta(seconds=IMAGE_JOB_LEASE_SECONDS)
-    job.attempts += 1
+    if not job.provider_batch_name:
+        job.attempts += 1
     enhancement = await db.get(ProductImageEnhancement, job.enhancement_id)
     if enhancement is None:
         job.status = JOB_DONE

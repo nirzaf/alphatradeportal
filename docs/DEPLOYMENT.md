@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `041_responsive_image_derivatives`
+> **Backend migration head:** `042_gemini_batch_cost_controls`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -111,7 +111,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `041_responsive_image_derivatives`.
+The result must be `042_gemini_batch_cost_controls`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -228,7 +228,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `041_responsive_image_derivatives`.
+The migration query must return `042_gemini_batch_cost_controls`.
 
 Migration 033 is a data migration: it replaces legacy categories and assigns
 products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is

@@ -3,7 +3,7 @@
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
 > **Last code audit:** 2026-08-23
-> **Current backend migration head:** `041_responsive_image_derivatives`
+> **Current backend migration head:** `042_gemini_batch_cost_controls`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated
@@ -100,6 +100,7 @@ for release decisions.
 | [Code review](./CODE_REVIEW.md) | Historical review | Findings, dispositions, and remediation history |
 | [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md) | Historical audit | Ordering-phase architecture outcome |
 | [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md) | Historical audit with reusable checks | Viewport findings and authenticated browser recipe |
+| [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md) | Historical production-host audit | Point-in-time host posture and remediation evidence; re-verify live state before acting |
 
 ## Provider submission artifacts
 

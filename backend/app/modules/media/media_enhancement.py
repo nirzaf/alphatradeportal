@@ -20,10 +20,14 @@ from app.platform.storage.image_processing import (
     _prepare_web_image,
     _upload_optimized,
     delete_derived_asset,
+    poll_gemini_batch,
+    prepare_gemini_input,
+    submit_gemini_batch,
 )
 from app.platform.settings.runtime_values import get_gemini_api_key, get_runtime_values as get_values
 
 MEDIA_JOB_LEASE_SECONDS = 120
+JOB_PROVIDER_PENDING = "provider_pending"
 
 
 def _utcnow() -> datetime:
@@ -46,6 +50,8 @@ async def enqueue_media_asset(db: AsyncSession, asset: MediaAsset) -> None:
         job.locked_until = None
         job.attempts = 0
         job.last_error = None
+        job.provider_batch_name = None
+        job.provider_batch_submitted_at = None
     asset.enhancement_status = "queued"
     asset.enhancement_error = None
     await db.flush()
@@ -69,14 +75,77 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
     source_url = asset.public_url
     uploaded_url: str | None = None
     try:
-        original, mime_type = await _download_original(source_url)
-        generated = await _generate_image(
-            original,
-            mime_type,
-            str(values["image_enhancement_model"]),
-            await get_gemini_api_key(db),
-            str(values["image_enhancement_prompt"]),
-        )
+        api_key = await get_gemini_api_key(db)
+        if values["image_enhancement_batch_enabled"]:
+            if job.provider_batch_name:
+                submitted_at = job.provider_batch_submitted_at
+                if submitted_at is not None and submitted_at.tzinfo is None:
+                    submitted_at = submitted_at.replace(tzinfo=timezone.utc)
+                if submitted_at is not None and submitted_at + timedelta(
+                    hours=int(values["image_enhancement_batch_max_age_hours"])
+                ) <= _utcnow():
+                    job.provider_batch_name = None
+                    job.provider_batch_submitted_at = None
+                    raise ImageEnhancementError("GEMINI_BATCH_FAILED")
+                poll = await poll_gemini_batch(job.provider_batch_name, api_key)
+                if poll.pending:
+                    job.status = JOB_PROVIDER_PENDING
+                    job.available_at = _utcnow() + timedelta(
+                        seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
+                    )
+                    job.locked_until = None
+                    await db.commit()
+                    return
+                generated = poll.image
+                if generated is None:
+                    raise ImageEnhancementError("MODEL_RETURNED_NO_IMAGE")
+            else:
+                original, _mime_type = await _download_original(source_url)
+                prepared_input, prepared_mime_type = await run_cpu_bound(
+                    prepare_gemini_input,
+                    original,
+                    int(values["image_enhancement_input_max_dimension"]),
+                )
+                job.provider_batch_name = await submit_gemini_batch(
+                    prepared_input,
+                    prepared_mime_type,
+                    str(values["image_enhancement_model"]),
+                    api_key,
+                    str(values["image_enhancement_prompt"]),
+                    display_name=f"alphatrade-media-asset-{job.id}",
+                )
+                job.provider_batch_submitted_at = _utcnow()
+                job.status = JOB_PROVIDER_PENDING
+                job.available_at = _utcnow() + timedelta(
+                    seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
+                )
+                job.locked_until = None
+                await db.commit()
+                log_event(
+                    action="media.asset.enhancement.batch_submitted",
+                    status=202,
+                    level="INFO",
+                    message="Media asset enhancement batch submitted",
+                    component="media_enhancement",
+                    job_id=str(job_id),
+                    job_type="media_asset_enhancement",
+                    media_asset_id=asset_id,
+                )
+                return
+        else:
+            original, _mime_type = await _download_original(source_url)
+            prepared_input, prepared_mime_type = await run_cpu_bound(
+                prepare_gemini_input,
+                original,
+                int(values["image_enhancement_input_max_dimension"]),
+            )
+            generated = await _generate_image(
+                prepared_input,
+                prepared_mime_type,
+                str(values["image_enhancement_model"]),
+                api_key,
+                str(values["image_enhancement_prompt"]),
+            )
         prepared_webp, _, _ = await run_cpu_bound(
             _prepare_web_image,
             generated,
@@ -118,17 +187,39 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
         max_attempts = int(values["image_enhancement_max_attempts"])
         job.locked_until = None
         job.last_error = safe_error
-        exhausted = job.attempts >= max_attempts or safe_error in {
+        submitted_at = job.provider_batch_submitted_at
+        if submitted_at is not None and submitted_at.tzinfo is None:
+            submitted_at = submitted_at.replace(tzinfo=timezone.utc)
+        provider_batch_active = bool(job.provider_batch_name) and safe_error in {
+            "GEMINI_PROVIDER_UNAVAILABLE",
+            "GEMINI_RATE_LIMITED",
+        } and (
+            submitted_at is None
+            or submitted_at + timedelta(hours=int(values["image_enhancement_batch_max_age_hours"])) > _utcnow()
+        )
+        non_retryable = safe_error in {
             "GEMINI_AUTH_FAILED",
             "GEMINI_REQUEST_REJECTED",
             "SOURCE_IMAGE_INVALID",
             "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
             "MODEL_RETURNED_INVALID_IMAGE",
         }
+        if provider_batch_active:
+            job.status = JOB_PROVIDER_PENDING
+            job.available_at = _utcnow() + timedelta(
+                seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
+            )
+            asset.enhancement_status = "processing"
+            exhausted = False
+        else:
+            if safe_error == "GEMINI_BATCH_FAILED":
+                job.provider_batch_name = None
+                job.provider_batch_submitted_at = None
+            exhausted = job.attempts >= max_attempts or non_retryable
         if exhausted:
             job.status = "failed"
             asset.enhancement_status = "failed"
-        else:
+        elif not provider_batch_active:
             job.status = "queued"
             job.available_at = _utcnow() + timedelta(seconds=min(300, 15 * (2 ** max(0, job.attempts - 1))))
             asset.enhancement_status = "queued"
@@ -161,6 +252,7 @@ async def process_one_available_media_job() -> bool:
                     MediaAssetJob.available_at <= now,
                     or_(
                         MediaAssetJob.status == "queued",
+                        MediaAssetJob.status == JOB_PROVIDER_PENDING,
                         and_(MediaAssetJob.status == "processing", MediaAssetJob.locked_until < now),
                     ),
                 )
@@ -173,7 +265,8 @@ async def process_one_available_media_job() -> bool:
             return False
         job.status = "processing"
         job.locked_until = now + timedelta(seconds=MEDIA_JOB_LEASE_SECONDS)
-        job.attempts += 1
+        if not job.provider_batch_name:
+            job.attempts += 1
         asset = await db.get(MediaAsset, job.media_asset_id)
         if asset is None or asset.status != "active":
             job.status = "completed"

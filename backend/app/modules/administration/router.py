@@ -1099,7 +1099,7 @@ async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_adm
     pending = (await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "pending"))).scalar_one()
     outbox_failed = (await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "failed"))).scalar_one()
     queued = (await db.execute(select(func.count()).select_from(ProductImageJob).where(ProductImageJob.status == "queued"))).scalar_one()
-    processing = (await db.execute(select(func.count()).select_from(ProductImageJob).where(ProductImageJob.status == "processing"))).scalar_one()
+    processing = (await db.execute(select(func.count()).select_from(ProductImageJob).where(ProductImageJob.status.in_(("processing", "provider_pending"))))).scalar_one()
     failed = (await db.execute(select(func.count()).select_from(ProductImageEnhancement).where(ProductImageEnhancement.status == "failed"))).scalar_one()
     failure = (await db.execute(select(ProductImageEnhancement.last_error).where(ProductImageEnhancement.status == "failed", ProductImageEnhancement.last_error.is_not(None)).order_by(ProductImageEnhancement.updated_at.desc()).limit(1))).scalar_one_or_none()
     critical_checks = {key: value for key, value in checks.items() if key != "gemini" or values["image_enhancement_enabled"]}

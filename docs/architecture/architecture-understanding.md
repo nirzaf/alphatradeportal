@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
-> **Backend migration head:** `041_responsive_image_derivatives`
+> **Backend migration head:** `042_gemini_batch_cost_controls`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -213,7 +213,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`041_responsive_image_derivatives`**. Migration 025 adds
+The current Alembic head is **`042_gemini_batch_cost_controls`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;
@@ -234,7 +234,8 @@ catalog analytics, migration 035 adds portal feedback metadata, and migration
 036 adds private artifact metadata/status constraints. Migration 037 adds
 artifact expiry state, migration 038 adds query-shaped hot indexes, migration
 039 adds outbox claim ownership, migration 040 adds durable campaign fan-out,
-and migration 041 adds responsive-image metadata and cleanup.
+migration 041 adds responsive-image metadata and cleanup, and migration 042
+adds durable Gemini Batch API references and cost-optimized defaults.
 
 These database constraints complement, rather than replace, route and service
 validation. The database pool has configurable acquisition and connection
