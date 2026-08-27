@@ -100,6 +100,12 @@ boundary, and post-release evidence are maintained only in
 [DEPLOYMENT.md](./DEPLOYMENT.md). Do not manually copy source to `/opt/ckc`
 for a routine release.
 
+Once the health gates pass and rollback handling is disarmed, Production CD
+runs scoped best-effort storage maintenance. It cleans the idle dedicated CI
+Docker daemon and AlphaTrade-owned deployment leftovers only; it never performs
+a global prune on the shared VPS. Cleanup warnings remain visible in the CD log
+without turning an already healthy deployment into a rollback.
+
 ## Production incident evidence workflow
 
 `Production Incident Evidence` is independent of release authorization. It is

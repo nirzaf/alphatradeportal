@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, IconButton, isAbortError, localizeCategory, useLanguage } from "@alphatrade/shared";
 import type { ProductImageAsset } from "@alphatrade/shared";
 import { getProductDetail } from "@/api/catalog";
@@ -27,13 +27,14 @@ type Props = {
   productId: number;
   onClose: () => void;
   onEdit: (product: AdminProductDetail) => void;
+  openForReview?: boolean;
 };
 
 function imageUrlForAsset(asset: ProductImageAsset) {
   return asset.status === "approved" && asset.optimizedUrl ? asset.optimizedUrl : asset.originalUrl;
 }
 
-export default function ProductDetailModal({ productId, onClose, onEdit }: Props) {
+export default function ProductDetailModal({ productId, onClose, onEdit, openForReview = false }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const [product, setProduct] = useState<AdminProductDetail | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
@@ -41,6 +42,13 @@ export default function ProductDetailModal({ productId, onClose, onEdit }: Props
   const [copiedSku, setCopiedSku] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const reviewOpened = useRef(false);
+
+  useEffect(() => {
+    if (!openForReview || !product || reviewOpened.current) return;
+    reviewOpened.current = true;
+    onEdit(product);
+  }, [onEdit, openForReview, product]);
 
   useEffect(() => {
     const controller = new AbortController();

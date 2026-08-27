@@ -1,7 +1,7 @@
 # Performance architecture and operating contract
 
 > Documentation map: [README](./README.md)
-> Backend migration head: `042_gemini_batch_cost_controls`
+> Backend migration head: `043_mai_queue_notifications`
 
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from
@@ -24,8 +24,9 @@ invoice cache claims, media URL synchronization, and the exact Admin order
 search expression. Existing indexes remain until `pg_stat_user_indexes`
 confirms they are redundant after a normal traffic cycle. Migration 039 adds
 outbox claim ownership, migration 040 adds durable campaign fan-out, and the
-migration 041 adds responsive-image metadata and cleanup; the current head,
-migration 042, adds restart-safe Gemini Batch API references and cost controls.
+migration 041 adds responsive-image metadata and cleanup; migration 042 adds
+restart-safe Gemini Batch API references and cost controls; the current head,
+migration 043, adds durable MAI request throttling and requester ownership.
 
 ## API and query controls
 
@@ -109,7 +110,7 @@ The implementation was verified on 2026-08-27 against source baseline
 `8f65144900e6204dced0cb792261eaa5e4514e81`:
 
 - `npm run check:docs` passed with migration head
-  `042_gemini_batch_cost_controls`.
+  `043_mai_queue_notifications`.
 - `npm run check:api-contract` confirmed generated TypeScript matches the
   checked-in OpenAPI document.
 - `npm run test:ci` passed, including all production builds, incident-bridge

@@ -142,6 +142,11 @@ function readAdminQuery(params = new URLSearchParams(window.location.search)) {
       "active",
     catalogPage: Number(params.get("catalogPage") ?? "1") || 1,
     productId: Number(params.get("productId") ?? "") || null,
+    mediaAssetId: Number(params.get("mediaAssetId") ?? "") || null,
+    reviewImageId: Number(params.get("reviewImageId") ?? "") || null,
+    reviewIntent: params.get("reviewIntent") === "approve" || params.get("reviewIntent") === "reject"
+      ? params.get("reviewIntent") as "approve" | "reject"
+      : null,
   };
 }
 
@@ -1257,6 +1262,9 @@ function AdminDashboardContent({
             <small className="block text-[11px] text-purple-700 leading-tight">
               {t("manualImageEnhancementDesc")}
             </small>
+            <small className="mt-1 block text-[11px] font-semibold text-purple-800">
+              {t("enhancementQueueNotificationMessage")}
+            </small>
           </div>
           <IconButton
             className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
@@ -1894,7 +1902,7 @@ function AdminDashboardContent({
           />
         )}
 
-        {section === "media" && <MediaSection />}
+        {section === "media" && <MediaSection initialAssetId={queryState.mediaAssetId} />}
 
         {section === "manual" && <AdminUserManual onNavigate={setSection} />}
 
@@ -1942,6 +1950,7 @@ function AdminDashboardContent({
             {selectedProductId !== null && (
               <ProductDetailModal
                 productId={selectedProductId}
+                openForReview={Boolean(queryState.reviewImageId && queryState.reviewIntent)}
                 onClose={closeProductDetails}
                 onEdit={(product) => {
                   reopenProductIdAfterEdit.current = product.id;

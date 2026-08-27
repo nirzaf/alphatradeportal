@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-23
 >
-> **Expected migration head:** `042_gemini_batch_cost_controls`
+> **Expected migration head:** `043_mai_queue_notifications`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "042_gemini_batch_cost_controls"
+test "$(python3 scripts/migration_head.py)" = "043_mai_queue_notifications"
 ```
 
 The migration helper derives the single head from revision/down-revision

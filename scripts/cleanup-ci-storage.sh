@@ -6,6 +6,7 @@ dind_container="${CI_DIND_CONTAINER:-alphatrade-runners-ci-dind-1}"
 backup_dir="${DEPLOY_BACKUP_DIR:-/opt/ckc/deploy-backups}"
 retain_count="${DEPLOY_BACKUP_RETAIN_COUNT:-5}"
 max_lock_age="${CI_LOCK_MAX_AGE_SECONDS:-10800}"
+prune_all="${CI_STORAGE_PRUNE_ALL:-false}"
 
 exec 9>"$lock_file"
 if ! flock -n 9; then
@@ -15,6 +16,10 @@ fi
 
 if [[ ! "$dind_container" =~ ^alphatrade-runners-ci-dind-[0-9]+$ ]]; then
   echo '{"status":"error","reason":"invalid CI Docker container"}' >&2
+  exit 2
+fi
+if [[ "$prune_all" != "true" && "$prune_all" != "false" ]]; then
+  echo '{"status":"error","reason":"invalid prune mode"}' >&2
   exit 2
 fi
 
@@ -57,11 +62,21 @@ if docker inspect "$dind_container" >/dev/null 2>&1; then
   if [[ "$non_lock" == true || "$fresh_lock" == true ]]; then
     [[ -n "$skip_reason" ]] || skip_reason="active CI workload"
   else
-    docker exec "$dind_container" docker container prune -f --filter until=24h >/dev/null
-    docker exec "$dind_container" docker network prune -f --filter until=24h >/dev/null
+    if [[ "$prune_all" == "true" ]]; then
+      docker exec "$dind_container" docker container prune -f >/dev/null
+      docker exec "$dind_container" docker network prune -f >/dev/null
+    else
+      docker exec "$dind_container" docker container prune -f --filter until=24h >/dev/null
+      docker exec "$dind_container" docker network prune -f --filter until=24h >/dev/null
+    fi
     docker exec "$dind_container" docker volume prune -a -f --filter 'label!=com.alphatrade.ci.preserve=true' >/dev/null
-    docker exec "$dind_container" docker image prune -a -f --filter until=24h >/dev/null
-    docker exec "$dind_container" docker builder prune -a -f --filter until=24h --keep-storage 10GB >/dev/null
+    if [[ "$prune_all" == "true" ]]; then
+      docker exec "$dind_container" docker image prune -a -f >/dev/null
+      docker exec "$dind_container" docker builder prune -a -f >/dev/null
+    else
+      docker exec "$dind_container" docker image prune -a -f --filter until=24h >/dev/null
+      docker exec "$dind_container" docker builder prune -a -f --filter until=24h --keep-storage 10GB >/dev/null
+    fi
     docker_cleanup="success"
   fi
 else

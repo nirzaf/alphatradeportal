@@ -34,7 +34,7 @@ import {
   X,
 } from "lucide-react";
 
-export default function MediaSection() {
+export default function MediaSection({ initialAssetId = null }: { initialAssetId?: number | null }) {
   const { t, language, formatDate } = useLanguage();
 
   const [items, setItems] = useState<MediaAssetItem[]>([]);
@@ -68,6 +68,17 @@ export default function MediaSection() {
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
+
+  useEffect(() => {
+    if (!initialAssetId) return;
+    let active = true;
+    getMediaAsset(initialAssetId)
+      .then((asset) => {
+        if (active) setSelectedAsset(asset);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [initialAssetId]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchAssets = useCallback(async (pageNum = 1) => {
@@ -231,6 +242,8 @@ export default function MediaSection() {
       const updated = await enhanceMediaAsset(id);
       setSelectedAsset(updated);
       setItems(curr => curr.map(item => item.id === updated.id ? updated : item));
+      setSyncMessage(t("enhancementQueueNotificationMessage"));
+      setTimeout(() => setSyncMessage(""), 6000);
     } catch (err) {
       if (isAbortError(err)) return;
       setEnhanceError(err instanceof Error ? err.message : t("unableQueueImageEnhancements"));

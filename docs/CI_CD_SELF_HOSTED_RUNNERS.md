@@ -214,12 +214,23 @@ automate this evidence.
 Each CI job sets a unique `alphatrade-ci-<run>-<job>` Compose project and keeps
 a labeled workload sentinel running while Docker-backed work is active. The
 always-run teardown calls `scripts/cleanup-ci-run.sh`, which removes only that
-job's test stack, volumes, sentinel, and Compose-labeled images. The host's
-daily `alphatrade-storage-maintenance.timer` operates only inside the dedicated
-`ci-dind` daemon, refuses to prune while a live workload is present, removes
-stale sentinels and disposable test containers after three hours, prunes
-unused dedicated-daemon containers, networks, volumes and aged images, and
-keeps 10 GiB of BuildKit cache. It never prunes the shared host Docker daemon.
+job's test stack, volumes, sentinel, and Compose-labeled images. After removing
+its own sentinel, it fully prunes unused images and BuildKit cache only when no
+other container remains in that isolated Docker daemon. A concurrent job makes
+the cache phase skip safely. The host's daily
+`alphatrade-storage-maintenance.timer` is the fallback: it operates only inside
+the dedicated `ci-dind` daemon, refuses to prune while a live workload is
+present, removes stale sentinels and disposable test containers after three
+hours, prunes unused dedicated-daemon resources older than 24 hours, and keeps
+10 GiB of BuildKit cache. It never prunes the shared host Docker daemon.
+
+After a production deployment passes all release and public health gates,
+`scripts/cleanup-post-deploy-storage.sh` runs as best-effort maintenance. It
+requests an idle-only full cleanup of the VPS's dedicated CI daemon, applies
+five-release source-backup retention, removes only exited `ckc` one-shot helper
+containers, and removes only unreferenced dangling images labeled for the
+`ckc` Compose project. It does not globally prune the shared production Docker
+daemon and cannot roll back an already healthy release if cleanup fails.
 
 ## Reproducibility caveat
 

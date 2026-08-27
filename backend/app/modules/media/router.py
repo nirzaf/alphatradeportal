@@ -25,7 +25,12 @@ from app.modules.catalog.public import Product, ProductImage, ProductImageEnhanc
 from app.platform.auth.access import Admin, require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.observability.observability import log_event
-from app.platform.settings.runtime_values import get_gemini_api_key, get_runtime_values as get_values
+from app.platform.settings.runtime_values import (
+    get_gemini_api_key,
+    get_image_provider_api_key,
+    get_runtime_values as get_values,
+)
+from app.platform.storage.mai_image import supports_batch_image
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.storage.image_processing import delete_derived_asset
 from app.modules.media.media_enhancement import enqueue_media_asset
@@ -420,14 +425,19 @@ async def enhance_media_asset(
         raise HTTPException(status_code=404, detail="Media asset not found")
 
     values = await get_values(db)
-    api_key = await get_gemini_api_key(db)
+    model = str(values.get("image_enhancement_model", settings.gemini_model))
+    api_key = (
+        await get_gemini_api_key(db)
+        if supports_batch_image(model)
+        else await get_image_provider_api_key(db, model)
+    )
     if not values.get("image_enhancement_enabled") or not api_key:
         raise HTTPException(status_code=400, detail="AI image enhancement is not enabled or configured")
 
     if asset.enhancement_status in {"queued", "processing"}:
         return _format_media_out(asset)
 
-    await enqueue_media_asset(db, asset)
+    await enqueue_media_asset(db, asset, requested_by=admin.id)
     await db.commit()
 
     await record_audit_event(

@@ -434,7 +434,7 @@ in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `042_gemini_batch_cost_controls`. Migration 013 adds
+- The backend schema head is `043_mai_queue_notifications`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -494,3 +494,10 @@ buyer catalog with a default page size of 24 and `nextCursor`/`hasMore` fields;
 it is intentionally optimized for the responsive product grid rather than the
 10-row administrative tables. Super Admin database records default to 25 and
 logs use bounded cursor queries for live polling and export.
+`GET /api/v1/super-admin/settings` also returns a credential-safe
+`image_enhancement_providers` catalog. Each provider exposes its identifier,
+display label, configured/not-configured state, Batch capability, request-start
+interval, and registered model identifiers; it never returns API keys or token
+material. `PATCH /api/v1/super-admin/settings` accepts the registered
+`image_enhancement_model` as the default for newly queued jobs. Jobs already in
+the queue retain the model persisted when they were created.

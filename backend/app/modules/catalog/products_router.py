@@ -1067,7 +1067,13 @@ async def queue_image_enhancements(
         if image.id in selected_image_ids and image.enhancement is not None
     }
     is_retry = body.force and bool(selected_statuses & {"failed", "paused"})
-    queued = await enqueue_product_images(db, product_id, image_ids=selected_ids, force=body.force)
+    queued = await enqueue_product_images(
+        db,
+        product_id,
+        image_ids=selected_ids,
+        force=body.force,
+        requested_by=admin.id,
+    )
     await record_audit_event(
         db,
         event_type=(
@@ -1083,7 +1089,12 @@ async def queue_image_enhancements(
         new={"image_ids": sorted(selected_image_ids), "queued": queued},
         request_id=request.headers.get("x-request-id"),
     )
-    return {"ok": True, "queued": queued, "items": await enhancement_status(db, product_id)}
+    return {
+        "ok": True,
+        "queued": queued,
+        "message": "Image enhancement queued. You will be notified when it is ready for review.",
+        "items": await enhancement_status(db, product_id),
+    }
 
 
 class ImageEnhancementReviewRequest(BaseModel):

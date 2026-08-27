@@ -30,6 +30,7 @@ def _configured_secrets() -> tuple[str, ...]:
         settings.rustfs_access_key,
         settings.rustfs_secret_key,
         settings.gemini_api_key,
+        settings.azure_mai_api_key,
         settings.runtime_settings_encryption_key,
         settings.invoice_signing_secret,
     )

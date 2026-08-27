@@ -11,7 +11,9 @@ from app.platform.concurrency import run_cpu_bound
 from sqlalchemy.orm import joinedload
 
 from app.platform.database.database import async_session
+from app.platform.settings.config import settings
 from app.modules.media.models import MediaAsset, MediaAssetJob
+from app.platform.notification_hooks import publish_image_enhancement_ready
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
 from app.platform.storage.image_processing import (
     ImageEnhancementError,
@@ -22,9 +24,19 @@ from app.platform.storage.image_processing import (
     delete_derived_asset,
     poll_gemini_batch,
     prepare_gemini_input,
+    prepare_image_provider_input,
     submit_gemini_batch,
 )
-from app.platform.settings.runtime_values import get_gemini_api_key, get_runtime_values as get_values
+from app.platform.storage.image_provider_registry import (
+    requires_committed_rate_limit,
+    supports_batch_image,
+)
+from app.platform.storage.image_provider_rate_limit import reserve_image_provider_slot
+from app.platform.settings.runtime_values import (
+    get_gemini_api_key,
+    get_image_provider_api_key,
+    get_runtime_values as get_values,
+)
 
 MEDIA_JOB_LEASE_SECONDS = 120
 JOB_PROVIDER_PENDING = "provider_pending"
@@ -34,7 +46,19 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-async def enqueue_media_asset(db: AsyncSession, asset: MediaAsset) -> None:
+def _prepare_provider_input(data: bytes, max_dimension: int, model: str) -> tuple[bytes, str]:
+    if supports_batch_image(model):
+        return prepare_gemini_input(data, max_dimension)
+    return prepare_image_provider_input(data, max_dimension, model)
+
+
+async def _get_provider_api_key(db: AsyncSession, model: str) -> str:
+    if supports_batch_image(model):
+        return await get_gemini_api_key(db)
+    return await get_image_provider_api_key(db, model)
+
+
+async def enqueue_media_asset(db: AsyncSession, asset: MediaAsset, *, requested_by: int | None = None) -> None:
     """Create or reset the single durable job associated with an asset."""
     job = (
         await db.execute(
@@ -42,7 +66,12 @@ async def enqueue_media_asset(db: AsyncSession, asset: MediaAsset) -> None:
         )
     ).scalar_one_or_none()
     if job is None:
-        job = MediaAssetJob(media_asset_id=asset.id, status="queued", available_at=_utcnow())
+        job = MediaAssetJob(
+            media_asset_id=asset.id,
+            status="queued",
+            available_at=_utcnow(),
+            requested_by=requested_by,
+        )
         db.add(job)
     else:
         job.status = "queued"
@@ -52,6 +81,7 @@ async def enqueue_media_asset(db: AsyncSession, asset: MediaAsset) -> None:
         job.last_error = None
         job.provider_batch_name = None
         job.provider_batch_submitted_at = None
+        job.requested_by = requested_by
     asset.enhancement_status = "queued"
     asset.enhancement_error = None
     await db.flush()
@@ -75,8 +105,9 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
     source_url = asset.public_url
     uploaded_url: str | None = None
     try:
-        api_key = await get_gemini_api_key(db)
-        if values["image_enhancement_batch_enabled"]:
+        model = str(values["image_enhancement_model"])
+        api_key = await _get_provider_api_key(db, model)
+        if values["image_enhancement_batch_enabled"] and supports_batch_image(model):
             if job.provider_batch_name:
                 submitted_at = job.provider_batch_submitted_at
                 if submitted_at is not None and submitted_at.tzinfo is None:
@@ -102,14 +133,15 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
             else:
                 original, _mime_type = await _download_original(source_url)
                 prepared_input, prepared_mime_type = await run_cpu_bound(
-                    prepare_gemini_input,
+                    _prepare_provider_input,
                     original,
                     int(values["image_enhancement_input_max_dimension"]),
+                    model,
                 )
                 job.provider_batch_name = await submit_gemini_batch(
                     prepared_input,
                     prepared_mime_type,
-                    str(values["image_enhancement_model"]),
+                    model,
                     api_key,
                     str(values["image_enhancement_prompt"]),
                     display_name=f"alphatrade-media-asset-{job.id}",
@@ -135,14 +167,26 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
         else:
             original, _mime_type = await _download_original(source_url)
             prepared_input, prepared_mime_type = await run_cpu_bound(
-                prepare_gemini_input,
+                _prepare_provider_input,
                 original,
                 int(values["image_enhancement_input_max_dimension"]),
+                model,
             )
+            next_slot = await reserve_image_provider_slot(db, model)
+            if next_slot is not None:
+                job.status = "queued"
+                job.available_at = next_slot
+                job.locked_until = None
+                job.attempts = max(0, job.attempts - 1)
+                asset.enhancement_status = "queued"
+                await db.commit()
+                return
+            if requires_committed_rate_limit(model):
+                await db.commit()
             generated = await _generate_image(
                 prepared_input,
                 prepared_mime_type,
-                str(values["image_enhancement_model"]),
+                model,
                 api_key,
                 str(values["image_enhancement_prompt"]),
             )
@@ -160,6 +204,15 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
         job.status = "completed"
         job.locked_until = None
         job.last_error = None
+        await publish_image_enhancement_ready(
+            db,
+            requested_by=job.requested_by,
+            entity_type="media_asset",
+            entity_id=asset.id,
+            original_url=asset.public_url,
+            enhanced_url=uploaded_url,
+            label=asset.title or asset.filename,
+        )
         await db.commit()
         if previous_candidate and previous_candidate != uploaded_url:
             await delete_derived_asset(previous_candidate)
@@ -242,7 +295,8 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
 async def process_one_available_media_job() -> bool:
     async with async_session() as db:
         values = await get_values(db)
-        if not values["image_enhancement_enabled"] or not await get_gemini_api_key(db):
+        model = str(values["image_enhancement_model"])
+        if not values["image_enhancement_enabled"] or not await _get_provider_api_key(db, model):
             return False
         now = _utcnow()
         job = (

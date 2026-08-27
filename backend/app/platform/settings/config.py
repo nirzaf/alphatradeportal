@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     deployed_at: str = "unknown"
     base_domain: str = "localhost"
     buyer_base_url: str = ""
+    admin_base_url: str = ""
     super_admin_base_url: str = ""
     feedback_notification_email: str = "quadrtate.lk@gmail.com"
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
@@ -93,7 +94,7 @@ class Settings(BaseSettings):
     # Gemini image enhancement. The API key is supplied only through deployment secrets.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite-image"
-    gemini_allowed_models: str = "gemini-3.1-flash-lite-image,gemini-3.1-flash-image"
+    gemini_allowed_models: str = "gemini-3.1-flash-lite-image,gemini-3.1-flash-image,mai-image-2-5-flash"
     gemini_prompt_version: str = "product-white-background-v1"
     gemini_worker_enabled: bool = True
     gemini_batch_enabled: bool = True
@@ -104,6 +105,10 @@ class Settings(BaseSettings):
     gemini_request_timeout_seconds: int = 120
     gemini_output_size: int = 1024
     gemini_output_quality: int = 88
+    azure_mai_endpoint: str = "https://mfmfazrinnew-resource.services.ai.azure.com"
+    azure_mai_deployment_name: str = "mai-image-2-5-flash"
+    azure_mai_api_key: str = ""
+    azure_mai_use_entra_id: bool = False
     runtime_settings_encryption_key: str = ""
     invoice_signing_secret: str = ""
     recovery_controller_socket: str = "/run/alphatrade/recovery-controller.sock"
@@ -126,6 +131,14 @@ class Settings(BaseSettings):
     def gemini_allowed_model_list(self) -> list[str]:
         return [model.strip() for model in self.gemini_allowed_models.split(",") if model.strip()]
 
+    def is_mai_image_model(self, model: str) -> bool:
+        from app.platform.storage.image_provider_registry import image_provider_for_model
+
+        try:
+            return image_provider_for_model(model).id == "azure-mai"
+        except ValueError:
+            return model == self.azure_mai_deployment_name
+
     @property
     def buyer_portal_url(self) -> str:
         if self.buyer_base_url:
@@ -135,6 +148,14 @@ class Settings(BaseSettings):
         if self.environment.lower() == "production":
             return "https://alphatradecentre.com"
         return "http://localhost:5173"
+
+    @property
+    def admin_portal_url(self) -> str:
+        if self.admin_base_url:
+            return self.admin_base_url.rstrip("/")
+        if self.base_domain and self.base_domain not in ("localhost", "127.0.0.1"):
+            return f"https://admin.{self.base_domain}"
+        return "http://localhost:5174"
 
     @property
     def super_admin_portal_url(self) -> str:
@@ -152,6 +173,11 @@ class Settings(BaseSettings):
             raise ValueError("MIN_IMAGE_DIMENSION_PX must be at least 1")
         if self.max_image_dimension_px < self.min_image_dimension_px:
             raise ValueError("MAX_IMAGE_DIMENSION_PX must be greater than or equal to MIN_IMAGE_DIMENSION_PX")
+        mai_endpoint = self.azure_mai_endpoint.strip().rstrip("/")
+        if not re.fullmatch(r"https://[a-z0-9-]+\.services\.ai\.azure\.com", mai_endpoint):
+            raise ValueError("AZURE_MAI_ENDPOINT must be an HTTPS Microsoft Foundry resource endpoint")
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,127}", self.azure_mai_deployment_name):
+            raise ValueError("AZURE_MAI_DEPLOYMENT_NAME must be a bounded deployment name")
         if self.worker_group not in {"all", "core", "notification", "media", "maintenance"}:
             raise ValueError("WORKER_GROUP must be one of: all, core, notification, media, maintenance")
         if not re.fullmatch(r"[a-zA-Z0-9_.-]{3,63}", self.database_application_name):

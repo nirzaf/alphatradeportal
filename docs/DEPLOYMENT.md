@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `042_gemini_batch_cost_controls`
+> **Backend migration head:** `043_mai_queue_notifications`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -111,7 +111,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `042_gemini_batch_cost_controls`.
+The result must be `043_mai_queue_notifications`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -157,9 +157,13 @@ The deployment wrapper performs these operations:
     before dependent services become available.
 12. Performs the automated health gates below.
 13. After readiness succeeds and automatic rollback is no longer required,
-    keeps the five newest valid `pre-<sha>.tar.gz` source snapshots and removes
-    older deployment source archives. Database, media, secrets, certificates,
-    and unrelated files are never retention targets.
+    runs scoped best-effort storage maintenance: it keeps the five newest valid
+    `pre-<sha>.tar.gz` source snapshots, fully prunes the idle dedicated CI
+    Docker daemon, and removes only exited `ckc` one-shot helpers and
+    unreferenced dangling `ckc` images. A maintenance failure is reported but
+    does not roll back a healthy release. Database, media, secrets,
+    certificates, shared-host build cache, L4L resources, and unrelated files
+    are never retention targets.
 
 The protected `rsync --delete` is intentional: it removes obsolete tracked
 source while preserving production-only secrets, backups, certificates, and
@@ -228,7 +232,16 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `042_gemini_batch_cost_controls`.
+The migration query must return `043_mai_queue_notifications`.
+
+Microsoft Foundry MAI image editing is optional and deployment-secret owned.
+Configure `AZURE_MAI_ENDPOINT`, `AZURE_MAI_DEPLOYMENT_NAME`, and either
+`AZURE_MAI_API_KEY` or `AZURE_MAI_USE_ENTRA_ID=true`. API-key files must remain
+mode `600` and outside source control. Entra mode uses `DefaultAzureCredential`
+with the `https://cognitiveservices.azure.com/.default` scope, so the host must
+provide a supported managed-identity or service-principal credential chain.
+The allowlist must include the exact deployment name. MAI 2.5 Flash jobs use
+`/mai/v1/images/edits`; they do not enter the Gemini Batch API lifecycle.
 
 Migration 033 is a data migration: it replaces legacy categories and assigns
 products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is
