@@ -106,9 +106,7 @@ export default function AdminHeader({
             />
             {t("allSystemsOperational")}
           </span>
-          <span className="[&_select]:min-w-[84px] [&_select]:px-2 [&_select]:pr-6 sm:[&_select]:min-w-[100px] sm:[&_select]:px-3 sm:[&_select]:pr-7.5">
-            <LanguageSwitcher />
-          </span>
+          <LanguageSwitcher compact />
           <Tooltip label={t("notifications")}>
             <button
               className="relative size-10 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand"
