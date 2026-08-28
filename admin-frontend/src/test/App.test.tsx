@@ -99,6 +99,10 @@ describe("admin application workflows", () => {
   it("keeps a labeled logout action visible in the compact header", () => {
     render(<LanguageProvider><App /></LanguageProvider>);
 
+    const header = screen.getByRole("banner");
+    expect(header.className).toContain("flex-nowrap");
+    expect(header.className).not.toContain("flex-wrap");
+
     const logoutButton = screen.getByRole("button", { name: "Logout" });
     expect(logoutButton.textContent).toContain("Logout");
     expect(logoutButton.className).toContain("shrink-0");
