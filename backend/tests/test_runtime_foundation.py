@@ -71,6 +71,11 @@ class RuntimeSession(FakeSession):
         return self.results.pop(0)
 
 
+class MappingResult(FakeResult):
+    def mappings(self):
+        return self
+
+
 @pytest.mark.parametrize(
     ("key", "valid", "invalid_values"),
     [
@@ -154,6 +159,101 @@ async def test_runtime_settings_fall_back_to_environment_and_expose_maintenance(
 
     assert await runtime_settings.get_gemini_api_key(session) == "environment-key"
     assert await runtime_settings.buyer_writes_blocked(session) is True
+
+
+@pytest.mark.asyncio
+async def test_active_mai_provider_uses_encrypted_runtime_secret_before_environment(monkeypatch):
+    monkeypatch.setattr(settings, "azure_mai_api_key", "environment-mai-key")
+    session = RuntimeSession([FakeResult(value=encrypt_secret("stored-mai-key"))])
+
+    assert await platform_runtime_values.get_image_provider_api_key(
+        session,
+        "mai-image-2-5-flash",
+    ) == "stored-mai-key"
+
+
+@pytest.mark.asyncio
+async def test_active_mai_provider_falls_back_to_environment_secret(monkeypatch):
+    monkeypatch.setattr(settings, "azure_mai_api_key", "environment-mai-key")
+    session = RuntimeSession([FakeResult(value=None)])
+
+    assert await platform_runtime_values.get_image_provider_api_key(
+        session,
+        "mai-image-2-5-flash",
+    ) == "environment-mai-key"
+
+
+@pytest.mark.asyncio
+async def test_platform_runtime_values_report_encrypted_mai_secret_as_configured(monkeypatch):
+    monkeypatch.setattr(settings, "azure_mai_api_key", "")
+    monkeypatch.setattr(settings, "azure_mai_use_entra_id", False)
+    monkeypatch.setattr(platform_runtime_values, "_settings_provider", None)
+    session = RuntimeSession(
+        [
+            MappingResult(
+                rows=[
+                    {"key": "image_enhancement_model", "value": "mai-image-2-5-flash"},
+                    {"key": "image_enhancement_api_key", "value": encrypt_secret("stored-mai-key")},
+                ]
+            )
+        ]
+    )
+
+    values = await platform_runtime_values.get_runtime_values(session)
+
+    assert values["image_enhancement_api_key_configured"] is True
+
+
+@pytest.mark.asyncio
+async def test_platform_runtime_values_report_encrypted_gemini_secret_as_configured(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(platform_runtime_values, "_settings_provider", None)
+    session = RuntimeSession(
+        [
+            MappingResult(
+                rows=[
+                    {"key": "image_enhancement_api_key", "value": encrypt_secret("stored-gemini-key")},
+                ]
+            )
+        ]
+    )
+
+    values = await platform_runtime_values.get_runtime_values(session)
+
+    assert values["image_enhancement_api_key_configured"] is True
+
+
+@pytest.mark.asyncio
+async def test_active_gemini_provider_uses_the_shared_runtime_secret(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "environment-gemini-key")
+    session = RuntimeSession([FakeResult(value=None)])
+
+    assert await platform_runtime_values.get_image_provider_api_key(
+        session,
+        settings.gemini_allowed_model_list[0],
+    ) == "environment-gemini-key"
+
+
+@pytest.mark.asyncio
+async def test_runtime_status_marks_mai_configured_when_active_secret_is_stored(monkeypatch):
+    monkeypatch.setattr(settings, "azure_mai_api_key", "")
+    monkeypatch.setattr(settings, "azure_mai_use_entra_id", False)
+    model = SystemSetting(key="image_enhancement_model", value_json="mai-image-2-5-flash")
+    secret = SystemSetting(
+        key="image_enhancement_api_key",
+        value_json=encrypt_secret("stored-mai-key"),
+    )
+    session = RuntimeSession(
+        [
+            FakeResult(rows=[model, secret]),
+            FakeResult(rows=[model]),
+        ]
+    )
+
+    values = await runtime_settings.get_values(session)
+
+    assert values["image_enhancement_model"] == "mai-image-2-5-flash"
+    assert values["image_enhancement_api_key_configured"] is True
 
 
 def test_runtime_secret_round_trip_and_safe_rejection():
