@@ -170,6 +170,7 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
     sibling_cancelled = False
     dispose_called = False
     registered_provider = None
+    registered_enhancement_notifier = None
 
     async def failing_worker(*_args, **_kwargs):
         await asyncio.sleep(0.01)
@@ -193,6 +194,10 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
         nonlocal registered_provider
         registered_provider = provider
 
+    def fake_register_image_enhancement_notifier(notifier):
+        nonlocal registered_enhancement_notifier
+        registered_enhancement_notifier = notifier
+
     monkeypatch.setattr(root_worker, "outbox_flush_loop", failing_worker)
     monkeypatch.setattr(root_worker, "campaign_fanout_worker_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "image_enhancement_worker_loop", sibling_worker)
@@ -205,6 +210,11 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
     monkeypatch.setattr(root_worker, "catalog_analytics_cleanup_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "feedback_artifact_cleanup_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "register_settings_provider", fake_register_settings_provider)
+    monkeypatch.setattr(
+        root_worker,
+        "register_image_enhancement_notifier",
+        fake_register_image_enhancement_notifier,
+    )
     monkeypatch.setattr(root_worker, "engine", MockEngine())
 
     with pytest.raises(ExceptionGroup) as exc_info:
@@ -213,6 +223,7 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
     assert sibling_cancelled is True
     assert dispose_called is True
     assert registered_provider is root_worker.get_values
+    assert registered_enhancement_notifier is root_worker.notify_image_enhancement_ready
     assert any(isinstance(e, ValueError) and "Fatal worker error" in str(e) for e in exc_info.value.exceptions)
 
 

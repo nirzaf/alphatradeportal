@@ -18,6 +18,7 @@ from app.modules.media.router import (
     enhance_media_asset,
     get_media_asset,
     list_media_assets,
+    review_media_enhancement,
     update_media_asset,
 )
 from .conftest import FakeResult, FakeSession, make_user
@@ -185,6 +186,43 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
     assert queued.enhancementStatus == "queued"
     assert events[:2] == ["format", "commit"]
     assert db.results == []
+
+
+@pytest.mark.asyncio
+async def test_review_media_enhancement_formats_response_before_commit(monkeypatch):
+    asset = make_media_asset(id=5)
+    asset.enhanced_url = "https://cdn.example/media/5-enhanced.webp"
+    asset.enhancement_status = "ready"
+    db = FakeSession([FakeResult(asset)])
+    events: list[str] = []
+    request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/5/enhance/apply", "headers": []})
+    monkeypatch.setattr(media, "record_audit_event", AsyncMock())
+    original_format = media._format_media_out
+
+    def record_format(reviewed_asset, *args, **kwargs):
+        events.append("format")
+        return original_format(reviewed_asset, *args, **kwargs)
+
+    original_commit = db.commit
+
+    async def record_commit():
+        events.append("commit")
+        await original_commit()
+
+    monkeypatch.setattr(media, "_format_media_out", record_format)
+    monkeypatch.setattr(db, "commit", record_commit)
+
+    reviewed = await review_media_enhancement(
+        5,
+        MediaEnhanceReviewRequest(decision="approve"),
+        request,
+        BackgroundTasks(),
+        db,
+        make_user(role="admin"),
+    )
+
+    assert reviewed.enhancementStatus == "approved"
+    assert events[:2] == ["format", "commit"]
 
 
 @pytest.mark.asyncio

@@ -8,12 +8,14 @@ from app.modules.administration.worker import campaign_fanout_worker_loop
 from app.modules.catalog.worker import image_enhancement_worker_loop, image_variant_worker_loop, product_upload_worker_loop
 from app.modules.media.worker import media_enhancement_worker_loop
 from app.modules.notifications.worker import mail_transaction_cleanup_loop, outbox_flush_loop
+from app.modules.notifications.public import notify_image_enhancement_ready
 from app.modules.analytics.worker import catalog_analytics_cleanup_loop
 from app.modules.feedback.worker import feedback_artifact_cleanup_loop
 from app.modules.orders.worker import invoice_cleanup_worker_loop, reservation_expiry_worker_loop
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import register_settings_provider
+from app.platform.notification_hooks import register_image_enhancement_notifier
 from app.platform.http.client import close_http_clients
 from app.platform.concurrency import close_cpu_executor
 
@@ -57,6 +59,11 @@ def _worker_loops():
 async def main() -> None:
     """Run all background worker loops supervised under an asyncio.TaskGroup."""
     register_settings_provider(get_values)
+    # Enhancement jobs complete inside the dedicated media worker rather than
+    # the FastAPI process. Register the same application-owned notifier here so
+    # successful product and Media Gallery jobs create the promised in-app
+    # review notification and email before their transaction commits.
+    register_image_enhancement_notifier(notify_image_enhancement_ready)
     stop_requested = asyncio.Event()
     loop = asyncio.get_running_loop()
     for shutdown_signal in (signal.SIGTERM, signal.SIGINT):
