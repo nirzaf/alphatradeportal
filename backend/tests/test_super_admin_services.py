@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from unittest.mock import AsyncMock
 from fastapi import HTTPException
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -48,6 +49,56 @@ class FakeHttpClient:
     async def post(self, url, **kwargs):
         self.calls.append((url, kwargs))
         return FakeResponse(self.status_code)
+
+
+@pytest.mark.asyncio
+async def test_system_health_reports_image_provider_configuration_for_enabled_and_disabled_states(monkeypatch):
+    class HealthResponse:
+        is_success = True
+        status_code = 200
+
+    class HealthClient:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, _url):
+            return HealthResponse()
+
+    monkeypatch.setattr(administration_router.httpx, "AsyncClient", HealthClient)
+    monkeypatch.setattr(
+        administration_router,
+        "get_image_provider_api_key",
+        AsyncMock(return_value="configured-key"),
+    )
+
+    base_values = {
+        "image_enhancement_model": "gemini-3.1-flash-lite-image",
+        "image_enhancement_enabled": True,
+    }
+    enabled_db = FakeSession([FakeResult(value=0) for _ in range(6)])
+    monkeypatch.setattr(administration_router, "get_values", AsyncMock(return_value=base_values))
+    enabled = await administration_router.system_health(enabled_db, make_user(role="super_admin"))
+    assert enabled["checks"]["gemini"] == "configured"
+
+    disabled_db = FakeSession([FakeResult(value=0) for _ in range(6)])
+    monkeypatch.setattr(
+        administration_router,
+        "get_values",
+        AsyncMock(
+            return_value={
+                "image_enhancement_model": "gemini-3.1-flash-lite-image",
+                "image_enhancement_enabled": False,
+            }
+        ),
+    )
+    disabled = await administration_router.system_health(disabled_db, make_user(role="super_admin"))
+    assert disabled["checks"]["gemini"] == "disabled"
 
 
 def test_confirmation_is_trimmed_case_insensitive_and_rejects_mismatch():
