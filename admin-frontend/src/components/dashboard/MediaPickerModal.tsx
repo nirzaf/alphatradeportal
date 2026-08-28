@@ -3,6 +3,7 @@ import { Dialog, useLanguage } from "@alphatrade/shared";
 import type { MediaAssetItem } from "@alphatrade/shared";
 import { listMediaAssets, uploadMediaFiles } from "@/api/media";
 import CameraCaptureModal from "./CameraCaptureModal";
+import EnhancementProgressIndicator, { isEnhancementInProgress } from "./EnhancementProgressIndicator";
 import { Camera, Check, Filter, Image as ImageIcon, Plus, Search, Sparkles, Upload } from "lucide-react";
 
 type Props = {
@@ -250,6 +251,9 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                       >
                         <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
                           <img src={activeUrl} alt={item.altText || item.title || item.filename} className="size-full object-cover" width={640} height={640} loading="lazy" />
+                          {isEnhancementInProgress(item.enhancementStatus) && (
+                            <EnhancementProgressIndicator status={item.enhancementStatus} />
+                          )}
                           {item.enhancedUrl && (
                             <span className="absolute top-1 left-1 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center" aria-label={t("enhancedBadge")}>
                               <Sparkles size={11} aria-hidden="true" />

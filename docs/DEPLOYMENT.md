@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `043_mai_queue_notifications`
+> **Backend migration head:** `044_image_model_provenance`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -111,7 +111,7 @@ Before pushing to `main`:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The result must be `043_mai_queue_notifications`.
+The result must be `044_image_model_provenance`.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -232,7 +232,7 @@ docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-work
 "${COMPOSE[@]}" logs --no-color --tail=100 worker
 ```
 
-The migration query must return `043_mai_queue_notifications`.
+The migration query must return `044_image_model_provenance`.
 
 Microsoft Foundry MAI image editing is optional and deployment-secret owned.
 Configure `AZURE_MAI_ENDPOINT`, `AZURE_MAI_DEPLOYMENT_NAME`, and either

@@ -87,6 +87,39 @@ class ImageEnhancementUsageOut(BaseModel):
     daily: list[ImageEnhancementUsageDay]
 
 
+class ImageEnhancementAuditItemOut(BaseModel):
+    source_type: Literal["product", "media"] = Field(alias="sourceType")
+    image_id: int = Field(alias="imageId")
+    job_id: int | None = Field(default=None, alias="jobId")
+    label: str
+    original_url: str = Field(alias="originalUrl")
+    output_url: str | None = Field(default=None, alias="outputUrl")
+    candidate_url: str | None = Field(default=None, alias="candidateUrl")
+    requested_model: str | None = Field(default=None, alias="requestedModel")
+    executed_model: str | None = Field(default=None, alias="executedModel")
+    provider_model: str | None = Field(default=None, alias="providerModel")
+    provider: str | None = None
+    model_verification_status: Literal["pending", "verified", "unverified", "mismatch"] = Field(
+        alias="modelVerificationStatus"
+    )
+    model_verification_methods: list[str] = Field(default_factory=list, alias="modelVerificationMethods")
+    status: str
+    attempts: int
+    last_error: str | None = Field(default=None, alias="lastError")
+    created_at: datetime | None = Field(default=None, alias="createdAt")
+    processed_at: datetime | None = Field(default=None, alias="processedAt")
+    reviewed_at: datetime | None = Field(default=None, alias="reviewedAt")
+    reviewed_by: int | None = Field(default=None, alias="reviewedBy")
+
+
+class ImageEnhancementAuditListOut(BaseModel):
+    items: list[ImageEnhancementAuditItemOut]
+    page: int
+    limit: int
+    total_count: int = Field(alias="totalCount")
+    next_page: int | None = Field(default=None, alias="nextPage")
+
+
 class CommunicationUsageOut(BaseModel):
     date_from: str = Field(alias="dateFrom")
     date_to: str = Field(alias="dateTo")

@@ -172,7 +172,7 @@ Authoritative sources:
 - Migration `024_communication_ledger` adds the metadata-only
   `communication_delivery_events` ledger with a unique delivery key for
   provider-accepted communication accounting and replay suppression.
-- The current Alembic head is `043_mai_queue_notifications`. Migration 025
+- The current Alembic head is `044_image_model_provenance`. Migration 025
   adds database invariants for catalog, order, adjustment, and outbox state;
   migrations 038–041 add hot indexes, claim ownership, durable campaign fan-out,
   and responsive-image lifecycle state while preserving earlier behavior.

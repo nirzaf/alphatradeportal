@@ -18,11 +18,13 @@ from app.platform.observability.observability import context as observability_co
 from app.platform.storage.image_processing import (
     ImageEnhancementError,
     NON_RETRYABLE_ERROR_CODES,
+    clear_image_generation_evidence,
     _download_original,
     _generate_image,
     _prepare_web_image,
     _upload_optimized,
     delete_derived_asset,
+    get_image_generation_evidence,
     poll_gemini_batch,
     prepare_gemini_input,
     prepare_image_provider_input,
@@ -31,6 +33,14 @@ from app.platform.storage.image_processing import (
 from app.platform.storage.image_provider_registry import (
     requires_committed_rate_limit,
     supports_batch_image,
+)
+from app.platform.storage.image_provenance import (
+    ImageGenerationEvidence,
+    MODEL_VERIFICATION_MISMATCH,
+    MODEL_VERIFICATION_PENDING,
+    ModelProvenanceError,
+    apply_model_provenance,
+    provider_id_for_model,
 )
 from app.platform.storage.image_provider_rate_limit import reserve_image_provider_slot
 from app.platform.settings.runtime_values import (
@@ -59,7 +69,13 @@ async def _get_provider_api_key(db: AsyncSession, model: str) -> str:
     return await get_image_provider_api_key(db, model)
 
 
-async def enqueue_media_asset(db: AsyncSession, asset: MediaAsset, *, requested_by: int | None = None) -> None:
+async def enqueue_media_asset(
+    db: AsyncSession,
+    asset: MediaAsset,
+    *,
+    model: str | None = None,
+    requested_by: int | None = None,
+) -> None:
     """Create or reset the single durable job associated with an asset."""
     job = (
         await db.execute(
@@ -83,6 +99,13 @@ async def enqueue_media_asset(db: AsyncSession, asset: MediaAsset, *, requested_
         job.provider_batch_name = None
         job.provider_batch_submitted_at = None
         job.requested_by = requested_by
+    if model:
+        job.model = model
+        job.provider = provider_id_for_model(model)
+        job.executed_model = None
+        job.provider_model = None
+        job.model_verification_status = MODEL_VERIFICATION_PENDING
+        job.model_verified_at = None
     asset.enhancement_status = "queued"
     asset.enhancement_error = None
     await db.flush()
@@ -106,9 +129,19 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
     source_url = asset.public_url
     uploaded_url: str | None = None
     try:
-        model = str(values["image_enhancement_model"])
-        api_key = await _get_provider_api_key(db, model)
-        if values["image_enhancement_batch_enabled"] and supports_batch_image(model):
+        requested_model = (job.model or "").strip()
+        if not requested_model:
+            # Compatibility for a queued job created before provenance was
+            # introduced.  The exact model is persisted before the provider
+            # request and is then verified at that request boundary.
+            requested_model = str(values.get("image_enhancement_model") or "").strip()
+            if not requested_model:
+                raise ImageEnhancementError("IMAGE_MODEL_PROVENANCE_UNAVAILABLE")
+            job.model = requested_model
+            job.provider = provider_id_for_model(requested_model)
+            job.model_verification_status = MODEL_VERIFICATION_PENDING
+        api_key = await _get_provider_api_key(db, requested_model)
+        if values["image_enhancement_batch_enabled"] and supports_batch_image(requested_model):
             if job.provider_batch_name:
                 submitted_at = job.provider_batch_submitted_at
                 if submitted_at is not None and submitted_at.tzinfo is None:
@@ -131,23 +164,42 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
                 generated = poll.image
                 if generated is None:
                     raise ImageEnhancementError("MODEL_RETURNED_NO_IMAGE")
+                try:
+                    apply_model_provenance(
+                        job,
+                        requested_model=requested_model,
+                        evidence=ImageGenerationEvidence(
+                            provider=job.provider or provider_id_for_model(requested_model) or "unknown",
+                            executed_model=job.executed_model or requested_model,
+                            provider_model=getattr(poll, "provider_model", None),
+                        ),
+                        verified_at=_utcnow(),
+                    )
+                except ModelProvenanceError as error:
+                    raise ImageEnhancementError(error.code) from error
             else:
                 original, _mime_type = await _download_original(source_url)
                 prepared_input, prepared_mime_type = await run_cpu_bound(
                     _prepare_provider_input,
                     original,
                     int(values["image_enhancement_input_max_dimension"]),
-                    model,
+                    requested_model,
                 )
                 job.provider_batch_name = await submit_gemini_batch(
                     prepared_input,
                     prepared_mime_type,
-                    model,
+                    requested_model,
                     api_key,
                     str(values["image_enhancement_prompt"]),
                     display_name=f"alphatrade-media-asset-{job.id}",
                 )
                 job.provider_batch_submitted_at = _utcnow()
+                job.model = requested_model
+                job.provider = provider_id_for_model(requested_model)
+                job.executed_model = requested_model
+                job.provider_model = None
+                job.model_verification_status = MODEL_VERIFICATION_PENDING
+                job.model_verified_at = None
                 job.status = JOB_PROVIDER_PENDING
                 job.available_at = _utcnow() + timedelta(
                     seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
@@ -171,9 +223,9 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
                 _prepare_provider_input,
                 original,
                 int(values["image_enhancement_input_max_dimension"]),
-                model,
+                requested_model,
             )
-            next_slot = await reserve_image_provider_slot(db, model)
+            next_slot = await reserve_image_provider_slot(db, requested_model)
             if next_slot is not None:
                 job.status = "queued"
                 job.available_at = next_slot
@@ -182,15 +234,25 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
                 asset.enhancement_status = "queued"
                 await db.commit()
                 return
-            if requires_committed_rate_limit(model):
+            if requires_committed_rate_limit(requested_model):
                 await db.commit()
+            clear_image_generation_evidence()
             generated = await _generate_image(
                 prepared_input,
                 prepared_mime_type,
-                model,
+                requested_model,
                 api_key,
                 str(values["image_enhancement_prompt"]),
             )
+            try:
+                apply_model_provenance(
+                    job,
+                    requested_model=requested_model,
+                    evidence=get_image_generation_evidence(),
+                    verified_at=_utcnow(),
+                )
+            except ModelProvenanceError as error:
+                raise ImageEnhancementError(error.code) from error
         prepared_webp, _, _ = await run_cpu_bound(
             _prepare_web_image,
             generated,
@@ -241,6 +303,9 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
         max_attempts = int(values["image_enhancement_max_attempts"])
         job.locked_until = None
         job.last_error = safe_error
+        if safe_error == ModelProvenanceError.code:
+            job.model_verification_status = MODEL_VERIFICATION_MISMATCH
+            job.model_verified_at = None
         submitted_at = job.provider_batch_submitted_at
         if submitted_at is not None and submitted_at.tzinfo is None:
             submitted_at = submitted_at.replace(tzinfo=timezone.utc)
@@ -290,8 +355,7 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
 async def process_one_available_media_job() -> bool:
     async with async_session() as db:
         values = await get_values(db)
-        model = str(values["image_enhancement_model"])
-        if not values["image_enhancement_enabled"] or not await _get_provider_api_key(db, model):
+        if not values["image_enhancement_enabled"]:
             return False
         now = _utcnow()
         job = (

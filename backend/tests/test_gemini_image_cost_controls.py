@@ -28,6 +28,10 @@ class Response:
     candidates = [Candidate()]
 
 
+class ResponseWithModel(Response):
+    model_version = "gemini-3.1-flash-lite-image-001"
+
+
 @pytest.mark.asyncio
 async def test_standard_generation_explicitly_requests_minimum_supported_output(monkeypatch):
     captured = {}
@@ -55,6 +59,27 @@ async def test_standard_generation_explicitly_requests_minimum_supported_output(
     assert generated == b"generated-image"
     assert captured["config"].image_config.image_size == "1K"
     assert captured["config"].image_config.aspect_ratio == "1:1"
+
+
+@pytest.mark.asyncio
+async def test_generation_returns_bounded_provider_model_evidence(monkeypatch):
+    class Models:
+        def generate_content(self, **_kwargs):
+            return ResponseWithModel()
+
+    client = type("Client", (), {"models": Models()})()
+    monkeypatch.setattr(gemini_image.genai, "Client", lambda **_kwargs: client)
+
+    async def direct_thread(function, **kwargs):
+        return function(**kwargs)
+
+    monkeypatch.setattr(gemini_image.asyncio, "to_thread", direct_thread)
+    result = await gemini_image.generate_image_with_evidence(
+        b"image", "image/png", "gemini-3.1-flash-lite-image", "key", "prompt"
+    )
+
+    assert result.image == b"generated-image"
+    assert result.provider_model == "gemini-3.1-flash-lite-image-001"
 
 
 @pytest.mark.asyncio
@@ -113,6 +138,7 @@ async def test_batch_poll_distinguishes_pending_success_and_terminal_failure(mon
     batch.dest = type("Destination", (), {"inlined_responses": [inline]})()
     complete = await gemini_image.poll_batch_image("batches/123", "key")
     assert complete.image == b"generated-image"
+    assert complete.provider_model is None
 
     batch.state = type("State", (), {"name": "JOB_STATE_FAILED"})()
     with pytest.raises(GeminiImageProviderError, match="GEMINI_BATCH_FAILED"):

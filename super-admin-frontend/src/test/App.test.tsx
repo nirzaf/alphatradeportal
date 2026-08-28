@@ -35,6 +35,7 @@ vi.mock("@/api/superAdmin", () => ({
   recoveryJobs: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
   recoveryJob: vi.fn(),
   imageEnhancementUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1, queued: 0, processing: 0, statusBreakdown: { completed: 3, failed: 1 }, daily: [{ date: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1 }] }),
+  imageEnhancementAudit: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 25, totalCount: 0, nextPage: null }),
   communicationUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-31", emailSent: 1247, smsSent: 683, totalSent: 1930 }),
   mailTransactions: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 25, totalCount: 0, nextPage: null, eventCounts: {} }),
   cockpitSummary: vi.fn().mockResolvedValue({

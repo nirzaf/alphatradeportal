@@ -1,7 +1,7 @@
 # Business Lifecycles
 
 > **Authority:** current executable lifecycle reference, audited 2026-08-23.
-> Backend migration head: `043_mai_queue_notifications`.
+> Backend migration head: `044_image_model_provenance`.
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases

@@ -34,7 +34,9 @@ from app.platform.settings.config import settings
 from app.platform.storage.image_processing import (
     ImageEnhancementError,
     NON_RETRYABLE_ERROR_CODES,
+    clear_image_generation_evidence,
     generate_gemini_image,
+    get_image_generation_evidence,
     poll_gemini_batch,
     prepare_gemini_input,
     prepare_image_provider_input,
@@ -43,6 +45,15 @@ from app.platform.storage.image_processing import (
 from app.platform.storage.image_provider_registry import (
     requires_committed_rate_limit,
     supports_batch_image,
+)
+from app.platform.storage.image_provenance import (
+    ImageGenerationEvidence,
+    MODEL_VERIFICATION_MISMATCH,
+    MODEL_VERIFICATION_PENDING,
+    ModelProvenanceError,
+    apply_model_provenance,
+    provider_id_for_model,
+    verification_methods_for_job,
 )
 from app.platform.storage.image_provider_rate_limit import reserve_image_provider_slot
 from app.platform.storage.object_storage import get_s3_client
@@ -133,7 +144,7 @@ async def enqueue_product_images(
                 product_image_id=image.id,
                 source_sha256=hashlib.sha256(image.url.encode("utf-8")).hexdigest(),
                 status=STATUS_QUEUED,
-                model=str(values["image_enhancement_model"]),
+                model=model,
                 prompt_version=_prompt_version(str(values["image_enhancement_prompt"])),
             )
             db.add(enhancement)
@@ -144,7 +155,7 @@ async def enqueue_product_images(
             continue
         else:
             enhancement.status = STATUS_QUEUED
-            enhancement.model = str(values["image_enhancement_model"])
+            enhancement.model = model
             enhancement.prompt_version = _prompt_version(str(values["image_enhancement_prompt"]))
             enhancement.next_attempt_at = _utcnow()
             enhancement.last_error = None
@@ -157,6 +168,9 @@ async def enqueue_product_images(
             db.add(ProductImageJob(
                 enhancement_id=enhancement.id,
                 idempotency_key=key,
+                model=model,
+                provider=provider_id_for_model(model),
+                model_verification_status=MODEL_VERIFICATION_PENDING,
                 status=STATUS_QUEUED,
                 requested_by=requested_by,
             ))
@@ -164,6 +178,12 @@ async def enqueue_product_images(
         elif existing_job.status in {STATUS_FAILED, STATUS_PAUSED, JOB_DONE} or force:
             existing_job.status = STATUS_QUEUED
             existing_job.available_at = _utcnow()
+            existing_job.model = model
+            existing_job.provider = provider_id_for_model(model)
+            existing_job.executed_model = None
+            existing_job.provider_model = None
+            existing_job.model_verification_status = MODEL_VERIFICATION_PENDING
+            existing_job.model_verified_at = None
             existing_job.attempts = 0
             existing_job.last_error = None
             existing_job.provider_batch_name = None
@@ -201,6 +221,12 @@ async def enhancement_status(db: AsyncSession, product_id: int) -> list[dict[str
             "candidateUrl": enhancement.candidate_url if enhancement else None,
             "status": enhancement.status if enhancement else "not_started",
             "model": enhancement.model if enhancement else None,
+            "requestedModel": current_job.model if current_job else enhancement.model if enhancement else None,
+            "executedModel": current_job.executed_model if current_job else None,
+            "providerModel": current_job.provider_model if current_job else None,
+            "provider": current_job.provider if current_job else None,
+            "modelVerificationStatus": current_job.model_verification_status if current_job else "unverified",
+            "modelVerificationMethods": verification_methods_for_job(current_job) if current_job else [],
             "attempts": enhancement.attempts if enhancement else 0,
             "lastError": enhancement.last_error if enhancement else None,
             "processedAt": enhancement.processed_at if enhancement else None,
@@ -384,9 +410,19 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
     try:
         if enhancement is None or image is None:
             raise ImageEnhancementError("IMAGE_SOURCE_NOT_FOUND")
-        api_key = await _get_provider_api_key(db, enhancement.model)
+        requested_model = (job.model or enhancement.model or "").strip()
+        if not requested_model:
+            raise ImageEnhancementError("IMAGE_MODEL_PROVENANCE_UNAVAILABLE")
+        if job.model is None:
+            # Compatibility for jobs created before model provenance was
+            # introduced.  This uses the immutable enhancement record, not
+            # the current runtime default.
+            job.model = requested_model
+            job.provider = provider_id_for_model(requested_model)
+            job.model_verification_status = MODEL_VERIFICATION_PENDING
+        api_key = await _get_provider_api_key(db, requested_model)
         prompt = str(values["image_enhancement_prompt"])
-        if values["image_enhancement_batch_enabled"] and supports_batch_image(enhancement.model):
+        if values["image_enhancement_batch_enabled"] and supports_batch_image(requested_model):
             if job.provider_batch_name:
                 if _batch_is_expired(job, int(values["image_enhancement_batch_max_age_hours"])):
                     job.provider_batch_name = None
@@ -405,6 +441,19 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                 generated = poll.image
                 if generated is None:
                     raise ImageEnhancementError("MODEL_RETURNED_NO_IMAGE")
+                try:
+                    apply_model_provenance(
+                        job,
+                        requested_model=requested_model,
+                        evidence=ImageGenerationEvidence(
+                            provider=job.provider or provider_id_for_model(requested_model) or "unknown",
+                            executed_model=job.executed_model or requested_model,
+                            provider_model=getattr(poll, "provider_model", None),
+                        ),
+                        verified_at=_utcnow(),
+                    )
+                except ModelProvenanceError as error:
+                    raise ImageEnhancementError(error.code) from error
             else:
                 original, mime_type = await _download_original(image.url)
                 source_sha256 = hashlib.sha256(original).hexdigest()
@@ -413,17 +462,23 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                     _prepare_provider_input,
                     original,
                     int(values["image_enhancement_input_max_dimension"]),
-                    enhancement.model,
+                    requested_model,
                 )
                 job.provider_batch_name = await submit_gemini_batch(
                     prepared_input,
                     prepared_mime_type,
-                    enhancement.model,
+                    requested_model,
                     api_key,
                     prompt,
                     display_name=f"alphatrade-product-image-{job.id}",
                 )
                 job.provider_batch_submitted_at = _utcnow()
+                job.model = requested_model
+                job.provider = provider_id_for_model(requested_model)
+                job.executed_model = requested_model
+                job.provider_model = None
+                job.model_verification_status = MODEL_VERIFICATION_PENDING
+                job.model_verified_at = None
                 job.status = JOB_PROVIDER_PENDING
                 job.available_at = _utcnow() + timedelta(
                     seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
@@ -452,9 +507,9 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                 _prepare_provider_input,
                 original,
                 int(values["image_enhancement_input_max_dimension"]),
-                enhancement.model,
+                requested_model,
             )
-            next_slot = await reserve_image_provider_slot(db, enhancement.model)
+            next_slot = await reserve_image_provider_slot(db, requested_model)
             if next_slot is not None:
                 job.status = STATUS_QUEUED
                 job.available_at = next_slot
@@ -465,15 +520,25 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                 enhancement.leased_until = None
                 await db.commit()
                 return
-            if requires_committed_rate_limit(enhancement.model):
+            if requires_committed_rate_limit(requested_model):
                 await db.commit()
+            clear_image_generation_evidence()
             generated = await _generate_image(
                 prepared_input,
                 prepared_mime_type,
-                enhancement.model,
+                requested_model,
                 api_key,
                 prompt,
             )
+            try:
+                apply_model_provenance(
+                    job,
+                    requested_model=requested_model,
+                    evidence=get_image_generation_evidence(),
+                    verified_at=_utcnow(),
+                )
+            except ModelProvenanceError as error:
+                raise ImageEnhancementError(error.code) from error
         optimized, width, height = await run_cpu_bound(
             _prepare_web_image,
             generated,
@@ -556,6 +621,9 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
                 job.last_error = safe_error
                 enhancement.attempts = attempts
                 enhancement.last_error = safe_error
+                if safe_error == ModelProvenanceError.code:
+                    job.model_verification_status = MODEL_VERIFICATION_MISMATCH
+                    job.model_verified_at = None
                 provider_batch_active = bool(job.provider_batch_name) and safe_error in {
                     "GEMINI_PROVIDER_UNAVAILABLE",
                     "GEMINI_RATE_LIMITED",
@@ -634,8 +702,7 @@ async def _process_job(db: AsyncSession, job_id: int) -> None:
 
 async def process_one_available_job(db: AsyncSession, *, worker_cycle_id: str | None = None, cycle_attempt: int | None = None) -> bool:
     values = await get_values(db)
-    model = str(values["image_enhancement_model"])
-    if not await _get_provider_api_key(db, model) or not values["image_enhancement_enabled"] or not values["image_enhancement_worker_enabled"]:
+    if not values["image_enhancement_enabled"] or not values["image_enhancement_worker_enabled"]:
         return False
     now = _utcnow()
     scan_started = time.perf_counter()

@@ -11,6 +11,7 @@ import httpx
 from app.platform.http.client import get_http_client
 from app.platform.settings.config import settings
 from app.platform.storage.image_provider_registry import image_provider_for_model, supports_batch_image
+from app.platform.storage.image_provenance import ImageProviderResult, safe_provider_model
 
 MAX_PROVIDER_RESPONSE_BYTES = 35 * 1024 * 1024
 MAX_GENERATED_IMAGE_BYTES = 25 * 1024 * 1024
@@ -77,6 +78,13 @@ def _extract_image(payload: Any) -> bytes:
     return image
 
 
+def _response_model(payload: Any) -> str | None:
+    """Read an optional bounded model echo without retaining provider payloads."""
+    if not isinstance(payload, dict):
+        return None
+    return safe_provider_model(payload.get("model"))
+
+
 async def edit_image(
     data: bytes,
     mime_type: str,
@@ -84,6 +92,16 @@ async def edit_image(
     api_key: str,
     prompt: str,
 ) -> bytes:
+    return (await edit_image_with_evidence(data, mime_type, model, api_key, prompt)).image
+
+
+async def edit_image_with_evidence(
+    data: bytes,
+    mime_type: str,
+    model: str,
+    api_key: str,
+    prompt: str,
+) -> ImageProviderResult:
     if not is_mai_image_model(model):
         raise MaiImageProviderError("MAI_MODEL_NOT_ALLOWED")
     if mime_type not in {"image/jpeg", "image/png"}:
@@ -113,12 +131,13 @@ async def edit_image(
         payload = response.json()
     except ValueError as error:
         raise MaiImageProviderError("MODEL_RETURNED_INVALID_IMAGE") from error
-    return _extract_image(payload)
+    return ImageProviderResult(image=_extract_image(payload), provider_model=_response_model(payload))
 
 
 __all__ = [
     "MaiImageProviderError",
     "edit_image",
+    "edit_image_with_evidence",
     "is_mai_image_model",
     "supports_batch_image",
 ]

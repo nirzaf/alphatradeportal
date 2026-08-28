@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
-> **Backend migration head:** `043_mai_queue_notifications`
+> **Backend migration head:** `044_image_model_provenance`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -213,7 +213,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`043_mai_queue_notifications`**. Migration 025 adds
+The current Alembic head is **`044_image_model_provenance`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;

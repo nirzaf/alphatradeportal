@@ -42,6 +42,16 @@ class MediaAssetJob(Base):
     media_asset_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("media_assets.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    # Persist the exact model/provider evidence for this enhancement attempt;
+    # never infer historical provenance from the current runtime default.
+    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    executed_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    provider_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    model_verification_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="pending", server_default="unverified"
+    )
+    model_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

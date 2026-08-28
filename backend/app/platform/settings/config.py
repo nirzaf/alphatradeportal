@@ -137,7 +137,7 @@ class Settings(BaseSettings):
         try:
             return image_provider_for_model(model).id == "azure-mai"
         except ValueError:
-            return model == self.azure_mai_deployment_name
+            return False
 
     @property
     def buyer_portal_url(self) -> str:
