@@ -7,9 +7,14 @@ COPY --from=node-runtime /usr/local/ /usr/local/
 WORKDIR /workspace
 
 RUN apt-get update \
-  && apt-get install --no-install-recommends --yes postgresql-client \
+  && apt-get install --no-install-recommends --yes \
+    g++ \
+    make \
+    postgresql-client \
+    python3 \
   && rm -rf /var/lib/apt/lists/*
 
+ENV PYTHON=/usr/bin/python3
 RUN npm install --global pnpm@12.0.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
