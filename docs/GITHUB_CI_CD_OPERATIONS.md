@@ -1,7 +1,7 @@
 # GitHub CI and production CD operations
 
 > **Status:** Current GitHub self-hosted release-operations guide
-> **Last code audit:** 2026-08-26
+> **Last code audit:** 2026-08-28
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -76,6 +76,36 @@ The fast workflow runs:
 Coverage, PostgreSQL integration, and blocking E2E run in the separate Release
 Gate workflow. Quarantine E2E and the operational restore drill are
 warn-only/manual and cannot authorize deployment.
+
+## Dependency installation guard
+
+All CI and image builds use the repository-pinned Node.js and pnpm versions,
+but a recent package-manager change must not be treated as the root cause
+without reading the failing step. The release containers previously exposed a
+native-module failure because workspace installs executed the optional
+`better-sqlite3` lifecycle path inside Node-on-Alpine images. The prebuild
+request timed out, then the fallback compiler path failed when Python/build
+tools were unavailable. The E2E service also repeated a full dependency install
+when it started, turning the same avoidable failure into a blocking browser
+gate failure.
+
+The release invariant is now:
+
+- PostgreSQL-backed auth and static frontend images install with
+  `--frozen-lockfile --ignore-scripts` when their dependency scripts are not
+  needed.
+- The E2E image installs dependencies once during image construction.
+- The E2E runtime command only invokes Playwright; it never reinstalls the
+  workspace or pnpm.
+- `npm run check:compose` fails if the E2E command contains a runtime
+  dependency installation.
+
+When this failure signature appears, inspect the actual Dockerfile and Compose
+command first. Keep native compilation out of production images unless the
+service truly needs it and the toolchain/build is deliberately provisioned.
+Validate with `npm run check:compose`, the three affected Docker builds, and
+then the complete `npm run test:ci`/Release Gate. Do not solve it by silently
+downgrading pnpm or by adding a redundant install at container startup.
 
 ## Production CD selection
 
