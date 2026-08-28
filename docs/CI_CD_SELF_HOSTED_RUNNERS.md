@@ -1,7 +1,7 @@
 # Self-hosted CI and production runners
 
 > **Status:** Current runner trust and guarded fallback reference
-> **Last code audit:** 2026-08-26
+> **Last code audit:** 2026-08-28
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -98,6 +98,34 @@ The fast `CI` workflow does not run coverage, PostgreSQL integration tests, or
 Playwright E2E. The separate `Release Gate` workflow runs the Docker-backed
 coverage, integration, and blocking Playwright stages before CD. The
 operational restore drill remains manual and warn-only.
+
+## Docker dependency-install contract
+
+The self-hosted runner must build dependencies in the relevant image layer and
+reuse them at container startup. In particular, `test-e2e` must not run a
+second `npm install` or `pnpm install` after the image starts. Reinstalling the
+workspace can execute optional native lifecycle scripts such as
+`better-sqlite3`; on an Alpine image, a prebuild timeout can fall back to a
+missing Python/compiler/Node-header toolchain and make an otherwise healthy
+browser suite fail before tests begin.
+
+For PostgreSQL-backed auth and static frontend images, script-free frozen
+installs are intentional when no package lifecycle output is required. If a
+future package needs a build script, provision and validate its toolchain in
+the image build rather than downloading headers or compiling during deployment
+or test startup. A pnpm version update alone is not a diagnosis; use the
+failed step output to distinguish resolver, lifecycle, network, and runner
+architecture failures.
+
+The Compose topology contract checks the E2E startup command for this
+regression. Before changing dependency or Docker configuration, run:
+
+```bash
+npm run check:compose
+docker build --target runtime -f auth-service/Dockerfile .
+docker build --target apps-build -f nginx/Dockerfile .
+docker build -f e2e/Dockerfile .
+```
 
 ## Required local gates
 

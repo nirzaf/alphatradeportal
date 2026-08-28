@@ -1,7 +1,7 @@
 # Production deployment runbook
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-08-23
+> **Last code audit:** 2026-08-28
 > **Backend migration head:** `044_image_model_provenance`
 > **Documentation map:** [Documentation handbook](./README.md)
 
@@ -99,6 +99,47 @@ backup logic, or restore logic:
 ```bash
 npm run test:operational
 ```
+
+## Container dependency-install invariant
+
+The repository pins Node.js `24.19.0` and pnpm `12.0.0` in the root manifest,
+`.nvmrc`, CI, and the container build files. A package-manager upgrade is not
+by itself evidence of a package-manager failure. When a release is slow or a
+container build fails, inspect the failing command and dependency lifecycle
+output before changing versions.
+
+The auth service and the static Nginx image use PostgreSQL and static assets;
+they do not use Better Auth's optional native SQLite peer. Their locked image
+installs therefore use `pnpm install --frozen-lockfile --ignore-scripts` so a
+production build cannot unexpectedly download Node headers or compile an
+unused native module. The E2E image follows the same rule and already contains
+its test dependencies. Its runtime Compose command must only run the test
+runner; it must never run `npm install`, `pnpm install`, or install pnpm again.
+The Compose topology check enforces this E2E startup invariant.
+
+If a future service genuinely requires a dependency lifecycle script, do not
+remove `--ignore-scripts` blindly. First document the required build toolchain,
+make the build deterministic and compatible with the image architecture, and
+prove it with the service's Docker build and startup command. Do not rely on a
+live Node-header download during deployment.
+
+Use this bounded preflight for changes touching package manifests, Dockerfiles,
+or CI dependency installation:
+
+```bash
+docker compose -f docker-compose.test.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+npm run check:compose
+docker build --target runtime -f auth-service/Dockerfile .
+docker build --target apps-build -f nginx/Dockerfile .
+docker build -f e2e/Dockerfile .
+```
+
+The characteristic failure signature is `better-sqlite3` followed by
+`prebuild-install` timeout, `node-gyp`, missing Python/compiler, or a failed
+Node-header download. Treat that as an image dependency/lifecycle problem,
+not as an application or MAI-provider failure. Fix the image install path,
+then run the full release gate; do not downgrade pnpm as the first response.
 
 ## Pre-release checks
 

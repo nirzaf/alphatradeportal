@@ -46,6 +46,19 @@ def assert_healthcheck_disabled(config: dict, name: str) -> None:
         )
 
 
+def assert_no_runtime_dependency_install(config: dict, name: str) -> None:
+    """Keep test dependencies in the image instead of rebuilding them at startup."""
+
+    command = service(config, name).get("command") or []
+    parts = command if isinstance(command, list) else [command]
+    command_text = " ".join(str(part) for part in parts)
+    if "pnpm install" in command_text or "npm install" in command_text:
+        raise AssertionError(
+            f"test service {name} must not install dependencies at runtime; "
+            "build them once in the image so native lifecycle scripts cannot fail during test startup"
+        )
+
+
 def normalized_ports(ports: list[object]) -> set[str]:
     values = set()
     for port in ports:
@@ -61,6 +74,9 @@ def normalized_ports(ports: list[object]) -> set[str]:
 def main() -> int:
     production = compose_config("docker-compose.yml", "docker-compose.prod.yml")
     local = compose_config("docker-compose.yml")
+    test = compose_config("docker-compose.test.yml")
+
+    assert_no_runtime_dependency_install(test, "test-e2e")
 
     assert_no_host_ports(production, "app")
     assert_no_host_ports(production, "db")
