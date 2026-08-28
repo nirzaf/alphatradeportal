@@ -65,6 +65,7 @@ from app.platform.settings.runtime_values import (
     get_gemini_api_key,
     get_image_provider_api_key,
     get_runtime_values as get_values,
+    image_provider_auth_configured,
 )
 from app.platform.http.client import get_http_client
 
@@ -130,7 +131,10 @@ async def enqueue_product_images(
     """Create idempotent queue entries for the product's original images."""
     values = await get_values(db)
     model = str(values["image_enhancement_model"])
-    if not values["image_enhancement_enabled"] or not await _get_provider_api_key(db, model):
+    if not values["image_enhancement_enabled"]:
+        return 0
+    api_key = await _get_provider_api_key(db, model)
+    if not image_provider_auth_configured(model, api_key):
         return 0
     query = select(ProductImage).options(selectinload(ProductImage.enhancement)).where(ProductImage.product_id == product_id)
     if image_ids:

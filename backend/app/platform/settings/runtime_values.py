@@ -87,6 +87,19 @@ def image_provider_configured(model: str) -> bool:
     return bool(settings.gemini_api_key)
 
 
+def image_provider_auth_configured(model: str, api_key: str | None) -> bool:
+    """Return whether the selected provider can authenticate an enhancement request.
+
+    Microsoft MAI can authenticate through Microsoft Entra ID at request time, so
+    an empty API-key value is valid when that mode is enabled. API-key providers
+    still require a resolved credential.
+    """
+    if api_key:
+        return True
+    provider = image_provider_for_model(model)
+    return provider.id == "azure-mai" and settings.azure_mai_use_entra_id
+
+
 async def get_image_provider_api_key(db: AsyncSession, model: str) -> str:
     """Resolve only the credential for the selected allowlisted image provider."""
     if image_provider_for_model(model).id == "azure-mai":
@@ -131,6 +144,7 @@ __all__ = [
     "buyer_writes_blocked",
     "get_gemini_api_key",
     "get_image_provider_api_key",
+    "image_provider_auth_configured",
     "image_provider_configured",
     "get_runtime_value",
     "get_runtime_values",

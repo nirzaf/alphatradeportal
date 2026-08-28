@@ -189,6 +189,36 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_enhance_media_asset_allows_mai_entra_authentication_without_api_key(monkeypatch):
+    asset = make_media_asset(id=6)
+    db = FakeSession([FakeResult(asset)])
+    admin = make_user(role="admin")
+    request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/6/enhance", "headers": []})
+    monkeypatch.setattr(
+        media,
+        "get_values",
+        AsyncMock(
+            return_value={
+                "image_enhancement_enabled": True,
+                "image_enhancement_model": "mai-image-2-5-flash",
+            }
+        ),
+    )
+    monkeypatch.setattr(media, "get_image_provider_api_key", AsyncMock(return_value=""))
+    monkeypatch.setattr(media.settings, "azure_mai_use_entra_id", True)
+
+    async def fake_enqueue(_db, queued_asset, **_kwargs):
+        queued_asset.enhancement_status = "queued"
+
+    monkeypatch.setattr(media, "enqueue_media_asset", fake_enqueue)
+    monkeypatch.setattr(media, "record_audit_event", AsyncMock())
+
+    queued = await enhance_media_asset(6, request, db, admin)
+
+    assert queued.enhancementStatus == "queued"
+
+
+@pytest.mark.asyncio
 async def test_review_media_enhancement_formats_response_before_commit(monkeypatch):
     asset = make_media_asset(id=5)
     asset.enhanced_url = "https://cdn.example/media/5-enhanced.webp"

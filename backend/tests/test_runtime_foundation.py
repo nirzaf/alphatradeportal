@@ -25,6 +25,7 @@ from app.modules.catalog.service import (
 )
 from app.platform.settings.secrets import decrypt_secret, encrypt_secret
 from app.platform.settings.config import Settings
+from app.platform.settings import runtime_values as platform_runtime_values
 from sqlalchemy.dialects import postgresql
 
 from .conftest import FakeResult, FakeSession, make_user
@@ -110,6 +111,14 @@ def test_default_runtime_values_follow_gemini_configuration(monkeypatch):
     values = runtime_settings.default_values()
     assert values["image_enhancement_enabled"] is True
     assert values["image_enhancement_api_key_configured"] is True
+
+
+def test_mai_entra_authentication_does_not_require_an_api_key(monkeypatch):
+    monkeypatch.setattr(settings, "azure_mai_use_entra_id", True)
+    assert platform_runtime_values.image_provider_auth_configured("mai-image-2-5-flash", "") is True
+
+    monkeypatch.setattr(settings, "azure_mai_use_entra_id", False)
+    assert platform_runtime_values.image_provider_auth_configured("mai-image-2-5-flash", "") is False
 
 
 @pytest.mark.asyncio

@@ -28,6 +28,7 @@ from app.platform.observability.observability import log_event
 from app.platform.settings.runtime_values import (
     get_gemini_api_key,
     get_image_provider_api_key,
+    image_provider_auth_configured,
     get_runtime_values as get_values,
 )
 from app.platform.storage.mai_image import supports_batch_image
@@ -431,7 +432,7 @@ async def enhance_media_asset(
         if supports_batch_image(model)
         else await get_image_provider_api_key(db, model)
     )
-    if not values.get("image_enhancement_enabled") or not api_key:
+    if not values.get("image_enhancement_enabled") or not image_provider_auth_configured(model, api_key):
         raise HTTPException(status_code=400, detail="AI image enhancement is not enabled or configured")
 
     if asset.enhancement_status in {"queued", "processing"}:

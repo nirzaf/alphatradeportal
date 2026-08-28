@@ -205,6 +205,23 @@ async def test_enqueue_skips_when_feature_or_credentials_are_unavailable(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_enqueue_allows_mai_entra_authentication_without_api_key(monkeypatch):
+    monkeypatch.setattr(
+        image_enhancement,
+        "get_values",
+        lambda _db: async_value(
+            enhancement_values(image_enhancement_model="mai-image-2-5-flash")
+        ),
+    )
+    monkeypatch.setattr(image_enhancement, "get_image_provider_api_key", lambda _db, _model: async_value(""))
+    monkeypatch.setattr(image_enhancement.settings, "azure_mai_use_entra_id", True)
+    image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
+    session = FakeSession([FakeResult(rows=[image]), FakeResult(None)])
+
+    assert await enqueue_product_images(session, 7, image_ids=[1]) == 1
+
+
+@pytest.mark.asyncio
 async def test_enqueue_creates_new_enhancement_and_idempotent_job(monkeypatch):
     monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
