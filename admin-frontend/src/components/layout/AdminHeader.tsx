@@ -70,8 +70,8 @@ export default function AdminHeader({
         </span>
       </div>
 
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-4 px-4 sm:px-6 py-3 bg-white/95 backdrop-blur-xs border-b border-slate-200 shadow-xs">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 sm:px-6 py-2.5 sm:py-3 bg-white/95 backdrop-blur-xs border-b border-slate-200 shadow-xs">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <IconButton
             className="md:hidden size-10 rounded-xl"
             label={navOpen ? t("close") : t("openMenu")}
@@ -98,7 +98,7 @@ export default function AdminHeader({
             </span>
           </a>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="ml-auto flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto sm:gap-2.5">
           <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60">
             <i
               className="size-2 rounded-full bg-emerald-500"
@@ -106,10 +106,12 @@ export default function AdminHeader({
             />
             {t("allSystemsOperational")}
           </span>
-          <LanguageSwitcher />
+          <span className="[&_select]:min-w-[84px] [&_select]:px-2 [&_select]:pr-6 sm:[&_select]:min-w-[100px] sm:[&_select]:px-3 sm:[&_select]:pr-7.5">
+            <LanguageSwitcher />
+          </span>
           <Tooltip label={t("notifications")}>
             <button
-              className="relative size-10 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand"
+              className="relative size-10 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand"
               type="button"
               aria-label={t("notifications")}
               aria-expanded={notificationsOpen}
@@ -127,7 +129,7 @@ export default function AdminHeader({
             <IconButton className="size-11" label={t("sendFeedback")} icon={<MessageSquare size={18} />} onClick={onFeedback} />
           </Tooltip>
           <button
-            className="flex items-center gap-2.5 p-1.5 pr-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-slate-100/80 transition-colors cursor-pointer text-left"
+            className="flex size-10 shrink-0 items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-1.5 transition-colors cursor-pointer text-left hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:h-auto sm:w-auto sm:justify-start sm:pr-3"
             onClick={onProfile}
             aria-label={t("openProfile")}
           >
@@ -143,23 +145,15 @@ export default function AdminHeader({
               </b>
             </span>
           </button>
-          <IconButton
-            className="sm:hidden"
-            variant="danger"
-            label={t("logout")}
-            icon={<LogOut size={17} />}
-            pending={loggingOut}
-            onClick={() => void handleLogout()}
-          />
           <AsyncButton
-            className="hidden sm:inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:text-red-700 hover:border-red-200 hover:bg-red-50 text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 transition-colors hover:border-red-300 hover:bg-red-100 focus-visible:ring-red-500 sm:min-h-11 sm:gap-1.5 sm:px-3.5 sm:text-xs"
             type="button"
             pending={loggingOut}
             pendingLabel={t("submitting")}
             onClick={() => void handleLogout()}
             title={t("logout")}
           >
-            <LogOut size={16} aria-hidden="true" />
+            <LogOut size={15} aria-hidden="true" />
             <span>{t("logout")}</span>
           </AsyncButton>
         </div>
