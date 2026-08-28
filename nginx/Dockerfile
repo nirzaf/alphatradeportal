@@ -10,8 +10,9 @@ ENV VITE_BASE_DOMAIN=${VITE_BASE_DOMAIN}
 ENV VITE_RELEASE_SHA=${VITE_RELEASE_SHA}
 ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 # Frontend packages use Better Auth's browser client, which keeps the
-# optional better-sqlite3 package in the workspace dependency graph.  Make
-# the Linux build resilient when its musl prebuild download is unavailable.
+# optional better-sqlite3 package in the workspace dependency graph.  The
+# static build does not use SQLite, so skip dependency lifecycle scripts and
+# avoid an unnecessary native download/build on the production host.
 RUN apk add --no-cache libstdc++ \
     && corepack enable \
     && corepack prepare pnpm@12.0.0 --activate
@@ -24,9 +25,7 @@ COPY admin-frontend/package.json admin-frontend/package.json
 COPY super-admin-frontend/package.json super-admin-frontend/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY auth-service/package.json auth-service/package.json
-RUN apk add --no-cache --virtual .frontend-native-build-deps python3 make g++ \
-    && npm_config_python=/usr/bin/python3 pnpm install --frozen-lockfile --filter alpha-trade-portal --filter alpha-trade-admin --filter alpha-trade-super-admin --filter @alphatrade/shared \
-    && apk del .frontend-native-build-deps
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter alpha-trade-portal --filter alpha-trade-admin --filter alpha-trade-super-admin --filter @alphatrade/shared
 
 COPY packages/shared/ packages/shared/
 COPY buyers-frontend/ buyers-frontend/
