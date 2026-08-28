@@ -1,9 +1,32 @@
-import { Check } from "lucide-react";
+import { AlertCircle, Check } from "lucide-react";
 
-export default function Toast({ message }: { message: string }) {
+import type { ToastVariant } from "../../hooks/useToast";
+
+export default function Toast({
+  message,
+  variant = "success",
+}: {
+  message: string;
+  variant?: ToastVariant;
+}) {
+  const isError = variant === "error";
+
   return (
-    <div className="fixed bottom-6 right-6 left-6 md:left-auto z-[100] flex items-center justify-center md:justify-start gap-3 rounded-[10px] border border-border bg-white px-5 py-3.5 text-xs font-bold text-ink shadow-lg animate-[toastSlideUp_220ms_cubic-bezier(0.16,1,0.3,1),toastFadeOut_300ms_ease_2700ms_forwards]" role="status" aria-live="polite">
-      <Check size={16} aria-hidden="true" className="text-success" /> {message}
+    <div
+      className={`fixed bottom-6 right-6 left-6 md:left-auto z-[100] flex items-center justify-center md:justify-start gap-3 rounded-[10px] border px-5 py-3.5 text-xs font-bold shadow-lg animate-[toastSlideUp_220ms_cubic-bezier(0.16,1,0.3,1),toastFadeOut_300ms_ease_2700ms_forwards] ${
+        isError
+          ? "border-red-200 bg-red-50 text-red-800"
+          : "border-border bg-white text-ink"
+      }`}
+      role={isError ? "alert" : "status"}
+      aria-live={isError ? "assertive" : "polite"}
+    >
+      {isError ? (
+        <AlertCircle size={16} aria-hidden="true" className="text-red-600" />
+      ) : (
+        <Check size={16} aria-hidden="true" className="text-success" />
+      )}
+      {message}
     </div>
   );
 }

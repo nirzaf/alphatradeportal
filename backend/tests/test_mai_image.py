@@ -70,6 +70,29 @@ async def test_mai_edit_uses_bounded_official_edit_endpoint(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_mai_edit_returns_provider_model_evidence(monkeypatch):
+    client = FakeClient(
+        FakeResponse(
+            payload={
+                "model": "mai-image-2-5-flash",
+                "data": [{"b64_json": base64.b64encode(PNG).decode("ascii")}],
+            }
+        )
+    )
+
+    async def fake_client(*_args, **_kwargs):
+        return client
+
+    monkeypatch.setattr(mai_image, "get_http_client", fake_client)
+    result = await mai_image.edit_image_with_evidence(
+        b"source", "image/png", "mai-image-2-5-flash", "key", "prompt"
+    )
+
+    assert result.image == PNG
+    assert result.provider_model == "mai-image-2-5-flash"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("status_code", "error_code"),
     [(401, "MAI_AUTH_FAILED"), (429, "MAI_RATE_LIMITED"), (503, "MAI_PROVIDER_UNAVAILABLE")],

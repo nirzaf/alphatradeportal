@@ -15,6 +15,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.platform.google_genai import genai, types
 from app.platform.settings.config import settings
+from app.platform.storage.image_provenance import ImageProviderResult, safe_provider_model
 
 MINIMUM_PROVIDER_IMAGE_SIZE = "1K"
 TERMINAL_FAILURE_STATES = {
@@ -37,6 +38,7 @@ class GeminiImageProviderError(RuntimeError):
 class BatchImagePoll:
     state: str
     image: bytes | None = None
+    provider_model: str | None = None
 
     @property
     def pending(self) -> bool:
@@ -118,6 +120,25 @@ async def generate_image(
     api_key: str,
     prompt: str,
 ) -> bytes:
+    return (await generate_image_with_evidence(data, mime_type, model, api_key, prompt)).image
+
+
+def _response_model(response: Any) -> str | None:
+    """Read only the bounded model identifier echoed by the provider."""
+    for field_name in ("model_version", "model"):
+        value = safe_provider_model(getattr(response, field_name, None))
+        if value:
+            return value
+    return None
+
+
+async def generate_image_with_evidence(
+    data: bytes,
+    mime_type: str,
+    model: str,
+    api_key: str,
+    prompt: str,
+) -> ImageProviderResult:
     client = _client(api_key)
     try:
         response = await asyncio.to_thread(
@@ -130,7 +151,7 @@ async def generate_image(
         raise
     except Exception as error:  # noqa: BLE001 - map provider SDK failures to safe codes
         raise GeminiImageProviderError(_provider_error_code(error)) from error
-    return _extract_image(response)
+    return ImageProviderResult(image=_extract_image(response), provider_model=_response_model(response))
 
 
 async def submit_batch_image(
@@ -204,13 +225,15 @@ async def poll_batch_image(batch_name: str, api_key: str) -> BatchImagePoll:
     response = getattr(responses[0], "response", None)
     if response is None:
         raise GeminiImageProviderError("MODEL_RETURNED_NO_IMAGE")
-    return BatchImagePoll(state=state, image=_extract_image(response))
+    provider_model = _response_model(response) or safe_provider_model(getattr(batch_job, "model", None))
+    return BatchImagePoll(state=state, image=_extract_image(response), provider_model=provider_model)
 
 
 __all__ = [
     "BatchImagePoll",
     "GeminiImageProviderError",
     "generate_image",
+    "generate_image_with_evidence",
     "poll_batch_image",
     "prepare_model_input",
     "submit_batch_image",

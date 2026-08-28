@@ -44,6 +44,22 @@ const asset = {
   usageCount: 2,
 };
 
+const processingAsset = {
+  ...asset,
+  id: 2,
+  title: "Processing image",
+  enhancedUrl: null,
+  enhancementStatus: "processing" as const,
+};
+
+const queuedAsset = {
+  ...asset,
+  id: 3,
+  title: "Queued image",
+  enhancedUrl: null,
+  enhancementStatus: "queued" as const,
+};
+
 const values = {
   delivery_enabled: true,
   free_delivery_enabled: false,
@@ -89,8 +105,38 @@ describe("admin UI release coverage", () => {
     const previewDialog = screen.getByRole("dialog", { name: "Promotion banner" });
     expect(previewDialog).toBeTruthy();
     fireEvent.click(within(previewDialog).getByRole("button", { name: /Close/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(mediaMocks.updateMediaAsset).toHaveBeenCalledWith(asset.id, { title: "Promotion banner", alt_text: "New promotion" }));
+    expect(screen.queryByLabelText("Media Details")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Media details saved successfully.");
     fireEvent.click(screen.getByRole("button", { name: /List view/i }));
     expect(screen.getByRole("row", { name: /Promotion banner/i })).toBeTruthy();
+  });
+
+  it("shows an error toast and closes the inspector when saving details fails", async () => {
+    mediaMocks.listMediaAssets.mockResolvedValue({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.updateMediaAsset.mockRejectedValue(new Error("Unable to save"));
+    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(mediaMocks.updateMediaAsset).toHaveBeenCalledOnce());
+    expect(screen.queryByLabelText("Media Details")).toBeNull();
+    expect(screen.getByText("Unable to save media details. Please try again.")).toBeTruthy();
+  });
+
+  it("shows subtle queued and processing indicators on media cards", async () => {
+    mediaMocks.listMediaAssets.mockResolvedValue({ items: [processingAsset, queuedAsset], page: 1, limit: 28, totalCount: 2, nextPage: null });
+    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+
+    const processingCard = await screen.findByRole("button", { name: "Processing image, Processing" });
+    const queuedCard = screen.getByRole("button", { name: "Queued image, Queued" });
+    expect(processingCard.getAttribute("aria-busy")).toBe("true");
+    expect(queuedCard.getAttribute("aria-busy")).toBe("true");
+
+    const indicators = screen.getAllByTestId("media-enhancement-progress");
+    expect(indicators).toHaveLength(2);
+    expect(indicators.map((indicator) => indicator.getAttribute("data-status"))).toEqual(["processing", "queued"]);
   });
 
   it("renders banner editing and broadcast controls", async () => {

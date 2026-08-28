@@ -1,15 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 
+export type ToastVariant = "success" | "error";
+
+type ToastState = {
+  message: string;
+  variant: ToastVariant;
+};
+
 export function useToast() {
-  const [toast, setToast] = useState("");
+  const [toastState, setToastState] = useState<ToastState | null>(null);
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 2700);
+    if (!toastState) return;
+    const timer = setTimeout(() => setToastState(null), 2700);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toastState]);
 
-  const showToast = useCallback((msg: string) => setToast(msg), []);
+  const showToast = useCallback(
+    (message: string, variant: ToastVariant = "success") =>
+      setToastState({ message, variant }),
+    [],
+  );
 
-  return { toast, showToast };
+  return {
+    toast: toastState?.message ?? "",
+    toastVariant: toastState?.variant ?? "success",
+    showToast,
+  };
 }

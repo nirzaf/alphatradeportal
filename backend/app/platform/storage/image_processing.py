@@ -5,6 +5,7 @@ import base64
 import binascii
 import io
 import uuid
+from contextvars import ContextVar
 from typing import Any
 
 import httpx
@@ -16,12 +17,14 @@ from app.platform.settings.config import settings
 from app.platform.storage.gemini_image import (
     BatchImagePoll,
     GeminiImageProviderError,
-    generate_image,
+    generate_image_with_evidence,
     poll_batch_image,
     prepare_model_input,
     submit_batch_image,
 )
-from app.platform.storage.mai_image import MaiImageProviderError, edit_image, is_mai_image_model
+from app.platform.storage.image_provider_registry import image_provider_for_model
+from app.platform.storage.mai_image import MaiImageProviderError, edit_image_with_evidence
+from app.platform.storage.image_provenance import ImageGenerationEvidence
 from app.platform.storage.object_storage import get_s3_client
 from app.platform.observability.observability import log_event
 from app.platform.http.client import get_http_client
@@ -43,6 +46,7 @@ NON_RETRYABLE_ERROR_CODES = {
     "SOURCE_IMAGE_INVALID",
     "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
     "MODEL_RETURNED_INVALID_IMAGE",
+    "IMAGE_MODEL_PROVENANCE_MISMATCH",
 }
 
 
@@ -51,6 +55,19 @@ class ImageEnhancementError(RuntimeError):
 
 
 _get_s3_client = get_s3_client
+_image_generation_evidence: ContextVar[ImageGenerationEvidence | None] = ContextVar(
+    "image_generation_evidence", default=None
+)
+
+
+def clear_image_generation_evidence() -> None:
+    """Clear provider evidence before a worker starts a new direct request."""
+    _image_generation_evidence.set(None)
+
+
+def get_image_generation_evidence() -> ImageGenerationEvidence | None:
+    """Return only the current async task's bounded provider evidence."""
+    return _image_generation_evidence.get()
 
 
 def _detect_image_format(data: bytes) -> str:
@@ -170,10 +187,26 @@ async def delete_derived_asset(url: str, prefix_folder: str = "products/optimize
 
 
 async def generate_gemini_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
+    clear_image_generation_evidence()
     try:
-        if is_mai_image_model(model):
-            return await edit_image(data, mime_type, model, api_key, prompt)
-        return await generate_image(data, mime_type, model, api_key, prompt)
+        try:
+            provider_id = image_provider_for_model(model).id
+        except ValueError as error:
+            raise ImageEnhancementError("IMAGE_MODEL_NOT_ALLOWED") from error
+        if provider_id == "azure-mai":
+            result = await edit_image_with_evidence(data, mime_type, model, api_key, prompt)
+        elif provider_id == "google-gemini":
+            result = await generate_image_with_evidence(data, mime_type, model, api_key, prompt)
+        else:
+            raise ImageEnhancementError("IMAGE_PROVIDER_NOT_IMPLEMENTED")
+        _image_generation_evidence.set(
+            ImageGenerationEvidence(
+                provider=provider_id,
+                executed_model=model,
+                provider_model=result.provider_model,
+            )
+        )
+        return result.image
     except (GeminiImageProviderError, MaiImageProviderError) as error:
         raise ImageEnhancementError(error.code) from error
 
@@ -190,7 +223,11 @@ def prepare_gemini_input(data: bytes, max_dimension: int) -> tuple[bytes, str]:
 
 def prepare_image_provider_input(data: bytes, max_dimension: int, model: str) -> tuple[bytes, str]:
     prepared, mime_type = prepare_gemini_input(data, max_dimension)
-    if not is_mai_image_model(model):
+    try:
+        provider_id = image_provider_for_model(model).id
+    except ValueError as error:
+        raise ImageEnhancementError("IMAGE_MODEL_NOT_ALLOWED") from error
+    if provider_id != "azure-mai":
         return prepared, mime_type
     try:
         with Image.open(io.BytesIO(prepared)) as image:

@@ -7,6 +7,7 @@ from app.modules.media.media_enhancement import JOB_PROVIDER_PENDING, _process_m
 from app.modules.media.models import MediaAsset, MediaAssetJob
 from app.platform.storage.gemini_image import BatchImagePoll
 from app.platform.storage.image_processing import ImageEnhancementError
+from app.platform.storage.image_provenance import ImageGenerationEvidence
 
 from .conftest import FakeResult, FakeSession
 
@@ -240,6 +241,15 @@ async def test_media_sync_fallback_still_generates_with_bounded_input(monkeypatc
     monkeypatch.setattr(media_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
     monkeypatch.setattr(media_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/webp"))
     monkeypatch.setattr(media_enhancement, "_generate_image", lambda *_args: async_value(b"generated"))
+    monkeypatch.setattr(
+        media_enhancement,
+        "get_image_generation_evidence",
+        lambda: ImageGenerationEvidence(
+            provider="google-gemini",
+            executed_model="gemini-3.1-flash-lite-image",
+            provider_model="gemini-3.1-flash-lite-image-001",
+        ),
+    )
 
     async def direct_cpu(function, *args):
         return function(*args)
@@ -256,3 +266,8 @@ async def test_media_sync_fallback_still_generates_with_bounded_input(monkeypatc
 
     assert job.status == "completed"
     assert asset.enhancement_status == "ready"
+    assert job.model == "gemini-3.1-flash-lite-image"
+    assert job.provider == "google-gemini"
+    assert job.executed_model == "gemini-3.1-flash-lite-image"
+    assert job.provider_model == "gemini-3.1-flash-lite-image-001"
+    assert job.model_verification_status == "verified"

@@ -25,8 +25,8 @@ from app.modules.orders.public import (
     ORDER_STATUSES,
     override_decision,
 )
-from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, enqueue_product_images
-from app.modules.media.public import MediaAssetJob
+from app.modules.catalog.public import Product, ProductImage, ProductImageEnhancement, ProductImageJob, enqueue_product_images
+from app.modules.media.public import MediaAsset, MediaAssetJob
 from app.modules.administration.runtime_settings import (
     SETTING_DEFAULTS,
     SETTING_VALIDATORS,
@@ -45,7 +45,7 @@ from app.modules.administration.schemas import (
     AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest,
     RoleRequest,
     DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
-    ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, CommunicationUsageOut, MailTransactionEventOut, MailTransactionListOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
+    ImageEnhancementAuditListOut, ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, CommunicationUsageOut, MailTransactionEventOut, MailTransactionListOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
     StatusRequest, SuperAdminUserList, SuperAdminUserOut,
 )
 from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
@@ -58,6 +58,13 @@ from app.platform.auth.admin_client import (
 )
 from app.platform.settings.secrets import encrypt_secret
 from app.platform.observability.observability import log_event
+from app.platform.storage.image_provenance import (
+    MODEL_VERIFICATION_MISMATCH,
+    MODEL_VERIFICATION_PENDING,
+    MODEL_VERIFICATION_UNVERIFIED,
+    MODEL_VERIFICATION_VERIFIED,
+    verification_methods_for_job,
+)
 
 router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin"])
 
@@ -1200,6 +1207,241 @@ async def image_enhancement_usage(
         "processing": status_breakdown.get("processing", 0),
         "statusBreakdown": status_breakdown,
         "daily": [{"date": key, **value} for key, value in daily.items()],
+    }
+
+
+@router.get("/image-enhancements/audit", response_model=ImageEnhancementAuditListOut)
+async def image_enhancement_audit(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _super_admin: SuperAdmin,
+    page: int = Query(default=1, ge=1, le=100),
+    limit: int = Query(default=25, ge=1, le=50),
+    search: str | None = Query(default=None, max_length=120),
+    model: str | None = Query(default=None, max_length=120),
+    status: str | None = Query(default=None, max_length=30),
+    source: Literal["product", "media"] | None = Query(default=None),
+    image_id: int | None = Query(default=None, ge=1),
+) -> dict[str, Any]:
+    """Return bounded per-image model provenance for Super Admin review.
+
+    The endpoint intentionally returns metadata and public image URLs only.
+    Provider credentials, prompts, and raw provider responses never enter the
+    audit record or response.
+    """
+    normalized_search = search.strip() if search else None
+    normalized_model = model.strip() if model else None
+    normalized_status = status.strip() if status else None
+    verification_statuses = {
+        MODEL_VERIFICATION_PENDING,
+        MODEL_VERIFICATION_VERIFIED,
+        MODEL_VERIFICATION_UNVERIFIED,
+        MODEL_VERIFICATION_MISMATCH,
+    }
+    latest_product_job = (
+        select(
+            ProductImageJob.enhancement_id,
+            func.max(ProductImageJob.id).label("latest_job_id"),
+        )
+        .group_by(ProductImageJob.enhancement_id)
+        .subquery()
+    )
+    product_model = func.coalesce(ProductImageJob.model, ProductImageEnhancement.model)
+    product_from = (
+        ProductImageEnhancement,
+        ProductImage,
+        Product,
+        ProductImageJob,
+    )
+    product_query = (
+        select(*product_from)
+        .join(ProductImage, ProductImage.id == ProductImageEnhancement.product_image_id)
+        .join(Product, Product.id == ProductImage.product_id)
+        .outerjoin(
+            latest_product_job,
+            latest_product_job.c.enhancement_id == ProductImageEnhancement.id,
+        )
+        .outerjoin(ProductImageJob, ProductImageJob.id == latest_product_job.c.latest_job_id)
+    )
+    product_count_query = (
+        select(func.count(ProductImageEnhancement.id))
+        .select_from(ProductImageEnhancement)
+        .join(ProductImage, ProductImage.id == ProductImageEnhancement.product_image_id)
+        .join(Product, Product.id == ProductImage.product_id)
+        .outerjoin(
+            latest_product_job,
+            latest_product_job.c.enhancement_id == ProductImageEnhancement.id,
+        )
+        .outerjoin(ProductImageJob, ProductImageJob.id == latest_product_job.c.latest_job_id)
+    )
+    product_filters = []
+    if normalized_search:
+        product_filters.append(
+            or_(
+                Product.name.ilike(f"%{normalized_search}%"),
+                Product.sku.ilike(f"%{normalized_search}%"),
+            )
+        )
+    if normalized_model:
+        product_filters.append(product_model == normalized_model)
+    if normalized_status:
+        if normalized_status in verification_statuses:
+            verification_filter = ProductImageJob.model_verification_status == normalized_status
+            if normalized_status == MODEL_VERIFICATION_UNVERIFIED:
+                # Enhancements created before the provenance migration have no
+                # job row and are conservatively represented as unverified.
+                verification_filter = or_(verification_filter, ProductImageJob.id.is_(None))
+            product_filters.append(verification_filter)
+        else:
+            product_filters.append(ProductImageEnhancement.status == normalized_status)
+    if image_id is not None:
+        product_filters.append(ProductImage.id == image_id)
+    product_query = product_query.where(*product_filters).order_by(
+        ProductImageEnhancement.updated_at.desc(), ProductImageEnhancement.id.desc()
+    )
+    product_count_query = product_count_query.where(*product_filters)
+
+    media_query = select(MediaAssetJob, MediaAsset).join(
+        MediaAsset, MediaAsset.id == MediaAssetJob.media_asset_id
+    )
+    media_count_query = (
+        select(func.count(MediaAssetJob.id))
+        .select_from(MediaAssetJob)
+        .join(MediaAsset, MediaAsset.id == MediaAssetJob.media_asset_id)
+    )
+    media_filters = []
+    if normalized_search:
+        media_filters.append(
+            or_(
+                MediaAsset.title.ilike(f"%{normalized_search}%"),
+                MediaAsset.filename.ilike(f"%{normalized_search}%"),
+            )
+        )
+    if normalized_model:
+        media_filters.append(MediaAssetJob.model == normalized_model)
+    if normalized_status:
+        if normalized_status in verification_statuses:
+            media_filters.append(MediaAssetJob.model_verification_status == normalized_status)
+        else:
+            media_filters.append(
+                or_(
+                    MediaAsset.enhancement_status == normalized_status,
+                    MediaAssetJob.status == normalized_status,
+                )
+            )
+    if image_id is not None:
+        media_filters.append(MediaAsset.id == image_id)
+    media_query = media_query.where(*media_filters).order_by(
+        MediaAssetJob.updated_at.desc(), MediaAssetJob.id.desc()
+    )
+    media_count_query = media_count_query.where(*media_filters)
+
+    if source == "media":
+        product_count = 0
+        media_count = int((await db.execute(media_count_query)).scalar_one())
+        product_rows: list[Any] = []
+        media_rows = (await db.execute(media_query.limit(min(page * limit, 5000)))).all()
+    elif source == "product":
+        product_count = int((await db.execute(product_count_query)).scalar_one())
+        media_count = 0
+        product_rows = (await db.execute(product_query.limit(min(page * limit, 5000)))).all()
+        media_rows: list[Any] = []
+    else:
+        product_count = int((await db.execute(product_count_query)).scalar_one())
+        media_count = int((await db.execute(media_count_query)).scalar_one())
+        fetch_limit = min(page * limit, 5000)
+        product_rows = (await db.execute(product_query.limit(fetch_limit))).all()
+        media_rows = (await db.execute(media_query.limit(fetch_limit))).all()
+
+    merged: list[tuple[datetime, dict[str, Any]]] = []
+    for enhancement, image, product, job in product_rows:
+        requested_model = job.model if job and job.model else enhancement.model
+        verification_status = (job.model_verification_status if job else None) or "unverified"
+        sort_at = enhancement.updated_at or enhancement.created_at or datetime.min.replace(tzinfo=timezone.utc)
+        merged.append(
+            (
+                _utc_datetime(sort_at) or datetime.min.replace(tzinfo=timezone.utc),
+                {
+                    "sourceType": "product",
+                    "imageId": image.id,
+                    "jobId": job.id if job else None,
+                    "label": product.name,
+                    "originalUrl": image.url,
+                    "outputUrl": enhancement.optimized_url or enhancement.candidate_url,
+                    "candidateUrl": enhancement.candidate_url,
+                    "requestedModel": requested_model,
+                    "executedModel": job.executed_model if job else None,
+                    "providerModel": job.provider_model if job else None,
+                    "provider": job.provider if job else None,
+                    "modelVerificationStatus": verification_status,
+                    "modelVerificationMethods": verification_methods_for_job(job) if job else [],
+                    "status": enhancement.status,
+                    "attempts": job.attempts if job else enhancement.attempts,
+                    "lastError": enhancement.last_error or (job.last_error if job else None),
+                    "createdAt": enhancement.created_at,
+                    "processedAt": enhancement.processed_at,
+                    "reviewedAt": enhancement.reviewed_at,
+                    "reviewedBy": enhancement.reviewed_by,
+                },
+            )
+        )
+    for job, asset in media_rows:
+        verification_status = job.model_verification_status or "unverified"
+        sort_at = job.updated_at or job.created_at or asset.updated_at or asset.created_at
+        merged.append(
+            (
+                _utc_datetime(sort_at) or datetime.min.replace(tzinfo=timezone.utc),
+                {
+                    "sourceType": "media",
+                    "imageId": asset.id,
+                    "jobId": job.id,
+                    "label": asset.title or asset.filename,
+                    "originalUrl": asset.public_url,
+                    "outputUrl": asset.enhanced_url,
+                    "candidateUrl": asset.enhanced_url if asset.enhancement_status == "ready" else None,
+                    "requestedModel": job.model,
+                    "executedModel": job.executed_model,
+                    "providerModel": job.provider_model,
+                    "provider": job.provider,
+                    "modelVerificationStatus": verification_status,
+                    "modelVerificationMethods": verification_methods_for_job(job),
+                    "status": asset.enhancement_status,
+                    "attempts": job.attempts,
+                    "lastError": asset.enhancement_error or job.last_error,
+                    "createdAt": job.created_at or asset.created_at,
+                    "processedAt": job.updated_at if job.status == "completed" else None,
+                    "reviewedAt": None,
+                    "reviewedBy": None,
+                },
+            )
+        )
+
+    merged.sort(key=lambda item: item[0], reverse=True)
+    total_count = product_count + media_count
+    start = (page - 1) * limit
+    items = [item for _sort_at, item in merged[start : start + limit]]
+    _audit_log_access(
+        db,
+        actor_id=_super_admin.id,
+        event="super_admin_image_enhancement_audit_viewed",
+        outcome="success",
+        request=request,
+        metadata={
+            "page": page,
+            "limit": limit,
+            "search": normalized_search,
+            "model": normalized_model,
+            "status": normalized_status,
+            "source": source,
+            "image_id": image_id,
+        },
+    )
+    return {
+        "items": items,
+        "page": page,
+        "limit": limit,
+        "totalCount": total_count,
+        "nextPage": page + 1 if start + limit < total_count else None,
     }
 
 

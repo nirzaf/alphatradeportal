@@ -180,6 +180,17 @@ class ProductImageJob(Base):
         BigInteger, ForeignKey("product_image_enhancements.id", ondelete="CASCADE"), nullable=False, index=True
     )
     idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    # The model selected when this durable job was created.  This is kept on
+    # the job, rather than read from runtime settings while processing, so a
+    # default-model change cannot rewrite the history of an existing job.
+    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    executed_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    provider_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    model_verification_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="pending", server_default="unverified"
+    )
+    model_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -1,0 +1,259 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  ExternalLink,
+  Image as ImageIcon,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import * as api from "@/api/superAdmin";
+
+const PAGE_SIZE = 25;
+
+function formatDate(value: string | null) {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime())
+    ? "—"
+    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(parsed);
+}
+
+function modelLabel(value: string | null) {
+  if (!value) return "Not recorded";
+  if (value.startsWith("mai-")) return "Microsoft MAI";
+  if (value.startsWith("gemini-")) return "Google Gemini";
+  return value;
+}
+
+function verificationClasses(status: api.ImageEnhancementVerificationStatus) {
+  if (status === "verified") return "border-success/30 bg-success-soft text-success-text";
+  if (status === "mismatch") return "border-error/30 bg-error-soft text-error-text";
+  return "border-border bg-surface-subtle text-ink-muted";
+}
+
+function VerificationBadge({ item }: { item: api.ImageEnhancementAuditItem }) {
+  const verified = item.modelVerificationStatus === "verified";
+  const Icon = verified ? ShieldCheck : ShieldAlert;
+  return (
+    <div className={`rounded-lg border px-3 py-2 text-[11px] leading-relaxed ${verificationClasses(item.modelVerificationStatus)}`}>
+      <div className="flex items-center gap-1.5 font-extrabold capitalize">
+        <Icon size={14} aria-hidden="true" />
+        {item.modelVerificationStatus}
+      </div>
+      <p className="m-0 mt-1">
+        {verified
+          ? "Verified from the queued model and the provider call"
+          : "Model provenance is not verified for this run"}
+      </p>
+      {item.modelVerificationMethods.length > 0 && (
+        <p className="m-0 mt-1 opacity-80">Evidence: {item.modelVerificationMethods.join(" · ")}</p>
+      )}
+    </div>
+  );
+}
+
+function Preview({ url, alt, label }: { url: string | null; alt: string; label: string }) {
+  if (!url) {
+    return <div className="grid aspect-square place-items-center rounded-lg border border-dashed border-border bg-surface-subtle text-[11px] text-ink-muted">Unavailable</div>;
+  }
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="group relative block overflow-hidden rounded-lg border border-border bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+      aria-label={`Open ${label} image in a new tab`}
+    >
+      <img src={url} alt={alt} loading="lazy" className="aspect-square w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]" />
+      <span className="absolute bottom-2 right-2 inline-flex min-h-9 items-center gap-1 rounded-full bg-ink/80 px-2.5 text-[10px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+        <ExternalLink size={12} aria-hidden="true" />
+        Open
+      </span>
+    </a>
+  );
+}
+
+export default function ImageEnhancementAuditPanel() {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [model, setModel] = useState("");
+  const [status, setStatus] = useState("");
+  const [report, setReport] = useState<api.ImageEnhancementAuditPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadAudit = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setReport(await api.imageEnhancementAudit({
+        page,
+        limit: PAGE_SIZE,
+        search: search.trim() || undefined,
+        model: model || undefined,
+        status: status || undefined,
+      }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load enhancement audit");
+    } finally {
+      setLoading(false);
+    }
+  }, [model, page, search, status]);
+
+  useEffect(() => {
+    void loadAudit();
+  }, [loadAudit]);
+
+  const updateFilter = (setter: (value: string) => void, value: string) => {
+    setter(value);
+    setPage(1);
+  };
+
+  return (
+    <section className="mt-4 overflow-hidden rounded-xl border border-border bg-white shadow-sm" aria-labelledby="enhancement-audit-title">
+      <header className="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-brand-dark">
+            <ImageIcon size={18} aria-hidden="true" />
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.14em]">Image provenance</span>
+          </div>
+          <h2 id="enhancement-audit-title" className="m-0 font-display text-lg font-extrabold">Enhancement audit</h2>
+          <p className="m-0 mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
+            Review the model requested, the model executed, and the provider evidence for every product and Media Gallery enhancement.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadAudit()}
+          disabled={loading}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 text-xs font-extrabold text-ink transition-colors hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <RefreshCw size={15} aria-hidden="true" className={loading ? "animate-spin" : undefined} />
+          {loading ? "Loading" : "Refresh"}
+        </button>
+      </header>
+
+      <form
+        className="flex flex-wrap items-end gap-2.5 border-b border-border bg-surface-subtle p-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setPage(1);
+        }}
+      >
+        <label className="grid min-w-[220px] flex-[2] gap-1 text-[11px] font-extrabold text-ink-muted" htmlFor="enhancement-audit-search">
+          Search
+          <input
+            id="enhancement-audit-search"
+            name="enhancement-audit-search"
+            autoComplete="off"
+            value={search}
+            onChange={(event) => updateFilter(setSearch, event.target.value)}
+            placeholder="Product, title, or filename"
+            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm text-ink outline-none transition focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
+          />
+        </label>
+        <label className="grid min-w-[180px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted" htmlFor="enhancement-audit-model">
+          Model
+          <select
+            id="enhancement-audit-model"
+            name="enhancement-audit-model"
+            value={model}
+            onChange={(event) => updateFilter(setModel, event.target.value)}
+            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm text-ink outline-none transition focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
+          >
+            <option value="">All models</option>
+            <option value="gemini-3.1-flash-lite-image">Gemini 3.1 Flash Lite Image</option>
+            <option value="gemini-3.1-flash-image">Gemini 3.1 Flash Image</option>
+            <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite Preview</option>
+            <option value="mai-image-2-5-flash">MAI Image 2.5 Flash</option>
+          </select>
+        </label>
+        <label className="grid min-w-[160px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted" htmlFor="enhancement-audit-status">
+          Verification
+          <select
+            id="enhancement-audit-status"
+            name="enhancement-audit-status"
+            value={status}
+            onChange={(event) => updateFilter(setStatus, event.target.value)}
+            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm text-ink outline-none transition focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
+          >
+            <option value="">All statuses</option>
+            <option value="verified">Verified</option>
+            <option value="pending">Pending</option>
+            <option value="unverified">Unverified</option>
+            <option value="mismatch">Mismatch</option>
+          </select>
+        </label>
+        <button type="submit" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-brand bg-brand px-4 text-xs font-extrabold text-white transition-colors hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60">
+          <RefreshCw size={15} aria-hidden="true" />
+          Apply filters
+        </button>
+      </form>
+
+      {error && (
+        <div className="m-4 flex items-start gap-2 rounded-lg border border-error/20 bg-error-soft px-3.5 py-3 text-xs text-error-text" role="alert">
+          <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+          {error}
+        </div>
+      )}
+
+      {loading && !report ? (
+        <div className="grid min-h-40 place-items-center p-5 text-sm font-semibold text-ink-muted" role="status">Loading enhancement audit…</div>
+      ) : report && report.items.length > 0 ? (
+        <>
+          <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-2">
+            {report.items.map((item) => (
+              <article key={`${item.sourceType}-${item.imageId}-${item.jobId ?? "legacy"}`} className="rounded-xl border border-border bg-white p-4 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="m-0 text-[10px] font-extrabold uppercase tracking-[0.12em] text-ink-muted">{item.sourceType === "product" ? "Product image" : "Media Gallery"}</p>
+                    <h3 className="m-0 mt-1 font-display text-base font-extrabold text-ink">{item.label}</h3>
+                    <p className="m-0 mt-1 text-[11px] text-ink-muted">Image #{item.imageId}{item.jobId ? ` · Job #${item.jobId}` : " · Legacy record"}</p>
+                  </div>
+                  <span className="rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-[11px] font-bold capitalize text-ink-muted">{item.status.replaceAll("_", " ")}</span>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="m-0 mb-1 text-[10px] font-extrabold uppercase tracking-[0.1em] text-ink-muted">Original</p>
+                    <Preview url={item.originalUrl} alt={`${item.label} original`} label="original" />
+                  </div>
+                  <div>
+                    <p className="m-0 mb-1 text-[10px] font-extrabold uppercase tracking-[0.1em] text-ink-muted">Enhanced output</p>
+                    <Preview url={item.outputUrl} alt={`${item.label} enhanced output`} label="enhanced output" />
+                  </div>
+                </div>
+                <dl className="mt-4 grid grid-cols-1 gap-2 rounded-lg bg-surface-subtle p-3 text-xs sm:grid-cols-2">
+                  <div><dt className="text-ink-muted">Requested model</dt><dd className="m-0 mt-0.5 break-all font-bold text-ink">{modelLabel(item.requestedModel)}</dd></div>
+                  <div><dt className="text-ink-muted">Executed model</dt><dd className="m-0 mt-0.5 break-all font-bold text-ink">{modelLabel(item.executedModel)}</dd></div>
+                  <div><dt className="text-ink-muted">Provider</dt><dd className="m-0 mt-0.5 font-bold text-ink">{item.provider ?? "Not recorded"}</dd></div>
+                  <div><dt className="text-ink-muted">Provider response</dt><dd className="m-0 mt-0.5 break-all font-bold text-ink">{item.providerModel ?? "No model echo"}</dd></div>
+                  <div><dt className="text-ink-muted">Attempts</dt><dd className="m-0 mt-0.5 font-bold text-ink">{item.attempts}</dd></div>
+                  <div><dt className="text-ink-muted">Created</dt><dd className="m-0 mt-0.5 font-bold text-ink">{formatDate(item.createdAt)}</dd></div>
+                  {item.processedAt && <div><dt className="text-ink-muted">Processed</dt><dd className="m-0 mt-0.5 font-bold text-ink">{formatDate(item.processedAt)}</dd></div>}
+                  {item.reviewedAt && <div><dt className="text-ink-muted">Reviewed</dt><dd className="m-0 mt-0.5 font-bold text-ink">{formatDate(item.reviewedAt)}</dd></div>}
+                </dl>
+                <div className="mt-3"><VerificationBadge item={item} /></div>
+                {item.lastError && <p className="m-0 mt-3 rounded-lg border border-error/20 bg-error-soft px-3 py-2 text-xs text-error-text" role="alert">{item.lastError}</p>}
+              </article>
+            ))}
+          </div>
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3.5 text-xs text-ink-muted">
+            <span>Showing {((report.page - 1) * report.limit) + 1}–{Math.min(report.page * report.limit, report.totalCount)} of {report.totalCount}</span>
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Previous audit page" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))} className="inline-flex size-11 items-center justify-center rounded-lg border border-border bg-white text-ink transition hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft size={16} aria-hidden="true" /></button>
+              <span className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-brand px-3 font-extrabold text-white" aria-current="page">{report.page}</span>
+              <button type="button" aria-label="Next audit page" disabled={!report.nextPage || loading} onClick={() => report.nextPage && setPage(report.nextPage)} className="inline-flex size-11 items-center justify-center rounded-lg border border-border bg-white text-ink transition hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40"><ChevronRight size={16} aria-hidden="true" /></button>
+            </div>
+          </footer>
+        </>
+      ) : (
+        <div className="grid min-h-40 place-items-center p-5 text-center text-sm text-ink-muted">
+          <div><ImageIcon size={22} className="mx-auto mb-2 text-ink-subtle" aria-hidden="true" /><p className="m-0">No image enhancement audit records match these filters.</p></div>
+        </div>
+      )}
+    </section>
+  );
+}

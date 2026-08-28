@@ -4,7 +4,7 @@
 >
 > **Last source audit:** 2026-08-23
 >
-> **Current migration baseline:** `043_mai_queue_notifications`
+> **Current migration baseline:** `044_image_model_provenance`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -46,8 +46,8 @@ git status --short
 python3 scripts/migration_head.py
 ```
 
-The expected head for this 2026-08-21 baseline is
-`043_mai_queue_notifications`. If the helper reports another head, update all
+The expected head for this 2026-08-28 baseline is
+`044_image_model_provenance`. If the helper reports another head, update all
 current architecture and reliability documents from the new migration before
 continuing. Preserve unrelated worktree changes; do not clean or reset them.
 
@@ -155,7 +155,7 @@ Run the targeted architecture and documentation gates:
 
 ```bash
 npm run check:docs
-test "$(python3 scripts/migration_head.py)" = "043_mai_queue_notifications"
+test "$(python3 scripts/migration_head.py)" = "044_image_model_provenance"
 PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
 npm run check:api-contract
 git diff --check

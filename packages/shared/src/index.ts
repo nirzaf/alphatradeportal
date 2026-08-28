@@ -13,7 +13,7 @@ export {
   type TranslationKey,
 } from "./i18n";
 
-export { useToast } from "./hooks/useToast";
+export { useToast, type ToastVariant } from "./hooks/useToast";
 export { useAsyncAction, type AsyncActionStatus, type AsyncActionState } from "./hooks/useAsyncAction";
 
 export { default as Toast } from "./components/common/Toast";

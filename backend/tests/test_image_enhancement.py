@@ -32,6 +32,7 @@ from app.modules.catalog.image_enhancement import (
     process_one_available_job,
     review_product_images,
 )
+from app.platform.storage.image_provenance import ImageGenerationEvidence
 
 
 class InlineData:
@@ -351,7 +352,7 @@ async def test_optimized_upload_and_cleanup_cover_success_and_provider_failure(m
 
 @pytest.mark.asyncio
 async def test_generation_requires_key_and_extracts_model_response(monkeypatch):
-    with pytest.raises(ImageEnhancementError, match="GEMINI_NOT_CONFIGURED"):
+    with pytest.raises(ImageEnhancementError, match="IMAGE_MODEL_NOT_ALLOWED"):
         await _generate_image(b"image", "image/png", "model", "", "prompt")
 
     monkeypatch.setattr(
@@ -411,6 +412,15 @@ async def test_process_job_commits_candidate_and_removes_superseded_asset(monkey
     monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
     monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png"))
     monkeypatch.setattr(image_enhancement, "_generate_image", lambda *_args: async_value(b"generated"))
+    monkeypatch.setattr(
+        image_enhancement,
+        "get_image_generation_evidence",
+        lambda: ImageGenerationEvidence(
+            provider="google-gemini",
+            executed_model="gemini-3.1-flash-lite-image",
+            provider_model="gemini-3.1-flash-lite-image-001",
+        ),
+    )
     monkeypatch.setattr(image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1200, 1200))
     monkeypatch.setattr(image_enhancement, "_upload_optimized", lambda _data: async_value("https://cdn.test/new.webp"))
     monkeypatch.setattr(image_enhancement, "delete_derived_asset", lambda url: deleted.append(url) or async_value(None))
@@ -420,6 +430,11 @@ async def test_process_job_commits_candidate_and_removes_superseded_asset(monkey
     assert job.status == JOB_DONE
     assert enhancement.status == STATUS_PENDING_APPROVAL
     assert enhancement.candidate_url == "https://cdn.test/new.webp"
+    assert job.model == "gemini-3.1-flash-lite-image"
+    assert job.provider == "google-gemini"
+    assert job.executed_model == "gemini-3.1-flash-lite-image"
+    assert job.provider_model == "gemini-3.1-flash-lite-image-001"
+    assert job.model_verification_status == "verified"
     assert deleted == ["https://cdn.test/previous.webp"]
     assert session.commits == 1
 
@@ -603,16 +618,14 @@ async def test_process_job_failure_does_not_read_expired_image_after_rollback(mo
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "values,key",
+    "values",
     [
-        (enhancement_values(), ""),
-        (enhancement_values(image_enhancement_enabled=False), "key"),
-        (enhancement_values(image_enhancement_worker_enabled=False), "key"),
+        enhancement_values(image_enhancement_enabled=False),
+        enhancement_values(image_enhancement_worker_enabled=False),
     ],
 )
-async def test_worker_skips_when_any_runtime_gate_is_closed(monkeypatch, values, key):
+async def test_worker_skips_when_any_runtime_gate_is_closed(monkeypatch, values):
     monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(values))
-    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value(key))
     assert await process_one_available_job(FakeSession([])) is False
 
 

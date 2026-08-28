@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `043_mai_queue_notifications`
+> **Backend migration head:** `044_image_model_provenance`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -55,7 +55,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `043_mai_queue_notifications`.
+The expected result is `044_image_model_provenance`.
 
 Database writes follow this order:
 
@@ -259,7 +259,7 @@ arbitrary message text or every IP address is safe to export.
 | Ambiguous provider acceptance | Timeout/transport failure after send may be ambiguous | Durable delivery key and attempt history | Treat as at-least-once; verify provider evidence before retry |
 | Worker interrupted | Process/restart/lease evidence | Queue rows and leases persist | Restart worker; reclaim stale claims; verify progress |
 | Object-store failure | Bounded storage error | Database transaction/job state follows owner policy | Restore storage; retry only through owning workflow |
-| Gemini failure | Persisted safe job error and attempts | Original media remains active | Backoff or reviewed reprocess action |
+| Gemini or MAI failure/mismatch | Persisted safe job error, attempts, and model-verification state | Original media remains active; mismatched output is not attached | Backoff for provider failures or reviewed reprocess after checking the per-image provenance audit |
 | Loki unavailable | Log API/Grafana query fails | Application traffic continues; Docker logs remain | Use bounded Compose logs; restore Loki/Vector |
 | Build/config failure | Staged command fails | Live source unchanged | Correct source/config and release a reviewed SHA |
 | Post-activation health failure | Automated gate fails | Previous source snapshot and persistent data remain | Automatic source rollback; incident if rollback fails |

@@ -15,6 +15,7 @@ from app.modules.administration.schemas import StatusRequest
 from app.modules.orders import override as override_service
 from app.modules.orders.models import Order
 from app.modules.orders.lifecycle import OrderLifecycleError
+from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement, ProductImageJob
 from app.platform.auth.identity import AuthenticatedUser
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -200,6 +201,73 @@ async def test_super_admin_order_listing_supports_all_statuses_and_rejects_unkno
         )
     assert invalid.value.status_code == 422
     assert invalid.value.detail == "INVALID_ORDER_STATUS"
+
+
+@pytest.mark.asyncio
+async def test_super_admin_image_enhancement_audit_exposes_verified_model_evidence():
+    created_at = datetime(2026, 8, 28, 8, 30, tzinfo=timezone.utc)
+    product = Product(
+        id=7,
+        sku="TEA-7",
+        name="Premium Tea",
+        category="Beverages",
+        price=Decimal("100.00"),
+    )
+    image = ProductImage(
+        id=1,
+        product_id=7,
+        url="https://cdn.example.test/products/tea.jpg",
+        position=0,
+    )
+    enhancement = ProductImageEnhancement(
+        id=2,
+        product_image_id=1,
+        source_sha256="a" * 64,
+        status="pending_approval",
+        model="mai-image-2-5-flash",
+        prompt_version="test-v1",
+        candidate_url="https://cdn.example.test/products/tea-candidate.webp",
+        created_at=created_at,
+        updated_at=created_at,
+    )
+    job = ProductImageJob(
+        id=3,
+        enhancement_id=2,
+        idempotency_key="audit-key",
+        status="completed",
+        attempts=1,
+        model="mai-image-2-5-flash",
+        provider="azure-mai",
+        executed_model="mai-image-2-5-flash",
+        provider_model="mai-image-2-5-flash",
+        model_verification_status="verified",
+        model_verified_at=created_at,
+        created_at=created_at,
+        updated_at=created_at,
+    )
+    db = FakeSession([FakeResult(value=1), FakeResult(rows=[(enhancement, image, product, job)])])
+
+    result = await administration_router.image_enhancement_audit(
+        request=_request(),
+        db=db,
+        _super_admin=make_user(user_id=9, role="super_admin"),
+        page=1,
+        limit=25,
+        search=None,
+        model=None,
+        source="product",
+        status="verified",
+        image_id=None,
+    )
+
+    assert result["totalCount"] == 1
+    item = result["items"][0]
+    assert item["requestedModel"] == "mai-image-2-5-flash"
+    assert item["executedModel"] == "mai-image-2-5-flash"
+    assert item["provider"] == "azure-mai"
+    assert item["providerModel"] == "mai-image-2-5-flash"
+    assert item["modelVerificationStatus"] == "verified"
+    assert item["modelVerificationMethods"] == ["queue_model", "provider_request", "provider_response"]
 
 
 def _request() -> Request:

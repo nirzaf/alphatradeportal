@@ -15,10 +15,12 @@
   }
 
   body {
+    /* Keep the document flow edge-to-edge. Horizontal safe-area padding on
+       body reduces every portal by the device inset and leaves a visible
+       strip on narrow Safari viewports. Fixed controls handle horizontal
+       safe areas locally where they actually need them. */
     padding-top: var(--safe-top);
-    padding-right: var(--safe-right);
     padding-bottom: var(--safe-bottom);
-    padding-left: var(--safe-left);
   }
 
   /* Standard body class scroll clamp - only apply when a drawer/modal explicitly locks it */

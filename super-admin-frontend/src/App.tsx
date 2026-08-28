@@ -60,6 +60,7 @@ import SuperAdminNavigation, {
 const loadDatabasePanel = () => import("@/components/DatabasePanel");
 const loadLogsPanel = () => import("@/components/LogsPanel");
 const loadImageEnhancementUsagePanel = () => import("@/components/ImageEnhancementUsagePanel");
+const loadImageEnhancementAuditPanel = () => import("@/components/ImageEnhancementAuditPanel");
 const loadCommunicationUsagePanel = () => import("@/components/CommunicationUsagePanel");
 const loadMailTransactionsPanel = () => import("@/components/MailTransactionsPanel");
 const loadRecoveryPanel = () => import("@/components/RecoveryPanel");
@@ -68,6 +69,7 @@ const loadCockpitOverview = () => import("@/components/cockpit/CockpitOverview")
 const DatabasePanel = lazy(loadDatabasePanel);
 const LogsPanel = lazy(loadLogsPanel);
 const ImageEnhancementUsagePanel = lazy(loadImageEnhancementUsagePanel);
+const ImageEnhancementAuditPanel = lazy(loadImageEnhancementAuditPanel);
 const CommunicationUsagePanel = lazy(loadCommunicationUsagePanel);
 const MailTransactionsPanel = lazy(loadMailTransactionsPanel);
 const RecoveryPanel = lazy(loadRecoveryPanel);
@@ -92,7 +94,7 @@ const sectionPreload: Partial<Record<Section, () => Promise<unknown>>> = {
   database: loadDatabasePanel,
   logs: loadLogsPanel,
   enhancement: async () => {
-    await loadImageEnhancementUsagePanel();
+    await Promise.all([loadImageEnhancementUsagePanel(), loadImageEnhancementAuditPanel()]);
   },
   communications: async () => {
     await Promise.all([loadCommunicationUsagePanel(), loadMailTransactionsPanel()]);
@@ -1874,6 +1876,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             </section>
           )}
           {section === "enhancement" && <ImageEnhancementUsagePanel />}
+          {section === "enhancement" && <ImageEnhancementAuditPanel />}
           {section === "communications" && <><CommunicationUsagePanel /><MailTransactionsPanel /></>}
           {section === "recovery" && <RecoveryPanel onStepUpRequired={onStepUpRequired} />}
           {section === "feedback" && <FeedbackPanel selectedFeedbackId={feedbackId} onSelectFeedback={(id) => { setFeedbackId(id); const next = new URLSearchParams(searchParams); next.set("section", "feedback"); if (id) next.set("feedbackId", String(id)); else next.delete("feedbackId"); setSearchParams(next, { replace: true }); }} onStepUpRequired={onStepUpRequired} />}

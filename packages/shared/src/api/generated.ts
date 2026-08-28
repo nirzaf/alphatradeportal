@@ -1367,6 +1367,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/super-admin/image-enhancements/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Image Enhancement Audit
+         * @description Return bounded per-image model provenance for Super Admin review.
+         *
+         *     The endpoint intentionally returns metadata and public image URLs only.
+         *     Provider credentials, prompts, and raw provider responses never enter the
+         *     audit record or response.
+         */
+        get: operations["image_enhancement_audit_api_v1_super_admin_image_enhancements_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/super-admin/image-enhancements/reprocess": {
         parameters: {
             query?: never;
@@ -2586,6 +2610,68 @@ export interface components {
                 [key: string]: string;
             };
             observability?: components["schemas"]["ObservabilitySummary"] | null;
+        };
+        /** ImageEnhancementAuditItemOut */
+        ImageEnhancementAuditItemOut: {
+            /**
+             * Sourcetype
+             * @enum {string}
+             */
+            sourceType: "product" | "media";
+            /** Imageid */
+            imageId: number;
+            /** Jobid */
+            jobId?: number | null;
+            /** Label */
+            label: string;
+            /** Originalurl */
+            originalUrl: string;
+            /** Outputurl */
+            outputUrl?: string | null;
+            /** Candidateurl */
+            candidateUrl?: string | null;
+            /** Requestedmodel */
+            requestedModel?: string | null;
+            /** Executedmodel */
+            executedModel?: string | null;
+            /** Providermodel */
+            providerModel?: string | null;
+            /** Provider */
+            provider?: string | null;
+            /**
+             * Modelverificationstatus
+             * @enum {string}
+             */
+            modelVerificationStatus: "pending" | "verified" | "unverified" | "mismatch";
+            /** Modelverificationmethods */
+            modelVerificationMethods?: string[];
+            /** Status */
+            status: string;
+            /** Attempts */
+            attempts: number;
+            /** Lasterror */
+            lastError?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Processedat */
+            processedAt?: string | null;
+            /** Reviewedat */
+            reviewedAt?: string | null;
+            /** Reviewedby */
+            reviewedBy?: number | null;
+        };
+        /** ImageEnhancementAuditListOut */
+        ImageEnhancementAuditListOut: {
+            /** Items */
+            items: components["schemas"]["ImageEnhancementAuditItemOut"][];
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Totalcount */
+            totalCount: number;
+            /** Nextpage */
+            nextPage?: number | null;
         };
         /** ImageEnhancementReprocessRequest */
         ImageEnhancementReprocessRequest: {
@@ -6545,6 +6631,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    image_enhancement_audit_api_v1_super_admin_image_enhancements_audit_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                search?: string | null;
+                model?: string | null;
+                status?: string | null;
+                source?: ("product" | "media") | null;
+                image_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageEnhancementAuditListOut"];
                 };
             };
             /** @description Validation Error */
