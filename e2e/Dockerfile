@@ -8,13 +8,9 @@ WORKDIR /workspace
 
 RUN apt-get update \
   && apt-get install --no-install-recommends --yes \
-    g++ \
-    make \
     postgresql-client \
-    python3 \
   && rm -rf /var/lib/apt/lists/*
 
-ENV PYTHON=/usr/bin/python3
 RUN npm install --global pnpm@12.0.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -24,7 +20,10 @@ COPY super-admin-frontend/package.json super-admin-frontend/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY auth-service/package.json auth-service/package.json
 
-RUN pnpm install --frozen-lockfile
+# The image already contains all test dependencies; skipping lifecycle scripts
+# avoids rebuilding Better Auth's unused native SQLite peer during container
+# startup while retaining the Playwright and PostgreSQL clients.
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
 
