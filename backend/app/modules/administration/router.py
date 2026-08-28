@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.settings.config import settings
-from app.platform.settings.runtime_values import get_image_provider_api_key
+from app.platform.settings.runtime_values import get_image_provider_api_key, image_provider_auth_configured
 from app.platform.database.database import get_db
 from app.platform.observability.audit import AuditEvent
 from app.platform.auth.admin_client import AuthAuditLog
@@ -1098,8 +1098,13 @@ async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_adm
             except httpx.HTTPError:
                 checks[name] = "unavailable"
     values = await get_values(db)
-    if values["image_enhancement_enabled"] and not await get_image_provider_api_key(
-        db, str(values["image_enhancement_model"])
+    image_enhancement_model = str(values.get("image_enhancement_model", settings.gemini_model))
+    if values["image_enhancement_enabled"]:
+        image_provider_api_key = await get_image_provider_api_key(db, image_enhancement_model)
+    else:
+        image_provider_api_key = ""
+    if values["image_enhancement_enabled"] and not image_provider_auth_configured(
+        image_enhancement_model, image_provider_api_key
     ):
         checks["gemini"] = "not_configured"
     elif not values["image_enhancement_enabled"]:
