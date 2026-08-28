@@ -272,8 +272,6 @@ services:
       - bash
       - -lc
       - |
-        npm install --global pnpm@12.0.0
-        pnpm install --frozen-lockfile
         if [ "${E2E_SUITE:-all}" = "quarantine" ]; then
           pnpm exec playwright test --pass-with-no-tests
         else
