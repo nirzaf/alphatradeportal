@@ -155,6 +155,7 @@ async def test_update_media_asset():
 async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
     asset = make_media_asset(id=4)
     db = FakeSession([FakeResult(asset)])
+    db.refresh = AsyncMock()
     events = []
     admin = make_user(role="admin")
     request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/4/enhance", "headers": []})
@@ -185,6 +186,7 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
 
     assert queued.enhancementStatus == "queued"
     assert events[:2] == ["format", "commit"]
+    db.refresh.assert_awaited_once_with(asset)
     assert db.results == []
 
 
