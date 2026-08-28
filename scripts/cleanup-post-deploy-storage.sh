@@ -14,7 +14,7 @@ if [[ "$app_dir" != "/opt/ckc" || "$compose_project" != "ckc" ]]; then
 fi
 
 maintenance_status="success"
-if ! maintenance_result="$(CI_STORAGE_PRUNE_ALL=true "$app_dir/scripts/cleanup-ci-storage.sh")"; then
+if ! maintenance_result="$(CI_STORAGE_PRUNE_ALL=false "$app_dir/scripts/cleanup-ci-storage.sh")"; then
   maintenance_status="error"
   maintenance_result='{"status":"error"}'
 fi

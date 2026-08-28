@@ -97,6 +97,9 @@ export default function AdminHeader({
               </small>
             </span>
           </a>
+          <span className="md:hidden inline-flex shrink-0" data-mobile-language-switcher>
+            <LanguageSwitcher compact />
+          </span>
         </div>
         <div className="ml-auto flex min-w-0 shrink items-center justify-end gap-px sm:gap-2.5">
           <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60">
@@ -106,7 +109,9 @@ export default function AdminHeader({
             />
             {t("allSystemsOperational")}
           </span>
-          <LanguageSwitcher compact />
+          <span className="hidden md:inline-flex shrink-0">
+            <LanguageSwitcher compact />
+          </span>
           <Tooltip label={t("notifications")}>
             <button
               className="relative size-11 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand"

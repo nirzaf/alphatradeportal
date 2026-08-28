@@ -22,9 +22,9 @@ Production deploys an exact successful Release Gate commit; it does not deploy
 a branch tip selected later and does not promote prebuilt CI images.
 
 ```text
-push to main (legacy mode only)
-  -> CI on alphatrade-ci for the push SHA
-  -> successful completed Release Gate workflow_run
+push to main
+  -> successful parallel Release Gate jobs on alphatrade-ci
+  -> completed Release Gate workflow_run
   -> Production CD on alphatrade-prod
   -> fetch and verify workflow_run.head_sha
   -> deploy-commit exact-SHA staged release
@@ -37,8 +37,8 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 
 | Layer | What it proves | What it does not prove |
 | --- | --- | --- |
-| Fast GitHub CI | Unit tests and typechecks, docs/API contract, builds, and Compose configuration | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
-| `Release Gate` / local `npm run test:ci` | Documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E | Production state and restore drill |
+| Fast GitHub CI | Pull-request unit tests/typechecks, docs/API contract, builds, and Compose configuration | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
+| `Release Gate` / local `npm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in independent blocking jobs | Production state and restore drill |
 | Local `npm run test:operational` | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available | Production backup, Neon, SharePoint credentials, provider recovery |
 | Production CD | Exact-source validation, staged build, activation, migration/startup, and bounded health gates | Automatic database backup/downgrade, worker progress, complete business smoke test |
 
@@ -57,8 +57,8 @@ npm run test:operational
 
 ## Fast CI workflow
 
-When the legacy variable is explicitly enabled, `CI` runs on
-`[self-hosted, linux, alphatrade-ci]` for a manual run. It cleans its workspace,
+`CI` runs on pull requests to `main` and can be manually dispatched on
+`[self-hosted, linux, alphatrade-ci]`. It cleans its workspace,
 fetches only the event SHA, checks it out detached, and verifies
 `HEAD == GITHUB_SHA` before checks run. The separate Release Gate applies the
 same source-identity rule. For changed-line coverage, it points `origin/main`
@@ -74,8 +74,34 @@ The fast workflow runs:
 - test and production Compose configuration validation.
 
 Coverage, PostgreSQL integration, and blocking E2E run in the separate Release
-Gate workflow. Quarantine E2E and the operational restore drill are
-warn-only/manual and cannot authorize deployment.
+Gate workflow on pushes to `main`; quality/build, coverage, integration, and E2E
+are separate blocking jobs and all must succeed before the workflow can trigger
+CD. Quarantine E2E runs from `quarantine.yml` on a schedule or manual dispatch
+and is warn-only. The operational restore drill is also manual and cannot
+authorize deployment.
+
+## Release Gate parallelism
+
+The blocking Release Gate contains four independent jobs:
+
+- `quality`: documentation, localization, API contract, and all repository
+  builds;
+- `coverage`: package floors and changed-line coverage;
+- `integration`: disposable PostgreSQL migration and integration tests; and
+- `blocking-e2e`: the non-quarantined Playwright suite.
+
+Every Docker-backed job uses a unique Compose project name and a workload
+sentinel. Teardown removes only that project's resources and deliberately
+leaves reusable images and BuildKit layers for the dedicated daemon's bounded
+daily maintenance. A failed job still fails the Release Gate, so parallelism
+does not weaken release enforcement.
+
+The parallel jobs are safe only while each executor has isolated workspace and
+Docker ownership. The current runner Compose topology provides one CI runner
+and one dedicated Docker-in-Docker daemon. Do not scale it with Compose
+replicas or shared workspaces. Any additional executor needs a separate
+workspace, registration lifecycle, and isolated Docker daemon (or proven
+equivalent namespacing), plus CPU, memory, disk, and cleanup-capacity checks.
 
 ## Dependency installation guard
 

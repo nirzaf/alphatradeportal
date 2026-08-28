@@ -2,7 +2,7 @@
 
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
-> **Last code audit:** 2026-08-23
+> **Last code audit:** 2026-08-28
 > **Current backend migration head:** `044_image_model_provenance`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is

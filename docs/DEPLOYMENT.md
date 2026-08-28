@@ -48,8 +48,9 @@ The production path is automatic and exact-commit based:
    `alphatrade-ci` self-hosted runner.
 2. Before pushing or merging the deployment-triggering change, the developer
    or operator runs `npm run test:e2e:blocking` locally and confirms it passes.
-3. The GitHub Release Gate runs documentation/localization, API contract,
-   build, coverage, PostgreSQL integration, and blocking Playwright checks.
+3. The GitHub Release Gate runs documentation/localization, API contract, and
+   build checks alongside independent blocking coverage, PostgreSQL integration,
+   and Playwright jobs. Every blocking job must succeed.
 4. Production CD runs automatically after the successful push-triggered Release
    Gate on `main`. If GitHub does not materialize a push workflow run, the
    operator may use the guarded manual CD dispatch only after a successful
@@ -82,9 +83,11 @@ process because media/PDF CPU isolation is part of the performance contract.
 
 The GitHub self-hosted Release Gate exposes documentation/localization, API
 contract, build, Docker-backed coverage, PostgreSQL integration, and blocking
-Playwright E2E as separate visible blocking steps before Production CD. The
+Playwright E2E as separate visible blocking jobs before Production CD. The
 PostgreSQL integration gate uses the repository's disposable test database
-path. The inactive CircleCI configuration has no release workflows. Run the
+path. Quarantine E2E is scheduled/manual warn-only in a separate workflow and
+does not delay CD. The inactive CircleCI configuration has no release workflows.
+Run the
 local gate before pushing a release candidate:
 
 ```bash

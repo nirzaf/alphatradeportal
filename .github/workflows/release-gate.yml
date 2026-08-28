@@ -3,8 +3,6 @@ name: Release Gate
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -16,20 +14,19 @@ permissions:
 
 env:
   E2E_BROWSERS: chromium
+  PIP_CACHE_DIR: /home/runner/.cache/pip
 
 jobs:
-  blocking:
-    name: Full release gate
+  quality:
+    name: Release quality and build
     runs-on: [self-hosted, linux, alphatrade-ci]
-    timeout-minutes: 90
-    env:
-      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+    timeout-minutes: 45
     steps:
       - name: Clean workspace
         run: |
           if [ -d .git ]; then
             git reset --hard HEAD
-            git clean -ffdx -e .runner-cache/
+            git clean -ffdx
           fi
       - name: Fetch exact source commit
         run: |
@@ -48,47 +45,187 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Create isolated Python environment
+      - name: Ensure repository pnpm runtime
         run: |
-          python -m venv .runner-cache/release-venv
-          echo "$PWD/.runner-cache/release-venv/bin" >> "$GITHUB_PATH"
-      - name: Install toolchains and dependencies
+          if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version)" != "12.0.0" ]; then
+            npm install --global pnpm@12.0.0
+          fi
+      - name: Verify runner toolchains
         run: |
           python --version
           node --version
           npm --version
-          npm install --global pnpm@12.0.0
-          python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install chromium
-      - name: Protect the active CI Docker workload from scheduled cleanup
+          pnpm --version
+      - name: Create isolated Python environment
         run: |
-          docker run -d --pull=missing \
-            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
-            --label com.alphatrade.ci.lock=true \
-            alpine:3.21 sh -c 'while :; do sleep 60; done'
+          python -m venv .runner-cache/release-venv
+          echo "$PWD/.runner-cache/release-venv/bin" >> "$GITHUB_PATH"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
+          pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
       - name: Run documentation, contract, and build checks
         run: |
           npm run check:docs
           npm run check:i18n
           npm run check:api-contract
           npm run build
+
+  coverage:
+    name: Coverage and changed-line gate
+    runs-on: [self-hosted, linux, alphatrade-ci]
+    timeout-minutes: 45
+    steps:
+      - name: Clean workspace
+        run: |
+          if [ -d .git ]; then
+            git reset --hard HEAD
+            git clean -ffdx
+          fi
+      - name: Fetch exact source commit and coverage base
+        run: |
+          if [ ! -d .git ]; then
+            git init
+            git remote add origin "https://github.com/${{ github.repository }}.git"
+          else
+            git remote set-url origin "https://github.com/${{ github.repository }}.git"
+          fi
+          git fetch --no-tags --depth=2 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
+          git checkout --detach "${GITHUB_SHA}"
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          git update-ref refs/remotes/origin/main "${GITHUB_SHA}^1"
+      - name: Use repository Node.js runtime
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Ensure repository pnpm runtime
+        run: |
+          if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version)" != "12.0.0" ]; then
+            npm install --global pnpm@12.0.0
+          fi
+      - name: Verify runner toolchains
+        run: |
+          python --version
+          node --version
+          pnpm --version
+      - name: Create isolated Python environment
+        run: |
+          python -m venv .runner-cache/release-coverage-venv
+          echo "$PWD/.runner-cache/release-coverage-venv/bin" >> "$GITHUB_PATH"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
+          pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
       - name: Run coverage and changed-line gate
         run: npm run test:coverage
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-coverage-${{ github.sha }}
+          if-no-files-found: ignore
+          path: |
+            backend/coverage.xml
+            backend/coverage.json
+            **/coverage/cobertura-coverage.xml
+            test-artifacts/coverage/
+
+  integration:
+    name: PostgreSQL integration gate
+    runs-on: [self-hosted, linux, alphatrade-ci]
+    timeout-minutes: 45
+    env:
+      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+    steps:
+      - name: Clean workspace
+        run: |
+          if [ -d .git ]; then
+            git reset --hard HEAD
+            git clean -ffdx
+          fi
+      - name: Fetch exact source commit
+        run: |
+          if [ ! -d .git ]; then
+            git init
+            git remote add origin "https://github.com/${{ github.repository }}.git"
+          else
+            git remote set-url origin "https://github.com/${{ github.repository }}.git"
+          fi
+          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
+          git checkout --detach "${GITHUB_SHA}"
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Verify runner Docker toolchain
+        run: |
+          node --version
+          docker compose version
+      - name: Protect the active CI Docker workload from scheduled cleanup
+        run: |
+          docker run -d --pull=missing \
+            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
+            --label com.alphatrade.ci.lock=true \
+            alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run disposable PostgreSQL integration gate
         run: npm run test:integration
+      - name: Upload integration artifacts
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-integration-${{ github.sha }}
+          if-no-files-found: ignore
+          path: test-artifacts/integration/
+      - name: Remove workspace state
+        if: always()
+        run: |
+          if [ -x scripts/cleanup-ci-run.sh ]; then
+            scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
+          fi
+          rm -f .env .env.ci .env.test || true
+          if [ -d .git ]; then git clean -ffdx; fi
+
+  blocking-e2e:
+    name: Blocking Playwright gate
+    runs-on: [self-hosted, linux, alphatrade-ci]
+    timeout-minutes: 60
+    env:
+      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+    steps:
+      - name: Clean workspace
+        run: |
+          if [ -d .git ]; then
+            git reset --hard HEAD
+            git clean -ffdx
+          fi
+      - name: Fetch exact source commit
+        run: |
+          if [ ! -d .git ]; then
+            git init
+            git remote add origin "https://github.com/${{ github.repository }}.git"
+          else
+            git remote set-url origin "https://github.com/${{ github.repository }}.git"
+          fi
+          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
+          git checkout --detach "${GITHUB_SHA}"
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Verify runner Docker toolchain
+        run: |
+          node --version
+          docker compose version
+      - name: Protect the active CI Docker workload from scheduled cleanup
+        run: |
+          docker run -d --pull=missing \
+            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
+            --label com.alphatrade.ci.lock=true \
+            alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run blocking Playwright gate
         run: npm run test:e2e:blocking
       - name: Upload blocking artifacts
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: release-gate-${{ github.sha }}
+          name: release-e2e-${{ github.sha }}
           if-no-files-found: ignore
           path: |
-            backend/coverage.xml
-            backend/coverage.json
-            **/coverage/cobertura-coverage.xml
             playwright-report/
             test-results/
             test-artifacts/
@@ -99,62 +236,4 @@ jobs:
             scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
           fi
           rm -f .env .env.ci .env.test || true
-          if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi
-
-  quarantine:
-    name: Quarantine Playwright (warn-only)
-    runs-on: [self-hosted, linux, alphatrade-ci]
-    timeout-minutes: 60
-    continue-on-error: true
-    env:
-      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
-    steps:
-      - name: Clean workspace
-        run: |
-          if [ -d .git ]; then
-            git reset --hard HEAD
-            git clean -ffdx -e .runner-cache/
-          fi
-      - name: Fetch exact source commit
-        run: |
-          git init 2>/dev/null || true
-          git remote remove origin 2>/dev/null || true
-          git remote add origin "https://github.com/${{ github.repository }}.git"
-          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
-          git checkout --detach "${GITHUB_SHA}"
-          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
-      - name: Use repository Node.js runtime
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - name: Install browser-test dependencies
-        run: |
-          npm install --global pnpm@12.0.0
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install chromium
-      - name: Protect the active CI Docker workload from scheduled cleanup
-        run: |
-          docker run -d --pull=missing \
-            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
-            --label com.alphatrade.ci.lock=true \
-            alpine:3.21 sh -c 'while :; do sleep 60; done'
-      - name: Run quarantine suite
-        run: npm run test:e2e:quarantine
-      - name: Upload quarantine artifacts
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: quarantine-${{ github.sha }}
-          if-no-files-found: ignore
-          path: |
-            playwright-report/
-            test-results/
-            test-artifacts/
-      - name: Remove workspace state
-        if: always()
-        run: |
-          if [ -x scripts/cleanup-ci-run.sh ]; then
-            scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
-          fi
-          if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi
+          if [ -d .git ]; then git clean -ffdx; fi

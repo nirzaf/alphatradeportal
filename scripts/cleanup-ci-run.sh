@@ -25,24 +25,13 @@ done < <(docker image ls --format '{{.Repository}} {{.ID}}')
 
 docker rm --force "$lock_container" >/dev/null 2>&1 || true
 
-cache_cleanup="skipped"
-skip_reason=""
+cache_cleanup="deferred"
+skip_reason="dedicated CI cache retained for scheduled maintenance"
 if ! active_ids="$(docker ps --quiet 2>/dev/null)"; then
   cache_cleanup="error"
   skip_reason="CI Docker daemon unavailable"
 elif [[ -n "$active_ids" ]]; then
-  skip_reason="active CI workload"
-else
-  if docker container prune -f >/dev/null \
-    && docker network prune -f >/dev/null \
-    && docker volume prune -a -f --filter 'label!=com.alphatrade.ci.preserve=true' >/dev/null \
-    && docker image prune -a -f >/dev/null \
-    && docker builder prune -a -f >/dev/null; then
-    cache_cleanup="success"
-  else
-    cache_cleanup="error"
-    skip_reason="isolated CI cache cleanup failed"
-  fi
+  skip_reason="active CI workload; scheduled cleanup deferred"
 fi
 
 printf '{"status":"success","project":"%s","cacheCleanup":"%s","skipReason":"%s"}\n' \
