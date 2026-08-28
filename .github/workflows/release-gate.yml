@@ -57,7 +57,7 @@ jobs:
           python --version
           node --version
           npm --version
-          npm install --global pnpm@10.32.1
+          npm install --global pnpm@12.0.0
           python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
           pnpm install --frozen-lockfile
           pnpm exec playwright install chromium
@@ -130,7 +130,7 @@ jobs:
           package-manager-cache: false
       - name: Install browser-test dependencies
         run: |
-          npm install --global pnpm@10.32.1
+          npm install --global pnpm@12.0.0
           pnpm install --frozen-lockfile
           pnpm exec playwright install chromium
       - name: Protect the active CI Docker workload from scheduled cleanup

@@ -242,6 +242,10 @@ with the `https://cognitiveservices.azure.com/.default` scope, so the host must
 provide a supported managed-identity or service-principal credential chain.
 The allowlist must include the exact deployment name. MAI 2.5 Flash jobs use
 `/mai/v1/images/edits`; they do not enter the Gemini Batch API lifecycle.
+The Super Admin `image_enhancement_api_key` runtime secret is an encrypted
+active-provider override and is resolved before the provider-specific
+environment key. Entra ID remains preferred whenever
+`AZURE_MAI_USE_ENTRA_ID=true`; no credential is exposed to the browser or logs.
 
 Migration 033 is a data migration: it replaces legacy categories and assigns
 products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is

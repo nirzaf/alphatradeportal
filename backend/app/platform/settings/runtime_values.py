@@ -59,17 +59,26 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
         values[key] = val
 
     secret_val = values.get("image_enhancement_api_key")
+    decrypted_secret = decrypt_secret(str(secret_val)) if secret_val else None
     selected_model = str(values.get("image_enhancement_model", settings.gemini_model))
-    if image_provider_for_model(selected_model).id != "google-gemini":
-        values["image_enhancement_api_key_configured"] = image_provider_configured(selected_model)
+    selected_provider = image_provider_for_model(selected_model)
+    if selected_provider.id == "azure-mai":
+        values["image_enhancement_api_key_configured"] = bool(
+            settings.azure_mai_api_key or settings.azure_mai_use_entra_id or decrypted_secret
+        )
     elif secret_val:
-        decrypted = decrypt_secret(str(secret_val))
-        values["image_enhancement_api_key_configured"] = bool(settings.gemini_api_key or decrypted)
+        values["image_enhancement_api_key_configured"] = bool(settings.gemini_api_key or decrypted_secret)
     return values
 
 
 async def get_gemini_api_key(db: AsyncSession) -> str:
     """Resolve active Gemini API key from database override or environment configuration."""
+    stored_secret = await _get_stored_image_enhancement_secret(db)
+    return stored_secret or settings.gemini_api_key
+
+
+async def _get_stored_image_enhancement_secret(db: AsyncSession) -> str | None:
+    """Read the encrypted active image-provider credential without exposing it."""
     stmt = select(_system_settings_table.c.value).where(_system_settings_table.c.key == "image_enhancement_api_key")
     result = await db.execute(stmt)
     secret = result.scalar_one_or_none()
@@ -77,7 +86,7 @@ async def get_gemini_api_key(db: AsyncSession) -> str:
         decrypted = decrypt_secret(str(secret))
         if decrypted:
             return decrypted
-    return settings.gemini_api_key
+    return None
 
 
 def image_provider_configured(model: str) -> bool:
@@ -102,9 +111,14 @@ def image_provider_auth_configured(model: str, api_key: str | None) -> bool:
 
 async def get_image_provider_api_key(db: AsyncSession, model: str) -> str:
     """Resolve only the credential for the selected allowlisted image provider."""
-    if image_provider_for_model(model).id == "azure-mai":
-        return settings.azure_mai_api_key
-    return await get_gemini_api_key(db)
+    provider = image_provider_for_model(model)
+    stored_secret = await _get_stored_image_enhancement_secret(db)
+    if provider.id == "azure-mai":
+        # The database value is the encrypted active-provider override managed
+        # by Super Admin. The deployment environment remains the safe fallback
+        # for hosts that do not use the runtime settings panel.
+        return stored_secret or settings.azure_mai_api_key
+    return stored_secret or settings.gemini_api_key
 
 
 async def get_runtime_value(db: AsyncSession, key: str, default: Any = None) -> Any:
