@@ -96,6 +96,17 @@ describe("admin application workflows", () => {
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("keeps a labeled logout action visible in the compact header", () => {
+    render(<LanguageProvider><App /></LanguageProvider>);
+
+    const logoutButton = screen.getByRole("button", { name: "Logout" });
+    expect(logoutButton.textContent).toContain("Logout");
+    expect(logoutButton.className).toContain("shrink-0");
+
+    fireEvent.click(logoutButton);
+    expect(logout).toHaveBeenCalledOnce();
+  });
+
   it("navigates management sections and approves a pending buyer", async () => {
     render(<LanguageProvider><App /></LanguageProvider>);
     expect(screen.getByRole("heading", { name: "Platform overview" })).toBeTruthy();
