@@ -4898,7 +4898,7 @@ export function LanguageSwitcher({ compact = false }: LanguageSwitcherProps) {
         aria-label={`${t("language")}: ${labels[language]}`}
         aria-busy={switching}
         title={`${t("language")}: ${labels[language]}`}
-        className={`min-h-11 border border-border rounded-md text-xs font-semibold leading-snug transition-[border-color,box-shadow] duration-150 ease-out ${compact ? "w-[4.25rem] min-w-[4.25rem] bg-brand-soft px-2 pr-6 text-center text-[11px] font-extrabold tracking-wide text-brand-dark" : "min-w-[100px] bg-white px-3 pr-7.5 text-ink"}`}
+        className={`min-h-11 border border-border rounded-md text-xs font-semibold leading-snug transition-[border-color,box-shadow] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${compact ? "w-[3.25rem] min-w-[3.25rem] bg-brand-soft px-1 pr-5 text-center text-[11px] font-extrabold tracking-wide text-brand-dark" : "min-w-[100px] bg-white px-3 pr-7.5 text-ink"}`}
       >
         {(Object.keys(labels) as Language[]).map((option) => (
           <option key={option} value={option}>
