@@ -17,6 +17,7 @@ from app.platform.notification_hooks import publish_image_enhancement_ready
 from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
 from app.platform.storage.image_processing import (
     ImageEnhancementError,
+    NON_RETRYABLE_ERROR_CODES,
     _download_original,
     _generate_image,
     _prepare_web_image,
@@ -250,13 +251,7 @@ async def _process_media_job(db: AsyncSession, job_id: int) -> None:
             submitted_at is None
             or submitted_at + timedelta(hours=int(values["image_enhancement_batch_max_age_hours"])) > _utcnow()
         )
-        non_retryable = safe_error in {
-            "GEMINI_AUTH_FAILED",
-            "GEMINI_REQUEST_REJECTED",
-            "SOURCE_IMAGE_INVALID",
-            "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
-            "MODEL_RETURNED_INVALID_IMAGE",
-        }
+        non_retryable = safe_error in NON_RETRYABLE_ERROR_CODES
         if provider_batch_active:
             job.status = JOB_PROVIDER_PENDING
             job.available_at = _utcnow() + timedelta(

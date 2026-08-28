@@ -129,7 +129,11 @@ async def generate_variant_batch(batch_size: int = 5) -> int:
                         select(ProductImage)
                         .options(joinedload(ProductImage.enhancement))
                         .where(ProductImage.id == snapshot.id)
-                        .with_for_update()
+                        # The eager load is an outer join because enhancement is
+                        # optional. PostgreSQL rejects an unqualified FOR UPDATE
+                        # against the nullable join side, so lock only the owning
+                        # product_images row.
+                        .with_for_update(of=ProductImage)
                     )
                 ).scalar_one_or_none()
                 if current is None or _preferred_source(current) != source_url:

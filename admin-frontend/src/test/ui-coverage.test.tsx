@@ -81,8 +81,14 @@ describe("admin UI release coverage", () => {
 
     expect(await screen.findByRole("button", { name: "Promotion banner" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Promotion banner" }));
+    const inspector = screen.getByLabelText("Media Details");
+    expect(inspector.parentElement?.className).toContain("fixed inset-0");
     expect(screen.getByLabelText(/^Title$/i)).toBeTruthy();
     expect(screen.getByLabelText(/^Alt Text$/i)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /View full image/i })[0]);
+    const previewDialog = screen.getByRole("dialog", { name: "Promotion banner" });
+    expect(previewDialog).toBeTruthy();
+    fireEvent.click(within(previewDialog).getByRole("button", { name: /Close/i }));
     fireEvent.click(screen.getByRole("button", { name: /List view/i }));
     expect(screen.getByRole("row", { name: /Promotion banner/i })).toBeTruthy();
   });

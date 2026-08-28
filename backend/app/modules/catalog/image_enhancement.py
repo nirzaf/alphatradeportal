@@ -33,6 +33,7 @@ from app.platform.concurrency import run_cpu_bound
 from app.platform.settings.config import settings
 from app.platform.storage.image_processing import (
     ImageEnhancementError,
+    NON_RETRYABLE_ERROR_CODES,
     generate_gemini_image,
     poll_gemini_batch,
     prepare_gemini_input,
@@ -69,15 +70,6 @@ JOB_PROVIDER_PENDING = "provider_pending"
 IMAGE_JOB_LEASE_SECONDS = 120
 MAX_SOURCE_BYTES = 15 * 1024 * 1024
 MAX_MODEL_BYTES = 25 * 1024 * 1024
-NON_RETRYABLE_ERROR_CODES = {
-    "GEMINI_AUTH_FAILED",
-    "GEMINI_REQUEST_REJECTED",
-    "SOURCE_IMAGE_INVALID",
-    "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
-    "MODEL_RETURNED_INVALID_IMAGE",
-}
-
-
 def _prompt_version(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
 

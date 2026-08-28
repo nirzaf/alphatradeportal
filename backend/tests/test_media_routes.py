@@ -154,6 +154,7 @@ async def test_update_media_asset():
 async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
     asset = make_media_asset(id=4)
     db = FakeSession([FakeResult(asset)])
+    events = []
     admin = make_user(role="admin")
     request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/4/enhance", "headers": []})
     monkeypatch.setattr(media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True}))
@@ -164,10 +165,25 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
 
     monkeypatch.setattr(media, "enqueue_media_asset", fake_enqueue)
     monkeypatch.setattr(media, "record_audit_event", AsyncMock())
+    original_format = media._format_media_out
+
+    def record_format(queued_asset, *args, **kwargs):
+        events.append("format")
+        return original_format(queued_asset, *args, **kwargs)
+
+    original_commit = db.commit
+
+    async def record_commit():
+        events.append("commit")
+        await original_commit()
+
+    monkeypatch.setattr(media, "_format_media_out", record_format)
+    monkeypatch.setattr(db, "commit", record_commit)
 
     queued = await enhance_media_asset(4, request, db, admin)
 
     assert queued.enhancementStatus == "queued"
+    assert events[:2] == ["format", "commit"]
     assert db.results == []
 
 
