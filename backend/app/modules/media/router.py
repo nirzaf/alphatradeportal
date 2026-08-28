@@ -484,6 +484,10 @@ async def review_media_enhancement(
         asset.enhancement_status = "not_started"
         asset.enhancement_error = None
 
+    # Snapshot the response before committing. Production sessions expire ORM
+    # attributes on commit, and formatting afterward would perform implicit
+    # async I/O outside greenlet context even though the decision was saved.
+    response = _format_media_out(asset)
     await db.commit()
     await record_audit_event(
         db,
@@ -494,7 +498,7 @@ async def review_media_enhancement(
         new={"decision": body.decision},
         request_id=request.headers.get("x-request-id"),
     )
-    return _format_media_out(asset)
+    return response
 
 
 class MediaSyncResponse(BaseModel):
