@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from PIL import Image
+from sqlalchemy.dialects import postgresql
 
 from app.modules.catalog import image_variants
 from app.modules.catalog.image_variants import (
@@ -160,6 +161,8 @@ async def test_generate_variant_batch_uploads_and_persists_sources(monkeypatch):
     assert image.responsive_source_sha256
     assert image.responsive_attempts == 0
     assert update_session.commits == 1
+    locked_query = str(update_session.statements[0].compile(dialect=postgresql.dialect()))
+    assert "FOR UPDATE OF product_images" in locked_query
 
 
 @pytest.mark.asyncio

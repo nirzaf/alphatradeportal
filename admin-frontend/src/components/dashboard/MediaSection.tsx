@@ -63,6 +63,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
   // Enhancement state for inspector
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [enhanceError, setEnhanceError] = useState("");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   // Uploading and camera states
   const [isUploading, setIsUploading] = useState(false);
@@ -375,8 +376,8 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
       )}
 
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
-        <div className="relative flex-1 min-w-[200px] flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
+      <div className="grid grid-cols-1 gap-3 p-4 bg-white rounded-2xl border border-slate-200 shadow-xs sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="relative min-w-0 flex-1 flex items-center h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
           <Search size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
           <label htmlFor="media-gallery-search" className="sr-only">{t("mediaSearchPlaceholder")}</label>
           <input
@@ -392,12 +393,12 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
           />
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:flex-wrap">
           <select
             value={mimeType}
             onChange={(e) => setMimeType(e.target.value)}
             aria-label={t("allFormats")}
-            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none"
+            className="h-11 min-w-0 w-full px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none sm:w-auto"
           >
             <option value="">{t("allFormats")}</option>
             <option value="image/jpeg">JPEG</option>
@@ -410,7 +411,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
             value={sort}
             onChange={(e) => setSort(e.target.value as any)}
             aria-label={t("sortField")}
-            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none"
+            className="h-11 min-w-0 w-full px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none sm:w-auto"
           >
             <option value="newest">{t("newestFirst")}</option>
             <option value="oldest">{t("oldestFirst")}</option>
@@ -418,7 +419,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
             <option value="size">{t("sortBySize")}</option>
           </select>
 
-          <div className="flex items-center rounded-xl border border-slate-200 p-0.5 bg-slate-50">
+          <div className="col-span-2 flex w-fit items-center rounded-xl border border-slate-200 p-0.5 bg-slate-50 sm:col-span-1">
             <button
               type="button"
               className={`size-11 rounded-lg grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${viewMode === "grid" ? "bg-white text-brand shadow-2xs font-bold" : "text-slate-500 hover:text-slate-800"}`}
@@ -539,7 +540,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
               })}
             </div>
           ) : (
-            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-xs">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
@@ -662,7 +663,14 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
 
         {/* Side Inspector Drawer */}
         {selectedAsset && (
-          <aside className="w-80 shrink-0 rounded-2xl border border-slate-200 bg-white shadow-xs p-5 space-y-5 sticky top-20" aria-label={t("mediaDetails")}>
+          <div className="fixed inset-0 z-50 flex items-end bg-slate-950/55 backdrop-blur-xs lg:static lg:z-auto lg:block lg:shrink-0 lg:bg-transparent lg:backdrop-blur-none">
+            <button
+              type="button"
+              className="absolute inset-0 cursor-default lg:hidden"
+              onClick={handleCloseInspector}
+              aria-label={t("close")}
+            />
+          <aside className="relative z-10 max-h-[calc(100dvh-24px)] w-full overflow-y-auto overscroll-contain rounded-t-3xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:rounded-2xl lg:shadow-xs" aria-label={t("mediaDetails")}>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-display font-bold text-sm text-ink">{t("mediaDetails")}</h3>
               <button
@@ -680,24 +688,48 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
               <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 p-2 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <figure className="space-y-1">
-                    <img
-                      src={selectedAsset.publicUrl}
-                      alt={selectedAsset.altText || selectedAsset.filename}
-                      className="aspect-square rounded-lg object-cover bg-white w-full"
-                      width={800}
-                      height={800}
-                    />
+                    <button
+                      type="button"
+                      className="group/preview block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                      onClick={() => setPreviewUrl(selectedAsset.publicUrl)}
+                      aria-label={t("viewFullImage")}
+                    >
+                      <span className="relative block">
+                        <img
+                          src={selectedAsset.publicUrl}
+                          alt={selectedAsset.altText || selectedAsset.filename}
+                          className="aspect-square rounded-lg object-cover bg-white w-full"
+                          width={800}
+                          height={800}
+                        />
+                        <span className="absolute bottom-2 right-2 grid size-11 place-items-center rounded-xl bg-slate-950/70 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover/preview:opacity-100 sm:group-focus-visible/preview:opacity-100">
+                          <Eye size={16} aria-hidden="true" />
+                        </span>
+                      </span>
+                    </button>
                     <figcaption className="text-[10px] font-bold text-center text-slate-400 uppercase">{t("originalImage")}</figcaption>
                   </figure>
                   {selectedAsset.enhancedUrl && (
                     <figure className="space-y-1">
-                      <img
-                        src={selectedAsset.enhancedUrl}
-                        alt={selectedAsset.altText || selectedAsset.filename}
-                        className="aspect-square rounded-lg object-cover bg-white w-full border border-purple-200"
-                        width={800}
-                        height={800}
-                      />
+                      <button
+                        type="button"
+                        className="group/preview block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
+                        onClick={() => setPreviewUrl(selectedAsset.enhancedUrl ?? null)}
+                        aria-label={t("viewFullImage")}
+                      >
+                        <span className="relative block">
+                          <img
+                            src={selectedAsset.enhancedUrl}
+                            alt={selectedAsset.altText || selectedAsset.filename}
+                            className="aspect-square rounded-lg object-cover bg-white w-full border border-purple-200"
+                            width={800}
+                            height={800}
+                          />
+                          <span className="absolute bottom-2 right-2 grid size-11 place-items-center rounded-xl bg-purple-950/75 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover/preview:opacity-100 sm:group-focus-visible/preview:opacity-100">
+                            <Eye size={16} aria-hidden="true" />
+                          </span>
+                        </span>
+                      </button>
                       <figcaption className="text-[10px] font-bold text-center text-purple-700 uppercase">{t("enhancedCandidate")}</figcaption>
                     </figure>
                   )}
@@ -865,8 +897,29 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
               </div>
             </div>
           </aside>
+          </div>
         )}
       </div>
+
+      {previewUrl && selectedAsset && (
+        <Dialog
+          kicker={t("mediaGallery")}
+          title={selectedAsset.title || selectedAsset.filename}
+          closeLabel={t("close")}
+          onClose={() => setPreviewUrl(null)}
+          overlayClassName="z-[60]"
+          className="z-[61] w-[min(960px,calc(100%-24px))]"
+          contentClassName="bg-slate-950 p-2 sm:p-4"
+        >
+          <img
+            src={previewUrl}
+            alt={selectedAsset.altText || selectedAsset.filename}
+            className="mx-auto max-h-[72dvh] w-auto max-w-full rounded-xl object-contain"
+            width={1600}
+            height={1600}
+          />
+        </Dialog>
+      )}
 
       {showCamera && (
         <CameraCaptureModal

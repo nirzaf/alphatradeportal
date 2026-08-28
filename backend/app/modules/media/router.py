@@ -438,6 +438,11 @@ async def enhance_media_asset(
         return _format_media_out(asset)
 
     await enqueue_media_asset(db, asset, requested_by=admin.id)
+    # Build the response while the instance is still loaded. Production
+    # sessions expire ORM attributes on commit; formatting the asset after the
+    # commit would otherwise trigger implicit async I/O and MissingGreenlet.
+    response = _format_media_out(asset)
+    enhancement_status = asset.enhancement_status
     await db.commit()
 
     await record_audit_event(
@@ -446,10 +451,10 @@ async def enhance_media_asset(
         actor_id=admin.id,
         target_type="media_asset",
         target_id=asset_id,
-        new={"enhancement_status": asset.enhancement_status},
+        new={"enhancement_status": enhancement_status},
         request_id=request.headers.get("x-request-id"),
     )
-    return _format_media_out(asset)
+    return response
 
 
 @router.post("/{asset_id}/enhance/apply", response_model=MediaAssetOut)
