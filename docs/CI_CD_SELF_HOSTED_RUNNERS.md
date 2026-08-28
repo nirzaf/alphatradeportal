@@ -15,7 +15,7 @@ verified in GitHub and on the runner host.
 
 | Runner | Exact labels | Purpose | Production capability |
 | --- | --- | --- | --- |
-| CI | `self-hosted,linux,alphatrade-ci` | Unit/typecheck, documentation/API contract, builds, Compose validation, coverage, PostgreSQL integration, and blocking E2E | Release-gate execution only |
+| CI | `self-hosted,linux,alphatrade-ci` | Fast PR checks plus parallel Release Gate quality, coverage, PostgreSQL integration, and blocking E2E jobs | Release-gate execution only |
 | Production | `self-hosted,linux,alphatrade-prod` | Deployment of one successful Release Gate push SHA | Root SSH deployment through read-only-mounted key and known-hosts files |
 
 The production key file is mounted read-only inside the runner container. The
@@ -44,6 +44,8 @@ The source-controlled runner Compose file requires:
 - GitHub Actions runner version 2.327.1 or newer (required by Node 24-based
   JavaScript actions);
 - the source-controlled Node.js 24.19.0 runner runtime;
+- the source-controlled pnpm 12.0.0 runtime (with workflow fallback for an
+  older runner image);
 - matching runner and Node architecture build arguments (`x64` by default;
   use `RUNNER_ARCH=arm64 NODE_ARCH=arm64` on ARM64 runner hosts);
 - short-lived CI and production registration tokens;
@@ -68,16 +70,44 @@ its host is explicitly provisioned with matching ARM64 deployment tooling.
 Do not print the runner environment or registration tokens. Do not mount the
 production deploy credential into the CI runner.
 
+## Capacity and safe scaling
+
+The source topology intentionally has one CI runner connected to one dedicated
+Docker-in-Docker daemon. Do not increase Compose replicas or register another
+runner against the same workspace and daemon: concurrent jobs would contend for
+the checkout, Docker cache, and cleanup ownership. Before adding capacity,
+verify host CPU, memory, and disk headroom, then provision a distinct runner
+workspace with its own registration lifecycle and an isolated Docker daemon
+(or demonstrate equivalent cache and resource namespacing). Keep unique
+Compose project names, workload sentinels, and the daily bounded maintenance
+policy for every executor. Re-check GitHub online runner status after any
+capacity change; it is operational state, not a source-controlled guarantee.
+
+## Dependency download caches
+
+The CI runner persists only the pnpm content-addressed store and the pip
+download cache in dedicated named volumes. Workspaces, `node_modules`, Docker
+credentials, and production files are never mounted into these caches. CI and
+Release Gate installs use `--prefer-offline`, so a cache hit avoids repeated
+downloads while a miss still resolves from the lockfile and requirements. The
+workflows pass the mounted pnpm store explicitly as
+`/home/runner/.local/share/pnpm/store`, so the cache cannot be bypassed by a
+runner-image default-path change.
+The volumes may be removed deliberately during runner maintenance when the
+host needs storage reclamation; they are disposable acceleration only and are
+not a source of build correctness.
+
 ## CI workflow
 
-[`ci.yml`](../.github/workflows/ci.yml) runs on pushes and pull requests to
-`main`, with a manual dispatch option.
+[`ci.yml`](../.github/workflows/ci.yml) runs on pull requests to `main`, with a
+manual dispatch option. Pushes to `main` are owned by the Release Gate so the
+fast checks are not repeated on the release critical path.
 
 When enabled, the job is `Repository checks`, runs on
 `[self-hosted, linux, alphatrade-ci]`, and has a 45-minute timeout. It cleans the
 workspace, fetches only the exact `GITHUB_SHA`, checks it out detached, and
-fails before running tests if `HEAD` does not match that SHA. Both jobs in the
-separate `Release Gate` enforce the same source-identity check.
+fails before running tests if `HEAD` does not match that SHA. Every job in the
+separate `Release Gate` enforces the same source-identity check.
 The full gate also pins `origin/main` to the checked-out commit's first parent,
 so changed-line coverage compares the candidate with its actual base without
 checking out or testing that base revision.
@@ -143,11 +173,18 @@ for migration, database, backup, or restore changes:
 npm run test:operational
 ```
 
-The source-controlled `Release Gate` workflow runs on pushes and pull requests
-to `main`, with a manual dispatch option. It runs Docker-backed coverage,
-PostgreSQL integration, and blocking Playwright E2E before CD. Browser E2E is
-also the documented local pre-release check; the local command is
+The source-controlled `Release Gate` workflow runs on pushes to `main` and
+manual dispatch. Its quality/build, coverage, PostgreSQL integration, and
+blocking Playwright E2E jobs run independently on isolated Compose project
+names, then the workflow succeeds only when every blocking job succeeds.
+Production CD still waits for the successful push-triggered workflow. Browser
+E2E is also the documented local pre-release check; the local command is
 `npm run test:e2e:blocking`.
+
+The separate [`quarantine.yml`](../.github/workflows/quarantine.yml) workflow
+is scheduled or manually dispatched and remains warn-only. It is deliberately
+not part of the Release Gate workflow, so a quarantine run cannot delay or
+authorize production deployment. No test is currently tagged `@quarantine`.
 
 If GitHub receives a `main` push but does not create the expected push
 workflow run, an operator can dispatch Production CD manually with
@@ -239,13 +276,12 @@ automate this evidence.
 - Never mount the VPS Docker socket or `/opt/ckc/.env` into either runner.
 - Do not use global Docker cleanup on the shared production VPS.
 
-Each CI job sets a unique `alphatrade-ci-<run>-<job>` Compose project and keeps
-a labeled workload sentinel running while Docker-backed work is active. The
-always-run teardown calls `scripts/cleanup-ci-run.sh`, which removes only that
-job's test stack, volumes, sentinel, and Compose-labeled images. After removing
-its own sentinel, it fully prunes unused images and BuildKit cache only when no
-other container remains in that isolated Docker daemon. A concurrent job makes
-the cache phase skip safely. The host's daily
+Each Docker-backed CI job sets a unique `alphatrade-ci-<run>-<job>` Compose
+project and keeps a labeled workload sentinel running while Docker-backed work
+is active. The always-run teardown calls `scripts/cleanup-ci-run.sh`, which
+removes only that job's test stack, volumes, sentinel, and Compose-labeled
+images. It never prunes the shared daemon cache; this prevents one concurrent
+job from deleting another job's layers. The host's daily
 `alphatrade-storage-maintenance.timer` is the fallback: it operates only inside
 the dedicated `ci-dind` daemon, refuses to prune while a live workload is
 present, removes stale sentinels and disposable test containers after three
@@ -254,7 +290,7 @@ hours, prunes unused dedicated-daemon resources older than 24 hours, and keeps
 
 After a production deployment passes all release and public health gates,
 `scripts/cleanup-post-deploy-storage.sh` runs as best-effort maintenance. It
-requests an idle-only full cleanup of the VPS's dedicated CI daemon, applies
+requests idle-only bounded cleanup of the VPS's dedicated CI daemon, applies
 five-release source-backup retention, removes only exited `ckc` one-shot helper
 containers, and removes only unreferenced dangling images labeled for the
 `ckc` Compose project. It does not globally prune the shared production Docker

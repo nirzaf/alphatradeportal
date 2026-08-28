@@ -1,7 +1,7 @@
 # Test Automation Status
 
 > **Status:** Current implementation record
-> **Last updated:** 2026-08-26
+> **Last updated:** 2026-08-28
 
 This document records the executable test gates and the remaining operational
 boundary. The two supplied pre-change planning documents remain historical
@@ -11,14 +11,14 @@ discovery artifacts; they are not release evidence.
 
 | Gate | Command/workflow | Purpose |
 | --- | --- | --- |
-| Fast CI | `CI` | Unit tests, typechecks, builds, docs, API contract, and Compose validation |
-| Self-hosted release | GitHub `Release Gate` workflow | Documentation/localization, API contract, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E |
+| Fast CI | `CI` pull-request workflow | Unit tests, typechecks, builds, docs, API contract, and Compose validation |
+| Self-hosted release | GitHub `Release Gate` push-to-main workflow | Parallel documentation/build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E jobs |
 | Comprehensive local release | `npm run test:ci` | Documentation, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E |
 | Changed-line coverage | `npm run test:coverage` | Per-service floors plus 80% changed executable-line coverage |
 | Browser smoke/regression | `npm run test:e2e:blocking` | Isolated Chromium journeys excluding quarantine-tagged tests |
 
 Production CD consumes only a successful GitHub `Release Gate` workflow for the
-exact `main` push SHA. The repository still requires branch protection to mark
+exact `main` push SHA. All blocking jobs must pass; the repository still requires branch protection to mark
 the workflow checks as required; workflow files alone cannot enable that
 setting.
 
@@ -30,6 +30,8 @@ setting.
   journeys.
 - `@quarantine` is reserved for tests with a documented owner, failure reason,
   and expiry date. Quarantine runs are warn-only and always publish artifacts.
+- Quarantine runs are scheduled/manual through `.github/workflows/quarantine.yml`
+  and are not part of the deployment-triggering Release Gate.
 - No test is currently quarantined.
 
 ## Coverage policy

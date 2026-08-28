@@ -322,18 +322,23 @@ Evidence: [diagnostic script](../../scripts/diagnose.py),
 ## 11. CI, deployment, and rollback
 
 GitHub CI runs on the self-hosted `alphatrade-ci` runner for pull requests and
-pushes to `main`. It fetches the exact event SHA, runs backend and frontend unit
-and type checks, validates documentation and generated API contracts, builds
-all artifacts, and validates test/production Compose configuration.
+manual runs. It fetches the exact event SHA, runs backend and frontend unit and
+type checks, validates documentation and generated API contracts, builds all
+artifacts, and validates test/production Compose configuration. Pushes to
+`main` are owned by the parallel Release Gate so these fast checks are not
+repeated on the deployment critical path.
 
 The active GitHub self-hosted Release Gate runs documentation/localization, API
-contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E.
+contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E
+as independent blocking jobs; every job must pass before the workflow can
+trigger CD. Quarantine E2E is scheduled/manual warn-only in a separate
+workflow.
 The same browser check is run locally with `npm run test:e2e:blocking` before a
 deployment-triggering change; the comprehensive local `npm run test:ci`
 additionally includes it. The fast CI workflow remains limited to
 unit/typecheck/build/documentation/API/Compose checks.
 
-Production CD starts only after a successful `main` push CI run. The
+Production CD starts only after a successful `main` push Release Gate. The
 `alphatrade-prod` runner fetches and verifies that exact successful CI SHA.
 The deploy wrapper then:
 

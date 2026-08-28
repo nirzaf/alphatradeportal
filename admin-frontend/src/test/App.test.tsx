@@ -111,6 +111,22 @@ describe("admin application workflows", () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
+  it("keeps the language switcher beside the logo on mobile only", () => {
+    render(<LanguageProvider><App /></LanguageProvider>);
+
+    const header = screen.getByRole("banner");
+    const brandLink = screen.getByRole("link", { name: /secure trade portal/i });
+    const mobileSwitcher = header.querySelector("[data-mobile-language-switcher]");
+
+    expect(brandLink.nextElementSibling).toBe(mobileSwitcher);
+    expect(mobileSwitcher?.className).toContain("md:hidden");
+    expect(mobileSwitcher?.querySelector("select")).toBeTruthy();
+
+    const selectors = header.querySelectorAll("select");
+    expect(selectors).toHaveLength(2);
+    expect(selectors[1].closest("span")?.className).toContain("hidden md:inline-flex");
+  });
+
   it("navigates management sections and approves a pending buyer", async () => {
     render(<LanguageProvider><App /></LanguageProvider>);
     expect(screen.getByRole("heading", { name: "Platform overview" })).toBeTruthy();

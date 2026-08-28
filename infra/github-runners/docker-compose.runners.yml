@@ -26,6 +26,9 @@ services:
       RUNNER_LABELS: self-hosted,linux,alphatrade-ci
       DOCKER_HOST: tcp://ci-dind:2375
       COMPOSE_PROJECT_NAME: alphatrade-ci
+    volumes:
+      - ci-runner-pnpm-store:/home/runner/.local/share/pnpm
+      - ci-runner-pip-cache:/home/runner/.cache/pip
     depends_on: [ci-dind]
     networks: [ci-isolated]
     restart: unless-stopped
@@ -54,6 +57,10 @@ services:
 volumes:
   ci-docker-data:
     name: alphatrade_ci_docker_data
+  ci-runner-pnpm-store:
+    name: alphatrade_ci_runner_pnpm_store
+  ci-runner-pip-cache:
+    name: alphatrade_ci_runner_pip_cache
 
 networks:
   ci-isolated:

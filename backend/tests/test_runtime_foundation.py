@@ -1,7 +1,10 @@
 from datetime import datetime, timezone
 import ast
+from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import re
+import subprocess
 
 import pytest
 from fastapi import HTTPException
@@ -595,19 +598,116 @@ def test_release_runs_scoped_storage_cleanup_only_after_health_gates():
     assert "l4l" not in cleanup
 
 
-def test_ci_cleanup_prunes_only_an_idle_isolated_daemon():
+def test_ci_cleanup_preserves_reusable_cache_and_scopes_maintenance():
     per_job = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-run.sh").read_text(encoding="utf-8")
     scheduled = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-storage.sh").read_text(
         encoding="utf-8"
     )
 
     assert 'elif [[ -n "$active_ids" ]]' in per_job
-    assert 'skip_reason="active CI workload"' in per_job
-    assert "docker builder prune -a -f" in per_job
+    assert 'skip_reason="active CI workload; scheduled cleanup deferred"' in per_job
+    assert 'cache_cleanup="deferred"' in per_job
+    assert "docker image prune" not in per_job
+    assert "docker builder prune" not in per_job
     assert "CI_STORAGE_PRUNE_ALL" in scheduled
     assert 'if [[ "$non_lock" == true || "$fresh_lock" == true ]]' in scheduled
     assert "docker system prune" not in per_job
     assert "docker system prune" not in scheduled
+
+
+def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate():
+    fast_ci = (REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    release_gate = (REPOSITORY_ROOT / ".github" / "workflows" / "release-gate.yml").read_text(encoding="utf-8")
+    quarantine = (REPOSITORY_ROOT / ".github" / "workflows" / "quarantine.yml").read_text(encoding="utf-8")
+
+    assert "pull_request:" in fast_ci
+    assert "  push:" not in fast_ci.split("jobs:", 1)[0]
+    assert "pull_request:" not in release_gate
+    for job in ("quality:", "coverage:", "integration:", "blocking-e2e:"):
+        assert job in release_gate
+    assert release_gate.count("continue-on-error") == 0
+    assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 2
+    assert "run: npm run test:coverage" in release_gate
+    assert "run: npm run test:integration" in release_gate
+    assert "run: npm run test:e2e:blocking" in release_gate
+    assert "workflow_dispatch:" in quarantine
+    assert "schedule:" in quarantine
+    assert "continue-on-error: true" in quarantine
+
+
+def test_ci_runner_persists_only_dedicated_dependency_download_caches():
+    runner_compose = (REPOSITORY_ROOT / "infra" / "github-runners" / "docker-compose.runners.yml").read_text(
+        encoding="utf-8"
+    )
+    fast_ci = (REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    release_gate = (REPOSITORY_ROOT / ".github" / "workflows" / "release-gate.yml").read_text(encoding="utf-8")
+
+    assert "ci-runner-pnpm-store:/home/runner/.local/share/pnpm" in runner_compose
+    assert "ci-runner-pip-cache:/home/runner/.cache/pip" in runner_compose
+    assert "ci-runner-work" not in runner_compose
+    assert "node_modules" not in runner_compose
+    assert "ci-runner-pnpm-store:" in runner_compose
+    assert "ci-runner-pip-cache:" in runner_compose
+    install_command = "pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store"
+    assert install_command in fast_ci
+    assert release_gate.count(install_command) == 2
+    assert "PIP_CACHE_DIR: /home/runner/.cache/pip" in fast_ci
+    assert "PIP_CACHE_DIR: /home/runner/.cache/pip" in release_gate
+
+
+def test_ci_cleanup_parallel_projects_cannot_remove_each_others_images(tmp_path):
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(
+        """#!/usr/bin/env python3
+import os
+import sys
+
+log_path = os.environ[\"FAKE_DOCKER_LOG\"]
+args = sys.argv[1:]
+with open(log_path, \"a\", encoding=\"utf-8\") as log:
+    log.write(\" \".join(args) + \"\\n\")
+
+if args[:3] == [\"image\", \"ls\", \"--filter\"] and \"--quiet\" in args:
+    project = next(value.rsplit(\"=\", 1)[1] for value in args if value.startswith(\"label=com.docker.compose.project=\"))
+    print(project + \"-image\")
+elif args[:3] == [\"image\", \"ls\", \"--format\"]:
+    print(\"alphatrade-ci-a-test alphatrade-ci-a-image\")
+    print(\"alphatrade-ci-b-test alphatrade-ci-b-image\")
+elif args[:2] == [\"ps\", \"--quiet\"]:
+    print(\"active-container\")
+""",
+        encoding="utf-8",
+    )
+    fake_docker.chmod(0o755)
+    cleanup = REPOSITORY_ROOT / "scripts" / "cleanup-ci-run.sh"
+    log_path = tmp_path / "docker.log"
+    environment = {
+        **os.environ,
+        "PATH": f"{fake_bin}:{os.environ['PATH']}",
+        "FAKE_DOCKER_LOG": str(log_path),
+    }
+
+    def run_cleanup(project: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [str(cleanup), project],
+            cwd=tmp_path,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(run_cleanup, ("alphatrade-ci-a", "alphatrade-ci-b")))
+
+    assert all(result.returncode == 0 for result in results), [result.stderr for result in results]
+    log = log_path.read_text(encoding="utf-8")
+    removals = [line for line in log.splitlines() if line.startswith("image rm --force")]
+    assert removals.count("image rm --force alphatrade-ci-a-image") == 2
+    assert removals.count("image rm --force alphatrade-ci-b-image") == 2
+    assert len(removals) == 4
 
 
 def test_auth_database_pool_and_queries_have_explicit_bounds():

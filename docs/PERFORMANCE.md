@@ -8,6 +8,27 @@ single-VPS AlphaTrade deployment. Performance claims require measurements from
 production-like data; source review and successful builds are not latency
 evidence.
 
+## CI/CD critical path
+
+The measured pre-change baseline was recorded from successful GitHub runs for
+commit `8a7fc72740489db9628c9aa663015dbfe8827d78` on 2026-08-28:
+
+| Stage | Duration | Evidence |
+| --- | ---: | --- |
+| Fast CI | 2m11s | Run `33206416368` |
+| Release Gate | 10m28s | Run `33206416360` |
+| Blocking E2E | 5m29s | Release Gate job timing |
+| Integration | 2m54s | Release Gate job timing; tests were 3.5s |
+| Quarantine | about 3m | Warn-only job; no quarantine tests matched |
+| Production CD | 1m53s | Run `33207193069` |
+| Push to production | about 12m31s | Push through CD completion |
+
+The current implementation runs quality/build, coverage, PostgreSQL
+integration, and blocking E2E as independent Release Gate jobs, moves
+quarantine to scheduled/manual execution, and retains reusable images and
+BuildKit layers between jobs. A post-change GitHub run is required before
+claiming a measured reduction; local validation alone is not timing evidence.
+
 ## Database budget and indexes
 
 The production API pool is capped at `5 + 3` overflow connections per process.
