@@ -1,12 +1,43 @@
 import { IconButton } from "@alphatrade/shared";
 import type { PortalData } from "@alphatrade/shared";
 import { localizeStatus, useLanguage } from "@alphatrade/shared";
+import type { ReactNode } from "react";
 import { Boxes, Check, Clock3, PackageCheck, RefreshCw, Users, X } from "lucide-react";
 
 const isPendingApproval = (status: string) =>
   status === "email_unverified" || status === "pending" || status === "pending_approval";
 
-function Metric({ icon, label, value, foot, highlight }: { icon: React.ReactNode; label: string; value: string; foot: React.ReactNode; highlight?: boolean }) {
+type MetricProps = {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  foot: ReactNode;
+  highlight?: boolean;
+  highlightValue?: boolean;
+  compact?: boolean;
+};
+
+function Metric({ icon, label, value, foot, highlight, highlightValue, compact = false }: MetricProps) {
+  if (compact) {
+    return (
+      <div className="flex min-h-[68px] items-center gap-3 px-3 py-2.5">
+        <span
+          className={`grid size-9 shrink-0 place-items-center rounded-lg ${highlight ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold leading-5 text-ink">{label}</p>
+          <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{foot}</p>
+        </div>
+        <p className={`shrink-0 text-right font-display text-xl font-extrabold leading-6 tracking-tight tabular-nums ${highlightValue ? "text-amber-700" : "text-ink"}`}>
+          {value}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className={`rounded-2xl border ${highlight ? "border-amber-200 bg-amber-50/40" : "border-slate-200 bg-white"} p-5 shadow-xs flex flex-col justify-between`}>
       <div>
@@ -50,36 +81,90 @@ export default function OverviewSection({ portalData, isFetching, buyerActionPen
     language === "ta" ? "ta-LK" : language === "si" ? "si-LK" : "en-LK",
     { maximumFractionDigits: 1, minimumFractionDigits: 1 },
   ).format(value) + "%";
+
+  const metrics: Array<MetricProps & { id: string }> = [
+    {
+      id: "active-buyers",
+      icon: <Users size={18} />,
+      label: t("activeBuyers"),
+      value: formatNumber(stats?.activeBuyers ?? 0),
+      foot: t("currentActiveAccounts"),
+    },
+    {
+      id: "pending-approvals",
+      icon: <Clock3 size={18} />,
+      label: t("pendingApprovals"),
+      value: formatNumber(stats?.pendingBuyers ?? 0),
+      foot: t("awaitingReview"),
+      highlight: true,
+      highlightValue: (stats?.pendingBuyers ?? 0) > 0,
+    },
+    {
+      id: "total-orders",
+      icon: <PackageCheck size={18} />,
+      label: t("totalOrders"),
+      value: formatNumber(stats?.totalOrders ?? 0),
+      foot: t("grossValue", { amount: formatCurrency(stats?.grossOrderValue ?? 0) }),
+    },
+    {
+      id: "products",
+      icon: <Boxes size={18} />,
+      label: t("products"),
+      value: formatNumber(stats?.totalProducts ?? 0),
+      foot: t("inStockCount", { count: formatNumber(stats?.inStockProducts ?? 0) }),
+    },
+  ];
+
+  const renderMetrics = (compact: boolean) => metrics.map(({ id, ...metric }) => (
+    <Metric key={id} compact={compact} {...metric} />
+  ));
+
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
         <div>
           <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">{t("adminDashboard")}</span>
           <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("platformOverview")}</h1>
           <p className="text-sm text-slate-600 mt-1">{t("platformOverviewDesc")}</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-3">
           <IconButton className="size-11 rounded-xl" type="button" pending={isFetching} pendingLabel={t("refreshing")} label={t("refresh")} tooltip={t("refresh")} icon={<RefreshCw size={16} aria-hidden="true" />} onClick={() => void onRefresh()} />
-          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-600 shadow-2xs">
-            <span className="text-slate-400 font-semibold">{t("lastUpdated")}</span>
-            <b className="font-bold text-ink">{formatDate(new Date())}</b>
+          <div className="inline-flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 shadow-2xs sm:px-3.5 sm:py-2">
+            <span className="truncate text-slate-400 font-semibold">{t("lastUpdated")}</span>
+            <b className="shrink-0 font-bold text-ink">{formatDate(new Date())}</b>
           </div>
         </div>
       </div>
 
       {isFetching ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6" aria-label={t("loadingPortal")} aria-busy="true">
-          {Array(4).fill(0).map((_, index) => (
-            <div key={index} className="h-36 rounded-2xl bg-slate-100 animate-pulse" />
-          ))}
+        <div className="mb-6" role="status" aria-label={t("loadingPortal")} aria-busy="true">
+          <div className="admin-mobile-kpi-skeleton divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs sm:hidden" aria-hidden="true">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="admin-mobile-kpi-row flex min-h-[68px] items-center gap-3 px-3 py-2.5">
+                <div className="size-9 shrink-0 rounded-lg bg-slate-200 motion-safe:animate-pulse" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-3 w-2/5 rounded-full bg-slate-200 motion-safe:animate-pulse" />
+                  <div className="h-2.5 w-3/5 rounded-full bg-slate-100 motion-safe:animate-pulse" />
+                </div>
+                <div className="h-5 w-8 shrink-0 rounded-full bg-slate-200 motion-safe:animate-pulse" />
+              </div>
+            ))}
+          </div>
+          <div className="admin-desktop-kpi-skeleton hidden grid-cols-1 gap-4 sm:grid sm:grid-cols-2 xl:grid-cols-4" aria-hidden="true">
+            {Array(4).fill(0).map((_, index) => (
+              <div key={index} className="h-36 rounded-2xl bg-slate-100 motion-safe:animate-pulse" />
+            ))}
+          </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-          <Metric icon={<Users size={18} />} label={t("activeBuyers")} value={formatNumber(stats?.activeBuyers ?? 0)} foot={t("currentActiveAccounts")} />
-          <Metric icon={<Clock3 size={18} />} label={t("pendingApprovals")} value={formatNumber(stats?.pendingBuyers ?? 0)} foot={t("awaitingReview")} highlight />
-          <Metric icon={<PackageCheck size={18} />} label={t("totalOrders")} value={formatNumber(stats?.totalOrders ?? 0)} foot={t("grossValue", { amount: formatCurrency(stats?.grossOrderValue ?? 0) })} />
-          <Metric icon={<Boxes size={18} />} label={t("products")} value={formatNumber(stats?.totalProducts ?? 0)} foot={t("inStockCount", { count: formatNumber(stats?.inStockProducts ?? 0) })} />
-        </div>
+        <>
+          <div className="mb-6 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs sm:hidden" role="group" aria-label={t("platformOverview")}>
+            {renderMetrics(true)}
+          </div>
+          <div className="admin-desktop-kpi-grid hidden grid-cols-1 gap-4 sm:grid sm:grid-cols-2 xl:grid-cols-4 mb-6">
+            {renderMetrics(false)}
+          </div>
+        </>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
