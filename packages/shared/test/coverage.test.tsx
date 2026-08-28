@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/auth/auth-client", () => ({
@@ -30,12 +30,14 @@ import Dialog from "../src/components/common/Dialog";
 import IconButton from "../src/components/common/IconButton";
 import NotificationMenu from "../src/components/common/NotificationMenu";
 import ProfileModal from "../src/components/common/ProfileModal";
+import Toast from "../src/components/common/Toast";
 import { Button } from "../src/components/ui/Button";
 import { FilterChip } from "../src/components/ui/FilterChip";
 import { QuantityStepper } from "../src/components/ui/QuantityStepper";
 import { Select } from "../src/components/ui/Select";
 import { TextInput } from "../src/components/ui/TextInput";
 import { DEFAULT_BUSINESS_CONTENT } from "../src/hooks/useBusinessContent";
+import { useToast } from "../src/hooks/useToast";
 
 const COVERAGE_COMPONENTS = [
   AsyncButton,
@@ -61,8 +63,24 @@ function BrokenView(): never {
   throw new Error("render failed");
 }
 
+function ToastProbe() {
+  const { toast, toastVariant, showToast } = useToast();
+
+  return (
+    <div>
+      <span data-testid="toast-message">{toast}</span>
+      <span data-testid="toast-variant">{toastVariant}</span>
+      <button type="button" onClick={() => showToast("Saved")}>Show success</button>
+      <button type="button" onClick={() => showToast("Failed", "error")}>Show error</button>
+    </div>
+  );
+}
+
 describe("shared control-plane support", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("keeps replacement support outside the portal order lifecycle", () => {
     expect(DEFAULT_BUSINESS_CONTENT.damaged_replacement_description).toContain(
@@ -244,6 +262,37 @@ describe("shared control-plane support", () => {
       </AsyncState>,
     );
     expect(screen.getByText("Ready orders")).toBeTruthy();
+  });
+
+  it("renders both toast variants and clears the hook state after its timeout", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      <>
+        <Toast message="Saved" />
+        <Toast message="Failed" variant="error" />
+        <ToastProbe />
+      </>,
+    );
+
+    expect(screen.getByRole("status").textContent).toContain("Saved");
+    const errorToast = screen.getAllByRole("alert").find(
+      (element) => element.textContent === "Failed",
+    );
+    expect(errorToast).toBeTruthy();
+    expect(screen.getByTestId("toast-message").textContent).toBe("");
+    expect(screen.getByTestId("toast-variant").textContent).toBe("success");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show error" }));
+    expect(screen.getByTestId("toast-message").textContent).toBe("Failed");
+    expect(screen.getByTestId("toast-variant").textContent).toBe("error");
+
+    act(() => vi.advanceTimersByTime(2700));
+    expect(screen.getByTestId("toast-message").textContent).toBe("");
+    expect(screen.getByTestId("toast-variant").textContent).toBe("success");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show success" }));
+    expect(screen.getByTestId("toast-message").textContent).toBe("Saved");
+    unmount();
   });
 
   it("removes a filter through its localized accessible action", () => {
