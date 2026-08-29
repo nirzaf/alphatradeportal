@@ -588,6 +588,8 @@ const translations = {
     savedProducts: "Saved products",
     reorderLists: "Reorder lists",
     activeTradeAccount: "Trade account active",
+    superAdminSupportView: "Super Admin support view",
+    superAdminSupportViewDesc: "Scoped to this authenticated account",
     buyerDashboard: "BUYER DASHBOARD",
     goodMorning: "Good morning, {name}",
     buyerDashboardDesc: "Here’s what’s happening with your trade account.",
@@ -781,6 +783,12 @@ const translations = {
     remove: "Remove",
     superAdminPortal: "SUPER ADMIN PORTAL",
     superAdminAccess: "Super Admin access",
+    superAdminElevationRequired: "Super Admin verification required",
+    superAdminElevationRequiredDesc:
+      "Complete the Super Admin email verification before opening this support portal.",
+    superAdminElevationRequiredHint:
+      "Open the Super Admin Portal, verify the session, then return here using the same browser.",
+    openSuperAdminPortal: "Open Super Admin Portal",
     superAdminVerification: "Super Admin verification",
     superAdminVerificationDesc: "Enter the six-digit code sent to your verified email address.",
     sendVerificationCode: "Send verification code",
@@ -2058,6 +2066,8 @@ const translations = {
     savedProducts: "சேமித்த தயாரிப்புகள்",
     reorderLists: "மறுஆர்டர் பட்டியல்கள்",
     activeTradeAccount: "வர்த்தக கணக்கு செயலில் உள்ளது",
+    superAdminSupportView: "முதன்மை நிர்வாகி ஆதரவு பார்வை",
+    superAdminSupportViewDesc: "இந்தச் சரிபார்க்கப்பட்ட கணக்கிற்கு மட்டுமே வரையறுக்கப்பட்டது",
     buyerDashboard: "வாங்குபவர் முகப்பு",
     goodMorning: "வணக்கம், {name}",
     buyerDashboardDesc: "உங்கள் வர்த்தக கணக்கின் தற்போதைய நிலவரம்.",
@@ -2261,6 +2271,12 @@ const translations = {
     remove: "நீக்கு",
     superAdminPortal: "முதன்மை நிர்வாகி தளம்",
     superAdminAccess: "முதன்மை நிர்வாகி அணுகல்",
+    superAdminElevationRequired: "முதன்மை நிர்வாகி சரிபார்ப்பு தேவை",
+    superAdminElevationRequiredDesc:
+      "இந்த ஆதரவு தளத்தைத் திறப்பதற்கு முன் முதன்மை நிர்வாகி மின்னஞ்சல் சரிபார்ப்பை முடிக்கவும்.",
+    superAdminElevationRequiredHint:
+      "முதன்மை நிர்வாகி தளத்தைத் திறந்து அமர்வைச் சரிபார்த்து, அதே உலாவியில் இங்கு திரும்பவும்.",
+    openSuperAdminPortal: "முதன்மை நிர்வாகி தளத்தைத் திறக்கவும்",
     superAdminVerification: "முதன்மை நிர்வாகி சரிபார்ப்பு",
     superAdminVerificationDesc:
       "உங்கள் சரிபார்க்கப்பட்ட மின்னஞ்சலுக்கு அனுப்பப்பட்ட 6 இலக்கக் குறியீட்டை உள்ளிடவும்.",
@@ -3524,6 +3540,8 @@ const translations = {
     savedProducts: "සුරැකි නිෂ්පාදන",
     reorderLists: "නැවත ඇණවුම් ලැයිස්තු",
     activeTradeAccount: "වෙළෙඳ ගිණුම සක්රීයයි",
+    superAdminSupportView: "සුපිරි පරිපාලක සහාය දසුන",
+    superAdminSupportViewDesc: "මෙම සත්‍යාපිත ගිණුමට පමණක් සීමා කර ඇත",
     buyerDashboard: "ගැනුම්කරු ඩෑෂ්බෝඩ්",
     goodMorning: "සුබ උදෑසනක්, {name}",
     buyerDashboardDesc: "ඔබේ වෙළෙඳ ගිණුමේ වත්මන් තත්ත්වය.",
@@ -3716,6 +3734,12 @@ const translations = {
     remove: "ඉවත් කරන්න",
     superAdminPortal: "සුපිරි පරිපාලක පෝර්ටලය",
     superAdminAccess: "සුපිරි පරිපාලක ප්රවේශය",
+    superAdminElevationRequired: "සුපිරි පරිපාලක සත්‍යාපනය අවශ්‍යයි",
+    superAdminElevationRequiredDesc:
+      "මෙම සහාය පෝර්ටලය විවෘත කිරීමට පෙර සුපිරි පරිපාලක විද්‍යුත් තැපෑල් සත්‍යාපනය සම්පූර්ණ කරන්න.",
+    superAdminElevationRequiredHint:
+      "සුපිරි පරිපාලක පෝර්ටලය විවෘත කර සැසිය සත්‍යාපනය කර, එකම බ්‍රවුසරයෙන් මෙහි ආපසු එන්න.",
+    openSuperAdminPortal: "සුපිරි පරිපාලක පෝර්ටලය විවෘත කරන්න",
     superAdminVerification: "සුපිරි පරිපාලක සත්යාපනය",
     superAdminVerificationDesc:
       "ඔබගේ තහවුරු කළ විද්යුත් තැපෑලට යවන ලද ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.",

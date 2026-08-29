@@ -53,4 +53,21 @@ describe("access token manager", () => {
     setAccessToken(null);
     expect(getAccessTokenClaims()).toEqual({});
   });
+
+  it("does not resurrect a token when logout clears an in-flight refresh", async () => {
+    const staleToken = jwt({ exp: Math.floor(Date.now() / 1000) + 600, role: "buyer" });
+    let resolveRefresh: ((value: unknown) => void) | undefined;
+    token.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
+
+    const pending = getAccessToken(true);
+    clearAccessToken();
+    resolveRefresh?.({ data: { token: staleToken } });
+
+    await expect(pending).resolves.toBeNull();
+    expect(getAccessTokenClaims()).toEqual({});
+  });
 });

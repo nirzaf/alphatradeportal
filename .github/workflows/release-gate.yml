@@ -122,12 +122,13 @@ jobs:
       - name: Run coverage and changed-line gate
         run: npm run test:coverage
       - name: Upload coverage artifacts
-        if: always()
+        if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: release-coverage-${{ github.sha }}
           if-no-files-found: ignore
+          retention-days: 3
           path: |
             backend/coverage.xml
             backend/coverage.json
@@ -171,12 +172,13 @@ jobs:
       - name: Run disposable PostgreSQL integration gate
         run: npm run test:integration
       - name: Upload integration artifacts
-        if: always()
+        if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: release-integration-${{ github.sha }}
           if-no-files-found: ignore
+          retention-days: 3
           path: test-artifacts/integration/
       - name: Remove workspace state
         if: always()
@@ -224,12 +226,13 @@ jobs:
       - name: Run blocking Playwright gate
         run: npm run test:e2e:blocking
       - name: Upload blocking artifacts
-        if: always()
+        if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: release-e2e-${{ github.sha }}
           if-no-files-found: ignore
+          retention-days: 3
           path: |
             playwright-report/
             test-results/

@@ -164,6 +164,31 @@ then run the full release gate; do not downgrade pnpm as the first response.
 Before pushing to `main`:
 
 - Confirm the worktree contains only the intended release.
+- Confirm repository-owned agent gates and warning debt are green:
+
+```bash
+npm run check:agent
+npm run check:phase
+npm run check:docs
+npm run check:api-contract
+```
+
+- Use `npm run test:affected -- --base origin/main --dry-run` only to shorten
+  local feedback. Its output explains the selected checks, but it never
+  replaces `npm run test:ci`, Release Gate, or the blocking E2E suite.
+- For changes to authentication, shared API/query state, migrations,
+  workflows, Compose, infrastructure, or root manifests, the affected-test
+  selector deliberately chooses the complete phase and release gates.
+- Blocking Playwright must pass without a retry-only success. The stability
+  command is the required focused evidence for critical journey changes:
+
+```bash
+npm run test:e2e:critical:stability
+```
+
+- Ordinary Release Gate and quarantine diagnostic artifacts are failure-only
+  with three-day retention. Incident evidence is governed separately and must
+  not be weakened to reduce storage.
 - Confirm the current source migration graph has one head:
 
 ```bash
@@ -227,6 +252,13 @@ The deployment wrapper performs these operations:
     does not roll back a healthy release. Database, media, secrets,
     certificates, shared-host build cache, L4L resources, and unrelated files
     are never retention targets.
+
+After a release that changes portal authorization or navigation, the
+authenticated post-release browser check must also follow
+[PORTAL_ACCESS.md](./PORTAL_ACCESS.md): elevate a Super Admin, open the Buyer
+and Admin portal links in the same session, and confirm the visible portal
+identity and expected read path. This supplements, but does not replace, the
+public HTTP and exact-release gates.
 
 The protected `rsync --delete` is intentional: it removes obsolete tracked
 source while preserving production-only secrets, backups, certificates, and

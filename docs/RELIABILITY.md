@@ -1,7 +1,7 @@
 # Reliability contract and failure model
 
 > **Status:** Current implemented guarantees and known gaps
-> **Last code audit:** 2026-08-23
+> **Last code audit:** 2026-08-29
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
@@ -24,6 +24,43 @@ authoritative.
 - RustFS owns product and media object bytes.
 - Production CD owns exact-source activation and source-level rollback.
 
+## Authentication and server-state session boundary
+
+Each SPA mounts one shared TanStack QueryClient above `AuthProvider`. The
+central session boundary in `packages/shared/src/query/session-cache.ts` first
+cancels in-flight queries and then clears the complete in-memory cache. It is
+used for explicit logout, failed remote logout, unrecoverable session
+establishment, unauthorized expiry, and before an OTP role/elevation refresh.
+The token manager also fences an in-flight refresh generation so a stale token
+cannot be restored after logout or identity change.
+
+This is deliberately a complete in-memory clear rather than a manually
+maintained list of private query keys. Public data refetches normally after the
+boundary, while authenticated data cannot remain available to a later user or
+role. The behavior is covered by shared session-boundary and token-manager
+tests; `AuthProvider` consumers must use the repository QueryProvider test
+wrapper.
+
+Cross-portal links do not change this boundary. Production SPAs reuse the
+authenticated browser session across the base-domain subdomains and obtain
+short-lived in-memory API tokens independently. An elevated Super Admin can
+use the Buyer dashboard support route and the Admin portal, but backend
+ownership and Buyer-only mutation checks remain active on every request. The
+full browser procedure is documented in [Portal access](./PORTAL_ACCESS.md).
+
+## Agent and release evidence invariants
+
+The repository's fast `check:agent` gate validates its own tooling and the
+quality/affected-test regression suites. `check:phase` adds the checked-in
+ESLint/Pyright warning ratchet: errors, new warning category/file pairs, and
+warning increases are blocking. Blocking Playwright uses native flaky-test
+failure semantics; quarantine is a separate warn-only suite, and critical
+stability evidence uses at least ten consecutive zero-retry disposable-stack
+iterations. Ordinary CI artifacts are retained only on failure for three days;
+incident evidence retains its separate privacy contract. CODEOWNERS and the PR
+template document review and release evidence requirements, while actual GitHub
+branch protection remains external configuration.
+
 ## Implemented reliability guarantees
 
 | Area                                      | Implemented behavior                                                                                                                                                                                                                                                                                                                                   | Boundary                                                                                                                                                                                                                                 |
@@ -34,6 +71,7 @@ authoritative.
 | Order commercial/fulfilment serialization | Commercial quantities are mutable only while submitted; approval freezes invoice-bearing quantities/prices/totals. Fulfilment and dispatch both lock Order first, then deterministically ordered OrderItem rows before mutation                                                                                                                        | Fulfilment quantities remain operational shipment data and do not revise invoices                                                                                                                                                        |
 | Reservation expiry authority              | Expiry selects only stale submitted orders with `inventory_reservation_active IS TRUE`, independent of the current runtime flag, and delegates cancellation to the canonical lifecycle                                                                                                                                                                 | False markers are inert; the database rejects NULL ownership markers                                                                                                                                                                     |
 | Account restriction                       | Current portal status blocks APIs immediately; remote session revocation happens after commit                                                                                                                                                                                                                                                          | Auth-service cleanup failure leaves the account blocked and is logged                                                                                                                                                                    |
+| Session or role change                    | Query cache is cancelled and cleared before local auth state is replaced; token refresh generations are fenced against stale resurrection                                                                                                                                                                                                              | A browser reload/refetch is still required to prove fresh public state after an unusual client crash                                                                                                                                     |
 | Invoice revocation                        | Current order state, revocation timestamp, and version are checked on every download; archived object deletion retries in a worker                                                                                                                                                                                                                     | Cache cleanup failure cannot restore invoice validity                                                                                                                                                                                    |
 | Feedback artifacts                        | Authenticated submissions persist database metadata and private diagnostics/screenshot objects transactionally; diagnostic JSON is attached to the notification email; bucket lifecycle and worker metadata cleanup enforce a maximum 14-day artifact window; orphan cleanup scans paginated storage completely and fails closed on incomplete listing | Object-storage listing or deletion failures require worker retry/observation; feedback content remains private and is not included in application logs                                                                                   |
 | Database constraints                      | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028                                                                                                                                                                                                      | Constraints do not replace service authorization or state-machine rules                                                                                                                                                                  |

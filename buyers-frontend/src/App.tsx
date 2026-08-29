@@ -5,12 +5,14 @@ import { CartProvider } from "@/contexts/CartContext";
 import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
 import {
   Toast,
+  PortalSupportAccessGate,
   resolveLocalizedText,
   useCatalogProduct,
   useLanguage,
   useToast,
   type Product,
 } from "@alphatrade/shared";
+import { getAccessTokenClaims } from "@alphatrade/shared/auth";
 import { submitBuyerFeedback } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import Header from "@/components/layout/Header";
@@ -35,7 +37,13 @@ const ProfileModal = lazy(() => import("@alphatrade/shared/components/common/Pro
 function AppContent() {
   const { t, language } = useLanguage();
   const { user, loading: authLoading, logout } = useAuth();
-  const { portalData, isFetching, error } = usePortalData(!!user);
+  const claims = getAccessTokenClaims();
+  const superAdminElevated =
+    claims.super_admin_elevated === true &&
+    Number(claims.super_admin_elevated_until || 0) > Date.now() / 1000;
+  const canLoadBuyerPortal =
+    !!user && user.role !== "admin" && (user.role !== "super_admin" || superAdminElevated);
+  const { portalData, isFetching, error } = usePortalData(canLoadBuyerPortal);
   const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>([]);
   const { toast, showToast } = useToast();
@@ -232,11 +240,15 @@ function AppContent() {
         />
       </Suspense>
     );
-  if (user.role === "admin" || user.role === "super_admin")
+  if (user.role === "admin")
     return (
       <Suspense fallback={null}>
         <AdminRedirectScreen />
       </Suspense>
+    );
+  if (user.role === "super_admin" && !superAdminElevated)
+    return (
+      <PortalSupportAccessGate portalLabel={t("buyerPortal")} onLogout={() => void logout()} />
     );
 
   return (

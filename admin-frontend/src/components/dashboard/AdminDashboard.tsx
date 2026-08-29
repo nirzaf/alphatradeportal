@@ -8,8 +8,9 @@ import {
   isAbortError,
   localizeErrorCode,
   queryKeys,
+  resolvePortalUrl,
 } from "@alphatrade/shared";
-import type { Language, PortalData, ProductImageAsset } from "@alphatrade/shared";
+import type { Language, PortalData, ProductImageAsset, User } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { updateBuyerStatus } from "@/api/buyers";
 import {
@@ -41,6 +42,7 @@ import {
   BookOpen,
   Check,
   ClipboardList,
+  ExternalLink,
   Images,
   PanelLeftClose,
   PanelLeftOpen,
@@ -79,6 +81,7 @@ type Props = {
   onCloseNav: () => void;
   navCollapsed: boolean;
   onToggleNavCollapsed: () => void;
+  user?: Pick<User, "role">;
 };
 
 type AdminSection =
@@ -142,6 +145,7 @@ function AdminDashboardContent({
   onCloseNav,
   navCollapsed,
   onToggleNavCollapsed,
+  user,
 }: Props) {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
@@ -1507,6 +1511,31 @@ function AdminDashboardContent({
             <BookOpen size={17} aria-hidden="true" className="shrink-0" />
             {!navCollapsed && <span>{t("adminUserManual")}</span>}
           </button>
+
+          {user?.role === "super_admin" && (
+            <div className="mt-3 border-t border-slate-100 pt-3 space-y-1.5">
+              <a
+                href={resolvePortalUrl("buyer")}
+                onClick={onCloseNav}
+                className={`flex items-center rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 no-underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"}`}
+                aria-label={t("buyerPortal")}
+                title={navCollapsed ? t("buyerPortal") : undefined}
+              >
+                <ExternalLink size={17} aria-hidden="true" className="shrink-0" />
+                {!navCollapsed && <span>{t("buyerPortal")}</span>}
+              </a>
+              <a
+                href={resolvePortalUrl("superAdmin")}
+                onClick={onCloseNav}
+                className={`flex items-center rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 no-underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"}`}
+                aria-label={t("superAdminPortal")}
+                title={navCollapsed ? t("superAdminPortal") : undefined}
+              >
+                <ExternalLink size={17} aria-hidden="true" className="shrink-0" />
+                {!navCollapsed && <span>{t("superAdminPortal")}</span>}
+              </a>
+            </div>
+          )}
         </div>
 
         <div

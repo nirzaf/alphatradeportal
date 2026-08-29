@@ -6,11 +6,13 @@ import {
   SessionEstablishmentError,
   useAuth,
 } from "../../../packages/shared/src/contexts/AuthContext";
+import QueryProvider from "../../../packages/shared/src/query/QueryProvider";
 
 const authMocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   signInEmail: vi.fn(),
   signInPhone: vi.fn(),
+  signOut: vi.fn(),
 }));
 
 const tokenMocks = vi.hoisted(() => ({
@@ -25,6 +27,7 @@ vi.mock("../../../packages/shared/src/auth/auth-client", () => ({
       email: authMocks.signInEmail,
       phoneNumber: authMocks.signInPhone,
     },
+    signOut: authMocks.signOut,
   },
   getLastAuthResponseMetadata: vi.fn(() => null),
   requestAdminOtp: vi.fn(),
@@ -73,6 +76,7 @@ describe("AuthProvider mobile login", () => {
     authMocks.getSession.mockReset();
     authMocks.signInEmail.mockReset();
     authMocks.signInPhone.mockReset();
+    authMocks.signOut.mockReset().mockResolvedValue({ data: null, error: null });
     apiMocks.getMe.mockReset();
     tokenMocks.getAccessToken.mockReset();
     tokenMocks.getAccessTokenClaims.mockReset();
@@ -91,9 +95,11 @@ describe("AuthProvider mobile login", () => {
       }),
     );
     render(
-      <AuthProvider>
-        <LoginHarness />
-      </AuthProvider>,
+      <QueryProvider>
+        <AuthProvider>
+          <LoginHarness />
+        </AuthProvider>
+      </QueryProvider>,
     );
 
     await waitFor(() => expect(screen.getByLabelText("loading-state").textContent).toBe("false"));
@@ -118,9 +124,11 @@ describe("AuthProvider mobile login", () => {
       .mockResolvedValueOnce({ data: null });
 
     render(
-      <AuthProvider>
-        <LoginHarness />
-      </AuthProvider>,
+      <QueryProvider>
+        <AuthProvider>
+          <LoginHarness />
+        </AuthProvider>
+      </QueryProvider>,
     );
     await waitFor(() => expect(screen.getByLabelText("loading-state").textContent).toBe("false"));
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -142,9 +150,11 @@ describe("AuthProvider mobile login", () => {
     tokenMocks.getAccessToken.mockResolvedValue(null);
 
     render(
-      <AuthProvider>
-        <LoginHarness />
-      </AuthProvider>,
+      <QueryProvider>
+        <AuthProvider>
+          <LoginHarness />
+        </AuthProvider>
+      </QueryProvider>,
     );
     await waitFor(() => expect(screen.getByLabelText("loading-state").textContent).toBe("false"));
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -180,9 +190,11 @@ describe("AuthProvider mobile login", () => {
     });
 
     render(
-      <AuthProvider>
-        <LoginHarness />
-      </AuthProvider>,
+      <QueryProvider>
+        <AuthProvider>
+          <LoginHarness />
+        </AuthProvider>
+      </QueryProvider>,
     );
     await waitFor(() => expect(screen.getByLabelText("loading-state").textContent).toBe("false"));
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));

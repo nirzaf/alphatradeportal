@@ -280,6 +280,9 @@ services:
       CI: "true"
       E2E_BROWSERS: ${E2E_BROWSERS:-chromium}
       E2E_SUITE: ${E2E_SUITE:-all}
+      E2E_RETRIES: ${E2E_RETRIES:-1}
+      E2E_STABILITY: ${E2E_STABILITY:-}
+      E2E_MOBILE: ${E2E_MOBILE:-true}
       TEST_AUTH_URL: http://test-auth:3000
       TEST_APP_URL: http://test-app:8000
       TEST_MAILPIT_URL: http://test-mailpit:8025

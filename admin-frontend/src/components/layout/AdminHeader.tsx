@@ -5,11 +5,21 @@ import {
   IconButton,
   LanguageSwitcher,
   Tooltip,
+  resolvePortalUrl,
   useLanguage,
 } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
-import { Activity, Bell, LogOut, Menu, MessageSquare, ShieldCheck, X } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  ExternalLink,
+  LogOut,
+  Menu,
+  MessageSquare,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 
 type Props = {
   user: User;
@@ -96,6 +106,27 @@ export default function AdminHeader({
               </small>
             </span>
           </a>
+          {user.role === "super_admin" && (
+            <nav
+              aria-label={t("portalNavigation")}
+              className="hidden lg:flex items-center gap-1 ml-2"
+            >
+              <a
+                href={resolvePortalUrl("buyer")}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <ExternalLink size={14} aria-hidden="true" />
+                {t("buyerPortal")}
+              </a>
+              <a
+                href={resolvePortalUrl("superAdmin")}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <ExternalLink size={14} aria-hidden="true" />
+                {t("superAdminPortal")}
+              </a>
+            </nav>
+          )}
           <span className="md:hidden ml-1 inline-flex shrink-0" data-mobile-language-switcher>
             <LanguageSwitcher compact />
           </span>

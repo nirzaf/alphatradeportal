@@ -29,6 +29,7 @@ const logout = vi.fn();
 const refetch = vi.fn();
 
 vi.mock("@alphatrade/shared/auth", () => ({
+  getAccessTokenClaims: () => ({}),
   useAuth: () => ({
     user: {
       id: 5,

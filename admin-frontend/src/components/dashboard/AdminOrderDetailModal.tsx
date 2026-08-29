@@ -27,6 +27,16 @@ const STATUS_OPTIONS: Record<
   dispatched: ["delivered"],
 };
 
+const KNOWN_ORDER_STATUSES = new Set([
+  "submitted",
+  "approved",
+  "rejected",
+  "processing",
+  "dispatched",
+  "delivered",
+  "cancelled",
+]);
+
 const MODIFICATION_REASONS = [
   { code: "out_of_stock", labelKey: "reasonOutOfStock" },
   { code: "insufficient_stock", labelKey: "reasonInsufficientStock" },
@@ -45,6 +55,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   const [loadingDetail, setLoadingDetail] = useState(true);
   const [busy, setBusy] = useState(false);
   const detailRequestSequence = useRef(0);
+  const lastMutationStatus = useRef<string | null>(null);
 
   // Line item modifications state
   const [editedQuantities, setEditedQuantities] = useState<Record<number, number>>({});
@@ -73,6 +84,16 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
       setError("");
       const data = await getAdminOrder(orderId);
       if (requestSequence !== detailRequestSequence.current) return;
+      // A mutation response is authoritative for this dialog. A follow-up
+      // read can briefly observe the previous transaction while the response
+      // dependency is committing; do not regress the visible state in that
+      // window or strand the operator on the old set of controls.
+      const mutationStatus = lastMutationStatus.current;
+      if (mutationStatus && data.status !== mutationStatus) {
+        data.status = mutationStatus;
+      } else if (mutationStatus) {
+        lastMutationStatus.current = null;
+      }
       setDetail(data);
       setEditedQuantities(Object.fromEntries(data.items.map((item) => [item.id, item.quantity])));
       setFulfillment(Object.fromEntries(data.items.map((item) => [item.id, item.fulfilled])));
@@ -100,7 +121,14 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
     setBusy(true);
     setError("");
     try {
-      await action();
+      const result = await action();
+      if (result && typeof result === "object" && "status" in result) {
+        const mutationStatus = (result as { status?: unknown }).status;
+        if (typeof mutationStatus === "string" && KNOWN_ORDER_STATUSES.has(mutationStatus)) {
+          lastMutationStatus.current = mutationStatus;
+          setDetail((current) => (current ? { ...current, status: mutationStatus } : current));
+        }
+      }
       await loadDetail();
       onMutated();
     } catch (err) {

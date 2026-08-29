@@ -1,7 +1,13 @@
 import { lazy, Suspense, useState } from "react";
 import { BrowserRouter, useLocation } from "react-router-dom";
-import { AsyncButton, Toast, useLanguage, useToast } from "@alphatrade/shared";
-import { useAuth } from "@alphatrade/shared/auth";
+import {
+  AsyncButton,
+  PortalSupportAccessGate,
+  Toast,
+  useLanguage,
+  useToast,
+} from "@alphatrade/shared";
+import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
 import { usePortalData, ProfileModal, submitAdminFeedback } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import AdminEmailOtpScreen from "@/components/auth/AdminEmailOtpScreen";
@@ -46,7 +52,12 @@ function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
 function AppContent() {
   const { t } = useLanguage();
   const { user, loading: authLoading, mfaEnabled, logout } = useAuth();
-  const { portalData, isFetching, error, refetch } = usePortalData(!!user, true);
+  const claims = getAccessTokenClaims();
+  const superAdminElevated =
+    claims.super_admin_elevated === true &&
+    Number(claims.super_admin_elevated_until || 0) > Date.now() / 1000;
+  const canLoadAdminPortal = Boolean(user) && (user?.role !== "super_admin" || superAdminElevated);
+  const { portalData, isFetching, error, refetch } = usePortalData(canLoadAdminPortal, true);
   const { toast, showToast } = useToast();
   const location = useLocation();
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -70,6 +81,10 @@ function AppContent() {
   if (user.role !== "admin" && user.role !== "super_admin")
     return <AccessDeniedScreen onLogout={() => void logout()} />;
   if (!user.email) return <AccessDeniedScreen onLogout={() => void logout()} />;
+  if (user.role === "super_admin" && !superAdminElevated)
+    return (
+      <PortalSupportAccessGate portalLabel={t("adminConsole")} onLogout={() => void logout()} />
+    );
   if (user.role === "admin" && !mfaEnabled) return <AdminEmailOtpScreen email={user.email} />;
   return (
     <>
@@ -96,6 +111,7 @@ function AppContent() {
         className="min-h-[calc(100dvh-73px)] bg-slate-100/60"
       >
         <AdminDashboard
+          user={user}
           portalData={portalData}
           isFetching={isFetching}
           onPortalRefresh={refetch}

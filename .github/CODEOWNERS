@@ -1,0 +1,26 @@
+# Repository-wide review ownership. Keep security, release, and data paths explicit.
+* @nirzaf
+
+/AGENTS.md @nirzaf
+/.github/workflows/ @nirzaf
+/infra/ @nirzaf
+/backend/app/ @nirzaf
+/backend/app/migrations/ @nirzaf
+/backend/app/platform/auth/ @nirzaf
+/backend/app/modules/orders/ @nirzaf
+/backend/app/modules/notifications/ @nirzaf
+/backend/app/modules/catalog/ @nirzaf
+/auth-service/src/ @nirzaf
+/packages/shared/src/auth/ @nirzaf
+/packages/shared/src/api/ @nirzaf
+/packages/shared/src/api/client.ts @nirzaf
+/packages/shared/src/query/ @nirzaf
+/buyers-frontend/src/ @nirzaf
+/admin-frontend/src/ @nirzaf
+/super-admin-frontend/src/ @nirzaf
+/nginx/ @nirzaf
+/docker-compose.yml @nirzaf
+/docker-compose.prod.yml @nirzaf
+/playwright.config.ts @nirzaf
+/scripts/ @nirzaf
+/scripts/run-*.sh @nirzaf

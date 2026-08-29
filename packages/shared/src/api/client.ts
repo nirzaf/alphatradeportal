@@ -1,5 +1,6 @@
 import { authClient } from "../auth/auth-client";
 import { clearAccessToken, getAccessToken } from "../auth/token-manager";
+import { resetSessionQueryCache } from "../query/session-cache";
 import { API_BASE_URL } from "./base-url";
 import { recordApiFailure } from "../diagnostics/clientDiagnostics";
 
@@ -123,6 +124,7 @@ export async function request<T>(
       name: "RequestError",
     });
     if (!suppressUnauthorizedRedirect) {
+      await resetSessionQueryCache();
       clearAccessToken();
       await authClient.signOut().catch(() => undefined);
       window.location.href = "/";
@@ -199,6 +201,7 @@ export async function requestFile(
       requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
       name: "RequestError",
     });
+    await resetSessionQueryCache();
     clearAccessToken();
     await authClient.signOut().catch(() => undefined);
     window.location.href = "/";
@@ -256,6 +259,7 @@ export async function requestFormData<T>(
       requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
       name: "RequestError",
     });
+    await resetSessionQueryCache();
     clearAccessToken();
     await authClient.signOut().catch(() => undefined);
     window.location.href = "/";

@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ArrowUpRight, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { IconButton, useLanguage } from "@alphatrade/shared";
+import { IconButton, resolvePortalUrl, useLanguage } from "@alphatrade/shared";
 
 export type SuperAdminNavigationItem = [string, LucideIcon, string];
 
@@ -127,7 +127,21 @@ export default function SuperAdminNavigation({
         </nav>
         <a
           className={`mt-auto flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
-          href={`https://admin.${baseDomain}`}
+          href={resolvePortalUrl("buyer", baseDomain)}
+          aria-label={t("buyerPortal")}
+          title={collapsed ? t("buyerPortal") : undefined}
+          onClick={onClose}
+        >
+          <span
+            className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
+          >
+            {t("buyerPortal")}
+          </span>
+          <ArrowUpRight size={16} aria-hidden="true" />
+        </a>
+        <a
+          className={`mt-auto flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
+          href={resolvePortalUrl("admin", baseDomain)}
           aria-label={t("adminConsole")}
           title={collapsed ? t("adminConsole") : undefined}
           onClick={onClose}

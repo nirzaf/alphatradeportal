@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { User } from "../types";
 import { getMe } from "../api/auth";
 import { API_BASE_URL } from "../api/base-url";
@@ -17,6 +18,7 @@ import {
   getAccessTokenClaims,
   setAccessToken,
 } from "../auth/token-manager";
+import { resetSessionQueryCache } from "../query/session-cache";
 
 type AuthContextType = {
   user: User | null;
@@ -59,6 +61,8 @@ export class SessionEstablishmentError extends Error {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
+  const sessionGeneration = useRef(0);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [mfaEnabled, setMfaEnabled] = useState(false);
@@ -77,12 +81,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const resetSessionState = useCallback(async () => {
+    sessionGeneration.current += 1;
+    await resetSessionQueryCache(queryClient);
+    clearAccessToken();
+    setUser(null);
+    setMfaEnabled(false);
+    setTwoFactorRequired(false);
+  }, [queryClient]);
+
+  const resetQueriesForIdentityChange = useCallback(async () => {
+    sessionGeneration.current += 1;
+    await resetSessionQueryCache(queryClient);
+  }, [queryClient]);
+
   const refreshUser = useCallback(
     async ({ requireSession = false }: { requireSession?: boolean } = {}) => {
-      const failSessionEstablishment = (reason: SessionEstablishmentReason): void => {
-        clearAccessToken();
-        setUser(null);
-        setMfaEnabled(false);
+      const requestGeneration = sessionGeneration.current;
+      const failSessionEstablishment = async (
+        reason: SessionEstablishmentReason,
+      ): Promise<void> => {
+        if (requestGeneration !== sessionGeneration.current) return;
+        await resetSessionState();
         if (requireSession) {
           const metadata = getLastAuthResponseMetadata();
           console.warn(
@@ -110,22 +130,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // session. During first-factor and MFA challenge screens, /token is
       // expected to return 401 and should not create a misleading console error.
       const session = await authClient.getSession();
+      if (requestGeneration !== sessionGeneration.current) return;
       if (!session.data?.user) {
-        failSessionEstablishment("missing-session");
+        await failSessionEstablishment("missing-session");
         return;
       }
       const token = await getAccessToken(true);
+      if (requestGeneration !== sessionGeneration.current) return;
       if (!token) {
-        failSessionEstablishment("missing-token");
+        await failSessionEstablishment("missing-token");
         return;
       }
       try {
         const currentUser = await getMe();
+        if (requestGeneration !== sessionGeneration.current) return;
         setUser(currentUser);
       } catch {
-        if (requireSession) failSessionEstablishment("session-read-failed");
+        if (requireSession) {
+          await failSessionEstablishment("session-read-failed");
+          return;
+        }
         const sessionUser = session.data.user;
         if (!sessionUser) throw new Error("No portal session");
+        if (requestGeneration !== sessionGeneration.current) return;
         setUser({
           id: 0,
           email: sessionUser.email?.endsWith("@phone.invalid") ? null : sessionUser.email,
@@ -145,29 +172,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           language_preference: "en",
         });
       }
+      if (requestGeneration !== sessionGeneration.current) return;
       setMfaEnabled(getAccessTokenClaims().mfa === true);
     },
-    [],
+    [resetSessionState],
   );
 
   useEffect(() => {
     refreshUser()
       .catch(() => {
-        clearAccessToken();
-        setUser(null);
+        void resetSessionState();
       })
       .finally(() => setLoading(false));
-  }, [refreshUser]);
+  }, [refreshUser, resetSessionState]);
 
   const login = useCallback(
     async (identifier: string, password: string) => {
+      await resetSessionState();
       const trimmedIdentifier = identifier.trim();
       const phoneNumber = isEmailIdentifier(trimmedIdentifier)
         ? null
         : normalizeSriLankanMobile(trimmedIdentifier);
       if (!isEmailIdentifier(trimmedIdentifier) && !phoneNumber)
         throw new Error("INVALID_PHONE_NUMBER");
-      clearAccessToken();
       const result = phoneNumber
         ? await authClient.signIn.phoneNumber({ phoneNumber, password })
         : await authClient.signIn.email({ email: trimmedIdentifier.toLowerCase(), password });
@@ -187,7 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       await refreshUser({ requireSession: true });
     },
-    [refreshUser],
+    [hydrateAccessToken, refreshUser, resetSessionState],
   );
 
   const verifyTwoFactor = useCallback(
@@ -197,22 +224,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const result = await authClient.twoFactor.verifyTotp({ code });
         if (result.error) throw new Error(result.error.message || "Invalid authenticator code");
         hydrateAccessToken(result.data);
+        await resetSessionQueryCache(queryClient);
         setTwoFactorRequired(false);
         await refreshUser();
       } finally {
         setLoading(false);
       }
     },
-    [refreshUser],
+    [hydrateAccessToken, queryClient, refreshUser],
   );
 
   const logout = useCallback(async () => {
-    await authClient.signOut().catch(() => undefined);
-    clearAccessToken();
-    setUser(null);
-    setMfaEnabled(false);
-    setTwoFactorRequired(false);
-  }, []);
+    try {
+      await authClient.signOut();
+    } catch {
+      // Local cleanup is still authoritative if the remote session endpoint
+      // is unavailable. Do not leave the user in an authenticated UI state.
+    } finally {
+      await resetSessionState();
+    }
+  }, [resetSessionState]);
 
   const requestElevation = useCallback(async () => {
     await requestSuperAdminOtp();
@@ -221,10 +252,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const verifyElevation = useCallback(
     async (code: string) => {
       await verifySuperAdminOtp(code);
+      await resetQueriesForIdentityChange();
       clearAccessToken();
       await refreshUser();
     },
-    [refreshUser],
+    [refreshUser, resetQueriesForIdentityChange],
   );
   const requestAdminVerification = useCallback(async () => {
     await requestAdminOtp();
@@ -232,10 +264,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const verifyAdminVerification = useCallback(
     async (code: string) => {
       await verifyAdminOtp(code);
+      await resetQueriesForIdentityChange();
       clearAccessToken();
       await refreshUser();
     },
-    [refreshUser],
+    [refreshUser, resetQueriesForIdentityChange],
   );
 
   return (

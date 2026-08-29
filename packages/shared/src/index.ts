@@ -32,6 +32,7 @@ export {
 
 export { default as Toast } from "./components/common/Toast";
 export { default as BrandLogo } from "./components/common/BrandLogo";
+export { default as PortalSupportAccessGate } from "./components/common/PortalSupportAccessGate";
 export { default as PasswordField } from "./components/common/PasswordField";
 export { default as Dialog } from "./components/common/Dialog";
 export {
@@ -47,6 +48,7 @@ export { default as IconButton, type IconButtonProps } from "./components/common
 export { default as Tooltip, type TooltipProps } from "./components/common/Tooltip";
 export { isAbortError } from "./api/client";
 export { cn } from "./utils/cn";
+export { resolvePortalUrl, type PortalName } from "./portal-urls";
 export { Button, type ButtonProps } from "./components/ui/Button";
 export { TextInput, type TextInputProps } from "./components/ui/TextInput";
 export { Select, type SelectProps } from "./components/ui/Select";

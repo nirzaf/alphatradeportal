@@ -115,6 +115,59 @@ replicas or shared workspaces. Any additional executor needs a separate
 workspace, registration lifecycle, and isolated Docker daemon (or proven
 equivalent namespacing), plus CPU, memory, disk, and cleanup-capacity checks.
 
+## Agent feedback and quality policy
+
+The fast local loop is intentionally separate from release qualification:
+
+```bash
+npm run check:agent
+npm run test:affected -- --base origin/main --dry-run
+```
+
+`test:affected` prints the reason for every selected check and uses a
+conservative full-gate selection for authentication, shared API/query state,
+migrations, workflows, Compose, infrastructure, root manifests, and unknown
+paths. It is advisory only; `npm run check:phase` and `npm run test:ci` remain
+mandatory before release.
+
+The phase gate runs `check:quality-ratchet`, which compares normalized
+ESLint/Pyright JSON snapshots with `scripts/quality-baseline.json`. Errors,
+new warning category/file pairs, and warning increases fail the gate. Warning
+reductions require the checked-in baseline to be lowered in the same reviewed
+change; a baseline increase is not an accepted way to make a release green.
+
+Blocking Playwright uses native `failOnFlakyTests`. A test that passes only
+after a retry fails the blocking command even though the retry can preserve
+diagnostic evidence. `E2E_RETRIES` is bounded to 0–2, quarantine remains a
+separate warn-only suite, and the repository-owned stability command runs the
+fixed critical journeys for at least ten isolated zero-retry iterations.
+
+Ordinary Release Gate and quarantine artifacts are uploaded only on job
+failure, with three-day retention. Failure screenshots, traces, videos, and
+service logs remain available; successful runs do not create duplicate stored
+artifacts. Incident evidence keeps its stricter independent privacy contract.
+
+## Main-branch governance
+
+The repository owns critical-path review coverage in [`.github/CODEOWNERS`](../.github/CODEOWNERS)
+and requires the [pull-request template](../.github/pull_request_template.md)
+for problem scope, affected domains, tests, commands, API/migration/
+localization impact, rollback, phase evidence, and production-data disclosure.
+The intended GitHub rules are:
+
+- require a pull request before merging to `main`;
+- require the current PR `CI / Repository checks` job and an up-to-date branch;
+- require CODEOWNERS review for protected operational/data paths where the
+  repository plan permits it;
+- block force-push and branch deletion; and
+- retain an explicit, auditable repository-owner emergency bypass.
+
+The current repository API does not expose branch-protection/ruleset details on
+the available plan (HTTP 403). Therefore these remote settings are
+`EXTERNAL ACTION REQUIRED`; the code-owned files and local contract tests do
+not pretend that GitHub enforcement is already active. The post-merge
+`Release Gate` → exact-SHA `Production CD` dependency remains unchanged.
+
 ## Dependency installation guard
 
 All CI and image builds use the repository-pinned Node.js and pnpm versions,

@@ -125,7 +125,9 @@ test("@regression buyer verifies a mandatory SMS OTP before mobile-number login"
   await expect(page.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
 });
 
-test("@smoke buyer completes a keyboard-operable order journey", async ({ page }) => {
+test("@smoke @agent-critical buyer completes a keyboard-operable order journey", async ({
+  page,
+}) => {
   await page.goto(BUYER_URL);
   const identifier = page.getByLabel(/Email or mobile number/i);
   await identifier.focus();
@@ -179,7 +181,7 @@ test("@smoke buyer completes a keyboard-operable order journey", async ({ page }
   await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
 });
 
-test("@regression admin completes OTP, rejects a buyer with a reason, and advances an order", async ({
+test("@regression @agent-critical admin completes OTP, rejects a buyer with a reason, and advances an order", async ({
   browser,
   page,
 }) => {
@@ -258,13 +260,21 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
     const approvalResult = await approvalResponse;
     await expect(approvalResult.status()).toBe(200);
     await expect((await approvalResult.json()).status).toBe("approved");
+    const updateStatusSelect = orderDialog.getByLabel("Update status");
+    const updateStatusButton = orderDialog.getByRole("button", { name: "Update status" });
+    await expect(updateStatusSelect).toBeVisible();
     const statusResponse = page.waitForResponse(
       (response) =>
         /\/api\/(?:v1\/)?admin\/orders\/[^/]+\/status$/.test(response.url()) &&
         response.request().method() === "PATCH",
     );
-    await orderDialog.getByLabel("Update status").selectOption("processing");
-    await orderDialog.getByRole("button", { name: "Update status" }).click();
+    await updateStatusSelect.selectOption("processing");
+    // Approval refreshes the detail dialog asynchronously and keeps every
+    // mutation control disabled until that refresh completes. Wait for the
+    // actual operator affordance instead of racing React state.
+    await expect(updateStatusSelect).toHaveValue("processing");
+    await expect(updateStatusButton).toBeEnabled();
+    await updateStatusButton.click();
     const statusResult = await statusResponse;
     await expect(statusResult.status()).toBe(200);
     await expect((await statusResult.json()).status).toBe("processing");
