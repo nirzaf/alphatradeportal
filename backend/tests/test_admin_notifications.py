@@ -9,7 +9,6 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
 from app.modules.orders.models import IdempotencyKey, Order
@@ -104,7 +103,9 @@ async def test_new_order_skips_inactive_admins():
     admins = [
         make_admin(admin_id=1, email="a@example.com", role="admin"),
         make_admin(admin_id=2, email="b@example.com", role="admin", status="inactive"),
-        make_admin(admin_id=3, email="c@example.com", role="super_admin", status="pending_approval"),
+        make_admin(
+            admin_id=3, email="c@example.com", role="super_admin", status="pending_approval"
+        ),
     ]
     db = AdminNotifyDB(admins)
     await _notify_admins_new_order(db, make_order(), 5)
@@ -146,13 +147,17 @@ async def test_cancelled_order_notifies_admins_with_email():
     assert emails[0].data_json["reason"] == "Buyer changed plan"
 
 
-async def test_idempotent_replay_returns_stored_response_without_notifications(client, buyer_identity):
+async def test_idempotent_replay_returns_stored_response_without_notifications(
+    client, buyer_identity
+):
     from app.modules.orders.router import _payload_hash
     from app.modules.orders.schemas import OrderCreate
 
     buyer = make_user()
     order_body = OrderCreate(items=[{"product_id": 10, "quantity": 2}])
-    stored = OrderCreateResponse(ok=True, order_number="AT-REPLAY000", total=Decimal("100.00"), items=2)
+    stored = OrderCreateResponse(
+        ok=True, order_number="AT-REPLAY000", total=Decimal("100.00"), items=2
+    )
     entry = IdempotencyKey(
         key="replay-key-1",
         buyer_id=1,
@@ -194,8 +199,8 @@ async def test_unread_count_and_mark_read(client, buyer_identity):
         FakeSession(
             [
                 FakeResult(buyer),
-                FakeResult(value=1),        # total count
-                FakeResult(value=1),        # unread count
+                FakeResult(value=1),  # total count
+                FakeResult(value=1),  # unread count
                 FakeResult(rows=[notification]),
             ]
         )
@@ -208,9 +213,7 @@ async def test_unread_count_and_mark_read(client, buyer_identity):
     assert body["totalCount"] == 1
     assert body["notifications"][0]["read"] is False
 
-    client.sessions.append(
-        FakeSession([FakeResult(buyer), FakeResult(notification)])
-    )
+    client.sessions.append(FakeSession([FakeResult(buyer), FakeResult(notification)]))
     mark_response = client.patch(
         "/api/v1/notifications/7/read", headers={"Authorization": "Bearer valid-token"}
     )

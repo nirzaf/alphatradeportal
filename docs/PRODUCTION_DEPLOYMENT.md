@@ -27,32 +27,32 @@ rewrite except for auth-service routes.
 
 ## Services
 
-| Compose service | Runtime name | Production role and health semantics |
-| --- | --- | --- |
-| `db` | `alphatrade-db` | PostgreSQL 18.4; Docker healthcheck enabled |
-| `auth-migrate` | `ckc-auth-migrate-1` | Better Auth one-shot migration |
-| `migrate` | `ckc-migrate-1` | Alembic one-shot migration |
-| `auth-service` | `alphatrade-auth` | Better Auth/Hono; Docker health probes process `/health` |
-| `app` | `alphatrade-app` | FastAPI; Docker health probes dependency readiness |
-| `worker` | `ckc-worker-1` | Dedicated background supervisor for outbox, analytics retention, feedback-artifact reconciliation, enhancement, expiry, and invoice cleanup; Docker healthcheck intentionally disabled |
-| `rustfs` | `alphatrade-rustfs` | S3-compatible object storage; healthcheck enabled |
-| `nginx` | `alphatrade-nginx` | Static assets and reverse proxy; no Docker healthcheck |
-| `loki` | `alphatrade-loki` | Log store; observability profile |
-| `vector` | `alphatrade-vector` | Selected Docker-log forwarding; observability profile |
-| `grafana` | `alphatrade-grafana` | Operator dashboards; observability profile |
+| Compose service | Runtime name         | Production role and health semantics                                                                                                                                                   |
+| --------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db`            | `alphatrade-db`      | PostgreSQL 18.4; Docker healthcheck enabled                                                                                                                                            |
+| `auth-migrate`  | `ckc-auth-migrate-1` | Better Auth one-shot migration                                                                                                                                                         |
+| `migrate`       | `ckc-migrate-1`      | Alembic one-shot migration                                                                                                                                                             |
+| `auth-service`  | `alphatrade-auth`    | Better Auth/Hono; Docker health probes process `/health`                                                                                                                               |
+| `app`           | `alphatrade-app`     | FastAPI; Docker health probes dependency readiness                                                                                                                                     |
+| `worker`        | `ckc-worker-1`       | Dedicated background supervisor for outbox, analytics retention, feedback-artifact reconciliation, enhancement, expiry, and invoice cleanup; Docker healthcheck intentionally disabled |
+| `rustfs`        | `alphatrade-rustfs`  | S3-compatible object storage; healthcheck enabled                                                                                                                                      |
+| `nginx`         | `alphatrade-nginx`   | Static assets and reverse proxy; no Docker healthcheck                                                                                                                                 |
+| `loki`          | `alphatrade-loki`    | Log store; observability profile                                                                                                                                                       |
+| `vector`        | `alphatrade-vector`  | Selected Docker-log forwarding; observability profile                                                                                                                                  |
+| `grafana`       | `alphatrade-grafana` | Operator dashboards; observability profile                                                                                                                                             |
 
 The worker must be assessed through process state, restart count, startup logs,
 queue state, and lease progress—not a `healthy` label.
 
 ## Ports and ingress
 
-| Host binding | Service | Policy |
-| --- | --- | --- |
-| `127.0.0.1:8081→80` | Nginx | Cloudflare Tunnel origin and approved public path |
-| `127.0.0.1:8443→443` TCP/UDP | Nginx | Local HTTPS and SSH-tunnel diagnostics only; not the configured Cloudflare origin |
-| `0.0.0.0:8000→8000` | FastAPI | Inherited from base Compose; known exposure risk, not approved ingress |
-| `127.0.0.1:3001→3000` | Grafana | Loopback only |
-| `127.0.0.1:3100→3100` | Loki | Loopback only |
+| Host binding                 | Service | Policy                                                                            |
+| ---------------------------- | ------- | --------------------------------------------------------------------------------- |
+| `127.0.0.1:8081→80`          | Nginx   | Cloudflare Tunnel origin and approved public path                                 |
+| `127.0.0.1:8443→443` TCP/UDP | Nginx   | Local HTTPS and SSH-tunnel diagnostics only; not the configured Cloudflare origin |
+| `0.0.0.0:8000→8000`          | FastAPI | Inherited from base Compose; known exposure risk, not approved ingress            |
+| `127.0.0.1:3001→3000`        | Grafana | Loopback only                                                                     |
+| `127.0.0.1:3100→3100`        | Loki    | Loopback only                                                                     |
 
 PostgreSQL, RustFS, auth-service, and worker have no production host ports.
 Until the app port is removed by a production override, host firewall policy
@@ -159,12 +159,12 @@ Do not use `down --volumes`. Do not include the `certificates` profile.
 
 ## Health checks
 
-| Route | Meaning |
-| --- | --- |
-| `/api/v1/health` | FastAPI process metadata; no dependency checks |
-| `/api/v1/health/live` | FastAPI process liveness; no dependency checks |
+| Route                  | Meaning                                                          |
+| ---------------------- | ---------------------------------------------------------------- |
+| `/api/v1/health`       | FastAPI process metadata; no dependency checks                   |
+| `/api/v1/health/live`  | FastAPI process liveness; no dependency checks                   |
 | `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service process-health request |
-| auth-service `/health` | Auth process and release metadata only |
+| auth-service `/health` | Auth process and release metadata only                           |
 
 Set `BASE_DOMAIN` in the shell and use the canonical paths:
 

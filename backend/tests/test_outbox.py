@@ -1,11 +1,12 @@
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
-from sqlalchemy.dialects import postgresql
 
+from app.modules.notifications import outbox as outbox_service
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.sms_outbox import SmsOutbox
-from app.modules.notifications import outbox as outbox_service
 from app.platform.observability.observability import get_context
+from sqlalchemy.dialects import postgresql
+
 from .conftest import FakeResult, FakeSession
 
 
@@ -79,10 +80,12 @@ async def test_outbox_backlog_snapshot_emits_warning(caplog, monkeypatch):
     monkeypatch.setattr(outbox_service, "_utcnow", lambda: observed_at)
     oldest_email = observed_at
     oldest_sms = observed_at
-    session = FakeSession([
-        FakeResult(rows=[(49, 0, 3, 4, oldest_email)]),
-        FakeResult(rows=[(2, 1, 1, 1, oldest_sms)]),
-    ])
+    session = FakeSession(
+        [
+            FakeResult(rows=[(49, 0, 3, 4, oldest_email)]),
+            FakeResult(rows=[(2, 1, 1, 1, oldest_sms)]),
+        ]
+    )
 
     with caplog.at_level("WARNING", logger="alphatrade.outbox"):
         snapshot = await outbox_service.backlog_snapshot(session)
@@ -162,11 +165,32 @@ async def test_direct_email_delivery_propagates_business_correlation(monkeypatch
 
 async def test_due_claims_use_one_atomic_statement_per_channel(monkeypatch):
     email_rows = [
-        EmailOutbox(id=1, template="test", recipient="one@example.test", data_json={}, status="pending", retry_count=0),
-        EmailOutbox(id=2, template="test", recipient="two@example.test", data_json={}, status="pending", retry_count=0),
+        EmailOutbox(
+            id=1,
+            template="test",
+            recipient="one@example.test",
+            data_json={},
+            status="pending",
+            retry_count=0,
+        ),
+        EmailOutbox(
+            id=2,
+            template="test",
+            recipient="two@example.test",
+            data_json={},
+            status="pending",
+            retry_count=0,
+        ),
     ]
     sms_rows = [
-        SmsOutbox(id=3, recipient="+94770000003", message="test", purpose="test", status="pending", retry_count=0)
+        SmsOutbox(
+            id=3,
+            recipient="+94770000003",
+            message="test",
+            purpose="test",
+            status="pending",
+            retry_count=0,
+        )
     ]
     email_session = AsyncMock()
     email_session.execute = AsyncMock(return_value=FakeResult(rows=email_rows))
@@ -175,8 +199,13 @@ async def test_due_claims_use_one_atomic_statement_per_channel(monkeypatch):
     contexts = [SessionContext(email_session), SessionContext(sms_session)]
     monkeypatch.setattr(outbox_service, "async_session", lambda: contexts.pop(0))
 
-    assert [entry.id for entry in await outbox_service._claim_pending_entries(max_items=20)] == [1, 2]
-    assert [entry.id for entry in await outbox_service._claim_pending_sms_entries(max_items=20)] == [3]
+    assert [entry.id for entry in await outbox_service._claim_pending_entries(max_items=20)] == [
+        1,
+        2,
+    ]
+    assert [
+        entry.id for entry in await outbox_service._claim_pending_sms_entries(max_items=20)
+    ] == [3]
     email_session.commit.assert_awaited_once()
     sms_session.commit.assert_awaited_once()
     claim_sql = str(
@@ -188,9 +217,13 @@ async def test_due_claims_use_one_atomic_statement_per_channel(monkeypatch):
 
 async def test_flush_pending_delivers_email_and_sms_with_bounded_concurrency(monkeypatch):
     monkeypatch.setattr(outbox_service, "_recover_stale_processing_rows", AsyncMock(return_value=1))
-    monkeypatch.setattr(outbox_service, "_recover_stale_sms_processing_rows", AsyncMock(return_value=2))
+    monkeypatch.setattr(
+        outbox_service, "_recover_stale_sms_processing_rows", AsyncMock(return_value=2)
+    )
     monkeypatch.setattr(outbox_service, "_claim_pending_entries", AsyncMock(return_value=[10, 11]))
-    monkeypatch.setattr(outbox_service, "_claim_pending_sms_entries", AsyncMock(return_value=[20, 21]))
+    monkeypatch.setattr(
+        outbox_service, "_claim_pending_sms_entries", AsyncMock(return_value=[20, 21])
+    )
 
     active = 0
     peak = 0
@@ -200,6 +233,7 @@ async def test_flush_pending_delivers_email_and_sms_with_bounded_concurrency(mon
         active += 1
         peak = max(peak, active)
         import asyncio
+
         await asyncio.sleep(0)
         active -= 1
         return True

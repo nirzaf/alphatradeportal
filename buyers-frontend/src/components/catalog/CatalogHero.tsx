@@ -8,11 +8,7 @@ export interface CatalogHeroProps {
   onSupplierAssurance: () => void;
 }
 
-export function CatalogHero({
-  totalCount,
-  inStockCount,
-  onSupplierAssurance,
-}: CatalogHeroProps) {
+export function CatalogHero({ totalCount, inStockCount, onSupplierAssurance }: CatalogHeroProps) {
   const { t, formatNumber } = useLanguage();
 
   return (
@@ -33,8 +29,7 @@ export function CatalogHero({
             {t("wholesaleMarketplace")}
           </span>
           <h1 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-4xl text-white tracking-tight mt-1 text-balance">
-            {t("stockBusiness")}{" "}
-            <em className="not-italic text-red-200">{t("growConfidence")}</em>
+            {t("stockBusiness")} <em className="not-italic text-red-200">{t("growConfidence")}</em>
           </h1>
         </div>
 

@@ -1,16 +1,32 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Image as ImageIcon, Radio, Save, Trash2, Truck } from "lucide-react";
-import { AsyncButton, Dialog, useLanguage, type BusinessContentLocalizedKey, type Language } from "@alphatrade/shared";
-import { broadcastPromo, getBusinessContent, getPromoBroadcastJob, saveBusinessContent, type BusinessContentValues, type CampaignJobResponse } from "@/api/businessContent";
+import {
+  AsyncButton,
+  Dialog,
+  useLanguage,
+  queryKeys,
+  type BusinessContentLocalizedKey,
+  type Language,
+} from "@alphatrade/shared";
+import {
+  broadcastPromo,
+  getPromoBroadcastJob,
+  saveBusinessContent,
+  type BusinessContentValues,
+  type CampaignJobResponse,
+} from "@/api/businessContent";
+import { useAdminBusinessContent } from "@/hooks/useAdminData";
 import MediaPickerModal from "./MediaPickerModal";
 
 type Props = { onSaved?: () => void };
 
 export default function BusinessContentSection({ onSaved }: Props) {
   const { t, formatCurrency } = useLanguage();
+  const queryClient = useQueryClient();
+  const contentQuery = useAdminBusinessContent();
   const [values, setValues] = useState<BusinessContentValues | null>(null);
   const [reason, setReason] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -20,18 +36,16 @@ export default function BusinessContentSection({ onSaved }: Props) {
   const [broadcastResult, setBroadcastResult] = useState<CampaignJobResponse | null>(null);
   const [broadcastError, setBroadcastError] = useState("");
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
+  const broadcastJobId = broadcastResult?.job_id;
+  const broadcastStatus = broadcastResult?.status;
 
   useEffect(() => {
-    let active = true;
-    void getBusinessContent()
-      .then((response) => active && setValues(response.values))
-      .catch((cause) => active && setError(cause instanceof Error ? cause.message : t("unableLoad")))
-      .finally(() => active && setLoading(false));
-    return () => { active = false; };
-  }, [t]);
+    if (contentQuery.data) setValues((current) => current ?? contentQuery.data.values);
+  }, [contentQuery.data]);
 
   useEffect(() => {
-    if (!broadcastResult || !["queued", "processing"].includes(broadcastResult.status)) return;
+    if (!broadcastJobId || !broadcastStatus || !["queued", "processing"].includes(broadcastStatus))
+      return;
     let active = true;
     let timeoutId: number | undefined;
     const poll = async () => {
@@ -41,11 +55,12 @@ export default function BusinessContentSection({ onSaved }: Props) {
         return;
       }
       try {
-        const next = await getPromoBroadcastJob(broadcastResult.job_id);
+        const next = await getPromoBroadcastJob(broadcastJobId);
         if (!active) return;
         setBroadcastResult(next);
         if (next.status === "failed") setBroadcastError(next.last_error || t("unableLoad"));
-        if (["queued", "processing"].includes(next.status)) timeoutId = window.setTimeout(poll, 1500);
+        if (["queued", "processing"].includes(next.status))
+          timeoutId = window.setTimeout(poll, 1500);
       } catch (cause) {
         if (!active) return;
         setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
@@ -57,23 +72,34 @@ export default function BusinessContentSection({ onSaved }: Props) {
       active = false;
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
-  }, [broadcastResult?.job_id, broadcastResult?.status, t]);
+  }, [broadcastJobId, broadcastStatus, t]);
 
   function update(key: keyof BusinessContentValues, value: string | boolean) {
-    setValues((current) => current ? { ...current, [key]: key === "delivery_free_threshold" ? Number(value) : value } : current);
+    setValues((current) =>
+      current
+        ? { ...current, [key]: key === "delivery_free_threshold" ? Number(value) : value }
+        : current,
+    );
     setSaved(false);
     setBroadcastResult(null);
   }
 
   function localizedValue(key: BusinessContentLocalizedKey): string {
     if (!values) return "";
-    return values.localized?.[key]?.[editorLanguage] ?? (editorLanguage === "en" ? String(values[key] ?? "") : "");
+    return (
+      values.localized?.[key]?.[editorLanguage] ??
+      (editorLanguage === "en" ? String(values[key] ?? "") : "")
+    );
   }
 
   function updateLocalized(key: BusinessContentLocalizedKey, value: string) {
     setValues((current) => {
       if (!current) return current;
-      const existing = current.localized?.[key] ?? { en: String(current[key] ?? ""), si: "", ta: "" };
+      const existing = current.localized?.[key] ?? {
+        en: String(current[key] ?? ""),
+        si: "",
+        ta: "",
+      };
       return {
         ...current,
         ...(editorLanguage === "en" ? { [key]: value } : {}),
@@ -94,6 +120,11 @@ export default function BusinessContentSection({ onSaved }: Props) {
     try {
       const response = await saveBusinessContent(values, reason.trim());
       setValues(response.values);
+      queryClient.setQueryData(queryKeys.adminBusinessContent(), (current) =>
+        current
+          ? { ...current, values: response.values }
+          : { values: response.values, defaults: response.values },
+      );
       setReason("");
       setSaved(true);
       onSaved?.();
@@ -120,8 +151,32 @@ export default function BusinessContentSection({ onSaved }: Props) {
     }
   }
 
-  if (loading) return <section className="rounded-2xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-500" aria-busy="true">{t("loadingPortal")}</section>;
-  if (!values) return <section className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700" role="alert">{error}</section>;
+  const loading = contentQuery.isPending;
+  const loadError =
+    contentQuery.error instanceof Error
+      ? contentQuery.error.message
+      : contentQuery.error
+        ? t("unableLoad")
+        : "";
+
+  if (loading)
+    return (
+      <section
+        className="rounded-2xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-500"
+        aria-busy="true"
+      >
+        {t("loadingPortal")}
+      </section>
+    );
+  if (!values)
+    return (
+      <section
+        className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700"
+        role="alert"
+      >
+        {error || loadError}
+      </section>
+    );
 
   const fields: Array<[keyof BusinessContentValues, string]> = [
     ["delivery_coverage", t("deliveryCoverage")],
@@ -138,15 +193,28 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
   const bannerUrl = values.promo_banner_url ?? "";
   const isBannerActive = Boolean(values.promo_banner_active);
-  const languageTabs: Array<[Language, string]> = [["en", t("english")], ["si", t("sinhala")], ["ta", t("tamil")]];
+  const languageTabs: Array<[Language, string]> = [
+    ["en", t("english")],
+    ["si", t("sinhala")],
+    ["ta", t("tamil")],
+  ];
 
   return (
-    <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="business-content-title">
+    <section
+      className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      aria-labelledby="business-content-title"
+    >
       <div className="flex items-start gap-3 border-b border-slate-100 pb-5">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Truck size={20} aria-hidden="true" /></span>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+          <Truck size={20} aria-hidden="true" />
+        </span>
         <div>
-          <h2 id="business-content-title" className="font-display text-xl font-black text-ink">{t("businessContent")}</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{t("businessContentDescription")}</p>
+          <h2 id="business-content-title" className="font-display text-xl font-black text-ink">
+            {t("businessContent")}
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
+            {t("businessContentDescription")}
+          </p>
         </div>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
@@ -156,12 +224,27 @@ export default function BusinessContentSection({ onSaved }: Props) {
               <p className="text-sm font-bold text-ink">{t("businessContentTranslations")}</p>
               <p className="text-xs text-slate-600">{t("businessContentTranslationsHint")}</p>
             </div>
-            <div className="flex rounded-lg border border-slate-200 bg-white p-1" aria-label={t("businessContentTranslations")}>
+            <div
+              className="flex rounded-lg border border-slate-200 bg-white p-1"
+              aria-label={t("businessContentTranslations")}
+            >
               {languageTabs.map(([language, label]) => {
-                const missingCount = fields.filter(([key]) => !localizedValue(key as BusinessContentLocalizedKey) && language !== "en").length;
-                return <button key={language} type="button" aria-pressed={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-11 rounded-md px-3 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-50"}`}>
-                  {label}{language !== "en" && missingCount > 0 ? ` · ${missingCount}` : ""}
-                </button>;
+                const missingCount = fields.filter(
+                  ([key]) =>
+                    !localizedValue(key as BusinessContentLocalizedKey) && language !== "en",
+                ).length;
+                return (
+                  <button
+                    key={language}
+                    type="button"
+                    aria-pressed={editorLanguage === language}
+                    onClick={() => setEditorLanguage(language)}
+                    className={`min-h-11 rounded-md px-3 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                  >
+                    {label}
+                    {language !== "en" && missingCount > 0 ? ` · ${missingCount}` : ""}
+                  </button>
+                );
               })}
             </div>
           </div>
@@ -186,7 +269,12 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
           {/* Banner Image URL */}
           <div>
-            <label htmlFor="promo-banner-url" className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerUrl")}</label>
+            <label
+              htmlFor="promo-banner-url"
+              className="block text-xs font-semibold text-slate-700 mb-1.5"
+            >
+              {t("promoBannerUrl")}
+            </label>
             <div className="flex items-center gap-2">
               <input
                 id="promo-banner-url"
@@ -215,7 +303,12 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
           {/* Landing Page URL */}
           <div>
-            <label htmlFor="promo-banner-link-url" className="block text-xs font-semibold text-slate-700 mb-1.5">{t("promoBannerLinkUrl")}</label>
+            <label
+              htmlFor="promo-banner-link-url"
+              className="block text-xs font-semibold text-slate-700 mb-1.5"
+            >
+              {t("promoBannerLinkUrl")}
+            </label>
             <input
               id="promo-banner-link-url"
               type="url"
@@ -232,7 +325,12 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
           {/* Campaign Type */}
           <div>
-            <label htmlFor="promo-banner-campaign-type" className="block text-xs font-semibold text-slate-700 mb-1.5">{t("campaignType")}</label>
+            <label
+              htmlFor="promo-banner-campaign-type"
+              className="block text-xs font-semibold text-slate-700 mb-1.5"
+            >
+              {t("campaignType")}
+            </label>
             <select
               id="promo-banner-campaign-type"
               name="promo-banner-campaign-type"
@@ -278,14 +376,20 @@ export default function BusinessContentSection({ onSaved }: Props) {
                 <p className="text-sm font-bold text-ink">{t("broadcastToAllBuyers")}</p>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {isBannerActive
-                    ? (values.campaign_type === "new_products" ? t("campaignTypeNewProducts") : t("campaignTypePromoOffers"))
+                    ? values.campaign_type === "new_products"
+                      ? t("campaignTypeNewProducts")
+                      : t("campaignTypePromoOffers")
                     : t("broadcastInactiveBanner")}
                 </p>
               </div>
               <button
                 type="button"
                 disabled={!isBannerActive || !bannerUrl || broadcasting}
-                onClick={() => { setBroadcastResult(null); setBroadcastError(""); setShowBroadcastConfirm(true); }}
+                onClick={() => {
+                  setBroadcastResult(null);
+                  setBroadcastError("");
+                  setShowBroadcastConfirm(true);
+                }}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 <Radio size={14} aria-hidden="true" />
@@ -294,7 +398,10 @@ export default function BusinessContentSection({ onSaved }: Props) {
             </div>
 
             {broadcastResult && broadcastResult.status === "completed" && (
-              <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800" role="status">
+              <p
+                className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
+                role="status"
+              >
                 {t("broadcastSuccess")
                   .replace("{sms}", String(broadcastResult.sms_queued))
                   .replace("{email}", String(broadcastResult.emails_queued))
@@ -302,55 +409,150 @@ export default function BusinessContentSection({ onSaved }: Props) {
               </p>
             )}
             {broadcastResult && ["queued", "processing"].includes(broadcastResult.status) && (
-              <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-800" role="status">
+              <p
+                className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-800"
+                role="status"
+              >
                 {t("broadcastQueued").replace("{count}", String(broadcastResult.processed_count))}
               </p>
             )}
             {broadcastError && (
-              <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" role="alert">{broadcastError}</p>
+              <p
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700"
+                role="alert"
+              >
+                {broadcastError}
+              </p>
             )}
           </div>
         </div>
 
         {(["delivery_enabled", "free_delivery_enabled", "pickup_enabled"] as const).map((key) => (
-          <label key={key} className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink">
-            <span>{t(key === "delivery_enabled" ? "deliveryEnabled" : key === "free_delivery_enabled" ? "freeDeliveryEnabled" : "pickupEnabled")}</span>
-            <input type="checkbox" checked={values[key]} onChange={(event) => update(key, event.target.checked)} className="size-5 accent-brand" />
+          <label
+            key={key}
+            className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink"
+          >
+            <span>
+              {t(
+                key === "delivery_enabled"
+                  ? "deliveryEnabled"
+                  : key === "free_delivery_enabled"
+                    ? "freeDeliveryEnabled"
+                    : "pickupEnabled",
+              )}
+            </span>
+            <input
+              type="checkbox"
+              checked={values[key]}
+              onChange={(event) => update(key, event.target.checked)}
+              className="size-5 accent-brand"
+            />
           </label>
         ))}
         <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("deliveryHeadline")}</span>
-          <input name="delivery-headline" autoComplete="off" value={localizedValue("delivery_headline")} onChange={(event) => updateLocalized("delivery_headline", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
+          <input
+            name="delivery-headline"
+            autoComplete="off"
+            value={localizedValue("delivery_headline")}
+            onChange={(event) => updateLocalized("delivery_headline", event.target.value)}
+            className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+          />
         </label>
         <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("supportMobileEnabled")}</span>
-          <input type="checkbox" checked={values.support_mobile_enabled} onChange={(event) => update("support_mobile_enabled", event.target.checked)} className="size-5 accent-brand" />
+          <input
+            type="checkbox"
+            checked={values.support_mobile_enabled}
+            onChange={(event) => update("support_mobile_enabled", event.target.checked)}
+            className="size-5 accent-brand"
+          />
         </label>
         <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("supportMobileNumber")}</span>
-          <input name="support-mobile-number" autoComplete="tel" type="tel" inputMode="tel" value={values.support_mobile_number} onChange={(event) => update("support_mobile_number", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
+          <input
+            name="support-mobile-number"
+            autoComplete="tel"
+            type="tel"
+            inputMode="tel"
+            value={values.support_mobile_number}
+            onChange={(event) => update("support_mobile_number", event.target.value)}
+            className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+          />
         </label>
         <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
           <span>{t("deliveryFreeThreshold")}</span>
-          <input name="delivery-free-threshold" autoComplete="off" type="number" min="0" step="1000" value={values.delivery_free_threshold} onChange={(event) => update("delivery_free_threshold", event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
-          <small className="block font-normal text-slate-500">{formatCurrency(values.delivery_free_threshold)} {t("freeDelivery")}</small>
+          <input
+            name="delivery-free-threshold"
+            autoComplete="off"
+            type="number"
+            min="0"
+            step="1000"
+            value={values.delivery_free_threshold}
+            onChange={(event) => update("delivery_free_threshold", event.target.value)}
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+          />
+          <small className="block font-normal text-slate-500">
+            {formatCurrency(values.delivery_free_threshold)} {t("freeDelivery")}
+          </small>
         </label>
         {fields.map(([key, label]) => (
           <label key={key} className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
             <span>{label}</span>
-            <textarea name={key} autoComplete="off" rows={key === "delivery_coverage" ? 3 : 2} value={localizedValue(key as BusinessContentLocalizedKey)} onChange={(event) => updateLocalized(key as BusinessContentLocalizedKey, event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal leading-6 text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
+            <textarea
+              name={key}
+              autoComplete="off"
+              rows={key === "delivery_coverage" ? 3 : 2}
+              value={localizedValue(key as BusinessContentLocalizedKey)}
+              onChange={(event) =>
+                updateLocalized(key as BusinessContentLocalizedKey, event.target.value)
+              }
+              className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal leading-6 text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+            />
           </label>
         ))}
       </div>
       <div className="grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-[1fr_auto] sm:items-end">
         <label className="space-y-1.5 text-sm font-bold text-ink">
           <span>{t("contentChangeReason")}</span>
-          <textarea name="content-change-reason" autoComplete="off" rows={2} value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t("contentChangeReason")} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10" />
+          <textarea
+            name="content-change-reason"
+            autoComplete="off"
+            rows={2}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder={t("contentChangeReason")}
+            className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+          />
         </label>
-        <AsyncButton type="button" pending={saving} pendingLabel={t("submitting")} disabled={reason.trim().length < 10} onClick={() => void save()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"><Save size={17} aria-hidden="true" />{t("saveBusinessContent")}</AsyncButton>
+        <AsyncButton
+          type="button"
+          pending={saving}
+          pendingLabel={t("submitting")}
+          disabled={reason.trim().length < 10}
+          onClick={() => void save()}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Save size={17} aria-hidden="true" />
+          {t("saveBusinessContent")}
+        </AsyncButton>
       </div>
-      {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{error}</p>}
-      {saved && <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800" role="status">{t("businessContentSaved")}</p>}
+      {error && (
+        <p
+          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
+      {saved && (
+        <p
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
+          role="status"
+        >
+          {t("businessContentSaved")}
+        </p>
+      )}
 
       {showMediaPicker && (
         <MediaPickerModal
@@ -366,7 +568,12 @@ export default function BusinessContentSection({ onSaved }: Props) {
 
       {/* Broadcast Confirmation Dialog */}
       {showBroadcastConfirm && (
-        <Dialog kicker={t("businessContent")} title={t("broadcastConfirmTitle")} closeLabel={t("close")} onClose={() => !broadcasting && setShowBroadcastConfirm(false)}>
+        <Dialog
+          kicker={t("businessContent")}
+          title={t("broadcastConfirmTitle")}
+          closeLabel={t("close")}
+          onClose={() => !broadcasting && setShowBroadcastConfirm(false)}
+        >
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
@@ -375,8 +582,18 @@ export default function BusinessContentSection({ onSaved }: Props) {
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">{t("broadcastConfirmDesc")}</p>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1 text-xs text-slate-700">
-              <div><span className="font-bold">{t("campaignType")}:</span> {values.campaign_type === "new_products" ? t("campaignTypeNewProducts") : t("campaignTypePromoOffers")}</div>
-              {values.promo_banner_link_url && <div><span className="font-bold">{t("landingUrl")}</span> {values.promo_banner_link_url}</div>}
+              <div>
+                <span className="font-bold">{t("campaignType")}:</span>{" "}
+                {values.campaign_type === "new_products"
+                  ? t("campaignTypeNewProducts")
+                  : t("campaignTypePromoOffers")}
+              </div>
+              {values.promo_banner_link_url && (
+                <div>
+                  <span className="font-bold">{t("landingUrl")}</span>{" "}
+                  {values.promo_banner_link_url}
+                </div>
+              )}
             </div>
             <div className="flex gap-3">
               <button

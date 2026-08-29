@@ -4,8 +4,18 @@ import re
 from typing import Any
 
 SENSITIVE_KEY_FRAGMENTS = (
-    "password", "passwd", "token", "otp", "secret", "authorization",
-    "cookie", "api_key", "apikey", "smtp", "credential", "mfa",
+    "password",
+    "passwd",
+    "token",
+    "otp",
+    "secret",
+    "authorization",
+    "cookie",
+    "api_key",
+    "apikey",
+    "smtp",
+    "credential",
+    "mfa",
 )
 
 _INLINE_SECRET = re.compile(
@@ -43,7 +53,9 @@ def redact_text(value: str) -> str:
         lambda match: f"{match.group('scheme')}{match.group('user')}:[redacted]@",
         cleaned,
     )
-    cleaned = _INLINE_SECRET.sub(lambda match: f"{match.group(1)}{match.group(2)}[redacted]", cleaned)
+    cleaned = _INLINE_SECRET.sub(
+        lambda match: f"{match.group(1)}{match.group(2)}[redacted]", cleaned
+    )
     cleaned = _EMAIL.sub("[redacted-email]", cleaned)
     cleaned = _PHONE.sub("[redacted-phone]", cleaned)
     for secret in _configured_secrets():

@@ -1,4 +1,5 @@
 """Completion fan-out for administrator-requested image enhancements."""
+
 from __future__ import annotations
 
 from urllib.parse import urlencode
@@ -35,13 +36,17 @@ async def notify_image_enhancement_ready(
     if requested_by is None:
         return
     requester = (
-        await db.execute(select(_portal_users).where(_portal_users.c.id == requested_by))
-    ).mappings().one_or_none()
+        (await db.execute(select(_portal_users).where(_portal_users.c.id == requested_by)))
+        .mappings()
+        .one_or_none()
+    )
     if requester is None:
         return
 
     if entity_type == "product_image" and product_id is not None:
-        query = urlencode({"section": "catalog", "productId": product_id, "reviewImageId": image_id or entity_id})
+        query = urlencode(
+            {"section": "catalog", "productId": product_id, "reviewImageId": image_id or entity_id}
+        )
     else:
         query = urlencode({"section": "media", "mediaAssetId": entity_id})
     review_url = f"{settings.admin_portal_url}/?{query}"

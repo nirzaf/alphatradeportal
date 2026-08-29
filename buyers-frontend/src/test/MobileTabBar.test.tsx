@@ -13,7 +13,12 @@ function MobileNavigationHarness() {
 
   return (
     <>
-      <MobileTabBar view={view} setView={setView} onOpenBuyerSection={() => setView("buyer")} setCartOpen={setCartOpen} />
+      <MobileTabBar
+        view={view}
+        setView={setView}
+        onOpenBuyerSection={() => setView("buyer")}
+        setCartOpen={setCartOpen}
+      />
       <output data-testid="view">{view}</output>
       {cartOpen && <div role="dialog">Cart</div>}
     </>

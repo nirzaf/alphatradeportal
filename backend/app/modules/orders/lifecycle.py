@@ -1,8 +1,8 @@
 """Canonical Orders-owned lifecycle application service."""
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import uuid
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,7 +31,6 @@ from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import get_runtime_values
-
 
 INVOICE_STATUSES = {"approved", "processing", "dispatched", "delivered"}
 INVENTORY_AFFECTING_TRANSITIONS = {"cancelled", "rejected", "dispatched"}
@@ -133,7 +132,11 @@ async def _issue_invoice(
         expires_in_days=7,
     )
     download_link = f"{settings.buyer_portal_url}/api/v1/invoices/{token}"
-    language = buyer.language_preference if buyer and buyer.language_preference in {"en", "si", "ta"} else "en"
+    language = (
+        buyer.language_preference
+        if buyer and buyer.language_preference in {"en", "si", "ta"}
+        else "en"
+    )
     phone = order.phone or (buyer.phone if buyer else None)
     await queue_sms(
         db,
@@ -224,7 +227,9 @@ async def transition_order_lifecycle(
                 .where(OrderItem.order_id == order.id)
                 .order_by(OrderItem.product_id, OrderItem.id)
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
     try:
         if allow_override and previous_status == "rejected" and to_status == "approved":
@@ -246,9 +251,7 @@ async def transition_order_lifecycle(
     except InventoryError as error:
         raise OrderLifecycleError(error.code) from error
 
-    buyer = (
-        await db.execute(select(User).where(User.id == order.buyer_id))
-    ).scalar_one_or_none()
+    buyer = (await db.execute(select(User).where(User.id == order.buyer_id))).scalar_one_or_none()
     revoked_object_key: str | None = None
     # The generated invoice represents the newly approved state, not the old
     # submitted/rejected state held by the locked ORM object.
@@ -327,7 +330,11 @@ async def transition_order_lifecycle(
         entity_type="order",
         entity_id=order.order_number,
     )
-    language = buyer.language_preference if buyer and buyer.language_preference in {"en", "si", "ta"} else "en"
+    language = (
+        buyer.language_preference
+        if buyer and buyer.language_preference in {"en", "si", "ta"}
+        else "en"
+    )
     await queue_email(
         db,
         "order-status-update",

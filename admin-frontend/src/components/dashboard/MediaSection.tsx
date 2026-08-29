@@ -1,17 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AsyncButton, Dialog, IconButton, isAbortError, Toast, useLanguage, useToast } from "@alphatrade/shared";
-import type { MediaAssetItem, TranslationKey } from "@alphatrade/shared";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  AsyncButton,
+  Dialog,
+  isAbortError,
+  queryKeys,
+  Toast,
+  useLanguage,
+  useToast,
+} from "@alphatrade/shared";
+import type { MediaAssetItem, MediaListResponse, TranslationKey } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import {
   deleteMediaAsset,
   enhanceMediaAsset,
-  getMediaAsset,
-  listMediaAssets,
   reviewMediaEnhancement,
   syncCatalogMedia,
   updateMediaAsset,
   uploadMediaFiles,
 } from "@/api/media";
+import { useAdminMedia, useAdminMediaAsset } from "@/hooks/useAdminData";
 import CameraCaptureModal from "./CameraCaptureModal";
 import EnhancementProgressIndicator, {
   EnhancementProgressBadge,
@@ -23,14 +31,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  Download,
   Eye,
-  FileImage,
-  Filter,
   Grid,
   Image as ImageIcon,
   List,
-  Plus,
   RefreshCw,
   Search,
   Sparkles,
@@ -46,29 +50,34 @@ function enhancementErrorTranslationKey(code: string | null | undefined): Transl
     normalized.includes("AUTH") ||
     normalized.includes("NOT_CONFIGURED") ||
     normalized.includes("CREDENTIAL")
-  ) return "enhancementErrorProviderConfiguration";
+  )
+    return "enhancementErrorProviderConfiguration";
   if (
     normalized.includes("RATE_LIMIT") ||
     normalized.includes("PROVIDER_UNAVAILABLE") ||
     normalized.includes("MODEL_UNAVAILABLE") ||
     normalized.includes("BATCH_FAILED")
-  ) return "enhancementErrorProviderUnavailable";
+  )
+    return "enhancementErrorProviderUnavailable";
   if (
     normalized.includes("SOURCE_IMAGE") ||
     normalized.includes("IMAGE_SOURCE") ||
     normalized.includes("SOURCE_CHECKSUM")
-  ) return "enhancementErrorSource";
+  )
+    return "enhancementErrorSource";
   if (
     normalized.includes("MODEL_RETURNED") ||
     normalized.includes("OUTPUT") ||
     normalized.includes("OPTIMIZED_IMAGE_STORAGE")
-  ) return "enhancementErrorOutput";
+  )
+    return "enhancementErrorOutput";
   if (
     normalized.includes("EXECUTION_SPEC") ||
     normalized.includes("PROVENANCE") ||
     normalized.includes("MODEL_NOT_ALLOWED") ||
     normalized.includes("PROVIDER_NOT_IMPLEMENTED")
-  ) return "enhancementErrorRequestInvalid";
+  )
+    return "enhancementErrorRequestInvalid";
   return "enhancementErrorGeneric";
 }
 
@@ -76,12 +85,15 @@ function isSafeEnhancementRetry(code: string | null | undefined): boolean {
   return (code || "").trim().toUpperCase() !== "IMAGE_DISPATCH_UNCERTAIN";
 }
 
-export default function MediaSection({ initialAssetId = null }: { initialAssetId?: number | null }) {
+export default function MediaSection({
+  initialAssetId = null,
+}: {
+  initialAssetId?: number | null;
+}) {
   const { t, language, formatDate } = useLanguage();
   const { toast, toastVariant, showToast } = useToast();
+  const queryClient = useQueryClient();
 
-  const [items, setItems] = useState<MediaAssetItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [syncMessage, setSyncMessage] = useState("");
   const [isSyncing, setIsSyncing] = useState(false);
@@ -90,7 +102,6 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
   const [sort, setSort] = useState<"newest" | "oldest" | "name" | "size">("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
 
   // Inspector & selection state
   const [selectedAsset, setSelectedAsset] = useState<MediaAssetItem | null>(null);
@@ -113,42 +124,64 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
   const [isDragOver, setIsDragOver] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
 
+  const mediaQuery = useAdminMedia({ page, limit: 28, search, mimeType, sort }, true);
+  const items = mediaQuery.data?.items ?? [];
+  const loading = mediaQuery.isFetching;
+  const totalCount = mediaQuery.data?.totalCount ?? 0;
+  const listError =
+    mediaQuery.error instanceof Error
+      ? mediaQuery.error.message
+      : mediaQuery.error
+        ? t("generalError")
+        : error;
+  const selectedAssetId = selectedAsset?.id ?? initialAssetId ?? null;
+  const selectedAssetQuery = useAdminMediaAsset(selectedAssetId);
+
   useEffect(() => {
-    if (!initialAssetId) return;
-    let active = true;
-    getMediaAsset(initialAssetId)
-      .then((asset) => {
-        if (active) setSelectedAsset(asset);
-      })
-      .catch(() => undefined);
-    return () => { active = false; };
-  }, [initialAssetId]);
+    if (!selectedAssetQuery.data) return;
+    const updated = selectedAssetQuery.data;
+    setSelectedAsset((current) => (current?.id === updated.id ? updated : (current ?? updated)));
+    if (selectedAsset === null && updated.id === initialAssetId) {
+      setEditTitle(updated.title || "");
+      setEditAlt(updated.altText || "");
+    }
+    queryClient.setQueriesData<MediaListResponse>(
+      { queryKey: ["admin", "media-list"] },
+      (current) =>
+        current
+          ? {
+              ...current,
+              items: current.items.map((item) => (item.id === updated.id ? updated : item)),
+            }
+          : current,
+    );
+    if (["ready", "approved"].includes(updated.enhancementStatus)) setEnhanceError("");
+  }, [initialAssetId, queryClient, selectedAsset, selectedAssetQuery.data]);
+
+  useEffect(() => {
+    setPage((current) => (current === 1 ? current : 1));
+  }, [mimeType, search, sort]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchAssets = useCallback(async (pageNum = 1) => {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await listMediaAssets({
-        page: pageNum,
-        limit: 28,
-        search: search.trim() || undefined,
-        mimeType: mimeType || undefined,
-        sort,
-      });
-      setItems(response.items);
-      setTotalCount(response.totalCount);
-      setPage(response.page);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("generalError"));
-    } finally {
-      setLoading(false);
-    }
-  }, [search, mimeType, sort, t]);
+  async function refreshAssets(pageNumber = page) {
+    if (pageNumber !== page) setPage(pageNumber);
+    await queryClient.invalidateQueries({ queryKey: ["admin", "media-list"] });
+  }
 
-  useEffect(() => {
-    void fetchAssets(1);
-  }, [fetchAssets]);
+  function updateCachedAsset(updated: MediaAssetItem) {
+    queryClient.setQueryData(queryKeys.adminMediaAsset(updated.id), updated);
+    queryClient.setQueriesData<MediaListResponse>(
+      { queryKey: ["admin", "media-list"] },
+      (current) =>
+        current
+          ? {
+              ...current,
+              items: current.items.map((item) => (item.id === updated.id ? updated : item)),
+            }
+          : current,
+    );
+  }
 
   async function handleSyncCatalog() {
     setIsSyncing(true);
@@ -158,7 +191,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
       if (res.ok) {
         setSyncMessage(t("syncedMediaSuccess", { count: res.syncedCount }));
         setTimeout(() => setSyncMessage(""), 4000);
-        await fetchAssets(1);
+        await refreshAssets(1);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t("generalError"));
@@ -167,38 +200,9 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
     }
   }
 
-  useEffect(() => {
-    if (!selectedAsset || !["queued", "processing"].includes(selectedAsset.enhancementStatus)) {
-      return;
-    }
-
-    let isMounted = true;
-    const controller = new AbortController();
-    const refreshStatus = async () => {
-      try {
-        const updated = await getMediaAsset(selectedAsset.id, controller.signal);
-        if (!isMounted) return;
-        setSelectedAsset(current => current?.id === updated.id ? updated : current);
-        setItems(current => current.map(item => item.id === updated.id ? updated : item));
-        if (["ready", "approved"].includes(updated.enhancementStatus)) {
-          setEnhanceError("");
-        }
-      } catch (err) {
-        if (!isMounted || isAbortError(err, controller.signal)) return;
-        setEnhanceError(err instanceof Error ? err.message : t("unableLoadImageEnhancements"));
-      }
-    };
-
-    const interval = window.setInterval(() => void refreshStatus(), 2500);
-    return () => {
-      isMounted = false;
-      controller.abort();
-      window.clearInterval(interval);
-    };
-  }, [selectedAsset?.id, selectedAsset?.enhancementStatus, t]);
-
   function handleSelectAsset(asset: MediaAssetItem) {
     setSelectedAsset(asset);
+    queryClient.setQueryData(queryKeys.adminMediaAsset(asset.id), asset);
     setEditTitle(asset.title || "");
     setEditAlt(asset.altText || "");
     setEnhanceError("");
@@ -210,8 +214,8 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
   }
 
   function toggleMultiSelect(id: number) {
-    setSelectedIds(curr =>
-      curr.includes(id) ? curr.filter(item => item !== id) : [...curr, id]
+    setSelectedIds((curr) =>
+      curr.includes(id) ? curr.filter((item) => item !== id) : [...curr, id],
     );
   }
 
@@ -223,7 +227,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
     try {
       const response = await uploadMediaFiles(fileArray);
       if (response.ok && response.items.length) {
-        await fetchAssets(1);
+        await refreshAssets(1);
         if (response.items[0]) {
           handleSelectAsset(response.items[0]);
         }
@@ -245,7 +249,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
         alt_text: editAlt,
       });
       setSelectedAsset(updated);
-      setItems(curr => curr.map(item => item.id === updated.id ? updated : item));
+      updateCachedAsset(updated);
       setError("");
       showToast(t("mediaDetailsSaved"));
       handleCloseInspector();
@@ -270,12 +274,12 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
     setIsDeleting(true);
     setDeleteError("");
     try {
-      await Promise.all(ids.map(id => deleteMediaAsset(id)));
+      await Promise.all(ids.map((id) => deleteMediaAsset(id)));
       if (selectedAsset && ids.includes(selectedAsset.id)) {
         setSelectedAsset(null);
       }
-      setSelectedIds(curr => curr.filter(id => !ids.includes(id)));
-      await fetchAssets(page);
+      setSelectedIds((curr) => curr.filter((id) => !ids.includes(id)));
+      await refreshAssets(page);
       setPendingDeletionIds(null);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : t("generalError"));
@@ -290,7 +294,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
     try {
       const updated = await enhanceMediaAsset(id);
       setSelectedAsset(updated);
-      setItems(curr => curr.map(item => item.id === updated.id ? updated : item));
+      updateCachedAsset(updated);
       setSyncMessage(t("enhancementQueueNotificationMessage"));
       setTimeout(() => setSyncMessage(""), 6000);
     } catch (err) {
@@ -319,7 +323,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
           : undefined;
       const updated = await reviewMediaEnhancement(id, decision, expected);
       setSelectedAsset(updated);
-      setItems(curr => curr.map(item => item.id === updated.id ? updated : item));
+      updateCachedAsset(updated);
     } catch (err) {
       setEnhanceError(err instanceof Error ? err.message : t("unableReviewImageEnhancements"));
     }
@@ -337,25 +341,28 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
     const k = 1024;
     const sizes = ["B", "KB", "MB", "GB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return new Intl.NumberFormat(language === "ta" ? "ta-LK" : language === "si" ? "si-LK" : "en-LK", {
-      maximumFractionDigits: 1,
-    }).format(bytes / Math.pow(k, i)) + " " + sizes[i];
+    return (
+      new Intl.NumberFormat(language === "ta" ? "ta-LK" : language === "si" ? "si-LK" : "en-LK", {
+        maximumFractionDigits: 1,
+      }).format(bytes / Math.pow(k, i)) +
+      " " +
+      sizes[i]
+    );
   }
 
   const totalPages = Math.ceil(totalCount / 28) || 1;
-  const selectedEnhancementProgressStatus = selectedAsset && isEnhancementInProgress(selectedAsset.enhancementStatus)
-    ? selectedAsset.enhancementStatus
-    : null;
-  const persistedEnhancementError = selectedAsset?.enhancementStatus === "failed"
-    ? selectedAsset.enhancementError
-    : null;
-  const enhancementFailureMessage = enhanceError || (
-    persistedEnhancementError
-      ? t(enhancementErrorTranslationKey(persistedEnhancementError))
-      : ""
-  );
-  const enhancementRetryAllowed = selectedAsset?.enhancementStatus === "failed"
-    && isSafeEnhancementRetry(persistedEnhancementError);
+  const selectedEnhancementProgressStatus =
+    selectedAsset && isEnhancementInProgress(selectedAsset.enhancementStatus)
+      ? selectedAsset.enhancementStatus
+      : null;
+  const persistedEnhancementError =
+    selectedAsset?.enhancementStatus === "failed" ? selectedAsset.enhancementError : null;
+  const enhancementFailureMessage =
+    enhanceError ||
+    (persistedEnhancementError ? t(enhancementErrorTranslationKey(persistedEnhancementError)) : "");
+  const enhancementRetryAllowed =
+    selectedAsset?.enhancementStatus === "failed" &&
+    isSafeEnhancementRetry(persistedEnhancementError);
 
   return (
     <div
@@ -389,8 +396,12 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">{t("adminConsole")}</span>
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("mediaGallery")}</h1>
+          <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">
+            {t("adminConsole")}
+          </span>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">
+            {t("mediaGallery")}
+          </h1>
           <p className="text-sm text-slate-600 mt-1">{t("manualImageEnhancementDesc")}</p>
         </div>
 
@@ -413,7 +424,11 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
             title={t("syncFromCatalog")}
             aria-label={t("syncFromCatalog")}
           >
-            <RefreshCw size={16} className={isSyncing ? "animate-spin text-brand" : ""} aria-hidden="true" />
+            <RefreshCw
+              size={16}
+              className={isSyncing ? "animate-spin text-brand" : ""}
+              aria-hidden="true"
+            />
             <span className="sr-only">{isSyncing ? t("syncing") : t("syncFromCatalog")}</span>
           </button>
 
@@ -434,18 +449,36 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
           >
-            <Upload size={15} aria-hidden="true" /> {isUploading ? t("uploading") : t("uploadFiles")}
+            <Upload size={15} aria-hidden="true" />{" "}
+            {isUploading ? t("uploading") : t("uploadFiles")}
           </button>
         </div>
       </div>
 
-      {syncMessage && <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold" role="status">{syncMessage}</div>}
-      {error && <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs" role="alert">{error}</div>}
+      {syncMessage && (
+        <div
+          className="p-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold"
+          role="status"
+        >
+          {syncMessage}
+        </div>
+      )}
+      {listError && (
+        <div
+          className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
+          role="alert"
+        >
+          {listError}
+        </div>
+      )}
       {toast && <Toast message={toast} variant={toastVariant} />}
 
       {/* Drag overlay notice */}
       {isDragOver && (
-        <div className="absolute inset-0 bg-brand/10 backdrop-blur-xs rounded-2xl border-2 border-dashed border-brand z-20 flex flex-col items-center justify-center space-y-2 pointer-events-none text-brand font-bold text-sm" aria-hidden="true">
+        <div
+          className="absolute inset-0 bg-brand/10 backdrop-blur-xs rounded-2xl border-2 border-dashed border-brand z-20 flex flex-col items-center justify-center space-y-2 pointer-events-none text-brand font-bold text-sm"
+          aria-hidden="true"
+        >
           <Upload size={40} className="animate-bounce" />
           <span>{t("dropFilesToUpload")}</span>
         </div>
@@ -455,7 +488,9 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
       <div className="grid w-full min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
         <div className="relative min-w-0 flex-1 flex items-center h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
           <Search size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
-          <label htmlFor="media-gallery-search" className="sr-only">{t("mediaSearchPlaceholder")}</label>
+          <label htmlFor="media-gallery-search" className="sr-only">
+            {t("mediaSearchPlaceholder")}
+          </label>
           <input
             id="media-gallery-search"
             name="media-gallery-search"
@@ -524,7 +559,9 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
       <div className="flex w-full min-w-0 items-start gap-6">
         <div className="flex-1 min-w-0 space-y-4">
           {loading ? (
-            <div className="py-16 text-center text-xs text-slate-500 animate-pulse">{t("loading")}…</div>
+            <div className="py-16 text-center text-xs text-slate-500 animate-pulse">
+              {t("loading")}…
+            </div>
           ) : items.length === 0 ? (
             <div className="p-12 rounded-2xl border border-slate-200 bg-white shadow-xs text-center space-y-3">
               <ImageIcon size={48} className="mx-auto text-slate-300" aria-hidden="true" />
@@ -551,7 +588,12 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                   onClick={handleSyncCatalog}
                   disabled={isSyncing}
                 >
-                  <RefreshCw size={15} className={isSyncing ? "animate-spin" : ""} aria-hidden="true" /> {isSyncing ? t("syncing") : t("syncFromCatalog")}
+                  <RefreshCw
+                    size={15}
+                    className={isSyncing ? "animate-spin" : ""}
+                    aria-hidden="true"
+                  />{" "}
+                  {isSyncing ? t("syncing") : t("syncFromCatalog")}
                 </button>
               </div>
             </div>
@@ -564,9 +606,10 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                   ? asset.enhancementStatus
                   : null;
                 const enhancementInProgress = enhancementProgressStatus !== null;
-                const displayUrl = asset.enhancementStatus === "approved" && asset.enhancedUrl
-                  ? asset.enhancedUrl
-                  : asset.publicUrl;
+                const displayUrl =
+                  asset.enhancementStatus === "approved" && asset.enhancedUrl
+                    ? asset.enhancedUrl
+                    : asset.publicUrl;
 
                 return (
                   <article
@@ -581,28 +624,44 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                       className="block w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
                     >
                       <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
-                        <img src={displayUrl} alt={asset.altText || asset.title || asset.filename} className="size-full object-cover group-hover:scale-105 transition-transform duration-300" width={800} height={800} loading="lazy" />
+                        <img
+                          src={displayUrl}
+                          alt={asset.altText || asset.title || asset.filename}
+                          className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          width={800}
+                          height={800}
+                          loading="lazy"
+                        />
 
                         {enhancementProgressStatus && (
                           <EnhancementProgressIndicator status={enhancementProgressStatus} />
                         )}
 
                         {asset.enhancedUrl && (
-                          <span className="absolute top-2 right-2 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center shadow-2xs" title={t("enhancedBadge")}>
+                          <span
+                            className="absolute top-2 right-2 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center shadow-2xs"
+                            title={t("enhancedBadge")}
+                          >
                             <Sparkles size={11} aria-hidden="true" />
                             <span className="sr-only">{t("enhancedBadge")}</span>
                           </span>
                         )}
 
                         {asset.usageCount > 0 && (
-                          <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold" title={t("usedInProducts", { count: asset.usageCount })}>
+                          <span
+                            className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold"
+                            title={t("usedInProducts", { count: asset.usageCount })}
+                          >
                             {t("usedInProducts", { count: asset.usageCount })}
                           </span>
                         )}
                       </div>
 
                       <div className="p-2.5 bg-white border-t border-slate-100">
-                        <strong className="block text-xs font-bold text-ink truncate" title={asset.filename}>
+                        <strong
+                          className="block text-xs font-bold text-ink truncate"
+                          title={asset.filename}
+                        >
                           {asset.title || asset.filename}
                         </strong>
                         <span className="block text-[10px] text-slate-400 font-medium truncate mt-0.5">
@@ -643,13 +702,16 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                   {items.map((asset) => {
                     const isSelected = selectedAsset?.id === asset.id;
                     const isMultiSelected = selectedIds.includes(asset.id);
-                    const enhancementProgressStatus = isEnhancementInProgress(asset.enhancementStatus)
+                    const enhancementProgressStatus = isEnhancementInProgress(
+                      asset.enhancementStatus,
+                    )
                       ? asset.enhancementStatus
                       : null;
                     const enhancementInProgress = enhancementProgressStatus !== null;
-                    const displayUrl = asset.enhancementStatus === "approved" && asset.enhancedUrl
-                      ? asset.enhancedUrl
-                      : asset.publicUrl;
+                    const displayUrl =
+                      asset.enhancementStatus === "approved" && asset.enhancedUrl
+                        ? asset.enhancedUrl
+                        : asset.publicUrl;
 
                     return (
                       <tr
@@ -667,7 +729,10 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                         }}
                       >
                         <td className="p-3">
-                          <label className="inline-flex size-11 items-center justify-center rounded-lg cursor-pointer focus-within:ring-2 focus-within:ring-brand" onClick={(event) => event.stopPropagation()}>
+                          <label
+                            className="inline-flex size-11 items-center justify-center rounded-lg cursor-pointer focus-within:ring-2 focus-within:ring-brand"
+                            onClick={(event) => event.stopPropagation()}
+                          >
                             <span className="sr-only">{t("selectMediaAsset")}</span>
                             <input
                               type="checkbox"
@@ -690,10 +755,14 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                           />
                         </td>
                         <td className="p-3">
-                          <strong className="block font-bold text-ink">{asset.title || asset.filename}</strong>
+                          <strong className="block font-bold text-ink">
+                            {asset.title || asset.filename}
+                          </strong>
                           <small className="text-[11px] text-slate-400">{asset.filename}</small>
                         </td>
-                        <td className="p-3 tabular-nums">{asset.width && asset.height ? `${asset.width} × ${asset.height}` : "—"}</td>
+                        <td className="p-3 tabular-nums">
+                          {asset.width && asset.height ? `${asset.width} × ${asset.height}` : "—"}
+                        </td>
                         <td className="p-3 tabular-nums">{formatBytes(asset.sizeBytes)}</td>
                         <td className="p-3">
                           {enhancementProgressStatus ? (
@@ -704,7 +773,9 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                               {t("enhancedBadge")}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">{t("enhancementNotStarted")}</span>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              {t("enhancementNotStarted")}
+                            </span>
                           )}
                         </td>
                         <td className="p-3">
@@ -716,7 +787,9 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                             "—"
                           )}
                         </td>
-                        <td className="p-3 text-slate-400 tabular-nums">{formatDate(asset.createdAt)}</td>
+                        <td className="p-3 text-slate-400 tabular-nums">
+                          {formatDate(asset.createdAt)}
+                        </td>
                       </tr>
                     );
                   })}
@@ -732,7 +805,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                 type="button"
                 className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 disabled={page <= 1}
-                onClick={() => void fetchAssets(page - 1)}
+                onClick={() => void refreshAssets(page - 1)}
                 aria-label={t("paginationPrevious")}
               >
                 <ChevronLeft size={16} aria-hidden="true" />
@@ -744,7 +817,7 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                 type="button"
                 className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 disabled={page >= totalPages}
-                onClick={() => void fetchAssets(page + 1)}
+                onClick={() => void refreshAssets(page + 1)}
                 aria-label={t("paginationNext")}
               >
                 <ChevronRight size={16} aria-hidden="true" />
@@ -762,261 +835,312 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
               onClick={handleCloseInspector}
               aria-label={t("close")}
             />
-          <aside className="relative z-10 max-h-[calc(100dvh-24px)] w-full min-w-0 overflow-y-auto overscroll-contain rounded-t-3xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:rounded-2xl lg:shadow-xs" aria-label={t("mediaDetails")}>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-display font-bold text-sm text-ink">{t("mediaDetails")}</h3>
-              <button
-                type="button"
-                className="size-11 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border border-transparent hover:border-slate-200 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                onClick={handleCloseInspector}
-                aria-label={t("close")}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
+            <aside
+              className="relative z-10 max-h-[calc(100dvh-24px)] w-full min-w-0 overflow-y-auto overscroll-contain rounded-t-3xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:rounded-2xl lg:shadow-xs"
+              aria-label={t("mediaDetails")}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 className="font-display font-bold text-sm text-ink">{t("mediaDetails")}</h3>
+                <button
+                  type="button"
+                  className="size-11 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border border-transparent hover:border-slate-200 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  onClick={handleCloseInspector}
+                  aria-label={t("close")}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
 
-            <div className="space-y-4">
-              {/* Before/after preview keeps the original visible during review. */}
-              <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 p-2 space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <figure className="space-y-1">
-                    <button
-                      type="button"
-                      className="group/preview block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                      onClick={() => setPreviewUrl(selectedAsset.publicUrl)}
-                      aria-label={t("viewFullImage")}
-                    >
-                      <span className="relative block">
-                        <img
-                          src={selectedAsset.publicUrl}
-                          alt={selectedAsset.altText || selectedAsset.filename}
-                          className="aspect-square rounded-lg object-cover bg-white w-full"
-                          width={800}
-                          height={800}
-                        />
-                        <span className="absolute bottom-2 right-2 grid size-11 place-items-center rounded-xl bg-slate-950/70 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover/preview:opacity-100 sm:group-focus-visible/preview:opacity-100">
-                          <Eye size={16} aria-hidden="true" />
-                        </span>
-                      </span>
-                    </button>
-                    <figcaption className="text-[10px] font-bold text-center text-slate-400 uppercase">{t("originalImage")}</figcaption>
-                  </figure>
-                  {selectedAsset.enhancedUrl ? (
+              <div className="space-y-4">
+                {/* Before/after preview keeps the original visible during review. */}
+                <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 p-2 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
                     <figure className="space-y-1">
                       <button
                         type="button"
-                        className="group/preview block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
-                        onClick={() => setPreviewUrl(selectedAsset.enhancedUrl ?? null)}
+                        className="group/preview block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                        onClick={() => setPreviewUrl(selectedAsset.publicUrl)}
                         aria-label={t("viewFullImage")}
                       >
                         <span className="relative block">
                           <img
-                            src={selectedAsset.enhancedUrl}
+                            src={selectedAsset.publicUrl}
                             alt={selectedAsset.altText || selectedAsset.filename}
-                            className="aspect-square rounded-lg object-cover bg-white w-full border border-purple-200"
+                            className="aspect-square rounded-lg object-cover bg-white w-full"
                             width={800}
                             height={800}
                           />
-                          <span className="absolute bottom-2 right-2 grid size-11 place-items-center rounded-xl bg-purple-950/75 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover/preview:opacity-100 sm:group-focus-visible/preview:opacity-100">
+                          <span className="absolute bottom-2 right-2 grid size-11 place-items-center rounded-xl bg-slate-950/70 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover/preview:opacity-100 sm:group-focus-visible/preview:opacity-100">
                             <Eye size={16} aria-hidden="true" />
                           </span>
                         </span>
                       </button>
-                      <figcaption className="text-[10px] font-bold text-center text-purple-700 uppercase">{t("enhancedCandidate")}</figcaption>
+                      <figcaption className="text-[10px] font-bold text-center text-slate-400 uppercase">
+                        {t("originalImage")}
+                      </figcaption>
                     </figure>
-                  ) : selectedEnhancementProgressStatus ? (
-                    <figure className="space-y-1">
-                      <div className="relative aspect-square overflow-hidden rounded-lg border border-purple-200 bg-purple-50/70">
-                        <div className="absolute inset-0 grid place-items-center text-purple-300" aria-hidden="true">
-                          <Sparkles size={28} />
+                    {selectedAsset.enhancedUrl ? (
+                      <figure className="space-y-1">
+                        <button
+                          type="button"
+                          className="group/preview block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
+                          onClick={() => setPreviewUrl(selectedAsset.enhancedUrl ?? null)}
+                          aria-label={t("viewFullImage")}
+                        >
+                          <span className="relative block">
+                            <img
+                              src={selectedAsset.enhancedUrl}
+                              alt={selectedAsset.altText || selectedAsset.filename}
+                              className="aspect-square rounded-lg object-cover bg-white w-full border border-purple-200"
+                              width={800}
+                              height={800}
+                            />
+                            <span className="absolute bottom-2 right-2 grid size-11 place-items-center rounded-xl bg-purple-950/75 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover/preview:opacity-100 sm:group-focus-visible/preview:opacity-100">
+                              <Eye size={16} aria-hidden="true" />
+                            </span>
+                          </span>
+                        </button>
+                        <figcaption className="text-[10px] font-bold text-center text-purple-700 uppercase">
+                          {t("enhancedCandidate")}
+                        </figcaption>
+                      </figure>
+                    ) : selectedEnhancementProgressStatus ? (
+                      <figure className="space-y-1">
+                        <div className="relative aspect-square overflow-hidden rounded-lg border border-purple-200 bg-purple-50/70">
+                          <div
+                            className="absolute inset-0 grid place-items-center text-purple-300"
+                            aria-hidden="true"
+                          >
+                            <Sparkles size={28} />
+                          </div>
+                          <EnhancementProgressIndicator
+                            status={selectedEnhancementProgressStatus}
+                          />
                         </div>
-                        <EnhancementProgressIndicator status={selectedEnhancementProgressStatus} />
-                      </div>
-                      <figcaption className="text-[10px] font-bold text-center text-purple-700 uppercase">{t("enhancedCandidate")}</figcaption>
-                    </figure>
-                  ) : null}
+                        <figcaption className="text-[10px] font-bold text-center text-purple-700 uppercase">
+                          {t("enhancedCandidate")}
+                        </figcaption>
+                      </figure>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
 
-              {/* AI Enhancement panel inside inspector */}
-              <div className="p-3.5 rounded-xl border border-purple-200 bg-purple-50/50 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <strong className="block text-xs font-bold text-purple-950">{t("imageEnhancement")}</strong>
-                    <small className="block text-[11px] text-purple-700 leading-tight">{t("imageEnhancementDesc")}</small>
+                {/* AI Enhancement panel inside inspector */}
+                <div className="p-3.5 rounded-xl border border-purple-200 bg-purple-50/50 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <strong className="block text-xs font-bold text-purple-950">
+                        {t("imageEnhancement")}
+                      </strong>
+                      <small className="block text-[11px] text-purple-700 leading-tight">
+                        {t("imageEnhancementDesc")}
+                      </small>
+                    </div>
+
+                    {selectedAsset.enhancementStatus !== "failed" && (
+                      <button
+                        type="button"
+                        className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
+                        disabled={
+                          isEnhancing ||
+                          ["queued", "processing"].includes(selectedAsset.enhancementStatus)
+                        }
+                        onClick={() => void handleTriggerEnhance(selectedAsset.id)}
+                        title={t("enhanceWithAI")}
+                        aria-label={t("enhanceWithAI")}
+                      >
+                        <Sparkles size={15} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
 
-                  {selectedAsset.enhancementStatus !== "failed" && (
+                  {(isEnhancing || selectedEnhancementProgressStatus) && (
+                    <div className="space-y-1" role="status">
+                      <div className="flex justify-between text-[11px] font-bold text-purple-900">
+                        <span>
+                          {selectedEnhancementProgressStatus === "processing"
+                            ? t("enhancementGenerating")
+                            : t("enhancementPreparing")}
+                        </span>
+                        <span>
+                          {t("enhancementStep", {
+                            step: selectedEnhancementProgressStatus === "processing" ? 2 : 1,
+                          })}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full bg-purple-200 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full bg-purple-600 rounded-full animate-enhancement-wave ${selectedEnhancementProgressStatus === "processing" ? "w-2/3" : "w-1/3"}`}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {enhancementFailureMessage && (
+                    <small
+                      className="block text-xs font-semibold leading-relaxed text-red-600"
+                      role="alert"
+                    >
+                      {enhancementFailureMessage}
+                    </small>
+                  )}
+
+                  <div className="text-[11px] font-semibold text-purple-800" role="status">
+                    {selectedAsset.enhancementStatus === "queued" && t("enhancementQueued")}
+                    {selectedAsset.enhancementStatus === "processing" && t("enhancementProcessing")}
+                    {selectedAsset.enhancementStatus === "ready" && t("enhancementReady")}
+                    {selectedAsset.enhancementStatus === "approved" && t("enhancementApproved")}
+                    {selectedAsset.enhancementStatus === "failed" && t("enhancementFailed")}
+                    {selectedAsset.enhancementStatus === "not_started" &&
+                      t("enhancementNotStarted")}
+                  </div>
+
+                  {enhancementRetryAllowed && (
                     <button
                       type="button"
-                      className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
-                      disabled={isEnhancing || ["queued", "processing"].includes(selectedAsset.enhancementStatus)}
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-purple-300 bg-white px-4 text-xs font-bold text-purple-800 transition-colors hover:bg-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 disabled:opacity-50"
+                      disabled={isEnhancing}
                       onClick={() => void handleTriggerEnhance(selectedAsset.id)}
-                      title={t("enhanceWithAI")}
-                      aria-label={t("enhanceWithAI")}
                     >
-                      <Sparkles size={15} aria-hidden="true" />
+                      <RefreshCw
+                        className={isEnhancing ? "animate-spin" : ""}
+                        size={14}
+                        aria-hidden="true"
+                      />
+                      {t("retryImageEnhancement")}
                     </button>
+                  )}
+
+                  {selectedAsset.enhancementStatus === "ready" && selectedAsset.enhancedUrl && (
+                    <button
+                      type="button"
+                      className="w-full min-h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
+                      onClick={() => void handleReviewEnhance(selectedAsset.id, "approve")}
+                    >
+                      <Check size={14} aria-hidden="true" /> {t("applyEnhancement")}
+                    </button>
+                  )}
+
+                  {selectedAsset.enhancedUrl && (
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        className="min-h-11 px-3 text-[11px] font-bold text-red-600 hover:underline border-0 bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded-lg"
+                        onClick={() => void handleReviewEnhance(selectedAsset.id, "revert")}
+                      >
+                        {t("revertEnhancement")}
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                {(isEnhancing || selectedEnhancementProgressStatus) && (
-                  <div className="space-y-1" role="status">
-                    <div className="flex justify-between text-[11px] font-bold text-purple-900">
-                      <span>{selectedEnhancementProgressStatus === "processing" ? t("enhancementGenerating") : t("enhancementPreparing")}</span>
-                      <span>{t("enhancementStep", { step: selectedEnhancementProgressStatus === "processing" ? 2 : 1 })}</span>
-                    </div>
-                    <div className="h-1.5 w-full bg-purple-200 rounded-full overflow-hidden">
-                      <div className={`h-full bg-purple-600 rounded-full animate-enhancement-wave ${selectedEnhancementProgressStatus === "processing" ? "w-2/3" : "w-1/3"}`} />
-                    </div>
+                {/* Metadata list */}
+                <dl className="space-y-3 text-xs">
+                  <div className="space-y-1">
+                    <dt className="font-bold text-slate-700">
+                      <label htmlFor="media-asset-title">{t("imageTitle")}</label>
+                    </dt>
+                    <dd>
+                      <input
+                        type="text"
+                        id="media-asset-title"
+                        name="media-asset-title"
+                        autoComplete="off"
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        placeholder={t("titlePlaceholder")}
+                        className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
+                      />
+                    </dd>
                   </div>
-                )}
 
-                {enhancementFailureMessage && (
-                  <small className="block text-xs font-semibold leading-relaxed text-red-600" role="alert">
-                    {enhancementFailureMessage}
-                  </small>
-                )}
-
-                <div className="text-[11px] font-semibold text-purple-800" role="status">
-                  {selectedAsset.enhancementStatus === "queued" && t("enhancementQueued")}
-                  {selectedAsset.enhancementStatus === "processing" && t("enhancementProcessing")}
-                  {selectedAsset.enhancementStatus === "ready" && t("enhancementReady")}
-                  {selectedAsset.enhancementStatus === "approved" && t("enhancementApproved")}
-                  {selectedAsset.enhancementStatus === "failed" && t("enhancementFailed")}
-                  {selectedAsset.enhancementStatus === "not_started" && t("enhancementNotStarted")}
-                </div>
-
-                {enhancementRetryAllowed && (
-                  <button
-                    type="button"
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-purple-300 bg-white px-4 text-xs font-bold text-purple-800 transition-colors hover:bg-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 disabled:opacity-50"
-                    disabled={isEnhancing}
-                    onClick={() => void handleTriggerEnhance(selectedAsset.id)}
-                  >
-                    <RefreshCw className={isEnhancing ? "animate-spin" : ""} size={14} aria-hidden="true" />
-                    {t("retryImageEnhancement")}
-                  </button>
-                )}
-
-                {selectedAsset.enhancementStatus === "ready" && selectedAsset.enhancedUrl && (
-                  <button
-                    type="button"
-                    className="w-full min-h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
-                    onClick={() => void handleReviewEnhance(selectedAsset.id, "approve")}
-                  >
-                    <Check size={14} aria-hidden="true" /> {t("applyEnhancement")}
-                  </button>
-                )}
-
-                {selectedAsset.enhancedUrl && (
-                  <div className="flex justify-end pt-1">
-                    <button
-                      type="button"
-                      className="min-h-11 px-3 text-[11px] font-bold text-red-600 hover:underline border-0 bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded-lg"
-                      onClick={() => void handleReviewEnhance(selectedAsset.id, "revert")}
-                    >
-                      {t("revertEnhancement")}
-                    </button>
+                  <div className="space-y-1">
+                    <dt className="font-bold text-slate-700">
+                      <label htmlFor="media-asset-alt">{t("altText")}</label>
+                    </dt>
+                    <dd>
+                      <input
+                        type="text"
+                        id="media-asset-alt"
+                        name="media-asset-alt"
+                        autoComplete="off"
+                        value={editAlt}
+                        onChange={(e) => setEditAlt(e.target.value)}
+                        placeholder={t("altTextPlaceholder")}
+                        className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
+                      />
+                    </dd>
                   </div>
-                )}
-              </div>
 
-              {/* Metadata list */}
-              <dl className="space-y-3 text-xs">
-                <div className="space-y-1">
-                  <dt className="font-bold text-slate-700">
-                    <label htmlFor="media-asset-title">{t("imageTitle")}</label>
-                  </dt>
-                  <dd>
-                    <input
-                      type="text"
-                      id="media-asset-title"
-                      name="media-asset-title"
-                      autoComplete="off"
-                      value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                      placeholder={t("titlePlaceholder")}
-                      className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
-                    />
-                  </dd>
-                </div>
-
-                <div className="space-y-1">
-                  <dt className="font-bold text-slate-700">
-                    <label htmlFor="media-asset-alt">{t("altText")}</label>
-                  </dt>
-                  <dd>
-                    <input
-                      type="text"
-                      id="media-asset-alt"
-                      name="media-asset-alt"
-                      autoComplete="off"
-                      value={editAlt}
-                      onChange={(e) => setEditAlt(e.target.value)}
-                      placeholder={t("altTextPlaceholder")}
-                      className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
-                    />
-                  </dd>
-                </div>
-
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <dt className="text-slate-400 font-medium">{t("fileSize")}</dt>
-                  <dd className="font-bold text-ink tabular-nums">{formatBytes(selectedAsset.sizeBytes)}</dd>
-                </div>
-
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <dt className="text-slate-400 font-medium">{t("dimensions")}</dt>
-                  <dd className="font-bold text-ink tabular-nums">
-                    {selectedAsset.width && selectedAsset.height
-                      ? `${selectedAsset.width} × ${selectedAsset.height} px`
-                      : "—"}
-                  </dd>
-                </div>
-
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <dt className="text-slate-400 font-medium">{t("uploadedOn")}</dt>
-                  <dd className="font-bold text-ink tabular-nums">{formatDate(selectedAsset.createdAt)}</dd>
-                </div>
-
-                {selectedAsset.usageCount > 0 && (
                   <div className="flex justify-between py-1 border-b border-slate-100">
-                    <dt className="text-slate-400 font-medium">{t("usage")}</dt>
-                    <dd className="font-bold text-brand">{t("usedInProducts", { count: selectedAsset.usageCount })}</dd>
+                    <dt className="text-slate-400 font-medium">{t("fileSize")}</dt>
+                    <dd className="font-bold text-ink tabular-nums">
+                      {formatBytes(selectedAsset.sizeBytes)}
+                    </dd>
                   </div>
-                )}
-              </dl>
 
-              {/* Actions */}
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  className="w-full min-h-11 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                  disabled={isSavingDetails}
-                  onClick={handleSaveDetails}
-                >
-                  {isSavingDetails ? t("saving") : t("saveDetails")}
-                </button>
+                  <div className="flex justify-between py-1 border-b border-slate-100">
+                    <dt className="text-slate-400 font-medium">{t("dimensions")}</dt>
+                    <dd className="font-bold text-ink tabular-nums">
+                      {selectedAsset.width && selectedAsset.height
+                        ? `${selectedAsset.width} × ${selectedAsset.height} px`
+                        : "—"}
+                    </dd>
+                  </div>
 
-                <button
-                  type="button"
-                  className="w-full min-h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  onClick={() => handleCopyUrl(selectedAsset.enhancedUrl || selectedAsset.publicUrl)}
-                >
-                  {copiedUrl ? <Check size={14} className="text-emerald-600" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                  {copiedUrl ? t("copiedToClipboard") : t("copyImageUrl")}
-                </button>
+                  <div className="flex justify-between py-1 border-b border-slate-100">
+                    <dt className="text-slate-400 font-medium">{t("uploadedOn")}</dt>
+                    <dd className="font-bold text-ink tabular-nums">
+                      {formatDate(selectedAsset.createdAt)}
+                    </dd>
+                  </div>
 
-                <button
-                  type="button"
-                  className="w-full min-h-11 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                  onClick={() => requestDelete([selectedAsset.id])}
-                >
-                  <Trash2 size={14} aria-hidden="true" /> {t("deleteMedia")}
-                </button>
+                  {selectedAsset.usageCount > 0 && (
+                    <div className="flex justify-between py-1 border-b border-slate-100">
+                      <dt className="text-slate-400 font-medium">{t("usage")}</dt>
+                      <dd className="font-bold text-brand">
+                        {t("usedInProducts", { count: selectedAsset.usageCount })}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+
+                {/* Actions */}
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    className="w-full min-h-11 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    disabled={isSavingDetails}
+                    onClick={handleSaveDetails}
+                  >
+                    {isSavingDetails ? t("saving") : t("saveDetails")}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="w-full min-h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    onClick={() =>
+                      handleCopyUrl(selectedAsset.enhancedUrl || selectedAsset.publicUrl)
+                    }
+                  >
+                    {copiedUrl ? (
+                      <Check size={14} className="text-emerald-600" aria-hidden="true" />
+                    ) : (
+                      <Copy size={14} aria-hidden="true" />
+                    )}
+                    {copiedUrl ? t("copiedToClipboard") : t("copyImageUrl")}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="w-full min-h-11 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                    onClick={() => requestDelete([selectedAsset.id])}
+                  >
+                    <Trash2 size={14} aria-hidden="true" /> {t("deleteMedia")}
+                  </button>
+                </div>
               </div>
-            </div>
-          </aside>
+            </aside>
           </div>
         )}
       </div>
@@ -1065,7 +1189,14 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
             <p className="text-sm leading-6 text-slate-600">
               {t("deleteMediaConfirm", { count: pendingDeletionIds.length })}
             </p>
-            {deleteError && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" role="alert">{deleteError}</p>}
+            {deleteError && (
+              <p
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700"
+                role="alert"
+              >
+                {deleteError}
+              </p>
+            )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"

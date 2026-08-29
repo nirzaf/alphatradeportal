@@ -1,10 +1,11 @@
 """Super Admin controls. All mutations require a live elevated Super Admin session."""
+
+import csv
+import json
+import re
 from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from typing import Annotated, Any, AsyncIterator, Literal
-import json
-import re
-import csv
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,27 +14,36 @@ from sqlalchemy import String, and_, func, literal_column, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.settings.config import settings
-from app.platform.settings.runtime_values import get_image_provider_api_key, image_provider_auth_configured
-from app.platform.database.database import get_db
-from app.platform.observability.audit import AuditEvent
-from app.platform.auth.admin_client import AuthAuditLog
-from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, MailTransactionEvent, SmsOutbox, USESEND_EVENT_TYPES
-from app.modules.orders.public import (
-    Order,
-    OrderOverrideError,
-    ORDER_STATUSES,
-    override_decision,
-)
-from app.modules.catalog.public import Product, ProductImage, ProductImageEnhancement, ProductImageJob, enqueue_product_images
-from app.modules.media.public import MediaAsset, MediaAssetJob
+from app.modules.administration.database_inspector import get_entity, inspect_records, list_entities
 from app.modules.administration.runtime_settings import (
     SETTING_DEFAULTS,
     SETTING_VALIDATORS,
     SystemSetting,
-    get_gemini_api_key,
     get_values,
     invalidate_settings_cache,
+)
+from app.modules.administration.schemas import (
+    AuditLogOut,
+    BulkStatusRequest,
+    CommunicationUsageOut,
+    DatabaseEntityListOut,
+    DatabaseEntityOut,
+    DatabaseRecordListOut,
+    ImageEnhancementAuditListOut,
+    ImageEnhancementReprocessRequest,
+    ImageEnhancementUsageOut,
+    LogEntryOut,
+    LogQueryOut,
+    LogSourceOut,
+    MailTransactionEventOut,
+    MailTransactionListOut,
+    OrderDecisionOverride,
+    ReasonRequest,
+    RoleRequest,
+    SettingPatch,
+    StatusRequest,
+    SuperAdminUserList,
+    SuperAdminUserOut,
 )
 from app.modules.buyers.public import (
     BuyerLifecycleError,
@@ -41,23 +51,46 @@ from app.modules.buyers.public import (
     revoke_buyer_sessions_after_commit,
     transition_buyer_account,
 )
-from app.modules.administration.schemas import (
-    AuditLogOut, BulkStatusRequest, OrderDecisionOverride, ReasonRequest,
-    RoleRequest,
-    DatabaseEntityListOut, DatabaseEntityOut, DatabaseRecordListOut,
-    ImageEnhancementAuditListOut, ImageEnhancementReprocessRequest, ImageEnhancementUsageOut, CommunicationUsageOut, MailTransactionEventOut, MailTransactionListOut, LogEntryOut, LogQueryOut, LogSourceOut, SettingPatch,
-    StatusRequest, SuperAdminUserList, SuperAdminUserOut,
+from app.modules.catalog.public import (
+    Product,
+    ProductImage,
+    ProductImageEnhancement,
+    ProductImageJob,
+    enqueue_product_images,
+)
+from app.modules.media.public import MediaAsset, MediaAssetJob
+from app.modules.notifications.public import (
+    USESEND_EVENT_TYPES,
+    CommunicationDeliveryEvent,
+    EmailOutbox,
+    MailTransactionEvent,
+    SmsOutbox,
+)
+from app.modules.orders.public import (
+    ORDER_STATUSES,
+    Order,
+    OrderOverrideError,
+    override_decision,
 )
 from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
-from app.platform.observability import audit as audit_service
-from app.modules.administration.database_inspector import get_entity, inspect_records, list_entities
 from app.platform.auth.admin_client import (
     AuthAdminServiceError,
-    invoke as auth_invoke,
+    AuthAuditLog,
     revoke_sessions_batch,
 )
-from app.platform.settings.secrets import encrypt_secret
+from app.platform.auth.admin_client import (
+    invoke as auth_invoke,
+)
+from app.platform.database.database import get_db
+from app.platform.observability import audit as audit_service
+from app.platform.observability.audit import AuditEvent
 from app.platform.observability.observability import log_event
+from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import (
+    get_image_provider_api_key,
+    image_provider_auth_configured,
+)
+from app.platform.settings.secrets import encrypt_secret
 from app.platform.storage.image_provenance import (
     MODEL_VERIFICATION_MISMATCH,
     MODEL_VERIFICATION_PENDING,
@@ -81,6 +114,8 @@ def _order_search_document():
         + separator
         + func.coalesce(Order.po_reference, empty)
     )
+
+
 SUPER_ADMIN_LOCK_ID = 821_034_117
 
 
@@ -90,8 +125,17 @@ def _require_confirmation(actual: str, *expected: str) -> None:
         raise HTTPException(status_code=422, detail="CONFIRMATION_MISMATCH")
 
 
-
-SENSITIVE_KEYS = ("password", "token", "tokens", "api_token", "secret", "otp", "authorization", "cookie", "set-cookie")
+SENSITIVE_KEYS = (
+    "password",
+    "token",
+    "tokens",
+    "api_token",
+    "secret",
+    "otp",
+    "authorization",
+    "cookie",
+    "set-cookie",
+)
 
 
 def _safe_csv_cell(value: object) -> str:
@@ -124,7 +168,9 @@ def _redact_value(value: object) -> object:
 
 
 def _to_request_id(request: Request) -> str:
-    return request.headers.get("x-correlation-id") or request.headers.get("x-request-id") or "unknown"
+    return (
+        request.headers.get("x-correlation-id") or request.headers.get("x-request-id") or "unknown"
+    )
 
 
 def _audit_log_access(
@@ -160,7 +206,9 @@ async def _audit_endpoint_query(
     metadata: dict[str, Any] | None = None,
 ) -> None:
     metadata = dict(metadata or {})
-    _audit_log_access(db, actor_id=actor, event=event, outcome=outcome, request=request, metadata=metadata)
+    _audit_log_access(
+        db, actor_id=actor, event=event, outcome=outcome, request=request, metadata=metadata
+    )
     await audit_service.record_event(
         db,
         event_type=event,
@@ -176,14 +224,22 @@ async def _audit_endpoint_query(
 def _safe_parse_loki_datetime(value: datetime | None) -> int | None:
     if value is None:
         return None
-    normalized = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    normalized = (
+        value.replace(tzinfo=timezone.utc)
+        if value.tzinfo is None
+        else value.astimezone(timezone.utc)
+    )
     return int(normalized.timestamp() * 1_000_000_000)
 
 
 def _utc_datetime(value: datetime | None) -> datetime | None:
     if value is None:
         return None
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    return (
+        value.replace(tzinfo=timezone.utc)
+        if value.tzinfo is None
+        else value.astimezone(timezone.utc)
+    )
 
 
 def _build_loki_query(service: str | None, level: str | None, query: str | None) -> str:
@@ -206,7 +262,11 @@ def _build_loki_query(service: str | None, level: str | None, query: str | None)
 
 def _enforce_log_window_limit(from_ts: int | None, to_ts: int | None) -> None:
     now_ns = _safe_parse_loki_datetime(datetime.now(tz=timezone.utc))
-    start_ns = from_ts if from_ts is not None else (now_ns - settings.loki_max_window_seconds * 1_000_000_000)
+    start_ns = (
+        from_ts
+        if from_ts is not None
+        else (now_ns - settings.loki_max_window_seconds * 1_000_000_000)
+    )
     end_ns = to_ts if to_ts is not None else now_ns
     if end_ns <= start_ns:
         raise HTTPException(status_code=422, detail="INVALID_LOG_WINDOW")
@@ -228,24 +288,32 @@ def _normalize_loki_row(result: dict[str, Any], index: int) -> LogEntryOut:
             nested_message = as_json.get("message")
             correlation_id = as_json.get("correlation_id")
             if not correlation_id and isinstance(nested_message, dict):
-                correlation_id = nested_message.get("correlation_id") or nested_message.get("request_id")
+                correlation_id = nested_message.get("correlation_id") or nested_message.get(
+                    "request_id"
+                )
             if isinstance(correlation_id, str) and correlation_id:
                 extracted_labels["correlation_id"] = correlation_id
-            message = json.dumps(_redact_value(nested_message if nested_message is not None else as_json), ensure_ascii=False)
+            message = json.dumps(
+                _redact_value(nested_message if nested_message is not None else as_json),
+                ensure_ascii=False,
+            )
         else:
             message = str(_redact_value(as_json))
     except Exception:
         message = _redact_value(raw) if isinstance(raw, str) else str(raw)
     if not isinstance(message, str):
         message = str(message)
-    stream_name = str(stream.get("service", "")) if isinstance(stream, dict) else ""
     return LogEntryOut(
         ts=values[index][0],
         service=stream.get("service") if isinstance(stream, dict) else None,
         level=stream.get("level") if isinstance(stream, dict) else None,
         message=_redact_value(message) if isinstance(message, str) else str(message),
         labels={
-            **({str(key): str(_redact_value(value)) for key, value in stream.items()} if isinstance(stream, dict) else {}),
+            **(
+                {str(key): str(_redact_value(value)) for key, value in stream.items()}
+                if isinstance(stream, dict)
+                else {}
+            ),
             **extracted_labels,
         },
     )
@@ -272,7 +340,9 @@ async def _query_loki(
     from_ns = _safe_parse_loki_datetime(date_from)
     to_ns = _safe_parse_loki_datetime(date_to)
     _enforce_log_window_limit(from_ns, to_ns)
-    to_ns = _safe_parse_loki_datetime(date_to) or _safe_parse_loki_datetime(datetime.now(tz=timezone.utc))
+    to_ns = _safe_parse_loki_datetime(date_to) or _safe_parse_loki_datetime(
+        datetime.now(tz=timezone.utc)
+    )
     if from_ns is None:
         from_ns = max(
             to_ns - (3_600_000_000_000),
@@ -420,7 +490,9 @@ async def database_records(
 
 
 async def _lock_super_admin_changes(db: AsyncSession) -> None:
-    await db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": SUPER_ADMIN_LOCK_ID})
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": SUPER_ADMIN_LOCK_ID}
+    )
 
 
 async def _get_user(db: AsyncSession, user_id: int) -> User:
@@ -431,13 +503,24 @@ async def _get_user(db: AsyncSession, user_id: int) -> User:
 
 
 async def _active_super_admin_count(db: AsyncSession) -> int:
-    return (await db.execute(select(func.count()).select_from(User).where(User.role == "super_admin", User.status == "active"))).scalar_one()
+    return (
+        await db.execute(
+            select(func.count())
+            .select_from(User)
+            .where(User.role == "super_admin", User.status == "active")
+        )
+    ).scalar_one()
 
 
 async def _guard_target(actor: User, target: User, db: AsyncSession, action: str) -> None:
     if actor.id == target.id and action in {"disable", "demote", "mfa_reset"}:
         raise HTTPException(status_code=409, detail="SUPER_ADMIN_SELF_ACTION_FORBIDDEN")
-    if target.role == "super_admin" and target.status == "active" and action in {"disable", "demote"} and await _active_super_admin_count(db) <= 1:
+    if (
+        target.role == "super_admin"
+        and target.status == "active"
+        and action in {"disable", "demote"}
+        and await _active_super_admin_count(db) <= 1
+    ):
         raise HTTPException(status_code=409, detail="LAST_SUPER_ADMIN_PROTECTED")
 
 
@@ -458,7 +541,7 @@ async def _require_user_confirmation(db: AsyncSession, target: User, actual: str
             # Integration test databases and some deployment environments expose only
             # portal tables under the backend connection; confirmation can still
             # proceed using portal records.
-            if "relation \"auth_users\" does not exist" not in str(exc):
+            if 'relation "auth_users" does not exist' not in str(exc):
                 raise
         else:
             if auth_email:
@@ -508,11 +591,12 @@ async def list_users(
     role: Annotated[str | None, Query()] = None,
     account_status: Annotated[str | None, Query(alias="status")] = None,
 ) -> SuperAdminUserList:
-    base_conditions = []
     conditions = []
     params: dict[str, Any] = {"limit": limit, "offset": (page - 1) * limit}
     if search:
-        conditions.append("(a.email ILIKE :search OR COALESCE(a.phone_number,'') ILIKE :search OR COALESCE(p.contact_name,'') ILIKE :search OR COALESCE(p.business_name,'') ILIKE :search)")
+        conditions.append(
+            "(a.email ILIKE :search OR COALESCE(a.phone_number,'') ILIKE :search OR COALESCE(p.contact_name,'') ILIKE :search OR COALESCE(p.business_name,'') ILIKE :search)"
+        )
         params["search"] = f"%{search.strip()}%"
     if role:
         conditions.append("p.role = :role")
@@ -528,7 +612,10 @@ async def list_users(
       {where}
     """
     total = (await db.execute(text(f"SELECT COUNT(*) {base}"), params)).scalar_one()
-    rows = (await db.execute(text(f"""
+    rows = (
+        (
+            await db.execute(
+                text(f"""
       SELECT p.id, a.id AS auth_user_id,
              CASE WHEN a.email LIKE '%@phone.invalid' THEN NULL ELSE a.email END AS email,
              COALESCE(p.contact_name, a.name) AS name,
@@ -539,14 +626,30 @@ async def list_users(
       {base}
       ORDER BY COALESCE(p.last_active_at, p.created_at, a.created_at) DESC
       LIMIT :limit OFFSET :offset
-    """), params)).mappings().all()
+    """),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
     items = [SuperAdminUserOut(**dict(row)) for row in rows]
-    return SuperAdminUserList(items=items, page=page, limit=limit, totalCount=total, nextPage=page + 1 if page * limit < total else None)
+    return SuperAdminUserList(
+        items=items,
+        page=page,
+        limit=limit,
+        totalCount=total,
+        nextPage=page + 1 if page * limit < total else None,
+    )
 
 
 @router.patch("/users/{user_id}/status")
 async def update_user_status(
-    user_id: int, body: StatusRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin,
+    user_id: int,
+    body: StatusRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
 ) -> dict[str, bool]:
     await _lock_super_admin_changes(db)
     target = (
@@ -589,15 +692,45 @@ async def update_user_status(
     target.status = body.status
     target.status_reason = body.reason.strip() if body.status in {"suspended", "disabled"} else None
     target.status_changed_at = datetime.now(timezone.utc)
-    await audit_service.record_event(db, event_type="super_admin_user_status_changed", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, previous={"status": previous}, new={"status": body.status}, reason=body.reason, request_id=request_id, ip_address=request.client.host if request.client else None)
-    db.add(AuthAuditLog(auth_user_id=target.auth_user_id, portal_user_id=target.id, actor_user_id=super_admin.id, event_type="super_admin_status_changed", outcome="success", metadata_json={"previous_status": previous, "status": body.status, "reason": body.reason}))
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_user_status_changed",
+        actor_id=super_admin.id,
+        target_type="portal_user",
+        target_id=target.id,
+        previous={"status": previous},
+        new={"status": body.status},
+        reason=body.reason,
+        request_id=request_id,
+        ip_address=request.client.host if request.client else None,
+    )
+    db.add(
+        AuthAuditLog(
+            auth_user_id=target.auth_user_id,
+            portal_user_id=target.id,
+            actor_user_id=super_admin.id,
+            event_type="super_admin_status_changed",
+            outcome="success",
+            metadata_json={
+                "previous_status": previous,
+                "status": body.status,
+                "reason": body.reason,
+            },
+        )
+    )
     await db.commit()
     await _revoke_sessions_after_status_commit(target, request_id=request_id)
     return {"ok": True}
 
 
 @router.post("/users/{user_id}/mfa-reset")
-async def reset_user_mfa(user_id: int, body: ReasonRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, bool]:
+async def reset_user_mfa(
+    user_id: int,
+    body: ReasonRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, bool]:
     target = await _get_user(db, user_id)
     await _require_user_confirmation(db, target, body.confirmation)
     await _guard_target(super_admin, target, db, "mfa_reset")
@@ -607,12 +740,26 @@ async def reset_user_mfa(user_id: int, body: ReasonRequest, request: Request, db
         await auth_invoke(target.auth_user_id, "reset-mfa")
     except AuthAdminServiceError as exc:
         raise HTTPException(status_code=502, detail="AUTH_SERVICE_ACTION_FAILED") from exc
-    await audit_service.record_event(db, event_type="super_admin_mfa_reset", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, reason=body.reason, request_id=request.headers.get("x-request-id"))
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_mfa_reset",
+        actor_id=super_admin.id,
+        target_type="portal_user",
+        target_id=target.id,
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id"),
+    )
     return {"ok": True}
 
 
 @router.post("/users/{user_id}/password-reset")
-async def emergency_password_reset(user_id: int, body: ReasonRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, bool]:
+async def emergency_password_reset(
+    user_id: int,
+    body: ReasonRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, bool]:
     target = await _get_user(db, user_id)
     await _require_user_confirmation(db, target, body.confirmation)
     if not target.auth_user_id:
@@ -621,21 +768,49 @@ async def emergency_password_reset(user_id: int, body: ReasonRequest, request: R
         await auth_invoke(target.auth_user_id, "password-reset")
     except AuthAdminServiceError as exc:
         raise HTTPException(status_code=502, detail="AUTH_SERVICE_ACTION_FAILED") from exc
-    await audit_service.record_event(db, event_type="super_admin_password_reset", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, reason=body.reason, request_id=request.headers.get("x-request-id"))
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_password_reset",
+        actor_id=super_admin.id,
+        target_type="portal_user",
+        target_id=target.id,
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id"),
+    )
     return {"ok": True}
 
 
 @router.post("/users/{user_id}/sessions/revoke")
-async def revoke_user_sessions(user_id: int, body: ReasonRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, bool]:
+async def revoke_user_sessions(
+    user_id: int,
+    body: ReasonRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, bool]:
     target = await _get_user(db, user_id)
     await _require_user_confirmation(db, target, body.confirmation)
     await _revoke_sessions(target)
-    await audit_service.record_event(db, event_type="super_admin_sessions_revoked", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, reason=body.reason, request_id=request.headers.get("x-request-id"))
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_sessions_revoked",
+        actor_id=super_admin.id,
+        target_type="portal_user",
+        target_id=target.id,
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id"),
+    )
     return {"ok": True}
 
 
 @router.patch("/users/{user_id}/role")
-async def update_user_role(user_id: int, body: RoleRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, bool]:
+async def update_user_role(
+    user_id: int,
+    body: RoleRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, bool]:
     await _lock_super_admin_changes(db)
     target = await _get_user(db, user_id)
     await _require_user_confirmation(db, target, body.confirmation)
@@ -646,16 +821,35 @@ async def update_user_role(user_id: int, body: RoleRequest, request: Request, db
     previous = target.role
     target.role = body.role
     await _revoke_sessions(target)
-    await audit_service.record_event(db, event_type="super_admin_role_changed", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, previous={"role": previous}, new={"role": body.role}, reason=body.reason, request_id=request.headers.get("x-request-id"))
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_role_changed",
+        actor_id=super_admin.id,
+        target_type="portal_user",
+        target_id=target.id,
+        previous={"role": previous},
+        new={"role": body.role},
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id"),
+    )
     return {"ok": True}
 
 
 @router.post("/users/bulk-status")
-async def bulk_update_status(body: BulkStatusRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, int]:
+async def bulk_update_status(
+    body: BulkStatusRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, int]:
     unique_ids = sorted(set(body.user_ids))
     _require_confirmation(body.confirmation, f"UPDATE {len(unique_ids)} USERS")
     await _lock_super_admin_changes(db)
-    targets = (await db.execute(select(User).where(User.id.in_(unique_ids)).with_for_update())).scalars().all()
+    targets = (
+        (await db.execute(select(User).where(User.id.in_(unique_ids)).with_for_update()))
+        .scalars()
+        .all()
+    )
     if len(targets) != len(unique_ids):
         raise HTTPException(status_code=404, detail="One or more users were not found")
     restrictive_change = body.status in {"suspended", "disabled"}
@@ -700,12 +894,24 @@ async def bulk_update_status(body: BulkStatusRequest, request: Request, db: Anno
             continue
         previous = target.status
         target.status = body.status
-        target.status_reason = body.reason.strip() if body.status in {"suspended", "disabled"} else None
+        target.status_reason = (
+            body.reason.strip() if body.status in {"suspended", "disabled"} else None
+        )
         target.status_changed_at = datetime.now(timezone.utc)
         updated += 1
         if target.auth_user_id:
             auth_user_ids.append(target.auth_user_id)
-        await audit_service.record_event(db, event_type="super_admin_bulk_status_changed", actor_id=super_admin.id, target_type="portal_user", target_id=target.id, previous={"status": previous}, new={"status": body.status}, reason=body.reason, request_id=request_id)
+        await audit_service.record_event(
+            db,
+            event_type="super_admin_bulk_status_changed",
+            actor_id=super_admin.id,
+            target_type="portal_user",
+            target_id=target.id,
+            previous={"status": previous},
+            new={"status": body.status},
+            reason=body.reason,
+            request_id=request_id,
+        )
 
     await db.commit()
     try:
@@ -725,13 +931,19 @@ async def bulk_update_status(body: BulkStatusRequest, request: Request, db: Anno
 
 
 @router.post("/orders/{order_id}/override-decision")
-async def override_order_decision(order_id: int, body: OrderDecisionOverride, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, Any]:
+async def override_order_decision(
+    order_id: int,
+    body: OrderDecisionOverride,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, Any]:
     order_number = await db.scalar(select(Order.order_number).where(Order.id == order_id))
     if order_number is None:
         raise HTTPException(status_code=404, detail="ORDER_NOT_FOUND")
     _require_confirmation(body.confirmation, order_number)
     try:
-        order = await override_decision(
+        await override_decision(
             db,
             order_id=order_id,
             decision=body.decision,
@@ -741,7 +953,9 @@ async def override_order_decision(order_id: int, body: OrderDecisionOverride, re
             ip_address=request.client.host if request.client else None,
         )
     except OrderOverrideError as exc:
-        raise HTTPException(status_code=404 if exc.code == "ORDER_NOT_FOUND" else 409, detail=exc.code) from exc
+        raise HTTPException(
+            status_code=404 if exc.code == "ORDER_NOT_FOUND" else 409, detail=exc.code
+        ) from exc
     return {"ok": True, "status": body.decision}
 
 
@@ -763,18 +977,20 @@ async def list_eligible_orders(
     if search:
         pattern = f"%{search.strip()}%"
         conditions.append(_order_search_document().ilike(pattern))
-    total = int(
-        await db.scalar(select(func.count()).select_from(Order).where(*conditions)) or 0
-    )
+    total = int(await db.scalar(select(func.count()).select_from(Order).where(*conditions)) or 0)
     orders = (
-        await db.execute(
-            select(Order)
-            .where(*conditions)
-            .order_by(Order.created_at.desc(), Order.id.desc())
-            .offset((page - 1) * limit)
-            .limit(limit)
+        (
+            await db.execute(
+                select(Order)
+                .where(*conditions)
+                .order_by(Order.created_at.desc(), Order.id.desc())
+                .offset((page - 1) * limit)
+                .limit(limit)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return {
         "items": [
             {
@@ -790,7 +1006,9 @@ async def list_eligible_orders(
                 "impact": (
                     {
                         "next_status": "rejected" if order.status == "approved" else "approved",
-                        "inventory": "release_reservation" if order.status == "approved" else "reserve_stock",
+                        "inventory": "release_reservation"
+                        if order.status == "approved"
+                        else "reserve_stock",
                         "buyer_notification": True,
                         "email_outbox": True,
                         "sms_outbox": True,
@@ -810,26 +1028,41 @@ async def list_eligible_orders(
 
 
 @router.get("/settings")
-async def get_settings(db: Annotated[AsyncSession, Depends(get_db)], _super_admin: SuperAdmin) -> dict[str, Any]:
+async def get_settings(
+    db: Annotated[AsyncSession, Depends(get_db)], _super_admin: SuperAdmin
+) -> dict[str, Any]:
     return {"values": await get_values(db), "defaults": SETTING_DEFAULTS}
 
 
 @router.patch("/settings")
-async def patch_settings(body: SettingPatch, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, Any]:
+async def patch_settings(
+    body: SettingPatch,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, Any]:
     _require_confirmation(body.confirmation, "APPLY SETTINGS")
     audit_values: dict[str, Any] = {}
     for key, value in body.values.items():
         if key == "image_enhancement_api_key":
             if not isinstance(value, str) or len(value) > 500:
-                raise HTTPException(status_code=422, detail="Invalid setting 'image_enhancement_api_key'")
-            existing_secret = (await db.execute(select(SystemSetting).where(SystemSetting.key == key))).scalar_one_or_none()
+                raise HTTPException(
+                    status_code=422, detail="Invalid setting 'image_enhancement_api_key'"
+                )
+            existing_secret = (
+                await db.execute(select(SystemSetting).where(SystemSetting.key == key))
+            ).scalar_one_or_none()
             if value:
                 encrypted_value = encrypt_secret(value)
                 if existing_secret:
                     existing_secret.value_json = encrypted_value
                     existing_secret.updated_by = super_admin.id
                 else:
-                    db.add(SystemSetting(key=key, value_json=encrypted_value, updated_by=super_admin.id))
+                    db.add(
+                        SystemSetting(
+                            key=key, value_json=encrypted_value, updated_by=super_admin.id
+                        )
+                    )
                 audit_values[key] = "updated"
             elif existing_secret:
                 await db.delete(existing_secret)
@@ -838,14 +1071,24 @@ async def patch_settings(body: SettingPatch, request: Request, db: Annotated[Asy
         validator = SETTING_VALIDATORS.get(key)
         if validator is None or not validator(value):
             raise HTTPException(status_code=422, detail=f"Invalid setting '{key}'")
-        existing = (await db.execute(select(SystemSetting).where(SystemSetting.key == key))).scalar_one_or_none()
+        existing = (
+            await db.execute(select(SystemSetting).where(SystemSetting.key == key))
+        ).scalar_one_or_none()
         if existing:
             existing.value_json = value
             existing.updated_by = super_admin.id
         else:
             db.add(SystemSetting(key=key, value_json=value, updated_by=super_admin.id))
         audit_values[key] = value
-    await audit_service.record_event(db, event_type="super_admin_settings_changed", actor_id=super_admin.id, target_type="system_settings", new=audit_values, reason=body.reason, request_id=request.headers.get("x-request-id"))
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_settings_changed",
+        actor_id=super_admin.id,
+        target_type="system_settings",
+        new=audit_values,
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id"),
+    )
     invalidate_settings_cache()
     return {"values": await get_values(db)}
 
@@ -872,7 +1115,9 @@ async def _audit_rows(
     if target:
         business_query = business_query.where(AuditEvent.target_id.ilike(f"%{target}%"))
         auth_query = auth_query.where(
-            func.coalesce(func.cast(AuthAuditLog.portal_user_id, String), AuthAuditLog.auth_user_id).ilike(f"%{target}%")
+            func.coalesce(
+                func.cast(AuthAuditLog.portal_user_id, String), AuthAuditLog.auth_user_id
+            ).ilike(f"%{target}%")
         )
     if date_from:
         business_query = business_query.where(AuditEvent.created_at >= date_from)
@@ -882,9 +1127,35 @@ async def _audit_rows(
         auth_query = auth_query.where(AuthAuditLog.created_at <= date_to)
     business = [] if source == "auth" else (await db.execute(business_query)).scalars().all()
     auth = [] if source == "business" else (await db.execute(auth_query)).scalars().all()
-    rows = [AuditLogOut(source="business", event_type=row.event_type, actor_id=row.actor_id, target_id=row.target_id, reason=row.reason, created_at=row.created_at, metadata={"previous": row.previous_values, "new": row.new_values}) for row in business]
-    rows += [AuditLogOut(source="auth", event_type=row.event_type, outcome=row.outcome, actor_id=row.actor_user_id, target_id=str(row.portal_user_id) if row.portal_user_id else row.auth_user_id, created_at=row.created_at, metadata=row.metadata_json) for row in auth]
-    return sorted(rows, key=lambda row: row.created_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:limit]
+    rows = [
+        AuditLogOut(
+            source="business",
+            event_type=row.event_type,
+            actor_id=row.actor_id,
+            target_id=row.target_id,
+            reason=row.reason,
+            created_at=row.created_at,
+            metadata={"previous": row.previous_values, "new": row.new_values},
+        )
+        for row in business
+    ]
+    rows += [
+        AuditLogOut(
+            source="auth",
+            event_type=row.event_type,
+            outcome=row.outcome,
+            actor_id=row.actor_user_id,
+            target_id=str(row.portal_user_id) if row.portal_user_id else row.auth_user_id,
+            created_at=row.created_at,
+            metadata=row.metadata_json,
+        )
+        for row in auth
+    ]
+    return sorted(
+        rows,
+        key=lambda row: row.created_at or datetime.min.replace(tzinfo=timezone.utc),
+        reverse=True,
+    )[:limit]
 
 
 @router.get("/logs/sources", response_model=LogSourceOut)
@@ -937,13 +1208,20 @@ async def logs(
     cursor: str | None = Query(default=None, max_length=30),
 ) -> LogQueryOut:
     if page > 1:
-        raise HTTPException(status_code=429, detail="Page-based pagination is not supported for logs; narrow your filters.")
+        raise HTTPException(
+            status_code=429,
+            detail="Page-based pagination is not supported for logs; narrow your filters.",
+        )
     cursor_value: int | None = None
     if cursor is not None:
         if not cursor.isdigit() or int(cursor) <= 0:
             raise HTTPException(status_code=422, detail="INVALID_LOG_CURSOR")
         cursor_value = int(cursor)
-    cursor_from = datetime.fromtimestamp((cursor_value + 1) / 1_000_000_000, tz=timezone.utc) if cursor_value else None
+    cursor_from = (
+        datetime.fromtimestamp((cursor_value + 1) / 1_000_000_000, tz=timezone.utc)
+        if cursor_value
+        else None
+    )
     effective_from = max(filter(None, (_utc_datetime(date_from), cursor_from)), default=None)
     rows = await _query_loki(
         service=service,
@@ -956,19 +1234,28 @@ async def logs(
     if cursor_value is not None:
         rows = [row for row in rows if row.ts.isdigit() and int(row.ts) > cursor_value]
     rows.sort(key=lambda row: int(row.ts) if row.ts.isdigit() else 0, reverse=True)
-    next_cursor_value = max((int(row.ts) for row in rows if row.ts.isdigit()), default=cursor_value or 0)
+    next_cursor_value = max(
+        (int(row.ts) for row in rows if row.ts.isdigit()), default=cursor_value or 0
+    )
     next_cursor = str(next_cursor_value) if next_cursor_value > 0 else None
     # Audit each operator-initiated query. Five-second cursor polls continue the
     # same query and are intentionally not written back into the log stream.
     if cursor is None:
-        await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_query", request=request, outcome="success", metadata={
-            "service": service,
-            "level": level,
-            "query": _redact_value(query),
-            "limit": limit,
-            "from": date_from.isoformat() if date_from else None,
-            "to": date_to.isoformat() if date_to else None,
-        })
+        await _audit_endpoint_query(
+            db,
+            _super_admin.id,
+            event="super_admin_logs_query",
+            request=request,
+            outcome="success",
+            metadata={
+                "service": service,
+                "level": level,
+                "query": _redact_value(query),
+                "limit": limit,
+                "from": date_from.isoformat() if date_from else None,
+                "to": date_to.isoformat() if date_to else None,
+            },
+        )
     return LogQueryOut(
         service=service or "all",
         level=level,
@@ -1002,6 +1289,7 @@ async def export_logs(
         limit=min(settings.loki_max_limit, 1_000),
     )
     if format == "csv":
+
         async def stream_csv() -> AsyncIterator[str]:
             buffer = StringIO()
             writer = csv.writer(buffer)
@@ -1010,52 +1298,114 @@ async def export_logs(
             for row in rows:
                 buffer.seek(0)
                 buffer.truncate(0)
-                writer.writerow([_safe_csv_cell(row.ts), _safe_csv_cell(row.service), _safe_csv_cell(row.level), _safe_csv_cell(row.message)])
+                writer.writerow(
+                    [
+                        _safe_csv_cell(row.ts),
+                        _safe_csv_cell(row.service),
+                        _safe_csv_cell(row.level),
+                        _safe_csv_cell(row.message),
+                    ]
+                )
                 yield buffer.getvalue()
 
-        await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_export", request=request, outcome="success", metadata={
-            "service": service,
-            "level": level,
-            "format": "csv",
-            "count": len(rows),
-            "query": _redact_value(query),
-        })
-        return StreamingResponse(stream_csv(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=super-admin-logs.csv"})
+        await _audit_endpoint_query(
+            db,
+            _super_admin.id,
+            event="super_admin_logs_export",
+            request=request,
+            outcome="success",
+            metadata={
+                "service": service,
+                "level": level,
+                "format": "csv",
+                "count": len(rows),
+                "query": _redact_value(query),
+            },
+        )
+        return StreamingResponse(
+            stream_csv(),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=super-admin-logs.csv"},
+        )
 
     response = {"rows": [row.model_dump() for row in rows]}
-    await _audit_endpoint_query(db, _super_admin.id, event="super_admin_logs_export", request=request, outcome="success", metadata={
-        "service": service,
-        "level": level,
-        "format": "json",
-        "count": len(rows),
-        "query": _redact_value(query),
-    })
-    return StreamingResponse(iter([json.dumps(response)]), media_type="application/json", headers={"Content-Disposition": "attachment; filename=super-admin-logs.json"})
+    await _audit_endpoint_query(
+        db,
+        _super_admin.id,
+        event="super_admin_logs_export",
+        request=request,
+        outcome="success",
+        metadata={
+            "service": service,
+            "level": level,
+            "format": "json",
+            "count": len(rows),
+            "query": _redact_value(query),
+        },
+    )
+    return StreamingResponse(
+        iter([json.dumps(response)]),
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=super-admin-logs.json"},
+    )
 
 
 @router.get("/audit-logs")
 async def audit_logs(
-    db: Annotated[AsyncSession, Depends(get_db)], _super_admin: SuperAdmin,
-    page: Annotated[int, Query(ge=1)] = 1, limit: Annotated[int, Query(ge=1, le=100)] = 10,
-    source: Literal["business", "auth"] | None = None, event_type: str | None = None,
-    actor: int | None = None, target: str | None = None,
-    date_from: datetime | None = None, date_to: datetime | None = None,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _super_admin: SuperAdmin,
+    page: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    source: Literal["business", "auth"] | None = None,
+    event_type: str | None = None,
+    actor: int | None = None,
+    target: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
 ) -> dict[str, Any]:
-    rows = await _audit_rows(db, 50_000, source=source, event_type=event_type, actor=actor, target=target, date_from=date_from, date_to=date_to)
+    rows = await _audit_rows(
+        db,
+        50_000,
+        source=source,
+        event_type=event_type,
+        actor=actor,
+        target=target,
+        date_from=date_from,
+        date_to=date_to,
+    )
     total = len(rows)
     start = (page - 1) * limit
-    return {"items": rows[start:start + limit], "page": page, "limit": limit, "totalCount": total, "nextPage": page + 1 if page * limit < total else None}
+    return {
+        "items": rows[start : start + limit],
+        "page": page,
+        "limit": limit,
+        "totalCount": total,
+        "nextPage": page + 1 if page * limit < total else None,
+    }
 
 
 @router.get("/audit-logs/export")
 async def export_audit_logs(
-    db: Annotated[AsyncSession, Depends(get_db)], _super_admin: SuperAdmin,
-    source: Literal["business", "auth"] | None = None, event_type: str | None = None,
-    actor: int | None = None, target: str | None = None,
-    date_from: datetime | None = None, date_to: datetime | None = None,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _super_admin: SuperAdmin,
+    source: Literal["business", "auth"] | None = None,
+    event_type: str | None = None,
+    actor: int | None = None,
+    target: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
     format: Literal["csv", "json"] = Query(default="csv"),
 ) -> StreamingResponse:
-    rows = await _audit_rows(db, 50_001, source=source, event_type=event_type, actor=actor, target=target, date_from=date_from, date_to=date_to)
+    rows = await _audit_rows(
+        db,
+        50_001,
+        source=source,
+        event_type=event_type,
+        actor=actor,
+        target=target,
+        date_from=date_from,
+        date_to=date_to,
+    )
     if len(rows) > 50_000:
         raise HTTPException(status_code=422, detail="AUDIT_EXPORT_LIMIT_EXCEEDED")
 
@@ -1075,14 +1425,30 @@ async def export_audit_logs(
         for row in rows:
             output.seek(0)
             output.truncate(0)
-            writer.writerow([_safe_csv_cell(row.created_at.isoformat() if row.created_at else ""), _safe_csv_cell(row.source), _safe_csv_cell(row.event_type), _safe_csv_cell(row.outcome), _safe_csv_cell(row.actor_id), _safe_csv_cell(row.target_id), _safe_csv_cell(row.reason)])
+            writer.writerow(
+                [
+                    _safe_csv_cell(row.created_at.isoformat() if row.created_at else ""),
+                    _safe_csv_cell(row.source),
+                    _safe_csv_cell(row.event_type),
+                    _safe_csv_cell(row.outcome),
+                    _safe_csv_cell(row.actor_id),
+                    _safe_csv_cell(row.target_id),
+                    _safe_csv_cell(row.reason),
+                ]
+            )
             yield output.getvalue()
 
-    return StreamingResponse(stream_csv(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=super-admin-audit.csv"})
+    return StreamingResponse(
+        stream_csv(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=super-admin-audit.csv"},
+    )
 
 
 @router.get("/system/health")
-async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_admin: SuperAdmin) -> dict[str, Any]:
+async def system_health(
+    db: Annotated[AsyncSession, Depends(get_db)], _super_admin: SuperAdmin
+) -> dict[str, Any]:
     checks: dict[str, str] = {"database": "ok"}
     async with httpx.AsyncClient(timeout=3.0) as client:
         for name, url in (
@@ -1111,22 +1477,72 @@ async def system_health(db: Annotated[AsyncSession, Depends(get_db)], _super_adm
         checks["gemini"] = "disabled"
     else:
         checks["gemini"] = "configured"
-    pending = (await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "pending"))).scalar_one()
-    outbox_failed = (await db.execute(select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "failed"))).scalar_one()
-    queued = (await db.execute(select(func.count()).select_from(ProductImageJob).where(ProductImageJob.status == "queued"))).scalar_one()
-    processing = (await db.execute(select(func.count()).select_from(ProductImageJob).where(ProductImageJob.status.in_(("processing", "provider_pending"))))).scalar_one()
-    failed = (await db.execute(select(func.count()).select_from(ProductImageEnhancement).where(ProductImageEnhancement.status == "failed"))).scalar_one()
-    failure = (await db.execute(select(ProductImageEnhancement.last_error).where(ProductImageEnhancement.status == "failed", ProductImageEnhancement.last_error.is_not(None)).order_by(ProductImageEnhancement.updated_at.desc()).limit(1))).scalar_one_or_none()
-    critical_checks = {key: value for key, value in checks.items() if key != "gemini" or values["image_enhancement_enabled"]}
-    dependencies_healthy = all(value in {"ok", "configured", "disabled"} for value in critical_checks.values())
-    outbox_healthy = pending < settings.outbox_pending_warning_threshold and outbox_failed < settings.outbox_failed_warning_threshold
+    pending = (
+        await db.execute(
+            select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "pending")
+        )
+    ).scalar_one()
+    outbox_failed = (
+        await db.execute(
+            select(func.count()).select_from(EmailOutbox).where(EmailOutbox.status == "failed")
+        )
+    ).scalar_one()
+    queued = (
+        await db.execute(
+            select(func.count())
+            .select_from(ProductImageJob)
+            .where(ProductImageJob.status == "queued")
+        )
+    ).scalar_one()
+    processing = (
+        await db.execute(
+            select(func.count())
+            .select_from(ProductImageJob)
+            .where(ProductImageJob.status.in_(("processing", "provider_pending")))
+        )
+    ).scalar_one()
+    failed = (
+        await db.execute(
+            select(func.count())
+            .select_from(ProductImageEnhancement)
+            .where(ProductImageEnhancement.status == "failed")
+        )
+    ).scalar_one()
+    failure = (
+        await db.execute(
+            select(ProductImageEnhancement.last_error)
+            .where(
+                ProductImageEnhancement.status == "failed",
+                ProductImageEnhancement.last_error.is_not(None),
+            )
+            .order_by(ProductImageEnhancement.updated_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    critical_checks = {
+        key: value
+        for key, value in checks.items()
+        if key != "gemini" or values["image_enhancement_enabled"]
+    }
+    dependencies_healthy = all(
+        value in {"ok", "configured", "disabled"} for value in critical_checks.values()
+    )
+    outbox_healthy = (
+        pending < settings.outbox_pending_warning_threshold
+        and outbox_failed < settings.outbox_failed_warning_threshold
+    )
     return {
         "status": "ok" if dependencies_healthy and outbox_healthy else "degraded",
         "checks": checks,
         "outboxPending": pending,
         "outboxFailed": outbox_failed,
         "settings": values,
-        "imageEnhancement": {"queued": queued, "processing": processing, "failed": failed, "lastError": failure},
+        "imageEnhancement": {
+            "queued": queued,
+            "processing": processing,
+            "failed": failed,
+            "lastError": failure,
+        },
     }
 
 
@@ -1176,7 +1592,12 @@ async def image_enhancement_usage(
     ]
     status_breakdown: dict[str, int] = {}
     daily = {
-        (start_date + timedelta(days=offset)).isoformat(): {"requested": 0, "providerAttempts": 0, "completed": 0, "failed": 0}
+        (start_date + timedelta(days=offset)).isoformat(): {
+            "requested": 0,
+            "providerAttempts": 0,
+            "completed": 0,
+            "failed": 0,
+        }
         for offset in range((end_date - start_date).days + 1)
     }
     provider_attempts = 0
@@ -1243,19 +1664,16 @@ async def image_enhancement_audit(
         MODEL_VERIFICATION_UNVERIFIED,
         MODEL_VERIFICATION_MISMATCH,
     }
-    latest_product_job = (
-        select(
-            ProductImageJob.id.label("latest_job_id"),
-            ProductImageJob.enhancement_id,
-            func.row_number()
-            .over(
-                partition_by=ProductImageJob.enhancement_id,
-                order_by=(ProductImageJob.generation.desc(), ProductImageJob.id.desc()),
-            )
-            .label("job_rank"),
+    latest_product_job = select(
+        ProductImageJob.id.label("latest_job_id"),
+        ProductImageJob.enhancement_id,
+        func.row_number()
+        .over(
+            partition_by=ProductImageJob.enhancement_id,
+            order_by=(ProductImageJob.generation.desc(), ProductImageJob.id.desc()),
         )
-        .subquery()
-    )
+        .label("job_rank"),
+    ).subquery()
     product_model = func.coalesce(ProductImageJob.model, ProductImageEnhancement.model)
     product_from = (
         ProductImageEnhancement,
@@ -1317,19 +1735,16 @@ async def image_enhancement_audit(
     )
     product_count_query = product_count_query.where(*product_filters)
 
-    latest_media_job = (
-        select(
-            MediaAssetJob.id.label("latest_job_id"),
-            MediaAssetJob.media_asset_id,
-            func.row_number()
-            .over(
-                partition_by=MediaAssetJob.media_asset_id,
-                order_by=(MediaAssetJob.generation.desc(), MediaAssetJob.id.desc()),
-            )
-            .label("job_rank"),
+    latest_media_job = select(
+        MediaAssetJob.id.label("latest_job_id"),
+        MediaAssetJob.media_asset_id,
+        func.row_number()
+        .over(
+            partition_by=MediaAssetJob.media_asset_id,
+            order_by=(MediaAssetJob.generation.desc(), MediaAssetJob.id.desc()),
         )
-        .subquery()
-    )
+        .label("job_rank"),
+    ).subquery()
     media_query = (
         select(MediaAssetJob, MediaAsset)
         .join(
@@ -1401,7 +1816,11 @@ async def image_enhancement_audit(
     for enhancement, image, product, job in product_rows:
         requested_model = job.model if job and job.model else enhancement.model
         verification_status = (job.model_verification_status if job else None) or "unverified"
-        sort_at = enhancement.updated_at or enhancement.created_at or datetime.min.replace(tzinfo=timezone.utc)
+        sort_at = (
+            enhancement.updated_at
+            or enhancement.created_at
+            or datetime.min.replace(tzinfo=timezone.utc)
+        )
         merged.append(
             (
                 _utc_datetime(sort_at) or datetime.min.replace(tzinfo=timezone.utc),
@@ -1442,17 +1861,11 @@ async def image_enhancement_audit(
                     "jobId": job.id,
                     "label": asset.title or asset.filename,
                     "originalUrl": asset.public_url,
-                    "outputUrl": (
-                        asset.candidate_url
-                        or asset.approved_url
-                        or asset.enhanced_url
-                    ),
-                    "candidateUrl": asset.candidate_url or (
-                        asset.enhanced_url if asset.enhancement_status == "ready" else None
-                    ),
-                    "approvedUrl": asset.approved_url or (
-                        asset.enhanced_url if asset.enhancement_status == "approved" else None
-                    ),
+                    "outputUrl": (asset.candidate_url or asset.approved_url or asset.enhanced_url),
+                    "candidateUrl": asset.candidate_url
+                    or (asset.enhanced_url if asset.enhancement_status == "ready" else None),
+                    "approvedUrl": asset.approved_url
+                    or (asset.enhanced_url if asset.enhancement_status == "approved" else None),
                     "requestedModel": job.model,
                     "executedModel": job.executed_model,
                     "providerModel": job.provider_model,
@@ -1508,12 +1921,16 @@ async def reprocess_image_enhancements(
 ) -> dict[str, Any]:
     requested_ids = sorted(set(body.product_ids))
     _require_confirmation(body.confirmation, f"REPROCESS {len(requested_ids)} PRODUCTS")
-    products = (await db.execute(select(Product.id).where(Product.id.in_(requested_ids)))).scalars().all()
+    products = (
+        (await db.execute(select(Product.id).where(Product.id.in_(requested_ids)))).scalars().all()
+    )
     if len(products) != len(requested_ids):
         raise HTTPException(status_code=404, detail="One or more products were not found")
     queued = 0
     for product_id in products:
-        queued += await enqueue_product_images(db, product_id, force=body.force, requested_by=admin.id)
+        queued += await enqueue_product_images(
+            db, product_id, force=body.force, requested_by=super_admin.id
+        )
     await audit_service.record_event(
         db,
         event_type="super_admin_image_enhancement_reprocess",
@@ -1527,10 +1944,37 @@ async def reprocess_image_enhancements(
 
 
 @router.post("/maintenance/outbox/retry")
-async def retry_outbox(body: ReasonRequest, request: Request, db: Annotated[AsyncSession, Depends(get_db)], super_admin: RecentSuperAdmin) -> dict[str, int]:
+async def retry_outbox(
+    body: ReasonRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> dict[str, int]:
     _require_confirmation(body.confirmation, "RETRY OUTBOX")
-    failed_email = (await db.execute(select(EmailOutbox).where(EmailOutbox.status == "failed").limit(100).with_for_update(skip_locked=True))).scalars().all()
-    failed_sms = (await db.execute(select(SmsOutbox).where(SmsOutbox.status == "failed").limit(100).with_for_update(skip_locked=True))).scalars().all()
+    failed_email = (
+        (
+            await db.execute(
+                select(EmailOutbox)
+                .where(EmailOutbox.status == "failed")
+                .limit(100)
+                .with_for_update(skip_locked=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    failed_sms = (
+        (
+            await db.execute(
+                select(SmsOutbox)
+                .where(SmsOutbox.status == "failed")
+                .limit(100)
+                .with_for_update(skip_locked=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
     for entry in [*failed_email, *failed_sms]:
         entry.status = "pending"
         entry.retry_count = 0
@@ -1593,14 +2037,18 @@ async def communication_usage(
         start_date = date_from
         end_date = date_to
         start_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
-        end_dt = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(
+            end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc
+        )
         filter_type = "date_range"
     else:
         today = datetime.now(timezone.utc).date()
         start_date = today.replace(day=1)
         end_date = today
         start_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
-        end_dt = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(
+            end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc
+        )
         filter_type = "month"
 
     ledger_result = await db.execute(
@@ -1674,7 +2122,9 @@ async def mail_transactions(
 ) -> MailTransactionListOut:
     today = datetime.now(timezone.utc).date()
     if date_from is None:
-        date_from = date_to - timedelta(days=30) if date_to is not None else today - timedelta(days=30)
+        date_from = (
+            date_to - timedelta(days=30) if date_to is not None else today - timedelta(days=30)
+        )
     if date_to is None:
         date_to = today
     if date_from is not None and date_to is not None and date_to < date_from:
@@ -1694,7 +2144,9 @@ async def mail_transactions(
     if date_to is not None:
         base_conditions.append(
             MailTransactionEvent.occurred_at
-            < datetime.combine(date_to + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+            < datetime.combine(
+                date_to + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc
+            )
         )
     normalized_search = search.strip() if search else ""
     if normalized_search:
@@ -1720,12 +2172,18 @@ async def mail_transactions(
         (await db.execute(select(func.count()).select_from(filtered.subquery()))).scalar_one()
     )
     rows = (
-        await db.execute(
-            filtered.order_by(MailTransactionEvent.occurred_at.desc(), MailTransactionEvent.id.desc())
-            .offset((page - 1) * limit)
-            .limit(limit)
+        (
+            await db.execute(
+                filtered.order_by(
+                    MailTransactionEvent.occurred_at.desc(), MailTransactionEvent.id.desc()
+                )
+                .offset((page - 1) * limit)
+                .limit(limit)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     count_query = select(MailTransactionEvent.event_type, func.count()).group_by(
         MailTransactionEvent.event_type

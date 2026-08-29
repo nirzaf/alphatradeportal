@@ -1,4 +1,5 @@
 """Strict, privacy-bounded validation for client diagnostic reports."""
+
 from __future__ import annotations
 
 import json
@@ -7,9 +8,12 @@ from datetime import datetime
 from typing import Literal
 from urllib.parse import unquote, urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
-_SECRET_RE = re.compile(r"bearer\s+[A-Za-z0-9._~+/=-]+|(password|token|secret|otp|authorization|cookie)=([^&\s]+)|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\d)(?:\+?94|0)7\d{8}(?!\d)", re.IGNORECASE)
+_SECRET_RE = re.compile(
+    r"bearer\s+[A-Za-z0-9._~+/=-]+|(password|token|secret|otp|authorization|cookie)=([^&\s]+)|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\d)(?:\+?94|0)7\d{8}(?!\d)",
+    re.IGNORECASE,
+)
 _JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
 
 
@@ -34,7 +38,9 @@ class DiagnosticRequest(BaseModel):
 class DiagnosticEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
     timestamp: datetime
-    kind: Literal["react_error", "window_error", "unhandled_rejection", "api_failure", "capture_failure"]
+    kind: Literal[
+        "react_error", "window_error", "unhandled_rejection", "api_failure", "capture_failure"
+    ]
     level: Literal["error", "warn", "info"] = "error"
     name: str | None = Field(default=None, max_length=160)
     message: str = Field(max_length=1000)
@@ -107,7 +113,9 @@ def canonicalize_diagnostics(
         item["componentStack"] = redact_diagnostic_text(item.get("componentStack"), 8000)
         if item.get("request"):
             item["request"]["path"] = _safe_path(item["request"].get("path")) or "/"
-            item["request"]["requestId"] = redact_diagnostic_text(item["request"].get("requestId"), 128)
+            item["request"]["requestId"] = redact_diagnostic_text(
+                item["request"].get("requestId"), 128
+            )
         events.append(item)
     payload = {
         "schemaVersion": document.schemaVersion,

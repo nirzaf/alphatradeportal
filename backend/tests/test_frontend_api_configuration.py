@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -21,7 +20,9 @@ def test_every_public_portal_has_a_same_origin_api_fallback():
 
 
 def test_legacy_buyer_invoice_links_redirect_to_the_pdf_api():
-    static_locations = (REPOSITORY_ROOT / "nginx" / "snippets" / "static.conf").read_text(encoding="utf-8")
+    static_locations = (REPOSITORY_ROOT / "nginx" / "snippets" / "static.conf").read_text(
+        encoding="utf-8"
+    )
     development_nginx = (REPOSITORY_ROOT / "nginx" / "nginx.dev.conf").read_text(encoding="utf-8")
 
     for configuration in (static_locations, development_nginx):
@@ -39,7 +40,7 @@ def test_auth_proxy_precedes_general_api_proxy_and_forwards_https_scheme():
 
 
 def test_frontends_do_not_bypass_the_shared_api_base():
-    direct_same_origin_call = 'fetch(`/api/'
+    direct_same_origin_call = "fetch(`/api/"
     frontend_roots = [
         REPOSITORY_ROOT / "buyers-frontend" / "src",
         REPOSITORY_ROOT / "admin-frontend" / "src",

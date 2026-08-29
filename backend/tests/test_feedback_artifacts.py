@@ -1,41 +1,60 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
 import json
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from app.modules.feedback.artifacts import canonicalize_screenshot
+from app.modules.feedback.diagnostics import canonicalize_diagnostics
+from app.modules.feedback.router import (
+    _read_upload_bounded,
+    _validate_form_keys,
+    submit_admin_feedback,
+    submit_buyer_feedback,
+)
+from app.modules.feedback.super_admin_router import get_feedback_attachment
+from app.modules.feedback.worker import (
+    _orphan_candidates,
+    expire_feedback_artifacts,
+    feedback_artifact_cleanup_loop,
+    reconcile_feedback_artifacts,
+)
+from app.platform.storage import object_storage
+from app.platform.storage.object_storage import StorageObjectPage
 from botocore.exceptions import ClientError
 from fastapi import HTTPException, UploadFile
 from PIL import Image
 from starlette.requests import Request
 
-from app.modules.feedback.artifacts import canonicalize_screenshot
-from app.modules.feedback.diagnostics import canonicalize_diagnostics
-from app.modules.feedback.router import _read_upload_bounded, _validate_form_keys, submit_admin_feedback, submit_buyer_feedback
-from app.modules.feedback.super_admin_router import get_feedback_attachment
-from app.modules.feedback.worker import _orphan_candidates, expire_feedback_artifacts, feedback_artifact_cleanup_loop, reconcile_feedback_artifacts
-from app.platform.storage import object_storage
-from app.platform.storage.object_storage import StorageObjectPage
-
 
 def test_diagnostics_are_strictly_canonicalized_and_server_enveloped():
-    raw = json.dumps({
-        "schemaVersion": 1,
-        "generatedAt": "2026-08-23T00:00:00Z",
-        "pagePath": "/catalog?token=do-not-keep",
-        "client": {"releaseSha": "client-release", "appVersion": "1.2.3", "language": "en"},
-        "capture": {"screenshotStatus": "not_available", "diagnosticsStatus": "captured"},
-        "events": [{
-            "timestamp": "2026-08-23T00:00:00Z",
-            "kind": "api_failure",
-            "level": "error",
-            "message": "bearer abc123 buyer@example.test",
-            "stack": "Error: password=secret-value at /catalog?otp=remove-me:1:2",
-            "request": {"method": "GET", "path": "/catalog?token=remove-me", "status": 500, "code": "SERVER_ERROR", "requestId": "req-123"},
-        }],
-    }).encode()
+    raw = json.dumps(
+        {
+            "schemaVersion": 1,
+            "generatedAt": "2026-08-23T00:00:00Z",
+            "pagePath": "/catalog?token=do-not-keep",
+            "client": {"releaseSha": "client-release", "appVersion": "1.2.3", "language": "en"},
+            "capture": {"screenshotStatus": "not_available", "diagnosticsStatus": "captured"},
+            "events": [
+                {
+                    "timestamp": "2026-08-23T00:00:00Z",
+                    "kind": "api_failure",
+                    "level": "error",
+                    "message": "bearer abc123 buyer@example.test",
+                    "stack": "Error: password=secret-value at /catalog?otp=remove-me:1:2",
+                    "request": {
+                        "method": "GET",
+                        "path": "/catalog?token=remove-me",
+                        "status": 500,
+                        "code": "SERVER_ERROR",
+                        "requestId": "req-123",
+                    },
+                }
+            ],
+        }
+    ).encode()
 
     serialized, document, event_count, error_count = canonicalize_diagnostics(
         raw,
@@ -61,28 +80,42 @@ def test_diagnostics_are_strictly_canonicalized_and_server_enveloped():
 def test_screenshot_is_reencoded_without_metadata_and_with_bounded_dimensions():
     source = BytesIO()
     Image.new("RGB", (20, 10), "red").save(source, format="PNG", pnginfo=None)
-    result = canonicalize_screenshot(source.getvalue(), upload_max_bytes=4 * 1024 * 1024, stored_max_bytes=2 * 1024 * 1024)
+    result = canonicalize_screenshot(
+        source.getvalue(), upload_max_bytes=4 * 1024 * 1024, stored_max_bytes=2 * 1024 * 1024
+    )
     assert result.mime_type == "image/webp"
     assert result.width == 20
     assert result.height == 10
     assert result.content.startswith(b"RIFF") and result.content[8:12] == b"WEBP"
 
     with pytest.raises(ValueError, match="SCREENSHOT_INVALID"):
-        canonicalize_screenshot(b"not-an-image", upload_max_bytes=4 * 1024 * 1024, stored_max_bytes=2 * 1024 * 1024)
+        canonicalize_screenshot(
+            b"not-an-image", upload_max_bytes=4 * 1024 * 1024, stored_max_bytes=2 * 1024 * 1024
+        )
 
     with pytest.raises(ValueError, match="SCREENSHOT_TOO_LARGE"):
         canonicalize_screenshot(b"12345", upload_max_bytes=4, stored_max_bytes=2 * 1024 * 1024)
 
     with pytest.raises(ValueError, match="SCREENSHOT_INVALID"):
-        canonicalize_screenshot(b"\x89PNG\r\n\x1a\ninvalid", upload_max_bytes=4 * 1024 * 1024, stored_max_bytes=2 * 1024 * 1024)
+        canonicalize_screenshot(
+            b"\x89PNG\r\n\x1a\ninvalid",
+            upload_max_bytes=4 * 1024 * 1024,
+            stored_max_bytes=2 * 1024 * 1024,
+        )
 
     oversized_dimensions = BytesIO()
     Image.new("RGB", (4097, 1), "red").save(oversized_dimensions, format="PNG")
     with pytest.raises(ValueError, match="SCREENSHOT_INVALID"):
-        canonicalize_screenshot(oversized_dimensions.getvalue(), upload_max_bytes=4 * 1024 * 1024, stored_max_bytes=2 * 1024 * 1024)
+        canonicalize_screenshot(
+            oversized_dimensions.getvalue(),
+            upload_max_bytes=4 * 1024 * 1024,
+            stored_max_bytes=2 * 1024 * 1024,
+        )
 
     with pytest.raises(ValueError, match="SCREENSHOT_TOO_LARGE"):
-        canonicalize_screenshot(source.getvalue(), upload_max_bytes=4 * 1024 * 1024, stored_max_bytes=1)
+        canonicalize_screenshot(
+            source.getvalue(), upload_max_bytes=4 * 1024 * 1024, stored_max_bytes=1
+        )
 
 
 def test_orphan_reconciliation_respects_references_age_and_batch_limit():
@@ -93,7 +126,9 @@ def test_orphan_reconciliation_respects_references_age_and_batch_limit():
         {"Key": "feedback/old-1", "LastModified": now - timedelta(hours=48)},
         {"Key": "feedback/old-2", "LastModified": now - timedelta(hours=48)},
     ]
-    assert _orphan_candidates(objects, {"feedback/referenced"}, now - timedelta(hours=24), 1) == ["feedback/old-1"]
+    assert _orphan_candidates(objects, {"feedback/referenced"}, now - timedelta(hours=24), 1) == [
+        "feedback/old-1"
+    ]
 
 
 def _diagnostic_payload(*, page_path="/catalog", events=None):
@@ -135,14 +170,17 @@ def test_diagnostics_rejects_malformed_paths_invalid_json_and_oversized_document
             max_bytes=256 * 1024,
         )
 
-    events = [{
-        "timestamp": "2026-08-23T00:00:00Z",
-        "kind": "react_error",
-        "level": "error",
-        "message": "x" * 1000,
-        "stack": "x" * 8000,
-        "componentStack": "x" * 8000,
-    } for _ in range(20)]
+    events = [
+        {
+            "timestamp": "2026-08-23T00:00:00Z",
+            "kind": "react_error",
+            "level": "error",
+            "message": "x" * 1000,
+            "stack": "x" * 8000,
+            "componentStack": "x" * 8000,
+        }
+        for _ in range(20)
+    ]
     with pytest.raises(ValueError, match="DIAGNOSTICS_TOO_LARGE"):
         _canonicalize_payload(_diagnostic_payload(events=events))
 
@@ -161,7 +199,9 @@ class _Reader:
 
 
 @pytest.mark.asyncio
-async def test_feedback_router_rejects_unknown_fields_bounds_uploads_and_accepts_both_portals(monkeypatch):
+async def test_feedback_router_rejects_unknown_fields_bounds_uploads_and_accepts_both_portals(
+    monkeypatch,
+):
     with pytest.raises(HTTPException) as error:
         await _validate_form_keys(_FormRequest())
     assert error.value.status_code == 422
@@ -171,11 +211,37 @@ async def test_feedback_router_rejects_unknown_fields_bounds_uploads_and_accepts
     monkeypatch.setattr("app.modules.feedback.router._validate_form_keys", AsyncMock())
     create = AsyncMock(return_value="entry")
     monkeypatch.setattr("app.modules.feedback.router.create_feedback", create)
-    monkeypatch.setattr("app.modules.feedback.router.to_submission_out", lambda entry: {"entry": entry})
+    monkeypatch.setattr(
+        "app.modules.feedback.router.to_submission_out", lambda entry: {"entry": entry}
+    )
     request = SimpleNamespace(headers={"x-request-id": "router-request"})
     diagnostics = UploadFile(BytesIO(b"{}"))
-    buyer_result = await submit_buyer_feedback(request, AsyncMock(), SimpleNamespace(id=7), "bug", "Subject", "A valid message", None, "release", None, None, diagnostics)
-    admin_result = await submit_admin_feedback(request, AsyncMock(), SimpleNamespace(id=8), "support", "Subject", "A valid message", None, None, "SCREENSHOT_CAPTURE_FAILED", None, UploadFile(BytesIO(b"{}")))
+    buyer_result = await submit_buyer_feedback(
+        request,
+        AsyncMock(),
+        SimpleNamespace(id=7),
+        "bug",
+        "Subject",
+        "A valid message",
+        None,
+        "release",
+        None,
+        None,
+        diagnostics,
+    )
+    admin_result = await submit_admin_feedback(
+        request,
+        AsyncMock(),
+        SimpleNamespace(id=8),
+        "support",
+        "Subject",
+        "A valid message",
+        None,
+        None,
+        "SCREENSHOT_CAPTURE_FAILED",
+        None,
+        UploadFile(BytesIO(b"{}")),
+    )
     assert buyer_result == admin_result == {"entry": "entry"}
     assert create.await_count == 2
 
@@ -194,12 +260,25 @@ class _AsyncSessionContext:
 @pytest.mark.asyncio
 async def test_feedback_artifact_reconciliation_lists_deletes_and_logs(monkeypatch):
     now = datetime.now(timezone.utc)
-    db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: ["feedback/kept"]))))
-    monkeypatch.setattr("app.modules.feedback.worker.async_session", lambda: _AsyncSessionContext(db))
-    list_pages = AsyncMock(return_value=StorageObjectPage([
-        {"Key": "feedback/kept", "LastModified": now - timedelta(days=2)},
-        {"Key": "feedback/orphan", "LastModified": now - timedelta(days=2)},
-    ], None))
+    db = SimpleNamespace(
+        execute=AsyncMock(
+            return_value=SimpleNamespace(
+                scalars=lambda: SimpleNamespace(all=lambda: ["feedback/kept"])
+            )
+        )
+    )
+    monkeypatch.setattr(
+        "app.modules.feedback.worker.async_session", lambda: _AsyncSessionContext(db)
+    )
+    list_pages = AsyncMock(
+        return_value=StorageObjectPage(
+            [
+                {"Key": "feedback/kept", "LastModified": now - timedelta(days=2)},
+                {"Key": "feedback/orphan", "LastModified": now - timedelta(days=2)},
+            ],
+            None,
+        )
+    )
     monkeypatch.setattr("app.modules.feedback.worker.list_storage_objects_page", list_pages)
     deleted = AsyncMock(return_value=True)
     monkeypatch.setattr("app.modules.feedback.worker.delete_storage_object", deleted)
@@ -222,15 +301,19 @@ async def test_feedback_artifact_retention_deletes_objects_and_expires_metadata(
         bucket_name="feedback-private",
     )
     db = SimpleNamespace(
-        execute=AsyncMock(side_effect=[
-            SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [attachment])),
-            SimpleNamespace(),
-            SimpleNamespace(scalar_one=lambda: 0),
-            SimpleNamespace(),
-        ]),
+        execute=AsyncMock(
+            side_effect=[
+                SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [attachment])),
+                SimpleNamespace(),
+                SimpleNamespace(scalar_one=lambda: 0),
+                SimpleNamespace(),
+            ]
+        ),
         commit=AsyncMock(),
     )
-    monkeypatch.setattr("app.modules.feedback.worker.async_session", lambda: _AsyncSessionContext(db))
+    monkeypatch.setattr(
+        "app.modules.feedback.worker.async_session", lambda: _AsyncSessionContext(db)
+    )
     deleted = AsyncMock(return_value=True)
     monkeypatch.setattr("app.modules.feedback.worker.delete_storage_object", deleted)
     monkeypatch.setattr("app.modules.feedback.worker.log_event", Mock())
@@ -281,10 +364,26 @@ async def test_feedback_attachment_endpoint_is_private_and_stable(monkeypatch):
     screenshot = SimpleNamespace(kind="screenshot", **screenshot_values)
     audit = AsyncMock()
     monkeypatch.setattr("app.modules.feedback.super_admin_router.audit_service.record_event", audit)
-    monkeypatch.setattr("app.modules.feedback.super_admin_router.read_storage_object", AsyncMock(return_value=(b"{}", "application/json")))
-    request = Request({"type": "http", "headers": [(b"x-request-id", b"request-1")], "client": ("127.0.0.1", 8000)})
+    monkeypatch.setattr(
+        "app.modules.feedback.super_admin_router.read_storage_object",
+        AsyncMock(return_value=(b"{}", "application/json")),
+    )
+    request = Request(
+        {
+            "type": "http",
+            "headers": [(b"x-request-id", b"request-1")],
+            "client": ("127.0.0.1", 8000),
+        }
+    )
 
-    db = SimpleNamespace(execute=AsyncMock(side_effect=[SimpleNamespace(scalar_one_or_none=lambda: diagnostics), SimpleNamespace(scalar_one_or_none=lambda: screenshot)]))
+    db = SimpleNamespace(
+        execute=AsyncMock(
+            side_effect=[
+                SimpleNamespace(scalar_one_or_none=lambda: diagnostics),
+                SimpleNamespace(scalar_one_or_none=lambda: screenshot),
+            ]
+        )
+    )
     diagnostic_response = await get_feedback_attachment(42, 9, request, db, SimpleNamespace(id=99))
     screenshot_response = await get_feedback_attachment(42, 10, request, db, SimpleNamespace(id=99))
     assert diagnostic_response.headers["content-type"] == "application/json; charset=utf-8"
@@ -297,7 +396,10 @@ async def test_feedback_attachment_endpoint_is_private_and_stable(monkeypatch):
         await get_feedback_attachment(42, 404, request, db, SimpleNamespace(id=99))
 
     db.execute = AsyncMock(return_value=SimpleNamespace(scalar_one_or_none=lambda: diagnostics))
-    monkeypatch.setattr("app.modules.feedback.super_admin_router.read_storage_object", AsyncMock(side_effect=OSError("missing")))
+    monkeypatch.setattr(
+        "app.modules.feedback.super_admin_router.read_storage_object",
+        AsyncMock(side_effect=OSError("missing")),
+    )
     with pytest.raises(HTTPException, match="FEEDBACK_ATTACHMENT_UNAVAILABLE"):
         await get_feedback_attachment(42, 9, request, db, SimpleNamespace(id=99))
 
@@ -323,22 +425,32 @@ async def test_storage_helpers_bound_reads_and_report_provider_failures(monkeypa
 
         def delete_object(self, **_kwargs):
             if self.mode == "error":
-                raise ClientError({"Error": {"Code": "NoSuchKey", "Message": "missing"}}, "DeleteObject")
+                raise ClientError(
+                    {"Error": {"Code": "NoSuchKey", "Message": "missing"}}, "DeleteObject"
+                )
 
         def put_object(self, **_kwargs):
             if self.mode == "error":
-                raise ClientError({"Error": {"Code": "AccessDenied", "Message": "denied"}}, "PutObject")
+                raise ClientError(
+                    {"Error": {"Code": "AccessDenied", "Message": "denied"}}, "PutObject"
+                )
 
         def get_object(self, **_kwargs):
             if self.mode == "error":
-                raise ClientError({"Error": {"Code": "NoSuchKey", "Message": "missing"}}, "GetObject")
+                raise ClientError(
+                    {"Error": {"Code": "NoSuchKey", "Message": "missing"}}, "GetObject"
+                )
             return {"Body": self.body, "ContentType": "application/json"}
 
         def list_objects_v2(self, **kwargs):
             self.list_calls.append(kwargs)
             if kwargs.get("ContinuationToken"):
                 return {"Contents": [{"Key": "two"}], "IsTruncated": False}
-            return {"Contents": [{"Key": "one"}], "IsTruncated": True, "NextContinuationToken": "next"}
+            return {
+                "Contents": [{"Key": "one"}],
+                "IsTruncated": True,
+                "NextContinuationToken": "next",
+            }
 
     client = Client()
 
@@ -349,18 +461,39 @@ async def test_storage_helpers_bound_reads_and_report_provider_failures(monkeypa
     monkeypatch.setattr(object_storage, "run_in_threadpool", in_thread)
     monkeypatch.setattr(object_storage, "log_event", Mock())
     assert await object_storage.delete_storage_object("key", "feedback-private") is True
-    assert await object_storage.put_storage_object(b"data", "key", bucket="feedback-private", content_type="application/octet-stream") is True
-    content, content_type = await object_storage.read_storage_object("key", bucket="feedback-private")
+    assert (
+        await object_storage.put_storage_object(
+            b"data", "key", bucket="feedback-private", content_type="application/octet-stream"
+        )
+        is True
+    )
+    content, content_type = await object_storage.read_storage_object(
+        "key", bucket="feedback-private"
+    )
     assert content == b"hello" and content_type == "application/json" and client.body.closed
-    assert await object_storage.list_storage_objects("feedback/", bucket="feedback-private", max_items=1) == [{"Key": "one"}]
-    page = await object_storage.list_storage_objects_page("feedback/", bucket="feedback-private", continuation_token="next", page_size=5000)
+    assert await object_storage.list_storage_objects(
+        "feedback/", bucket="feedback-private", max_items=1
+    ) == [{"Key": "one"}]
+    page = await object_storage.list_storage_objects_page(
+        "feedback/", bucket="feedback-private", continuation_token="next", page_size=5000
+    )
     assert page.items == [{"Key": "two"}]
     assert page.next_continuation_token is None
-    assert client.list_calls[-1] == {"Bucket": "feedback-private", "Prefix": "feedback/", "MaxKeys": 1000, "ContinuationToken": "next"}
+    assert client.list_calls[-1] == {
+        "Bucket": "feedback-private",
+        "Prefix": "feedback/",
+        "MaxKeys": 1000,
+        "ContinuationToken": "next",
+    }
 
     client.mode = "error"
     assert await object_storage.delete_storage_object("key", "feedback-private") is False
-    assert await object_storage.put_storage_object(b"data", "key", bucket="feedback-private", content_type="application/octet-stream") is False
+    assert (
+        await object_storage.put_storage_object(
+            b"data", "key", bucket="feedback-private", content_type="application/octet-stream"
+        )
+        is False
+    )
     with pytest.raises(ClientError):
         await object_storage.read_storage_object("key", bucket="feedback-private")
 

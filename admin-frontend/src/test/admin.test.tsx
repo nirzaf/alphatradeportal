@@ -38,9 +38,9 @@ describe("shared portal interaction primitives", () => {
       <ResponsiveTable
         caption="Buyers"
         rows={[{ id: 1, name: "QTS" }]}
-        getRowKey={row => row.id}
+        getRowKey={(row) => row.id}
         empty={<span />}
-        columns={[{ key: "name", label: "Business", render: row => row.name }]}
+        columns={[{ key: "name", label: "Business", render: (row) => row.name }]}
       />,
     );
 
@@ -50,7 +50,11 @@ describe("shared portal interaction primitives", () => {
 
   it("closes an accessible dialog with Escape", () => {
     const onClose = vi.fn();
-    render(<Dialog title="Confirm status" closeLabel="Close" onClose={onClose}>Reason required</Dialog>);
+    render(
+      <Dialog title="Confirm status" closeLabel="Close" onClose={onClose}>
+        Reason required
+      </Dialog>,
+    );
     const dialog = screen.getByRole("dialog", { name: "Confirm status" });
     expect(dialog).toBeTruthy();
     fireEvent.keyDown(dialog, { key: "Escape" });

@@ -9,10 +9,8 @@ endpoint, and the buyer portal payload.
 from decimal import Decimal
 
 import pytest
-
 from app.config import settings
 from app.modules.catalog.models import Product
-from app.modules.catalog import products_router as products
 from app.modules.catalog.products_router import _product_out, _product_row
 from app.modules.catalog.service import catalog_product_row
 
@@ -57,7 +55,11 @@ def test_visibility_off_never_discloses_exact_quantity(builder, monkeypatch):
     assert row["stock"] is None
     assert "reserved" not in {k.lower() for k in row}
     monkeypatch.setattr(settings, "enable_inventory", True)
-    row = builder(product, True) if builder is catalog_product_row else builder(product, enable_inventory=True)
+    row = (
+        builder(product, True)
+        if builder is catalog_product_row
+        else builder(product, enable_inventory=True)
+    )
     assert row["stock"] is None
 
 
@@ -119,16 +121,20 @@ def test_catalog_listing_obeys_visibility(client, buyer_identity, monkeypatch):
     buyer = make_user()
     hidden = make_product(product_id=1, stock=10, reserved=2, show_stock=False)
     visible = make_product(product_id=2, stock=10, reserved=2, show_stock=True)
-    merged = FakeSession([
-        FakeResult(buyer),
-        FakeResult(value=2),
-        FakeResult(rows=[hidden, visible]),
-        FakeResult(rows=[]),  # active category localization
-        FakeResult(rows=[]),  # best-seller merchandising query
-    ])
+    merged = FakeSession(
+        [
+            FakeResult(buyer),
+            FakeResult(value=2),
+            FakeResult(rows=[hidden, visible]),
+            FakeResult(rows=[]),  # active category localization
+            FakeResult(rows=[]),  # best-seller merchandising query
+        ]
+    )
     client.sessions.append(merged)
 
-    response = client.get("/api/v1/catalog?page=1&limit=10", headers={"Authorization": "Bearer valid-token"})
+    response = client.get(
+        "/api/v1/catalog?page=1&limit=10", headers={"Authorization": "Bearer valid-token"}
+    )
 
     assert response.status_code == 200
     items = {item["id"]: item for item in response.json()["items"]}
@@ -143,12 +149,16 @@ def test_catalog_detail_obeys_visibility(client, buyer_identity, monkeypatch):
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user()
     product = make_product(product_id=1, stock=10, reserved=2, show_stock=False)
-    client.sessions.append(FakeSession([
-        FakeResult(buyer),
-        FakeResult(product),
-        FakeResult(rows=[]),  # active category localization
-        FakeResult(rows=[]),  # best-seller merchandising query
-    ]))
+    client.sessions.append(
+        FakeSession(
+            [
+                FakeResult(buyer),
+                FakeResult(product),
+                FakeResult(rows=[]),  # active category localization
+                FakeResult(rows=[]),  # best-seller merchandising query
+            ]
+        )
+    )
 
     response = client.get("/api/v1/catalog/1", headers={"Authorization": "Bearer valid-token"})
 
@@ -167,11 +177,11 @@ def test_portal_payload_matches_catalog_visibility_rules(client, buyer_identity,
     client.sessions.append(
         FakeSession(
             [
-                FakeResult(buyer),                   # user lookup
+                FakeResult(buyer),  # user lookup
                 FakeResult(rows=[hidden, visible]),  # products
-                FakeResult(rows=["Beverages"]),      # categories
-                FakeResult(value=0),                 # unread notifications
-                FakeResult(rows=[]),                 # order history
+                FakeResult(rows=["Beverages"]),  # categories
+                FakeResult(value=0),  # unread notifications
+                FakeResult(rows=[]),  # order history
             ]
         )
     )

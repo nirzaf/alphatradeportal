@@ -1,4 +1,5 @@
 """Metadata-only Super Admin backup and staged recovery endpoints."""
+
 from __future__ import annotations
 
 from typing import Annotated, Literal
@@ -6,11 +7,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
-from app.platform.database.database import get_db
-from app.platform.observability import audit as audit_service
-from app.modules.administration.recovery import RecoveryControllerError
 from app.modules.administration import recovery
+from app.modules.administration.recovery import RecoveryControllerError
 from app.modules.administration.schemas import (
     RecoveryJobListOut,
     RecoveryJobOut,
@@ -19,9 +17,19 @@ from app.modules.administration.schemas import (
     RecoverySummaryOut,
     StageRestoreRequest,
 )
+from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
+from app.platform.database.database import get_db
+from app.platform.observability import audit as audit_service
 
 router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin-recovery"])
-SAFE_OPERATIONS = {"sync_media", "reconcile_media", "verify_backups", "archive_postgres", "sync_postgres_warm_copy", "restore_drill"}
+SAFE_OPERATIONS = {
+    "sync_media",
+    "reconcile_media",
+    "verify_backups",
+    "archive_postgres",
+    "sync_postgres_warm_copy",
+    "restore_drill",
+}
 OPERATION_CONFIRMATIONS = {
     "sync_media": "RUN SYNC RECENT MEDIA",
     "reconcile_media": "RUN FULL MEDIA RECONCILE",
@@ -34,11 +42,32 @@ OPERATION_CONFIRMATIONS = {
 
 def _map_error(error: RecoveryControllerError) -> HTTPException:
     code = error.code
-    known = {"RECOVERY_POINT_NOT_FOUND", "RECOVERY_POINT_NOT_VERIFIED", "STAGE_JOB_NOT_FOUND", "STAGE_JOB_NOT_READY", "INVALID_RECOVERY_POINT", "INVALID_JOB", "OPERATION_ALREADY_RUNNING"}
-    return HTTPException(status_code=status.HTTP_409_CONFLICT if code in known else status.HTTP_503_SERVICE_UNAVAILABLE, detail=code)
+    known = {
+        "RECOVERY_POINT_NOT_FOUND",
+        "RECOVERY_POINT_NOT_VERIFIED",
+        "STAGE_JOB_NOT_FOUND",
+        "STAGE_JOB_NOT_READY",
+        "INVALID_RECOVERY_POINT",
+        "INVALID_JOB",
+        "OPERATION_ALREADY_RUNNING",
+    }
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT
+        if code in known
+        else status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=code,
+    )
 
 
-async def _audit(db: AsyncSession, *, actor_id: int, event: str, request: Request, reason: str | None = None, target: str | None = None) -> None:
+async def _audit(
+    db: AsyncSession,
+    *,
+    actor_id: int,
+    event: str,
+    request: Request,
+    reason: str | None = None,
+    target: str | None = None,
+) -> None:
     await audit_service.record_event(
         db,
         event_type=event,
@@ -85,9 +114,20 @@ async def list_recovery_points(_super_admin: SuperAdmin) -> dict:
         raise _map_error(error) from error
 
 
-@router.post("/backups/operations/{operation}", status_code=status.HTTP_202_ACCEPTED, response_model=RecoveryJobOut)
+@router.post(
+    "/backups/operations/{operation}",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=RecoveryJobOut,
+)
 async def start_backup_operation(
-    operation: Literal["sync_media", "reconcile_media", "verify_backups", "archive_postgres", "sync_postgres_warm_copy", "restore_drill"],
+    operation: Literal[
+        "sync_media",
+        "reconcile_media",
+        "verify_backups",
+        "archive_postgres",
+        "sync_postgres_warm_copy",
+        "restore_drill",
+    ],
     body: RecoveryOperationRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -101,11 +141,22 @@ async def start_backup_operation(
         response = await recovery.start_operation(operation)
     except RecoveryControllerError as error:
         raise _map_error(error) from error
-    await _audit(db, actor_id=super_admin.id, event="super_admin_backup_operation_started", request=request, reason=body.reason, target=operation)
+    await _audit(
+        db,
+        actor_id=super_admin.id,
+        event="super_admin_backup_operation_started",
+        request=request,
+        reason=body.reason,
+        target=operation,
+    )
     return response
 
 
-@router.post("/restores/{recovery_point_id}/stage", status_code=status.HTTP_202_ACCEPTED, response_model=RecoveryJobOut)
+@router.post(
+    "/restores/{recovery_point_id}/stage",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=RecoveryJobOut,
+)
 async def stage_recovery_point(
     recovery_point_id: str,
     body: StageRestoreRequest,
@@ -119,11 +170,22 @@ async def stage_recovery_point(
         response = await recovery.stage_restore(recovery_point_id)
     except RecoveryControllerError as error:
         raise _map_error(error) from error
-    await _audit(db, actor_id=super_admin.id, event="super_admin_recovery_stage_requested", request=request, reason=body.reason, target=recovery_point_id)
+    await _audit(
+        db,
+        actor_id=super_admin.id,
+        event="super_admin_recovery_stage_requested",
+        request=request,
+        reason=body.reason,
+        target=recovery_point_id,
+    )
     return response
 
 
-@router.post("/restores/{job_id}/validate", status_code=status.HTTP_202_ACCEPTED, response_model=RecoveryJobOut)
+@router.post(
+    "/restores/{job_id}/validate",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=RecoveryJobOut,
+)
 async def validate_staged_restore(
     job_id: str,
     body: RecoveryOperationRequest,
@@ -137,5 +199,12 @@ async def validate_staged_restore(
         response = await recovery.validate_restore(job_id)
     except RecoveryControllerError as error:
         raise _map_error(error) from error
-    await _audit(db, actor_id=super_admin.id, event="super_admin_recovery_validation_requested", request=request, reason=body.reason, target=job_id)
+    await _audit(
+        db,
+        actor_id=super_admin.id,
+        event="super_admin_recovery_validation_requested",
+        request=request,
+        reason=body.reason,
+        target=job_id,
+    )
     return response

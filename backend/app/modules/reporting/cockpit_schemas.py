@@ -86,7 +86,9 @@ class DeliveryQueue(CockpitModel):
     status: str = "unknown"
     status_counts: dict[str, int] = Field(default_factory=dict, alias="statusCounts")
     provider_pending: int = Field(default=0, alias="providerPending")
-    oldest_provider_pending_at: datetime | None = Field(default=None, alias="oldestProviderPendingAt")
+    oldest_provider_pending_at: datetime | None = Field(
+        default=None, alias="oldestProviderPendingAt"
+    )
     retrying: int = 0
     terminal_failed: int = Field(default=0, alias="terminalFailed")
     expired_claims: int = Field(default=0, alias="expiredClaims")
@@ -119,7 +121,9 @@ class QueueHealthDetail(CockpitModel):
     status: str = "unknown"
     queues: dict[str, str] = Field(default_factory=dict)
     worker_heartbeat_at: datetime | None = Field(default=None, alias="workerHeartbeatAt")
-    worker_heartbeats: dict[str, datetime | None] = Field(default_factory=dict, alias="workerHeartbeats")
+    worker_heartbeats: dict[str, datetime | None] = Field(
+        default_factory=dict, alias="workerHeartbeats"
+    )
 
 
 class OperationsSummary(CockpitModel):
@@ -128,7 +132,9 @@ class OperationsSummary(CockpitModel):
     media_processing: DeliveryQueue = Field(alias="mediaProcessing")
     product_upload: DeliveryQueue = Field(alias="productUpload")
     queue_health: str = Field(alias="queueHealth")
-    queue_health_detail: QueueHealthDetail = Field(default_factory=QueueHealthDetail, alias="queueHealthDetail")
+    queue_health_detail: QueueHealthDetail = Field(
+        default_factory=QueueHealthDetail, alias="queueHealthDetail"
+    )
 
 
 class ObservabilitySummary(CockpitModel):

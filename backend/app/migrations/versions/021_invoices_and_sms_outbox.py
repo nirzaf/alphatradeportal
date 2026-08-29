@@ -1,8 +1,9 @@
 """Add invoice metadata to orders and create sms_outbox table."""
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "021_invoices_and_sms_outbox"
 down_revision: Union[str, None] = "020_media_library"
@@ -21,7 +22,9 @@ def upgrade() -> None:
             nullable=True,
         ),
     )
-    op.add_column("orders", sa.Column("invoice_generated_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        "orders", sa.Column("invoice_generated_at", sa.DateTime(timezone=True), nullable=True)
+    )
 
     op.create_table(
         "sms_outbox",
@@ -37,7 +40,9 @@ def upgrade() -> None:
         sa.Column("entity_id", sa.String(40), nullable=True),
         sa.Column("correlation_id", sa.String(64), nullable=True),
         sa.Column("request_id", sa.String(64), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("claimed_at", sa.DateTime(timezone=True), nullable=True),
     )

@@ -17,8 +17,7 @@ export function useToast() {
   }, [toastState]);
 
   const showToast = useCallback(
-    (message: string, variant: ToastVariant = "success") =>
-      setToastState({ message, variant }),
+    (message: string, variant: ToastVariant = "success") => setToastState({ message, variant }),
     [],
   );
 

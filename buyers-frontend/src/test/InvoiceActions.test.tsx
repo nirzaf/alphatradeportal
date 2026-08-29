@@ -11,7 +11,11 @@ const mockedGetInvoicePdf = vi.mocked(getInvoicePdf);
 describe("InvoiceActions", () => {
   const createObjectURL = vi.fn(() => "blob:invoice-preview");
   const revokeObjectURL = vi.fn();
-  const previewWindow = { location: { href: "about:blank" }, opener: {} as unknown, close: vi.fn() };
+  const previewWindow = {
+    location: { href: "about:blank" },
+    opener: {} as unknown,
+    close: vi.fn(),
+  };
 
   beforeEach(() => {
     vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL });
@@ -30,7 +34,11 @@ describe("InvoiceActions", () => {
   });
 
   it("opens an authenticated invoice PDF in a new tab", async () => {
-    render(<LanguageProvider><InvoiceActions orderNumber="AT-TEST" /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <InvoiceActions orderNumber="AT-TEST" />
+      </LanguageProvider>,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "View invoice AT-TEST" }));
 
@@ -40,10 +48,16 @@ describe("InvoiceActions", () => {
 
   it("downloads the authenticated PDF with the server filename", async () => {
     const clickedLinks: HTMLAnchorElement[] = [];
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
       clickedLinks.push(this);
     });
-    render(<LanguageProvider><InvoiceActions orderNumber="AT-TEST" /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <InvoiceActions orderNumber="AT-TEST" />
+      </LanguageProvider>,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Download Invoice (PDF) AT-TEST" }));
 
@@ -54,11 +68,17 @@ describe("InvoiceActions", () => {
 
   it("shows an accessible error when the PDF cannot be loaded", async () => {
     mockedGetInvoicePdf.mockRejectedValueOnce(new Error("unavailable"));
-    render(<LanguageProvider><InvoiceActions orderNumber="AT-TEST" /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <InvoiceActions orderNumber="AT-TEST" />
+      </LanguageProvider>,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "View invoice AT-TEST" }));
 
-    expect((await screen.findByRole("alert")).textContent).toContain("The invoice could not be loaded");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The invoice could not be loaded",
+    );
     expect(previewWindow.close).toHaveBeenCalled();
   });
 });

@@ -15,7 +15,16 @@ class ProfileUpdate(BaseModel):
     business_type: str | None = Field(default=None, max_length=80)
     language_preference: Literal["en", "ta", "si"] | None = None
 
-    @field_validator("business_name", "contact_name", "province", "district", "city", "street_address", "business_type", mode="before")
+    @field_validator(
+        "business_name",
+        "contact_name",
+        "province",
+        "district",
+        "city",
+        "street_address",
+        "business_type",
+        mode="before",
+    )
     @classmethod
     def trim_strings(cls, value: Any) -> Any:
         if isinstance(value, str):

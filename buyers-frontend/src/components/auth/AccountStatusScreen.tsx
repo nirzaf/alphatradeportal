@@ -14,11 +14,7 @@ type AccountStatusProps = {
   changedAt?: string | null;
 };
 
-export default function AccountStatusScreen({
-  status,
-  reason,
-  changedAt,
-}: AccountStatusProps) {
+export default function AccountStatusScreen({ status, reason, changedAt }: AccountStatusProps) {
   const { t, language } = useLanguage();
   const { logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -33,16 +29,21 @@ export default function AccountStatusScreen({
           ? { title: t("accountDisabledTitle"), description: t("accountDisabledDesc") }
           : { title: t("accessUnavailableTitle"), description: t("accessUnavailableDesc") };
   const formattedChangedAt = changedAt
-    ? new Intl.DateTimeFormat(localeForLanguage(language), { dateStyle: "medium", timeStyle: "short" }).format(
-        new Date(changedAt),
-      )
+    ? new Intl.DateTimeFormat(localeForLanguage(language), {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(changedAt))
     : null;
 
   return (
     <main className="min-h-dvh flex items-center justify-center p-4 sm:p-6 bg-surface-subtle">
       <section className="w-full max-w-[460px] rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xl">
         <div className="flex items-center justify-between mb-5">
-          <a className="flex items-center gap-2.5 no-underline text-ink" href="/" aria-label="ALPHA TRADE CENTRE">
+          <a
+            className="flex items-center gap-2.5 no-underline text-ink"
+            href="/"
+            aria-label="ALPHA TRADE CENTRE"
+          >
             <BrandLogo />
           </a>
           <LanguageSwitcher />
@@ -56,7 +57,9 @@ export default function AccountStatusScreen({
         <p className="text-sm text-slate-600 mb-4 leading-relaxed">{content.description}</p>
         {reason && (
           <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
-            <strong className="block text-xs text-amber-950 mb-1">{t("accountStatusReasonLabel")}</strong>
+            <strong className="block text-xs text-amber-950 mb-1">
+              {t("accountStatusReasonLabel")}
+            </strong>
             <p className="m-0 text-sm text-amber-950 whitespace-pre-wrap">{reason}</p>
           </div>
         )}

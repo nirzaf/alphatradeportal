@@ -5,21 +5,21 @@ state transitions, mandatory rejection reason, admin approve/reject,
 admin cancellation stock release with the optional inventory module,
 quantity rules, and price change warnings.
 """
+
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from sqlalchemy.exc import IntegrityError
-
 from app.config import settings
+from app.modules.catalog.models import Product
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
-from app.modules.catalog.models import Product
 from app.modules.orders.router import _payload_hash
 from app.modules.orders.schemas import OrderCreate
 from app.platform.observability.audit import AuditEvent
+from sqlalchemy.exc import IntegrityError
 
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -43,7 +43,9 @@ def admin_identity(monkeypatch):
 AUTH = {"Authorization": "Bearer valid-token"}
 
 
-def make_product(product_id=10, price="250.00", stock=100, minimum_order=1, increment=1, reserved=0):
+def make_product(
+    product_id=10, price="250.00", stock=100, minimum_order=1, increment=1, reserved=0
+):
     return Product(
         id=product_id,
         sku=f"SKU-{product_id}",
@@ -98,10 +100,15 @@ def queue(client, *sessions):
 def test_create_order_starts_submitted_with_snapshots(client, buyer_identity):
     buyer = make_user()
     product = make_product()
-    session_order, session_products = FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])])
+    session_order, session_products = (
+        FakeSession([FakeResult(buyer)]),
+        FakeSession([FakeResult(rows=[product])]),
+    )
     queue(client, session_order, session_products)
 
-    response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 5}]})
+    response = client.post(
+        "/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 5}]}
+    )
 
     assert response.status_code == 200
     body = response.json()
@@ -128,7 +135,9 @@ def test_create_order_without_inventory_module_ignores_stock(client, buyer_ident
     product = make_product(stock=0)
     queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
 
-    response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 5}]})
+    response = client.post(
+        "/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 5}]}
+    )
 
     assert response.status_code == 200
 
@@ -139,20 +148,26 @@ def test_create_order_rejects_inactive_product_with_machine_readable_code(client
     product.active = False
     queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
 
-    response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 1}]})
+    response = client.post(
+        "/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 1}]}
+    )
 
     assert response.status_code == 422
     assert response.json()["detail"] == "PRODUCT_NOT_ACTIVE"
     assert response.json()["data"]["product_id"] == 10
 
 
-def test_create_order_rejects_insufficient_available_stock_when_inventory_enabled(client, buyer_identity, monkeypatch):
+def test_create_order_rejects_insufficient_available_stock_when_inventory_enabled(
+    client, buyer_identity, monkeypatch
+):
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user()
     product = make_product(stock=5, reserved=3)  # available = 2
     queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
 
-    response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 3}]})
+    response = client.post(
+        "/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 3}]}
+    )
 
     assert response.status_code == 409
     assert response.json()["detail"] == "INSUFFICIENT_STOCK"
@@ -170,7 +185,9 @@ def test_create_order_reserves_stock_when_inventory_enabled(client, buyer_identi
     order_session = FakeSession([FakeResult(rows=[product])])
     queue(client, FakeSession([FakeResult(buyer)]), order_session)
 
-    response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 4}]})
+    response = client.post(
+        "/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 4}]}
+    )
 
     assert response.status_code == 200
     assert product.reserved_stock == 4
@@ -184,7 +201,9 @@ def test_create_order_enforces_order_increment(client, buyer_identity):
     product = make_product(minimum_order=24, increment=24)
     queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
 
-    response = client.post("/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 25}]})
+    response = client.post(
+        "/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 25}]}
+    )
 
     assert response.status_code == 400
     assert "multiples of 24" in response.json()["detail"]
@@ -216,7 +235,13 @@ def test_create_order_rejects_price_change_with_current_prices(client, buyer_ide
 def test_idempotent_replay_returns_original_order(client, buyer_identity):
     buyer = make_user()
     product = make_product()
-    stored_response = {"ok": True, "order_number": "AT-ORIGINAL01", "total": "1250.00", "items": 5, "priceWarnings": []}
+    stored_response = {
+        "ok": True,
+        "order_number": "AT-ORIGINAL01",
+        "total": "1250.00",
+        "items": 5,
+        "priceWarnings": [],
+    }
     entry = IdempotencyKey(
         key="key-1",
         buyer_id=1,
@@ -405,7 +430,14 @@ def test_buyer_sees_own_order_detail_with_snapshot(client, buyer_identity):
     queue(
         client,
         FakeSession([FakeResult(buyer)]),
-        FakeSession([FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[history_entry]), FakeResult(rows=[])]),
+        FakeSession(
+            [
+                FakeResult(order),
+                FakeResult(rows=[item]),
+                FakeResult(rows=[history_entry]),
+                FakeResult(rows=[]),
+            ]
+        ),
     )
 
     response = client.get(f"/api/orders/{order.order_number}", headers=AUTH)
@@ -499,12 +531,14 @@ def test_admin_approve_records_history(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(status="submitted", buyer_id=1)
     buyer_row = make_user(user_id=1)
-    order_session = FakeSession([
-        FakeResult(order),
-        FakeResult(rows=[]),
-        FakeResult(buyer_row),
-        FakeResult(value=1),
-    ])
+    order_session = FakeSession(
+        [
+            FakeResult(order),
+            FakeResult(rows=[]),
+            FakeResult(buyer_row),
+            FakeResult(value=1),
+        ]
+    )
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
     response = client.post(
@@ -521,18 +555,30 @@ def test_admin_approve_records_history(client, admin_identity):
 # ------------------------------------------------- cancellation & dispatch
 
 
-def test_admin_cancel_releases_persisted_reservation_after_runtime_flag_is_disabled(client, admin_identity, monkeypatch):
+def test_admin_cancel_releases_persisted_reservation_after_runtime_flag_is_disabled(
+    client, admin_identity, monkeypatch
+):
     monkeypatch.setattr(settings, "enable_inventory", False)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(buyer_id=1, status="approved")
     order.inventory_reservation_active = True
     item = OrderItem(
-        id=1, order_id=1, product_id=10, quantity=5, unit_price=Decimal("250.00"), fulfilled_quantity=0
+        id=1,
+        order_id=1,
+        product_id=10,
+        quantity=5,
+        unit_price=Decimal("250.00"),
+        fulfilled_quantity=0,
     )
     product = make_product(stock=10, reserved=5)
     buyer_row = make_user(user_id=1)
     order_session = FakeSession(
-        [FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[product]), FakeResult(buyer_row)]
+        [
+            FakeResult(order),
+            FakeResult(rows=[item]),
+            FakeResult(rows=[product]),
+            FakeResult(buyer_row),
+        ]
     )
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
@@ -556,12 +602,22 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
     order = make_order(buyer_id=1, status="processing")
     order.inventory_reservation_active = True
     item = OrderItem(
-        id=1, order_id=1, product_id=10, quantity=5, unit_price=Decimal("250.00"), fulfilled_quantity=0
+        id=1,
+        order_id=1,
+        product_id=10,
+        quantity=5,
+        unit_price=Decimal("250.00"),
+        fulfilled_quantity=0,
     )
     product = make_product(stock=10, reserved=5)
     buyer_row = make_user(user_id=1)
     order_session = FakeSession(
-        [FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[product]), FakeResult(buyer_row)]
+        [
+            FakeResult(order),
+            FakeResult(rows=[item]),
+            FakeResult(rows=[product]),
+            FakeResult(buyer_row),
+        ]
     )
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
@@ -578,18 +634,32 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
     assert order.inventory_reservation_active is False
 
 
-def test_admin_alter_order_reduces_quantity_and_releases_inventory(client, admin_identity, monkeypatch):
+def test_admin_alter_order_reduces_quantity_and_releases_inventory(
+    client, admin_identity, monkeypatch
+):
     monkeypatch.setattr(settings, "enable_inventory", True)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(buyer_id=1, status="submitted")
     order.inventory_reservation_active = True
     item = OrderItem(
-        id=1, order_id=order.id, product_id=10, quantity=10, unit_price=Decimal("100.00"), line_total=Decimal("1000.00"), product_name="Ceylon Tea", sku="SKU-10"
+        id=1,
+        order_id=order.id,
+        product_id=10,
+        quantity=10,
+        unit_price=Decimal("100.00"),
+        line_total=Decimal("1000.00"),
+        product_name="Ceylon Tea",
+        sku="SKU-10",
     )
     product = make_product(product_id=10, stock=20, reserved=10)
     buyer_row = make_user(user_id=1)
     order_session = FakeSession(
-        [FakeResult(order), FakeResult(rows=[item]), FakeResult(rows=[product]), FakeResult(buyer_row)]
+        [
+            FakeResult(order),
+            FakeResult(rows=[item]),
+            FakeResult(rows=[product]),
+            FakeResult(buyer_row),
+        ]
     )
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
@@ -621,16 +691,35 @@ def test_admin_alter_order_removes_item(client, admin_identity, monkeypatch):
     order = make_order(buyer_id=1, status="submitted")
     order.inventory_reservation_active = True
     item1 = OrderItem(
-        id=1, order_id=order.id, product_id=10, quantity=5, unit_price=Decimal("100.00"), line_total=Decimal("500.00"), product_name="Tea", sku="SKU-10"
+        id=1,
+        order_id=order.id,
+        product_id=10,
+        quantity=5,
+        unit_price=Decimal("100.00"),
+        line_total=Decimal("500.00"),
+        product_name="Tea",
+        sku="SKU-10",
     )
     item2 = OrderItem(
-        id=2, order_id=order.id, product_id=11, quantity=2, unit_price=Decimal("200.00"), line_total=Decimal("400.00"), product_name="Rice", sku="SKU-11"
+        id=2,
+        order_id=order.id,
+        product_id=11,
+        quantity=2,
+        unit_price=Decimal("200.00"),
+        line_total=Decimal("400.00"),
+        product_name="Rice",
+        sku="SKU-11",
     )
     product1 = make_product(product_id=10, stock=20, reserved=5)
     product2 = make_product(product_id=11, stock=10, reserved=2)
     buyer_row = make_user(user_id=1)
     order_session = FakeSession(
-        [FakeResult(order), FakeResult(rows=[item1, item2]), FakeResult(rows=[product1, product2]), FakeResult(buyer_row)]
+        [
+            FakeResult(order),
+            FakeResult(rows=[item1, item2]),
+            FakeResult(rows=[product1, product2]),
+            FakeResult(buyer_row),
+        ]
     )
     queue(client, FakeSession([FakeResult(admin)]), order_session)
 
@@ -654,7 +743,12 @@ def test_admin_alter_order_rejects_increasing_quantity(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(buyer_id=1, status="submitted")
     item = OrderItem(
-        id=1, order_id=order.id, product_id=10, quantity=5, unit_price=Decimal("100.00"), line_total=Decimal("500.00")
+        id=1,
+        order_id=order.id,
+        product_id=10,
+        quantity=5,
+        unit_price=Decimal("100.00"),
+        line_total=Decimal("500.00"),
     )
     order_session = FakeSession([FakeResult(order), FakeResult(rows=[item])])
     queue(client, FakeSession([FakeResult(admin)]), order_session)
@@ -671,24 +765,31 @@ def test_admin_alter_order_rejects_increasing_quantity(client, admin_identity):
     assert response.status_code == 422
 
 
-def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(client, buyer_identity, monkeypatch):
+def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(
+    client, buyer_identity, monkeypatch
+):
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user(user_id=1, role="buyer")
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(order_id=10, buyer_id=1, status="submitted")
     order.inventory_reservation_active = True
     item = OrderItem(
-        id=1, order_id=order.id, product_id=10, quantity=5, unit_price=Decimal("100.00"), line_total=Decimal("500.00")
+        id=1,
+        order_id=order.id,
+        product_id=10,
+        quantity=5,
+        unit_price=Decimal("100.00"),
+        line_total=Decimal("500.00"),
     )
     product = make_product(product_id=10, stock=20, reserved=5)
-    
+
     order_session = FakeSession(
         [
-            FakeResult(order),                  # _get_owned_order
-            FakeResult(rows=[item]),            # transition_order -> order_items
-            FakeResult(rows=[product]),         # apply_transition_stock_effects -> product lookup
-            FakeResult(buyer),                  # lifecycle communication preferences
-            FakeResult(rows=[admin]),           # _notify_admins_cancelled_order
+            FakeResult(order),  # _get_owned_order
+            FakeResult(rows=[item]),  # transition_order -> order_items
+            FakeResult(rows=[product]),  # apply_transition_stock_effects -> product lookup
+            FakeResult(buyer),  # lifecycle communication preferences
+            FakeResult(rows=[admin]),  # _notify_admins_cancelled_order
         ]
     )
     queue(client, FakeSession([FakeResult(buyer)]), order_session)
@@ -706,7 +807,7 @@ def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(cli
     assert order.status == "cancelled"
     assert order.cancel_reason == "Customer requested change of plan"
     assert product.reserved_stock == 0  # 5 - 5 = 0 released!
-    
+
     # Check history record
     history = [h for h in order_session.added if isinstance(h, OrderStatusHistory)]
     assert history
@@ -730,11 +831,13 @@ def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(cli
 def test_buyer_can_cancel_approved_or_processing_order(client, buyer_identity):
     buyer = make_user(user_id=1, role="buyer")
     order = make_order(order_id=11, buyer_id=1, status="approved")
-    order_session = FakeSession([
-        FakeResult(order),
-        FakeResult(rows=[]),
-        FakeResult(buyer),
-    ])
+    order_session = FakeSession(
+        [
+            FakeResult(order),
+            FakeResult(rows=[]),
+            FakeResult(buyer),
+        ]
+    )
     queue(client, FakeSession([FakeResult(buyer)]), order_session)
 
     response = client.post(

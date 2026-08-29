@@ -46,8 +46,7 @@ export default function LoginScreen() {
   const [maskedOtpDestination, setMaskedOtpDestination] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [existingAccountSignInRequired, setExistingAccountSignInRequired] =
-    useState(false);
+  const [existingAccountSignInRequired, setExistingAccountSignInRequired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
   const busy = loading || submitting;
@@ -67,8 +66,7 @@ export default function LoginScreen() {
     setError("");
     setMessage("");
     setOtp("");
-    if (nextMode !== "verify-phone" && nextMode !== "reset-phone")
-      setMaskedOtpDestination("");
+    if (nextMode !== "verify-phone" && nextMode !== "reset-phone") setMaskedOtpDestination("");
   }
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
@@ -105,9 +103,7 @@ export default function LoginScreen() {
             redirectTo: `${window.location.origin}/reset-password`,
           });
           if (result.error)
-            throw new Error(
-              result.error.message || "Unable to request password reset",
-            );
+            throw new Error(result.error.message || "Unable to request password reset");
           setMessage(t("passwordResetSentNotice"));
         } else {
           const normalizedPhone = normalizeSriLankanMobile(identifier);
@@ -117,13 +113,10 @@ export default function LoginScreen() {
           setMaskedOtpDestination(maskMobileNumber(normalizedPhone));
           setResendSeconds(60);
           setMode("reset-phone");
-          setMessage(
-            t("otpSentTo", { destination: maskMobileNumber(normalizedPhone) }),
-          );
+          setMessage(t("otpSentTo", { destination: maskMobileNumber(normalizedPhone) }));
         }
       } else {
-        if (newPassword !== confirmPassword)
-          throw new Error("PASSWORDS_DO_NOT_MATCH");
+        if (newPassword !== confirmPassword) throw new Error("PASSWORDS_DO_NOT_MATCH");
         await resetPasswordByPhone(phoneNumber, otp, newPassword);
         changeMode("login");
         setMessage(t("passwordChangedSuccess"));
@@ -135,8 +128,7 @@ export default function LoginScreen() {
       };
       const isExistingRegistration =
         mode === "register" &&
-        (registrationError.status === 409 ||
-          registrationError.code === "ACCOUNT_ALREADY_EXISTS");
+        (registrationError.status === 409 || registrationError.code === "ACCOUNT_ALREADY_EXISTS");
 
       if (isExistingRegistration) {
         changeMode("login");
@@ -161,8 +153,7 @@ export default function LoginScreen() {
           setError(t("otpSendFailed"));
         }
       } else {
-        const detail =
-          caught instanceof Error ? caught.message : "AUTHENTICATION_FAILED";
+        const detail = caught instanceof Error ? caught.message : "AUTHENTICATION_FAILED";
         const localizedStableError = localizeErrorCode(language, registrationError.code || detail);
         if (localizedStableError && !isExistingRegistration) {
           setError(localizedStableError);
@@ -182,9 +173,7 @@ export default function LoginScreen() {
                   : mode === "verify-phone"
                     ? "invalidOtp"
                     : "authenticationFailed";
-        setError(
-          t(existingAccountSignInRequired ? "accountAlreadyExistsSignIn" : key),
-        );
+        setError(t(existingAccountSignInRequired ? "accountAlreadyExistsSignIn" : key));
       }
     } finally {
       setSubmitting(false);
@@ -205,9 +194,7 @@ export default function LoginScreen() {
     } catch (caught) {
       const detail = caught instanceof Error ? caught.message : "";
       setError(
-        detail === "OTP_DELIVERY_UNAVAILABLE"
-          ? t("otpDeliveryUnavailable")
-          : t("otpSendFailed"),
+        detail === "OTP_DELIVERY_UNAVAILABLE" ? t("otpDeliveryUnavailable") : t("otpSendFailed"),
       );
     } finally {
       setSubmitting(false);
@@ -272,24 +259,22 @@ export default function LoginScreen() {
             className="flex items-start gap-0 m-0 mb-[30px] p-0 list-none"
             aria-label={t("buyerAuthProgress")}
           >
-            {[
-              t("buyerAuthStepSignIn"),
-              t("buyerAuthStepVerify"),
-              t("buyerAuthStepComplete"),
-            ].map((step, index) => (
-              <li
-                key={step}
-                className={`relative flex-1 grid gap-1.5 text-[11px] font-extrabold text-center ${index <= progressStep ? "text-brand-dark" : "text-ink-muted"} not-last:after:content-[''] not-last:after:absolute not-last:after:top-[14px] not-last:after:left-[calc(50%+18px)] not-last:after:w-[calc(100%-36px)] not-last:after:h-0.5 not-last:after:bg-border ${index <= progressStep && index < 2 ? "not-last:after:bg-[linear-gradient(90deg,var(--color-brand),var(--color-border))]" : ""}`}
-                aria-current={index === progressStep ? "step" : undefined}
-              >
-                <i
-                  className={`relative z-10 size-[30px] mx-auto border rounded-full bg-white grid place-items-center not-italic ${index <= progressStep ? "border-brand bg-brand text-white shadow-[0_0_0_4px_var(--color-brand-soft)]" : "border-border text-ink-muted"}`}
+            {[t("buyerAuthStepSignIn"), t("buyerAuthStepVerify"), t("buyerAuthStepComplete")].map(
+              (step, index) => (
+                <li
+                  key={step}
+                  className={`relative flex-1 grid gap-1.5 text-[11px] font-extrabold text-center ${index <= progressStep ? "text-brand-dark" : "text-ink-muted"} not-last:after:content-[''] not-last:after:absolute not-last:after:top-[14px] not-last:after:left-[calc(50%+18px)] not-last:after:w-[calc(100%-36px)] not-last:after:h-0.5 not-last:after:bg-border ${index <= progressStep && index < 2 ? "not-last:after:bg-[linear-gradient(90deg,var(--color-brand),var(--color-border))]" : ""}`}
+                  aria-current={index === progressStep ? "step" : undefined}
                 >
-                  {index + 1}
-                </i>
-                <span className="text-[10px]">{step}</span>
-              </li>
-            ))}
+                  <i
+                    className={`relative z-10 size-[30px] mx-auto border rounded-full bg-white grid place-items-center not-italic ${index <= progressStep ? "border-brand bg-brand text-white shadow-[0_0_0_4px_var(--color-brand-soft)]" : "border-border text-ink-muted"}`}
+                  >
+                    {index + 1}
+                  </i>
+                  <span className="text-[10px]">{step}</span>
+                </li>
+              ),
+            )}
           </ol>
           <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
             {mode === "verify-phone" || mode === "reset-phone"
@@ -381,18 +366,12 @@ export default function LoginScreen() {
               <PasswordField
                 label={t("password")}
                 required
-                minLength={
-                  mode === "register" ? PASSWORD_MIN_LENGTH : undefined
-                }
-                maxLength={
-                  mode === "register" ? PASSWORD_MAX_LENGTH : undefined
-                }
+                minLength={mode === "register" ? PASSWORD_MIN_LENGTH : undefined}
+                maxLength={mode === "register" ? PASSWORD_MAX_LENGTH : undefined}
                 name="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
                 disabled={busy}
               />
             )}
@@ -494,9 +473,7 @@ export default function LoginScreen() {
                 disabled={busy || resendSeconds > 0}
                 className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer transition-colors"
               >
-                {resendSeconds > 0
-                  ? t("resendIn", { seconds: resendSeconds })
-                  : t("resendCode")}
+                {resendSeconds > 0 ? t("resendIn", { seconds: resendSeconds }) : t("resendCode")}
               </button>
             )}
             {mode === "verify-phone" && (

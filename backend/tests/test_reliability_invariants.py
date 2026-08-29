@@ -1,9 +1,8 @@
-from sqlalchemy import CheckConstraint
-
 from app.modules.catalog.models import Product
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.orders.models import Order, OrderItem
+from sqlalchemy import CheckConstraint
 
 
 def check_names(model) -> set[str]:

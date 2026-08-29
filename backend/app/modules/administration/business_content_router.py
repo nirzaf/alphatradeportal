@@ -11,8 +11,12 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.database.database import get_db
-from app.platform.observability.audit import record_event as record_audit_event
+from app.modules.administration.campaigns import (
+    CAMPAIGN_TEMPLATES,
+    create_campaign_job,
+    get_campaign_job,
+    serialize_campaign,
+)
 from app.modules.administration.content_schemas import BusinessContentPatch
 from app.modules.administration.runtime_settings import (
     SETTING_DEFAULTS,
@@ -22,13 +26,8 @@ from app.modules.administration.runtime_settings import (
     invalidate_settings_cache,
 )
 from app.platform.auth.access import Admin
-from app.platform.auth.identity import AuthenticatedUser
-from app.modules.administration.campaigns import (
-    CAMPAIGN_TEMPLATES,
-    create_campaign_job,
-    get_campaign_job,
-    serialize_campaign,
-)
+from app.platform.database.database import get_db
+from app.platform.observability.audit import record_event as record_audit_event
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
 
@@ -70,7 +69,9 @@ async def get_public_business_content(
     """Return approved customer-facing business facts without requiring admin access."""
 
     payload = {"content": _content(await get_values(db))}
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode()
     etag = f'"{hashlib.sha256(encoded).hexdigest()}"'
     headers = {
         "ETag": etag,
@@ -101,7 +102,9 @@ async def patch_admin_business_content(
 
     invalid_keys = sorted(set(body.values) - set(PUBLIC_CONTENT_KEYS))
     if invalid_keys:
-        raise HTTPException(status_code=422, detail=f"Unsupported content setting '{invalid_keys[0]}'")
+        raise HTTPException(
+            status_code=422, detail=f"Unsupported content setting '{invalid_keys[0]}'"
+        )
 
     keys_to_update = tuple(body.values)
     existing_by_key = {}
@@ -110,7 +113,9 @@ async def patch_admin_business_content(
             setting.key: setting
             for setting in (
                 await db.execute(select(SystemSetting).where(SystemSetting.key.in_(keys_to_update)))
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         }
 
     audit_values: dict[str, Any] = {}

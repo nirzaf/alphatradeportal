@@ -1,9 +1,6 @@
-from typing import Any
-import httpx
-
-from app.platform.settings.config import settings
-from app.platform.observability.observability import log_event, request_headers
 from app.platform.http.client import get_http_client
+from app.platform.observability.observability import log_event, request_headers
+from app.platform.settings.config import settings
 
 
 def mask_phone_number(phone: str) -> str:

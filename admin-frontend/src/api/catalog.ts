@@ -1,5 +1,9 @@
 import { request, requestFormData } from "@alphatrade/shared/api";
-import type { LocalizedProductValues, ProductImageAsset, LocalizedCategoryValues } from "@alphatrade/shared";
+import type {
+  LocalizedProductValues,
+  ProductImageAsset,
+  LocalizedCategoryValues,
+} from "@alphatrade/shared";
 
 export type AdminProductDetail = {
   id: number;
@@ -30,46 +34,76 @@ export type AdminProductDetail = {
 };
 
 export type StagedProductUpload = { id: string; url: string; mimeType: string; size: number };
-export type AdminProductListResponse = { items: AdminProductDetail[]; page: number; limit: number; totalCount: number; nextPage: number | null };
+export type AdminProductListResponse = {
+  items: AdminProductDetail[];
+  page: number;
+  limit: number;
+  totalCount: number;
+  nextPage: number | null;
+};
 
 export function upsertProduct(product: {
-  sku: string; name: string; description?: string; category: string;
-  pack: string; price: number; stock: number; show_stock_to_buyers?: boolean;
+  sku: string;
+  name: string;
+  description?: string;
+  category: string;
+  pack: string;
+  price: number;
+  stock: number;
+  show_stock_to_buyers?: boolean;
   image_url?: string;
-  image_urls?: string[]; staged_upload_ids?: string[]; expected_updated_at?: string;
+  image_urls?: string[];
+  staged_upload_ids?: string[];
+  expected_updated_at?: string;
   localized?: LocalizedProductValues;
 }) {
-  return request<{ ok: boolean; product: { id: number; imageAssets: ProductImageAsset[] } }>("/admin/products", {
-    method: "POST",
-    body: JSON.stringify(product),
-  });
+  return request<{ ok: boolean; product: { id: number; imageAssets: ProductImageAsset[] } }>(
+    "/admin/products",
+    {
+      method: "POST",
+      body: JSON.stringify(product),
+    },
+  );
 }
 
-export function bulkImportProducts(products: Array<{
-  sku: string; name: string; category: string;
-  pack: string; price: number; stock: number;
-}>) {
+export function bulkImportProducts(
+  products: Array<{
+    sku: string;
+    name: string;
+    category: string;
+    pack: string;
+    price: number;
+    stock: number;
+  }>,
+) {
   return request<{ ok: boolean; count: number }>("/admin/catalog", {
     method: "PUT",
     body: JSON.stringify({ products }),
   });
 }
 
-export async function uploadProductImage(file: File, signal?: AbortSignal): Promise<{ ok: boolean; urls: string[]; uploads: StagedProductUpload[] }> {
+export async function uploadProductImage(
+  file: File,
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; urls: string[]; uploads: StagedProductUpload[] }> {
   const formData = new FormData();
   formData.append("file", file);
   return requestFormData("/admin/upload/product-image", formData, { signal });
 }
 
-export async function uploadProductImages(files: File[], signal?: AbortSignal): Promise<{ ok: boolean; urls: string[]; uploads: StagedProductUpload[] }> {
+export async function uploadProductImages(
+  files: File[],
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; urls: string[]; uploads: StagedProductUpload[] }> {
   const formData = new FormData();
-  files.forEach(file => formData.append("files", file));
+  files.forEach((file) => formData.append("files", file));
   return requestFormData("/admin/upload/product-images", formData, { signal });
 }
 
 export function releaseProductUploads(uploadIds: string[]) {
   return request<{ ok: boolean; released: number }>("/admin/upload/product-images/release", {
-    method: "POST", body: JSON.stringify({ upload_ids: uploadIds }),
+    method: "POST",
+    body: JSON.stringify({ upload_ids: uploadIds }),
   });
 }
 
@@ -77,8 +111,21 @@ export function getProductDetail(productId: number, signal?: AbortSignal) {
   return request<AdminProductDetail>(`/admin/products/${productId}`, { signal });
 }
 
-export function listAdminProducts(filters: { page?: number; search?: string; category?: string; inStock?: boolean; activity?: "active" | "archived" | "all" } = {}, signal?: AbortSignal) {
-  const params = new URLSearchParams({ page: String(filters.page ?? 1), limit: "10", activity: filters.activity ?? "active" });
+export function listAdminProducts(
+  filters: {
+    page?: number;
+    search?: string;
+    category?: string;
+    inStock?: boolean;
+    activity?: "active" | "archived" | "all";
+  } = {},
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    page: String(filters.page ?? 1),
+    limit: "10",
+    activity: filters.activity ?? "active",
+  });
   if (filters.search) params.set("search", filters.search);
   if (filters.category) params.set("category", filters.category);
   if (filters.inStock) params.set("in_stock", "true");
@@ -86,36 +133,63 @@ export function listAdminProducts(filters: { page?: number; search?: string; cat
 }
 
 export function checkSkuAvailability(sku: string, signal?: AbortSignal) {
-  return request<{ available: boolean }>(`/admin/products/sku-availability?sku=${encodeURIComponent(sku)}`, { signal });
+  return request<{ available: boolean }>(
+    `/admin/products/sku-availability?sku=${encodeURIComponent(sku)}`,
+    { signal },
+  );
 }
 
-export function patchProduct(productId: number, updates: {
-  name?: string; description?: string; category?: string; pack?: string;
-  price?: number; stock?: number; show_stock_to_buyers?: boolean; image_url?: string;
-  image_urls?: string[]; staged_upload_ids?: string[];
-  expected_updated_at?: string;
-  localized?: LocalizedProductValues;
-}) {
+export function patchProduct(
+  productId: number,
+  updates: {
+    name?: string;
+    description?: string;
+    category?: string;
+    pack?: string;
+    price?: number;
+    stock?: number;
+    show_stock_to_buyers?: boolean;
+    image_url?: string;
+    image_urls?: string[];
+    staged_upload_ids?: string[];
+    expected_updated_at?: string;
+    localized?: LocalizedProductValues;
+  },
+) {
   return request<{ ok: boolean; product: AdminProductDetail }>(`/admin/products/${productId}`, {
     method: "PATCH",
     body: JSON.stringify(updates),
   });
 }
 
-export function queueImageEnhancements(productId: number, options: { image_ids?: number[]; force?: boolean } = {}) {
-  return request<{ ok: boolean; queued: number; message?: string; items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`, {
-    method: "POST", body: JSON.stringify(options),
-  });
+export function queueImageEnhancements(
+  productId: number,
+  options: { image_ids?: number[]; force?: boolean } = {},
+) {
+  return request<{ ok: boolean; queued: number; message?: string; items: ProductImageAsset[] }>(
+    `/admin/products/${productId}/image-enhancements`,
+    {
+      method: "POST",
+      body: JSON.stringify(options),
+    },
+  );
 }
 
 export function getImageEnhancements(productId: number, signal?: AbortSignal) {
-  return request<{ items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements`, { signal });
+  return request<{ items: ProductImageAsset[] }>(
+    `/admin/products/${productId}/image-enhancements`,
+    { signal },
+  );
 }
 
 export function updateProductStatus(productId: number, active: boolean, reason?: string) {
-  return request<{ ok: boolean; product: AdminProductDetail }>(`/admin/products/${productId}/status`, {
-    method: "PATCH", body: JSON.stringify({ active, ...(reason ? { reason } : {}) }),
-  });
+  return request<{ ok: boolean; product: AdminProductDetail }>(
+    `/admin/products/${productId}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ active, ...(reason ? { reason } : {}) }),
+    },
+  );
 }
 
 export function reviewImageEnhancements(
@@ -127,17 +201,42 @@ export function reviewImageEnhancements(
     job_id_by_image_id?: Record<number, number>;
   },
 ) {
-  return request<{ ok: boolean; items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements/review`, {
-    method: "POST", body: JSON.stringify({ image_ids: imageIds, decision, ...expected }),
-  });
+  return request<{ ok: boolean; items: ProductImageAsset[] }>(
+    `/admin/products/${productId}/image-enhancements/review`,
+    {
+      method: "POST",
+      body: JSON.stringify({ image_ids: imageIds, decision, ...expected }),
+    },
+  );
 }
 
-export type ProductCategory = { id: number; name: string; localized?: LocalizedCategoryValues | null; sortOrder: number; active: boolean };
+export type ProductCategory = {
+  id: number;
+  name: string;
+  localized?: LocalizedCategoryValues | null;
+  sortOrder: number;
+  active: boolean;
+};
 
-export const listCategories = () => request<ProductCategory[]>("/admin/categories");
-export const createCategory = (name: string, localized?: LocalizedCategoryValues) => request<{ ok: boolean; category: ProductCategory }>("/admin/categories", {
-  method: "POST", body: JSON.stringify({ name, localized }),
-});
-export const updateCategory = (id: number, updates: { name?: string; sort_order?: number; active?: boolean; localized?: LocalizedCategoryValues }) => request<{ ok: boolean }>(`/admin/categories/${id}`, {
-  method: "PATCH", body: JSON.stringify(updates),
-});
+export const listCategories = (signal?: AbortSignal) =>
+  signal
+    ? request<ProductCategory[]>("/admin/categories", { signal })
+    : request<ProductCategory[]>("/admin/categories");
+export const createCategory = (name: string, localized?: LocalizedCategoryValues) =>
+  request<{ ok: boolean; category: ProductCategory }>("/admin/categories", {
+    method: "POST",
+    body: JSON.stringify({ name, localized }),
+  });
+export const updateCategory = (
+  id: number,
+  updates: {
+    name?: string;
+    sort_order?: number;
+    active?: boolean;
+    localized?: LocalizedCategoryValues;
+  },
+) =>
+  request<{ ok: boolean }>(`/admin/categories/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(updates),
+  });

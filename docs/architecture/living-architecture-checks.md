@@ -15,17 +15,17 @@ with a historical test count or a production screenshot.
 
 ## 1. Required checks by change type
 
-| Change | Minimum checks | Documents to review |
-| --- | --- | --- |
-| Any tracked Markdown | `npm run check:docs` | [Documentation handbook](../README.md) index and affected current/historical classification |
-| FastAPI route or schema | OpenAPI export, `npm run check:api-contract`, backend tests | [API guide](../API.md), [project features](../PROJECT_FEATURES.md), evidence index |
-| Migration or database invariant | Derived-head check, backend reliability tests, integration tests | Reliability, deployment, architecture understanding/evidence |
-| Module import or ownership | Architecture test file | Architecture understanding, evidence, modular closeout if historical context changes |
-| Order transition or inventory effect | Backend unit plus PostgreSQL integration | Project features, API guide, reliability, architecture model |
-| Worker, queue, retry, lease, or cleanup | Worker/unit plus integration tests | Reliability, debugging, architecture model, deployment |
-| Auth policy, OTP, JWT, provider, or shutdown | Auth typecheck/tests and backend auth tests | API, registration, reliability, architecture evidence |
-| Frontend root or shared API errors | Shared and all affected SPA tests/builds | Project features, reliability, architecture understanding |
-| CI/CD, Compose, Nginx, or rollback | Workflow/config review, build, Compose validation | Deployment, runner operations, reliability, architecture model |
+| Change                                       | Minimum checks                                                   | Documents to review                                                                         |
+| -------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Any tracked Markdown                         | `npm run check:docs`                                             | [Documentation handbook](../README.md) index and affected current/historical classification |
+| FastAPI route or schema                      | OpenAPI export, `npm run check:api-contract`, backend tests      | [API guide](../API.md), [project features](../PROJECT_FEATURES.md), evidence index          |
+| Migration or database invariant              | Derived-head check, backend reliability tests, integration tests | Reliability, deployment, architecture understanding/evidence                                |
+| Module import or ownership                   | Architecture test file                                           | Architecture understanding, evidence, modular closeout if historical context changes        |
+| Order transition or inventory effect         | Backend unit plus PostgreSQL integration                         | Project features, API guide, reliability, architecture model                                |
+| Worker, queue, retry, lease, or cleanup      | Worker/unit plus integration tests                               | Reliability, debugging, architecture model, deployment                                      |
+| Auth policy, OTP, JWT, provider, or shutdown | Auth typecheck/tests and backend auth tests                      | API, registration, reliability, architecture evidence                                       |
+| Frontend root or shared API errors           | Shared and all affected SPA tests/builds                         | Project features, reliability, architecture understanding                                   |
+| CI/CD, Compose, Nginx, or rollback           | Workflow/config review, build, Compose validation                | Deployment, runner operations, reliability, architecture model                              |
 
 ## 2. Documentation and migration baseline
 
@@ -80,15 +80,15 @@ npm run test:auth
 
 The source invariants behind these checks are:
 
-| Invariant | Controlling source |
-| --- | --- |
-| FastAPI root has no worker loops | [FastAPI composition root](../../backend/app/main.py) |
-| One worker supervises outbox, catalog-analytics retention, paginated feedback-artifact cleanup, product image, media, upload cleanup, reservation expiry, invoice cleanup, and bounded mail-transaction retention cleanup | [Worker composition root](../../backend/app/worker.py) |
-| Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable | [Notification outbox](../../backend/app/modules/notifications/outbox.py) |
-| Pool/connect/command/readiness timeouts are explicit | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
-| RustFS requests have bounded SDK timeouts and attempts | [Object storage](../../backend/app/platform/storage/object_storage.py) |
-| FastAPI, worker, and auth service release resources on shutdown | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [auth lifecycle](../../auth-service/src/server-lifecycle.ts) |
-| Production grants 30 seconds for service shutdown | [Production Compose](../../docker-compose.prod.yml) |
+| Invariant                                                                                                                                                                                                                 | Controlling source                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FastAPI root has no worker loops                                                                                                                                                                                          | [FastAPI composition root](../../backend/app/main.py)                                                                                                                       |
+| One worker supervises outbox, catalog-analytics retention, paginated feedback-artifact cleanup, product image, media, upload cleanup, reservation expiry, invoice cleanup, and bounded mail-transaction retention cleanup | [Worker composition root](../../backend/app/worker.py)                                                                                                                      |
+| Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable                                                                                                                        | [Notification outbox](../../backend/app/modules/notifications/outbox.py)                                                                                                    |
+| Pool/connect/command/readiness timeouts are explicit                                                                                                                                                                      | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
+| RustFS requests have bounded SDK timeouts and attempts                                                                                                                                                                    | [Object storage](../../backend/app/platform/storage/object_storage.py)                                                                                                      |
+| FastAPI, worker, and auth service release resources on shutdown                                                                                                                                                           | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [auth lifecycle](../../auth-service/src/server-lifecycle.ts)                         |
+| Production grants 30 seconds for service shutdown                                                                                                                                                                         | [Production Compose](../../docker-compose.prod.yml)                                                                                                                         |
 
 ## 5. Order and transaction gate
 
@@ -171,14 +171,14 @@ Record the source date and commit beside any count placed in a report.
 
 ## 8. Test-layer and release gate
 
-| Gate | Scope |
-| --- | --- |
-| `npm run test` | Backend non-integration, shared, three SPAs, auth typecheck/tests |
-| `npm run test:coverage` | Backend and package floors; changed-line coverage when `origin/main` is available |
-| `npm run test:integration` | Disposable/current PostgreSQL schema, constraints, concurrency, durable queues |
-| `npm run test:e2e` | Isolated Compose services and stateful browser journeys |
-| `npm run test:operational` | Backup/restore and migrate-to-derived-head drill |
-| `npm run test:ci` | Complete local documentation, build, coverage, integration, and E2E gate |
+| Gate                       | Scope                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| `npm run test`             | Backend non-integration, shared, three SPAs, auth typecheck/tests                 |
+| `npm run test:coverage`    | Backend and package floors; changed-line coverage when `origin/main` is available |
+| `npm run test:integration` | Disposable/current PostgreSQL schema, constraints, concurrency, durable queues    |
+| `npm run test:e2e`         | Isolated Compose services and stateful browser journeys                           |
+| `npm run test:operational` | Backup/restore and migrate-to-derived-head drill                                  |
+| `npm run test:ci`          | Complete local documentation, build, coverage, integration, and E2E gate          |
 
 Fast GitHub CI intentionally runs unit/typecheck/build/documentation/API/Compose
 checks on `alphatrade-ci`. The separate `Release Gate` runs Docker-backed

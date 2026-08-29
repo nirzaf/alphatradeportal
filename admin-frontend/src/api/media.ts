@@ -23,8 +23,12 @@ export function listMediaAssets(params: ListMediaParams = {}, signal?: AbortSign
 
 export function uploadMediaFiles(files: File[], signal?: AbortSignal) {
   const formData = new FormData();
-  files.forEach(file => formData.append("files", file));
-  return requestFormData<{ ok: boolean; items: MediaAssetItem[] }>("/admin/media/upload", formData, { signal });
+  files.forEach((file) => formData.append("files", file));
+  return requestFormData<{ ok: boolean; items: MediaAssetItem[] }>(
+    "/admin/media/upload",
+    formData,
+    { signal },
+  );
 }
 
 export function getMediaAsset(id: number, signal?: AbortSignal) {
@@ -62,7 +66,12 @@ export function reviewMediaEnhancement(
 }
 
 export function syncCatalogMedia() {
-  return request<{ ok: boolean; syncedCount: number; skippedCount: number; totalMediaCount: number }>("/admin/media/sync", {
+  return request<{
+    ok: boolean;
+    syncedCount: number;
+    skippedCount: number;
+    totalMediaCount: number;
+  }>("/admin/media/sync", {
     method: "POST",
   });
 }

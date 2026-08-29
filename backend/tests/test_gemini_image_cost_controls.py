@@ -1,11 +1,10 @@
-import io
 import base64
+import io
 
 import pytest
-from PIL import Image
-
 from app.platform.storage import gemini_image
 from app.platform.storage.gemini_image import GeminiImageProviderError
+from PIL import Image
 
 
 class InlineData:
@@ -178,7 +177,9 @@ def test_extract_image_accepts_base64_and_rejects_invalid_or_missing_images():
     inline = type("Inline", (), {"data": encoded})()
     part = type("Part", (), {"inline_data": inline})()
     content = type("Content", (), {"parts": [part]})()
-    response = type("Response", (), {"candidates": [type("Candidate", (), {"content": content})()]})()
+    response = type(
+        "Response", (), {"candidates": [type("Candidate", (), {"content": content})()]}
+    )()
     assert gemini_image._extract_image(response) == b"encoded-image"
 
     inline.data = "not-valid-base64"

@@ -3,6 +3,7 @@
 Revision ID: 037_feedback_artifact_retention
 Revises: 036_feedback_artifacts
 """
+
 from collections.abc import Sequence
 
 from alembic import op
@@ -23,7 +24,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("UPDATE feedback_entries SET artifact_status='legacy_missing' WHERE artifact_status='expired'")
+    op.execute(
+        "UPDATE feedback_entries SET artifact_status='legacy_missing' WHERE artifact_status='expired'"
+    )
     op.drop_constraint("valid_feedback_artifact_status", "feedback_entries", type_="check")
     op.create_check_constraint(
         "valid_feedback_artifact_status",

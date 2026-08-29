@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from app.runtime_smoke import RUNTIME_MODULES, verify_runtime_imports
 
 

@@ -18,7 +18,9 @@ from app.platform.observability.observability import log_event
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
 
 
-@router.post("/events", response_model=CatalogAnalyticsAccepted, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/events", response_model=CatalogAnalyticsAccepted, status_code=status.HTTP_202_ACCEPTED
+)
 async def ingest_catalog_events(
     body: CatalogAnalyticsBatch,
     request: Request,
@@ -31,13 +33,25 @@ async def ingest_catalog_events(
 
     product_ids = {event.product_id for event in body.events if event.product_id is not None}
     if product_ids:
-        known_ids = set((await db.execute(select(Product.id).where(Product.id.in_(product_ids)))).scalars().all())
+        known_ids = set(
+            (await db.execute(select(Product.id).where(Product.id.in_(product_ids))))
+            .scalars()
+            .all()
+        )
         missing_ids = product_ids - known_ids
         if missing_ids:
             raise HTTPException(status_code=422, detail="Unknown product ID")
 
     existing_ids = set(
-        (await db.execute(select(CatalogAnalyticsEvent.event_id).where(CatalogAnalyticsEvent.event_id.in_(event_ids)))).scalars().all()
+        (
+            await db.execute(
+                select(CatalogAnalyticsEvent.event_id).where(
+                    CatalogAnalyticsEvent.event_id.in_(event_ids)
+                )
+            )
+        )
+        .scalars()
+        .all()
     )
     rows = [
         {
@@ -57,7 +71,11 @@ async def ingest_catalog_events(
         if event.event_id not in existing_ids
     ]
     if rows:
-        await db.execute(insert(CatalogAnalyticsEvent).values(rows).on_conflict_do_nothing(index_elements=["event_id"]))
+        await db.execute(
+            insert(CatalogAnalyticsEvent)
+            .values(rows)
+            .on_conflict_do_nothing(index_elements=["event_id"])
+        )
     log_event(
         action="catalog.analytics.events_accepted",
         status=202,

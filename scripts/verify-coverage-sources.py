@@ -52,12 +52,15 @@ def changed_files() -> set[str]:
         "diff", "--cached", "--name-status"
     )
     paths |= git_lines("ls-files", "--others", "--exclude-standard")
-    if subprocess.run(
-        ["git", "rev-parse", "--verify", "origin/main"],
-        cwd=REPOSITORY_ROOT,
-        check=False,
-        capture_output=True,
-    ).returncode == 0:
+    if (
+        subprocess.run(
+            ["git", "rev-parse", "--verify", "origin/main"],
+            cwd=REPOSITORY_ROOT,
+            check=False,
+            capture_output=True,
+        ).returncode
+        == 0
+    ):
         paths |= changed_tracked_files("diff", "--name-status", "origin/main...HEAD")
     return paths
 
@@ -70,7 +73,9 @@ def requires_coverage(path: str) -> bool:
     # components rather than importing a module that binds a real port.
     is_tested_bootstrap = (
         Path(path).name == "main.tsx"
-        and path.startswith(("buyers-frontend/src/", "admin-frontend/src/", "super-admin-frontend/src/"))
+        and path.startswith(
+            ("buyers-frontend/src/", "admin-frontend/src/", "super-admin-frontend/src/")
+        )
     ) or path in {"auth-service/src/auth.ts", "auth-service/src/server.ts"}
     is_excluded = (
         "/tests/" in path
@@ -93,12 +98,17 @@ def covered_files(report_paths: list[Path]) -> set[str]:
             filename = class_node.attrib.get("filename")
             if not filename:
                 continue
-            candidates = [*(source / filename for source in sources), REPOSITORY_ROOT / filename]
+            candidates = [
+                *(source / filename for source in sources),
+                REPOSITORY_ROOT / filename,
+            ]
             for candidate in candidates:
                 if not candidate.exists():
                     continue
                 try:
-                    covered.add(candidate.resolve().relative_to(REPOSITORY_ROOT).as_posix())
+                    covered.add(
+                        candidate.resolve().relative_to(REPOSITORY_ROOT).as_posix()
+                    )
                     break
                 except ValueError:
                     continue
@@ -111,15 +121,20 @@ def main() -> int:
         print("usage: verify-coverage-sources.py COBERTURA_XML...", file=sys.stderr)
         return 2
     missing = sorted(
-        path for path in changed_files()
+        path
+        for path in changed_files()
         if requires_coverage(path) and path not in covered_files(reports)
     )
     if missing:
-        print("Changed executable files missing from coverage reports:", file=sys.stderr)
+        print(
+            "Changed executable files missing from coverage reports:", file=sys.stderr
+        )
         for path in missing:
             print(f"  {path}", file=sys.stderr)
         return 1
-    print("Every changed executable Python/TypeScript source file is represented in coverage.")
+    print(
+        "Every changed executable Python/TypeScript source file is represented in coverage."
+    )
     return 0
 
 

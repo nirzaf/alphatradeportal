@@ -16,7 +16,6 @@ from app.platform.database.database import get_db
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 
-
 router = APIRouter(prefix="/api/v1/webhooks", tags=["provider-webhooks"])
 
 

@@ -6,22 +6,21 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
-from app.platform.concurrency import run_cpu_bound
 
 from app.modules.media.public import (
     claim_archived_invoice_cache_assets,
     claim_pending_invoice_cache_assets,
     finalize_invoice_cache_batch,
     mark_invoice_cache_deleted,
-    mark_invoice_cache_pending,
     restore_archived_invoice_cache_asset,
 )
+from app.modules.orders.invoice_generator import generate_order_invoice_pdf, invoice_render_inputs
+from app.modules.orders.models import Order, OrderItem
+from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import async_session
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.storage.object_storage import delete_storage_object, get_s3_client
-from app.modules.orders.invoice_generator import generate_order_invoice_pdf, invoice_render_inputs
-from app.modules.orders.models import Order, OrderItem
 
 
 async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> int:
@@ -35,9 +34,9 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
     items_by_order_id: dict[int, list[OrderItem]] = defaultdict(list)
     if claim_asset_ids:
         claimed_orders = list(
-            (
-                await db.execute(select(Order).where(Order.invoice_asset_id.in_(claim_asset_ids)))
-            ).scalars().all()
+            (await db.execute(select(Order).where(Order.invoice_asset_id.in_(claim_asset_ids))))
+            .scalars()
+            .all()
         )
         orders_by_asset_id = {
             int(order.invoice_asset_id): order
@@ -53,7 +52,9 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
                         .where(OrderItem.order_id.in_(order_ids))
                         .order_by(OrderItem.order_id, OrderItem.product_id, OrderItem.id)
                     )
-                ).scalars().all()
+                )
+                .scalars()
+                .all()
             )
             for item in claimed_items:
                 items_by_order_id[item.order_id].append(item)
@@ -110,7 +111,9 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
                     .with_for_update()
                     .execution_options(populate_existing=True)
                 )
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         }
 
     active_sizes: dict[int, int] = {}

@@ -3,6 +3,7 @@
 Owns availability checking, reservation, release, physical deduction,
 and reservation expiry sweep for products.
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -10,13 +11,11 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from app.modules.catalog.public import Product
+from app.platform.observability.observability import log_event
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.platform.observability.observability import log_event
-from app.modules.catalog.public import Product
-from app.modules.inventory.models import StockAdjustment
 
 
 @dataclass
@@ -32,10 +31,7 @@ async def lock_and_validate_products_for_order(
     """Lock products in ascending ID order, validate constraints, calculate totals, and return order items data."""
     product_ids = sorted({item.product_id for item in items})
     result = await db.execute(
-        select(Product)
-        .where(Product.id.in_(product_ids))
-        .order_by(Product.id)
-        .with_for_update()
+        select(Product).where(Product.id.in_(product_ids)).order_by(Product.id).with_for_update()
     )
     products = {product.id: product for product in result.scalars().all()}
 
@@ -99,27 +95,31 @@ async def lock_and_validate_products_for_order(
 
         expected_price = getattr(item, "expected_unit_price", None)
         if expected_price is not None and Decimal(str(expected_price)) != product.price:
-            price_warnings.append({
-                "product_id": product.id,
-                "name": product.name,
-                "expected": str(expected_price),
-                "current": str(product.price),
-            })
+            price_warnings.append(
+                {
+                    "product_id": product.id,
+                    "name": product.name,
+                    "expected": str(expected_price),
+                    "current": str(product.price),
+                }
+            )
 
         line_total = (product.price * item.quantity).quantize(Decimal("0.01"))
         total += line_total
         total_items += item.quantity
-        order_items_data.append({
-            "product_id": product.id,
-            "sku": product.sku,
-            "product_name": product.name,
-            "pack": product.pack,
-            "quantity": item.quantity,
-            "unit_price": product.price,
-            "original_price": product.old_price,
-            "line_total": line_total,
-            "fulfilled_quantity": 0,
-        })
+        order_items_data.append(
+            {
+                "product_id": product.id,
+                "sku": product.sku,
+                "product_name": product.name,
+                "pack": product.pack,
+                "quantity": item.quantity,
+                "unit_price": product.price,
+                "original_price": product.old_price,
+                "line_total": line_total,
+                "fulfilled_quantity": 0,
+            }
+        )
 
     return products, total, total_items, order_items_data, price_warnings
 
@@ -156,7 +156,9 @@ async def apply_transition_stock_effects(
     if not (releases_reservation or deducts_on_hand):
         return
 
-    product_ids = sorted({item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items})
+    product_ids = sorted(
+        {item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items}
+    )
     if not product_ids:
         return
 
@@ -168,7 +170,11 @@ async def apply_transition_stock_effects(
     for item in items:
         p_id = item.product_id if hasattr(item, "product_id") else item["product_id"]
         qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
-        raw_fulfilled = item.fulfilled_quantity if hasattr(item, "fulfilled_quantity") else item.get("fulfilled_quantity")
+        raw_fulfilled = (
+            item.fulfilled_quantity
+            if hasattr(item, "fulfilled_quantity")
+            else item.get("fulfilled_quantity")
+        )
         fulfilled = raw_fulfilled if raw_fulfilled is not None else 0
         product = products.get(p_id)
         if product is None:
@@ -228,14 +234,21 @@ async def adjust_stock_for_decision_override(
     if not enable_inventory or (previous, decision) != ("rejected", "approved"):
         return
 
-    product_ids = sorted({item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items})
+    product_ids = sorted(
+        {item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items}
+    )
     products = {
         product.id: product
         for product in (
             await db.execute(
-                select(Product).where(Product.id.in_(product_ids)).order_by(Product.id).with_for_update()
+                select(Product)
+                .where(Product.id.in_(product_ids))
+                .order_by(Product.id)
+                .with_for_update()
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     }
     reserved_quantities: dict[int, int] = defaultdict(int)
     for item in items:
@@ -244,8 +257,7 @@ async def adjust_stock_for_decision_override(
         reserved_quantities[p_id] += qty
 
     insufficient = any(
-        products.get(product_id) is None
-        or quantity > products[product_id].available_stock
+        products.get(product_id) is None or quantity > products[product_id].available_stock
         for product_id, quantity in reserved_quantities.items()
     )
     if insufficient:
@@ -263,17 +275,23 @@ async def release_reservations_for_items(
     """Release reserved stock for a batch of order items."""
     if not enable_inventory:
         return
-    product_ids = sorted({item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items})
+    product_ids = sorted(
+        {item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items}
+    )
     if not product_ids:
         return
     locked_products = (
-        await db.execute(
-            select(Product)
-            .where(Product.id.in_(product_ids))
-            .order_by(Product.id)
-            .with_for_update()
+        (
+            await db.execute(
+                select(Product)
+                .where(Product.id.in_(product_ids))
+                .order_by(Product.id)
+                .with_for_update()
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     products = {product.id: product for product in locked_products}
 
     for item in items:

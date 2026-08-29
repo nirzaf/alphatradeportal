@@ -47,7 +47,7 @@ describe("test OTP tracing", () => {
 
   it("can append a compact event to a provided log file", () => {
     const file = join(tmpdir(), `otp-trace-${randomUUID()}.log`);
-    writeFileSync(file, "{\"event\":\"noise\"}\n", "utf8");
+    writeFileSync(file, '{"event":"noise"}\n', "utf8");
     const before = readFileSync(file, "utf8");
     traceTestOtp(
       { environment: "test", enabled: true, logPath: file },
@@ -76,9 +76,17 @@ describe("test OTP tracing", () => {
   });
 
   it("refuses to expose codes in production even if enabled", () => {
-    assert.throws(() => traceTestOtp(
-      { environment: "production", enabled: true },
-      { purpose: "super-admin-email-verification", recipient: "root@example.test", code: "123456" },
-    ), /forbidden in production/);
+    assert.throws(
+      () =>
+        traceTestOtp(
+          { environment: "production", enabled: true },
+          {
+            purpose: "super-admin-email-verification",
+            recipient: "root@example.test",
+            code: "123456",
+          },
+        ),
+      /forbidden in production/,
+    );
   });
 });

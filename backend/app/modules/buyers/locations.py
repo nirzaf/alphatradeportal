@@ -8,8 +8,8 @@ are rejected instead of being stored verbatim.
 """
 
 import json
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 _LOCATION_DATA_PATH = Path(__file__).resolve().parent / "location_data.json"
 

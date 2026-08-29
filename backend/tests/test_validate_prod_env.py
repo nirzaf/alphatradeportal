@@ -1,6 +1,6 @@
-import pytest
 from pathlib import Path
-from scripts.validate_prod_env import validate_production_env, is_placeholder, parse_env_file
+
+from scripts.validate_prod_env import is_placeholder, validate_production_env
 
 
 def test_is_placeholder():

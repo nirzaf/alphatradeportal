@@ -22,9 +22,7 @@ describe("Admin user manual", () => {
 
     expect(screen.getByTestId("admin-user-manual")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "User manual" })).toBeTruthy();
-    expect(
-      screen.getByLabelText("Overview and daily triage — Screen reference"),
-    ).toBeTruthy();
+    expect(screen.getByLabelText("Overview and daily triage — Screen reference")).toBeTruthy();
     expect(
       screen
         .getByRole("button", { name: /Overview and daily triage/ })
@@ -35,17 +33,13 @@ describe("Admin user manual", () => {
   it("opens a topic and links the operator to its live section", () => {
     const { onNavigate } = renderManual();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Review and manage buyers/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Review and manage buyers/ }));
     expect(
       screen
         .getByRole("button", { name: /Review and manage buyers/ })
         .getAttribute("aria-expanded"),
     ).toBe("true");
-    expect(
-      screen.getByLabelText("Review and manage buyers — Screen reference"),
-    ).toBeTruthy();
+    expect(screen.getByLabelText("Review and manage buyers — Screen reference")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Open section/ }));
     expect(onNavigate).toHaveBeenCalledWith("buyers");
@@ -54,9 +48,7 @@ describe("Admin user manual", () => {
   it("keeps the security topic in the manual without navigating away", () => {
     const { onNavigate } = renderManual();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Security and safe operations/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Security and safe operations/ }));
     expect(screen.getByText("Protected workspace")).toBeTruthy();
     expect(onNavigate).not.toHaveBeenCalled();
   });

@@ -3,10 +3,10 @@
 Revision ID: 029_localized_search_indexes
 Revises: 028_localized_sms_outbox
 """
+
 from collections.abc import Sequence
 
 from alembic import op
-
 
 revision = "029_localized_search_indexes"
 down_revision = "028_localized_sms_outbox"

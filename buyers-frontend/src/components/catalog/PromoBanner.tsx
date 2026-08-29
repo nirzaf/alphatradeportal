@@ -33,14 +33,25 @@ export function PromoBanner({
     if (!node || typeof IntersectionObserver === "undefined") return;
     const storageKey = `atc.buyer.analytics.promo.${campaignType}`;
     let seen = false;
-    try { seen = sessionStorage.getItem(storageKey) === "1"; } catch {}
+    try {
+      seen = sessionStorage.getItem(storageKey) === "1";
+    } catch {
+      // Impression tracking must not affect banner rendering.
+    }
     if (seen) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries[0]?.isIntersecting || entries[0].intersectionRatio < 0.5) return;
-      try { sessionStorage.setItem(storageKey, "1"); } catch {}
-      trackCatalogEvent("promo_impression", { metadata: { campaignType } });
-      observer.disconnect();
-    }, { threshold: 0.5 });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting || entries[0].intersectionRatio < 0.5) return;
+        try {
+          sessionStorage.setItem(storageKey, "1");
+        } catch {
+          // Impression tracking is best effort.
+        }
+        trackCatalogEvent("promo_impression", { metadata: { campaignType } });
+        observer.disconnect();
+      },
+      { threshold: 0.5 },
+    );
     observer.observe(node);
     return () => observer.disconnect();
   }, [campaignType]);
@@ -108,9 +119,7 @@ export function PromoBanner({
               {(linkUrl || onCtaClick) && (
                 <div className="pt-2">
                   {linkUrl ? (
-                    <span
-                      className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-xl bg-white text-ink hover:bg-slate-100 text-xs font-bold transition-[background-color,color,box-shadow,transform] shadow-md cursor-pointer select-none"
-                    >
+                    <span className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-xl bg-white text-ink hover:bg-slate-100 text-xs font-bold transition-[background-color,color,box-shadow,transform] shadow-md cursor-pointer select-none">
                       <span>{effectiveCta}</span>
                       <ArrowRight size={14} aria-hidden="true" />
                     </span>

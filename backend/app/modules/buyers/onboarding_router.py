@@ -5,12 +5,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.database.database import get_db
-from app.platform.auth.admin_client import AuthAuditLog
 from app.modules.buyers.locations import validate_sri_lankan_location
 from app.modules.buyers.models import User
 from app.modules.buyers.user_schemas import OnboardingProfile, OnboardingStatus
+from app.platform.auth.admin_client import AuthAuditLog
 from app.platform.auth.jwt_verifier import CurrentIdentity
+from app.platform.database.database import get_db
 from app.platform.notification_hooks import publish_notification
 
 router = APIRouter(prefix="/api/v1/onboarding", tags=["onboarding"])
@@ -46,8 +46,14 @@ async def create_profile(
     auth_user_id = identity.get("sub")
     email = identity.get("contact_email")
     phone = identity.get("phone_number")
-    if not isinstance(auth_user_id, str) or not isinstance(phone, str) or identity.get("phone_number_verified") is not True:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PHONE_VERIFICATION_REQUIRED")
+    if (
+        not isinstance(auth_user_id, str)
+        or not isinstance(phone, str)
+        or identity.get("phone_number_verified") is not True
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="PHONE_VERIFICATION_REQUIRED"
+        )
     try:
         norm_province, norm_district, norm_city = validate_sri_lankan_location(
             province=body.province,
@@ -55,7 +61,9 @@ async def create_profile(
             city=body.city,
         )
     except ValueError as err:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err)) from err
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err)
+        ) from err
 
     normalized_email = email.strip().lower() if isinstance(email, str) and "@" in email else None
     matching_identity = User.auth_user_id == auth_user_id
@@ -65,7 +73,9 @@ async def create_profile(
     user = existing.scalar_one_or_none()
     if user is not None:
         if user.auth_user_id not in (None, auth_user_id):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Profile already linked")
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Profile already linked"
+            )
         user.auth_user_id = auth_user_id
         return OnboardingStatus(
             status=user.status,
@@ -97,7 +107,9 @@ async def create_profile(
         existing_user = existing.scalar_one_or_none()
         if existing_user is not None:
             if existing_user.auth_user_id not in (None, auth_user_id):
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Profile already linked")
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail="Profile already linked"
+                )
             return OnboardingStatus(
                 status=existing_user.status,
                 profile_required=False,
@@ -106,13 +118,17 @@ async def create_profile(
             )
         raise
 
-    db.add(AuthAuditLog(
-        auth_user_id=auth_user_id,
-        portal_user_id=user.id,
-        event_type="buyer_application_received",
-        outcome="success",
-    ))
-    admin_result = await db.execute(select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active"))
+    db.add(
+        AuthAuditLog(
+            auth_user_id=auth_user_id,
+            portal_user_id=user.id,
+            event_type="buyer_application_received",
+            outcome="success",
+        )
+    )
+    admin_result = await db.execute(
+        select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active")
+    )
     for recipient in admin_result.scalars().all():
         await publish_notification(
             db,

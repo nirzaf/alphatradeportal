@@ -12,7 +12,9 @@ def assignment_value(tree: ast.Module, name: str):
     for node in tree.body:
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            if any(isinstance(target, ast.Name) and target.id == name for target in targets):
+            if any(
+                isinstance(target, ast.Name) and target.id == name for target in targets
+            ):
                 value = node.value
                 if value is not None:
                     return ast.literal_eval(value)
@@ -39,5 +41,9 @@ def migration_head(directory: Path) -> str:
 
 
 if __name__ == "__main__":
-    migrations = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("backend/app/migrations/versions")
+    migrations = (
+        Path(sys.argv[1])
+        if len(sys.argv) > 1
+        else Path("backend/app/migrations/versions")
+    )
     print(migration_head(migrations))

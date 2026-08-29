@@ -8,7 +8,7 @@ describe("CategoryManagerDialog", () => {
 
   it("creates categories and toggles active and disabled rows", () => {
     const onNameChange = vi.fn();
-    const onCreate = vi.fn(event => event.preventDefault());
+    const onCreate = vi.fn((event) => event.preventDefault());
     const onToggle = vi.fn();
     render(
       <LanguageProvider>
@@ -124,6 +124,6 @@ describe("CategoryManagerDialog", () => {
     expect(screen.getByRole("status").textContent).toContain("Loading");
     const savingButtons = screen.getAllByRole("button", { name: "Saving…" });
     expect(savingButtons).toHaveLength(2);
-    savingButtons.forEach(button => expect((button as HTMLButtonElement).disabled).toBe(true));
+    savingButtons.forEach((button) => expect((button as HTMLButtonElement).disabled).toBe(true));
   });
 });

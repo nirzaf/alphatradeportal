@@ -90,7 +90,9 @@ describe("catalog purchase presentation", () => {
         />
       </LanguageProvider>,
     );
-    expect((screen.getByRole("button", { name: /add to cart/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: /add to cart/i }) as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 
   it("advertises responsive card derivatives while retaining the original fallback", () => {
@@ -145,9 +147,15 @@ function CartEdgeHarness({ product: currentProduct }: { product: Product }) {
   return (
     <>
       <output data-testid="edge-quantity">{getProductQty(currentProduct.id)}</output>
-      <button type="button" onClick={() => add(999)}>missing-add</button>
-      <button type="button" onClick={() => decrease(999)}>missing-decrease</button>
-      <button type="button" onClick={() => setProductQty(currentProduct.id, 100)}>set-edge</button>
+      <button type="button" onClick={() => add(999)}>
+        missing-add
+      </button>
+      <button type="button" onClick={() => decrease(999)}>
+        missing-decrease
+      </button>
+      <button type="button" onClick={() => setProductQty(currentProduct.id, 100)}>
+        set-edge
+      </button>
     </>
   );
 }

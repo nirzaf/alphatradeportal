@@ -3,11 +3,11 @@
 Revision ID: 027_localized_notifications
 Revises: 026_localized_catalog_content
 """
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "027_localized_notifications"
 down_revision: Union[str, None] = "026_localized_catalog_content"

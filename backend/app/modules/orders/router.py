@@ -8,41 +8,39 @@
   cannot modify them after submission (§9)
 - Buyer order list and ownership-enforced detail (§9)
 """
+
 import hashlib
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
-from app.platform.concurrency import run_cpu_bound
 
-from app.platform.database.database import get_db
-from app.platform.database.pagination import page_params
-from app.platform.observability.observability import log_event
-from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
-from app.platform.settings.runtime_values import buyer_writes_blocked, get_runtime_values as get_values
-from app.platform.observability.audit import record_event as record_audit_event
-from app.platform.auth.access import require_role
 from app.modules.buyers.public import User
-from app.modules.inventory.public import lock_and_validate_products_for_order, reserve_stock_for_items
+from app.modules.inventory.public import (
+    lock_and_validate_products_for_order,
+    reserve_stock_for_items,
+)
+from app.modules.media.public import get_active_invoice_cache_asset
 from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf, invoice_render_inputs
-from app.modules.media.public import get_active_invoice_cache_asset
-from app.platform.settings.config import settings
-from app.platform.storage.object_storage import read_storage_object
 from app.modules.orders.invoice_tokens import verify_invoice_token
 from app.modules.orders.lifecycle import (
     OrderLifecycleError,
     invoice_is_available,
     transition_order_lifecycle,
 )
-from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
+from app.modules.orders.models import (
+    IdempotencyKey,
+    Order,
+    OrderItem,
+    OrderItemAdjustment,
+    OrderStatusHistory,
+)
 from app.modules.orders.schemas import (
     OrderCancelRequest,
     OrderCreate,
@@ -52,9 +50,19 @@ from app.modules.orders.schemas import (
     OrderItemOut,
     OrderListResponse,
     OrderOut,
-    PriceWarning,
     StatusHistoryOut,
 )
+from app.platform.auth.access import require_role
+from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
+from app.platform.concurrency import run_cpu_bound
+from app.platform.database.database import get_db
+from app.platform.database.pagination import page_params
+from app.platform.observability.audit import record_event as record_audit_event
+from app.platform.observability.observability import log_event
+from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import buyer_writes_blocked
+from app.platform.settings.runtime_values import get_runtime_values as get_values
+from app.platform.storage.object_storage import read_storage_object
 
 router = APIRouter(prefix="/api/v1", tags=["orders"])
 
@@ -87,7 +95,9 @@ async def _invoice_pdf_bytes(db: AsyncSession, order: Order) -> bytes:
                 .where(OrderItem.order_id == order.id)
                 .order_by(OrderItem.product_id, OrderItem.id)
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
     order_snapshot, item_snapshots = invoice_render_inputs(order, items)
     return await run_cpu_bound(generate_order_invoice_pdf, order_snapshot, item_snapshots)
@@ -101,7 +111,9 @@ def _payload_hash(body: OrderCreate) -> str:
                     {
                         "product_id": item.product_id,
                         "quantity": item.quantity,
-                        "expected_unit_price": str(item.expected_unit_price) if item.expected_unit_price is not None else None,
+                        "expected_unit_price": str(item.expected_unit_price)
+                        if item.expected_unit_price is not None
+                        else None,
                     }
                     for item in body.items
                 ),
@@ -109,7 +121,9 @@ def _payload_hash(body: OrderCreate) -> str:
             ),
             "po_reference": body.po_reference,
             "payment_terms": body.payment_terms,
-            "requested_delivery_date": body.requested_delivery_date.isoformat() if body.requested_delivery_date else None,
+            "requested_delivery_date": body.requested_delivery_date.isoformat()
+            if body.requested_delivery_date
+            else None,
         },
         sort_keys=True,
     )
@@ -130,7 +144,10 @@ async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: 
                 body=f"Buyer {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) placed order #{order.order_number} ({total_items} items, LKR {order.total_amount:.2f}).",
                 title_key="notificationNewOrderTitle",
                 body_key="notificationNewOrderBody",
-                variables_json={"orderNumber": order.order_number, "businessName": order.business_name or "Buyer"},
+                variables_json={
+                    "orderNumber": order.order_number,
+                    "businessName": order.business_name or "Buyer",
+                },
                 entity_type="order",
                 entity_id=order.order_number,
             )
@@ -156,7 +173,9 @@ async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: 
             )
 
 
-async def _notify_admins_cancelled_order(db: AsyncSession, order: Order, reason: str | None) -> None:
+async def _notify_admins_cancelled_order(
+    db: AsyncSession, order: Order, reason: str | None
+) -> None:
     admin_result = await db.execute(
         select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active")
     )
@@ -209,7 +228,10 @@ async def _lookup_idempotency(
     if entry is None:
         return None
     if entry.buyer_id != buyer_id:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER",
+        )
     if _is_expired(entry):
         await db.delete(entry)
         await db.flush()
@@ -232,7 +254,9 @@ async def create_order(
     # lazy-loading outside the greenlet context during an idempotency race.
     buyer_id = buyer.id
     if await buyer_writes_blocked(db):
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE"
+        )
     runtime_values = await get_values(db)
     request_hash = _payload_hash(body)
 
@@ -241,9 +265,13 @@ async def create_order(
         if replay is not None:
             return OrderCreateResponse(**replay)
 
-    products, total, total_items, order_items_data, price_warnings = await lock_and_validate_products_for_order(
-        db, body.items, runtime_values
-    )
+    (
+        products,
+        total,
+        total_items,
+        order_items_data,
+        price_warnings,
+    ) = await lock_and_validate_products_for_order(db, body.items, runtime_values)
 
     if price_warnings:
         raise HTTPException(
@@ -340,7 +368,8 @@ async def create_order(
             order_id=order.id,
             response_status=200,
             response_json=response_payload.model_dump(mode="json"),
-            expires_at=datetime.now(timezone.utc) + timedelta(hours=runtime_values["idempotency_ttl_hours"]),
+            expires_at=datetime.now(timezone.utc)
+            + timedelta(hours=runtime_values["idempotency_ttl_hours"]),
         )
         db.add(new_entry)
         try:
@@ -445,7 +474,13 @@ async def list_orders(
         for order in orders_page
     ]
     has_more = page * limit < total
-    return OrderListResponse(orders=orders, page=page, limit=limit, totalCount=total, nextPage=page + 1 if has_more else None)
+    return OrderListResponse(
+        orders=orders,
+        page=page,
+        limit=limit,
+        totalCount=total,
+        nextPage=page + 1 if has_more else None,
+    )
 
 
 async def _get_owned_order(
@@ -563,7 +598,9 @@ async def cancel_order(
 ) -> dict[str, Any]:
     """Allow a buyer to cancel their own order prior to dispatch."""
     if await buyer_writes_blocked(db):
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE"
+        )
     order = await _get_owned_order(db, buyer, order_number, for_update=True)
     if order.status not in ("submitted", "approved", "processing"):
         raise HTTPException(
@@ -590,7 +627,9 @@ async def cancel_order(
         order = transition.order
     except OrderLifecycleError as error:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND if error.code == "ORDER_NOT_FOUND" else status.HTTP_409_CONFLICT,
+            status_code=status.HTTP_404_NOT_FOUND
+            if error.code == "ORDER_NOT_FOUND"
+            else status.HTTP_409_CONFLICT,
             detail={
                 "detail": error.message or error.code,
                 "code": error.code,
@@ -644,7 +683,10 @@ async def download_order_invoice(
 
     if not authorized:
         if not auth_token:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required or valid token needed")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required or valid token needed",
+            )
         identity = await verify_access_token(auth_token)
         user_res = await db.execute(select(User).where(User.auth_user_id == identity.get("sub")))
         user = user_res.scalar_one_or_none()
@@ -681,7 +723,10 @@ async def download_invoice_by_token(
     if not invoice_is_available(order):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not available")
     if claims.get("order_id") != order.id or claims.get("invoice_version") != order.invoice_version:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invoice download link is no longer valid")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invoice download link is no longer valid",
+        )
 
     pdf_bytes = await _invoice_pdf_bytes(db, order)
     return Response(

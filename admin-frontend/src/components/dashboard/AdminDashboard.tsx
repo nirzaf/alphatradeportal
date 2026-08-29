@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { BrowserRouter, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import {
   AsyncButton,
@@ -6,23 +7,14 @@ import {
   IconButton,
   isAbortError,
   localizeErrorCode,
+  queryKeys,
 } from "@alphatrade/shared";
-import type {
-  AdminOrderRow,
-  BuyerRow,
-  Language,
-  PortalData,
-  ProductImageAsset,
-} from "@alphatrade/shared";
+import type { Language, PortalData, ProductImageAsset } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
-import { getBuyers, updateBuyerStatus } from "@/api/buyers";
+import { updateBuyerStatus } from "@/api/buyers";
 import {
   checkSkuAvailability,
   createCategory,
-  getImageEnhancements,
-  getProductDetail,
-  listAdminProducts,
-  listCategories,
   patchProduct,
   queueImageEnhancements,
   releaseProductUploads,
@@ -32,18 +24,17 @@ import {
   upsertProduct,
 } from "@/api/catalog";
 import { uploadMediaFiles } from "@/api/media";
-import type {
-  AdminProductDetail,
-  ProductCategory,
-  StagedProductUpload,
-} from "@/api/catalog";
-import { listAdminOrders } from "@/api/adminOrders";
+import type { AdminProductDetail, ProductCategory, StagedProductUpload } from "@/api/catalog";
+import {
+  useAdminCategories,
+  useAdminCatalog,
+  useAdminBuyers,
+  useAdminImageEnhancements,
+  useAdminOrders,
+  useAdminProduct,
+} from "@/hooks/useAdminData";
 import ProductFormFields from "./ProductFormFields";
-import type {
-  ProductFormErrors,
-  ProductFormField,
-  ProductFormState,
-} from "./ProductFormFields";
+import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import { useLanguage } from "@alphatrade/shared";
 import {
   BarChart3,
@@ -91,13 +82,7 @@ type Props = {
 };
 
 type AdminSection =
-  | "overview"
-  | "orders"
-  | "buyers"
-  | "catalog"
-  | "media"
-  | "manual"
-  | "business-content";
+  "overview" | "orders" | "buyers" | "catalog" | "media" | "manual" | "business-content";
 const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
   overview: loadOverviewSection,
   orders: loadOrdersSection,
@@ -137,16 +122,15 @@ function readAdminQuery(params = new URLSearchParams(window.location.search)) {
     catalogSearch: params.get("catalogSearch") ?? "",
     catalogCategory: params.get("catalogCategory") ?? "",
     catalogStock: params.get("catalogStock") === "in",
-    catalogActivity:
-      (params.get("catalogActivity") as "active" | "archived" | "all") ||
-      "active",
+    catalogActivity: (params.get("catalogActivity") as "active" | "archived" | "all") || "active",
     catalogPage: Number(params.get("catalogPage") ?? "1") || 1,
     productId: Number(params.get("productId") ?? "") || null,
     mediaAssetId: Number(params.get("mediaAssetId") ?? "") || null,
     reviewImageId: Number(params.get("reviewImageId") ?? "") || null,
-    reviewIntent: params.get("reviewIntent") === "approve" || params.get("reviewIntent") === "reject"
-      ? params.get("reviewIntent") as "approve" | "reject"
-      : null,
+    reviewIntent:
+      params.get("reviewIntent") === "approve" || params.get("reviewIntent") === "reject"
+        ? (params.get("reviewIntent") as "approve" | "reject")
+        : null,
   };
 }
 
@@ -163,38 +147,19 @@ function AdminDashboardContent({
   const navigate = useNavigate();
   const location = useLocation();
   const queryState = useMemo(readAdminQuery, []);
+  const queryClient = useQueryClient();
   const [section, setSectionState] = useState<AdminSection>(queryState.section);
   const [buyerSearch, setBuyerSearchState] = useState(queryState.buyerSearch);
   const [buyerStatus, setBuyerStatusState] = useState(queryState.buyerStatus);
-  const [catalogSearch, setCatalogSearchState] = useState(
-    queryState.catalogSearch,
-  );
-  const [catalogCategory, setCatalogCategoryState] = useState(
-    queryState.catalogCategory,
-  );
-  const [catalogStock, setCatalogStockState] = useState(
-    queryState.catalogStock,
-  );
-  const [catalogActivity, setCatalogActivityState] = useState(
-    queryState.catalogActivity,
-  );
+  const [catalogSearch, setCatalogSearchState] = useState(queryState.catalogSearch);
+  const [catalogCategory, setCatalogCategoryState] = useState(queryState.catalogCategory);
+  const [catalogStock, setCatalogStockState] = useState(queryState.catalogStock);
+  const [catalogActivity, setCatalogActivityState] = useState(queryState.catalogActivity);
   const [catalogPage, setCatalogPageState] = useState(queryState.catalogPage);
-  const [selectedProductId, setSelectedProductId] = useState<number | null>(
-    queryState.productId,
-  );
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(queryState.productId);
   const reopenProductIdAfterEdit = useRef<number | null>(null);
-  const [catalogProducts, setCatalogProducts] = useState<AdminProductDetail[]>(
-    [],
-  );
-  const [catalogTotalCount, setCatalogTotalCount] = useState(0);
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const catalogRequestId = useRef(0);
-  const catalogAbortController = useRef<AbortController | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(
-    null,
-  );
-  const [productDetailLoading, setProductDetailLoading] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
   const [productSaving, setProductSaving] = useState(false);
   const [newProduct, setNewProduct] = useState<ProductFormState>({
     sku: "",
@@ -208,54 +173,35 @@ function AdminDashboardContent({
     image_urls: [],
     localized: {},
   });
-  const [productFormErrors, setProductFormErrors] = useState<ProductFormErrors>(
-    {},
-  );
+  const [productFormErrors, setProductFormErrors] = useState<ProductFormErrors>({});
   const [skuAvailable, setSkuAvailable] = useState<boolean | null>(null);
   const [newProductId, setNewProductId] = useState<number | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
   const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
   const [stagedUploads, setStagedUploads] = useState<StagedProductUpload[]>([]);
   const uploadController = useRef<AbortController | null>(null);
-  const detailController = useRef<AbortController | null>(null);
-  const enhancementController = useRef<AbortController | null>(null);
-  const enhancementStatusRequestId = useRef(0);
   const dialogGeneration = useRef(0);
-  const [categories, setCategories] = useState<ProductCategory[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(false);
-  const categoriesRequestId = useRef(0);
   const [showCategories, setShowCategories] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
-  const [newCategoryLocalized, setNewCategoryLocalized] = useState<Record<Language, string>>({ en: "", si: "", ta: "" });
-  const [buyers, setBuyers] = useState<BuyerRow[]>([]);
-  const [buyersLoading, setBuyersLoading] = useState(false);
+  const [newCategoryLocalized, setNewCategoryLocalized] = useState<Record<Language, string>>({
+    en: "",
+    si: "",
+    ta: "",
+  });
   const [buyerPage, setBuyerPageState] = useState(queryState.buyerPage);
-  const [buyerTotalCount, setBuyerTotalCount] = useState(0);
-  const buyersRequestId = useRef(0);
   const [buyerActionId, setBuyerActionId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
   const [catalogError, setCatalogError] = useState("");
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryActionId, setCategoryActionId] = useState<number | null>(null);
-  const [imageEnhancements, setImageEnhancements] = useState<
-    ProductImageAsset[]
-  >([]);
-  const [enhancementLoading, setEnhancementLoading] = useState(false);
+  const [imageEnhancements, setImageEnhancements] = useState<ProductImageAsset[]>([]);
   const [enhancementAction, setEnhancementAction] = useState(false);
   const enhancementActionRef = useRef(false);
   const [enhancementReviewAction, setEnhancementReviewAction] = useState(false);
-  const [selectedEnhancementIds, setSelectedEnhancementIds] = useState<
-    number[]
-  >([]);
+  const [selectedEnhancementIds, setSelectedEnhancementIds] = useState<number[]>([]);
 
-  const [orders, setOrders] = useState<AdminOrderRow[]>([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
-  const ordersRequestId = useRef(0);
-  const [orderStatusFilter, setOrderStatusFilterState] = useState(
-    queryState.orderStatus,
-  );
+  const [orderStatusFilter, setOrderStatusFilterState] = useState(queryState.orderStatus);
   const [orderSearch, setOrderSearchState] = useState(queryState.orderSearch);
-  const [orderTotalCount, setOrderTotalCount] = useState(0);
   const [orderPage, setOrderPage] = useState(queryState.orderPage);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const [statusRequest, setStatusRequest] = useState<{
@@ -274,6 +220,112 @@ function AdminDashboardContent({
   const [productFormDirty, setProductFormDirty] = useState(false);
   const [productCloseRequest, setProductCloseRequest] = useState<"add" | "edit" | null>(null);
   const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
+
+  const buyerQuery = useAdminBuyers(
+    { page: buyerPage, search: buyerSearch.trim(), status: buyerStatus },
+    section === "buyers",
+  );
+  const orderQuery = useAdminOrders(
+    { page: orderPage, limit: 10, status: orderStatusFilter, search: orderSearch.trim() },
+    section === "orders",
+  );
+  const catalogQuery = useAdminCatalog(
+    {
+      page: catalogPage,
+      search: catalogSearch,
+      category: catalogCategory,
+      inStock: catalogStock,
+      activity: catalogActivity,
+    },
+    section === "catalog",
+  );
+  const categoriesQuery = useAdminCategories(section === "catalog");
+  const categoryData = categoriesQuery.data;
+  const categories = useMemo(() => categoryData ?? [], [categoryData]);
+  const catalogProducts = catalogQuery.data?.items ?? [];
+  const catalogLoading = catalogQuery.isFetching;
+  const catalogTotalCount = catalogQuery.data?.totalCount ?? 0;
+  const buyers = buyerQuery.data?.buyers ?? [];
+  const buyersLoading = buyerQuery.isFetching;
+  const buyerTotalCount = buyerQuery.data?.totalCount ?? 0;
+  const orders = orderQuery.data?.items ?? [];
+  const ordersLoading = orderQuery.isFetching;
+  const orderTotalCount = orderQuery.data?.totalCount ?? 0;
+  const buyerListError = buyerQuery.error
+    ? catalogErrorMessage(buyerQuery.error, t("unableLoadBuyers"))
+    : actionError;
+  const orderListError = orderQuery.error
+    ? catalogErrorMessage(orderQuery.error, t("unableLoad"))
+    : actionError;
+  const catalogListError = catalogQuery.error
+    ? catalogErrorMessage(catalogQuery.error, t("unableLoad"))
+    : categoriesQuery.error
+      ? catalogErrorMessage(categoriesQuery.error, t("unableLoad"))
+      : catalogError;
+  const categoriesLoading = categoriesQuery.isFetching;
+  const enhancementProductId = newProductId ?? editingProduct?.id ?? null;
+  const enhancementQuery = useAdminImageEnhancements(enhancementProductId);
+  const enhancementLoading = enhancementQuery.isPending;
+  const editProductQuery = useAdminProduct(editingProduct?.id ?? null, Boolean(editingProduct));
+  const productDetailLoading = editProductQuery.isPending;
+  const productDetailError = editProductQuery.error
+    ? catalogErrorMessage(editProductQuery.error, t("unableLoadProductImages"))
+    : "";
+
+  useEffect(() => {
+    if (!enhancementQuery.data || enhancementProductId === null) return;
+    setImageEnhancements(enhancementQuery.data.items);
+  }, [enhancementProductId, enhancementQuery.data]);
+
+  useEffect(() => {
+    const detail = editProductQuery.data;
+    const productId = editingProduct?.id;
+    if (!detail || productId === undefined || detail.id !== productId) return;
+    if (productFormDirty) {
+      setEditingProduct((current) =>
+        current?.id === detail.id && current.updatedAt === undefined
+          ? { ...current, updatedAt: detail.updatedAt }
+          : current,
+      );
+      if (detail.imageAssets) {
+        setImageEnhancements(detail.imageAssets);
+        setSelectedEnhancementIds(detail.imageAssets.map((image) => image.imageId));
+      }
+      return;
+    }
+    setEditingProduct((current) =>
+      current?.id === detail.id
+        ? {
+            ...current,
+            ...detail,
+            description: detail.description ?? current.description ?? "",
+            sku: detail.sku ?? current.sku,
+            price: String(detail.price),
+            stock: String(detail.stock),
+            show_stock_to_buyers:
+              detail.show_stock_to_buyers ??
+              detail.showStockToBuyers ??
+              current.show_stock_to_buyers ??
+              false,
+            images:
+              detail.imageAssets?.map((image) => image.originalUrl) ??
+              normalizeProductImages(current, detail),
+          }
+        : current,
+    );
+    if (detail.imageAssets) {
+      setImageEnhancements(detail.imageAssets);
+      setSelectedEnhancementIds(detail.imageAssets.map((image) => image.imageId));
+    }
+  }, [editProductQuery.data, editingProduct?.id, productFormDirty]);
+
+  async function refreshCatalog() {
+    await queryClient.invalidateQueries({ queryKey: ["admin", "catalog"] });
+  }
+
+  async function refreshCategories() {
+    await queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+  }
 
   useEffect(() => {
     if (!navOpen) return;
@@ -331,8 +383,7 @@ function AdminDashboardContent({
         INVALID_OR_EXPIRED_PRODUCT_UPLOAD: t("expiredProductUpload"),
         OBJECT_STORAGE_UPLOAD_FAILED: t("objectStorageUploadFailed"),
       };
-      if (error.code && localizedByCode[error.code])
-        return localizedByCode[error.code];
+      if (error.code && localizedByCode[error.code]) return localizedByCode[error.code];
       const localizedStableError = localizeErrorCode(language, error.code, error.requestId);
       if (localizedStableError) return localizedStableError;
       return t("errorGeneric", { requestId: error.requestId || "—" });
@@ -340,9 +391,7 @@ function AdminDashboardContent({
     return error instanceof Error ? error.message : fallback;
   }
 
-  function updateQuery(
-    updates: Record<string, string | number | boolean | undefined>,
-  ) {
+  function updateQuery(updates: Record<string, string | number | boolean | undefined>) {
     const params = new URLSearchParams(window.location.search);
     Object.entries(updates).forEach(([key, value]) => {
       const empty =
@@ -350,8 +399,7 @@ function AdminDashboardContent({
         value === "" ||
         value === false ||
         (key === "section" && value === "overview") ||
-        (["orderPage", "buyerPage", "catalogPage"].includes(key) &&
-          value === 1) ||
+        (["orderPage", "buyerPage", "catalogPage"].includes(key) && value === 1) ||
         (key === "catalogActivity" && value === "active");
       if (empty) params.delete(key);
       else params.set(key, String(value));
@@ -365,8 +413,7 @@ function AdminDashboardContent({
     setSelectedProductId(next === "catalog" ? selectedProductId : null);
     updateQuery({
       section: next,
-      productId:
-        next === "catalog" ? (selectedProductId ?? undefined) : undefined,
+      productId: next === "catalog" ? (selectedProductId ?? undefined) : undefined,
       orderPage: next === "orders" ? 1 : undefined,
     });
   }
@@ -458,134 +505,13 @@ function AdminDashboardContent({
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  async function loadBuyers(page = buyerPage) {
-    const requestId = ++buyersRequestId.current;
-    setBuyersLoading(true);
-    setActionError("");
-    try {
-      const response = await getBuyers({
-        page,
-        search: buyerSearch.trim() || undefined,
-        status: buyerStatus || undefined,
-      });
-      if (requestId !== buyersRequestId.current) return;
-      setBuyers(
-        response.buyers.map((b) => ({
-          ...b,
-          spend: Number(b.spend),
-          orders: Number(b.orders),
-          lastActive: b.lastActive || "",
-        })),
-      );
-      setBuyerTotalCount(response.totalCount);
-      setBuyerPageState(response.page);
-    } catch (error) {
-      if (requestId === buyersRequestId.current)
-        setActionError(
-          error instanceof Error ? error.message : t("unableLoadBuyers"),
-        );
-    } finally {
-      if (requestId === buyersRequestId.current) setBuyersLoading(false);
-    }
-  }
-
   useEffect(() => {
-    if (section !== "buyers") return;
-    const timer = window.setTimeout(
-      () => void loadBuyers(buyerPage),
-      buyerSearch ? 350 : 0,
+    const firstActive = categories.find((category) => category.active)?.name ?? "";
+    if (!firstActive) return;
+    setNewProduct((product) =>
+      product.category ? product : { ...product, category: firstActive },
     );
-    return () => {
-      window.clearTimeout(timer);
-      buyersRequestId.current += 1;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, buyerSearch, buyerStatus, buyerPage]);
-
-  async function loadCatalog(page = catalogPage) {
-    const requestId = ++catalogRequestId.current;
-    catalogAbortController.current?.abort();
-    const controller = new AbortController();
-    catalogAbortController.current = controller;
-    setCatalogLoading(true);
-    setCatalogError("");
-    try {
-      const response = await listAdminProducts(
-        {
-          page,
-          search: catalogSearch.trim() || undefined,
-          category: catalogCategory || undefined,
-          inStock: catalogStock,
-          activity: catalogActivity,
-        },
-        controller.signal,
-      );
-      if (requestId !== catalogRequestId.current) return;
-      setCatalogProducts(response.items);
-      setCatalogTotalCount(response.totalCount);
-      setCatalogPageState(response.page);
-    } catch (error) {
-      if (isAbortError(error, controller.signal)) return;
-      if (requestId === catalogRequestId.current)
-        setCatalogError(catalogErrorMessage(error, t("unableLoad")));
-    } finally {
-      if (requestId === catalogRequestId.current) setCatalogLoading(false);
-      if (catalogAbortController.current === controller)
-        catalogAbortController.current = null;
-    }
-  }
-
-  useEffect(() => {
-    if (section !== "catalog") return;
-    const timer = window.setTimeout(
-      () => void loadCatalog(catalogPage),
-      catalogSearch ? 350 : 0,
-    );
-    return () => {
-      window.clearTimeout(timer);
-      catalogRequestId.current += 1;
-      catalogAbortController.current?.abort();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    section,
-    catalogSearch,
-    catalogCategory,
-    catalogStock,
-    catalogActivity,
-    catalogPage,
-  ]);
-
-  async function loadCategories() {
-    const requestId = ++categoriesRequestId.current;
-    setCategoriesLoading(true);
-    try {
-      const rows = await listCategories();
-      if (requestId !== categoriesRequestId.current) return;
-      setCategories(rows);
-      const firstActive = rows.find((category) => category.active)?.name ?? "";
-      setNewProduct((product) => ({
-        ...product,
-        category: product.category || firstActive,
-      }));
-    } catch (error) {
-      if (requestId === categoriesRequestId.current)
-        setCatalogError(
-          error instanceof Error ? error.message : t("unableLoad"),
-        );
-    } finally {
-      if (requestId === categoriesRequestId.current)
-        setCategoriesLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (section !== "catalog") return;
-    void loadCategories();
-    return () => {
-      categoriesRequestId.current += 1;
-    };
-  }, [section]);
+  }, [categories]);
 
   useEffect(() => {
     return () => {
@@ -596,9 +522,6 @@ function AdminDashboardContent({
   useEffect(
     () => () => {
       uploadController.current?.abort();
-      detailController.current?.abort();
-      enhancementController.current?.abort();
-      catalogAbortController.current?.abort();
     },
     [],
   );
@@ -611,10 +534,7 @@ function AdminDashboardContent({
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const response = await checkSkuAvailability(
-          newProduct.sku.trim(),
-          controller.signal,
-        );
+        const response = await checkSkuAvailability(newProduct.sku.trim(), controller.signal);
         setSkuAvailable(response.available);
       } catch (error) {
         if (!isAbortError(error, controller.signal)) setSkuAvailable(null);
@@ -626,44 +546,6 @@ function AdminDashboardContent({
     };
   }, [showAddProduct, newProduct.sku]);
 
-  async function loadOrders(page = 1) {
-    const requestId = ++ordersRequestId.current;
-    setOrdersLoading(true);
-    setActionError("");
-    try {
-      const response = await listAdminOrders({
-        page,
-        limit: 10,
-        status: orderStatusFilter || undefined,
-        search: orderSearch.trim() || undefined,
-      });
-      if (requestId !== ordersRequestId.current) return;
-      setOrders(response.items || (response as any).orders || []);
-      setOrderTotalCount(response.totalCount ?? (response as any).total_count ?? 0);
-      setOrderPage(response.page || 1);
-    } catch (error) {
-      if (requestId === ordersRequestId.current)
-        setActionError(
-          error instanceof Error ? error.message : t("unableLoad"),
-        );
-    } finally {
-      if (requestId === ordersRequestId.current) setOrdersLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (section !== "orders") return;
-    const timer = setTimeout(
-      () => void loadOrders(orderPage),
-      orderSearch ? 350 : 0,
-    );
-    return () => {
-      clearTimeout(timer);
-      ordersRequestId.current += 1;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, orderStatusFilter, orderSearch, orderPage]);
-
   async function applyBuyerStatus(
     id: number,
     status: "active" | "suspended" | "disabled" | "rejected",
@@ -674,12 +556,10 @@ function AdminDashboardContent({
     try {
       setActionError("");
       await updateBuyerStatus(id, status, reason);
-      await loadBuyers();
+      await buyerQuery.refetch();
       await onPortalRefresh();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : t("unableUpdateBuyer"),
-      );
+      setActionError(error instanceof Error ? error.message : t("unableUpdateBuyer"));
     } finally {
       setBuyerActionId(null);
     }
@@ -729,9 +609,7 @@ function AdminDashboardContent({
       setStagedUploads([]);
       setNewProductId(response.product.id);
       setImageEnhancements(response.product.imageAssets);
-      setSelectedEnhancementIds(
-        response.product.imageAssets.map((image) => image.imageId),
-      );
+      setSelectedEnhancementIds(response.product.imageAssets.map((image) => image.imageId));
       await onPortalRefresh();
     } catch (error) {
       setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
@@ -741,25 +619,15 @@ function AdminDashboardContent({
   }
 
   function validateProductForm(
-    form: Pick<
-      ProductFormState,
-      "sku" | "name" | "category" | "pack" | "price" | "stock"
-    >,
+    form: Pick<ProductFormState, "sku" | "name" | "category" | "pack" | "price" | "stock">,
   ): ProductFormErrors {
     const errors: ProductFormErrors = {};
     if (!form.sku.trim()) errors.sku = t("skuRequired");
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
-    if (
-      !form.price.trim() ||
-      !Number.isFinite(Number(form.price)) ||
-      Number(form.price) <= 0
-    )
+    if (!form.price.trim() || !Number.isFinite(Number(form.price)) || Number(form.price) <= 0)
       errors.price = t("positivePriceRequired");
-    if (
-      form.stock.trim() &&
-      (!Number.isInteger(Number(form.stock)) || Number(form.stock) < 0)
-    )
+    if (form.stock.trim() && (!Number.isInteger(Number(form.stock)) || Number(form.stock) < 0))
       errors.stock = t("validStockRequired");
     return errors;
   }
@@ -776,9 +644,7 @@ function AdminDashboardContent({
     } catch {
       /* Expiry cleanup remains the durable fallback. */
     }
-    setStagedUploads((current) =>
-      current.filter((upload) => !ids.includes(upload.id)),
-    );
+    setStagedUploads((current) => current.filter((upload) => !ids.includes(upload.id)));
   }
 
   function removeStagedImage(url: string) {
@@ -790,11 +656,8 @@ function AdminDashboardContent({
     if (productSaving) return;
     reopenProductIdAfterEdit.current = null;
     uploadController.current?.abort();
-    detailController.current?.abort();
-    enhancementController.current?.abort();
     dialogGeneration.current += 1;
     setImageUploading(false);
-    setProductDetailLoading(false);
     void releaseStaged();
     setEditingProduct(null);
     clearPendingPreviews();
@@ -809,7 +672,6 @@ function AdminDashboardContent({
     if (productSaving) return;
     const shouldRefreshCatalog = newProductId !== null;
     uploadController.current?.abort();
-    enhancementController.current?.abort();
     dialogGeneration.current += 1;
     setImageUploading(false);
     void releaseStaged();
@@ -834,7 +696,10 @@ function AdminDashboardContent({
       image_urls: [],
       localized: {},
     });
-    if (shouldRefreshCatalog) void loadCatalog(1);
+    if (shouldRefreshCatalog) {
+      setCatalogPageState(1);
+      void refreshCatalog();
+    }
   }
 
   function requestCloseProduct(kind: "add" | "edit") {
@@ -850,10 +715,7 @@ function AdminDashboardContent({
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
-    if (
-      newProduct.image_urls.length + pendingPreviews.length + files.length >
-      12
-    ) {
+    if (newProduct.image_urls.length + pendingPreviews.length + files.length > 12) {
       setProductFormErrors((errors) => ({
         ...errors,
         images: t("tooManyProductImages"),
@@ -867,9 +729,7 @@ function AdminDashboardContent({
       }));
       return;
     }
-    if (
-      files.some((file) => !file.type.match(/^image\/(jpeg|png|webp|avif)$/))
-    ) {
+    if (files.some((file) => !file.type.match(/^image\/(jpeg|png|webp|avif)$/))) {
       setProductFormErrors((errors) => ({
         ...errors,
         images: t("invalidImageType"),
@@ -889,21 +749,14 @@ function AdminDashboardContent({
       if (generation !== dialogGeneration.current) {
         return;
       }
-      setPendingPreviews((prev) =>
-        prev.filter((blob) => !blobs.includes(blob)),
-      );
+      setPendingPreviews((prev) => prev.filter((blob) => !blobs.includes(blob)));
       blobs.forEach((url) => URL.revokeObjectURL(url));
       setNewProduct((product) => ({
         ...product,
-        image_urls: [
-          ...product.image_urls,
-          ...response.items.map((item) => item.publicUrl),
-        ],
+        image_urls: [...product.image_urls, ...response.items.map((item) => item.publicUrl)],
       }));
     } catch (error) {
-      setPendingPreviews((prev) =>
-        prev.filter((blob) => !blobs.includes(blob)),
-      );
+      setPendingPreviews((prev) => prev.filter((blob) => !blobs.includes(blob)));
       blobs.forEach((url) => URL.revokeObjectURL(url));
       if (!isAbortError(error, controller.signal))
         setProductFormErrors((errors) => ({
@@ -913,8 +766,7 @@ function AdminDashboardContent({
     } finally {
       if (generation === dialogGeneration.current) {
         setImageUploading(false);
-        if (uploadController.current === controller)
-          uploadController.current = null;
+        if (uploadController.current === controller) uploadController.current = null;
       }
       e.target.value = "";
     }
@@ -927,80 +779,26 @@ function AdminDashboardContent({
     if (categorySaving) return;
     setCategorySaving(true);
     try {
-      await createCategory(name, Object.fromEntries(Object.entries(newCategoryLocalized).filter(([, value]) => value.trim())) as Record<Language, string>);
+      await createCategory(
+        name,
+        Object.fromEntries(
+          Object.entries(newCategoryLocalized).filter(([, value]) => value.trim()),
+        ) as Record<Language, string>,
+      );
       setNewCategoryName("");
       setNewCategoryLocalized({ en: "", si: "", ta: "" });
-      await loadCategories();
+      await refreshCategories();
     } catch (error) {
-      setCatalogError(
-        error instanceof Error ? error.message : t("unableSaveCategory"),
-      );
+      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
     } finally {
       setCategorySaving(false);
     }
   }
 
-  async function loadImageEnhancements(
-    productId: number,
-    signal?: AbortSignal,
-    generation = dialogGeneration.current,
-  ) {
-    if (generation !== dialogGeneration.current) return;
-    const requestId = ++enhancementStatusRequestId.current;
-    const controller = signal ? null : new AbortController();
-    if (controller) {
-      enhancementController.current?.abort();
-      enhancementController.current = controller;
-    }
-    /* Only show the loading indicator on the first load (no existing data).
-       Background polling refreshes update silently so the trigger button
-       stays clickable — fixes the "first click ignored" race. */
-    const isFirstLoad = imageEnhancements.length === 0;
-    if (isFirstLoad) setEnhancementLoading(true);
-    try {
-      const response = await getImageEnhancements(
-        productId,
-        signal ?? controller?.signal,
-      );
-      if (
-        generation !== dialogGeneration.current ||
-        requestId !== enhancementStatusRequestId.current
-      )
-        return;
-      setImageEnhancements(response.items);
-    } catch (error) {
-      if (
-        !isAbortError(error) &&
-        generation === dialogGeneration.current &&
-        requestId === enhancementStatusRequestId.current
-      )
-        setCatalogError(
-          error instanceof Error
-            ? error.message
-            : t("unableLoadImageEnhancements"),
-        );
-    } finally {
-      if (
-        generation === dialogGeneration.current &&
-        requestId === enhancementStatusRequestId.current
-      )
-        setEnhancementLoading(false);
-      if (controller && enhancementController.current === controller)
-        enhancementController.current = null;
-    }
-  }
-
-  async function requestImageEnhancements(
-    force = false,
-    imageIds = selectedEnhancementIds,
-  ) {
+  async function requestImageEnhancements(force = false, imageIds = selectedEnhancementIds) {
     const productId = newProductId ?? editingProduct?.id;
-    if (!productId || enhancementActionRef.current || imageIds.length === 0)
-      return;
+    if (!productId || enhancementActionRef.current || imageIds.length === 0) return;
     const generation = dialogGeneration.current;
-    enhancementStatusRequestId.current += 1;
-    enhancementController.current?.abort();
-    setEnhancementLoading(false);
     enhancementActionRef.current = true;
     setEnhancementAction(true);
     try {
@@ -1009,34 +807,29 @@ function AdminDashboardContent({
         force,
         image_ids: imageIds,
       });
-      if (generation === dialogGeneration.current)
+      if (generation === dialogGeneration.current) {
         setImageEnhancements(response.items);
+        queryClient.setQueryData(queryKeys.adminImageEnhancements(productId), {
+          items: response.items,
+        });
+      }
     } catch (error) {
       if (generation === dialogGeneration.current)
-        setCatalogError(
-          error instanceof Error
-            ? error.message
-            : t("unableQueueImageEnhancements"),
-        );
+        setCatalogError(error instanceof Error ? error.message : t("unableQueueImageEnhancements"));
     } finally {
       enhancementActionRef.current = false;
       if (generation === dialogGeneration.current) setEnhancementAction(false);
     }
   }
 
-  async function reviewEnhancements(
-    decision: "approve" | "reject",
-    imageIds: number[],
-  ) {
+  async function reviewEnhancements(decision: "approve" | "reject", imageIds: number[]) {
     const productId = newProductId ?? editingProduct?.id;
     if (!productId || enhancementReviewAction || imageIds.length === 0) return;
     const generation = dialogGeneration.current;
     setEnhancementReviewAction(true);
     try {
       setCatalogError("");
-      const assetsById = new Map(
-        imageEnhancements.map((item) => [item.imageId, item]),
-      );
+      const assetsById = new Map(imageEnhancements.map((item) => [item.imageId, item]));
       const selectedAssets = imageIds
         .map((imageId) => assetsById.get(imageId))
         .filter((item): item is ProductImageAsset => Boolean(item));
@@ -1058,25 +851,21 @@ function AdminDashboardContent({
             ),
           }
         : undefined;
-      const response = await reviewImageEnhancements(
-        productId,
-        imageIds,
-        decision,
-        expected,
-      );
-      if (generation === dialogGeneration.current)
+      const response = await reviewImageEnhancements(productId, imageIds, decision, expected);
+      if (generation === dialogGeneration.current) {
         setImageEnhancements(response.items);
+        queryClient.setQueryData(queryKeys.adminImageEnhancements(productId), {
+          items: response.items,
+        });
+      }
       await onPortalRefresh();
     } catch (error) {
       if (generation === dialogGeneration.current)
         setCatalogError(
-          error instanceof Error
-            ? error.message
-            : t("unableReviewImageEnhancements"),
+          error instanceof Error ? error.message : t("unableReviewImageEnhancements"),
         );
     } finally {
-      if (generation === dialogGeneration.current)
-        setEnhancementReviewAction(false);
+      if (generation === dialogGeneration.current) setEnhancementReviewAction(false);
     }
   }
 
@@ -1086,24 +875,17 @@ function AdminDashboardContent({
   ) {
     return Array.from(
       new Set(
-        [
-          ...(detail?.images ?? []),
-          detail?.image,
-          ...(product.images ?? []),
-          product.image,
-        ].filter((url): url is string => Boolean(url)),
+        [...(detail?.images ?? []), detail?.image, ...(product.images ?? []), product.image].filter(
+          (url): url is string => Boolean(url),
+        ),
       ),
     );
   }
 
-  async function openEditProduct(product: AdminProductDetail) {
-    detailController.current?.abort();
-    const generation = ++dialogGeneration.current;
-    const controller = new AbortController();
-    detailController.current = controller;
+  function openEditProduct(product: AdminProductDetail) {
+    ++dialogGeneration.current;
     setCatalogError("");
     setProductFormDirty(false);
-    setProductDetailLoading(true);
     setEditingProduct({
       ...product,
       description: product.description ?? "",
@@ -1112,73 +894,13 @@ function AdminDashboardContent({
       show_stock_to_buyers: product.show_stock_to_buyers ?? product.showStockToBuyers ?? false,
       active: product.active ?? true,
       images:
-        product.imageAssets?.map((image) => image.originalUrl) ??
-        normalizeProductImages(product),
+        product.imageAssets?.map((image) => image.originalUrl) ?? normalizeProductImages(product),
     });
     setImageEnhancements(product.imageAssets ?? []);
-    setSelectedEnhancementIds(
-      (product.imageAssets ?? []).map((image) => image.imageId),
-    );
-    try {
-      const detail = await getProductDetail(product.id, controller.signal);
-      if (generation !== dialogGeneration.current) return;
-      setEditingProduct((current) =>
-        current?.id === product.id
-          ? {
-              ...current,
-              ...detail,
-              description: detail.description ?? current.description ?? "",
-              sku: detail.sku ?? current.sku,
-              price: String(detail.price),
-              stock: String(detail.stock),
-              show_stock_to_buyers: detail.show_stock_to_buyers ?? detail.showStockToBuyers ?? current.show_stock_to_buyers ?? false,
-              images:
-                detail.imageAssets?.map((image) => image.originalUrl) ??
-                normalizeProductImages(current, detail),
-            }
-          : current,
-      );
-      if (detail.imageAssets) {
-        setImageEnhancements(detail.imageAssets);
-        setSelectedEnhancementIds(
-          detail.imageAssets.map((image) => image.imageId),
-        );
-      }
-    } catch (error) {
-      if (!isAbortError(error) && generation === dialogGeneration.current)
-        setCatalogError(
-          error instanceof Error ? error.message : t("unableLoadProductImages"),
-        );
-    } finally {
-      if (generation === dialogGeneration.current)
-        setProductDetailLoading(false);
-    }
-    await loadImageEnhancements(product.id, controller.signal, generation);
-    if (detailController.current === controller)
-      detailController.current = null;
+    setSelectedEnhancementIds((product.imageAssets ?? []).map((image) => image.imageId));
   }
 
-  const hasSelectedActiveEnhancements = imageEnhancements.some(
-    (item) =>
-      selectedEnhancementIds.includes(item.imageId) &&
-      (item.status === "queued" ||
-        (item.status === "processing" && !item.stale)),
-  );
-
-  useEffect(() => {
-    const productId = newProductId ?? editingProduct?.id;
-    if (!productId || !hasSelectedActiveEnhancements) return;
-    const generation = dialogGeneration.current;
-    const timer = window.setInterval(() => {
-      void loadImageEnhancements(productId, undefined, generation);
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [newProductId, editingProduct?.id, hasSelectedActiveEnhancements]);
-
-  function enhancementStatusLabel(
-    status: ProductImageAsset["status"],
-    stale = false,
-  ) {
+  function enhancementStatusLabel(status: ProductImageAsset["status"], stale = false) {
     if (stale) return t("enhancementStalled");
     const labels: Record<ProductImageAsset["status"], string> = {
       not_started: t("enhancementNotStarted"),
@@ -1195,10 +917,8 @@ function AdminDashboardContent({
 
   function enhancementProgressState(item: ProductImageAsset) {
     if (item.stale) return null;
-    if (item.status === "queued")
-      return { step: 1, label: t("enhancementPreparing") };
-    if (item.status === "processing")
-      return { step: 2, label: t("enhancementGenerating") };
+    if (item.status === "queued") return { step: 1, label: t("enhancementPreparing") };
+    if (item.status === "processing") return { step: 2, label: t("enhancementGenerating") };
     return null;
   }
 
@@ -1256,8 +976,7 @@ function AdminDashboardContent({
       (item) => item.status === "pending_approval" && item.candidateUrl,
     );
     const failedItems = imageEnhancements.filter(
-      (item) =>
-        item.status === "failed" || item.status === "paused" || item.stale,
+      (item) => item.status === "failed" || item.status === "paused" || item.stale,
     );
     const runnableItems = imageEnhancements.filter(
       (item) =>
@@ -1281,9 +1000,7 @@ function AdminDashboardContent({
       >
         <div className="flex items-center justify-between gap-3">
           <div>
-            <b className="block text-xs font-bold text-purple-950">
-              {t("imageEnhancement")}
-            </b>
+            <b className="block text-xs font-bold text-purple-950">{t("imageEnhancement")}</b>
             <small className="block text-[11px] text-purple-700 leading-tight">
               {t("manualImageEnhancementDesc")}
             </small>
@@ -1299,11 +1016,7 @@ function AdminDashboardContent({
             icon={<Sparkles size={17} strokeWidth={2.2} />}
             pending={enhancementAction}
             pendingLabel={t("queueingEnhancement")}
-            disabled={
-              enhancementLoading ||
-              enhancementAction ||
-              runnableItems.length === 0
-            }
+            disabled={enhancementLoading || enhancementAction || runnableItems.length === 0}
             data-processing={enhancementAction ? "true" : undefined}
             onClick={() =>
               void requestImageEnhancements(
@@ -1314,13 +1027,9 @@ function AdminDashboardContent({
           />
         </div>
         {enhancementLoading ? (
-          <div className="text-xs text-purple-700 italic">
-            {t("loadingImageEnhancements")}
-          </div>
+          <div className="text-xs text-purple-700 italic">{t("loadingImageEnhancements")}</div>
         ) : imageEnhancements.length === 0 ? (
-          <div className="text-xs text-purple-700">
-            {t("enhancementNotStarted")}
-          </div>
+          <div className="text-xs text-purple-700">{t("enhancementNotStarted")}</div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {imageEnhancements.map((item) => {
@@ -1337,9 +1046,7 @@ function AdminDashboardContent({
                       type="checkbox"
                       checked={selectedEnhancementIds.includes(item.imageId)}
                       disabled={selectionDisabled}
-                      onChange={(event) =>
-                        toggleImage(item.imageId, event.target.checked)
-                      }
+                      onChange={(event) => toggleImage(item.imageId, event.target.checked)}
                       className="rounded text-purple-600 focus:ring-purple-500"
                     />
                     {t("productImageNumber", { number: item.position + 1 })}
@@ -1358,8 +1065,7 @@ function AdminDashboardContent({
                       </figcaption>
                     </figure>
                     <figure className="space-y-1">
-                      {item.status === "pending_approval" &&
-                      item.candidateUrl ? (
+                      {item.status === "pending_approval" && item.candidateUrl ? (
                         <img
                           src={item.candidateUrl}
                           alt={t("enhancedCandidate")}
@@ -1401,9 +1107,7 @@ function AdminDashboardContent({
                         type="button"
                         className="flex-1 min-h-11 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
                         disabled={enhancementReviewAction}
-                        onClick={() =>
-                          void reviewEnhancements("approve", [item.imageId])
-                        }
+                        onClick={() => void reviewEnhancements("approve", [item.imageId])}
                       >
                         {t("approveEnhancedImage")}
                       </button>
@@ -1411,9 +1115,7 @@ function AdminDashboardContent({
                         type="button"
                         className="flex-1 min-h-11 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                         disabled={enhancementReviewAction}
-                        onClick={() =>
-                          void reviewEnhancements("reject", [item.imageId])
-                        }
+                        onClick={() => void reviewEnhancements("reject", [item.imageId])}
                       >
                         {t("rejectEnhancedImage")}
                       </button>
@@ -1500,7 +1202,7 @@ function AdminDashboardContent({
       });
       setStagedUploads([]);
       setEditingProduct(null);
-      await loadCatalog(catalogPage);
+      await refreshCatalog();
       await onPortalRefresh();
       const productIdToReopen = reopenProductIdAfterEdit.current;
       reopenProductIdAfterEdit.current = null;
@@ -1533,9 +1235,7 @@ function AdminDashboardContent({
       }));
       return;
     }
-    if (
-      files.some((file) => !file.type.match(/^image\/(jpeg|png|webp|avif)$/))
-    ) {
+    if (files.some((file) => !file.type.match(/^image\/(jpeg|png|webp|avif)$/))) {
       setProductFormErrors((errors) => ({
         ...errors,
         images: t("invalidImageType"),
@@ -1555,25 +1255,18 @@ function AdminDashboardContent({
       if (generation !== dialogGeneration.current) {
         return;
       }
-      setPendingPreviews((prev) =>
-        prev.filter((blob) => !blobs.includes(blob)),
-      );
+      setPendingPreviews((prev) => prev.filter((blob) => !blobs.includes(blob)));
       blobs.forEach((url) => URL.revokeObjectURL(url));
       setEditingProduct((product) =>
         product
           ? {
               ...product,
-              images: [
-                ...product.images,
-                ...response.items.map((item) => item.publicUrl),
-              ],
+              images: [...product.images, ...response.items.map((item) => item.publicUrl)],
             }
           : null,
       );
     } catch (error) {
-      setPendingPreviews((prev) =>
-        prev.filter((blob) => !blobs.includes(blob)),
-      );
+      setPendingPreviews((prev) => prev.filter((blob) => !blobs.includes(blob)));
       blobs.forEach((url) => URL.revokeObjectURL(url));
       if (!isAbortError(error, controller.signal))
         setProductFormErrors((errors) => ({
@@ -1583,8 +1276,7 @@ function AdminDashboardContent({
     } finally {
       if (generation === dialogGeneration.current) {
         setImageUploading(false);
-        if (uploadController.current === controller)
-          uploadController.current = null;
+        if (uploadController.current === controller) uploadController.current = null;
       }
       e.target.value = "";
     }
@@ -1592,10 +1284,7 @@ function AdminDashboardContent({
 
   async function confirmProductStatus(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (
-      !productStatusRequest ||
-      (!productStatusRequest.active && !productStatusReason.trim())
-    )
+    if (!productStatusRequest || (!productStatusRequest.active && !productStatusReason.trim()))
       return;
     setProductStatusSaving(true);
     setCatalogError("");
@@ -1607,7 +1296,7 @@ function AdminDashboardContent({
       );
       setProductStatusRequest(null);
       setProductStatusReason("");
-      await loadCatalog(catalogPage);
+      await refreshCatalog();
       await onPortalRefresh();
     } catch (error) {
       setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
@@ -1627,12 +1316,10 @@ function AdminDashboardContent({
     setCategoryActionId(category.id);
     try {
       await updateCategory(category.id, { active: !category.active });
-      await loadCategories();
+      await refreshCategories();
       setCategoryToggleRequest(null);
     } catch (error) {
-      setCatalogError(
-        error instanceof Error ? error.message : t("unableSaveCategory"),
-      );
+      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
     } finally {
       setCategoryActionId(null);
     }
@@ -1644,17 +1331,14 @@ function AdminDashboardContent({
     localized: Partial<Record<Language, string>>,
   ) {
     const trimmed = newName.trim();
-    if (!trimmed || trimmed === category.name || categoryActionId !== null)
-      return;
+    if (!trimmed || trimmed === category.name || categoryActionId !== null) return;
     setCategoryActionId(category.id);
     try {
       await updateCategory(category.id, { name: trimmed, localized });
-      await loadCategories();
-      await loadCatalog(catalogPage);
+      await refreshCategories();
+      await refreshCatalog();
     } catch (error) {
-      setCatalogError(
-        error instanceof Error ? error.message : t("unableSaveCategory"),
-      );
+      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
       throw error;
     } finally {
       setCategoryActionId(null);
@@ -1677,12 +1361,10 @@ function AdminDashboardContent({
       {/* Sidebar Navigation */}
       <aside
         id="admin-dashboard-navigation"
-                        className={`fixed lg:sticky top-0 left-0 h-dvh lg:h-[calc(100dvh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        className={`fixed lg:sticky top-0 left-0 h-dvh lg:h-[calc(100dvh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         aria-label={t("adminConsole")}
       >
-        <div
-          className={`space-y-1.5 overflow-x-hidden ${navCollapsed ? "p-2" : "p-3"}`}
-        >
+        <div className={`space-y-1.5 overflow-x-hidden ${navCollapsed ? "p-2" : "p-3"}`}>
           <div
             className={`flex items-center mb-2 border-b border-slate-100 ${navCollapsed ? "justify-center py-2" : "justify-between px-3 py-3"}`}
           >
@@ -1696,13 +1378,7 @@ function AdminDashboardContent({
               label={navCollapsed ? t("expandSidebar") : t("collapseSidebar")}
               aria-controls="admin-dashboard-navigation"
               aria-expanded={!navCollapsed}
-              icon={
-                navCollapsed ? (
-                  <PanelLeftOpen size={18} />
-                ) : (
-                  <PanelLeftClose size={18} />
-                )
-              }
+              icon={navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               onClick={onToggleNavCollapsed}
             />
           </div>
@@ -1711,9 +1387,7 @@ function AdminDashboardContent({
             onMouseEnter={() => void adminSectionPreload.orders()}
             onFocus={() => void adminSectionPreload.orders()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed
-                ? "size-11 mx-auto justify-center"
-                : "w-full min-h-11 gap-3 px-3 py-2.5"
+              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "overview" ? "page" : undefined}
             aria-label={navCollapsed ? t("overview") : undefined}
@@ -1731,9 +1405,7 @@ function AdminDashboardContent({
             onMouseEnter={() => void adminSectionPreload.buyers()}
             onFocus={() => void adminSectionPreload.buyers()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed
-                ? "size-11 mx-auto justify-center"
-                : "w-full min-h-11 gap-3 px-3 py-2.5"
+              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "orders" ? "page" : undefined}
             aria-label={navCollapsed ? t("orderManagement") : undefined}
@@ -1751,9 +1423,7 @@ function AdminDashboardContent({
             onMouseEnter={() => void adminSectionPreload.catalog()}
             onFocus={() => void adminSectionPreload.catalog()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed
-                ? "size-11 mx-auto justify-center"
-                : "w-full min-h-11 gap-3 px-3 py-2.5"
+              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "buyers" ? "page" : undefined}
             aria-label={navCollapsed ? t("buyerManagement") : undefined}
@@ -1771,9 +1441,7 @@ function AdminDashboardContent({
             onMouseEnter={() => void adminSectionPreload.media()}
             onFocus={() => void adminSectionPreload.media()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed
-                ? "size-11 mx-auto justify-center"
-                : "w-full min-h-11 gap-3 px-3 py-2.5"
+              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "catalog" ? "page" : undefined}
             aria-label={navCollapsed ? t("catalog") : undefined}
@@ -1791,9 +1459,7 @@ function AdminDashboardContent({
             onMouseEnter={() => void adminSectionPreload["business-content"]()}
             onFocus={() => void adminSectionPreload["business-content"]()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed
-                ? "size-11 mx-auto justify-center"
-                : "w-full min-h-11 gap-3 px-3 py-2.5"
+              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "media" ? "page" : undefined}
             aria-label={navCollapsed ? t("mediaGallery") : undefined}
@@ -1811,9 +1477,7 @@ function AdminDashboardContent({
             onMouseEnter={() => void adminSectionPreload.manual()}
             onFocus={() => void adminSectionPreload.manual()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed
-                ? "size-11 mx-auto justify-center"
-                : "w-full min-h-11 gap-3 px-3 py-2.5"
+              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "business-content" ? "page" : undefined}
             aria-label={navCollapsed ? t("businessContent") : undefined}
@@ -1830,9 +1494,7 @@ function AdminDashboardContent({
           <button
             data-testid="admin-manual-nav"
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed
-                ? "size-11 mx-auto justify-center"
-                : "w-full min-h-11 gap-3 px-3 py-2.5"
+              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "manual" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "manual" ? "page" : undefined}
             aria-label={navCollapsed ? t("adminUserManual") : undefined}
@@ -1855,363 +1517,362 @@ function AdminDashboardContent({
           </span>
           {!navCollapsed && (
             <div className="flex-1 min-w-0">
-              <b className="block text-xs font-bold text-ink truncate">
-                {t("systemAdmin")}
-              </b>
+              <b className="block text-xs font-bold text-ink truncate">{t("systemAdmin")}</b>
               <small className="block text-[10px] text-slate-500 truncate">
                 {t("administrator")}
               </small>
             </div>
           )}
           {!navCollapsed && (
-            <ShieldCheck
-              size={16}
-              className="text-brand shrink-0"
-              aria-hidden="true"
-            />
+            <ShieldCheck size={16} className="text-brand shrink-0" aria-hidden="true" />
           )}
         </div>
       </aside>
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
-        <Suspense fallback={<div className="min-h-48 grid place-items-center text-sm font-semibold text-slate-500" aria-live="polite">{t("loadingPortal")}</div>}>
-        {section === "overview" && (
-          <OverviewSection
-            portalData={portalData}
-            isFetching={isFetching}
-            buyerActionPending={buyerActionId !== null}
-            onRefresh={onPortalRefresh}
-            onBuyerStatus={requestBuyerStatus}
-            onOpenBuyers={() => setSection("buyers")}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div
+              className="min-h-48 grid place-items-center text-sm font-semibold text-slate-500"
+              aria-live="polite"
+            >
+              {t("loadingPortal")}
+            </div>
+          }
+        >
+          {section === "overview" && (
+            <OverviewSection
+              portalData={portalData}
+              isFetching={isFetching}
+              buyerActionPending={buyerActionId !== null}
+              onRefresh={onPortalRefresh}
+              onBuyerStatus={requestBuyerStatus}
+              onOpenBuyers={() => setSection("buyers")}
+            />
+          )}
 
-        {section === "orders" && (
-          <OrdersSection
-            orders={orders}
-            loading={ordersLoading}
-            error={actionError}
-            page={orderPage}
-            totalCount={orderTotalCount}
-            search={orderSearch}
-            status={orderStatusFilter}
-            onSearch={setOrderSearch}
-            onStatus={setOrderStatusFilter}
-            onOpenOrder={setSelectedOrderId}
-            onPage={(page) => {
-              setOrderPage(page);
-              updateQuery({ orderPage: page });
-            }}
-          />
-        )}
-
-        {section === "buyers" && (
-          <BuyersSection
-            buyers={buyers}
-            portalData={portalData}
-            loading={buyersLoading}
-            error={actionError}
-            page={buyerPage}
-            totalCount={buyerTotalCount}
-            search={buyerSearch}
-            status={buyerStatus}
-            actionId={buyerActionId}
-            onSearch={setBuyerSearch}
-            onStatus={setBuyerStatus}
-            onPage={(page) => {
-              setBuyerPageState(page);
-              updateQuery({ buyerPage: page });
-            }}
-            onBuyerStatus={requestBuyerStatus}
-          />
-        )}
-
-        {section === "media" && <MediaSection initialAssetId={queryState.mediaAssetId} />}
-
-        {section === "manual" && <AdminUserManual onNavigate={setSection} />}
-
-        {section === "business-content" && <BusinessContentSection onSaved={onPortalRefresh} />}
-
-        {section === "catalog" && (
-          <>
-            <CatalogSection
-              products={catalogProducts}
-              categories={catalogCategories}
-              loading={catalogLoading}
-              error={catalogError}
-              page={catalogPage}
-              totalCount={catalogTotalCount}
-              search={catalogSearch}
-              category={catalogCategory}
-              inStock={catalogStock}
-              activity={catalogActivity}
-              onSearch={setCatalogSearch}
-              onCategory={setCatalogCategory}
-              onStock={setCatalogStock}
-              onActivity={setCatalogActivity}
-              onClearFilters={clearCatalogFilters}
+          {section === "orders" && (
+            <OrdersSection
+              orders={orders}
+              loading={ordersLoading}
+              error={orderListError}
+              page={orderPage}
+              totalCount={orderTotalCount}
+              search={orderSearch}
+              status={orderStatusFilter}
+              onSearch={setOrderSearch}
+              onStatus={setOrderStatusFilter}
+              onOpenOrder={setSelectedOrderId}
               onPage={(page) => {
-                setCatalogPageState(page);
-                updateQuery({ catalogPage: page });
-              }}
-              onManageCategories={() => setShowCategories(true)}
-              onAddProduct={() => {
-                dialogGeneration.current += 1;
-                setCatalogError("");
-                setProductFormErrors({});
-                setStagedUploads([]);
-                setProductFormDirty(false);
-                setShowAddProduct(true);
-              }}
-              onOpenProduct={openProductDetails}
-              onEditProduct={(product) => void openEditProduct(product)}
-              onStatus={(product, active) => {
-                setProductStatusReason("");
-                setProductStatusRequest({ product, active });
+                setOrderPage(page);
+                updateQuery({ orderPage: page });
               }}
             />
+          )}
 
-            {selectedProductId !== null && (
-              <ProductDetailModal
-                productId={selectedProductId}
-                openForReview={Boolean(queryState.reviewImageId && queryState.reviewIntent)}
-                onClose={closeProductDetails}
-                onEdit={(product) => {
-                  reopenProductIdAfterEdit.current = product.id;
-                  closeProductDetails();
-                  void openEditProduct(product);
+          {section === "buyers" && (
+            <BuyersSection
+              buyers={buyers}
+              portalData={portalData}
+              loading={buyersLoading}
+              error={buyerListError}
+              page={buyerPage}
+              totalCount={buyerTotalCount}
+              search={buyerSearch}
+              status={buyerStatus}
+              actionId={buyerActionId}
+              onSearch={setBuyerSearch}
+              onStatus={setBuyerStatus}
+              onPage={(page) => {
+                setBuyerPageState(page);
+                updateQuery({ buyerPage: page });
+              }}
+              onBuyerStatus={requestBuyerStatus}
+            />
+          )}
+
+          {section === "media" && <MediaSection initialAssetId={queryState.mediaAssetId} />}
+
+          {section === "manual" && <AdminUserManual onNavigate={setSection} />}
+
+          {section === "business-content" && <BusinessContentSection onSaved={onPortalRefresh} />}
+
+          {section === "catalog" && (
+            <>
+              <CatalogSection
+                products={catalogProducts}
+                categories={catalogCategories}
+                loading={catalogLoading}
+                error={catalogListError}
+                page={catalogPage}
+                totalCount={catalogTotalCount}
+                search={catalogSearch}
+                category={catalogCategory}
+                inStock={catalogStock}
+                activity={catalogActivity}
+                onSearch={setCatalogSearch}
+                onCategory={setCatalogCategory}
+                onStock={setCatalogStock}
+                onActivity={setCatalogActivity}
+                onClearFilters={clearCatalogFilters}
+                onPage={(page) => {
+                  setCatalogPageState(page);
+                  updateQuery({ catalogPage: page });
+                }}
+                onManageCategories={() => setShowCategories(true)}
+                onAddProduct={() => {
+                  dialogGeneration.current += 1;
+                  setCatalogError("");
+                  setProductFormErrors({});
+                  setStagedUploads([]);
+                  setProductFormDirty(false);
+                  setShowAddProduct(true);
+                }}
+                onOpenProduct={openProductDetails}
+                onEditProduct={(product) => void openEditProduct(product)}
+                onStatus={(product, active) => {
+                  setProductStatusReason("");
+                  setProductStatusRequest({ product, active });
                 }}
               />
-            )}
 
-            {showAddProduct && (
-              <Dialog
-                kicker={t("newProduct")}
-                title={
-                  newProductId
-                    ? t("reviewImageEnhancements")
-                    : t("addToCatalog")
-                }
-                closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
-                onClose={() => requestCloseProduct("add")}
-              >
-                <form onSubmit={handleAddProduct} className="space-y-6">
-                  {catalogError && (
-                    <div
-                      className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
-                      role="alert"
-                    >
-                      {catalogError}
+              {selectedProductId !== null && (
+                <ProductDetailModal
+                  productId={selectedProductId}
+                  openForReview={Boolean(queryState.reviewImageId && queryState.reviewIntent)}
+                  onClose={closeProductDetails}
+                  onEdit={(product) => {
+                    reopenProductIdAfterEdit.current = product.id;
+                    closeProductDetails();
+                    void openEditProduct(product);
+                  }}
+                />
+              )}
+
+              {showAddProduct && (
+                <Dialog
+                  kicker={t("newProduct")}
+                  title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")}
+                  closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
+                  onClose={() => requestCloseProduct("add")}
+                >
+                  <form onSubmit={handleAddProduct} className="space-y-6">
+                    {catalogListError && (
+                      <div
+                        className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
+                        role="alert"
+                      >
+                        {catalogListError}
+                      </div>
+                    )}
+                    <ProductFormFields
+                      value={newProduct}
+                      categories={categories}
+                      errors={productFormErrors}
+                      skuEditable
+                      skuAvailable={skuAvailable}
+                      disabled={newProductId !== null || productSaving}
+                      imageUploading={imageUploading}
+                      pendingPreviews={pendingPreviews}
+                      onFieldChange={(field, value) => {
+                        setProductFormDirty(true);
+                        setNewProduct((product) => ({
+                          ...product,
+                          [field]: value,
+                        }));
+                        setProductFormErrors((errors) => ({
+                          ...errors,
+                          [field]: undefined,
+                        }));
+                      }}
+                      onLocalizedFieldChange={(language: Language, field, value) => {
+                        setProductFormDirty(true);
+                        setNewProduct((product) => ({
+                          ...product,
+                          localized: {
+                            ...product.localized,
+                            [language]: { ...product.localized?.[language], [field]: value },
+                          },
+                        }));
+                      }}
+                      onToggleShowStock={(show) => {
+                        setProductFormDirty(true);
+                        setNewProduct((product) => ({
+                          ...product,
+                          show_stock_to_buyers: show,
+                        }));
+                      }}
+                      onImageUpload={(event) => {
+                        setProductFormDirty(true);
+                        handleImageUpload(event);
+                      }}
+                      onRemoveImage={(url) => {
+                        setProductFormDirty(true);
+                        removeStagedImage(url);
+                        setNewProduct((product) => ({
+                          ...product,
+                          image_urls: product.image_urls.filter((image) => image !== url),
+                        }));
+                      }}
+                      onOpenMediaPicker={() => setPickerTarget("new")}
+                    />
+                    {newProductId !== null && renderEnhancementPanel()}
+                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                      <button
+                        type="button"
+                        className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                        disabled={imageUploading || productSaving}
+                        onClick={() => requestCloseProduct("add")}
+                      >
+                        {newProductId ? t("close") : t("cancel")}
+                      </button>
+                      {newProductId === null && (
+                        <AsyncButton
+                          type="submit"
+                          className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                          pending={productSaving}
+                          disabled={imageUploading || skuAvailable === false}
+                          pendingLabel={t("saving")}
+                        >
+                          <Plus size={14} aria-hidden="true" /> {t("saveProduct")}
+                        </AsyncButton>
+                      )}
                     </div>
-                  )}
-                  <ProductFormFields
-                    value={newProduct}
-                    categories={categories}
-                    errors={productFormErrors}
-                    skuEditable
-                    skuAvailable={skuAvailable}
-                    disabled={newProductId !== null || productSaving}
-                    imageUploading={imageUploading}
-                    pendingPreviews={pendingPreviews}
-                    onFieldChange={(field, value) => {
-                      setProductFormDirty(true);
-                      setNewProduct((product) => ({
-                        ...product,
-                        [field]: value,
-                      }));
-                      setProductFormErrors((errors) => ({
-                        ...errors,
-                        [field]: undefined,
-                      }));
-                    }}
-                    onLocalizedFieldChange={(language: Language, field, value) => {
-                      setProductFormDirty(true);
-                      setNewProduct(product => ({
-                        ...product,
-                        localized: {
-                          ...product.localized,
-                          [language]: { ...product.localized?.[language], [field]: value },
-                        },
-                      }));
-                    }}
-                    onToggleShowStock={(show) => {
-                      setProductFormDirty(true);
-                      setNewProduct((product) => ({
-                        ...product,
-                        show_stock_to_buyers: show,
-                      }));
-                    }}
-                    onImageUpload={(event) => {
-                      setProductFormDirty(true);
-                      handleImageUpload(event);
-                    }}
-                    onRemoveImage={(url) => {
-                      setProductFormDirty(true);
-                      removeStagedImage(url);
-                      setNewProduct((product) => ({
-                        ...product,
-                        image_urls: product.image_urls.filter(
-                          (image) => image !== url,
-                        ),
-                      }));
-                    }}
-                    onOpenMediaPicker={() => setPickerTarget("new")}
-                  />
-                  {newProductId !== null && renderEnhancementPanel()}
-                  <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
-                      disabled={imageUploading || productSaving}
-                      onClick={() => requestCloseProduct("add")}
-                    >
-                      {newProductId ? t("close") : t("cancel")}
-                    </button>
-                    {newProductId === null && (
+                  </form>
+                </Dialog>
+              )}
+              {editingProduct && (
+                <Dialog
+                  kicker={t("editProduct")}
+                  title={editingProduct.name}
+                  closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
+                  onClose={() => requestCloseProduct("edit")}
+                >
+                  <form onSubmit={handleSaveEditProduct} className="space-y-6">
+                    {(catalogListError || productDetailError) && (
+                      <div
+                        className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
+                        role="alert"
+                      >
+                        {catalogListError || productDetailError}
+                      </div>
+                    )}
+                    <ProductFormFields
+                      value={{
+                        ...editingProduct,
+                        description: editingProduct.description ?? "",
+                        image_urls: editingProduct.images,
+                      }}
+                      categories={categories}
+                      errors={productFormErrors}
+                      skuEditable={false}
+                      imagesLoading={productDetailLoading}
+                      imageUploading={imageUploading}
+                      imageAssets={imageEnhancements}
+                      pendingPreviews={pendingPreviews}
+                      onFieldChange={(field: ProductFormField, value) => {
+                        setProductFormDirty(true);
+                        setEditingProduct((product) =>
+                          product ? { ...product, [field]: value } : null,
+                        );
+                        setProductFormErrors((errors) => ({
+                          ...errors,
+                          [field]: undefined,
+                        }));
+                      }}
+                      onLocalizedFieldChange={(language: Language, field, value) => {
+                        setProductFormDirty(true);
+                        setEditingProduct((product) =>
+                          product
+                            ? {
+                                ...product,
+                                localized: {
+                                  ...product.localized,
+                                  [language]: { ...product.localized?.[language], [field]: value },
+                                },
+                              }
+                            : null,
+                        );
+                      }}
+                      onToggleShowStock={(show) => {
+                        setProductFormDirty(true);
+                        setEditingProduct((product) =>
+                          product ? { ...product, show_stock_to_buyers: show } : null,
+                        );
+                      }}
+                      onImageUpload={(event) => {
+                        setProductFormDirty(true);
+                        handleEditImageUpload(event);
+                      }}
+                      onRemoveImage={(url) => {
+                        setProductFormDirty(true);
+                        removeStagedImage(url);
+                        setEditingProduct((product) =>
+                          product
+                            ? {
+                                ...product,
+                                images: product.images.filter((image) => image !== url),
+                              }
+                            : null,
+                        );
+                      }}
+                      onOpenMediaPicker={() => setPickerTarget("edit")}
+                    />
+                    {renderEnhancementPanel()}
+                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                      <button
+                        type="button"
+                        className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                        disabled={imageUploading || productSaving}
+                        onClick={() => requestCloseProduct("edit")}
+                      >
+                        {t("cancel")}
+                      </button>
                       <AsyncButton
                         type="submit"
                         className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
                         pending={productSaving}
-                        disabled={imageUploading || skuAvailable === false}
+                        disabled={productDetailLoading || imageUploading}
                         pendingLabel={t("saving")}
                       >
-                        <Plus size={14} aria-hidden="true" /> {t("saveProduct")}
+                        <Check size={14} aria-hidden="true" /> {t("saveChanges")}
                       </AsyncButton>
-                    )}
-                  </div>
-                </form>
-              </Dialog>
-            )}
-            {editingProduct && (
-              <Dialog
-                kicker={t("editProduct")}
-                title={editingProduct.name}
-                closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
-                onClose={() => requestCloseProduct("edit")}
-              >
-                <form onSubmit={handleSaveEditProduct} className="space-y-6">
-                  {catalogError && (
-                    <div
-                      className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
-                      role="alert"
-                    >
-                      {catalogError}
                     </div>
-                  )}
-                  <ProductFormFields
-                    value={{
-                      ...editingProduct,
-                      description: editingProduct.description ?? "",
-                      image_urls: editingProduct.images,
-                    }}
-                    categories={categories}
-                    errors={productFormErrors}
-                    skuEditable={false}
-                    imagesLoading={productDetailLoading}
-                    imageUploading={imageUploading}
-                    imageAssets={imageEnhancements}
-                    pendingPreviews={pendingPreviews}
-                    onFieldChange={(field: ProductFormField, value) => {
-                      setProductFormDirty(true);
-                      setEditingProduct((product) =>
-                        product ? { ...product, [field]: value } : null,
-                      );
-                      setProductFormErrors((errors) => ({
-                        ...errors,
-                        [field]: undefined,
-                      }));
-                    }}
-                    onLocalizedFieldChange={(language: Language, field, value) => {
-                      setProductFormDirty(true);
-                      setEditingProduct(product => product ? {
-                        ...product,
-                        localized: {
-                          ...product.localized,
-                          [language]: { ...product.localized?.[language], [field]: value },
-                        },
-                      } : null);
-                    }}
-                    onToggleShowStock={(show) => {
-                      setProductFormDirty(true);
-                      setEditingProduct((product) =>
-                        product
-                          ? { ...product, show_stock_to_buyers: show }
-                          : null,
-                      );
-                    }}
-                    onImageUpload={(event) => {
-                      setProductFormDirty(true);
-                      handleEditImageUpload(event);
-                    }}
-                    onRemoveImage={(url) => {
-                      setProductFormDirty(true);
-                      removeStagedImage(url);
-                      setEditingProduct((product) =>
-                        product
-                          ? {
-                              ...product,
-                              images: product.images.filter(
-                                (image) => image !== url,
-                              ),
-                            }
-                          : null,
-                      );
-                    }}
-                    onOpenMediaPicker={() => setPickerTarget("edit")}
-                  />
-                  {renderEnhancementPanel()}
-                  <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
-                      disabled={imageUploading || productSaving}
-                      onClick={() => requestCloseProduct("edit")}
-                    >
-                      {t("cancel")}
-                    </button>
-                    <AsyncButton
-                      type="submit"
-                      className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
-                      pending={productSaving}
-                      disabled={productDetailLoading || imageUploading}
-                      pendingLabel={t("saving")}
-                    >
-                      <Check size={14} aria-hidden="true" /> {t("saveChanges")}
-                    </AsyncButton>
-                  </div>
-                </form>
-              </Dialog>
-            )}
-            {showCategories && (
-              <CategoryManagerDialog
-                categories={categories}
-                loading={categoriesLoading}
-                saving={categorySaving}
-                actionId={categoryActionId}
-                newCategoryName={newCategoryName}
-                onNameChange={setNewCategoryName}
-                localized={newCategoryLocalized}
-                onLocalizedChange={(language, value) => setNewCategoryLocalized(current => ({ ...current, [language]: value }))}
-                onCreate={handleCreateCategory}
-                onToggle={(category) => void toggleCategory(category)}
-                onRename={handleRenameCategory}
-                onClose={() => setShowCategories(false)}
-              />
-            )}
-          </>
-        )}
+                  </form>
+                </Dialog>
+              )}
+              {showCategories && (
+                <CategoryManagerDialog
+                  categories={categories}
+                  loading={categoriesLoading}
+                  saving={categorySaving}
+                  actionId={categoryActionId}
+                  newCategoryName={newCategoryName}
+                  onNameChange={setNewCategoryName}
+                  localized={newCategoryLocalized}
+                  onLocalizedChange={(language, value) =>
+                    setNewCategoryLocalized((current) => ({ ...current, [language]: value }))
+                  }
+                  onCreate={handleCreateCategory}
+                  onToggle={(category) => void toggleCategory(category)}
+                  onRename={handleRenameCategory}
+                  onClose={() => setShowCategories(false)}
+                />
+              )}
+            </>
+          )}
 
-        {selectedOrderId !== null && (
-          <AdminOrderDetailModal
-            orderId={selectedOrderId}
-            onClose={() => setSelectedOrderId(null)}
-            onMutated={() => {
-              void loadOrders(orderPage);
-              onPortalRefresh();
-            }}
-          />
-        )}
+          {selectedOrderId !== null && (
+            <AdminOrderDetailModal
+              orderId={selectedOrderId}
+              onClose={() => setSelectedOrderId(null)}
+              onMutated={() => {
+                void orderQuery.refetch();
+                onPortalRefresh();
+              }}
+            />
+          )}
         </Suspense>
         {statusRequest && (
           <Dialog
@@ -2229,9 +1890,7 @@ function AdminDashboardContent({
             onClose={() => setStatusRequest(null)}
           >
             <form onSubmit={confirmBuyerStatus} className="space-y-4">
-              <p className="text-xs text-slate-600">
-                {t("statusChangeWarning")}
-              </p>
+              <p className="text-xs text-slate-600">{t("statusChangeWarning")}</p>
               <label className="block space-y-1 text-xs font-bold text-slate-700">
                 {t("rejectReason")}
                 <textarea
@@ -2276,8 +1935,23 @@ function AdminDashboardContent({
             <div className="space-y-4">
               <p className="text-xs text-slate-600">{t("statusChangeWarning")}</p>
               <div className="flex items-center justify-end gap-2.5">
-                <button type="button" className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" disabled={categoryActionId !== null} onClick={() => setCategoryToggleRequest(null)}>{t("cancel")}</button>
-                <AsyncButton type="button" className={`min-h-11 px-4 rounded-xl font-bold text-xs text-white ${categoryToggleRequest.active ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"}`} pending={categoryActionId !== null} pendingLabel={t("saving")} onClick={() => void confirmCategoryToggle()}>{categoryToggleRequest.active ? t("disable") : t("reactivate")}</AsyncButton>
+                <button
+                  type="button"
+                  className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  disabled={categoryActionId !== null}
+                  onClick={() => setCategoryToggleRequest(null)}
+                >
+                  {t("cancel")}
+                </button>
+                <AsyncButton
+                  type="button"
+                  className={`min-h-11 px-4 rounded-xl font-bold text-xs text-white ${categoryToggleRequest.active ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"}`}
+                  pending={categoryActionId !== null}
+                  pendingLabel={t("saving")}
+                  onClick={() => void confirmCategoryToggle()}
+                >
+                  {categoryToggleRequest.active ? t("disable") : t("reactivate")}
+                </AsyncButton>
               </div>
             </div>
           </Dialog>
@@ -2292,8 +1966,25 @@ function AdminDashboardContent({
             <div className="space-y-4">
               <p className="text-xs text-slate-600">{t("unsavedChanges")}</p>
               <div className="flex items-center justify-end gap-2.5">
-                <button type="button" className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => setProductCloseRequest(null)}>{t("cancel")}</button>
-                <button type="button" className="min-h-11 px-4 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600" onClick={() => { const target = productCloseRequest; setProductCloseRequest(null); if (target === "add") closeAddProduct(); else closeEditProduct(); }}>{t("discardChanges")}</button>
+                <button
+                  type="button"
+                  className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  onClick={() => setProductCloseRequest(null)}
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="min-h-11 px-4 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                  onClick={() => {
+                    const target = productCloseRequest;
+                    setProductCloseRequest(null);
+                    if (target === "add") closeAddProduct();
+                    else closeEditProduct();
+                  }}
+                >
+                  {t("discardChanges")}
+                </button>
               </div>
             </div>
           </Dialog>
@@ -2318,9 +2009,7 @@ function AdminDashboardContent({
                   {t("archiveReason")}
                   <textarea
                     value={productStatusReason}
-                    onChange={(event) =>
-                      setProductStatusReason(event.target.value)
-                    }
+                    onChange={(event) => setProductStatusReason(event.target.value)}
                     required
                     maxLength={500}
                     rows={4}
@@ -2342,9 +2031,7 @@ function AdminDashboardContent({
                   type="submit"
                   className={`min-h-11 px-4 rounded-xl font-bold text-xs cursor-pointer text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${productStatusRequest.active ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}`}
                   pending={productStatusSaving}
-                  disabled={
-                    !productStatusRequest.active && !productStatusReason.trim()
-                  }
+                  disabled={!productStatusRequest.active && !productStatusReason.trim()}
                   pendingLabel={t("saving")}
                 >
                   {productStatusRequest.active ? t("restore") : t("archive")}
@@ -2362,9 +2049,7 @@ function AdminDashboardContent({
             onSelect={handleMediaPickerSelect}
             multiple={true}
             selectedUrls={
-              pickerTarget === "new"
-                ? newProduct.image_urls
-                : (editingProduct?.images ?? [])
+              pickerTarget === "new" ? newProduct.image_urls : (editingProduct?.images ?? [])
             }
           />
         )}
@@ -2376,5 +2061,9 @@ function AdminDashboardContent({
 export default function AdminDashboard(props: Props) {
   const inRouter = useInRouterContext();
   if (inRouter) return <AdminDashboardContent {...props} />;
-  return <BrowserRouter><AdminDashboardContent {...props} /></BrowserRouter>;
+  return (
+    <BrowserRouter>
+      <AdminDashboardContent {...props} />
+    </BrowserRouter>
+  );
 }

@@ -1,0 +1,40 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function run(command, args) {
+  execFileSync(command, args, {
+    cwd: repositoryRoot,
+    env: process.env,
+    stdio: "inherit",
+  });
+}
+
+const packageManifest = JSON.parse(readFileSync(resolve(repositoryRoot, "package.json"), "utf8"));
+const requiredScripts = [
+  "check:agent",
+  "check:phase",
+  "lint:ts",
+  "lint:py",
+  "typecheck:py",
+  "test:agent-tooling",
+];
+const missingScripts = requiredScripts.filter(
+  (scriptName) => !packageManifest.scripts?.[scriptName],
+);
+
+if (missingScripts.length > 0) {
+  throw new Error(`Missing required agent scripts: ${missingScripts.join(", ")}`);
+}
+
+run(process.execPath, ["--check", "scripts/check-agent.mjs"]);
+run(process.execPath, ["--check", "scripts/test-agent-tooling.mjs"]);
+run("npm", ["run", "test:agent-tooling"]);
+run("git", ["diff", "--check"]);
+run("python3", ["-m", "compileall", "-q", "backend/app", "scripts/seed-db.py"]);
+run("pnpm", ["exec", "tsc", "-p", "tsconfig.e2e.json", "--noEmit"]);
+
+console.log("Agent fast checks passed.");

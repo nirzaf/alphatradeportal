@@ -1,51 +1,55 @@
 """ALPHA TRADE CENTRE API Composition Root."""
-from contextlib import asynccontextmanager
+
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.platform.database.database import engine
-from app.platform.http.exceptions import register_exception_handlers
-from app.platform.http.health import router as health_router
-from app.platform.http.middleware import register_middleware
-from app.platform.http.client import close_http_clients
-from app.platform.concurrency import close_cpu_executor
-from app.platform.observability.observability import configure_logging, log_event
-from app.platform.auth.dependencies import register_user_loader
-from app.platform.settings.runtime_values import register_settings_provider
-from app.platform.settings.config import settings
-
 from app.modules.administration import business_content_router as business_content
-from app.modules.administration import router as super_admin
 from app.modules.administration import recovery_router
+from app.modules.administration import router as super_admin
 from app.modules.administration import system_logs_router as system_logs
 from app.modules.administration.public import get_values as admin_get_values
+from app.modules.analytics import router as analytics
 from app.modules.buyers import admin_router as buyers
 from app.modules.buyers import onboarding_router as onboarding
 from app.modules.buyers import users_router as users
 from app.modules.buyers.public import load_user_for_auth
-from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
-from app.modules.reporting import cockpit_router as reporting_cockpit
-from app.modules.reporting import portal_router as portal
 from app.modules.catalog import products_router as products
 from app.modules.catalog import router as catalog
 from app.modules.catalog import uploads_router as uploads
+from app.modules.feedback import router as feedback
+from app.modules.feedback import super_admin_router as super_admin_feedback
 from app.modules.media import router as media
 from app.modules.notifications import router as notifications
 from app.modules.notifications import webhook_router as provider_webhooks
 from app.modules.notifications.public import create_notification, notify_image_enhancement_ready
-from app.platform.notification_hooks import register_image_enhancement_notifier, register_notification_writer
 from app.modules.orders import admin_router as admin_orders
 from app.modules.orders import router as orders
-from app.modules.analytics import router as analytics
-from app.modules.feedback import router as feedback
-from app.modules.feedback import super_admin_router as super_admin_feedback
+from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
+from app.modules.reporting import cockpit_router as reporting_cockpit
+from app.modules.reporting import portal_router as portal
+from app.platform.auth.dependencies import register_user_loader
+from app.platform.concurrency import close_cpu_executor
+from app.platform.database.database import engine
+from app.platform.http.client import close_http_clients
+from app.platform.http.exceptions import register_exception_handlers
+from app.platform.http.health import router as health_router
+from app.platform.http.middleware import register_middleware
+from app.platform.notification_hooks import (
+    register_image_enhancement_notifier,
+    register_notification_writer,
+)
+from app.platform.observability.observability import configure_logging, log_event
+from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import register_settings_provider
 
 logger = logging.getLogger("alphatrade")
 configure_logging()
 
 try:
     import pillow_heif
+
     pillow_heif.register_heif_opener()
 except Exception as exc:
     log_event(
@@ -92,6 +96,7 @@ async def lifespan(app: FastAPI):
             component="server",
             message="Backend service shutdown completed",
         )
+
 
 app = FastAPI(
     title="ALPHA TRADE CENTRE API",

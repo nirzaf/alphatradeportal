@@ -1,4 +1,5 @@
 """Unit and integration tests for invoice PDF generation, 7-day token security, and Text.lk SMS outbox."""
+
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
@@ -6,17 +7,20 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from app.modules.media.public import InvoiceCacheAssetClaim
+from app.modules.notifications.sms_outbox import SmsOutbox
+from app.modules.orders.invoice_cleanup import cache_pending_invoices, cleanup_archived_invoices
+from app.modules.orders.invoice_generator import generate_order_invoice_pdf
+from app.modules.orders.invoice_tokens import (
+    _get_signing_key,
+    generate_invoice_token,
+    verify_invoice_token,
+)
+from app.modules.orders.lifecycle import invoice_is_available
+from app.modules.orders.models import Order, OrderItem
+from app.platform.settings.config import settings
 from pypdf import PdfReader
 
-from app.modules.notifications.sms_outbox import SmsOutbox
-from app.modules.notifications.public import queue_sms
-from app.modules.orders.invoice_generator import generate_order_invoice_pdf
-from app.modules.orders.invoice_tokens import _get_signing_key, generate_invoice_token, verify_invoice_token
-from app.modules.orders.lifecycle import invoice_is_available
-from app.modules.orders.invoice_cleanup import cache_pending_invoices, cleanup_archived_invoices
-from app.modules.orders.models import Order, OrderItem
-from app.modules.media.public import InvoiceCacheAssetClaim
-from app.platform.settings.config import settings
 from .conftest import FakeResult, FakeSession, make_user
 
 
@@ -161,7 +165,9 @@ def test_invoice_pdf_replaces_legacy_company_email_override():
             "reg_no": "PV-00239481",
         },
     )
-    invoice_text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf_bytes)).pages)
+    invoice_text = "\n".join(
+        page.extract_text() or "" for page in PdfReader(BytesIO(pdf_bytes)).pages
+    )
     assert "mail@quadrate.lk" not in invoice_text.lower()
     assert "mail@alphatradecentre.com" not in invoice_text.lower()
     assert "contact@alphatradecentre.com" in invoice_text.lower()
@@ -171,7 +177,9 @@ def test_invoice_pdf_replaces_legacy_company_email_override():
 def test_invoice_tokens():
     order_number = "AT-TOK-001"
     token = generate_invoice_token(order_number, 42, 1, expires_in_days=7)
-    claims = verify_invoice_token(token, expected_order_number=order_number, expected_invoice_version=1)
+    claims = verify_invoice_token(
+        token, expected_order_number=order_number, expected_invoice_version=1
+    )
 
     assert claims["order_number"] == order_number
     assert claims["order_id"] == 42
@@ -248,6 +256,7 @@ async def test_invoice_cache_upload_runs_from_worker_after_business_commit(monke
             uploads.append(kwargs)
 
     monkeypatch.setattr("app.modules.orders.invoice_cleanup.get_s3_client", lambda: MockS3())
+
     class RecordingSession(FakeSession):
         def __init__(self, results):
             super().__init__(results)
@@ -257,13 +266,15 @@ async def test_invoice_cache_upload_runs_from_worker_after_business_commit(monke
             self.executed.append((args, kwargs))
             return await super().execute(*args, **kwargs)
 
-    session = RecordingSession([
-        FakeResult(rows=[row]),
-        FakeResult(rows=[order]),
-        FakeResult(rows=[order_item]),
-        FakeResult(rows=[order]),
-        FakeResult(),
-    ])
+    session = RecordingSession(
+        [
+            FakeResult(rows=[row]),
+            FakeResult(rows=[order]),
+            FakeResult(rows=[order_item]),
+            FakeResult(rows=[order]),
+            FakeResult(),
+        ]
+    )
     assert await cache_pending_invoices(session) == 1
     assert uploads[0]["Key"] == row.object_key
     final_params = session.executed[-1][0][0].compile().params
@@ -401,13 +412,15 @@ def test_admin_approval_generates_invoice_and_sms(client, admin_identity, monkey
     # 3. _buyer_email: select User
     # 4. _process_order_approval_invoice_and_sms: select OrderItems (for invoice)
     # 5. _process_order_approval_invoice_and_sms: insert media_assets
-    order_session = FakeSession([
-        FakeResult(admin),
-        FakeResult(order),
-        FakeResult(make_user(user_id=1, role="buyer", email="buyer@example.com")),
-        FakeResult(rows=[item]),
-        FakeResult(value=99),
-    ])
+    order_session = FakeSession(
+        [
+            FakeResult(admin),
+            FakeResult(order),
+            FakeResult(make_user(user_id=1, role="buyer", email="buyer@example.com")),
+            FakeResult(rows=[item]),
+            FakeResult(value=99),
+        ]
+    )
 
     queue(
         client,
@@ -541,7 +554,9 @@ def test_download_invoice_unauthorized_without_token_or_session(client):
     assert response.status_code == 401
 
 
-def test_authenticated_buyer_cannot_download_revoked_cancelled_order_invoice(client, buyer_identity):
+def test_authenticated_buyer_cannot_download_revoked_cancelled_order_invoice(
+    client, buyer_identity
+):
     buyer = make_user(user_id=1, role="buyer", email="buyer@example.com")
     order = Order(
         id=41,
@@ -554,15 +569,6 @@ def test_authenticated_buyer_cannot_download_revoked_cancelled_order_invoice(cli
         invoice_version=1,
         invoice_revoked_at=datetime.now(timezone.utc),
         created_at=datetime.now(timezone.utc),
-    )
-    item = OrderItem(
-        id=41,
-        order_id=order.id,
-        product_id=1,
-        quantity=2,
-        unit_price=Decimal("900.00"),
-        product_name="Persistent Invoice Item",
-        line_total=Decimal("1800.00"),
     )
     queue(client, FakeSession([FakeResult(order)]))
 
@@ -635,11 +641,13 @@ def test_order_list_reports_only_existing_generated_invoices(client, buyer_ident
     )
     queue(
         client,
-        FakeSession([
-            FakeResult(buyer),
-            FakeResult(value=2),
-            FakeResult(rows=[generated, historical]),
-        ]),
+        FakeSession(
+            [
+                FakeResult(buyer),
+                FakeResult(value=2),
+                FakeResult(rows=[generated, historical]),
+            ]
+        ),
     )
 
     response = client.get("/api/orders", headers=AUTH)

@@ -3,10 +3,11 @@
 Revision ID: 008_mobile_buyer_auth
 Revises: 007_user_language_preference
 """
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "008_mobile_buyer_auth"
 down_revision: Union[str, None] = "007_user_language_preference"

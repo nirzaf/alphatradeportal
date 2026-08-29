@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 
 import pytest
-
 from app.modules.buyers.lifecycle import (
     BUYER_TRANSITIONS,
     BuyerLifecycleError,
@@ -17,7 +16,6 @@ from app.platform.auth.admin_client import AuthAuditLog
 
 from .conftest import FakeResult, FakeSession, make_user
 
-
 VALID_TRANSITIONS = sorted(
     (previous, current)
     for previous, next_statuses in BUYER_TRANSITIONS.items()
@@ -31,7 +29,11 @@ async def test_buyer_transition_matrix_has_one_durable_side_effect_set(previous,
     buyer = make_user(status=previous)
     buyer.phone = "+94770000001"
     buyer.language_preference = "si"
-    reason = "Reviewed by operations" if current in {"rejected", "suspended", "disabled"} or previous == "rejected" else None
+    reason = (
+        "Reviewed by operations"
+        if current in {"rejected", "suspended", "disabled"} or previous == "rejected"
+        else None
+    )
     session = FakeSession([])
 
     result = await transition_buyer_account(
@@ -47,7 +49,9 @@ async def test_buyer_transition_matrix_has_one_durable_side_effect_set(previous,
     assert result.changed is True
     assert buyer.status == current
     assert buyer.status_changed_at is not None
-    assert buyer.status_reason == (reason if current in {"rejected", "suspended", "disabled"} else None)
+    assert buyer.status_reason == (
+        reason if current in {"rejected", "suspended", "disabled"} else None
+    )
     assert len([entry for entry in session.added if isinstance(entry, AuthAuditLog)]) == 1
     assert len([entry for entry in session.added if isinstance(entry, Notification)]) == 1
     assert len([entry for entry in session.added if isinstance(entry, EmailOutbox)]) == 1
@@ -97,7 +101,12 @@ async def test_illegal_buyer_transitions_are_rejected(previous, current):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("previous", "current"),
-    [("pending_approval", "rejected"), ("active", "suspended"), ("active", "disabled"), ("rejected", "active")],
+    [
+        ("pending_approval", "rejected"),
+        ("active", "suspended"),
+        ("active", "disabled"),
+        ("rejected", "active"),
+    ],
 )
 async def test_required_buyer_transition_reasons(previous, current):
     with pytest.raises(BuyerLifecycleError, match="BUYER_STATUS_REASON_REQUIRED"):
@@ -141,9 +150,7 @@ async def test_buyer_and_staff_notifications_use_distinct_localization_keys():
         actor_role="admin",
     )
 
-    notifications = [
-        entry for entry in session.added if isinstance(entry, Notification)
-    ]
+    notifications = [entry for entry in session.added if isinstance(entry, Notification)]
     buyer_notification = next(entry for entry in notifications if entry.user_id == buyer.id)
     staff_notification = next(entry for entry in notifications if entry.user_id == admin.id)
     assert buyer_notification.title_key == "notificationBuyerAccountApprovedTitle"

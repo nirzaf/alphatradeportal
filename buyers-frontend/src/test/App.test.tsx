@@ -11,6 +11,31 @@ const activeBuyer = {
   status: "active",
 };
 
+const { mockedUseCatalogProduct } = vi.hoisted(() => ({
+  mockedUseCatalogProduct: vi.fn(),
+}));
+
+const catalogItem = {
+  id: 7,
+  sku: "SKU-7",
+  name: "Catalog item",
+  category: "Tea",
+  pack: "Case",
+  price: 10,
+  min: 1,
+  images: [],
+};
+const deepLinkedItem = {
+  id: 42,
+  sku: "SKU-42",
+  name: "Deep-linked tea",
+  category: "Tea",
+  pack: "Case",
+  price: 10,
+  min: 1,
+  images: [],
+};
+
 vi.mock("@/components/layout/Header", () => ({
   default: ({ onOpenBuyerSection }: { onOpenBuyerSection: (section: "orders") => void }) => (
     <button type="button" onClick={() => onOpenBuyerSection("orders")}>
@@ -23,9 +48,7 @@ vi.mock("@/components/catalog/CatalogView", () => ({
   default: ({ onProductClick }: { onProductClick: (product: Product) => void }) => (
     <button
       type="button"
-      onClick={() =>
-        onProductClick({ id: 7, name: "Catalog item" } as Product)
-      }
+      onClick={() => onProductClick({ id: 7, name: "Catalog item" } as Product)}
     >
       Open product
     </button>
@@ -37,7 +60,9 @@ vi.mock("@/components/catalog/ProductDetailDrawer", () => ({
   default: ({ product, onClose }: { product: { name: string }; onClose: () => void }) => (
     <div>
       <span>{product.name}</span>
-      <button type="button" onClick={onClose}>Close product</button>
+      <button type="button" onClick={onClose}>
+        Close product
+      </button>
     </div>
   ),
 }));
@@ -61,7 +86,6 @@ vi.mock("@alphatrade/shared/auth", () => ({
 }));
 
 vi.mock("@alphatrade/shared/api", () => ({
-  getCatalogProduct: vi.fn(),
   submitBuyerFeedback: vi.fn(),
   ProfileModal: () => null,
   usePortalData: (() => {
@@ -95,6 +119,7 @@ vi.mock("@alphatrade/shared/api", () => ({
 }));
 
 vi.mock("@alphatrade/shared", () => ({
+  QueryProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   FeedbackDialog: () => null,
   Toast: () => null,
   resolveLocalizedText: (value: string) => value,
@@ -103,23 +128,18 @@ vi.mock("@alphatrade/shared", () => ({
     language: "en",
   }),
   useToast: () => ({ toast: null, showToast: vi.fn() }),
+  useCatalogProduct: mockedUseCatalogProduct,
 }));
 
 import App from "@/App";
-import { getCatalogProduct } from "@alphatrade/shared/api";
 
 afterEach(cleanup);
 beforeEach(() => {
-  vi.mocked(getCatalogProduct).mockResolvedValue({
-    id: 7,
-    sku: "SKU-7",
-    name: "Catalog item",
-    category: "Tea",
-    pack: "Case",
-    price: 10,
-    min: 1,
-    images: [],
-  });
+  mockedUseCatalogProduct.mockImplementation((productId: number | null) => ({
+    data: productId === 42 ? deepLinkedItem : productId === 7 ? catalogItem : undefined,
+    error: null,
+    isFetching: false,
+  }));
 });
 
 describe("Buyer app workflow navigation", () => {
@@ -153,16 +173,6 @@ describe("Buyer app workflow navigation", () => {
   });
 
   it("restores a deep-linked product and preserves URL filters", async () => {
-    vi.mocked(getCatalogProduct).mockResolvedValue({
-      id: 42,
-      sku: "SKU-42",
-      name: "Deep-linked tea",
-      category: "Tea",
-      pack: "Case",
-      price: 10,
-      min: 1,
-      images: [],
-    });
     window.history.replaceState({}, "", "/?q=tea&category=Tea&sort=Featured&product=42");
     render(<App />);
 

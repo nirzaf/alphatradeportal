@@ -3,7 +3,6 @@ from app.platform.email.service import send_business_mail
 
 from .conftest import FakeResult, FakeSession, make_user
 
-
 AUTH = {"Authorization": "Bearer valid-token"}
 
 
@@ -31,11 +30,11 @@ def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
     assert deliveries[0].template == "application-rejected"
     assert deliveries[0].recipient == "buyer@example.com"
     assert deliveries[0].data_json == {
-            "name": "Test Buyer",
-            "businessName": "Test Business",
-            "reason": "Registration documents need review.",
-            "language": "en",
-        }
+        "name": "Test Buyer",
+        "businessName": "Test Business",
+        "reason": "Registration documents need review.",
+        "language": "en",
+    }
 
 
 def test_business_mail_logs_only_safe_provider_metadata(monkeypatch):
@@ -64,12 +63,15 @@ def test_business_mail_logs_only_safe_provider_metadata(monkeypatch):
     monkeypatch.setattr("app.platform.email.service.log_event", log)
 
     import asyncio
-    asyncio.run(send_business_mail(
-        "feedback-notification",
-        "ops@example.test",
-        {"subject": "SENTINEL_SUBJECT", "message": "SENTINEL_MESSAGE"},
-        delivery_key="delivery-sentinel",
-    ))
+
+    asyncio.run(
+        send_business_mail(
+            "feedback-notification",
+            "ops@example.test",
+            {"subject": "SENTINEL_SUBJECT", "message": "SENTINEL_MESSAGE"},
+            delivery_key="delivery-sentinel",
+        )
+    )
     serialized = repr(log.call_args_list)
     assert "SENTINEL_SUBJECT" not in serialized
     assert "SENTINEL_MESSAGE" not in serialized
@@ -107,26 +109,39 @@ def test_business_mail_resolves_and_verifies_private_json_attachment(monkeypatch
 
     monkeypatch.setattr("app.platform.email.service.get_http_client", client_factory)
     monkeypatch.setattr("app.platform.email.service.request_headers", lambda: {})
-    monkeypatch.setattr("app.platform.email.service.read_storage_object", AsyncMock(return_value=(diagnostic, "application/json")))
+    monkeypatch.setattr(
+        "app.platform.email.service.read_storage_object",
+        AsyncMock(return_value=(diagnostic, "application/json")),
+    )
 
-    asyncio.run(send_business_mail("feedback-notification", "ops@example.test", {
-        "subject": "Feedback",
-        "_attachments": [{
-            "bucket": "feedback-private",
-            "objectKey": "feedback/42/private/diagnostics.json",
-            "filename": "feedback-42-diagnostics.json",
-            "contentType": "application/json",
-            "sizeBytes": len(diagnostic),
-            "sha256": hashlib.sha256(diagnostic).hexdigest(),
-        }],
-    }))
+    asyncio.run(
+        send_business_mail(
+            "feedback-notification",
+            "ops@example.test",
+            {
+                "subject": "Feedback",
+                "_attachments": [
+                    {
+                        "bucket": "feedback-private",
+                        "objectKey": "feedback/42/private/diagnostics.json",
+                        "filename": "feedback-42-diagnostics.json",
+                        "contentType": "application/json",
+                        "sizeBytes": len(diagnostic),
+                        "sha256": hashlib.sha256(diagnostic).hexdigest(),
+                    }
+                ],
+            },
+        )
+    )
 
     assert "_attachments" not in captured["data"]
-    assert captured["attachments"] == [{
-        "filename": "feedback-42-diagnostics.json",
-        "contentType": "application/json",
-        "contentBase64": "eyJldmVudHMiOltdfQ==",
-    }]
+    assert captured["attachments"] == [
+        {
+            "filename": "feedback-42-diagnostics.json",
+            "contentType": "application/json",
+            "contentBase64": "eyJldmVudHMiOltdfQ==",
+        }
+    ]
 
 
 def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypatch):

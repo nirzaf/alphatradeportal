@@ -49,11 +49,13 @@ describe("Buyer header", () => {
             onFeedback={onFeedback}
             onLogout={vi.fn()}
             onProfile={vi.fn()}
-            businessContent={{
-              delivery_free_threshold: 100000,
-              support_mobile_enabled: true,
-              support_mobile_number: "+94 77 2049123",
-            } as never}
+            businessContent={
+              {
+                delivery_free_threshold: 100000,
+                support_mobile_enabled: true,
+                support_mobile_number: "+94 77 2049123",
+              } as never
+            }
           />
         </CartProvider>
       </LanguageProvider>,
@@ -81,7 +83,9 @@ describe("Buyer header", () => {
     expect(onOpenBuyerSection).toHaveBeenCalledWith("saved");
 
     fireEvent.click(screen.getByRole("button", { name: /Trade Buyer/ }));
-    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Send feedback" }));
+    fireEvent.click(
+      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Send feedback" }),
+    );
     expect(onFeedback).toHaveBeenCalledOnce();
   });
 });

@@ -1,11 +1,12 @@
 """Background-only responsive product-image derivatives and cleanup."""
+
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import warnings
+from datetime import datetime, timedelta, timezone
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import or_, select, update
@@ -16,6 +17,7 @@ from app.modules.catalog.models import ProductImage, ProductImageEnhancement, St
 from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import async_session
 from app.platform.observability.observability import log_event
+from app.platform.queueing import new_claim_token, retry_delay_seconds, worker_identity
 from app.platform.settings.config import settings
 from app.platform.storage.image_processing import (
     download_original_image,
@@ -24,7 +26,6 @@ from app.platform.storage.image_processing import (
     storage_object_is_referenced,
 )
 from app.platform.storage.models import DerivedAssetCleanupJob
-from app.platform.queueing import new_claim_token, retry_delay_seconds, worker_identity
 from app.platform.storage.object_storage import get_s3_client
 
 VARIANT_WIDTHS = (320, 640, 960)
@@ -64,7 +65,12 @@ def build_responsive_variants(data: bytes) -> list[tuple[str, int, int, bytes]]:
                         resized.save(output, format=image_format, **options)
                         variants.append((mime_type, target_width, target_height, output.getvalue()))
                 return variants
-    except (UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError) as exc:
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+    ) as exc:
         raise ValueError("IMAGE_VARIANT_SOURCE_INVALID") from exc
 
 
@@ -77,7 +83,9 @@ def build_webp_variants(data: bytes) -> list[tuple[int, int, bytes]]:
     ]
 
 
-def _variant_object_key(product_image_id: int, source_sha: str, width: int, mime_type: str = "image/webp") -> str:
+def _variant_object_key(
+    product_image_id: int, source_sha: str, width: int, mime_type: str = "image/webp"
+) -> str:
     extension = "avif" if mime_type == "image/avif" else "webp"
     return f"products/variants/{product_image_id}/{source_sha}/{width}.{extension}"
 
@@ -102,7 +110,9 @@ async def generate_variant_batch(batch_size: int = 5) -> int:
                     .order_by(ProductImage.id)
                     .limit(batch_size)
                 )
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         )
     completed = 0
     for snapshot in images:
@@ -208,9 +218,15 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                                 (DerivedAssetCleanupJob.status == "processing")
                                 & (
                                     DerivedAssetCleanupJob.claimed_at.is_(None)
-                                    | (DerivedAssetCleanupJob.claimed_at < now - timedelta(minutes=10))
+                                    | (
+                                        DerivedAssetCleanupJob.claimed_at
+                                        < now - timedelta(minutes=10)
+                                    )
                                     | (DerivedAssetCleanupJob.heartbeat_at.is_(None))
-                                    | (DerivedAssetCleanupJob.heartbeat_at < now - timedelta(minutes=2))
+                                    | (
+                                        DerivedAssetCleanupJob.heartbeat_at
+                                        < now - timedelta(minutes=2)
+                                    )
                                 )
                             )
                         ),
@@ -220,7 +236,9 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                     .limit(batch_size)
                     .with_for_update(skip_locked=True)
                 )
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         )
         for job in jobs:
             job.status = "processing"
@@ -254,7 +272,10 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                 if object_kind == "derived":
                     statements = (
                         select(ProductImageEnhancement.id)
-                        .join(ProductImage, ProductImage.id == ProductImageEnhancement.product_image_id)
+                        .join(
+                            ProductImage,
+                            ProductImage.id == ProductImageEnhancement.product_image_id,
+                        )
                         .where(
                             ProductImage.deleted_at.is_(None),
                             or_(
@@ -290,12 +311,15 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                 # during local verification.
                 if object_kind == "derived" and not referenced:
                     result = await session.execute(
-                        select(ProductImage.responsive_sources).where(ProductImage.responsive_sources.is_not(None))
+                        select(ProductImage.responsive_sources).where(
+                            ProductImage.responsive_sources.is_not(None)
+                        )
                     )
                     for row in result.all():
                         sources = row[0]
                         if isinstance(sources, list) and any(
-                            isinstance(source, dict) and source.get("objectKey") == snapshot.object_key
+                            isinstance(source, dict)
+                            and source.get("objectKey") == snapshot.object_key
                             for source in sources
                         ):
                             referenced = True

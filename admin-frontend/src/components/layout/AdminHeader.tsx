@@ -61,8 +61,7 @@ export default function AdminHeader({
         role="status"
       >
         <span className="flex items-center gap-1.5">
-          <ShieldCheck size={14} className="text-brand" aria-hidden="true" />{" "}
-          {t("adminConsole")}
+          <ShieldCheck size={14} className="text-brand" aria-hidden="true" /> {t("adminConsole")}
         </span>
         <span className="hidden sm:flex items-center gap-1.5 text-slate-400">
           <Activity size={14} className="text-emerald-400" aria-hidden="true" />{" "}
@@ -103,10 +102,7 @@ export default function AdminHeader({
         </div>
         <div className="ml-auto flex shrink-0 items-center justify-end gap-px sm:gap-2.5">
           <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60">
-            <i
-              className="size-2 rounded-full bg-emerald-500"
-              aria-hidden="true"
-            />
+            <i className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
             {t("allSystemsOperational")}
           </span>
           <span className="hidden md:inline-flex shrink-0">
@@ -129,7 +125,12 @@ export default function AdminHeader({
             </button>
           </Tooltip>
           <Tooltip label={t("sendFeedback")}>
-            <IconButton className="size-11" label={t("sendFeedback")} icon={<MessageSquare size={18} />} onClick={onFeedback} />
+            <IconButton
+              className="size-11"
+              label={t("sendFeedback")}
+              icon={<MessageSquare size={18} />}
+              onClick={onFeedback}
+            />
           </Tooltip>
           <button
             className="flex size-10 shrink-0 items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-1.5 transition-colors cursor-pointer text-left hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:h-auto sm:w-auto sm:justify-start sm:pr-3"
@@ -144,9 +145,7 @@ export default function AdminHeader({
               <small className="text-[10px] uppercase font-bold text-slate-500 leading-tight">
                 {t("administrator")}
               </small>
-              <b className="text-xs font-bold text-ink leading-tight">
-                {user.name}
-              </b>
+              <b className="text-xs font-bold text-ink leading-tight">{user.name}</b>
             </span>
           </button>
           <AsyncButton

@@ -1,10 +1,9 @@
 import pytest
 from app.modules.buyers.locations import (
-    SRI_LANKA_PROVINCES,
-    DISTRICT_TO_PROVINCE,
     DISTRICT_CITIES,
-    normalize_province,
+    SRI_LANKA_PROVINCES,
     normalize_district,
+    normalize_province,
     validate_sri_lankan_location,
 )
 

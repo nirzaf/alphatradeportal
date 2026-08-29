@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, useLanguage } from "@alphatrade/shared";
-import type { MediaAssetItem } from "@alphatrade/shared";
-import { listMediaAssets, uploadMediaFiles } from "@/api/media";
+import { useAdminMedia } from "@/hooks/useAdminData";
+import { uploadMediaFiles } from "@/api/media";
 import CameraCaptureModal from "./CameraCaptureModal";
-import EnhancementProgressIndicator, { isEnhancementInProgress } from "./EnhancementProgressIndicator";
-import { Camera, Check, Filter, Image as ImageIcon, Plus, Search, Sparkles, Upload } from "lucide-react";
+import EnhancementProgressIndicator, {
+  isEnhancementInProgress,
+} from "./EnhancementProgressIndicator";
+import { Camera, Check, Image as ImageIcon, Plus, Search, Sparkles, Upload } from "lucide-react";
 
 type Props = {
   onClose: () => void;
@@ -13,43 +16,28 @@ type Props = {
   selectedUrls?: string[];
 };
 
-export default function MediaPickerModal({ onClose, onSelect, multiple = true, selectedUrls = [] }: Props) {
-  const { t, formatDate } = useLanguage();
+export default function MediaPickerModal({
+  onClose,
+  onSelect,
+  multiple = true,
+  selectedUrls = [],
+}: Props) {
+  const { t } = useLanguage();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"library" | "upload">("library");
 
-  const [items, setItems] = useState<MediaAssetItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [mimeType, setMimeType] = useState<string>("");
-  const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-
   const [selected, setSelected] = useState<string[]>(selectedUrls);
   const [isUploading, setIsUploading] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
 
-  const loadAssets = useCallback(async (pageNum = 1) => {
-    setLoading(true);
-    try {
-      const response = await listMediaAssets({
-        page: pageNum,
-        limit: 30,
-        search: search.trim() || undefined,
-        mimeType: mimeType || undefined,
-      });
-      setItems(response.items);
-      setTotalCount(response.totalCount);
-      setPage(response.page);
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
-  }, [search, mimeType]);
-
-  useEffect(() => {
-    void loadAssets(1);
-  }, [loadAssets]);
+  const mediaQuery = useAdminMedia(
+    { page: 1, limit: 30, search, mimeType, sort: "newest" },
+    activeTab === "library",
+  );
+  const items = mediaQuery.data?.items ?? [];
+  const loading = mediaQuery.isFetching;
 
   useEffect(() => {
     setSelected(selectedUrls);
@@ -60,9 +48,10 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
       setSelected([url]);
       return;
     }
-    setSelected(current => {
-      if (current.includes(url)) return current.filter(u => u !== url);
-      if (alternateUrl && current.includes(alternateUrl)) return current.filter(u => u !== alternateUrl).concat(url);
+    setSelected((current) => {
+      if (current.includes(url)) return current.filter((u) => u !== url);
+      if (alternateUrl && current.includes(alternateUrl))
+        return current.filter((u) => u !== alternateUrl).concat(url);
       return [...current, url];
     });
   }
@@ -74,13 +63,13 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
     try {
       const response = await uploadMediaFiles(fileArray);
       if (response.ok && response.items.length) {
-        const uploadedUrls = response.items.map(item => item.enhancedUrl || item.publicUrl);
+        const uploadedUrls = response.items.map((item) => item.enhancedUrl || item.publicUrl);
         if (multiple) {
-          setSelected(curr => [...curr, ...uploadedUrls]);
+          setSelected((curr) => [...curr, ...uploadedUrls]);
         } else {
           setSelected([uploadedUrls[0]]);
         }
-        await loadAssets(1);
+        await queryClient.invalidateQueries({ queryKey: ["admin", "media-list"] });
         setActiveTab("library");
       }
     } catch (err) {
@@ -134,7 +123,9 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                 }}
               >
                 <Upload size={40} className="text-slate-400" aria-hidden="true" />
-                <h4 className="font-display font-bold text-sm text-ink">{t("dropFilesToUpload")}</h4>
+                <h4 className="font-display font-bold text-sm text-ink">
+                  {t("dropFilesToUpload")}
+                </h4>
                 <p className="text-xs text-slate-500 max-w-xs">{t("uploadFirstMedia")}</p>
 
                 <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
@@ -160,7 +151,11 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                     <Camera size={16} aria-hidden="true" /> {t("takePhoto")}
                   </button>
                 </div>
-                {isUploading && <div className="text-xs font-bold text-brand animate-pulse pt-2">{t("uploading")}…</div>}
+                {isUploading && (
+                  <div className="text-xs font-bold text-brand animate-pulse pt-2">
+                    {t("uploading")}…
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -207,9 +202,15 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[340px] overflow-y-auto pr-1" role="listbox" aria-multiselectable={multiple}>
+              <div
+                className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[340px] overflow-y-auto pr-1"
+                role="listbox"
+                aria-multiselectable={multiple}
+              >
                 {loading ? (
-                  <div className="col-span-full py-12 text-center text-xs text-slate-500 animate-pulse">{t("loading")}…</div>
+                  <div className="col-span-full py-12 text-center text-xs text-slate-500 animate-pulse">
+                    {t("loading")}…
+                  </div>
                 ) : items.length === 0 ? (
                   <div className="col-span-full py-12 text-center space-y-3">
                     <ImageIcon size={40} className="mx-auto text-slate-300" aria-hidden="true" />
@@ -224,9 +225,10 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                   </div>
                 ) : (
                   items.map((item) => {
-                    const activeUrl = item.enhancementStatus === "approved" && item.enhancedUrl
-                      ? item.enhancedUrl
-                      : item.publicUrl;
+                    const activeUrl =
+                      item.enhancementStatus === "approved" && item.enhancedUrl
+                        ? item.enhancedUrl
+                        : item.publicUrl;
                     const selectedUrl = selected.includes(activeUrl)
                       ? activeUrl
                       : selected.includes(item.publicUrl)
@@ -250,12 +252,22 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                         }}
                       >
                         <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
-                          <img src={activeUrl} alt={item.altText || item.title || item.filename} className="size-full object-cover" width={640} height={640} loading="lazy" />
+                          <img
+                            src={activeUrl}
+                            alt={item.altText || item.title || item.filename}
+                            className="size-full object-cover"
+                            width={640}
+                            height={640}
+                            loading="lazy"
+                          />
                           {isEnhancementInProgress(item.enhancementStatus) && (
                             <EnhancementProgressIndicator status={item.enhancementStatus} />
                           )}
                           {item.enhancedUrl && (
-                            <span className="absolute top-1 left-1 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center" aria-label={t("enhancedBadge")}>
+                            <span
+                              className="absolute top-1 left-1 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center"
+                              aria-label={t("enhancedBadge")}
+                            >
                               <Sparkles size={11} aria-hidden="true" />
                             </span>
                           )}
@@ -265,7 +277,10 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                             </span>
                           )}
                         </div>
-                        <span className="block p-1.5 text-[11px] font-medium text-ink truncate bg-white border-t border-slate-100" title={item.filename}>
+                        <span
+                          className="block p-1.5 text-[11px] font-medium text-ink truncate bg-white border-t border-slate-100"
+                          title={item.filename}
+                        >
                           {item.title || item.filename}
                         </span>
                       </div>
@@ -279,7 +294,11 @@ export default function MediaPickerModal({ onClose, onSelect, multiple = true, s
                   {selected.length > 0 ? t("selectedMediaCount", { count: selected.length }) : ""}
                 </span>
                 <div className="flex items-center gap-2.5">
-                  <button type="button" className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={onClose}>
+                  <button
+                    type="button"
+                    className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    onClick={onClose}
+                  >
                     {t("cancel")}
                   </button>
                   <button

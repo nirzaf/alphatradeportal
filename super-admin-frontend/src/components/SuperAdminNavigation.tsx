@@ -1,12 +1,6 @@
 import { useEffect, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
-import {
-  ArrowUpRight,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { IconButton, useLanguage } from "@alphatrade/shared";
 
 export type SuperAdminNavigationItem = [string, LucideIcon, string];
@@ -29,11 +23,7 @@ type TriggerProps = {
   onToggle: () => void;
 };
 
-export function SuperAdminNavTrigger({
-  mobileNavOpen,
-  triggerRef,
-  onToggle,
-}: TriggerProps) {
+export function SuperAdminNavTrigger({ mobileNavOpen, triggerRef, onToggle }: TriggerProps) {
   const { t } = useLanguage();
   return (
     <IconButton
@@ -102,13 +92,7 @@ export default function SuperAdminNavigation({
             label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
             aria-controls="super-admin-navigation"
             aria-expanded={!collapsed}
-            icon={
-              collapsed ? (
-                <PanelLeftOpen size={18} />
-              ) : (
-                <PanelLeftClose size={18} />
-              )
-            }
+            icon={collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
             onClick={onToggleCollapsed}
           />
           <IconButton
@@ -119,10 +103,7 @@ export default function SuperAdminNavigation({
             onClick={onClose}
           />
         </div>
-        <nav
-          className="grid gap-[5px] min-w-0"
-          aria-label={t("superAdminMenu")}
-        >
+        <nav className="grid gap-[5px] min-w-0" aria-label={t("superAdminMenu")}>
           {navigation.map(([key, Icon, label]) => (
             <button
               type="button"

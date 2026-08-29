@@ -3,9 +3,9 @@
 Revision ID: 010_super_admin_history_role
 Revises: 009_image_enhancement_approval
 """
-from alembic import op
-import sqlalchemy as sa
 
+import sqlalchemy as sa
+from alembic import op
 
 revision = "010_super_admin_history_role"
 down_revision = "009_image_enhancement_approval"

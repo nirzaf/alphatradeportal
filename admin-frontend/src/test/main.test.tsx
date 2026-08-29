@@ -9,12 +9,21 @@ const createRoot = vi.fn(() => ({ render }));
 
 vi.mock("react-dom/client", () => ({ createRoot }));
 vi.mock("@alphatrade/shared/auth", () => ({
-  AuthProvider: ({ children }: { children: ReactNode }) => <div data-provider="auth">{children}</div>,
+  AuthProvider: ({ children }: { children: ReactNode }) => (
+    <div data-provider="auth">{children}</div>
+  ),
 }));
 vi.mock("@alphatrade/shared", () => ({
   installClientDiagnostics: vi.fn(),
-  ErrorBoundary: ({ children }: { children: ReactNode }) => <div data-provider="error">{children}</div>,
-  LanguageProvider: ({ children }: { children: ReactNode }) => <div data-provider="language">{children}</div>,
+  QueryProvider: ({ children }: { children: ReactNode }) => (
+    <div data-provider="query">{children}</div>
+  ),
+  ErrorBoundary: ({ children }: { children: ReactNode }) => (
+    <div data-provider="error">{children}</div>
+  ),
+  LanguageProvider: ({ children }: { children: ReactNode }) => (
+    <div data-provider="language">{children}</div>
+  ),
 }));
 vi.mock("../App", () => ({ default: () => <main>Admin portal</main> }));
 
@@ -26,7 +35,7 @@ describe("admin portal bootstrap", () => {
     expect(createRoot).toHaveBeenCalledWith(document.getElementById("root"));
     const markup = renderToStaticMarkup(render.mock.calls[0][0]);
     expect(markup).toContain(
-      '<div data-provider="language"><div data-provider="error"><div data-provider="auth"><main>Admin portal</main>',
+      '<div data-provider="language"><div data-provider="query"><div data-provider="error"><div data-provider="auth"><main>Admin portal</main>',
     );
   });
 });

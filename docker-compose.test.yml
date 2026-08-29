@@ -147,7 +147,16 @@ services:
         condition: service_completed_successfully
     volumes:
       - ./.test-artifacts/integration:/test-artifacts
-    command: ["python", "-m", "pytest", "-m", "integration", "--junitxml=/test-artifacts/pytest.xml", "backend/tests/integration"]
+    command:
+      [
+        "python",
+        "-m",
+        "pytest",
+        "-m",
+        "integration",
+        "--junitxml=/test-artifacts/pytest.xml",
+        "backend/tests/integration",
+      ]
     restart: "no"
 
   test-seed:
@@ -180,7 +189,13 @@ services:
     ports:
       - "${TEST_AUTH_PORT:-3000}:3000"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -241,7 +256,13 @@ services:
       - "${TEST_APP_PORT:-8000}:8000"
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/ready')"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/ready')",
+        ]
       interval: 2s
       timeout: 3s
       retries: 30

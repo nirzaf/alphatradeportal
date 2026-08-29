@@ -18,7 +18,9 @@ for (const application of applications) {
   const javascriptFiles = readdirSync(assetsDirectory).filter((name) => name.endsWith(".js"));
   const entryFiles = javascriptFiles.filter((name) => name.startsWith("index-"));
   if (entryFiles.length !== 1) {
-    failures.push(`${application.directory}: expected one index entry chunk, found ${entryFiles.length}`);
+    failures.push(
+      `${application.directory}: expected one index entry chunk, found ${entryFiles.length}`,
+    );
     continue;
   }
 
@@ -26,7 +28,9 @@ for (const application of applications) {
     const path = resolve(assetsDirectory, filename);
     const rawSize = statSync(path).size;
     if (rawSize > rawChunkBudget) {
-      failures.push(`${application.directory}/${filename}: ${rawSize} raw bytes exceeds ${rawChunkBudget}`);
+      failures.push(
+        `${application.directory}/${filename}: ${rawSize} raw bytes exceeds ${rawChunkBudget}`,
+      );
     }
   }
 
@@ -37,7 +41,9 @@ for (const application of applications) {
       `${application.directory}/${entryFiles[0]}: ${gzipSize} gzip bytes exceeds ${application.entryBudget}`,
     );
   }
-  console.log(`${application.directory}: entry ${gzipSize} gzip bytes, ${javascriptFiles.length} chunks`);
+  console.log(
+    `${application.directory}: entry ${gzipSize} gzip bytes, ${javascriptFiles.length} chunks`,
+  );
 }
 
 if (failures.length) {

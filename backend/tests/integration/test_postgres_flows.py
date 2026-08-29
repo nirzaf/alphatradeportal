@@ -2,14 +2,13 @@ import asyncio
 from datetime import datetime, timezone
 
 import pytest
-from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError, IntegrityError, TimeoutError as SqlAlchemyTimeoutError
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.database import async_session
 from app.config import settings
+from app.database import async_session
 from app.modules.orders.reservation_expiry import release_expired_reservations
-
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import TimeoutError as SqlAlchemyTimeoutError
+from sqlalchemy.ext.asyncio import create_async_engine
 
 pytestmark = pytest.mark.integration
 
@@ -19,7 +18,9 @@ ADMIN_HEADERS = {"Authorization": "Bearer admin-token"}
 
 async def product_id() -> int:
     async with async_session() as session:
-        return (await session.execute(text("SELECT id FROM products WHERE sku='INT-TEA'"))).scalar_one()
+        return (
+            await session.execute(text("SELECT id FROM products WHERE sku='INT-TEA'"))
+        ).scalar_one()
 
 
 async def scalar(statement: str):
@@ -30,7 +31,9 @@ async def scalar(statement: str):
 async def set_inventory_runtime(enabled: bool) -> None:
     async with async_session.begin() as session:
         await session.execute(
-            text("UPDATE system_settings SET value=CAST(:value AS jsonb) WHERE key='enable_inventory'"),
+            text(
+                "UPDATE system_settings SET value=CAST(:value AS jsonb) WHERE key='enable_inventory'"
+            ),
             {"value": "true" if enabled else "false"},
         )
 
@@ -72,7 +75,13 @@ async def test_order_side_effects_commit_together(api_client):
 
     counts = {
         table: await scalar(f"SELECT count(*) FROM {table}")
-        for table in ["orders", "order_status_history", "notifications", "email_outbox", "audit_events"]
+        for table in [
+            "orders",
+            "order_status_history",
+            "notifications",
+            "email_outbox",
+            "audit_events",
+        ]
     }
     assert counts == {
         "orders": 1,
@@ -111,10 +120,13 @@ async def test_media_metadata_update_returns_refreshed_timestamp_and_audit(api_c
     assert response.json()["title"] == "Updated title"
     assert response.json()["altText"] == "Updated alt"
     assert response.json()["updatedAt"]
-    assert await scalar(
-        f"SELECT count(*) FROM audit_events WHERE event_type='media_asset_updated' "
-        f"AND target_id='{asset_id}'"
-    ) == 1
+    assert (
+        await scalar(
+            f"SELECT count(*) FROM audit_events WHERE event_type='media_asset_updated' "
+            f"AND target_id='{asset_id}'"
+        )
+        == 1
+    )
 
 
 async def test_media_metadata_update_rolls_back_when_audit_fails(api_client, monkeypatch):
@@ -146,10 +158,13 @@ async def test_media_metadata_update_rolls_back_when_audit_fails(api_client, mon
 
     assert response.status_code == 500
     assert await scalar(f"SELECT title FROM media_assets WHERE id={asset_id}") == "Before"
-    assert await scalar(
-        f"SELECT count(*) FROM audit_events WHERE event_type='media_asset_updated' "
-        f"AND target_id='{asset_id}'"
-    ) == 0
+    assert (
+        await scalar(
+            f"SELECT count(*) FROM audit_events WHERE event_type='media_asset_updated' "
+            f"AND target_id='{asset_id}'"
+        )
+        == 0
+    )
 
 
 async def test_database_failure_rolls_back_every_order_side_effect(api_client, monkeypatch):
@@ -159,7 +174,14 @@ async def test_database_failure_rolls_back_every_order_side_effect(api_client, m
     monkeypatch.setattr("app.modules.orders.router.record_audit_event", fail_audit)
     response = await submit(api_client, quantity=2, key="rollback-order")
     assert response.status_code == 500
-    for table in ["orders", "order_status_history", "notifications", "email_outbox", "audit_events", "idempotency_keys"]:
+    for table in [
+        "orders",
+        "order_status_history",
+        "notifications",
+        "email_outbox",
+        "audit_events",
+        "idempotency_keys",
+    ]:
         assert await scalar(f"SELECT count(*) FROM {table}") == 0
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
 
@@ -189,9 +211,10 @@ async def test_buyer_lifecycle_outbox_failure_rolls_back_transition(api_client, 
         json={"id": buyer_id, "status": "active"},
     )
     assert response.status_code == 500
-    assert await scalar(
-        "SELECT status FROM portal_users WHERE auth_user_id='integration-pending'"
-    ) == "pending_approval"
+    assert (
+        await scalar("SELECT status FROM portal_users WHERE auth_user_id='integration-pending'")
+        == "pending_approval"
+    )
     for table in ("notifications", "email_outbox", "sms_outbox", "audit_events", "auth_audit_logs"):
         assert await scalar(f"SELECT count(*) FROM {table}") == 0
 
@@ -205,9 +228,7 @@ async def test_order_lifecycle_outbox_failure_rolls_back_transition(api_client, 
         raise RuntimeError("forced order outbox failure")
 
     monkeypatch.setattr("app.modules.orders.lifecycle.queue_email", fail_outbox)
-    response = await api_client.post(
-        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
-    )
+    response = await api_client.post(f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS)
     assert response.status_code == 500
     assert await scalar("SELECT status FROM orders") == "submitted"
     assert await scalar("SELECT invoice_version FROM orders") == 0
@@ -293,7 +314,9 @@ async def test_cancellation_releases_reservation_once(api_client):
     )
     assert repeated.status_code == 200
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
-    assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
+    assert (
+        await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
+    )
     assert await scalar("SELECT invoice_revoked_at IS NOT NULL FROM orders") is True
     assert await scalar("SELECT invoice_url IS NULL FROM orders") is True
     assert await scalar("SELECT count(*) FROM media_assets WHERE status='archived'") == 1
@@ -313,10 +336,14 @@ async def test_concurrent_cancellation_releases_reservation_exactly_once(api_cli
             json={"status": "cancelled", "reason": reason},
         )
 
-    first, second = await asyncio.gather(cancel("Concurrent cancellation A"), cancel("Concurrent cancellation B"))
+    first, second = await asyncio.gather(
+        cancel("Concurrent cancellation A"), cancel("Concurrent cancellation B")
+    )
     assert sorted([first.status_code, second.status_code]) == [200, 200]
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
-    assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
+    assert (
+        await scalar("SELECT count(*) FROM order_status_history WHERE to_status='cancelled'") == 1
+    )
 
 
 async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(api_client):
@@ -352,31 +379,51 @@ async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(a
         )
 
     assert released == 1
-    assert await scalar(
-        f"SELECT status FROM orders WHERE order_number='{owned_number}'"
-    ) == "cancelled"
-    assert await scalar(
-        f"SELECT inventory_reservation_active FROM orders WHERE order_number='{owned_number}'"
-    ) is False
-    assert await scalar(
-        f"SELECT status FROM orders WHERE order_number='{no_reservation_number}'"
-    ) == "submitted"
-    assert await scalar(
-        f"SELECT inventory_reservation_active FROM orders WHERE order_number='{no_reservation_number}'"
-    ) is False
+    assert (
+        await scalar(f"SELECT status FROM orders WHERE order_number='{owned_number}'")
+        == "cancelled"
+    )
+    assert (
+        await scalar(
+            f"SELECT inventory_reservation_active FROM orders WHERE order_number='{owned_number}'"
+        )
+        is False
+    )
+    assert (
+        await scalar(f"SELECT status FROM orders WHERE order_number='{no_reservation_number}'")
+        == "submitted"
+    )
+    assert (
+        await scalar(
+            f"SELECT inventory_reservation_active FROM orders WHERE order_number='{no_reservation_number}'"
+        )
+        is False
+    )
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
-    assert await scalar(
-        f"SELECT count(*) FROM order_status_history WHERE order_id=(SELECT id FROM orders WHERE order_number='{owned_number}') AND to_status='cancelled'"
-    ) == 1
-    assert await scalar(
-        f"SELECT count(*) FROM audit_events WHERE target_id='{owned_number}' AND event_type='order_status_changed'"
-    ) == 1
-    assert await scalar(
-        f"SELECT count(*) FROM notifications WHERE entity_id='{owned_number}' AND type='order_status'"
-    ) == 1
-    assert await scalar(
-        f"SELECT count(*) FROM email_outbox WHERE entity_id='{owned_number}' AND template='order-status-update'"
-    ) == 1
+    assert (
+        await scalar(
+            f"SELECT count(*) FROM order_status_history WHERE order_id=(SELECT id FROM orders WHERE order_number='{owned_number}') AND to_status='cancelled'"
+        )
+        == 1
+    )
+    assert (
+        await scalar(
+            f"SELECT count(*) FROM audit_events WHERE target_id='{owned_number}' AND event_type='order_status_changed'"
+        )
+        == 1
+    )
+    assert (
+        await scalar(
+            f"SELECT count(*) FROM notifications WHERE entity_id='{owned_number}' AND type='order_status'"
+        )
+        == 1
+    )
+    assert (
+        await scalar(
+            f"SELECT count(*) FROM email_outbox WHERE entity_id='{owned_number}' AND template='order-status-update'"
+        )
+        == 1
+    )
 
 
 @pytest.mark.parametrize(
@@ -395,9 +442,7 @@ async def test_dispatch_persists_actual_quantity_and_clears_full_reservation(
     order_id = await scalar("SELECT id FROM orders")
     item_id = await scalar("SELECT id FROM order_items WHERE order_id=(SELECT id FROM orders)")
 
-    approved = await api_client.post(
-        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
-    )
+    approved = await api_client.post(f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS)
     assert approved.status_code == 200
     processing = await api_client.patch(
         f"/api/admin/orders/{order_id}/status",
@@ -428,8 +473,15 @@ async def test_dispatch_persists_actual_quantity_and_clears_full_reservation(
     assert dispatched.status_code == 200
     assert await scalar("SELECT stock FROM products WHERE sku='INT-TEA'") == expected_stock
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
-    assert await scalar("SELECT fulfilled_quantity FROM order_items WHERE id=(SELECT id FROM order_items LIMIT 1)") == expected_fulfilled
-    assert await scalar("SELECT count(*) FROM order_status_history WHERE to_status='dispatched'") == 1
+    assert (
+        await scalar(
+            "SELECT fulfilled_quantity FROM order_items WHERE id=(SELECT id FROM order_items LIMIT 1)"
+        )
+        == expected_fulfilled
+    )
+    assert (
+        await scalar("SELECT count(*) FROM order_status_history WHERE to_status='dispatched'") == 1
+    )
 
 
 async def test_fulfillment_update_serializes_with_dispatch(api_client):
@@ -438,9 +490,7 @@ async def test_fulfillment_update_serializes_with_dispatch(api_client):
     order_id = await scalar("SELECT id FROM orders")
     item_id = await scalar("SELECT id FROM order_items WHERE order_id=(SELECT id FROM orders)")
 
-    approved = await api_client.post(
-        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
-    )
+    approved = await api_client.post(f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS)
     assert approved.status_code == 200
     processing = await api_client.patch(
         f"/api/admin/orders/{order_id}/status",
@@ -464,26 +514,26 @@ async def test_fulfillment_update_serializes_with_dispatch(api_client):
 
     assert dispatched.status_code == 200
     assert fulfillment.status_code in {200, 422}
-    final_quantity = await scalar(
-        f"SELECT fulfilled_quantity FROM order_items WHERE id={item_id}"
-    )
+    final_quantity = await scalar(f"SELECT fulfilled_quantity FROM order_items WHERE id={item_id}")
     final_stock = await scalar("SELECT stock FROM products WHERE sku='INT-TEA'")
     assert (fulfillment.status_code, final_quantity, final_stock) in {
         (200, 2, 8),
         (422, 4, 6),
     }
-    assert await scalar("SELECT status FROM orders WHERE id=(SELECT id FROM orders)") == "dispatched"
+    assert (
+        await scalar("SELECT status FROM orders WHERE id=(SELECT id FROM orders)") == "dispatched"
+    )
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
 
 
-async def test_approved_order_alteration_conflicts_without_commercial_or_invoice_changes(api_client):
+async def test_approved_order_alteration_conflicts_without_commercial_or_invoice_changes(
+    api_client,
+):
     created = await submit(api_client, quantity=4, key="approved-commercial-freeze")
     assert created.status_code == 200
     order_id = await scalar("SELECT id FROM orders")
     item_id = await scalar("SELECT id FROM order_items WHERE order_id=(SELECT id FROM orders)")
-    approved = await api_client.post(
-        f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS
-    )
+    approved = await api_client.post(f"/api/admin/orders/{order_id}/approve", headers=ADMIN_HEADERS)
     assert approved.status_code == 200
 
     before = (
@@ -543,7 +593,11 @@ async def test_sinhala_and_tamil_profile_round_trip(api_client):
     response = await api_client.patch(
         "/api/users/me/profile",
         headers=BUYER_HEADERS,
-        json={"business_name": "සිංහල වෙළඳසැල", "contact_name": "தமிழ் வணிகர்", "language_preference": "ta"},
+        json={
+            "business_name": "සිංහල වෙළඳසැල",
+            "contact_name": "தமிழ் வணிகர்",
+            "language_preference": "ta",
+        },
     )
     assert response.status_code == 200
     assert response.json()["business_name"] == "සිංහල වෙළඳසැල"
@@ -552,25 +606,31 @@ async def test_sinhala_and_tamil_profile_round_trip(api_client):
 
     catalog_name = "සිංහල තේ — தமிழ் தேநீர்"
     async with async_session.begin() as session:
-        await session.execute(text(
-            "INSERT INTO product_categories (name,sort_order,active) "
-            "VALUES ('දේශීය / உள்ளூர்', 2, true)"
-        ))
+        await session.execute(
+            text(
+                "INSERT INTO product_categories (name,sort_order,active) "
+                "VALUES ('දේශීය / உள்ளூர்', 2, true)"
+            )
+        )
     created = await api_client.post(
         "/api/admin/products/bulk-upsert",
         headers=ADMIN_HEADERS,
-        json={"products": [{
-            "sku": "UNICODE-TEA",
-            "name": catalog_name,
-            "category": "දේශීය / உள்ளூர்",
-            "pack": "පෙට්ටි 12 / 12 பெட்டிகள்",
-            "price": "250.00",
-            "stock": 5,
-            "minimum_order": 1,
-            "order_increment": 1,
-            "featured_rank": 5,
-            "active": True,
-        }]},
+        json={
+            "products": [
+                {
+                    "sku": "UNICODE-TEA",
+                    "name": catalog_name,
+                    "category": "දේශීය / உள்ளூர்",
+                    "pack": "පෙට්ටි 12 / 12 பெட்டிகள்",
+                    "price": "250.00",
+                    "stock": 5,
+                    "minimum_order": 1,
+                    "order_increment": 1,
+                    "featured_rank": 5,
+                    "active": True,
+                }
+            ]
+        },
     )
     assert created.status_code == 200
     unicode_product_id = await scalar("SELECT id FROM products WHERE sku='UNICODE-TEA'")
@@ -640,14 +700,17 @@ async def test_category_deactivation_races_product_creation_without_orphaning(ap
         409,
         422,
     }
-    assert await scalar(
-        """
+    assert (
+        await scalar(
+            """
         SELECT count(*)
         FROM products p
         JOIN product_categories c ON c.name=p.category
         WHERE p.active=true AND c.active=false AND c.name='Race Category'
         """
-    ) == 0
+        )
+        == 0
+    )
 
 
 async def test_catalog_search_uses_the_deployed_gin_expression_index():

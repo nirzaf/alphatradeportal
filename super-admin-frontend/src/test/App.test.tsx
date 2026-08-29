@@ -1,8 +1,23 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "@alphatrade/shared";
+import type { ReactNode } from "react";
+import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import App from "@/App";
 import * as api from "@/api/superAdmin";
+
+function LanguageProvider({
+  children,
+  fixedLanguage,
+}: {
+  children: ReactNode;
+  fixedLanguage: "en";
+}) {
+  return (
+    <BaseLanguageProvider fixedLanguage={fixedLanguage}>
+      <QueryProvider>{children}</QueryProvider>
+    </BaseLanguageProvider>
+  );
+}
 
 const { logout, login, requestPasswordReset, resetPassword } = vi.hoisted(() => ({
   logout: vi.fn(),
@@ -16,46 +31,275 @@ vi.mock("@alphatrade/shared/auth", () => ({
   PASSWORD_MIN_LENGTH: 8,
   useAuth: () => ({
     loading: false,
-    user: { id: 6, email: "superadmin@e2e.test", name: "Super Admin", role: "super_admin", status: "active" },
+    user: {
+      id: 6,
+      email: "superadmin@e2e.test",
+      name: "Super Admin",
+      role: "super_admin",
+      status: "active",
+    },
     logout,
     login,
   }),
   authClient: { requestPasswordReset, resetPassword },
-  getAccessTokenClaims: () => ({ super_admin_elevated: true, super_admin_elevated_until: Math.floor(Date.now() / 1000) + 900 }),
+  getAccessTokenClaims: () => ({
+    super_admin_elevated: true,
+    super_admin_elevated_until: Math.floor(Date.now() / 1000) + 900,
+  }),
 }));
 
 vi.mock("@/api/superAdmin", () => ({
-  users: vi.fn().mockResolvedValue({ items: [{ id: 1, auth_user_id: "u1", name: "Buyer", email: "buyer@example.test", role: "buyer", status: "active", mfa_enabled: false }], totalCount: 1 }),
+  users: vi.fn().mockResolvedValue({
+    items: [
+      {
+        id: 1,
+        auth_user_id: "u1",
+        name: "Buyer",
+        email: "buyer@example.test",
+        role: "buyer",
+        status: "active",
+        mfa_enabled: false,
+      },
+    ],
+    totalCount: 1,
+  }),
   audit: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
   orders: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
-  settings: vi.fn().mockResolvedValue({ values: { buyer_maintenance_mode: false, enable_inventory: true, outbox_flush_enabled: false, image_enhancement_model: "gemini-3.1-flash-lite-image", image_enhancement_api_key_configured: true, image_enhancement_allowed_models: ["gemini-3.1-flash-lite-image", "mai-image-2-5-flash"], image_enhancement_providers: [{ id: "google-gemini", label: "Google Gemini", configured: true, supportsBatch: true, requestIntervalSeconds: 0, models: [{ id: "gemini-3.1-flash-lite-image", label: "Gemini 3.1 Flash Lite Image" }] }, { id: "azure-mai", label: "Microsoft MAI", configured: true, supportsBatch: false, requestIntervalSeconds: 60, models: [{ id: "mai-image-2-5-flash", label: "MAI Image 2.5 Flash" }] }] } }),
-  health: vi.fn().mockResolvedValue({ status: "healthy", checks: { database: "ok", auth_service: "ok", gemini: "not_configured" }, settings: {}, outboxPending: 0, imageEnhancement: { queued: 0, processing: 0, failed: 0, lastError: null } }),
-  recoverySummary: vi.fn().mockResolvedValue({ status: "healthy", checkedAt: "2026-08-22T00:00:00Z", recoveryQuarantine: false, checks: [], rpo: {}, rto: {} }),
+  settings: vi.fn().mockResolvedValue({
+    values: {
+      buyer_maintenance_mode: false,
+      enable_inventory: true,
+      outbox_flush_enabled: false,
+      image_enhancement_model: "gemini-3.1-flash-lite-image",
+      image_enhancement_api_key_configured: true,
+      image_enhancement_allowed_models: ["gemini-3.1-flash-lite-image", "mai-image-2-5-flash"],
+      image_enhancement_providers: [
+        {
+          id: "google-gemini",
+          label: "Google Gemini",
+          configured: true,
+          supportsBatch: true,
+          requestIntervalSeconds: 0,
+          models: [{ id: "gemini-3.1-flash-lite-image", label: "Gemini 3.1 Flash Lite Image" }],
+        },
+        {
+          id: "azure-mai",
+          label: "Microsoft MAI",
+          configured: true,
+          supportsBatch: false,
+          requestIntervalSeconds: 60,
+          models: [{ id: "mai-image-2-5-flash", label: "MAI Image 2.5 Flash" }],
+        },
+      ],
+    },
+  }),
+  health: vi.fn().mockResolvedValue({
+    status: "healthy",
+    checks: { database: "ok", auth_service: "ok", gemini: "not_configured" },
+    settings: {},
+    outboxPending: 0,
+    imageEnhancement: { queued: 0, processing: 0, failed: 0, lastError: null },
+  }),
+  recoverySummary: vi.fn().mockResolvedValue({
+    status: "healthy",
+    checkedAt: "2026-08-22T00:00:00Z",
+    recoveryQuarantine: false,
+    checks: [],
+    rpo: {},
+    rto: {},
+  }),
   recoveryPoints: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
   recoveryJobs: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }),
   recoveryJob: vi.fn(),
-  imageEnhancementUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1, queued: 0, processing: 0, statusBreakdown: { completed: 3, failed: 1 }, daily: [{ date: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1 }] }),
-  imageEnhancementAudit: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 25, totalCount: 0, nextPage: null }),
-  communicationUsage: vi.fn().mockResolvedValue({ dateFrom: "2026-08-01", dateTo: "2026-08-31", emailSent: 1247, smsSent: 683, totalSent: 1930 }),
-  mailTransactions: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 25, totalCount: 0, nextPage: null, eventCounts: {} }),
+  imageEnhancementUsage: vi.fn().mockResolvedValue({
+    dateFrom: "2026-08-01",
+    dateTo: "2026-08-17",
+    requested: 4,
+    providerAttempts: 5,
+    completed: 3,
+    failed: 1,
+    queued: 0,
+    processing: 0,
+    statusBreakdown: { completed: 3, failed: 1 },
+    daily: [{ date: "2026-08-17", requested: 4, providerAttempts: 5, completed: 3, failed: 1 }],
+  }),
+  imageEnhancementAudit: vi
+    .fn()
+    .mockResolvedValue({ items: [], page: 1, limit: 25, totalCount: 0, nextPage: null }),
+  communicationUsage: vi.fn().mockResolvedValue({
+    dateFrom: "2026-08-01",
+    dateTo: "2026-08-31",
+    emailSent: 1247,
+    smsSent: 683,
+    totalSent: 1930,
+  }),
+  mailTransactions: vi.fn().mockResolvedValue({
+    items: [],
+    page: 1,
+    limit: 25,
+    totalCount: 0,
+    nextPage: null,
+    eventCounts: {},
+  }),
   cockpitSummary: vi.fn().mockResolvedValue({
     generatedAt: "2026-08-19T00:00:00Z",
     period: { dateFrom: "2026-08-01", dateTo: "2026-08-19", mode: "current_month" },
-    attention: { total: 1, critical: 0, warning: 1, info: 0, items: [{ code: "pending_buyers", severity: "warning", count: 2, section: "users", label: "Pending buyers" }] },
-    buyers: { total: 8, active: 6, pending: 2, suspended: 0, disabled: 0, newDuringPeriod: 2, withOrdersDuringPeriod: 4, withoutRecentOrder: 2, recent: [] },
-    orders: { total: 12, duringPeriod: 5, createdToday: 1, requiringAction: 1, grossOrderValue: "120000", periodGrossOrderValue: "45000", averageOrderValue: "9000", statusBreakdown: { submitted: 1, approved: 2, rejected: 1, processing: 2, dispatched: 2, delivered: 5, cancelled: 1 }, recent: [] },
-    catalog: { activeProducts: 10, inactiveProducts: 1, inStock: 8, outOfStock: 2, lowStock: 1, inventoryEnabled: true },
-    operations: { communications: { emailSent: 10, smsSent: 4, totalSent: 14, email: { pending: 1, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, sms: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, dataAvailableFrom: "2026-08-01" }, imageEnhancement: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, mediaProcessing: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, productUpload: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, queueHealth: "configured" },
+    attention: {
+      total: 1,
+      critical: 0,
+      warning: 1,
+      info: 0,
+      items: [
+        {
+          code: "pending_buyers",
+          severity: "warning",
+          count: 2,
+          section: "users",
+          label: "Pending buyers",
+        },
+      ],
+    },
+    buyers: {
+      total: 8,
+      active: 6,
+      pending: 2,
+      suspended: 0,
+      disabled: 0,
+      newDuringPeriod: 2,
+      withOrdersDuringPeriod: 4,
+      withoutRecentOrder: 2,
+      recent: [],
+    },
+    orders: {
+      total: 12,
+      duringPeriod: 5,
+      createdToday: 1,
+      requiringAction: 1,
+      grossOrderValue: "120000",
+      periodGrossOrderValue: "45000",
+      averageOrderValue: "9000",
+      statusBreakdown: {
+        submitted: 1,
+        approved: 2,
+        rejected: 1,
+        processing: 2,
+        dispatched: 2,
+        delivered: 5,
+        cancelled: 1,
+      },
+      recent: [],
+    },
+    catalog: {
+      activeProducts: 10,
+      inactiveProducts: 1,
+      inStock: 8,
+      outOfStock: 2,
+      lowStock: 1,
+      inventoryEnabled: true,
+    },
+    operations: {
+      communications: {
+        emailSent: 10,
+        smsSent: 4,
+        totalSent: 14,
+        email: { pending: 1, processing: 0, failed: 0, completed: 0, oldestPendingAt: null },
+        sms: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null },
+        dataAvailableFrom: "2026-08-01",
+      },
+      imageEnhancement: {
+        pending: 0,
+        processing: 0,
+        failed: 0,
+        completed: 0,
+        oldestPendingAt: null,
+      },
+      mediaProcessing: {
+        pending: 0,
+        processing: 0,
+        failed: 0,
+        completed: 0,
+        oldestPendingAt: null,
+      },
+      productUpload: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null },
+      queueHealth: "configured",
+    },
     health: { status: "healthy", checks: { database: "ok" } },
-    security: { failedLogins: 0, otpFailures: 0, passwordResetActivity: 0, suspendedDisabledAccounts: 0, activeSessions: 2, privilegedActions: 1 },
+    security: {
+      failedLogins: 0,
+      otpFailures: 0,
+      passwordResetActivity: 0,
+      suspendedDisabledAccounts: 0,
+      activeSessions: 2,
+      privilegedActions: 1,
+    },
     recentActivity: [],
   }),
-  databaseEntities: vi.fn().mockResolvedValue({ entities: [{ key: "system_settings", fields: ["key", "value_json"], searchFields: ["key"], filterFields: [], sortFields: ["key"], defaultSort: "key", actions: ["manage_settings"] }] }),
-  databaseRecords: vi.fn().mockResolvedValue({ entity: "system_settings", items: [{ id: "image_enhancement_api_key", values: { key: "image_enhancement_api_key", value_json: "[redacted]" }, redactedFields: ["value_json"], truncatedFields: [] }], page: 1, limit: 25, totalCount: 1, nextPage: null }),
+  databaseEntities: vi.fn().mockResolvedValue({
+    entities: [
+      {
+        key: "system_settings",
+        fields: ["key", "value_json"],
+        searchFields: ["key"],
+        filterFields: [],
+        sortFields: ["key"],
+        defaultSort: "key",
+        actions: ["manage_settings"],
+      },
+    ],
+  }),
+  databaseRecords: vi.fn().mockResolvedValue({
+    entity: "system_settings",
+    items: [
+      {
+        id: "image_enhancement_api_key",
+        values: { key: "image_enhancement_api_key", value_json: "[redacted]" },
+        redactedFields: ["value_json"],
+        truncatedFields: [],
+      },
+    ],
+    page: 1,
+    limit: 25,
+    totalCount: 1,
+    nextPage: null,
+  }),
   logSources: vi.fn().mockResolvedValue({ sources: ["app", "auth-service"] }),
-  logs: vi.fn().mockResolvedValue({ service: "all", limit: 200, results: [{ ts: "1720000000000000000", service: "app", level: "info", message: "request complete", labels: { correlation_id: "trace-123" } }], cursor: "1720000000000000000" }),
-  logTrace: vi.fn().mockResolvedValue({ correlation_id: "trace-123", count: 1, duration_ms: 5, events: [{ ts: "1720000000000000000", service: "app", level: "info", message: "request complete" }] }),
-  statusChange: vi.fn(), roleChange: vi.fn(), bulkStatusChange: vi.fn(), mfaReset: vi.fn(), passwordReset: vi.fn(), sessionsRevoke: vi.fn(), overrideOrder: vi.fn(), saveSettings: vi.fn(), reprocessImageEnhancements: vi.fn(), outboxRetry: vi.fn(), startRecoveryOperation: vi.fn(), stageRecoveryPoint: vi.fn(), validateRecoveryJob: vi.fn(), exportAudit: vi.fn(), exportLogs: vi.fn(),
+  logs: vi.fn().mockResolvedValue({
+    service: "all",
+    limit: 200,
+    results: [
+      {
+        ts: "1720000000000000000",
+        service: "app",
+        level: "info",
+        message: "request complete",
+        labels: { correlation_id: "trace-123" },
+      },
+    ],
+    cursor: "1720000000000000000",
+  }),
+  logTrace: vi.fn().mockResolvedValue({
+    correlation_id: "trace-123",
+    count: 1,
+    duration_ms: 5,
+    events: [
+      { ts: "1720000000000000000", service: "app", level: "info", message: "request complete" },
+    ],
+  }),
+  statusChange: vi.fn(),
+  roleChange: vi.fn(),
+  bulkStatusChange: vi.fn(),
+  mfaReset: vi.fn(),
+  passwordReset: vi.fn(),
+  sessionsRevoke: vi.fn(),
+  overrideOrder: vi.fn(),
+  saveSettings: vi.fn(),
+  reprocessImageEnhancements: vi.fn(),
+  outboxRetry: vi.fn(),
+  startRecoveryOperation: vi.fn(),
+  stageRecoveryPoint: vi.fn(),
+  validateRecoveryJob: vi.fn(),
+  exportAudit: vi.fn(),
+  exportLogs: vi.fn(),
 }));
 
 describe("super-admin portal", () => {
@@ -67,40 +311,68 @@ describe("super-admin portal", () => {
   afterEach(() => cleanup());
 
   it("loads each operational workspace", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
     await screen.findByRole("heading", { name: "Overview", level: 1 });
     expect(await screen.findByRole("heading", { name: "Needs attention", level: 2 })).toBeTruthy();
     expect(screen.getByText("Active buyers")).toBeTruthy();
 
-    for (const section of ["All users", "Orders", "Database operations", "Live logs", "Audit logs", "Communication Usage", "System settings", "System health", "Backup & Recovery"]) {
+    for (const section of [
+      "All users",
+      "Orders",
+      "Database operations",
+      "Live logs",
+      "Audit logs",
+      "Communication Usage",
+      "System settings",
+      "System health",
+      "Backup & Recovery",
+    ]) {
       fireEvent.click(screen.getByRole("button", { name: section }));
-      await waitFor(() => expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy());
+      await waitFor(() =>
+        expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy(),
+      );
     }
     expect(api.users).toHaveBeenCalled();
     expect(api.audit).toHaveBeenCalled();
     expect(api.settings).toHaveBeenCalled();
     expect(api.health).toHaveBeenCalled();
     expect(api.databaseEntities).toHaveBeenCalled();
-    expect(api.logs).toHaveBeenCalled();
+    expect(api.logSources).toHaveBeenCalled();
     expect(api.communicationUsage).toHaveBeenCalled();
     expect(api.cockpitSummary).toHaveBeenCalled();
   });
 
   it("supports an accessible persistent collapsed sidebar", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     await screen.findByRole("heading", { name: "Overview", level: 1 });
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse navigation" }));
 
-    expect(screen.getByRole("button", { name: "All users" }).getAttribute("aria-label")).toBe("All users");
-    expect(screen.getByRole("button", { name: "Expand navigation" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "All users" }).getAttribute("aria-label")).toBe(
+      "All users",
+    );
+    expect(
+      screen.getByRole("button", { name: "Expand navigation" }).getAttribute("aria-expanded"),
+    ).toBe("false");
     expect(document.querySelector("#super-admin-navigation")?.className).toContain("md:w-full");
     expect(window.localStorage.getItem("atc.superadmin.sidebarCollapsed")).toBe("1");
   });
 
   it("supports date-range reporting controls in the overview", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     await screen.findByRole("heading", { name: "Overview", level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
     expect(screen.getByLabelText("From date")).toBeTruthy();
@@ -111,9 +383,15 @@ describe("super-admin portal", () => {
   });
 
   it("filters communication usage by date range and month and renders metric cards", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Communication Usage" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Communication Usage", level: 2 })).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Communication Usage", level: 2 })).toBeTruthy(),
+    );
     expect(await screen.findByText("Emails Sent")).toBeTruthy();
     expect(screen.getByText("SMS Sent")).toBeTruthy();
     expect(screen.getByText("Total Messages Sent")).toBeTruthy();
@@ -121,11 +399,20 @@ describe("super-admin portal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Month" }));
     fireEvent.change(screen.getByLabelText("Select Month"), { target: { value: "2026-08" } });
     fireEvent.click(screen.getByRole("button", { name: "Run Report" }));
-    await waitFor(() => expect(api.communicationUsage).toHaveBeenLastCalledWith({ month: "2026-08" }));
+    await waitFor(() =>
+      expect(api.communicationUsage).toHaveBeenLastCalledWith(
+        { month: "2026-08" },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
   });
 
   it("shows redacted database records and routes management through an existing workflow", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Database operations" }));
     expect(await screen.findByText("image_enhancement_api_key")).toBeTruthy();
     expect(screen.getAllByText("Redacted").length).toBeGreaterThan(0);
@@ -134,19 +421,37 @@ describe("super-admin portal", () => {
   });
 
   it("filters AI enhancement usage by date range and renders the report", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "AI image enhancement" }));
-    expect(await screen.findByRole("heading", { name: "Enhancement usage", level: 2 })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Enhancement usage", level: 2 }),
+    ).toBeTruthy();
     expect((await screen.findAllByText("Provider attempts")).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-08-01" } });
     fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-08-17" } });
     fireEvent.click(screen.getByRole("button", { name: "Run report" }));
-    await waitFor(() => expect(api.imageEnhancementUsage).toHaveBeenLastCalledWith({ date_from: "2026-08-01", date_to: "2026-08-17" }));
+    await waitFor(() =>
+      expect(api.imageEnhancementUsage).toHaveBeenLastCalledWith(
+        {
+          date_from: "2026-08-01",
+          date_to: "2026-08-17",
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
   });
 
   it("validates product IDs in an in-app dialog before opening privileged confirmation", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "AI image enhancement" }));
     fireEvent.click(screen.getByRole("button", { name: "Reprocess selected products" }));
     const input = screen.getByLabelText("Product IDs");
@@ -164,7 +469,11 @@ describe("super-admin portal", () => {
   });
 
   it("names search and audit filters and disables browser autocomplete", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "All users" }));
     const userSearch = screen.getByRole("textbox", { name: "Search users" });
     expect(userSearch.getAttribute("name")).toBe("user-search");
@@ -180,27 +489,31 @@ describe("super-admin portal", () => {
 
   it("shows date and time for audit log entries", async () => {
     vi.mocked(api.audit).mockResolvedValueOnce({
-      items: [{
-        source: "auth",
-        event_type: "super_admin_otp_verified",
-        outcome: "success",
-        actor_id: 6,
-        target_id: null,
-        reason: null,
-        created_at: "2026-08-26T09:07:05Z",
-      }],
+      items: [
+        {
+          source: "auth",
+          event_type: "super_admin_otp_verified",
+          outcome: "success",
+          actor_id: 6,
+          target_id: null,
+          reason: null,
+          created_at: "2026-08-26T09:07:05Z",
+        },
+      ],
       page: 1,
       limit: 10,
       totalCount: 1,
       nextPage: null,
     });
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Audit logs" }));
     await screen.findByText("super_admin_otp_verified");
 
-    const timestamp = document.querySelector(
-      'time[datetime="2026-08-26T09:07:05Z"]',
-    );
+    const timestamp = document.querySelector('time[datetime="2026-08-26T09:07:05Z"]');
     expect(timestamp).not.toBeNull();
     expect(timestamp?.textContent).toMatch(/\d{1,2}:\d{2}:\d{2}/);
   });
@@ -208,16 +521,60 @@ describe("super-admin portal", () => {
   it("lists every order status while keeping overrides limited to eligible decisions", async () => {
     vi.mocked(api.orders).mockResolvedValueOnce({
       items: [
-        { id: 1, order_number: "AT-ALL-ORDERS-SUBMITTED", business: "Buyer One", contact: "Contact One", status: "submitted", total: "100.00", currency: "LKR", item_count: 1, created_at: "2026-08-22T00:00:00Z", impact: null },
-        { id: 2, order_number: "AT-ALL-ORDERS-APPROVED", business: "Buyer Two", contact: "Contact Two", status: "approved", total: "200.00", currency: "LKR", item_count: 2, created_at: "2026-08-21T00:00:00Z", impact: { next_status: "rejected", inventory: "release_reservation", buyer_notification: true, email_outbox: true, sms_outbox: true, invoice: "revoke" } },
-        { id: 3, order_number: "AT-ALL-ORDERS-CANCELLED", business: "Buyer Three", contact: "Contact Three", status: "cancelled", total: "300.00", currency: "LKR", item_count: 3, created_at: "2026-08-20T00:00:00Z", impact: null },
+        {
+          id: 1,
+          order_number: "AT-ALL-ORDERS-SUBMITTED",
+          business: "Buyer One",
+          contact: "Contact One",
+          status: "submitted",
+          total: "100.00",
+          currency: "LKR",
+          item_count: 1,
+          created_at: "2026-08-22T00:00:00Z",
+          impact: null,
+        },
+        {
+          id: 2,
+          order_number: "AT-ALL-ORDERS-APPROVED",
+          business: "Buyer Two",
+          contact: "Contact Two",
+          status: "approved",
+          total: "200.00",
+          currency: "LKR",
+          item_count: 2,
+          created_at: "2026-08-21T00:00:00Z",
+          impact: {
+            next_status: "rejected",
+            inventory: "release_reservation",
+            buyer_notification: true,
+            email_outbox: true,
+            sms_outbox: true,
+            invoice: "revoke",
+          },
+        },
+        {
+          id: 3,
+          order_number: "AT-ALL-ORDERS-CANCELLED",
+          business: "Buyer Three",
+          contact: "Contact Three",
+          status: "cancelled",
+          total: "300.00",
+          currency: "LKR",
+          item_count: 3,
+          created_at: "2026-08-20T00:00:00Z",
+          impact: null,
+        },
       ],
       page: 1,
       limit: 10,
       totalCount: 3,
       nextPage: null,
     });
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Orders" }));
 
     expect(await screen.findByText("AT-ALL-ORDERS-SUBMITTED")).toBeTruthy();
@@ -230,28 +587,49 @@ describe("super-admin portal", () => {
   });
 
   it("monitors, pauses, exports, and traces live logs", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Live logs" }));
     expect(await screen.findByText("request complete")).toBeTruthy();
     expect(document.querySelector("time")?.textContent).toMatch(/\d{1,2}:\d{2}:\d{2}/);
     const liveButton = screen.getByRole("button", { name: "Pause live logs" });
     expect(liveButton.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(liveButton);
-    expect(screen.getByRole("button", { name: "Resume live logs" }).getAttribute("aria-pressed")).toBe("false");
+    expect(
+      screen.getByRole("button", { name: "Resume live logs" }).getAttribute("aria-pressed"),
+    ).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "CSV" }));
     expect(api.exportLogs).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "trace-123" }));
-    await waitFor(() => expect(api.logTrace).toHaveBeenCalledWith("trace-123"));
+    await waitFor(() =>
+      expect(api.logTrace).toHaveBeenCalledWith(
+        "trace-123",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
   });
 
   it("submits only editable settings with reason and typed confirmation", async () => {
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "System settings" }));
     await screen.findByRole("heading", { name: "System settings", level: 1 });
-    fireEvent.change(screen.getByLabelText("Default image enhancement model"), { target: { value: "mai-image-2-5-flash" } });
+    fireEvent.change(screen.getByLabelText("Default image enhancement model"), {
+      target: { value: "mai-image-2-5-flash" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
-    fireEvent.change(screen.getByLabelText("Reason for this privileged action"), { target: { value: "Approved runtime configuration update" } });
-    fireEvent.change(screen.getByLabelText(/Type APPLY SETTINGS/), { target: { value: "APPLY SETTINGS" } });
+    fireEvent.change(screen.getByLabelText("Reason for this privileged action"), {
+      target: { value: "Approved runtime configuration update" },
+    });
+    fireEvent.change(screen.getByLabelText(/Type APPLY SETTINGS/), {
+      target: { value: "APPLY SETTINGS" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(api.saveSettings).toHaveBeenCalled());
     const [values, confirmation] = vi.mocked(api.saveSettings).mock.calls[0];
@@ -259,17 +637,33 @@ describe("super-admin portal", () => {
     expect(values).not.toHaveProperty("image_enhancement_allowed_models");
     expect(values).not.toHaveProperty("image_enhancement_providers");
     expect(values.image_enhancement_model).toBe("mai-image-2-5-flash");
-    expect(confirmation).toEqual({ reason: "Approved runtime configuration update", confirmation: "APPLY SETTINGS" });
+    expect(confirmation).toEqual({
+      reason: "Approved runtime configuration update",
+      confirmation: "APPLY SETTINGS",
+    });
   });
 
   it("supports Super Admin email password recovery", async () => {
     window.history.replaceState(null, "", "/reset-password?token=test-token");
     resetPassword.mockResolvedValue({ data: { status: true }, error: null });
-    render(<LanguageProvider fixedLanguage="en"><App /></LanguageProvider>);
-    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "NewStrongPassword12!" } });
-    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "NewStrongPassword12!" } });
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "NewStrongPassword12!" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "NewStrongPassword12!" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Update password" }));
-    await waitFor(() => expect(resetPassword).toHaveBeenCalledWith({ newPassword: "NewStrongPassword12!", token: "test-token" }));
+    await waitFor(() =>
+      expect(resetPassword).toHaveBeenCalledWith({
+        newPassword: "NewStrongPassword12!",
+        token: "test-token",
+      }),
+    );
     window.history.replaceState(null, "", "/");
   });
 });

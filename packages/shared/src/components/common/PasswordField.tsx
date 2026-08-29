@@ -1,18 +1,8 @@
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useLanguage } from "../../i18n";
 
-type PasswordFieldProps = Omit<
-  React.InputHTMLAttributes<HTMLInputElement>,
-  "type"
-> & {
+type PasswordFieldProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> & {
   label: ReactNode;
 };
 
@@ -22,12 +12,7 @@ type SelectionSnapshot = {
   direction: "forward" | "backward" | "none" | null;
 };
 
-export default function PasswordField({
-  label,
-  id,
-  disabled,
-  ...inputProps
-}: PasswordFieldProps) {
+export default function PasswordField({ label, id, disabled, ...inputProps }: PasswordFieldProps) {
   const { t } = useLanguage();
   const [visible, setVisible] = useState(false);
   const generatedId = useId();
@@ -41,17 +26,10 @@ export default function PasswordField({
     const input = inputRef.current;
     if (!selection || !input) return;
 
-    function restoreInputSelection(
-      target: HTMLInputElement,
-      snapshot: SelectionSnapshot,
-    ) {
+    function restoreInputSelection(target: HTMLInputElement, snapshot: SelectionSnapshot) {
       target.focus({ preventScroll: true });
       if (snapshot.start !== null && snapshot.end !== null) {
-        target.setSelectionRange(
-          snapshot.start,
-          snapshot.end,
-          snapshot.direction ?? undefined,
-        );
+        target.setSelectionRange(snapshot.start, snapshot.end, snapshot.direction ?? undefined);
       }
     }
 
@@ -63,9 +41,7 @@ export default function PasswordField({
     return () => cancelAnimationFrame(animationFrame);
   }, [visible]);
 
-  function preserveFocusedInputSelection(
-    event: PointerEvent<HTMLButtonElement>,
-  ) {
+  function preserveFocusedInputSelection(event: PointerEvent<HTMLButtonElement>) {
     const input = inputRef.current;
     if (!input || document.activeElement !== input) return;
 
@@ -79,10 +55,7 @@ export default function PasswordField({
 
   return (
     <div className="passwordField min-w-0 grid gap-2 text-ink text-sm font-bold">
-      <label
-        className="block text-ink-muted text-[13px] leading-snug"
-        htmlFor={inputId}
-      >
+      <label className="block text-ink-muted text-[13px] leading-snug" htmlFor={inputId}>
         {label}
       </label>
       <div className="relative h-12 w-full min-w-0 pr-[52px] flex items-center rounded-xl border border-border bg-white pl-3.5 gap-2.5 text-ink-subtle focus-within:border-brand-dark focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.15)]">
@@ -105,11 +78,7 @@ export default function PasswordField({
           onPointerDown={preserveFocusedInputSelection}
           onClick={() => setVisible((current) => !current)}
         >
-          {visible ? (
-            <EyeOff size={20} aria-hidden="true" />
-          ) : (
-            <Eye size={20} aria-hidden="true" />
-          )}
+          {visible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
         </button>
       </div>
     </div>

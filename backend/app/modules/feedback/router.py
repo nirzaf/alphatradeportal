@@ -6,7 +6,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User
-from app.modules.feedback.schemas import FeedbackCategory, FeedbackSubmissionIn, FeedbackSubmissionOut, ScreenshotCaptureFailureCode
+from app.modules.feedback.schemas import (
+    FeedbackCategory,
+    FeedbackSubmissionIn,
+    FeedbackSubmissionOut,
+    ScreenshotCaptureFailureCode,
+)
 from app.modules.feedback.service import create_feedback, to_submission_out
 from app.platform.auth.access import Admin, require_role
 from app.platform.database.database import get_db
@@ -16,11 +21,26 @@ router = APIRouter(prefix="/api/v1", tags=["feedback"])
 
 
 async def _validate_form_keys(request: Request) -> None:
-    allowed = {"category", "subject", "message", "pagePath", "clientReleaseSha", "screenshotCaptureFailureCode", "screenshot", "diagnostics"}
+    allowed = {
+        "category",
+        "subject",
+        "message",
+        "pagePath",
+        "clientReleaseSha",
+        "screenshotCaptureFailureCode",
+        "screenshot",
+        "diagnostics",
+    }
     form = await request.form()
     unknown = set(form.keys()) - allowed
     if unknown:
-        raise HTTPException(status_code=422, detail={"code": "FEEDBACK_FORM_FIELDS_INVALID", "message": "Unsupported feedback fields."})
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "FEEDBACK_FORM_FIELDS_INVALID",
+                "message": "Unsupported feedback fields.",
+            },
+        )
 
 
 async def _read_upload_bounded(upload: UploadFile, maximum_bytes: int) -> bytes:
@@ -47,17 +67,40 @@ async def submit_buyer_feedback(
     message: str = Form(...),
     page_path: str | None = Form(default=None, alias="pagePath"),
     client_release_sha: str | None = Form(default=None, alias="clientReleaseSha"),
-    screenshot_failure_code: ScreenshotCaptureFailureCode | None = Form(default=None, alias="screenshotCaptureFailureCode"),
+    screenshot_failure_code: ScreenshotCaptureFailureCode | None = Form(
+        default=None, alias="screenshotCaptureFailureCode"
+    ),
     screenshot: UploadFile | None = File(default=None),
     diagnostics: UploadFile = File(...),
 ) -> FeedbackSubmissionOut:
     await _validate_form_keys(request)
-    body = FeedbackSubmissionIn(category=category, subject=subject, message=message, pagePath=page_path)
-    entry = await create_feedback(db, buyer, "buyer", body, settings, diagnostics_raw=await _read_upload_bounded(diagnostics, settings.feedback_diagnostics_max_bytes), screenshot_raw=await _read_upload_bounded(screenshot, settings.feedback_screenshot_upload_max_bytes) if screenshot else None, screenshot_failure_code=screenshot_failure_code, client_release_sha=client_release_sha, request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"))
+    body = FeedbackSubmissionIn(
+        category=category, subject=subject, message=message, pagePath=page_path
+    )
+    entry = await create_feedback(
+        db,
+        buyer,
+        "buyer",
+        body,
+        settings,
+        diagnostics_raw=await _read_upload_bounded(
+            diagnostics, settings.feedback_diagnostics_max_bytes
+        ),
+        screenshot_raw=await _read_upload_bounded(
+            screenshot, settings.feedback_screenshot_upload_max_bytes
+        )
+        if screenshot
+        else None,
+        screenshot_failure_code=screenshot_failure_code,
+        client_release_sha=client_release_sha,
+        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"),
+    )
     return to_submission_out(entry)
 
 
-@router.post("/admin/feedback", response_model=FeedbackSubmissionOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/admin/feedback", response_model=FeedbackSubmissionOut, status_code=status.HTTP_201_CREATED
+)
 async def submit_admin_feedback(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -67,11 +110,32 @@ async def submit_admin_feedback(
     message: str = Form(...),
     page_path: str | None = Form(default=None, alias="pagePath"),
     client_release_sha: str | None = Form(default=None, alias="clientReleaseSha"),
-    screenshot_failure_code: ScreenshotCaptureFailureCode | None = Form(default=None, alias="screenshotCaptureFailureCode"),
+    screenshot_failure_code: ScreenshotCaptureFailureCode | None = Form(
+        default=None, alias="screenshotCaptureFailureCode"
+    ),
     screenshot: UploadFile | None = File(default=None),
     diagnostics: UploadFile = File(...),
 ) -> FeedbackSubmissionOut:
     await _validate_form_keys(request)
-    body = FeedbackSubmissionIn(category=category, subject=subject, message=message, pagePath=page_path)
-    entry = await create_feedback(db, admin, "admin", body, settings, diagnostics_raw=await _read_upload_bounded(diagnostics, settings.feedback_diagnostics_max_bytes), screenshot_raw=await _read_upload_bounded(screenshot, settings.feedback_screenshot_upload_max_bytes) if screenshot else None, screenshot_failure_code=screenshot_failure_code, client_release_sha=client_release_sha, request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"))
+    body = FeedbackSubmissionIn(
+        category=category, subject=subject, message=message, pagePath=page_path
+    )
+    entry = await create_feedback(
+        db,
+        admin,
+        "admin",
+        body,
+        settings,
+        diagnostics_raw=await _read_upload_bounded(
+            diagnostics, settings.feedback_diagnostics_max_bytes
+        ),
+        screenshot_raw=await _read_upload_bounded(
+            screenshot, settings.feedback_screenshot_upload_max_bytes
+        )
+        if screenshot
+        else None,
+        screenshot_failure_code=screenshot_failure_code,
+        client_release_sha=client_release_sha,
+        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"),
+    )
     return to_submission_out(entry)

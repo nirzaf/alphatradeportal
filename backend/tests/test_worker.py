@@ -1,13 +1,14 @@
 """Tests for background worker execution and TaskGroup supervision."""
+
 from __future__ import annotations
 
 import asyncio
 from unittest.mock import AsyncMock
-import pytest
 
-from app.modules.notifications import worker as notifications_worker
-from app.modules.notifications import outbox as outbox_service
+import pytest
 from app import worker as root_worker
+from app.modules.notifications import outbox as outbox_service
+from app.modules.notifications import worker as notifications_worker
 
 
 class SessionContext:
@@ -235,14 +236,20 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
     assert dispose_called is True
     assert registered_provider is root_worker.get_values
     assert registered_enhancement_notifier is root_worker.notify_image_enhancement_ready
-    assert any(isinstance(e, ValueError) and "Fatal worker error" in str(e) for e in exc_info.value.exceptions)
+    assert any(
+        isinstance(e, ValueError) and "Fatal worker error" in str(e)
+        for e in exc_info.value.exceptions
+    )
 
 
 @pytest.mark.asyncio
 async def test_mail_transaction_cleanup_loop_commits_and_logs(monkeypatch):
-    session = AsyncMock()
-    monkeypatch.setattr(notifications_worker, "run_mail_transaction_cleanup_cycle", AsyncMock(return_value=(3, 1)))
-    monkeypatch.setattr(notifications_worker.settings, "mail_transaction_cleanup_interval_seconds", 0.01)
+    monkeypatch.setattr(
+        notifications_worker, "run_mail_transaction_cleanup_cycle", AsyncMock(return_value=(3, 1))
+    )
+    monkeypatch.setattr(
+        notifications_worker.settings, "mail_transaction_cleanup_interval_seconds", 0.01
+    )
 
     async def stop_after_cycle(_seconds):
         raise asyncio.CancelledError
@@ -262,7 +269,9 @@ async def test_mail_transaction_cleanup_loop_recovers_from_failure(monkeypatch):
         "run_mail_transaction_cleanup_cycle",
         AsyncMock(side_effect=RuntimeError("database unavailable")),
     )
-    monkeypatch.setattr(notifications_worker.settings, "mail_transaction_cleanup_interval_seconds", 0.01)
+    monkeypatch.setattr(
+        notifications_worker.settings, "mail_transaction_cleanup_interval_seconds", 0.01
+    )
 
     async def stop_after_cycle(_seconds):
         raise asyncio.CancelledError

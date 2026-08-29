@@ -1,7 +1,7 @@
 # Production deployment runbook
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-08-28
+> **Last code audit:** 2026-08-29
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 
@@ -67,13 +67,14 @@ Gate for that same SHA before the production runner is allowed to proceed.
 
 ## CI, local, and CD scope
 
-| Gate | Current scope |
-| --- | --- |
-| GitHub self-hosted CI/CD | Documentation/localization, API contract, build, coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment |
-| Local pre-release check | `npm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged |
-| Release gate | GitHub `Release Gate` / local `npm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E |
-| Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci` |
-| Production CD | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
+| Gate                      | Current scope                                                                                                                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub self-hosted CI/CD  | Documentation/localization, API contract, build, coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment                             |
+| Local pre-release check   | `npm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                           |
+| Agent phase quality       | `npm run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification                |
+| Release gate              | GitHub `Release Gate` / local `npm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                      |
+| Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci`                                                                                         |
+| Production CD             | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
 Production starts separate `worker` (`WORKER_GROUP=notification`),
 `worker-media` (`WORKER_GROUP=media`), and `worker-maintenance`
@@ -93,10 +94,17 @@ Run the
 local gate before pushing a release candidate:
 
 ```bash
+npm run check:phase
 npm run check:docs
 npm run check:api-contract
 npm run test:ci
 ```
+
+`check:phase` is also executed by pull-request CI and the self-hosted Release
+Gate quality job. It owns the repository's ESLint/Prettier/Ruff/Pyright
+versions and must pass on the same source SHA that is later released. A
+successful local check is evidence for the checkout only; the GitHub exact-SHA
+Release Gate remains the production trigger.
 
 Run the isolated restore drill when changing migrations, database startup,
 backup logic, or restore logic:
@@ -397,13 +405,13 @@ starting production diagnostics.
 
 ## Service and port expectations
 
-| Service | Expected production exposure |
-| --- | --- |
-| `alphatrade-nginx` | `127.0.0.1:8081→80`, `127.0.0.1:8443→443` TCP and UDP |
-| `alphatrade-app` | Currently inherits `0.0.0.0:8000→8000`; this is a known risk and is not an approved public ingress path |
-| `alphatrade-grafana` | `127.0.0.1:3001→3000` |
-| `alphatrade-loki` | `127.0.0.1:3100→3100` |
-| PostgreSQL, auth-service, worker, RustFS | No production host ports |
+| Service                                  | Expected production exposure                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `alphatrade-nginx`                       | `127.0.0.1:8081→80`, `127.0.0.1:8443→443` TCP and UDP                                                   |
+| `alphatrade-app`                         | Currently inherits `0.0.0.0:8000→8000`; this is a known risk and is not an approved public ingress path |
+| `alphatrade-grafana`                     | `127.0.0.1:3001→3000`                                                                                   |
+| `alphatrade-loki`                        | `127.0.0.1:3100→3100`                                                                                   |
+| PostgreSQL, auth-service, worker, RustFS | No production host ports                                                                                |
 
 The `certificates` Compose profile publishes host port 80 for Certbot. Do not
 activate that profile on this co-hosted VPS while L4L Caddy owns port 80. The

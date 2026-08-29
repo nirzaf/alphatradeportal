@@ -1,14 +1,23 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getBuyerDashboard } = vi.hoisted(() => ({ getBuyerDashboard: vi.fn() }));
+const { getAdminRetention, getBuyerDashboard, getPortalData } = vi.hoisted(() => ({
+  getAdminRetention: vi.fn(),
+  getBuyerDashboard: vi.fn(),
+  getPortalData: vi.fn(),
+}));
 
-vi.mock("../src/api/portal", () => ({ getBuyerDashboard }));
+vi.mock("../src/api/portal", () => ({ getAdminRetention, getBuyerDashboard, getPortalData }));
 
 import { usePortalData } from "../src/hooks/usePortalData";
+import { createQueryWrapper } from "./queryTestUtils";
 
 describe("usePortalData", () => {
-  beforeEach(() => getBuyerDashboard.mockReset());
+  beforeEach(() => {
+    getAdminRetention.mockReset();
+    getBuyerDashboard.mockReset();
+    getPortalData.mockReset();
+  });
 
   it("hydrates only dashboard data and keeps the catalog product list empty", async () => {
     getBuyerDashboard.mockResolvedValue({
@@ -20,7 +29,7 @@ describe("usePortalData", () => {
       unreadNotifications: 3,
     });
 
-    const { result } = renderHook(() => usePortalData(true));
+    const { result } = renderHook(() => usePortalData(true), { wrapper: createQueryWrapper() });
     await waitFor(() => expect(result.current.isFetching).toBe(false));
 
     expect(getBuyerDashboard).toHaveBeenCalledOnce();
@@ -32,16 +41,41 @@ describe("usePortalData", () => {
   });
 
   it("does not fetch anonymously and exposes a bounded retry error", async () => {
-    const anonymous = renderHook(() => usePortalData(false));
+    const wrapper = createQueryWrapper();
+    const anonymous = renderHook(() => usePortalData(false), { wrapper });
     expect(getBuyerDashboard).not.toHaveBeenCalled();
     anonymous.unmount();
 
     getBuyerDashboard.mockRejectedValue(new Error("offline"));
-    const { result } = renderHook(() => usePortalData(true));
+    const { result } = renderHook(() => usePortalData(true), { wrapper });
     await waitFor(() => expect(result.current.error).toBe("unableLoad"));
 
     getBuyerDashboard.mockResolvedValue({ categories: [], orders: [] });
-    await act(async () => { await result.current.refetch(); });
-    expect(result.current.error).toBe("");
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(getBuyerDashboard).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(result.current.error).toBe(""));
+  });
+
+  it("keeps the staff bootstrap fan-out and reporting merge intact", async () => {
+    getPortalData.mockResolvedValue({ categories: ["Glasswares"], stats: { orders: 4 } });
+    getAdminRetention.mockResolvedValue({
+      retention: [{ month: "Aug" }],
+      users: [{ month: "Aug", active: 2 }],
+    });
+
+    const { result } = renderHook(() => usePortalData(true, true), {
+      wrapper: createQueryWrapper(),
+    });
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+    expect(getPortalData).toHaveBeenCalledOnce();
+    expect(getAdminRetention).toHaveBeenCalledOnce();
+    expect(result.current.portalData).toMatchObject({
+      categories: ["Glasswares"],
+      retention: [{ month: "Aug" }],
+      userRetention: [{ month: "Aug", active: 2 }],
+    });
   });
 });

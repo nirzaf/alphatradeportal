@@ -1,4 +1,5 @@
 """Bound CPU-heavy native-library work outside asyncio event loops."""
+
 from __future__ import annotations
 
 import asyncio

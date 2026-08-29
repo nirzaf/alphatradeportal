@@ -1,4 +1,5 @@
 """Extensible registry of image enhancement providers and model capabilities."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

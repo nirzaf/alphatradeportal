@@ -33,7 +33,10 @@ export default function SegmentedOtpInput({
   useEffect(() => {
     if (autoFocus && !hasFocusedOnMount.current && !disabled) {
       hasFocusedOnMount.current = true;
-      const firstEmptyIndex = Array.from({ length: OTP_LENGTH }, (_, index) => value[index] ?? "").findIndex(digit => !digit);
+      const firstEmptyIndex = Array.from(
+        { length: OTP_LENGTH },
+        (_, index) => value[index] ?? "",
+      ).findIndex((digit) => !digit);
       const targetIndex = firstEmptyIndex >= 0 ? firstEmptyIndex : 0;
       inputRefs.current[targetIndex]?.focus();
     }
@@ -84,13 +87,21 @@ export default function SegmentedOtpInput({
   }
 
   return (
-    <fieldset className="w-full m-0 p-0 border-0 disabled:opacity-50" disabled={disabled} aria-invalid={invalid || undefined}>
-      <legend id={labelId} className="block text-xs font-bold text-slate-700 mb-2">{label}</legend>
+    <fieldset
+      className="w-full m-0 p-0 border-0 disabled:opacity-50"
+      disabled={disabled}
+      aria-invalid={invalid || undefined}
+    >
+      <legend id={labelId} className="block text-xs font-bold text-slate-700 mb-2">
+        {label}
+      </legend>
       <div className="grid grid-cols-6 gap-2" data-label-id={labelId}>
         {digits.map((digit, index) => (
           <input
             key={index}
-            ref={element => { inputRefs.current[index] = element; }}
+            ref={(element) => {
+              inputRefs.current[index] = element;
+            }}
             name={`otp-slot-${index + 1}`}
             type="text"
             inputMode="numeric"
@@ -100,9 +111,9 @@ export default function SegmentedOtpInput({
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            onChange={event => updateAt(index, event.target.value)}
-            onKeyDown={event => handleKeyDown(index, event)}
-            onPaste={event => handlePaste(index, event)}
+            onChange={(event) => updateAt(index, event.target.value)}
+            onKeyDown={(event) => handleKeyDown(index, event)}
+            onPaste={(event) => handlePaste(index, event)}
             aria-label={index === 0 ? label : `${label} ${index + 1}`}
             aria-invalid={invalid || undefined}
             autoComplete={index === 0 ? autoComplete : "off"}

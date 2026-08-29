@@ -1,8 +1,6 @@
 from datetime import datetime, timezone
-from types import SimpleNamespace
 
 import pytest
-
 from app.modules.administration import campaigns
 from app.modules.administration.campaign_models import CampaignJob
 from app.modules.buyers.public import User
@@ -209,7 +207,9 @@ async def test_campaign_failure_backoff_terminal_failure_and_release(monkeypatch
     await campaigns._record_campaign_failure(
         campaigns.CampaignLease("missing", "missing-token"), RuntimeError("ignored")
     )
-    await campaigns._release_campaign_claim(campaigns.CampaignLease(release_job.id, "release-token"))
+    await campaigns._release_campaign_claim(
+        campaigns.CampaignLease(release_job.id, "release-token")
+    )
 
     assert retry_job.status == "queued"
     assert retry_job.next_attempt_at is not None
@@ -223,7 +223,11 @@ async def test_campaign_failure_backoff_terminal_failure_and_release(monkeypatch
 
 @pytest.mark.asyncio
 async def test_campaign_worker_waits_when_queue_is_empty(monkeypatch):
-    monkeypatch.setattr(campaigns, "_claim_campaign_job", pytest.importorskip("unittest.mock").AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        campaigns,
+        "_claim_campaign_job",
+        pytest.importorskip("unittest.mock").AsyncMock(return_value=None),
+    )
 
     async def stop_after_sleep(_seconds):
         raise asyncio.CancelledError

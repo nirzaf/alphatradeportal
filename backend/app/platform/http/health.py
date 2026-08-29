@@ -1,4 +1,5 @@
 """Health and readiness endpoints for the API service."""
+
 import asyncio
 from typing import Annotated, Any
 
@@ -60,7 +61,9 @@ async def health_ready(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str
             connect=min(settings.health_auth_timeout_seconds, 2.0),
         )
         async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.get(f"{settings.auth_service_url}/health", headers=request_headers())
+            response = await client.get(
+                f"{settings.auth_service_url}/health", headers=request_headers()
+            )
             checks["auth_service"] = "ok" if response.status_code == 200 else "unavailable"
     except Exception as exc:
         checks["auth_service"] = "unavailable"

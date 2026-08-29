@@ -1,7 +1,7 @@
 import asyncio
+import time
 from collections import OrderedDict
 from copy import deepcopy
-import time
 from typing import Any
 
 from app.platform.http.client import get_http_client
@@ -41,7 +41,11 @@ class JwksCache:
         keys = body.get("keys", [])
         response_headers = getattr(response, "headers", {})
         self._etag = response_headers.get("etag") if hasattr(response_headers, "get") else None
-        return {key["kid"]: key for key in keys if isinstance(key, dict) and isinstance(key.get("kid"), str)}
+        return {
+            key["kid"]: key
+            for key in keys
+            if isinstance(key, dict) and isinstance(key.get("kid"), str)
+        }
 
     async def get(self, kid: str) -> dict[str, Any] | None:
         now = time.monotonic()
@@ -68,7 +72,9 @@ class JwksCache:
                             action="auth.jwks.stale_key_used",
                             status=200,
                             level="WARN",
-                            cache_age_seconds=max(0, round(now - (self._expires_at - self.ttl_seconds), 2)),
+                            cache_age_seconds=max(
+                                0, round(now - (self._expires_at - self.ttl_seconds), 2)
+                            ),
                             error_type=type(exc).__name__,
                             message="Bounded stale JWKS key used during refresh failure",
                         )

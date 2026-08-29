@@ -21,9 +21,13 @@ describe("Super Admin API client", () => {
     await api.users({ page: 2, search: "buyer", role: "buyer", status: "active" });
     await api.audit({ source: "auth", event_type: "login", actor: "1", target: "user" });
     await api.orders({ search: "AT-1", decision: "approved" });
-    await api.health(); await api.settings();
-    await api.databaseEntities(); await api.databaseRecords("products", { search: "tea", sort: "sku" });
-    await api.logSources(); await api.logs({ service: "app", cursor: "123" }); await api.logTrace("trace-123");
+    await api.health();
+    await api.settings();
+    await api.databaseEntities();
+    await api.databaseRecords("products", { search: "tea", sort: "sku" });
+    await api.logSources();
+    await api.logs({ service: "app", cursor: "123" });
+    await api.logTrace("trace-123");
     await api.communicationUsage({ date_from: "2026-08-01", date_to: "2026-08-31" });
     await api.communicationUsage({ month: "2026-08" });
     await api.mailTransactions({ page: 2, event_type: "email.bounced", search: "buyer" });
@@ -31,23 +35,34 @@ describe("Super Admin API client", () => {
     await api.statusChange(1, "disabled", confirmation);
     await api.roleChange(1, "admin", confirmation);
     await api.bulkStatusChange([1, 2], "suspended", confirmation);
-    await api.mfaReset(1, confirmation); await api.passwordReset(1, confirmation);
-    await api.sessionsRevoke(1, confirmation); await api.overrideOrder(4, "approved", confirmation);
+    await api.mfaReset(1, confirmation);
+    await api.passwordReset(1, confirmation);
+    await api.sessionsRevoke(1, confirmation);
+    await api.overrideOrder(4, "approved", confirmation);
     await api.saveSettings({ enable_inventory: true }, confirmation);
-    await api.outboxRetry(confirmation); await api.reprocessImageEnhancements([4, 5], confirmation);
+    await api.outboxRetry(confirmation);
+    await api.reprocessImageEnhancements([4, 5], confirmation);
     expect(request).toHaveBeenCalledTimes(24);
-    expect(request).toHaveBeenCalledWith(expect.stringContaining("role=buyer"));
-    expect(request).toHaveBeenCalledWith("/system/logs/trace-123");
-    expect(request).toHaveBeenCalledWith("/super-admin/users/bulk-status", expect.objectContaining({ method: "POST" }));
+    expect(request).toHaveBeenCalledWith(expect.stringContaining("role=buyer"), undefined);
+    expect(request).toHaveBeenCalledWith("/system/logs/trace-123", undefined);
+    expect(request).toHaveBeenCalledWith(
+      "/super-admin/users/bulk-status",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 
   it("downloads safe audit exports and reports failures", async () => {
     const click = vi.fn();
     const anchor = { click, href: "", download: "" } as unknown as HTMLAnchorElement;
     const createElement = document.createElement.bind(document);
-    vi.spyOn(document, "createElement").mockImplementation((tag: string) => tag === "a" ? anchor : createElement(tag));
+    vi.spyOn(document, "createElement").mockImplementation((tag: string) =>
+      tag === "a" ? anchor : createElement(tag),
+    );
     vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:test"), revokeObjectURL: vi.fn() });
-    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response("csv", { status: 200 }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() => Promise.resolve(new Response("csv", { status: 200 }))),
+    );
     await api.exportAudit({ source: "business" });
     expect(anchor.download).toBe("super-admin-audit.csv");
     await api.exportAudit({ source: "business" }, "json");

@@ -3,8 +3,8 @@
 Revision ID: 012_pg18_performance
 Revises: 011_catalog_performance_indexes
 """
-from alembic import op
 
+from alembic import op
 
 revision = "012_pg18_performance"
 down_revision = "011_catalog_performance_indexes"

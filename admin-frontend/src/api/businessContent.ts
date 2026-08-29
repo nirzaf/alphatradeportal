@@ -27,8 +27,15 @@ export type BusinessContentValues = {
   promo_banner_active?: boolean;
 };
 
-export function getBusinessContent() {
-  return request<{ values: BusinessContentValues; defaults: BusinessContentValues }>("/admin/business-content");
+export function getBusinessContent(signal?: AbortSignal) {
+  return signal
+    ? request<{ values: BusinessContentValues; defaults: BusinessContentValues }>(
+        "/admin/business-content",
+        { signal },
+      )
+    : request<{ values: BusinessContentValues; defaults: BusinessContentValues }>(
+        "/admin/business-content",
+      );
 }
 
 export function saveBusinessContent(values: Partial<BusinessContentValues>, reason: string) {
@@ -39,10 +46,10 @@ export function saveBusinessContent(values: Partial<BusinessContentValues>, reas
 }
 
 export function broadcastPromo() {
-  return request<CampaignJobResponse & { ok: boolean }>(
-    "/admin/business-content/broadcast",
-    { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } },
-  );
+  return request<CampaignJobResponse & { ok: boolean }>("/admin/business-content/broadcast", {
+    method: "POST",
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+  });
 }
 
 export type CampaignJobResponse = {
@@ -57,5 +64,7 @@ export type CampaignJobResponse = {
 };
 
 export function getPromoBroadcastJob(jobId: string) {
-  return request<CampaignJobResponse>(`/admin/business-content/broadcast/${encodeURIComponent(jobId)}`);
+  return request<CampaignJobResponse>(
+    `/admin/business-content/broadcast/${encodeURIComponent(jobId)}`,
+  );
 }

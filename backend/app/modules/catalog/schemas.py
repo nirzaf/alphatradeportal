@@ -42,9 +42,11 @@ class ProductCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_image_count(self):
-        explicit_urls = list(dict.fromkeys(
-            url.strip() for url in [self.image_url, *self.image_urls] if url and url.strip()
-        ))
+        explicit_urls = list(
+            dict.fromkeys(
+                url.strip() for url in [self.image_url, *self.image_urls] if url and url.strip()
+            )
+        )
         if len(explicit_urls) > 12:
             raise ValueError("A product supports no more than 12 images")
         return self

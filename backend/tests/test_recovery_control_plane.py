@@ -3,15 +3,14 @@ from __future__ import annotations
 import importlib.util
 import json
 from datetime import datetime, timezone
-from types import SimpleNamespace
 from pathlib import Path
-
-import pytest
-from fastapi import HTTPException, Request
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
 from app.modules.administration import recovery, recovery_router
 from app.modules.administration.schemas import RecoveryOperationRequest, StageRestoreRequest
+from fastapi import HTTPException, Request
 
 
 def load_controller():
@@ -33,7 +32,12 @@ def test_controller_exposes_sanitized_summary_and_fixed_operations(tmp_path, mon
     controller = load_controller()
     status_dir = tmp_path / "status"
     status_dir.mkdir()
-    for name in ("postgres-last-success.json", "rustfs-last-success.json", "verification-last-success.json", "media-reference-last-success.json"):
+    for name in (
+        "postgres-last-success.json",
+        "rustfs-last-success.json",
+        "verification-last-success.json",
+        "media-reference-last-success.json",
+    ):
         write_status(status_dir, name)
     monkeypatch.setattr(controller, "STATUS_DIR", status_dir)
     monkeypatch.setattr(controller, "RECOVERY_DIR", status_dir / "recovery-points")
@@ -42,21 +46,34 @@ def test_controller_exposes_sanitized_summary_and_fixed_operations(tmp_path, mon
     summary = controller.handle({"operation": "summary"})
     assert summary["status"] == "healthy"
     assert all("path" not in check for check in summary["checks"])
-    assert controller.handle({"operation": "start_operation", "name": "rm -rf /"}) == {"ok": False, "error": "OPERATION_NOT_ALLOWED"}
+    assert controller.handle({"operation": "start_operation", "name": "rm -rf /"}) == {
+        "ok": False,
+        "error": "OPERATION_NOT_ALLOWED",
+    }
 
 
 def test_controller_includes_fresh_storage_health_checks(tmp_path, monkeypatch):
     controller = load_controller()
     status_dir = tmp_path / "status"
     status_dir.mkdir()
-    for name in ("postgres-last-success.json", "rustfs-last-success.json", "verification-last-success.json", "media-reference-last-success.json"):
+    for name in (
+        "postgres-last-success.json",
+        "rustfs-last-success.json",
+        "verification-last-success.json",
+        "media-reference-last-success.json",
+    ):
         write_status(status_dir, name)
     checked_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-    (status_dir / "storage-health.json").write_text(json.dumps({
-        "checkedAt": checked_at,
-        "rootDisk": {"status": "degraded"},
-        "ciCache": {"status": "healthy"},
-    }), encoding="utf-8")
+    (status_dir / "storage-health.json").write_text(
+        json.dumps(
+            {
+                "checkedAt": checked_at,
+                "rootDisk": {"status": "degraded"},
+                "ciCache": {"status": "healthy"},
+            }
+        ),
+        encoding="utf-8",
+    )
     monkeypatch.setattr(controller, "STATUS_DIR", status_dir)
     monkeypatch.setattr(controller, "RECOVERY_DIR", status_dir / "recovery-points")
     monkeypatch.setattr(controller, "JOB_DIR", status_dir / "jobs")
@@ -87,7 +104,9 @@ def test_controller_stages_and_validates_only_verified_recovery_points(tmp_path,
         "checksums": {},
     }
     (recovery_dir / "RP-20260822-180000.json").write_text(json.dumps(point), encoding="utf-8")
-    staged = controller.handle({"operation": "stage_restore", "recoveryPointId": "RP-20260822-180000"})
+    staged = controller.handle(
+        {"operation": "stage_restore", "recoveryPointId": "RP-20260822-180000"}
+    )
     assert staged["state"] == "staged"
     assert staged["metadataOnly"] is True
     validated = controller.handle({"operation": "validate_restore", "jobId": staged["jobId"]})
@@ -134,7 +153,10 @@ async def test_recovery_client_handles_controller_responses_and_wraps_operations
 
     monkeypatch.setattr(recovery.asyncio, "open_unix_connection", open_connection)
     monkeypatch.setattr(recovery.asyncio, "wait_for", passthrough)
-    assert await recovery.call_controller({"operation": "summary"}) == {"ok": True, "status": "healthy"}
+    assert await recovery.call_controller({"operation": "summary"}) == {
+        "ok": True,
+        "status": "healthy",
+    }
     assert json.loads(writer.payload.decode().strip()) == {"operation": "summary"}
     assert writer.closed is True
 
@@ -146,10 +168,12 @@ async def test_recovery_client_handles_controller_responses_and_wraps_operations
         await recovery.call_controller({"operation": "start_operation"})
 
     async def invalid_connection(_socket: str):
-        return FakeReader(b'[]\n'), FakeWriter()
+        return FakeReader(b"[]\n"), FakeWriter()
 
     monkeypatch.setattr(recovery.asyncio, "open_unix_connection", invalid_connection)
-    with pytest.raises(recovery.RecoveryControllerError, match="RECOVERY_CONTROLLER_INVALID_RESPONSE"):
+    with pytest.raises(
+        recovery.RecoveryControllerError, match="RECOVERY_CONTROLLER_INVALID_RESPONSE"
+    ):
         await recovery.call_controller({"operation": "summary"})
 
     async def unavailable_connection(_socket: str):
@@ -192,20 +216,31 @@ async def test_recovery_router_covers_metadata_and_audited_mutations(monkeypatch
     monkeypatch.setattr(recovery_router.audit_service, "record_event", audit)
 
     validate_route = next(
-        route for route in recovery_router.router.routes
+        route
+        for route in recovery_router.router.routes
         if getattr(route, "path", "").endswith("/restores/{job_id}/validate")
     )
     assert validate_route.status_code == 202
 
-    assert recovery_router._map_error(recovery.RecoveryControllerError("INVALID_JOB")).status_code == 409
-    assert recovery_router._map_error(recovery.RecoveryControllerError("SOCKET_DOWN")).status_code == 503
-    await recovery_router._audit(db, actor_id=admin.id, event="recovery_test", request=request, target="RP-1")
+    assert (
+        recovery_router._map_error(recovery.RecoveryControllerError("INVALID_JOB")).status_code
+        == 409
+    )
+    assert (
+        recovery_router._map_error(recovery.RecoveryControllerError("SOCKET_DOWN")).status_code
+        == 503
+    )
+    await recovery_router._audit(
+        db, actor_id=admin.id, event="recovery_test", request=request, target="RP-1"
+    )
     await recovery_router._audit(db, actor_id=admin.id, event="backup_test", request=request)
     assert audit.await_count == 2
 
     monkeypatch.setattr(recovery, "summary", AsyncMock(return_value={"status": "healthy"}))
     monkeypatch.setattr(recovery, "jobs", AsyncMock(return_value={"items": [], "totalCount": 0}))
-    monkeypatch.setattr(recovery, "recovery_points", AsyncMock(return_value={"items": [], "totalCount": 0}))
+    monkeypatch.setattr(
+        recovery, "recovery_points", AsyncMock(return_value={"items": [], "totalCount": 0})
+    )
     monkeypatch.setattr(recovery, "job", AsyncMock(return_value={"item": {"jobId": "job-1"}}))
     assert await recovery_router.backup_summary(admin) == {"status": "healthy"}
     assert await recovery_router.backup_jobs(admin) == {"items": [], "totalCount": 0}
@@ -223,41 +258,79 @@ async def test_recovery_router_covers_metadata_and_audited_mutations(monkeypatch
         await recovery_router.backup_summary(admin)
     assert summary_error.value.status_code == 409
 
-    body = RecoveryOperationRequest(reason="A sufficiently detailed recovery reason", confirmation="RUN VERIFY BACKUPS")
+    body = RecoveryOperationRequest(
+        reason="A sufficiently detailed recovery reason", confirmation="RUN VERIFY BACKUPS"
+    )
     monkeypatch.setattr(recovery, "start_operation", AsyncMock(return_value={"jobId": "job-2"}))
     audit.reset_mock()
-    assert await recovery_router.start_backup_operation("verify_backups", body, request, db, admin) == {"jobId": "job-2"}
+    assert await recovery_router.start_backup_operation(
+        "verify_backups", body, request, db, admin
+    ) == {"jobId": "job-2"}
     assert audit.await_count == 1
 
     with pytest.raises(HTTPException) as bad_operation:
         await recovery_router.start_backup_operation("not_allowed", body, request, db, admin)  # type: ignore[arg-type]
     assert bad_operation.value.status_code == 422
     with pytest.raises(HTTPException) as bad_confirmation:
-        await recovery_router.start_backup_operation("verify_backups", body.model_copy(update={"confirmation": "WRONG"}), request, db, admin)
+        await recovery_router.start_backup_operation(
+            "verify_backups", body.model_copy(update={"confirmation": "WRONG"}), request, db, admin
+        )
     assert bad_confirmation.value.status_code == 422
-    monkeypatch.setattr(recovery, "start_operation", AsyncMock(side_effect=recovery.RecoveryControllerError("SOCKET_DOWN")))
+    monkeypatch.setattr(
+        recovery,
+        "start_operation",
+        AsyncMock(side_effect=recovery.RecoveryControllerError("SOCKET_DOWN")),
+    )
     with pytest.raises(HTTPException) as operation_error:
         await recovery_router.start_backup_operation("verify_backups", body, request, db, admin)
     assert operation_error.value.status_code == 503
 
-    stage_body = StageRestoreRequest(reason="A sufficiently detailed recovery reason", confirmation="STAGE RESTORE RP-1")
+    stage_body = StageRestoreRequest(
+        reason="A sufficiently detailed recovery reason", confirmation="STAGE RESTORE RP-1"
+    )
     monkeypatch.setattr(recovery, "stage_restore", AsyncMock(return_value={"jobId": "stage-1"}))
-    assert await recovery_router.stage_recovery_point("RP-1", stage_body, request, db, admin) == {"jobId": "stage-1"}
+    assert await recovery_router.stage_recovery_point("RP-1", stage_body, request, db, admin) == {
+        "jobId": "stage-1"
+    }
     with pytest.raises(HTTPException) as stage_confirmation:
-        await recovery_router.stage_recovery_point("RP-1", stage_body.model_copy(update={"confirmation": "WRONG"}), request, db, admin)
+        await recovery_router.stage_recovery_point(
+            "RP-1", stage_body.model_copy(update={"confirmation": "WRONG"}), request, db, admin
+        )
     assert stage_confirmation.value.status_code == 422
-    monkeypatch.setattr(recovery, "stage_restore", AsyncMock(side_effect=recovery.RecoveryControllerError("INVALID_RECOVERY_POINT")))
+    monkeypatch.setattr(
+        recovery,
+        "stage_restore",
+        AsyncMock(side_effect=recovery.RecoveryControllerError("INVALID_RECOVERY_POINT")),
+    )
     with pytest.raises(HTTPException) as stage_error:
         await recovery_router.stage_recovery_point("RP-1", stage_body, request, db, admin)
     assert stage_error.value.status_code == 409
 
-    validate_body = RecoveryOperationRequest(reason="A sufficiently detailed recovery reason", confirmation="VALIDATE RESTORE")
-    monkeypatch.setattr(recovery, "validate_restore", AsyncMock(return_value={"jobId": "stage-1", "state": "validated"}))
-    assert await recovery_router.validate_staged_restore("stage-1", validate_body, request, db, admin) == {"jobId": "stage-1", "state": "validated"}
+    validate_body = RecoveryOperationRequest(
+        reason="A sufficiently detailed recovery reason", confirmation="VALIDATE RESTORE"
+    )
+    monkeypatch.setattr(
+        recovery,
+        "validate_restore",
+        AsyncMock(return_value={"jobId": "stage-1", "state": "validated"}),
+    )
+    assert await recovery_router.validate_staged_restore(
+        "stage-1", validate_body, request, db, admin
+    ) == {"jobId": "stage-1", "state": "validated"}
     with pytest.raises(HTTPException) as validate_confirmation:
-        await recovery_router.validate_staged_restore("stage-1", validate_body.model_copy(update={"confirmation": "WRONG"}), request, db, admin)
+        await recovery_router.validate_staged_restore(
+            "stage-1",
+            validate_body.model_copy(update={"confirmation": "WRONG"}),
+            request,
+            db,
+            admin,
+        )
     assert validate_confirmation.value.status_code == 422
-    monkeypatch.setattr(recovery, "validate_restore", AsyncMock(side_effect=recovery.RecoveryControllerError("SOCKET_DOWN")))
+    monkeypatch.setattr(
+        recovery,
+        "validate_restore",
+        AsyncMock(side_effect=recovery.RecoveryControllerError("SOCKET_DOWN")),
+    )
     with pytest.raises(HTTPException) as validate_error:
         await recovery_router.validate_staged_restore("stage-1", validate_body, request, db, admin)
     assert validate_error.value.status_code == 503

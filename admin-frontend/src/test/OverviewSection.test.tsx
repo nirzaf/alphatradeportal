@@ -19,18 +19,19 @@ const portalData: PortalData = {
   orders: [],
 };
 
-const renderOverview = (isFetching = false) => render(
-  <LanguageProvider>
-    <OverviewSection
-      portalData={portalData}
-      isFetching={isFetching}
-      buyerActionPending={false}
-      onRefresh={() => undefined}
-      onBuyerStatus={() => undefined}
-      onOpenBuyers={() => undefined}
-    />
-  </LanguageProvider>,
-);
+const renderOverview = (isFetching = false) =>
+  render(
+    <LanguageProvider>
+      <OverviewSection
+        portalData={portalData}
+        isFetching={isFetching}
+        buyerActionPending={false}
+        onRefresh={() => undefined}
+        onBuyerStatus={() => undefined}
+        onOpenBuyers={() => undefined}
+      />
+    </LanguageProvider>,
+  );
 
 afterEach(() => cleanup());
 

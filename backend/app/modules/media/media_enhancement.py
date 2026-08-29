@@ -1,4 +1,5 @@
 """Durable Gemini enhancement queue for centralized media assets."""
+
 from __future__ import annotations
 
 import asyncio
@@ -11,14 +12,18 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.platform.concurrency import run_cpu_bound
 from sqlalchemy.orm import joinedload
 
+from app.modules.media.models import MediaAsset, MediaAssetJob
+from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import async_session
+from app.platform.notification_hooks import publish_image_enhancement_ready
+from app.platform.observability.observability import context as observability_context
+from app.platform.observability.observability import log_event, new_correlation_id
 from app.platform.queueing import (
+    DISPATCH_CONFIRMED_NOT_SENT_CODES,
     bind_source_content_hash,
     build_image_execution_spec,
-    DISPATCH_CONFIRMED_NOT_SENT_CODES,
     execution_spec_hash,
     new_claim_token,
     record_job_failure,
@@ -28,44 +33,43 @@ from app.platform.queueing import (
     worker_identity,
 )
 from app.platform.settings.config import settings
-from app.modules.media.models import MediaAsset, MediaAssetJob
-from app.platform.notification_hooks import publish_image_enhancement_ready
-from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
+from app.platform.settings.runtime_values import (
+    get_gemini_api_key,
+    get_image_provider_api_key,
+)
+from app.platform.settings.runtime_values import (
+    get_runtime_values as get_values,
+)
 from app.platform.storage.image_processing import (
-    ImageEnhancementError,
     NON_RETRYABLE_ERROR_CODES,
-    clear_image_generation_evidence,
+    ImageEnhancementError,
     _download_original,
     _generate_image,
     _prepare_web_image,
     _upload_optimized,
+    clear_image_generation_evidence,
     delete_derived_asset,
-    get_image_generation_evidence,
     enqueue_derived_asset_cleanup,
+    get_image_generation_evidence,
     mark_derived_asset_attached,
     poll_gemini_batch,
     prepare_gemini_input,
     prepare_image_provider_input,
     submit_gemini_batch,
 )
-from app.platform.storage.image_provider_registry import (
-    requires_committed_rate_limit,
-    supports_batch_image,
-)
 from app.platform.storage.image_provenance import (
-    ImageGenerationEvidence,
     MODEL_VERIFICATION_MISMATCH,
     MODEL_VERIFICATION_PENDING,
+    ImageGenerationEvidence,
     ModelProvenanceError,
     apply_model_provenance,
     execution_spec_matches_provider,
     provider_id_for_model,
 )
 from app.platform.storage.image_provider_rate_limit import reserve_image_provider_slot
-from app.platform.settings.runtime_values import (
-    get_gemini_api_key,
-    get_image_provider_api_key,
-    get_runtime_values as get_values,
+from app.platform.storage.image_provider_registry import (
+    requires_committed_rate_limit,
+    supports_batch_image,
 )
 
 MEDIA_JOB_LEASE_SECONDS = 120
@@ -111,7 +115,9 @@ class MediaAssetJobClaim:
     terminal: bool = False
 
 
-def _media_execution_spec(asset: MediaAsset, values: dict[str, object], model: str, generation: int) -> dict[str, object]:
+def _media_execution_spec(
+    asset: MediaAsset, values: dict[str, object], model: str, generation: int
+) -> dict[str, object]:
     prompt = str(values.get("image_enhancement_prompt") or DEFAULT_MEDIA_PROMPT)
     prompt_version = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
     return build_image_execution_spec(
@@ -124,7 +130,9 @@ def _media_execution_spec(asset: MediaAsset, values: dict[str, object], model: s
         input_max_dimension=int(values.get("image_enhancement_input_max_dimension", 1024)),
         output_size=int(values.get("image_enhancement_output_size", 1024)),
         quality=int(values.get("image_enhancement_quality", 88)),
-        batch_enabled=bool(values.get("image_enhancement_batch_enabled", False) and supports_batch_image(model)),
+        batch_enabled=bool(
+            values.get("image_enhancement_batch_enabled", False) and supports_batch_image(model)
+        ),
         generation=generation,
     )
 
@@ -198,7 +206,9 @@ async def _claim_media_job(
         job.locked_until = None
         record_job_terminal(job, now)
         await db.commit()
-        return MediaAssetJobClaim(int(job.id), "", max(1, int(job.generation or 1)), {}, terminal=True)
+        return MediaAssetJobClaim(
+            int(job.id), "", max(1, int(job.generation or 1)), {}, terminal=True
+        )
 
     if job.status == "processing" and job.dispatch_status in {DISPATCHING, DISPATCH_UNCERTAIN}:
         job.status = "failed"
@@ -238,14 +248,11 @@ async def _claim_media_job(
         job.model = requested_model
         job.provider = provider_id_for_model(requested_model)
         job.model_verification_status = MODEL_VERIFICATION_PENDING
-    if (
-        not execution_spec_matches_provider(
-            spec,
-            persisted_model=job.model,
-            persisted_provider=job.provider,
-        )
-        or job.execution_spec_hash != execution_spec_hash(spec)
-    ):
+    if not execution_spec_matches_provider(
+        spec,
+        persisted_model=job.model,
+        persisted_provider=job.provider,
+    ) or job.execution_spec_hash != execution_spec_hash(spec):
         job.status = "failed"
         job.last_error = "IMAGE_EXECUTION_SPEC_INVALID"
         job.claim_token = None
@@ -257,7 +264,9 @@ async def _claim_media_job(
         record_job_failure(job, now, terminal=True)
         await db.commit()
         return MediaAssetJobClaim(int(job.id), "", generation, {}, terminal=True)
-    if int(spec.get("generation", generation)) != generation or generation != int(asset.generation or 1):
+    if int(spec.get("generation", generation)) != generation or generation != int(
+        asset.generation or 1
+    ):
         job.status = JOB_SUPERSEDED
         job.claim_token = None
         job.claimed_by = None
@@ -328,7 +337,9 @@ async def enqueue_media_asset(
     hardened = execution_values is not None or model is not None
     if hardened:
         values = execution_values or {}
-        selected_model = str(model or values.get("image_enhancement_model") or settings.gemini_model).strip()
+        selected_model = str(
+            model or values.get("image_enhancement_model") or settings.gemini_model
+        ).strip()
         if not selected_model:
             raise ImageEnhancementError("IMAGE_MODEL_PROVENANCE_UNAVAILABLE")
     else:
@@ -341,11 +352,7 @@ async def enqueue_media_asset(
         # source row here as the concurrency boundary so two callers cannot
         # both observe no active job and submit two paid provider requests.
         locked_asset = (
-            await db.execute(
-                select(MediaAsset)
-                .where(MediaAsset.id == asset.id)
-                .with_for_update()
-            )
+            await db.execute(select(MediaAsset).where(MediaAsset.id == asset.id).with_for_update())
         ).scalar_one_or_none()
         if locked_asset is None:
             return None
@@ -397,12 +404,20 @@ async def enqueue_media_asset(
         return int(replacement.id) if replacement.id is not None else None
 
     now = _utcnow()
-    active_job = job if job and job.status in {"queued", "processing", JOB_PROVIDER_PENDING} else None
+    active_job = (
+        job if job and job.status in {"queued", "processing", JOB_PROVIDER_PENDING} else None
+    )
     if active_job is not None:
         return int(active_job.id) if active_job.id is not None else None
 
     previous_generation = max(1, int(asset.generation or 1))
-    has_prior_attempt = bool(job or asset.candidate_url or asset.approved_url or asset.enhanced_url or asset.enhancement_status == "failed")
+    has_prior_attempt = bool(
+        job
+        or asset.candidate_url
+        or asset.approved_url
+        or asset.enhanced_url
+        or asset.enhancement_status == "failed"
+    )
     generation = previous_generation + 1 if has_prior_attempt else previous_generation
     asset.generation = generation
     values = {
@@ -491,9 +506,15 @@ async def _persist_claimed_media_source(
         db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
     )
     if current is None:
-        _log_media_claim_lost(operation="source_checksum", job_id=claim.job_id, generation=claim.generation)
+        _log_media_claim_lost(
+            operation="source_checksum", job_id=claim.job_id, generation=claim.generation
+        )
         return False
-    if current.asset is None or current.asset.status != "active" or current.asset.public_url != source_url:
+    if (
+        current.asset is None
+        or current.asset.status != "active"
+        or current.asset.public_url != source_url
+    ):
         return False
     bound_spec = bind_source_content_hash(current.execution_spec or {}, source_sha256)
     if bound_spec is None:
@@ -529,11 +550,15 @@ async def _reschedule_claimed_media_job(
         db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
     )
     if current is None:
-        _log_media_claim_lost(operation="reschedule", job_id=claim.job_id, generation=claim.generation)
+        _log_media_claim_lost(
+            operation="reschedule", job_id=claim.job_id, generation=claim.generation
+        )
         return False
     if attempts_delta:
         current.attempts = max(0, int(current.attempts or 0) + attempts_delta)
-    current.status = JOB_PROVIDER_PENDING if provider_batch_name or current.provider_batch_name else "queued"
+    current.status = (
+        JOB_PROVIDER_PENDING if provider_batch_name or current.provider_batch_name else "queued"
+    )
     if provider_batch_name is not None:
         current.provider_batch_name = provider_batch_name
         current.provider_batch_submitted_at = provider_batch_submitted_at
@@ -545,7 +570,9 @@ async def _reschedule_claimed_media_job(
     current.claimed_at = None
     current.heartbeat_at = None
     if current.asset is not None:
-        current.asset.enhancement_status = "processing" if current.status == JOB_PROVIDER_PENDING else "queued"
+        current.asset.enhancement_status = (
+            "processing" if current.status == JOB_PROVIDER_PENDING else "queued"
+        )
     await db.commit()
     return True
 
@@ -565,7 +592,9 @@ async def _finalize_claimed_media_job(
         db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
     )
     if current is None:
-        _log_media_claim_lost(operation="finalize", job_id=claim.job_id, generation=claim.generation)
+        _log_media_claim_lost(
+            operation="finalize", job_id=claim.job_id, generation=claim.generation
+        )
         return False, None
     if current.asset is None or current.asset.status != "active":
         current.status = JOB_SUPERSEDED
@@ -589,12 +618,13 @@ async def _finalize_claimed_media_job(
         await db.commit()
         return False, None
 
-    if (
-        not source_sha256
-        or not source_content_hash_matches(current.execution_spec or {}, source_sha256)
+    if not source_sha256 or not source_content_hash_matches(
+        current.execution_spec or {}, source_sha256
     ):
         current.status = "failed"
-        current.last_error = "IMAGE_SOURCE_CHANGED" if source_sha256 else "IMAGE_SOURCE_CHECKSUM_MISSING"
+        current.last_error = (
+            "IMAGE_SOURCE_CHANGED" if source_sha256 else "IMAGE_SOURCE_CHECKSUM_MISSING"
+        )
         current.claim_token = None
         current.claimed_by = None
         current.claimed_at = None
@@ -711,26 +741,27 @@ async def _persist_claimed_media_failure(
     submitted_at = current.provider_batch_submitted_at
     if submitted_at is not None and submitted_at.tzinfo is None:
         submitted_at = submitted_at.replace(tzinfo=timezone.utc)
-    provider_batch_active = bool(current.provider_batch_name) and error_code in {
-        "GEMINI_PROVIDER_UNAVAILABLE", "GEMINI_RATE_LIMITED"
-    } and (
-        submitted_at is None
-        or submitted_at + timedelta(hours=24) > _utcnow()
+    provider_batch_active = (
+        bool(current.provider_batch_name)
+        and error_code in {"GEMINI_PROVIDER_UNAVAILABLE", "GEMINI_RATE_LIMITED"}
+        and (submitted_at is None or submitted_at + timedelta(hours=24) > _utcnow())
     )
     if provider_batch_active:
         current.status = JOB_PROVIDER_PENDING
         current.available_at = _utcnow() + timedelta(seconds=30)
         if asset is not None:
             asset.enhancement_status = "processing"
-    elif current.dispatch_status == DISPATCH_UNCERTAIN or attempts >= max_attempts or error_code in NON_RETRYABLE_ERROR_CODES:
+    elif (
+        current.dispatch_status == DISPATCH_UNCERTAIN
+        or attempts >= max_attempts
+        or error_code in NON_RETRYABLE_ERROR_CODES
+    ):
         current.status = "failed"
         if asset is not None:
             asset.enhancement_status = "failed"
     else:
         current.status = "queued"
-        current.available_at = _utcnow() + timedelta(
-            seconds=retry_delay_seconds(attempts)
-        )
+        current.available_at = _utcnow() + timedelta(seconds=retry_delay_seconds(attempts))
         if asset is not None:
             asset.enhancement_status = "queued"
     if asset is not None:
@@ -806,16 +837,22 @@ async def _process_media_job_hardened(
                 submitted_at = provider_batch_submitted_at
                 if submitted_at is not None and submitted_at.tzinfo is None:
                     submitted_at = submitted_at.replace(tzinfo=timezone.utc)
-                if submitted_at and submitted_at + timedelta(
-                    hours=int(values["image_enhancement_batch_max_age_hours"])
-                ) <= _utcnow():
+                if (
+                    submitted_at
+                    and submitted_at
+                    + timedelta(hours=int(values["image_enhancement_batch_max_age_hours"]))
+                    <= _utcnow()
+                ):
                     raise ImageEnhancementError("GEMINI_BATCH_FAILED")
                 poll = await poll_gemini_batch(provider_batch_name, api_key)
                 if poll.pending:
                     await _reschedule_claimed_media_job(
                         db,
                         claim=claim,
-                        available_at=_utcnow() + timedelta(seconds=int(values["image_enhancement_batch_poll_interval_seconds"])),
+                        available_at=_utcnow()
+                        + timedelta(
+                            seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
+                        ),
                     )
                     return
                 generated = poll.image
@@ -839,17 +876,27 @@ async def _process_media_job_hardened(
                     _prepare_provider_input, original, input_max_dimension, requested_model
                 )
                 if not await _mark_media_dispatching(
-                    db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
+                    db,
+                    job_id=claim.job_id,
+                    claim_token=claim.claim_token,
+                    generation=claim.generation,
                 ):
                     return
                 batch_name = await submit_gemini_batch(
-                    prepared_input, prepared_mime_type, requested_model, api_key, prompt,
+                    prepared_input,
+                    prepared_mime_type,
+                    requested_model,
+                    api_key,
+                    prompt,
                     display_name=f"alphatrade-media-asset-{claim.job_id}",
                 )
                 await _reschedule_claimed_media_job(
                     db,
                     claim=claim,
-                    available_at=_utcnow() + timedelta(seconds=int(values["image_enhancement_batch_poll_interval_seconds"])),
+                    available_at=_utcnow()
+                    + timedelta(
+                        seconds=int(values["image_enhancement_batch_poll_interval_seconds"])
+                    ),
                     provider_batch_name=batch_name,
                     provider_batch_submitted_at=_utcnow(),
                 )
@@ -936,7 +983,11 @@ async def _process_media_job_hardened(
                 await db.commit()
             else:
                 await delete_derived_asset(uploaded_url)
-        safe_error = str(error)[:240] if isinstance(error, ImageEnhancementError) else "MEDIA_ENHANCEMENT_FAILED"
+        safe_error = (
+            str(error)[:240]
+            if isinstance(error, ImageEnhancementError)
+            else "MEDIA_ENHANCEMENT_FAILED"
+        )
         await _persist_claimed_media_failure(
             db,
             claim=claim,
@@ -1006,9 +1057,12 @@ async def _process_media_job_legacy(db: AsyncSession, job_id: int) -> None:
                 submitted_at = job.provider_batch_submitted_at
                 if submitted_at is not None and submitted_at.tzinfo is None:
                     submitted_at = submitted_at.replace(tzinfo=timezone.utc)
-                if submitted_at is not None and submitted_at + timedelta(
-                    hours=int(values["image_enhancement_batch_max_age_hours"])
-                ) <= _utcnow():
+                if (
+                    submitted_at is not None
+                    and submitted_at
+                    + timedelta(hours=int(values["image_enhancement_batch_max_age_hours"]))
+                    <= _utcnow()
+                ):
                     job.provider_batch_name = None
                     job.provider_batch_submitted_at = None
                     raise ImageEnhancementError("GEMINI_BATCH_FAILED")
@@ -1029,7 +1083,9 @@ async def _process_media_job_legacy(db: AsyncSession, job_id: int) -> None:
                         job,
                         requested_model=requested_model,
                         evidence=ImageGenerationEvidence(
-                            provider=job.provider or provider_id_for_model(requested_model) or "unknown",
+                            provider=job.provider
+                            or provider_id_for_model(requested_model)
+                            or "unknown",
                             executed_model=job.executed_model or requested_model,
                             provider_model=getattr(poll, "provider_model", None),
                         ),
@@ -1171,7 +1227,11 @@ async def _process_media_job_legacy(db: AsyncSession, job_id: int) -> None:
         asset = await db.get(MediaAsset, asset_id)
         if job is None or asset is None:
             return
-        safe_error = str(error)[:240] if isinstance(error, ImageEnhancementError) else "MEDIA_ENHANCEMENT_FAILED"
+        safe_error = (
+            str(error)[:240]
+            if isinstance(error, ImageEnhancementError)
+            else "MEDIA_ENHANCEMENT_FAILED"
+        )
         max_attempts = int(values["image_enhancement_max_attempts"])
         job.locked_until = None
         job.last_error = safe_error
@@ -1187,12 +1247,19 @@ async def _process_media_job_legacy(db: AsyncSession, job_id: int) -> None:
         submitted_at = job.provider_batch_submitted_at
         if submitted_at is not None and submitted_at.tzinfo is None:
             submitted_at = submitted_at.replace(tzinfo=timezone.utc)
-        provider_batch_active = bool(job.provider_batch_name) and safe_error in {
-            "GEMINI_PROVIDER_UNAVAILABLE",
-            "GEMINI_RATE_LIMITED",
-        } and (
-            submitted_at is None
-            or submitted_at + timedelta(hours=int(values["image_enhancement_batch_max_age_hours"])) > _utcnow()
+        provider_batch_active = (
+            bool(job.provider_batch_name)
+            and safe_error
+            in {
+                "GEMINI_PROVIDER_UNAVAILABLE",
+                "GEMINI_RATE_LIMITED",
+            }
+            and (
+                submitted_at is None
+                or submitted_at
+                + timedelta(hours=int(values["image_enhancement_batch_max_age_hours"]))
+                > _utcnow()
+            )
         )
         non_retryable = safe_error in NON_RETRYABLE_ERROR_CODES
         if provider_batch_active:
@@ -1213,7 +1280,9 @@ async def _process_media_job_legacy(db: AsyncSession, job_id: int) -> None:
             record_job_failure(job, _utcnow(), terminal=True)
         elif not provider_batch_active:
             job.status = "queued"
-            job.available_at = _utcnow() + timedelta(seconds=min(300, 15 * (2 ** max(0, job.attempts - 1))))
+            job.available_at = _utcnow() + timedelta(
+                seconds=min(300, 15 * (2 ** max(0, job.attempts - 1)))
+            )
             asset.enhancement_status = "queued"
         asset.enhancement_error = safe_error
         await db.commit()

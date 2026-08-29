@@ -1,5 +1,5 @@
-import time
 import re
+import time
 from contextvars import ContextVar
 from typing import Any
 
@@ -8,8 +8,8 @@ from sqlalchemy.exc import TimeoutError as SqlAlchemyTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
-from app.platform.settings.config import settings
 from app.platform.observability.observability import log_event
+from app.platform.settings.config import settings
 
 
 def _query_operation(statement: str) -> str:
@@ -18,10 +18,13 @@ def _query_operation(statement: str) -> str:
 
 
 def _query_table(statement: str) -> str:
-    match = re.search(r"\b(?:from|into|update|table)\s+([a-zA-Z_][a-zA-Z0-9_]*)", statement, re.IGNORECASE)
+    match = re.search(
+        r"\b(?:from|into|update|table)\s+([a-zA-Z_][a-zA-Z0-9_]*)", statement, re.IGNORECASE
+    )
     if match:
         return match.group(1).lower()
     return "unknown"
+
 
 convention = {
     "ix": "ix_%(column_0_label)s",
@@ -144,7 +147,9 @@ def _on_db_error(context):  # noqa: ARG001
         status_code=500,
         message="Database query failed",
         component="database",
-        operation=_query_operation(context.statement) if hasattr(context, "statement") else "unknown",
+        operation=_query_operation(context.statement)
+        if hasattr(context, "statement")
+        else "unknown",
         duration_ms=duration_ms,
         table=_query_table(context.statement) if hasattr(context, "statement") else None,
         error=str(getattr(context, "original_exception", "error")),

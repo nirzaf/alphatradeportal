@@ -5,24 +5,32 @@ process.env.AUTH_BASE_URL = "http://localhost:3000";
 process.env.AUTH_DATABASE_URL = "postgres://localhost/test";
 process.env.AUTH_JWT_ISSUER = "http://localhost:3000";
 
-const {
-  createTrackedMailSender,
-  createTrackedSmsGateway,
-  recordCommunicationEvent,
-} = await import("../src/communication-metrics.js");
+const { createTrackedMailSender, createTrackedSmsGateway, recordCommunicationEvent } =
+  await import("../src/communication-metrics.js");
 const { communicationAlreadyAccepted } = await import("../src/delivery-ledger.js");
 
 test("delivery replay checks fail closed when their ledger is unavailable", async () => {
   await assert.rejects(
-    () => communicationAlreadyAccepted({ query: async () => { throw new Error("db down"); } }, "email-outbox:42"),
+    () =>
+      communicationAlreadyAccepted(
+        {
+          query: async () => {
+            throw new Error("db down");
+          },
+        },
+        "email-outbox:42",
+      ),
     /DELIVERY_IDEMPOTENCY_UNAVAILABLE/,
   );
 });
 
 test("delivery replay checks identify an already accepted key", async () => {
-  const accepted = await communicationAlreadyAccepted({
-    query: async () => ({ rows: [{ present: 1 }] }),
-  }, "email-outbox:42");
+  const accepted = await communicationAlreadyAccepted(
+    {
+      query: async () => ({ rows: [{ present: 1 }] }),
+    },
+    "email-outbox:42",
+  );
   assert.equal(accepted, true);
 });
 
@@ -133,7 +141,9 @@ test("provider success is not retried when communication ledger persistence fail
     providerCalls += 1;
   }, db);
 
-  await assert.doesNotReject(() => trackedMail("order-confirmation" as any, "buyer@example.com", {}));
+  await assert.doesNotReject(() =>
+    trackedMail("order-confirmation" as any, "buyer@example.com", {}),
+  );
   assert.equal(providerCalls, 1);
 });
 

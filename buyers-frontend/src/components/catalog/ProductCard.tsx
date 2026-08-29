@@ -42,8 +42,18 @@ function ProductCardComponent({
   inCartQty = 0,
 }: ProductCardProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
-  const displayName = resolveLocalizedProductField(product.localized, language, "name", product.name);
-  const displayPack = resolveLocalizedProductField(product.localized, language, "pack", product.pack);
+  const displayName = resolveLocalizedProductField(
+    product.localized,
+    language,
+    "name",
+    product.name,
+  );
+  const displayPack = resolveLocalizedProductField(
+    product.localized,
+    language,
+    "pack",
+    product.pack,
+  );
   const minQty = getMinimumQuantity(product);
   const maxQty = getMaximumValidQuantity(product);
   const stockState = getStockState(product);
@@ -78,8 +88,7 @@ function ProductCardComponent({
     return () => window.clearTimeout(timer);
   }, [justAdded]);
 
-  const hasDiscount =
-    product.oldPrice != null && product.oldPrice > product.price;
+  const hasDiscount = product.oldPrice != null && product.oldPrice > product.price;
 
   const handleDecrease = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -141,17 +150,17 @@ function ProductCardComponent({
     setJustAdded(true);
   };
 
-  const stockStatusVariant = stockState === "out_of_stock"
-    ? "empty"
-    : stockState === "low_stock" ? "low" : "ok";
+  const stockStatusVariant =
+    stockState === "out_of_stock" ? "empty" : stockState === "low_stock" ? "low" : "ok";
 
-  const stockStatusLabel = stockState === "out_of_stock"
-    ? t("outOfStock")
-    : stockState === "low_stock"
-      ? showsExactStock(product) && product.stock != null
-        ? t("lowStockWarning", { count: formatNumber(product.stock) })
-        : t("lowStock")
-      : t("inStock");
+  const stockStatusLabel =
+    stockState === "out_of_stock"
+      ? t("outOfStock")
+      : stockState === "low_stock"
+        ? showsExactStock(product) && product.stock != null
+          ? t("lowStockWarning", { count: formatNumber(product.stock) })
+          : t("lowStock")
+        : t("inStock");
 
   return (
     <article
@@ -172,18 +181,22 @@ function ProductCardComponent({
         >
           {imgSrc ? (
             <>
-          <picture className="block size-full">
+              <picture className="block size-full">
                 {avifSources.length > 0 && (
                   <source
                     type="image/avif"
-                    srcSet={avifSources.map((source) => `${source.url} ${source.width}w`).join(", ")}
+                    srcSet={avifSources
+                      .map((source) => `${source.url} ${source.width}w`)
+                      .join(", ")}
                     sizes="(min-width: 1536px) 260px, (min-width: 1280px) 300px, (min-width: 640px) 45vw, 92vw"
                   />
                 )}
                 {webpSources.length > 0 && (
                   <source
                     type="image/webp"
-                    srcSet={webpSources.map((source) => `${source.url} ${source.width}w`).join(", ")}
+                    srcSet={webpSources
+                      .map((source) => `${source.url} ${source.width}w`)
+                      .join(", ")}
                     sizes="(min-width: 1536px) 260px, (min-width: 1280px) 300px, (min-width: 640px) 45vw, 92vw"
                   />
                 )}
@@ -202,14 +215,20 @@ function ProductCardComponent({
                 />
               </picture>
               {imageFailed && (
-                <span className="absolute inset-0 flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400" aria-hidden="true">
+                <span
+                  className="absolute inset-0 flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400"
+                  aria-hidden="true"
+                >
                   <PackageSearch className="size-9" strokeWidth={1.5} />
                   <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
                 </span>
               )}
             </>
           ) : (
-            <span className="flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400" aria-hidden="true">
+            <span
+              className="flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400"
+              aria-hidden="true"
+            >
               <PackageSearch className="size-9" strokeWidth={1.5} />
               <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
             </span>
@@ -230,7 +249,9 @@ function ProductCardComponent({
           >
             {hasDiscount
               ? t("discountPercentage", {
-                  percent: product.discountPercent ?? Math.round(((product.oldPrice! - product.price) / product.oldPrice!) * 100),
+                  percent:
+                    product.discountPercent ??
+                    Math.round(((product.oldPrice! - product.price) / product.oldPrice!) * 100),
                 })
               : product.merchandisingBadge === "best_seller"
                 ? t("bestSeller")
@@ -239,10 +260,7 @@ function ProductCardComponent({
         )}
 
         {/* Favorite Button */}
-        <div
-          className="absolute right-2.5 top-2.5 z-10"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="absolute right-2.5 top-2.5 z-10" onClick={(e) => e.stopPropagation()}>
           <IconButton
             label={`${t("favorite")}: ${displayName}`}
             icon={
@@ -250,9 +268,7 @@ function ProductCardComponent({
                 size={18}
                 className={cn(
                   "transition-colors",
-                  isFavorite
-                    ? "fill-brand text-brand"
-                    : "text-slate-500 hover:text-brand",
+                  isFavorite ? "fill-brand text-brand" : "text-slate-500 hover:text-brand",
                 )}
               />
             }
@@ -297,9 +313,7 @@ function ProductCardComponent({
               <b className="font-display font-extrabold text-lg text-slate-900 tabular-nums">
                 {formatCurrency(product.price)}
               </b>
-              <span className="text-xs text-slate-500 font-semibold">
-                / {t("case")}
-              </span>
+              <span className="text-xs text-slate-500 font-semibold">/ {t("case")}</span>
             </div>
 
             {hasDiscount && product.oldPrice != null && (
@@ -323,9 +337,7 @@ function ProductCardComponent({
 
           {/* Quantity Controls Row */}
           <div className="flex items-center justify-between gap-2 mt-0.5">
-            <span className="text-xs font-bold text-slate-700 font-sans">
-              {t("quantityLabel")}
-            </span>
+            <span className="text-xs font-bold text-slate-700 font-sans">{t("quantityLabel")}</span>
 
             <div
               role="group"
@@ -348,7 +360,7 @@ function ProductCardComponent({
                 inputMode="numeric"
                 pattern="[0-9]*"
                 disabled={!canPurchase}
-              aria-label={`${t("quantityLabel")}: ${displayName}`}
+                aria-label={`${t("quantityLabel")}: ${displayName}`}
                 value={typedQty}
                 onChange={handleInputChange}
                 onBlur={handleInputBlur}
@@ -359,7 +371,7 @@ function ProductCardComponent({
                 type="button"
                 disabled={!canPurchase || quantity >= maxQty}
                 onClick={handleIncrease}
-              aria-label={t("increaseProductAction", { name: displayName })}
+                aria-label={t("increaseProductAction", { name: displayName })}
                 className="size-11 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
               >
                 <Plus className="size-3.5" aria-hidden="true" />
@@ -380,8 +392,7 @@ function ProductCardComponent({
               justAdded
                 ? "bg-emerald-600 hover:bg-emerald-700"
                 : "bg-brand hover:bg-brand-dark active:bg-brand-dark",
-              isOutOfStock &&
-                "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none",
+              isOutOfStock && "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none",
             )}
           >
             {justAdded ? (
@@ -394,7 +405,9 @@ function ProductCardComponent({
             ) : inCartQty > 0 ? (
               <>
                 <Check className="size-4 shrink-0" aria-hidden="true" />
-                <span>{formatNumber(inCartQty)} {t("inCart")}</span>
+                <span>
+                  {formatNumber(inCartQty)} {t("inCart")}
+                </span>
               </>
             ) : (
               <>

@@ -1,4 +1,5 @@
 """Database-backed global request-start throttling for capacity-limited image providers."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

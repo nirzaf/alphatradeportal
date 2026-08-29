@@ -18,9 +18,9 @@ async def cockpit_summary(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     _super_admin: SuperAdmin,
-    date_from: Annotated[date | None, Query(description="Inclusive UTC start date")]=None,
-    date_to: Annotated[date | None, Query(description="Inclusive UTC end date")]=None,
-    month: Annotated[str | None, Query(description="UTC month in YYYY-MM format")]=None,
+    date_from: Annotated[date | None, Query(description="Inclusive UTC start date")] = None,
+    date_to: Annotated[date | None, Query(description="Inclusive UTC end date")] = None,
+    month: Annotated[str | None, Query(description="UTC month in YYYY-MM format")] = None,
 ) -> CockpitSummary:
     try:
         period = resolve_period(date_from, date_to, month)

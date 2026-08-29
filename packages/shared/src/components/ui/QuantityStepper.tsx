@@ -83,7 +83,7 @@ export function QuantityStepper({
       className={cn(
         "inline-flex items-center border border-border rounded-xl overflow-hidden bg-surface shadow-xs transition-colors",
         disabled && "opacity-60 cursor-not-allowed",
-        className
+        className,
       )}
       onClick={(e) => e.stopPropagation()}
     >

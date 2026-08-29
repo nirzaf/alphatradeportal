@@ -14,13 +14,15 @@ describe("catalog analytics API", () => {
   });
 
   it("sends the bounded authenticated event batch to the analytics endpoint", async () => {
-    const events = [{
-      eventId: "00000000-0000-4000-8000-000000000001",
-      sessionId: "00000000-0000-4000-8000-000000000002",
-      eventType: "catalog_view" as const,
-      deviceClass: "desktop" as const,
-      metadata: { activeFilterCount: 0 },
-    }];
+    const events = [
+      {
+        eventId: "00000000-0000-4000-8000-000000000001",
+        sessionId: "00000000-0000-4000-8000-000000000002",
+        eventType: "catalog_view" as const,
+        deviceClass: "desktop" as const,
+        metadata: { activeFilterCount: 0 },
+      },
+    ];
 
     await sendCatalogAnalytics(events);
 

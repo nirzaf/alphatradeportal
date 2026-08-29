@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLanguage } from "@alphatrade/shared";
 import {
   CalendarRange,
@@ -7,7 +7,7 @@ import {
   CircleAlert,
   RefreshCw,
 } from "lucide-react";
-import * as api from "@/api/superAdmin";
+import { useSuperAdminImageUsage } from "@/hooks/useSuperAdminData";
 
 function formatInputDate(date: Date) {
   const year = date.getFullYear();
@@ -29,37 +29,25 @@ export default function ImageEnhancementUsagePanel() {
   const initialRange = useMemo(defaultDateRange, []);
   const [fromDate, setFromDate] = useState(initialRange.from);
   const [toDate, setToDate] = useState(initialRange.to);
-  const [report, setReport] = useState<api.ImageEnhancementUsage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [appliedRange, setAppliedRange] = useState(initialRange);
+  const reportQuery = useSuperAdminImageUsage({
+    date_from: appliedRange.from,
+    date_to: appliedRange.to,
+  });
+  const report = reportQuery.data;
+  const loading = reportQuery.isFetching;
+  const error = reportQuery.error instanceof Error ? reportQuery.error.message : "";
 
-  async function loadUsage(range = { from: fromDate, to: toDate }) {
-    setLoading(true);
-    setError("");
-    try {
-      setReport(
-        await api.imageEnhancementUsage({
-          date_from: range.from,
-          date_to: range.to,
-        }),
-      );
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("unableLoad"));
-    } finally {
-      setLoading(false);
+  function loadUsage() {
+    const nextRange = { from: fromDate, to: toDate };
+    if (nextRange.from === appliedRange.from && nextRange.to === appliedRange.to) {
+      void reportQuery.refetch();
+      return;
     }
+    setAppliedRange(nextRange);
   }
 
-  useEffect(() => {
-    void loadUsage(initialRange);
-    // The initial range is intentionally loaded once; subsequent queries are explicit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const maximumRequested = Math.max(
-    ...(report?.daily.map((day) => day.requested) ?? [0]),
-    1,
-  );
+  const maximumRequested = Math.max(...(report?.daily.map((day) => day.requested) ?? [0]), 1);
   const metrics = report
     ? [
         {
@@ -98,10 +86,7 @@ export default function ImageEnhancementUsagePanel() {
               {t("enhancementUsageKicker")}
             </span>
           </div>
-          <h2
-            id="enhancement-usage-title"
-            className="m-0 font-display text-lg font-extrabold"
-          >
+          <h2 id="enhancement-usage-title" className="m-0 font-display text-lg font-extrabold">
             {t("enhancementUsageTitle")}
           </h2>
           <p className="m-0 mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
@@ -126,11 +111,7 @@ export default function ImageEnhancementUsagePanel() {
         <label className="grid min-w-[150px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted">
           {t("fromDate")}
           <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-3 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
-            <CalendarRange
-              size={15}
-              className="text-ink-subtle"
-              aria-hidden="true"
-            />
+            <CalendarRange size={15} className="text-ink-subtle" aria-hidden="true" />
             <input
               aria-label={t("fromDate")}
               name="enhancement-from-date"
@@ -146,11 +127,7 @@ export default function ImageEnhancementUsagePanel() {
         <label className="grid min-w-[150px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted">
           {t("toDate")}
           <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-3 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
-            <CalendarRange
-              size={15}
-              className="text-ink-subtle"
-              aria-hidden="true"
-            />
+            <CalendarRange size={15} className="text-ink-subtle" aria-hidden="true" />
             <input
               aria-label={t("toDate")}
               name="enhancement-to-date"
@@ -178,11 +155,7 @@ export default function ImageEnhancementUsagePanel() {
           className="m-4 flex items-start gap-2 rounded-lg border border-error/20 bg-error-soft px-3.5 py-3 text-xs text-error-text"
           role="alert"
         >
-          <CircleAlert
-            size={15}
-            className="mt-0.5 shrink-0"
-            aria-hidden="true"
-          />
+          <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           {error}
         </div>
       )}
@@ -193,9 +166,7 @@ export default function ImageEnhancementUsagePanel() {
             key={metric.label}
             className="min-h-[108px] rounded-xl border border-border bg-surface-subtle p-4"
           >
-            <span className="block text-[11px] font-bold text-ink-muted">
-              {metric.label}
-            </span>
+            <span className="block text-[11px] font-bold text-ink-muted">{metric.label}</span>
             <strong
               className={`mt-2 block font-display text-2xl font-extrabold leading-none tabular-nums ${metric.tone}`}
             >
@@ -218,8 +189,7 @@ export default function ImageEnhancementUsagePanel() {
                 </p>
               </div>
               <span className="text-[11px] font-semibold text-ink-muted">
-                {t("enhancementUsageRequested")}:{" "}
-                {formatNumber(report.requested)}
+                {t("enhancementUsageRequested")}: {formatNumber(report.requested)}
               </span>
             </div>
             <div

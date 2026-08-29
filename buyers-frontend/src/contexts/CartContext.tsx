@@ -20,66 +20,85 @@ type CartContextType = {
 
 const CartContext = createContext<CartContextType | null>(null);
 
-export function CartProvider({ products, children }: { products: Product[]; children: React.ReactNode }) {
+export function CartProvider({
+  products,
+  children,
+}: {
+  products: Product[];
+  children: React.ReactNode;
+}) {
   const [cart, setCart] = useState<Record<number, number>>({});
   const productsById = useMemo(
     () => new Map(products.map((product) => [product.id, product])),
     [products],
   );
 
-  const add = useCallback((id: number, amount?: number) => {
-    setCart(c => {
-      const product = productsById.get(id);
-      if (!product) return c;
-      const current = c[id] || 0;
-      const requested = current > 0
-        ? current + (amount == null ? getOrderIncrement(product) : Math.max(Math.trunc(amount), 1))
-        : amount ?? getMinimumQuantity(product);
-      const nextQty = normalizePurchaseQuantity(product, requested);
-      return nextQty > 0 ? { ...c, [id]: nextQty } : c;
-    });
-  }, [productsById]);
+  const add = useCallback(
+    (id: number, amount?: number) => {
+      setCart((c) => {
+        const product = productsById.get(id);
+        if (!product) return c;
+        const current = c[id] || 0;
+        const requested =
+          current > 0
+            ? current +
+              (amount == null ? getOrderIncrement(product) : Math.max(Math.trunc(amount), 1))
+            : (amount ?? getMinimumQuantity(product));
+        const nextQty = normalizePurchaseQuantity(product, requested);
+        return nextQty > 0 ? { ...c, [id]: nextQty } : c;
+      });
+    },
+    [productsById],
+  );
 
-  const decrease = useCallback((id: number, amount?: number) => {
-    setCart(c => {
-      const next = { ...c };
-      const current = next[id] || 0;
-      const product = productsById.get(id);
-      if (!product) {
-        delete next[id];
+  const decrease = useCallback(
+    (id: number, amount?: number) => {
+      setCart((c) => {
+        const next = { ...c };
+        const current = next[id] || 0;
+        const product = productsById.get(id);
+        if (!product) {
+          delete next[id];
+          return next;
+        }
+        const requested =
+          current - (amount == null ? getOrderIncrement(product) : Math.max(Math.trunc(amount), 1));
+        const nextQty =
+          requested < getMinimumQuantity(product)
+            ? 0
+            : normalizePurchaseQuantity(product, requested);
+        if (nextQty <= 0) delete next[id];
+        else next[id] = nextQty;
         return next;
-      }
-      const requested = current - (amount == null ? getOrderIncrement(product) : Math.max(Math.trunc(amount), 1));
-      const nextQty = requested < getMinimumQuantity(product)
-        ? 0
-        : normalizePurchaseQuantity(product, requested);
-      if (nextQty <= 0) delete next[id];
-      else next[id] = nextQty;
-      return next;
-    });
-  }, [productsById]);
+      });
+    },
+    [productsById],
+  );
 
-  const setProductQty = useCallback((id: number, qty: number) => {
-    setCart(c => {
-      const product = productsById.get(id);
-      if (!product) return c;
-      if (qty <= 0) {
-        const next = { ...c };
-        delete next[id];
-        return next;
-      }
-      const normalized = normalizePurchaseQuantity(product, qty);
-      if (normalized <= 0) {
-        const next = { ...c };
-        delete next[id];
-        return next;
-      }
-      return { ...c, [id]: normalized };
-    });
-  }, [productsById]);
+  const setProductQty = useCallback(
+    (id: number, qty: number) => {
+      setCart((c) => {
+        const product = productsById.get(id);
+        if (!product) return c;
+        if (qty <= 0) {
+          const next = { ...c };
+          delete next[id];
+          return next;
+        }
+        const normalized = normalizePurchaseQuantity(product, qty);
+        if (normalized <= 0) {
+          const next = { ...c };
+          delete next[id];
+          return next;
+        }
+        return { ...c, [id]: normalized };
+      });
+    },
+    [productsById],
+  );
 
   useEffect(() => {
-    setCart(current => {
+    setCart((current) => {
       let changed = false;
       const next: Record<number, number> = {};
       for (const [id, qty] of Object.entries(current)) {
@@ -95,7 +114,7 @@ export function CartProvider({ products, children }: { products: Product[]; chil
   const clear = useCallback(() => setCart({}), []);
 
   const remove = useCallback((id: number) => {
-    setCart(current => {
+    setCart((current) => {
       if (!(id in current)) return current;
       const next = { ...current };
       delete next[id];
@@ -109,21 +128,27 @@ export function CartProvider({ products, children }: { products: Product[]; chil
     const count = Object.values(cart).reduce((a, b) => a + b, 0);
     const total = Object.entries(cart).reduce(
       (sum, [id, qty]) => sum + (productsById.get(+id)?.price || 0) * qty,
-      0
+      0,
     );
     return { cartCount: count, cartTotal: total };
   }, [cart, productsById]);
 
   const value = useMemo(
-    () => ({ items: cart, cartCount, cartTotal, add, decrease, setProductQty, remove, clear, getProductQty }),
+    () => ({
+      items: cart,
+      cartCount,
+      cartTotal,
+      add,
+      decrease,
+      setProductQty,
+      remove,
+      clear,
+      getProductQty,
+    }),
     [cart, cartCount, cartTotal, add, decrease, setProductQty, remove, clear, getProductQty],
   );
 
-  return (
-    <CartContext.Provider value={value}>
-      {children}
-    </CartContext.Provider>
-  );
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
 export function useCart() {

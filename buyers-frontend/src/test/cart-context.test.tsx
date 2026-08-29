@@ -23,10 +23,18 @@ function CartHarness() {
   return (
     <div>
       <output data-testid="quantity">{getProductQty(product.id)}</output>
-      <button type="button" onClick={() => add(product.id)}>add</button>
-      <button type="button" onClick={() => decrease(product.id)}>decrease</button>
-      <button type="button" onClick={() => setProductQty(product.id, 105)}>set-invalid</button>
-      <button type="button" onClick={() => setProductQty(product.id, 999)}>set-over-max</button>
+      <button type="button" onClick={() => add(product.id)}>
+        add
+      </button>
+      <button type="button" onClick={() => decrease(product.id)}>
+        decrease
+      </button>
+      <button type="button" onClick={() => setProductQty(product.id, 105)}>
+        set-invalid
+      </button>
+      <button type="button" onClick={() => setProductQty(product.id, 999)}>
+        set-over-max
+      </button>
     </div>
   );
 }

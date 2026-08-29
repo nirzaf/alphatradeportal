@@ -1,4 +1,5 @@
 """Process-owned HTTP clients for connection pooling across dependencies."""
+
 from __future__ import annotations
 
 import asyncio

@@ -1,17 +1,21 @@
 """Microsoft Foundry MAI image-edit transport with bounded, safe responses."""
+
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
-import asyncio
 from typing import Any
 
 import httpx
 
 from app.platform.http.client import get_http_client
 from app.platform.settings.config import settings
-from app.platform.storage.image_provider_registry import image_provider_for_model, supports_batch_image
 from app.platform.storage.image_provenance import ImageProviderResult, safe_provider_model
+from app.platform.storage.image_provider_registry import (
+    image_provider_for_model,
+    supports_batch_image,
+)
 
 MAX_PROVIDER_RESPONSE_BYTES = 35 * 1024 * 1024
 MAX_GENERATED_IMAGE_BYTES = 25 * 1024 * 1024
@@ -66,7 +70,11 @@ def _provider_error_code(status_code: int) -> str:
 
 def _extract_image(payload: Any) -> bytes:
     data = payload.get("data") if isinstance(payload, dict) else None
-    encoded = data[0].get("b64_json") if isinstance(data, list) and data and isinstance(data[0], dict) else None
+    encoded = (
+        data[0].get("b64_json")
+        if isinstance(data, list) and data and isinstance(data[0], dict)
+        else None
+    )
     if not isinstance(encoded, str) or not encoded:
         raise MaiImageProviderError("MODEL_RETURNED_NO_IMAGE")
     try:
@@ -117,7 +125,13 @@ async def edit_image_with_evidence(
             f"{endpoint}/mai/v1/images/edits",
             headers=await _auth_headers(api_key),
             data={"model": model, "prompt": prompt},
-            files={"image": ("source.png" if mime_type == "image/png" else "source.jpg", data, mime_type)},
+            files={
+                "image": (
+                    "source.png" if mime_type == "image/png" else "source.jpg",
+                    data,
+                    mime_type,
+                )
+            },
         )
     except httpx.TimeoutException as error:
         raise MaiImageProviderError("MAI_PROVIDER_UNAVAILABLE") from error
@@ -131,7 +145,9 @@ async def edit_image_with_evidence(
         payload = response.json()
     except ValueError as error:
         raise MaiImageProviderError("MODEL_RETURNED_INVALID_IMAGE") from error
-    return ImageProviderResult(image=_extract_image(payload), provider_model=_response_model(payload))
+    return ImageProviderResult(
+        image=_extract_image(payload), provider_model=_response_model(payload)
+    )
 
 
 __all__ = [

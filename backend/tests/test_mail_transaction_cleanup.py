@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 
 import pytest
-
 from app.modules.notifications.mail_transaction_cleanup import cleanup_mail_transaction_events
 
 from .conftest import FakeResult, FakeSession

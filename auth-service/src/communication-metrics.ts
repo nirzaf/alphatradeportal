@@ -59,15 +59,17 @@ export async function recordCommunicationEvent(
   } catch (error) {
     // Provider acceptance is the delivery truth. A metrics write failure must
     // never make a successful delivery look failed or trigger an outbox retry.
-    console.warn(JSON.stringify({
-      timestamp: new Date().toISOString(),
-      level: "WARN",
-      service: "auth-service",
-      component: "communication-metrics",
-      action: "communication.metric_recording_failed",
-      error_type: error instanceof Error ? error.name : "UnknownError",
-      channel,
-    }));
+    console.warn(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: "WARN",
+        service: "auth-service",
+        component: "communication-metrics",
+        action: "communication.metric_recording_failed",
+        error_type: error instanceof Error ? error.name : "UnknownError",
+        channel,
+      }),
+    );
   }
 }
 
@@ -77,10 +79,15 @@ export function createTrackedMailSender(
 ): TrackedMailSender {
   return async (template, to, data, context) => {
     await underlyingSendMail(template, to, data, context);
-    await recordCommunicationEvent(db, "email", {
-      template,
-      provider: config.mail.provider,
-    }, context);
+    await recordCommunicationEvent(
+      db,
+      "email",
+      {
+        template,
+        provider: config.mail.provider,
+      },
+      context,
+    );
   };
 }
 
@@ -108,7 +115,11 @@ export class TrackedSmsGateway implements SmsGateway {
     });
   }
 
-  async sendMessage(phoneNumber: string, message: string, purpose: string = "order-notification"): Promise<void> {
+  async sendMessage(
+    phoneNumber: string,
+    message: string,
+    purpose: string = "order-notification",
+  ): Promise<void> {
     await this.underlying.sendMessage(phoneNumber, message, purpose);
     if (!this.otpContext.getStore()?.active) {
       await recordCommunicationEvent(this.db, "sms", {
@@ -126,10 +137,15 @@ export class TrackedSmsGateway implements SmsGateway {
   ): Promise<void> {
     await this.underlying.sendMessage(phoneNumber, message, purpose);
     if (!this.otpContext.getStore()?.active) {
-      await recordCommunicationEvent(this.db, "sms", {
-        purpose,
-        provider: config.sms.provider,
-      }, context);
+      await recordCommunicationEvent(
+        this.db,
+        "sms",
+        {
+          purpose,
+          provider: config.sms.provider,
+        },
+        context,
+      );
     }
   }
 }

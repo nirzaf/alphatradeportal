@@ -1,23 +1,29 @@
-import httpx
-import pytest
-from unittest.mock import AsyncMock
-from fastapi import HTTPException
 from datetime import datetime, timezone
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+from app.modules.administration import router as administration_router
+from app.modules.administration.router import _require_confirmation
+from app.modules.administration.schemas import StatusRequest
+from app.modules.catalog.models import (
+    Product,
+    ProductImage,
+    ProductImageEnhancement,
+    ProductImageJob,
+)
+from app.modules.notifications import outbox as outbox_service
+from app.modules.notifications.email_outbox import EmailOutbox
+from app.modules.orders import override as override_service
+from app.modules.orders.lifecycle import OrderLifecycleError
+from app.modules.orders.models import Order
+from app.platform.auth import admin_client as auth_admin_service
+from app.platform.auth.identity import AuthenticatedUser
+from fastapi import HTTPException
 from starlette.requests import Request
 
-from app.modules.notifications.email_outbox import EmailOutbox
-from app.modules.administration.router import _require_confirmation
-from app.platform.auth import admin_client as auth_admin_service
-from app.modules.notifications import outbox as outbox_service
-from app.modules.administration import router as administration_router
-from app.modules.administration.schemas import StatusRequest
-from app.modules.orders import override as override_service
-from app.modules.orders.models import Order
-from app.modules.orders.lifecycle import OrderLifecycleError
-from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement, ProductImageJob
-from app.platform.auth.identity import AuthenticatedUser
 from .conftest import FakeResult, FakeSession, make_user
 
 
@@ -52,7 +58,9 @@ class FakeHttpClient:
 
 
 @pytest.mark.asyncio
-async def test_system_health_reports_image_provider_configuration_for_enabled_and_disabled_states(monkeypatch):
+async def test_system_health_reports_image_provider_configuration_for_enabled_and_disabled_states(
+    monkeypatch,
+):
     class HealthResponse:
         is_success = True
         status_code = 200
@@ -130,7 +138,9 @@ async def test_auth_admin_single_and_batch_operations_handle_success_and_failure
 
 @pytest.mark.asyncio
 async def test_outbox_delivery_records_success_and_safe_retry_failure(monkeypatch):
-    entry = EmailOutbox(template="test", recipient="buyer@example.test", data_json={}, retry_count=0)
+    entry = EmailOutbox(
+        template="test", recipient="buyer@example.test", data_json={}, retry_count=0
+    )
 
     async def successful_mail(*_args, **_kwargs):
         return None
@@ -153,7 +163,9 @@ async def test_outbox_delivery_records_success_and_safe_retry_failure(monkeypatc
 
 @pytest.mark.asyncio
 async def test_order_override_uses_the_canonical_lifecycle_and_maps_invalid_edges(monkeypatch):
-    actor = AuthenticatedUser(id=9, business_name="Operations", contact_name="Root", role="super_admin", status="active")
+    actor = AuthenticatedUser(
+        id=9, business_name="Operations", contact_name="Root", role="super_admin", status="active"
+    )
     order = SimpleNamespace(id=7)
     calls = []
 
@@ -163,20 +175,27 @@ async def test_order_override_uses_the_canonical_lifecycle_and_maps_invalid_edge
 
     monkeypatch.setattr(override_service, "transition_order_lifecycle", transition)
     result = await override_service.override_decision(
-        object(), order_id=7, decision="approved", actor=actor,
-        reason="Reviewed supporting documents", request_id="req-7", ip_address="127.0.0.1",
+        object(),
+        order_id=7,
+        decision="approved",
+        actor=actor,
+        reason="Reviewed supporting documents",
+        request_id="req-7",
+        ip_address="127.0.0.1",
     )
     assert result is order
-    assert calls == [{
-        "order_id": 7,
-        "to_status": "approved",
-        "actor_id": 9,
-        "actor_role": "super_admin",
-        "reason": "Reviewed supporting documents",
-        "request_id": "req-7",
-        "ip_address": "127.0.0.1",
-        "allow_override": True,
-    }]
+    assert calls == [
+        {
+            "order_id": 7,
+            "to_status": "approved",
+            "actor_id": 9,
+            "actor_role": "super_admin",
+            "reason": "Reviewed supporting documents",
+            "request_id": "req-7",
+            "ip_address": "127.0.0.1",
+            "allow_override": True,
+        }
+    ]
 
     async def reject_transition(*_args, **_kwargs):
         raise OrderLifecycleError("INVALID_ORDER_STATUS_TRANSITION")
@@ -184,8 +203,13 @@ async def test_order_override_uses_the_canonical_lifecycle_and_maps_invalid_edge
     monkeypatch.setattr(override_service, "transition_order_lifecycle", reject_transition)
     with pytest.raises(override_service.OrderOverrideError) as error:
         await override_service.override_decision(
-            object(), order_id=7, decision="rejected", actor=actor,
-            reason="Reviewed supporting documents", request_id=None, ip_address=None,
+            object(),
+            order_id=7,
+            decision="rejected",
+            actor=actor,
+            reason="Reviewed supporting documents",
+            request_id=None,
+            ip_address=None,
         )
     assert error.value.code == "ORDER_DECISION_NOT_OVERRIDEABLE"
 
@@ -195,8 +219,13 @@ async def test_order_override_uses_the_canonical_lifecycle_and_maps_invalid_edge
     monkeypatch.setattr(override_service, "transition_order_lifecycle", missing_order)
     with pytest.raises(override_service.OrderOverrideError) as missing:
         await override_service.override_decision(
-            object(), order_id=99, decision="approved", actor=actor,
-            reason="Reviewed supporting documents", request_id=None, ip_address=None,
+            object(),
+            order_id=99,
+            decision="approved",
+            actor=actor,
+            reason="Reviewed supporting documents",
+            request_id=None,
+            ip_address=None,
         )
     assert missing.value.code == "ORDER_NOT_FOUND"
 
@@ -318,17 +347,23 @@ async def test_super_admin_image_enhancement_audit_exposes_verified_model_eviden
     assert item["provider"] == "azure-mai"
     assert item["providerModel"] == "mai-image-2-5-flash"
     assert item["modelVerificationStatus"] == "verified"
-    assert item["modelVerificationMethods"] == ["queue_model", "provider_request", "provider_response"]
+    assert item["modelVerificationMethods"] == [
+        "queue_model",
+        "provider_request",
+        "provider_response",
+    ]
 
 
 def _request() -> Request:
-    return Request({
-        "type": "http",
-        "method": "PATCH",
-        "path": "/api/v1/super-admin/users/1/status",
-        "headers": [(b"x-request-id", b"req-status")],
-        "client": ("127.0.0.1", 1234),
-    })
+    return Request(
+        {
+            "type": "http",
+            "method": "PATCH",
+            "path": "/api/v1/super-admin/users/1/status",
+            "headers": [(b"x-request-id", b"req-status")],
+            "client": ("127.0.0.1", 1234),
+        }
+    )
 
 
 @pytest.mark.asyncio
@@ -378,7 +413,9 @@ async def test_super_admin_status_maps_lifecycle_errors_and_handles_nonbuyers(mo
     with pytest.raises(HTTPException) as lifecycle_error:
         await administration_router.update_user_status(
             1,
-            StatusRequest(status="active", reason="Registration was verified", confirmation="USER 1"),
+            StatusRequest(
+                status="active", reason="Registration was verified", confirmation="USER 1"
+            ),
             _request(),
             FakeSession([FakeResult(make_user(user_id=1, status="pending_approval"))]),
             actor,
@@ -389,7 +426,9 @@ async def test_super_admin_status_maps_lifecycle_errors_and_handles_nonbuyers(mo
     with pytest.raises(HTTPException) as rejected_admin:
         await administration_router.update_user_status(
             2,
-            StatusRequest(status="rejected", reason="Registration was rejected", confirmation="USER 2"),
+            StatusRequest(
+                status="rejected", reason="Registration was rejected", confirmation="USER 2"
+            ),
             _request(),
             FakeSession([FakeResult(admin)]),
             actor,
@@ -433,7 +472,9 @@ async def test_super_admin_nonbuyer_restriction_persists_reason_audit_and_revoca
     )
     response = await administration_router.update_user_status(
         2,
-        StatusRequest(status="disabled", reason="Access removed by security review", confirmation="USER 2"),
+        StatusRequest(
+            status="disabled", reason="Access removed by security review", confirmation="USER 2"
+        ),
         _request(),
         db,
         actor,

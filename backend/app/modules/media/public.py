@@ -1,4 +1,5 @@
 """Public façade for the media module."""
+
 from app.modules.media.invoice_assets import (
     InvoiceCacheAssetClaim,
     InvoiceCacheAssetRead,

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise a RustFS object backup/restore round trip for the operational drill."""
+
 from __future__ import annotations
 
 import hashlib
@@ -32,11 +33,19 @@ def main() -> int:
             target = backup_dir / key
             target.parent.mkdir(parents=True, exist_ok=True)
             client.download_file(bucket, key, str(target))
-            if hashlib.sha256(target.read_bytes()).digest() != hashlib.sha256(expected).digest():
+            if (
+                hashlib.sha256(target.read_bytes()).digest()
+                != hashlib.sha256(expected).digest()
+            ):
                 raise RuntimeError(f"backup checksum mismatch for {key}")
             client.delete_object(Bucket=bucket, Key=key)
         for key in objects:
-            client.put_object(Bucket=bucket, Key=key, Body=(backup_dir / key).read_bytes(), ContentType="image/*")
+            client.put_object(
+                Bucket=bucket,
+                Key=key,
+                Body=(backup_dir / key).read_bytes(),
+                ContentType="image/*",
+            )
             client.head_object(Bucket=bucket, Key=key)
     print("media=passed")
     print(f"original_key={next(key for key in objects if '/staged/' in key)}")

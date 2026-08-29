@@ -24,15 +24,22 @@ describe("Tooltip", () => {
   });
 
   it("keeps a tooltip inside the viewport when the trigger is near the right edge", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function getBoundingClientRect(this: HTMLElement) {
-      if (this.getAttribute("role") === "tooltip") return createRect({ width: 200, height: 32 });
-      if (this.tagName === "SPAN" && !this.getAttribute("role")) return createRect({ left: 240, right: 284, top: 80, bottom: 124, width: 44, height: 44 });
-      return createRect({});
-    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function getBoundingClientRect(this: HTMLElement) {
+        if (this.getAttribute("role") === "tooltip") return createRect({ width: 200, height: 32 });
+        if (this.tagName === "SPAN" && !this.getAttribute("role"))
+          return createRect({ left: 240, right: 284, top: 80, bottom: 124, width: 44, height: 44 });
+        return createRect({});
+      },
+    );
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 300 });
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });
 
-    render(<Tooltip label="Enhance selected images"><button type="button">Enhance</button></Tooltip>);
+    render(
+      <Tooltip label="Enhance selected images">
+        <button type="button">Enhance</button>
+      </Tooltip>,
+    );
     const trigger = screen.getByRole("button", { name: "Enhance" });
     fireEvent.mouseEnter(trigger);
 
@@ -43,15 +50,22 @@ describe("Tooltip", () => {
   });
 
   it("moves below a trigger when there is not enough room above", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function getBoundingClientRect(this: HTMLElement) {
-      if (this.getAttribute("role") === "tooltip") return createRect({ width: 160, height: 36 });
-      if (this.tagName === "SPAN" && !this.getAttribute("role")) return createRect({ left: 100, right: 144, top: 4, bottom: 48, width: 44, height: 44 });
-      return createRect({});
-    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function getBoundingClientRect(this: HTMLElement) {
+        if (this.getAttribute("role") === "tooltip") return createRect({ width: 160, height: 36 });
+        if (this.tagName === "SPAN" && !this.getAttribute("role"))
+          return createRect({ left: 100, right: 144, top: 4, bottom: 48, width: 44, height: 44 });
+        return createRect({});
+      },
+    );
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 400 });
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });
 
-    render(<Tooltip label="More details"><button type="button">Details</button></Tooltip>);
+    render(
+      <Tooltip label="More details">
+        <button type="button">Details</button>
+      </Tooltip>,
+    );
     fireEvent.mouseEnter(screen.getByRole("button", { name: "Details" }));
 
     const tooltip = screen.getByRole("tooltip", { name: "More details" });
@@ -60,7 +74,11 @@ describe("Tooltip", () => {
   });
 
   it("suppresses tooltip on touch tap", () => {
-    render(<Tooltip label="Open menu"><button type="button">Menu</button></Tooltip>);
+    render(
+      <Tooltip label="Open menu">
+        <button type="button">Menu</button>
+      </Tooltip>,
+    );
     const trigger = screen.getByRole("button", { name: "Menu" });
     fireEvent.touchStart(trigger);
     fireEvent.focus(trigger);

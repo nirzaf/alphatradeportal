@@ -35,11 +35,15 @@ export const auth = createAuthService({
   sendVerificationMail: (email, data) => trackedMailSender("verify-email", email, data),
   sendPasswordResetMail: (email, data) => trackedMailSender("reset-password", email, data),
   sendPasswordChangedMail: (email, data) => trackedMailSender("password-changed", email, data),
-  traceOtp: (event) => traceTestOtp({
-    environment: config.environment,
-    enabled: config.otpTraceEnabled,
-    logPath: config.otpTraceLogPath,
-  }, event),
+  traceOtp: (event) =>
+    traceTestOtp(
+      {
+        environment: config.environment,
+        enabled: config.otpTraceEnabled,
+        logPath: config.otpTraceLogPath,
+      },
+      event,
+    ),
   rateLimit: { enabled: config.authRateLimitEnabled },
 });
 

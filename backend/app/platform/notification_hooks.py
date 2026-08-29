@@ -3,6 +3,7 @@
 Feature modules can publish notification intents without importing the
 notifications feature, preserving the modular dependency graph.
 """
+
 from collections.abc import Awaitable, Callable
 from typing import Any
 

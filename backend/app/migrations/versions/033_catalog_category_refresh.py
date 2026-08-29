@@ -10,9 +10,8 @@ legacy food and household fixtures.
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "033_catalog_category_refresh"
 down_revision: str | None = "032_mail_transaction_correlation"
@@ -33,8 +32,7 @@ CATEGORY_NAMES = (
 
 def upgrade() -> None:
     category_values = ", ".join(
-        f"('{name}', {sort_order})"
-        for sort_order, name in enumerate(CATEGORY_NAMES, start=1)
+        f"('{name}', {sort_order})" for sort_order, name in enumerate(CATEGORY_NAMES, start=1)
     )
     quoted_names = ", ".join(f"'{name}'" for name in CATEGORY_NAMES)
 

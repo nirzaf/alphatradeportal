@@ -1,19 +1,24 @@
 """Standard exception handlers for the FastAPI application."""
+
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.platform.http.middleware import get_correlation_context
 from app.platform.observability.observability import (
     exception_event,
     get_parent_correlation_id,
     log_event,
     new_correlation_id,
 )
-from app.platform.http.middleware import get_correlation_context
 
 
 def _default_request_id(request: Request) -> str:
-    return request.state.request_id if hasattr(request.state, "request_id") else get_correlation_context(request)[0]
+    return (
+        request.state.request_id
+        if hasattr(request.state, "request_id")
+        else get_correlation_context(request)[0]
+    )
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError):
@@ -22,9 +27,19 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     messages = []
     for err in exc.errors():
         location = ".".join(str(part) for part in err.get("loc", ()) if part != "body")
-        messages.append(f"{location}: {err.get('msg', 'invalid')}" if location else str(err.get("msg", "invalid")))
-    request_id = request.state.request_id if hasattr(request.state, "request_id") else _default_request_id(request)
-    parent_correlation_id = getattr(request.state, "parent_correlation_id", None) or get_parent_correlation_id()
+        messages.append(
+            f"{location}: {err.get('msg', 'invalid')}"
+            if location
+            else str(err.get("msg", "invalid"))
+        )
+    request_id = (
+        request.state.request_id
+        if hasattr(request.state, "request_id")
+        else _default_request_id(request)
+    )
+    parent_correlation_id = (
+        getattr(request.state, "parent_correlation_id", None) or get_parent_correlation_id()
+    )
     log_event(
         action="api.request.validation_error",
         status=422,
@@ -49,15 +64,23 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         headers={
             "x-correlation-id": request_id,
             "x-request-id": request_id,
-            **({"x-parent-correlation-id": request.state.parent_correlation_id}
-               if hasattr(request.state, "parent_correlation_id") and request.state.parent_correlation_id else {}),
+            **(
+                {"x-parent-correlation-id": request.state.parent_correlation_id}
+                if hasattr(request.state, "parent_correlation_id")
+                and request.state.parent_correlation_id
+                else {}
+            ),
         },
     )
 
 
 async def http_error_handler(request: Request, exc: HTTPException):
     """Attach an actionable message and trace ID without changing legacy detail codes."""
-    request_id = request.state.request_id if hasattr(request.state, "request_id") else _default_request_id(request)
+    request_id = (
+        request.state.request_id
+        if hasattr(request.state, "request_id")
+        else _default_request_id(request)
+    )
     raw_detail = exc.detail
     error_data = None
     if isinstance(raw_detail, dict):
@@ -76,11 +99,17 @@ async def http_error_handler(request: Request, exc: HTTPException):
             } or None
     else:
         detail = raw_detail
-        message = str(raw_detail).replace("_", " ").title() if raw_detail else "The request could not be completed."
+        message = (
+            str(raw_detail).replace("_", " ").title()
+            if raw_detail
+            else "The request could not be completed."
+        )
 
     if 400 <= exc.status_code < 500:
         log_event(
-            action="api.request.validation_error" if exc.status_code == 422 else "api.request.client_error",
+            action="api.request.validation_error"
+            if exc.status_code == 422
+            else "api.request.client_error",
             status=exc.status_code,
             level="WARN",
             method=request.method,
@@ -88,7 +117,11 @@ async def http_error_handler(request: Request, exc: HTTPException):
             status_code=exc.status_code,
             message=message,
             request_id=request_id,
-            user_agent=None if request.url.path.startswith(("/api/v1/feedback", "/api/v1/admin/feedback", "/api/v1/super-admin/feedback")) else request.headers.get("user-agent"),
+            user_agent=None
+            if request.url.path.startswith(
+                ("/api/v1/feedback", "/api/v1/admin/feedback", "/api/v1/super-admin/feedback")
+            )
+            else request.headers.get("user-agent"),
             component="http",
         )
 
@@ -115,8 +148,12 @@ async def unhandled_error_handler(request: Request, exc: Exception):
     browser from misreporting an API failure as a cross-origin policy error.
     Details remain server-side and are never exposed to clients.
     """
-    request_id = request.state.request_id if hasattr(request.state, "request_id") else new_correlation_id()
-    parent_correlation_id = getattr(request.state, "parent_correlation_id", None) or get_parent_correlation_id()
+    request_id = (
+        request.state.request_id if hasattr(request.state, "request_id") else new_correlation_id()
+    )
+    parent_correlation_id = (
+        getattr(request.state, "parent_correlation_id", None) or get_parent_correlation_id()
+    )
     exception_event(
         "api.request.unhandled_exception",
         exc,

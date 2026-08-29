@@ -1,4 +1,5 @@
 """Platform authentication and identity primitives independent of business modules."""
+
 from .access import (
     ActiveUser,
     Admin,

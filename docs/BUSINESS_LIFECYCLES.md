@@ -9,11 +9,11 @@ are deliberately separate concepts.
 
 ## 1. Actors
 
-| Actor | Lifecycle authority |
-| --- | --- |
-| Buyer | Completes phone-first onboarding, submits orders, and cancels an owned order before dispatch. |
-| Admin | Reviews Buyer accounts and orders, alters quantities, records fulfilment and shipment details, and manages catalog publication. An email-OTP-verified Admin session is required. |
-| Super Admin | Uses recent elevated access for exceptional Buyer administration and approved/rejected order-decision overrides. |
+| Actor         | Lifecycle authority                                                                                                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Buyer         | Completes phone-first onboarding, submits orders, and cancels an owned order before dispatch.                                                                                                                                                                                        |
+| Admin         | Reviews Buyer accounts and orders, alters quantities, records fulfilment and shipment details, and manages catalog publication. An email-OTP-verified Admin session is required.                                                                                                     |
+| Super Admin   | Uses recent elevated access for exceptional Buyer administration and approved/rejected order-decision overrides.                                                                                                                                                                     |
 | System worker | Drains durable communication outboxes, runs catalog analytics retention and private feedback-artifact cleanup, runs product/media/upload work, expires submitted-order reservations, removes archived invoice cache objects, and commits bounded mail-transaction retention batches. |
 
 ## 2. Buyer identity lifecycle
@@ -40,15 +40,15 @@ email/SMS outbox, and session-cleanup behavior cannot diverge.
 Canonical Buyer statuses: `active`, `disabled`, `email_unverified`, `pending`,
 `pending_approval`, `rejected`, `suspended`.
 
-| From | Allowed to | Reason |
-| --- | --- | --- |
+| From               | Allowed to                               | Reason                                                                                 |
+| ------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------- |
 | `email_unverified` | `pending_approval`, `active`, `rejected` | Required for rejection. The compatibility state does not prevent phone-first approval. |
-| `pending` | `active`, `rejected` | Required for rejection. |
-| `pending_approval` | `active`, `rejected` | Required for rejection. |
-| `active` | `suspended`, `disabled` | Required. |
-| `suspended` | `active`, `disabled` | Required only for disable. |
-| `disabled` | `active` | Optional. |
-| `rejected` | `active` | Required exceptional reconsideration. |
+| `pending`          | `active`, `rejected`                     | Required for rejection.                                                                |
+| `pending_approval` | `active`, `rejected`                     | Required for rejection.                                                                |
+| `active`           | `suspended`, `disabled`                  | Required.                                                                              |
+| `suspended`        | `active`, `disabled`                     | Required only for disable.                                                             |
+| `disabled`         | `active`                                 | Optional.                                                                              |
+| `rejected`         | `active`                                 | Required exceptional reconsideration.                                                  |
 
 Same-status requests are no-ops: they do not change `status_changed_at`, revoke
 sessions, or create audit/notification/outbox rows. Restrictive states persist
@@ -57,11 +57,11 @@ transitions fail closed.
 
 ## 4. Verification and approval are independent
 
-| Concept | Meaning | Owner |
-| --- | --- | --- |
-| Phone verification | The person controls the registered mobile number. | Better Auth phone OTP flow |
-| Email verification | The person controls an optional real email address. | Better Auth email verification flow |
-| Business approval | ALPHA TRADE CENTRE permits the Buyer profile to trade in the portal. | Buyers business lifecycle |
+| Concept            | Meaning                                                              | Owner                               |
+| ------------------ | -------------------------------------------------------------------- | ----------------------------------- |
+| Phone verification | The person controls the registered mobile number.                    | Better Auth phone OTP flow          |
+| Email verification | The person controls an optional real email address.                  | Better Auth email verification flow |
+| Business approval  | ALPHA TRADE CENTRE permits the Buyer profile to trade in the portal. | Buyers business lifecycle           |
 
 An account may validly be phone verified, email unverified, and business-active.
 Business approval never calls the auth-service `verify-email` action. The
@@ -157,15 +157,15 @@ the application never infers ownership from the current runtime setting.
 Migration 030 establishes the `NOT NULL DEFAULT FALSE` invariant for existing
 rows.
 
-| Event for current quantity `Q` | On-hand stock | Reserved stock |
-| --- | --- | --- |
-| Submit | unchanged | `+Q` |
-| Edit `10 → 8` | unchanged | `-2` |
-| Reject/cancel before dispatch | unchanged | `-Q` |
-| Full dispatch (`fulfilled=0`) | `-Q` | `-Q`; persist fulfilled `Q` |
-| Partial dispatch (`Q=10`, fulfilled `8`) | `-8` | `-10`; persist fulfilled `8` |
-| Super Admin `rejected → approved` | unchanged | reserve full current quantities |
-| Super Admin `approved → rejected` | unchanged | release full current quantities |
+| Event for current quantity `Q`           | On-hand stock | Reserved stock                  |
+| ---------------------------------------- | ------------- | ------------------------------- |
+| Submit                                   | unchanged     | `+Q`                            |
+| Edit `10 → 8`                            | unchanged     | `-2`                            |
+| Reject/cancel before dispatch            | unchanged     | `-Q`                            |
+| Full dispatch (`fulfilled=0`)            | `-Q`          | `-Q`; persist fulfilled `Q`     |
+| Partial dispatch (`Q=10`, fulfilled `8`) | `-8`          | `-10`; persist fulfilled `8`    |
+| Super Admin `rejected → approved`        | unchanged     | reserve full current quantities |
+| Super Admin `approved → rejected`        | unchanged     | release full current quantities |
 
 Products are locked in ascending ID order. Inconsistencies fail instead of
 clamping values; database constraints also prohibit negative stock and reserved
@@ -279,14 +279,14 @@ lifecycle.
 
 ## 18. Terminal and exceptional states by actor
 
-| Lifecycle | Terminal/exception | Trigger |
-| --- | --- | --- |
-| Buyer account | `rejected`, `suspended`, `disabled` restrict access; each may be reconsidered only through listed transitions | Admin or elevated Super Admin |
-| Order normal | `rejected`, `cancelled`, `delivered` | Admin; Buyer/system may cancel only pre-dispatch |
-| Order exception | `approved ↔ rejected` | Recently elevated Super Admin only |
-| Invoice | revoked on eligible cancel/reject; valid through delivery | Canonical order lifecycle |
-| Product | inactive/archived | Admin |
-| Category | inactive only when no active products reference it | Admin |
+| Lifecycle       | Terminal/exception                                                                                            | Trigger                                          |
+| --------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Buyer account   | `rejected`, `suspended`, `disabled` restrict access; each may be reconsidered only through listed transitions | Admin or elevated Super Admin                    |
+| Order normal    | `rejected`, `cancelled`, `delivered`                                                                          | Admin; Buyer/system may cancel only pre-dispatch |
+| Order exception | `approved ↔ rejected`                                                                                         | Recently elevated Super Admin only               |
+| Invoice         | revoked on eligible cancel/reject; valid through delivery                                                     | Canonical order lifecycle                        |
+| Product         | inactive/archived                                                                                             | Admin                                            |
+| Category        | inactive only when no active products reference it                                                            | Admin                                            |
 
 Executable authorities are
 [`buyers/lifecycle.py`](../backend/app/modules/buyers/lifecycle.py),

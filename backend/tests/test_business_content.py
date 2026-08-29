@@ -1,15 +1,20 @@
-import pytest
 import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from starlette.requests import Request
-from pydantic import ValidationError
 
+import pytest
 from app.modules.administration import business_content_router
 from app.modules.administration.business_content_router import PUBLIC_CONTENT_KEYS
 from app.modules.administration.content_schemas import BusinessContentPatch
-from app.modules.administration.runtime_settings import SETTING_DEFAULTS, SETTING_VALIDATORS, SystemSetting
+from app.modules.administration.runtime_settings import (
+    SETTING_DEFAULTS,
+    SETTING_VALIDATORS,
+    SystemSetting,
+)
+from pydantic import ValidationError
+from starlette.requests import Request
+
 from .conftest import FakeResult, FakeSession, make_user
 
 
@@ -46,7 +51,6 @@ def test_business_content_registry_is_explicit_and_policy_focused():
     assert "promo_banner_active" in PUBLIC_CONTENT_KEYS
 
 
-
 def test_business_content_patch_requires_audited_reason():
     with pytest.raises(ValidationError):
         BusinessContentPatch(values={}, reason="too short")
@@ -75,8 +79,8 @@ def test_promo_banner_url_validator_accepts_valid_paths():
 
 @pytest.mark.asyncio
 async def test_broadcast_promo_banner_enqueues_durable_job_without_request_time_fanout(monkeypatch):
-    from starlette.datastructures import Headers
     from app.modules.administration.business_content_router import broadcast_promo_banner
+    from starlette.datastructures import Headers
 
     admin = make_user(user_id=1, role="admin", email="admin@alphatrade.test")
     mock_values = {
@@ -136,20 +140,26 @@ async def test_public_business_content_supports_etag_revalidation(monkeypatch):
         "get_values",
         AsyncMock(return_value=dict(SETTING_DEFAULTS)),
     )
-    request = Request({"type": "http", "method": "GET", "path": "/api/v1/business-content", "headers": []})
+    request = Request(
+        {"type": "http", "method": "GET", "path": "/api/v1/business-content", "headers": []}
+    )
 
     response = await business_content_router.get_public_business_content(request, FakeSession([]))
     payload = json.loads(response.body)
     assert payload["content"]["delivery_enabled"] is True
     assert response.headers["cache-control"] == "public, max-age=60, stale-while-revalidate=300"
 
-    cached_request = Request({
-        "type": "http",
-        "method": "GET",
-        "path": "/api/v1/business-content",
-        "headers": [(b"if-none-match", response.headers["etag"].encode())],
-    })
-    cached = await business_content_router.get_public_business_content(cached_request, FakeSession([]))
+    cached_request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/v1/business-content",
+            "headers": [(b"if-none-match", response.headers["etag"].encode())],
+        }
+    )
+    cached = await business_content_router.get_public_business_content(
+        cached_request, FakeSession([])
+    )
     assert cached.status_code == 304
 
 
@@ -171,13 +181,17 @@ async def test_business_content_patch_fetches_existing_settings_once(monkeypatch
         "get_values",
         AsyncMock(return_value={**SETTING_DEFAULTS, "delivery_headline": "Updated"}),
     )
-    request = Request({"type": "http", "method": "PATCH", "path": "/api/v1/admin/business-content", "headers": []})
+    request = Request(
+        {"type": "http", "method": "PATCH", "path": "/api/v1/admin/business-content", "headers": []}
+    )
     body = BusinessContentPatch(
         values={"delivery_headline": "Updated", "promo_banner_active": True},
         reason="Refreshing buyer-facing presentation settings",
     )
 
-    result = await business_content_router.patch_admin_business_content(body, request, session, admin)
+    result = await business_content_router.patch_admin_business_content(
+        body, request, session, admin
+    )
 
     assert existing.value_json == "Updated"
     assert len(session.added) == 1

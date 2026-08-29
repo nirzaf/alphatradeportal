@@ -1,9 +1,9 @@
 """Fixed production import smoke for API and worker runtime dependencies."""
+
 from __future__ import annotations
 
 import importlib
 from collections.abc import Iterable
-
 
 RUNTIME_MODULES = (
     "app.worker",

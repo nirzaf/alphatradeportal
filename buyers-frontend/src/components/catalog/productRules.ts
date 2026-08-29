@@ -41,7 +41,10 @@ export function normalizePurchaseQuantity(product: Product, requested: number): 
   const maximum = getMaximumValidQuantity(product);
   if (maximum < minimum) return 0;
   const clamped = Math.min(Math.max(Math.trunc(requested), minimum), maximum);
-  return minimum + Math.floor((clamped - minimum) / getOrderIncrement(product)) * getOrderIncrement(product);
+  return (
+    minimum +
+    Math.floor((clamped - minimum) / getOrderIncrement(product)) * getOrderIncrement(product)
+  );
 }
 
 export function getNextPurchaseQuantity(product: Product, current: number): number {

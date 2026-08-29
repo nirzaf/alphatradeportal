@@ -31,7 +31,9 @@ class User(Base):
     contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str | None] = mapped_column(String(190), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    auth_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
+    auth_user_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True, index=True
+    )
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="buyer")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     status_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)

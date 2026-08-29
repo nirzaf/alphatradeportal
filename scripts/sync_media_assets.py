@@ -23,7 +23,9 @@ from app.modules.catalog.models import (
 
 async def sync_catalog_to_media():
     engine = create_async_engine(settings.database_url, echo=False)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, class_=AsyncSession
+    )
 
     synced_count = 0
     skipped_count = 0
@@ -33,7 +35,10 @@ async def sync_catalog_to_media():
         stmt = (
             select(ProductImage, Product, ProductImageEnhancement)
             .join(Product, ProductImage.product_id == Product.id)
-            .outerjoin(ProductImageEnhancement, ProductImage.id == ProductImageEnhancement.product_image_id)
+            .outerjoin(
+                ProductImageEnhancement,
+                ProductImage.id == ProductImageEnhancement.product_image_id,
+            )
             .order_by(Product.id, ProductImage.position)
         )
         result = await session.execute(stmt)
@@ -65,7 +70,11 @@ async def sync_catalog_to_media():
 
             enhanced_url = None
             enhancement_status = "not_started"
-            if enhancement and enhancement.status == "approved" and enhancement.optimized_url:
+            if (
+                enhancement
+                and enhancement.status == "approved"
+                and enhancement.optimized_url
+            ):
                 enhanced_url = enhancement.optimized_url
                 enhancement_status = "approved"
             elif enhancement and enhancement.status == "failed":
@@ -131,7 +140,9 @@ async def sync_catalog_to_media():
         await session.commit()
 
     await engine.dispose()
-    print(f"Media sync complete: {synced_count} assets synced, {skipped_count} already present.")
+    print(
+        f"Media sync complete: {synced_count} assets synced, {skipped_count} already present."
+    )
 
 
 if __name__ == "__main__":

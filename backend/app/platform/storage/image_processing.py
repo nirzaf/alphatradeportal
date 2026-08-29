@@ -1,17 +1,18 @@
 """Platform image processing and Gemini transformation infrastructure."""
+
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
-import asyncio
-import io
 import inspect
+import io
 import ipaddress
 import socket
-import warnings
 import uuid
-from contextvars import ContextVar
+import warnings
 from collections.abc import Mapping
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Any, Literal
 from urllib.parse import unquote, urlparse
@@ -19,11 +20,14 @@ from urllib.parse import unquote, urlparse
 import httpx
 from botocore.exceptions import BotoCoreError, ClientError
 from PIL import Image, ImageOps, UnidentifiedImageError
-from starlette.concurrency import run_in_threadpool
-from sqlalchemy import text, update
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from starlette.concurrency import run_in_threadpool
 
+from app.platform.concurrency import run_cpu_bound
+from app.platform.http.client import get_http_client
+from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.storage.gemini_image import (
     BatchImagePoll,
@@ -33,17 +37,15 @@ from app.platform.storage.gemini_image import (
     prepare_model_input,
     submit_batch_image,
 )
+from app.platform.storage.image_provenance import ImageGenerationEvidence
 from app.platform.storage.image_provider_registry import image_provider_for_model
 from app.platform.storage.mai_image import MaiImageProviderError, edit_image_with_evidence
-from app.platform.storage.image_provenance import ImageGenerationEvidence
 from app.platform.storage.models import DerivedAssetCleanupJob
 from app.platform.storage.object_storage import get_s3_client, read_storage_object
-from app.platform.observability.observability import log_event
-from app.platform.http.client import get_http_client
-from app.platform.concurrency import run_cpu_bound
 
 try:
     import pillow_heif
+
     pillow_heif.register_heif_opener()
 except Exception:
     pass
@@ -92,7 +94,9 @@ ALLOWED_ORIGINAL_PREFIXES = (
 CleanupQueueStatus = Literal["pending", "reserved"]
 
 
-def derived_object_key(url: str, *, allowed_prefixes: tuple[str, ...] = ALLOWED_DERIVED_PREFIXES) -> str | None:
+def derived_object_key(
+    url: str, *, allowed_prefixes: tuple[str, ...] = ALLOWED_DERIVED_PREFIXES
+) -> str | None:
     """Extract only a same-origin, known-derived object key for cleanup."""
     if not isinstance(url, str) or not url.strip():
         return None
@@ -112,9 +116,9 @@ def derived_object_key(url: str, *, allowed_prefixes: tuple[str, ...] = ALLOWED_
         return None
     key = candidate.path.lstrip("/")
     decoded_key = unquote(key)
-    if any(decoded_key.startswith(prefix) for prefix in allowed_prefixes) and is_safe_derived_object_key(
-        decoded_key, allowed_prefixes=allowed_prefixes
-    ):
+    if any(
+        decoded_key.startswith(prefix) for prefix in allowed_prefixes
+    ) and is_safe_derived_object_key(decoded_key, allowed_prefixes=allowed_prefixes):
         return decoded_key
     return None
 
@@ -218,7 +222,11 @@ def _same_origin_source_object_key(url: str) -> str | None:
     ):
         return None
     key = unquote(candidate.path.lstrip("/"))
-    if not key or len(key) > 255 or any(ord(character) < 32 or ord(character) == 127 for character in key):
+    if (
+        not key
+        or len(key) > 255
+        or any(ord(character) < 32 or ord(character) == 127 for character in key)
+    ):
         return None
     if key.startswith("/") or "\\" in key or ".." in key.split("/"):
         return None
@@ -362,7 +370,9 @@ def is_safe_derived_object_key(
     if not isinstance(object_key, str) or not object_key or object_key.startswith("/"):
         return False
     decoded_key = unquote(object_key)
-    if decoded_key != object_key or any(ord(character) < 32 or ord(character) == 127 for character in object_key):
+    if decoded_key != object_key or any(
+        ord(character) < 32 or ord(character) == 127 for character in object_key
+    ):
         return False
     if ".." in object_key.split("/") or "\\" in object_key:
         return False
@@ -382,17 +392,18 @@ def is_safe_storage_object_key(
     if not isinstance(object_key, str) or not object_key or object_key.startswith("/"):
         return False
     decoded_key = unquote(object_key)
-    if decoded_key != object_key or any(ord(character) < 32 or ord(character) == 127 for character in object_key):
+    if decoded_key != object_key or any(
+        ord(character) < 32 or ord(character) == 127 for character in object_key
+    ):
         return False
     if "\\" in object_key or any(part in {"", ".", ".."} for part in object_key.split("/")):
         return False
     # Derived namespaces intentionally overlap the broad legacy original
     # prefixes (for example ``products/optimized`` starts with ``products/``).
     # Never let an original-cleanup caller widen its authority to a derivative.
-    return (
-        any(object_key.startswith(prefix) for prefix in ALLOWED_ORIGINAL_PREFIXES)
-        and not is_safe_derived_object_key(object_key)
-    )
+    return any(
+        object_key.startswith(prefix) for prefix in ALLOWED_ORIGINAL_PREFIXES
+    ) and not is_safe_derived_object_key(object_key)
 
 
 def storage_object_key_from_url(
@@ -432,7 +443,14 @@ def _detect_image_format(data: bytes) -> str:
                     raise ImageEnhancementError("SOURCE_IMAGE_FRAME_LIMIT_EXCEEDED")
                 image.load()
                 return (image.format or "").upper()
-    except (ImageEnhancementError, UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError, ValueError) as exc:
+    except (
+        ImageEnhancementError,
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        ValueError,
+    ) as exc:
         raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
 
 
@@ -455,7 +473,9 @@ def extract_generated_image(response: Any) -> bytes:
             data = getattr(inline_data, "data", None) if inline_data else None
             if data:
                 try:
-                    generated = base64.b64decode(data, validate=True) if isinstance(data, str) else data
+                    generated = (
+                        base64.b64decode(data, validate=True) if isinstance(data, str) else data
+                    )
                 except (binascii.Error, TypeError, ValueError) as exc:
                     raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE") from exc
                 if not generated or len(generated) > MAX_MODEL_BYTES:
@@ -478,7 +498,14 @@ def prepare_web_image(data: bytes, output_size: int, quality: int) -> tuple[byte
                     raise ImageEnhancementError("MODEL_IMAGE_FRAME_LIMIT_EXCEEDED")
                 image.load()
                 rgb_image = image.convert("RGBA")
-    except (ImageEnhancementError, UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError, ValueError) as exc:
+    except (
+        ImageEnhancementError,
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        ValueError,
+    ) as exc:
         raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE") from exc
 
     background = Image.new("RGBA", rgb_image.size, (255, 255, 255, 255))
@@ -486,7 +513,9 @@ def prepare_web_image(data: bytes, output_size: int, quality: int) -> tuple[byte
         background.alpha_composite(rgb_image)
     else:
         background.paste(rgb_image)
-    square = ImageOps.contain(background.convert("RGB"), (output_size, output_size), Image.Resampling.LANCZOS)
+    square = ImageOps.contain(
+        background.convert("RGB"), (output_size, output_size), Image.Resampling.LANCZOS
+    )
     canvas = Image.new("RGB", (output_size, output_size), "white")
     canvas.paste(square, ((output_size - square.width) // 2, (output_size - square.height) // 2))
     output = io.BytesIO()
@@ -570,29 +599,33 @@ async def enqueue_storage_object_cleanup(
     dialect_name = getattr(getattr(getattr(db, "bind", None), "dialect", None), "name", "")
     insert = sqlite_insert if dialect_name == "sqlite" else pg_insert
     now = datetime.now(timezone.utc)
-    statement = insert(DerivedAssetCleanupJob).values(
-        object_key=normalized_key,
-        object_kind=object_kind,
-        status=status,
-        available_at=now,
-    ).on_conflict_do_update(
-        index_elements=[DerivedAssetCleanupJob.object_key],
-        set_={
-            "object_kind": object_kind,
-            "status": status,
-            "available_at": now,
-            "claimed_at": None,
-            "claimed_by": None,
-            "claim_token": None,
-            "heartbeat_at": None,
-            "last_error": None,
-        },
-        # A worker that has entered deletion owns the current attempt. A
-        # concurrent enqueue must not resurrect or mutate that attempt.
-        where=(
-            (DerivedAssetCleanupJob.object_kind == object_kind)
-            & DerivedAssetCleanupJob.status.not_in(("processing", "deleting"))
-        ),
+    statement = (
+        insert(DerivedAssetCleanupJob)
+        .values(
+            object_key=normalized_key,
+            object_kind=object_kind,
+            status=status,
+            available_at=now,
+        )
+        .on_conflict_do_update(
+            index_elements=[DerivedAssetCleanupJob.object_key],
+            set_={
+                "object_kind": object_kind,
+                "status": status,
+                "available_at": now,
+                "claimed_at": None,
+                "claimed_by": None,
+                "claim_token": None,
+                "heartbeat_at": None,
+                "last_error": None,
+            },
+            # A worker that has entered deletion owns the current attempt. A
+            # concurrent enqueue must not resurrect or mutate that attempt.
+            where=(
+                (DerivedAssetCleanupJob.object_kind == object_kind)
+                & DerivedAssetCleanupJob.status.not_in(("processing", "deleting"))
+            ),
+        )
     )
     await db.execute(statement)
     return True
@@ -630,28 +663,32 @@ async def mark_storage_object_attached(
     dialect_name = getattr(getattr(getattr(db, "bind", None), "dialect", None), "name", "")
     insert = sqlite_insert if dialect_name == "sqlite" else pg_insert
     now = datetime.now(timezone.utc)
-    statement = insert(DerivedAssetCleanupJob).values(
-        object_key=normalized_key,
-        object_kind=object_kind,
-        status="attached",
-        available_at=now,
-    ).on_conflict_do_update(
-        index_elements=[DerivedAssetCleanupJob.object_key],
-        set_={
-            "status": "attached",
-            "object_kind": object_kind,
-            "claimed_at": None,
-            "claimed_by": None,
-            "claim_token": None,
-            "heartbeat_at": None,
-            "last_error": None,
-        },
-        # Never mark an object attached after a cleanup worker has started
-        # deleting it. New publish attempts receive a different UUID key.
-        where=(
-            (DerivedAssetCleanupJob.object_kind == object_kind)
-            & DerivedAssetCleanupJob.status.in_(("reserved", "pending"))
-        ),
+    statement = (
+        insert(DerivedAssetCleanupJob)
+        .values(
+            object_key=normalized_key,
+            object_kind=object_kind,
+            status="attached",
+            available_at=now,
+        )
+        .on_conflict_do_update(
+            index_elements=[DerivedAssetCleanupJob.object_key],
+            set_={
+                "status": "attached",
+                "object_kind": object_kind,
+                "claimed_at": None,
+                "claimed_by": None,
+                "claim_token": None,
+                "heartbeat_at": None,
+                "last_error": None,
+            },
+            # Never mark an object attached after a cleanup worker has started
+            # deleting it. New publish attempts receive a different UUID key.
+            where=(
+                (DerivedAssetCleanupJob.object_kind == object_kind)
+                & DerivedAssetCleanupJob.status.in_(("reserved", "pending"))
+            ),
+        )
     )
     await db.execute(statement)
     return True
@@ -726,7 +763,9 @@ async def delete_derived_asset(
     if key is None:
         return
     try:
-        await run_in_threadpool(_get_s3_client().delete_object, Bucket=settings.rustfs_bucket, Key=key)
+        await run_in_threadpool(
+            _get_s3_client().delete_object, Bucket=settings.rustfs_bucket, Key=key
+        )
     except Exception as exc:  # noqa: BLE001 - cleanup must never fail the review or worker
         log_event(
             action="storage.derived_asset.delete_failed",
@@ -742,7 +781,9 @@ async def delete_derived_asset(
         return
 
 
-async def generate_gemini_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
+async def generate_gemini_image(
+    data: bytes, mime_type: str, model: str, api_key: str, prompt: str
+) -> bytes:
     clear_image_generation_evidence()
     try:
         try:

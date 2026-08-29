@@ -23,7 +23,14 @@ export class RequestError extends Error {
     this.code = code;
     this.details = details;
     this.requestId = requestId;
-    this.kind = status === 401 ? "unauthorized" : status >= 500 ? "server" : status >= 400 ? "validation" : "network";
+    this.kind =
+      status === 401
+        ? "unauthorized"
+        : status >= 500
+          ? "server"
+          : status >= 400
+            ? "validation"
+            : "network";
   }
 }
 
@@ -34,14 +41,19 @@ async function parseError(response: Response, fallback: string) {
   const nestedMessage = typeof nestedDetail?.message === "string" ? nestedDetail.message : null;
   const detail = typeof body.detail === "string" ? body.detail : null;
   const displayMessage = message ?? nestedMessage ?? detail ?? fallback;
-  const code = typeof body.code === "string"
-    ? body.code
-    : typeof nestedDetail?.code === "string" ? nestedDetail.code
-    : typeof body.detail === "string" && /^[A-Z][A-Z0-9_]+$/.test(body.detail) ? body.detail : null;
+  const code =
+    typeof body.code === "string"
+      ? body.code
+      : typeof nestedDetail?.code === "string"
+        ? nestedDetail.code
+        : typeof body.detail === "string" && /^[A-Z][A-Z0-9_]+$/.test(body.detail)
+          ? body.detail
+          : null;
   const data = typeof body.data === "object" && body.data !== null ? body.data : null;
-  const requestId = typeof body.request_id === "string"
-    ? body.request_id
-    : response.headers.get("x-request-id") ?? response.headers.get("x-correlation-id");
+  const requestId =
+    typeof body.request_id === "string"
+      ? body.request_id
+      : (response.headers.get("x-request-id") ?? response.headers.get("x-correlation-id"));
   return new RequestError(displayMessage, response.status, code, nestedDetail ?? data, requestId);
 }
 
@@ -50,7 +62,12 @@ export function isAbortError(cause: unknown, signal?: AbortSignal | null): boole
   if (cause instanceof DOMException && cause.name === "AbortError") return true;
   if (cause instanceof Error) {
     const msg = cause.message.toLowerCase();
-    if (cause.name === "AbortError" || msg.includes("abort") || msg.includes("cancelled") || msg.includes("canceled")) {
+    if (
+      cause.name === "AbortError" ||
+      msg.includes("abort") ||
+      msg.includes("cancelled") ||
+      msg.includes("canceled")
+    ) {
       return true;
     }
   }
@@ -62,7 +79,11 @@ export type RequestOptions = RequestInit & {
   suppressUnauthorizedRedirect?: boolean;
 };
 
-export async function request<T>(path: string, options?: RequestOptions, retried = false): Promise<T> {
+export async function request<T>(
+  path: string,
+  options?: RequestOptions,
+  retried = false,
+): Promise<T> {
   const { suppressUnauthorizedRedirect, ...fetchOptions } = options ?? {};
   const token = await getAccessToken(retried);
   let res: Response;
@@ -78,17 +99,29 @@ export async function request<T>(path: string, options?: RequestOptions, retried
     });
   } catch (cause) {
     if (isAbortError(cause, fetchOptions.signal)) {
-      throw (cause instanceof DOMException && cause.name === "AbortError")
+      throw cause instanceof DOMException && cause.name === "AbortError"
         ? cause
         : new DOMException("The user aborted a request.", "AbortError");
     }
     const error = new RequestError("Network request failed");
-    recordApiFailure({ method: String(fetchOptions.method || "GET"), path, name: error.name, stack: error.stack });
+    recordApiFailure({
+      method: String(fetchOptions.method || "GET"),
+      path,
+      name: error.name,
+      stack: error.stack,
+    });
     throw error;
   }
   if (res.status === 401 && !retried) return request<T>(path, options, true);
   if (res.status === 401) {
-    recordApiFailure({ method: String(fetchOptions.method || "GET"), path, status: 401, code: "UNAUTHORIZED", requestId: res.headers.get("x-request-id") || res.headers.get("x-correlation-id"), name: "RequestError" });
+    recordApiFailure({
+      method: String(fetchOptions.method || "GET"),
+      path,
+      status: 401,
+      code: "UNAUTHORIZED",
+      requestId: res.headers.get("x-request-id") || res.headers.get("x-correlation-id"),
+      name: "RequestError",
+    });
     if (!suppressUnauthorizedRedirect) {
       clearAccessToken();
       await authClient.signOut().catch(() => undefined);
@@ -98,7 +131,15 @@ export async function request<T>(path: string, options?: RequestOptions, retried
   }
   if (!res.ok) {
     const error = await parseError(res, "Request failed");
-    recordApiFailure({ method: String(fetchOptions.method || "GET"), path, status: error.status, code: error.code, requestId: error.requestId, name: error.name, stack: error.stack });
+    recordApiFailure({
+      method: String(fetchOptions.method || "GET"),
+      path,
+      status: error.status,
+      code: error.code,
+      requestId: error.requestId,
+      name: error.name,
+      stack: error.stack,
+    });
     throw error;
   }
   return res.json();
@@ -117,7 +158,11 @@ function responseFilename(response: Response): string | null {
   return disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? null;
 }
 
-export async function requestFile(path: string, options?: RequestInit, retried = false): Promise<FileResponse> {
+export async function requestFile(
+  path: string,
+  options?: RequestInit,
+  retried = false,
+): Promise<FileResponse> {
   const token = await getAccessToken(retried);
   let response: Response;
   try {
@@ -136,12 +181,24 @@ export async function requestFile(path: string, options?: RequestInit, retried =
         : new DOMException("The user aborted a request.", "AbortError");
     }
     const error = new RequestError("Network request failed");
-    recordApiFailure({ method: String(options?.method || "GET"), path, name: error.name, stack: error.stack });
+    recordApiFailure({
+      method: String(options?.method || "GET"),
+      path,
+      name: error.name,
+      stack: error.stack,
+    });
     throw error;
   }
   if (response.status === 401 && !retried) return requestFile(path, options, true);
   if (response.status === 401) {
-    recordApiFailure({ method: String(options?.method || "GET"), path, status: 401, code: "UNAUTHORIZED", requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"), name: "RequestError" });
+    recordApiFailure({
+      method: String(options?.method || "GET"),
+      path,
+      status: 401,
+      code: "UNAUTHORIZED",
+      requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
+      name: "RequestError",
+    });
     clearAccessToken();
     await authClient.signOut().catch(() => undefined);
     window.location.href = "/";
@@ -149,13 +206,26 @@ export async function requestFile(path: string, options?: RequestInit, retried =
   }
   if (!response.ok) {
     const error = await parseError(response, "File request failed");
-    recordApiFailure({ method: String(options?.method || "GET"), path, status: error.status, code: error.code, requestId: error.requestId, name: error.name, stack: error.stack });
+    recordApiFailure({
+      method: String(options?.method || "GET"),
+      path,
+      status: error.status,
+      code: error.code,
+      requestId: error.requestId,
+      name: error.name,
+      stack: error.stack,
+    });
     throw error;
   }
   return { blob: await response.blob(), filename: responseFilename(response) };
 }
 
-export async function requestFormData<T>(path: string, body: FormData, options?: RequestInit, retried = false): Promise<T> {
+export async function requestFormData<T>(
+  path: string,
+  body: FormData,
+  options?: RequestInit,
+  retried = false,
+): Promise<T> {
   const token = await getAccessToken(retried);
   let response: Response;
   try {
@@ -168,7 +238,7 @@ export async function requestFormData<T>(path: string, body: FormData, options?:
     });
   } catch (cause) {
     if (isAbortError(cause, options?.signal)) {
-      throw (cause instanceof DOMException && cause.name === "AbortError")
+      throw cause instanceof DOMException && cause.name === "AbortError"
         ? cause
         : new DOMException("The user aborted a request.", "AbortError");
     }
@@ -178,7 +248,14 @@ export async function requestFormData<T>(path: string, body: FormData, options?:
   }
   if (response.status === 401 && !retried) return requestFormData<T>(path, body, options, true);
   if (response.status === 401) {
-    recordApiFailure({ method: "POST", path, status: 401, code: "UNAUTHORIZED", requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"), name: "RequestError" });
+    recordApiFailure({
+      method: "POST",
+      path,
+      status: 401,
+      code: "UNAUTHORIZED",
+      requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
+      name: "RequestError",
+    });
     clearAccessToken();
     await authClient.signOut().catch(() => undefined);
     window.location.href = "/";
@@ -186,7 +263,15 @@ export async function requestFormData<T>(path: string, body: FormData, options?:
   }
   if (!response.ok) {
     const error = await parseError(response, "Upload failed");
-    recordApiFailure({ method: "POST", path, status: error.status, code: error.code, requestId: error.requestId, name: error.name, stack: error.stack });
+    recordApiFailure({
+      method: "POST",
+      path,
+      status: error.status,
+      code: error.code,
+      requestId: error.requestId,
+      name: error.name,
+      stack: error.stack,
+    });
     throw error;
   }
   return response.json();

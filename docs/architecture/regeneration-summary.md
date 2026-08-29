@@ -18,19 +18,19 @@ not turn generated diagrams or historical audits into sources of truth.
 Regenerate the current architecture documents when any of these boundaries
 change:
 
-| Boundary | Controlling sources |
-| --- | --- |
-| Feature ownership or dependency direction | `backend/app/modules/`, `backend/app/platform/`, `backend/tests/test_architecture.py` |
-| HTTP composition or route ownership | `backend/app/main.py`, feature routers, `docs/openapi.json` |
-| Worker topology, queue, lease, or cleanup | `backend/app/worker.py`, module `worker.py` facades, notification outbox |
-| Order state, idempotency, invoice, or inventory effects | order state machine/router/models, inventory service, migrations |
-| Database constraints, pools, timeouts, or readiness | migrations, platform settings/database/health |
-| Error envelope or correlation | platform HTTP middleware/exceptions and shared API client |
-| Browser failure containment | shared `ErrorBoundary` and each SPA `main.tsx` |
-| Auth/JWT/OTP/provider/shutdown | auth-service app/factory/lifecycle and platform auth policy |
-| Diagnostics or migration discovery | `scripts/diagnose.py`, `scripts/migration_head.py`, their tests |
-| CI, CD, activation, or rollback | GitHub workflows, deploy wrapper, Compose, Nginx |
-| Test architecture | root scripts, test runners, Playwright configuration, coverage and restore scripts |
+| Boundary                                                | Controlling sources                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Feature ownership or dependency direction               | `backend/app/modules/`, `backend/app/platform/`, `backend/tests/test_architecture.py` |
+| HTTP composition or route ownership                     | `backend/app/main.py`, feature routers, `docs/openapi.json`                           |
+| Worker topology, queue, lease, or cleanup               | `backend/app/worker.py`, module `worker.py` facades, notification outbox              |
+| Order state, idempotency, invoice, or inventory effects | order state machine/router/models, inventory service, migrations                      |
+| Database constraints, pools, timeouts, or readiness     | migrations, platform settings/database/health                                         |
+| Error envelope or correlation                           | platform HTTP middleware/exceptions and shared API client                             |
+| Browser failure containment                             | shared `ErrorBoundary` and each SPA `main.tsx`                                        |
+| Auth/JWT/OTP/provider/shutdown                          | auth-service app/factory/lifecycle and platform auth policy                           |
+| Diagnostics or migration discovery                      | `scripts/diagnose.py`, `scripts/migration_head.py`, their tests                       |
+| CI, CD, activation, or rollback                         | GitHub workflows, deploy wrapper, Compose, Nginx                                      |
+| Test architecture                                       | root scripts, test runners, Playwright configuration, coverage and restore scripts    |
 
 Documentation-only wording changes do not require diagram regeneration unless
 they alter a relationship represented by a diagram.

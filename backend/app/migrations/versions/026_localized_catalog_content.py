@@ -3,11 +3,11 @@
 Revision ID: 026_localized_catalog_content
 Revises: 025_reliability_invariants
 """
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "026_localized_catalog_content"
 down_revision: Union[str, None] = "025_reliability_invariants"

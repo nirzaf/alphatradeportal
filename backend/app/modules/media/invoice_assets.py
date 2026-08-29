@@ -92,23 +92,27 @@ async def claim_pending_invoice_cache_assets(
     """Claim pending or stale-processing invoice assets with row locks."""
     stale_before = datetime.now(timezone.utc) - timedelta(minutes=10)
     assets = (
-        await db.execute(
-            select(MediaAsset)
-            .where(
-                MediaAsset.object_key.like("invoices/%"),
-                or_(
-                    MediaAsset.status == "invoice_cache_pending",
-                    (
-                        (MediaAsset.status == "invoice_cache_processing")
-                        & (MediaAsset.updated_at < stale_before)
+        (
+            await db.execute(
+                select(MediaAsset)
+                .where(
+                    MediaAsset.object_key.like("invoices/%"),
+                    or_(
+                        MediaAsset.status == "invoice_cache_pending",
+                        (
+                            (MediaAsset.status == "invoice_cache_processing")
+                            & (MediaAsset.updated_at < stale_before)
+                        ),
                     ),
-                ),
+                )
+                .order_by(MediaAsset.id)
+                .limit(batch_size)
+                .with_for_update(skip_locked=True)
             )
-            .order_by(MediaAsset.id)
-            .limit(batch_size)
-            .with_for_update(skip_locked=True)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     now = datetime.now(timezone.utc)
     claims: list[InvoiceCacheAssetClaim] = []
     for asset in assets:
@@ -203,23 +207,27 @@ async def claim_archived_invoice_cache_assets(
     """Claim archived or stale-delete invoice assets with row locks."""
     stale_before = datetime.now(timezone.utc) - timedelta(minutes=10)
     assets = (
-        await db.execute(
-            select(MediaAsset)
-            .where(
-                MediaAsset.object_key.like("invoices/%"),
-                or_(
-                    MediaAsset.status == "archived",
-                    (
-                        (MediaAsset.status == "invoice_delete_processing")
-                        & (MediaAsset.updated_at < stale_before)
+        (
+            await db.execute(
+                select(MediaAsset)
+                .where(
+                    MediaAsset.object_key.like("invoices/%"),
+                    or_(
+                        MediaAsset.status == "archived",
+                        (
+                            (MediaAsset.status == "invoice_delete_processing")
+                            & (MediaAsset.updated_at < stale_before)
+                        ),
                     ),
-                ),
+                )
+                .order_by(MediaAsset.id)
+                .limit(batch_size)
+                .with_for_update(skip_locked=True)
             )
-            .order_by(MediaAsset.id)
-            .limit(batch_size)
-            .with_for_update(skip_locked=True)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     now = datetime.now(timezone.utc)
     claims: list[InvoiceCacheAssetClaim] = []
     for asset in assets:

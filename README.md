@@ -43,26 +43,27 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                └── /* ──▶ Static SPA builds (buyer + admin + super-admin)
 ```
 
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| Reverse proxy | Nginx 1.27 (Alpine) | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, CDN proxy, rate limiting |
-| Buyer Portal | React 19 + Vite 6 | Buyer SPA: catalog, cart, order history, dashboard |
-| Admin Console | React 19 + Vite 6 | Admin SPA: order management, buyer approval, catalog, KPIs |
-| Super Admin Portal | React 19 + Vite 6 | Super Admin cockpit plus user management, bulk actions, order overrides, curated database inspection, live logs, settings, audit, communications, and health; email-OTP elevation required |
-| Shared Package | TypeScript (`@alphatrade/shared`) | Auth client, API client, i18n, types, common UI components |
-| Authentication | Better Auth + TypeScript | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS |
-| Email delivery | UseSend HTTPS API (production); Resend fallback | Centralized auth and business mail through the auth service; high-priority delivery headers |
-| SMS delivery | Text.lk via `sms_outbox` queue | Mandatory buyer registration OTP, invoice download links, promotional campaign broadcasts |
-| Background worker | Python async supervisor | Processes email/SMS outboxes, catalog analytics retention, feedback-artifact cleanup, reservation expiry, invoice cache rendering/cleanup, staged-upload cleanup, product-image enhancement, and media enhancement jobs with recoverable claims |
-| Backend | FastAPI + Uvicorn | REST API, authorization, async SQLAlchemy, super-admin operations |
-| Object Storage | RustFS (S3-compatible) | Product image storage with CDN proxy at `cdn.<domain>` |
-| Database | PostgreSQL 18.4 | Primary data store |
-| Migrations | Alembic | Async schema management |
-| Certificates | Cloudflare Origin CA (production); Certbot available for direct-origin/reference deployments | TLS on the tunnel origin and optional ACME renewal |
+| Layer              | Technology                                                                                   | Purpose                                                                                                                                                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reverse proxy      | Nginx 1.27 (Alpine)                                                                          | SSL termination, HTTP/2, Gzip, static asset caching, API proxy, CDN proxy, rate limiting                                                                                                                                                        |
+| Buyer Portal       | React 19 + Vite 6                                                                            | Buyer SPA: catalog, cart, order history, dashboard                                                                                                                                                                                              |
+| Admin Console      | React 19 + Vite 6                                                                            | Admin SPA: order management, buyer approval, catalog, KPIs                                                                                                                                                                                      |
+| Super Admin Portal | React 19 + Vite 6                                                                            | Super Admin cockpit plus user management, bulk actions, order overrides, curated database inspection, live logs, settings, audit, communications, and health; email-OTP elevation required                                                      |
+| Shared Package     | TypeScript (`@alphatrade/shared`)                                                            | Auth client, API client, i18n, types, common UI components                                                                                                                                                                                      |
+| Authentication     | Better Auth + TypeScript                                                                     | Email/password, verified-mobile buyer auth, sessions, verification/reset, Admin email OTP, Super Admin email OTP, JWT/JWKS                                                                                                                      |
+| Email delivery     | UseSend HTTPS API (production); Resend fallback                                              | Centralized auth and business mail through the auth service; high-priority delivery headers                                                                                                                                                     |
+| SMS delivery       | Text.lk via `sms_outbox` queue                                                               | Mandatory buyer registration OTP, invoice download links, promotional campaign broadcasts                                                                                                                                                       |
+| Background worker  | Python async supervisor                                                                      | Processes email/SMS outboxes, catalog analytics retention, feedback-artifact cleanup, reservation expiry, invoice cache rendering/cleanup, staged-upload cleanup, product-image enhancement, and media enhancement jobs with recoverable claims |
+| Backend            | FastAPI + Uvicorn                                                                            | REST API, authorization, async SQLAlchemy, super-admin operations                                                                                                                                                                               |
+| Object Storage     | RustFS (S3-compatible)                                                                       | Product image storage with CDN proxy at `cdn.<domain>`                                                                                                                                                                                          |
+| Database           | PostgreSQL 18.4                                                                              | Primary data store                                                                                                                                                                                                                              |
+| Migrations         | Alembic                                                                                      | Async schema management                                                                                                                                                                                                                         |
+| Certificates       | Cloudflare Origin CA (production); Certbot available for direct-origin/reference deployments | TLS on the tunnel origin and optional ACME renewal                                                                                                                                                                                              |
 
 ## Tech Stack
 
 ### Backend
+
 - **Python 3.12** with **FastAPI** (async web framework)
 - **SQLAlchemy 2.0** with async session support
 - **asyncpg** connection pooling
@@ -73,6 +74,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 - **boto3** for RustFS/S3-compatible product image uploads
 
 ### Frontend (Buyer, Admin, and Super Admin portals)
+
 - **React 19** with TypeScript
 - **Vite 6** for dev server and production builds
 - **lucide-react** for icons
@@ -80,6 +82,7 @@ Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
 - **@alphatrade/shared** for auth, API, i18n, types, and common UI
 
 ### Infrastructure
+
 - **Docker Compose** for local dev and production
 - **Nginx** with separate dev and production configs
 - Multi-stage Docker builds (backend, nginx/frontend)
@@ -246,89 +249,89 @@ canonical under `/api/v1`; the older `/api/*` forms shown for compatibility are
 rewritten by the backend middleware. The summary below calls out the primary
 application flows.
 
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| ANY | `/api/auth/*` | Public/session | Better Auth email/mobile sign-in, buyer registration/recovery, email verification, Admin/Super Admin email OTP, JWT and sessions; Nginx routes this prefix to auth-service before `/api/*` |
-| GET | `/api/v1/health` | Public | Compatibility process-liveness check |
-| GET | `/api/v1/health/live` | Public | Process liveness only |
-| GET | `/api/v1/health/ready` | Public | Bounded PostgreSQL + auth-service dependency check and release identity |
-| GET | `/api/v1/users/me` | Session | Current portal profile and status |
-| GET | `/api/v1/users/active` | Session | Whether the current account is active |
-| PATCH | `/api/v1/users/me/profile` | Session | Update own profile fields |
-| GET | `/api/v1/onboarding/status` | Session | Buyer onboarding state |
-| POST | `/api/v1/onboarding/profile` | Verified session | Submit buyer profile for approval with server-side location validation |
-| GET | `/api/v1/portal` | Active session | Aggregated portal data (products, stats, retention, orders, unread notifications) |
-| GET | `/api/v1/catalog` | Session | Active product list (paginated) |
-| GET | `/api/v1/catalog/v2` | Session | Cursor-paginated catalog with SKU, facets, substring search, and preferred images |
-| GET | `/api/v1/catalog/{product_id}` | Session | Single product |
-| POST | `/api/v1/orders` | Buyer | Submit an order; an optional `Idempotency-Key` enables 24-hour replay protection |
-| GET | `/api/v1/orders` | Buyer | Current user's order history, including invoice availability metadata |
-| GET | `/api/v1/orders/{order_number}` | Buyer | Single owned order detail |
-| POST | `/api/v1/orders/{order_number}/cancel` | Buyer | Cancel an owned submitted, approved, or processing order before dispatch, with reason and admin notification |
-| GET | `/api/v1/orders/{order_number}/invoice` | Buyer | Indefinite authenticated access to an already-generated owned PDF invoice |
-| GET | `/api/v1/invoices/{token}` | Public (token) | Time-limited seven-day invoice download used by SMS/email links |
-| GET | `/api/v1/admin/buyers` | Admin | List buyers with spend metrics |
-| PATCH | `/api/v1/admin/buyers/{id}/status` | Admin + email OTP | Update buyer status (approve/suspend/disable/reject) |
-| POST / PUT | `/api/v1/admin/catalog` | Admin | Catalog sync (legacy bulk upsert) |
-| GET | `/api/v1/admin/orders` | Admin | All orders with search/filters |
-| GET | `/api/v1/admin/orders/{order_id}` | Admin | Order detail with timeline |
-| POST | `/api/v1/admin/orders/{order_id}/approve` | Admin | Approve a pending order, store invoice metadata/asset, and queue a signed Text.lk invoice link; download routes render a PDF from persisted order data |
-| POST | `/api/v1/admin/orders/{order_id}/reject` | Admin | Reject with structured reason code + custom reason |
-| POST | `/api/v1/admin/orders/{order_id}/alter` | Admin | Alter order items (quantity reduction/removal) with structured reason and append-only adjustment history |
-| PATCH | `/api/v1/admin/orders/{order_id}/status` | Admin | Advance fulfilment state |
-| PUT | `/api/v1/admin/orders/{order_id}/items` | Admin | Update line fulfilment quantities |
-| POST | `/api/v1/admin/orders/{order_id}/shipment` | Admin | Record shipment |
-| POST | `/api/v1/admin/products` | Admin | Create product; stock is optional and defaults to zero |
-| PATCH | `/api/v1/admin/products/{product_id}` | Admin | Partial product update |
-| PUT | `/api/v1/admin/products/{product_id}` | Admin | Full idempotent replace |
-| POST | `/api/v1/admin/products/bulk-upsert` | Admin | Spreadsheet bulk import (validate-then-execute) |
-| GET | `/api/v1/admin/products` | Admin | Server-paginated product list with search/category/stock/activity filters |
-| GET | `/api/v1/admin/products/{product_id}` | Admin | Product detail with ordered original/enhanced image metadata |
-| PATCH | `/api/v1/admin/products/{product_id}/status` | Admin | Reversible archive/restore with confirmation and reason |
-| POST | `/api/v1/admin/upload/product-image` | Admin + email OTP | Compatibility upload for one product image to RustFS (5 MB, JPEG/PNG/WebP/AVIF); new clients use `/product-images` |
-| POST | `/api/v1/admin/upload/product-images/release` | Admin + email OTP | Release abandoned staged image uploads |
-| GET | `/api/v1/notifications` | Session | Notifications for the current user, including unread count |
-| PATCH | `/api/v1/notifications/{notification_id}/read` | Session | Mark one as read |
-| POST | `/api/auth/admin/request-otp` | Session (Admin) | Request the Admin Console email OTP |
-| POST | `/api/auth/admin/verify-otp` | Session (Admin) | Verify the Admin email OTP and stamp the current session |
-| POST | `/api/auth/super-admin/request-otp` | Session (Super Admin) | Request OTP email for elevation |
-| POST | `/api/auth/super-admin/verify-otp` | Session (Super Admin) | Verify OTP and grant seven-day elevated session access |
-| GET | `/api/v1/super-admin/users` | Super Admin (elevated) | List users with search/filter/pagination |
-| PATCH | `/api/v1/super-admin/users/{user_id}/status` | Super Admin (elevated) | Change user status |
-| POST | `/api/v1/super-admin/users/{user_id}/mfa-reset` | Super Admin (elevated) | Reset a user's MFA |
-| POST | `/api/v1/super-admin/users/{user_id}/password-reset` | Super Admin (elevated) | Emergency password reset |
-| POST | `/api/v1/super-admin/users/{user_id}/sessions/revoke` | Super Admin (elevated) | Revoke all sessions |
-| PATCH | `/api/v1/super-admin/users/{user_id}/role` | Super Admin (elevated) | Change user role |
-| POST | `/api/v1/super-admin/users/bulk-status` | Super Admin (elevated) | Bulk status change |
-| GET | `/api/v1/super-admin/orders` | Super Admin (elevated) | List approved/rejected orders eligible for override |
-| POST | `/api/v1/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order |
-| GET | `/api/v1/super-admin/database/entities` | Super Admin (elevated) | List the fixed registry of safely inspectable entities and capabilities |
-| GET | `/api/v1/super-admin/database/entities/{entity}/records` | Super Admin (elevated) | Read a bounded, filtered, sorted, redacted record page |
-| GET | `/api/v1/super-admin/logs` | Super Admin (elevated) | Query Loki logs by service/level/query |
-| GET | `/api/v1/super-admin/logs/sources` | Super Admin (elevated) | List indexed service labels from Loki |
-| GET | `/api/v1/super-admin/logs/export` | Super Admin (elevated) | Export log query results as JSON/CSV |
-| GET | `/api/v1/super-admin/settings` | Super Admin (elevated) | Get runtime system settings |
-| PATCH | `/api/v1/super-admin/settings` | Super Admin (elevated) | Update runtime system settings |
-| GET | `/api/v1/super-admin/audit-logs` | Super Admin (elevated) | Combined audit logs |
-| GET | `/api/v1/super-admin/audit-logs/export` | Super Admin (elevated) | Export audit logs as CSV |
-| GET | `/api/v1/super-admin/system/health` | Super Admin (elevated) | Independent bounded dependency checks |
-| GET | `/api/v1/super-admin/cockpit/summary` | Super Admin (elevated) | Bounded UTC-period cockpit summary for business, order flow, inventory, communications, operations, health, security, and recent activity; commercial averages are selected-period scoped |
-| POST | `/api/v1/super-admin/maintenance/outbox/retry` | Super Admin (elevated) | Audited retry of terminal email and SMS outbox entries |
-| GET | `/api/v1/admin/media` | Admin | Paginated image-only media library; invoice PDFs and other non-images are excluded |
-| POST | `/api/v1/admin/media/upload` | Admin | Upload up to 20 validated JPEG, PNG, WebP, or AVIF assets |
-| GET | `/api/v1/admin/media/{id}` | Admin | Read media asset metadata, enhancement state, and catalog usage |
-| PATCH | `/api/v1/admin/media/{id}` | Admin | Update media asset title and alt text |
-| DELETE | `/api/v1/admin/media/{id}` | Admin | Delete an unused media asset and purge stored objects |
-| POST | `/api/v1/admin/media/{id}/enhance` | Admin | Queue a durable Gemini enhancement job for a media asset |
-| POST | `/api/v1/admin/media/{id}/enhance/apply` | Admin | Approve a ready enhancement candidate or revert to original |
-| GET | `/api/v1/admin/categories` | Admin | List configurable product categories |
-| POST | `/api/v1/admin/categories` | Admin | Create a configurable product category |
-| PATCH | `/api/v1/admin/categories/{category_id}` | Admin | Rename, reorder, enable, or disable a category |
-| GET | `/api/v1/admin/products/sku-availability` | Admin | Debounced SKU uniqueness check |
-| GET | `/api/v1/admin/business-content` | Admin | Read audited customer-facing business content, including promotional banner settings |
-| PATCH | `/api/v1/admin/business-content` | Admin | Update business content and promotional banner settings with an audited reason |
-| POST | `/api/v1/admin/business-content/broadcast` | Admin | Create in-app notifications for all active buyers and enqueue the selected campaign channels |
-| GET | `/api/v1/system/logs/{correlation_id}` | Super Admin (elevated) | Reconstruct one request by correlation ID |
+| Method     | Path                                                      | Auth                   | Description                                                                                                                                                                                |
+| ---------- | --------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ANY        | `/api/auth/*`                                             | Public/session         | Better Auth email/mobile sign-in, buyer registration/recovery, email verification, Admin/Super Admin email OTP, JWT and sessions; Nginx routes this prefix to auth-service before `/api/*` |
+| GET        | `/api/v1/health`                                          | Public                 | Compatibility process-liveness check                                                                                                                                                       |
+| GET        | `/api/v1/health/live`                                     | Public                 | Process liveness only                                                                                                                                                                      |
+| GET        | `/api/v1/health/ready`                                    | Public                 | Bounded PostgreSQL + auth-service dependency check and release identity                                                                                                                    |
+| GET        | `/api/v1/users/me`                                        | Session                | Current portal profile and status                                                                                                                                                          |
+| GET        | `/api/v1/users/active`                                    | Session                | Whether the current account is active                                                                                                                                                      |
+| PATCH      | `/api/v1/users/me/profile`                                | Session                | Update own profile fields                                                                                                                                                                  |
+| GET        | `/api/v1/onboarding/status`                               | Session                | Buyer onboarding state                                                                                                                                                                     |
+| POST       | `/api/v1/onboarding/profile`                              | Verified session       | Submit buyer profile for approval with server-side location validation                                                                                                                     |
+| GET        | `/api/v1/portal`                                          | Active session         | Aggregated portal data (products, stats, retention, orders, unread notifications)                                                                                                          |
+| GET        | `/api/v1/catalog`                                         | Session                | Active product list (paginated)                                                                                                                                                            |
+| GET        | `/api/v1/catalog/v2`                                      | Session                | Cursor-paginated catalog with SKU, facets, substring search, and preferred images                                                                                                          |
+| GET        | `/api/v1/catalog/{product_id}`                            | Session                | Single product                                                                                                                                                                             |
+| POST       | `/api/v1/orders`                                          | Buyer                  | Submit an order; an optional `Idempotency-Key` enables 24-hour replay protection                                                                                                           |
+| GET        | `/api/v1/orders`                                          | Buyer                  | Current user's order history, including invoice availability metadata                                                                                                                      |
+| GET        | `/api/v1/orders/{order_number}`                           | Buyer                  | Single owned order detail                                                                                                                                                                  |
+| POST       | `/api/v1/orders/{order_number}/cancel`                    | Buyer                  | Cancel an owned submitted, approved, or processing order before dispatch, with reason and admin notification                                                                               |
+| GET        | `/api/v1/orders/{order_number}/invoice`                   | Buyer                  | Indefinite authenticated access to an already-generated owned PDF invoice                                                                                                                  |
+| GET        | `/api/v1/invoices/{token}`                                | Public (token)         | Time-limited seven-day invoice download used by SMS/email links                                                                                                                            |
+| GET        | `/api/v1/admin/buyers`                                    | Admin                  | List buyers with spend metrics                                                                                                                                                             |
+| PATCH      | `/api/v1/admin/buyers/{id}/status`                        | Admin + email OTP      | Update buyer status (approve/suspend/disable/reject)                                                                                                                                       |
+| POST / PUT | `/api/v1/admin/catalog`                                   | Admin                  | Catalog sync (legacy bulk upsert)                                                                                                                                                          |
+| GET        | `/api/v1/admin/orders`                                    | Admin                  | All orders with search/filters                                                                                                                                                             |
+| GET        | `/api/v1/admin/orders/{order_id}`                         | Admin                  | Order detail with timeline                                                                                                                                                                 |
+| POST       | `/api/v1/admin/orders/{order_id}/approve`                 | Admin                  | Approve a pending order, store invoice metadata/asset, and queue a signed Text.lk invoice link; download routes render a PDF from persisted order data                                     |
+| POST       | `/api/v1/admin/orders/{order_id}/reject`                  | Admin                  | Reject with structured reason code + custom reason                                                                                                                                         |
+| POST       | `/api/v1/admin/orders/{order_id}/alter`                   | Admin                  | Alter order items (quantity reduction/removal) with structured reason and append-only adjustment history                                                                                   |
+| PATCH      | `/api/v1/admin/orders/{order_id}/status`                  | Admin                  | Advance fulfilment state                                                                                                                                                                   |
+| PUT        | `/api/v1/admin/orders/{order_id}/items`                   | Admin                  | Update line fulfilment quantities                                                                                                                                                          |
+| POST       | `/api/v1/admin/orders/{order_id}/shipment`                | Admin                  | Record shipment                                                                                                                                                                            |
+| POST       | `/api/v1/admin/products`                                  | Admin                  | Create product; stock is optional and defaults to zero                                                                                                                                     |
+| PATCH      | `/api/v1/admin/products/{product_id}`                     | Admin                  | Partial product update                                                                                                                                                                     |
+| PUT        | `/api/v1/admin/products/{product_id}`                     | Admin                  | Full idempotent replace                                                                                                                                                                    |
+| POST       | `/api/v1/admin/products/bulk-upsert`                      | Admin                  | Spreadsheet bulk import (validate-then-execute)                                                                                                                                            |
+| GET        | `/api/v1/admin/products`                                  | Admin                  | Server-paginated product list with search/category/stock/activity filters                                                                                                                  |
+| GET        | `/api/v1/admin/products/{product_id}`                     | Admin                  | Product detail with ordered original/enhanced image metadata                                                                                                                               |
+| PATCH      | `/api/v1/admin/products/{product_id}/status`              | Admin                  | Reversible archive/restore with confirmation and reason                                                                                                                                    |
+| POST       | `/api/v1/admin/upload/product-image`                      | Admin + email OTP      | Compatibility upload for one product image to RustFS (5 MB, JPEG/PNG/WebP/AVIF); new clients use `/product-images`                                                                         |
+| POST       | `/api/v1/admin/upload/product-images/release`             | Admin + email OTP      | Release abandoned staged image uploads                                                                                                                                                     |
+| GET        | `/api/v1/notifications`                                   | Session                | Notifications for the current user, including unread count                                                                                                                                 |
+| PATCH      | `/api/v1/notifications/{notification_id}/read`            | Session                | Mark one as read                                                                                                                                                                           |
+| POST       | `/api/auth/admin/request-otp`                             | Session (Admin)        | Request the Admin Console email OTP                                                                                                                                                        |
+| POST       | `/api/auth/admin/verify-otp`                              | Session (Admin)        | Verify the Admin email OTP and stamp the current session                                                                                                                                   |
+| POST       | `/api/auth/super-admin/request-otp`                       | Session (Super Admin)  | Request OTP email for elevation                                                                                                                                                            |
+| POST       | `/api/auth/super-admin/verify-otp`                        | Session (Super Admin)  | Verify OTP and grant seven-day elevated session access                                                                                                                                     |
+| GET        | `/api/v1/super-admin/users`                               | Super Admin (elevated) | List users with search/filter/pagination                                                                                                                                                   |
+| PATCH      | `/api/v1/super-admin/users/{user_id}/status`              | Super Admin (elevated) | Change user status                                                                                                                                                                         |
+| POST       | `/api/v1/super-admin/users/{user_id}/mfa-reset`           | Super Admin (elevated) | Reset a user's MFA                                                                                                                                                                         |
+| POST       | `/api/v1/super-admin/users/{user_id}/password-reset`      | Super Admin (elevated) | Emergency password reset                                                                                                                                                                   |
+| POST       | `/api/v1/super-admin/users/{user_id}/sessions/revoke`     | Super Admin (elevated) | Revoke all sessions                                                                                                                                                                        |
+| PATCH      | `/api/v1/super-admin/users/{user_id}/role`                | Super Admin (elevated) | Change user role                                                                                                                                                                           |
+| POST       | `/api/v1/super-admin/users/bulk-status`                   | Super Admin (elevated) | Bulk status change                                                                                                                                                                         |
+| GET        | `/api/v1/super-admin/orders`                              | Super Admin (elevated) | List approved/rejected orders eligible for override                                                                                                                                        |
+| POST       | `/api/v1/super-admin/orders/{order_id}/override-decision` | Super Admin (elevated) | Override approved/rejected order                                                                                                                                                           |
+| GET        | `/api/v1/super-admin/database/entities`                   | Super Admin (elevated) | List the fixed registry of safely inspectable entities and capabilities                                                                                                                    |
+| GET        | `/api/v1/super-admin/database/entities/{entity}/records`  | Super Admin (elevated) | Read a bounded, filtered, sorted, redacted record page                                                                                                                                     |
+| GET        | `/api/v1/super-admin/logs`                                | Super Admin (elevated) | Query Loki logs by service/level/query                                                                                                                                                     |
+| GET        | `/api/v1/super-admin/logs/sources`                        | Super Admin (elevated) | List indexed service labels from Loki                                                                                                                                                      |
+| GET        | `/api/v1/super-admin/logs/export`                         | Super Admin (elevated) | Export log query results as JSON/CSV                                                                                                                                                       |
+| GET        | `/api/v1/super-admin/settings`                            | Super Admin (elevated) | Get runtime system settings                                                                                                                                                                |
+| PATCH      | `/api/v1/super-admin/settings`                            | Super Admin (elevated) | Update runtime system settings                                                                                                                                                             |
+| GET        | `/api/v1/super-admin/audit-logs`                          | Super Admin (elevated) | Combined audit logs                                                                                                                                                                        |
+| GET        | `/api/v1/super-admin/audit-logs/export`                   | Super Admin (elevated) | Export audit logs as CSV                                                                                                                                                                   |
+| GET        | `/api/v1/super-admin/system/health`                       | Super Admin (elevated) | Independent bounded dependency checks                                                                                                                                                      |
+| GET        | `/api/v1/super-admin/cockpit/summary`                     | Super Admin (elevated) | Bounded UTC-period cockpit summary for business, order flow, inventory, communications, operations, health, security, and recent activity; commercial averages are selected-period scoped  |
+| POST       | `/api/v1/super-admin/maintenance/outbox/retry`            | Super Admin (elevated) | Audited retry of terminal email and SMS outbox entries                                                                                                                                     |
+| GET        | `/api/v1/admin/media`                                     | Admin                  | Paginated image-only media library; invoice PDFs and other non-images are excluded                                                                                                         |
+| POST       | `/api/v1/admin/media/upload`                              | Admin                  | Upload up to 20 validated JPEG, PNG, WebP, or AVIF assets                                                                                                                                  |
+| GET        | `/api/v1/admin/media/{id}`                                | Admin                  | Read media asset metadata, enhancement state, and catalog usage                                                                                                                            |
+| PATCH      | `/api/v1/admin/media/{id}`                                | Admin                  | Update media asset title and alt text                                                                                                                                                      |
+| DELETE     | `/api/v1/admin/media/{id}`                                | Admin                  | Delete an unused media asset and purge stored objects                                                                                                                                      |
+| POST       | `/api/v1/admin/media/{id}/enhance`                        | Admin                  | Queue a durable Gemini enhancement job for a media asset                                                                                                                                   |
+| POST       | `/api/v1/admin/media/{id}/enhance/apply`                  | Admin                  | Approve a ready enhancement candidate or revert to original                                                                                                                                |
+| GET        | `/api/v1/admin/categories`                                | Admin                  | List configurable product categories                                                                                                                                                       |
+| POST       | `/api/v1/admin/categories`                                | Admin                  | Create a configurable product category                                                                                                                                                     |
+| PATCH      | `/api/v1/admin/categories/{category_id}`                  | Admin                  | Rename, reorder, enable, or disable a category                                                                                                                                             |
+| GET        | `/api/v1/admin/products/sku-availability`                 | Admin                  | Debounced SKU uniqueness check                                                                                                                                                             |
+| GET        | `/api/v1/admin/business-content`                          | Admin                  | Read audited customer-facing business content, including promotional banner settings                                                                                                       |
+| PATCH      | `/api/v1/admin/business-content`                          | Admin                  | Update business content and promotional banner settings with an audited reason                                                                                                             |
+| POST       | `/api/v1/admin/business-content/broadcast`                | Admin                  | Create in-app notifications for all active buyers and enqueue the selected campaign channels                                                                                               |
+| GET        | `/api/v1/system/logs/{correlation_id}`                    | Super Admin (elevated) | Reconstruct one request by correlation ID                                                                                                                                                  |
 
 ## Database Schema
 
@@ -392,6 +395,7 @@ cp .env.example .env
 ```
 
 Edit `.env` and set all required values. At minimum you need:
+
 - `DB_PASSWORD` – PostgreSQL password
 - `BETTER_AUTH_SECRET` – Auth-service encryption/signing secret
 - `AUTH_BASE_URL` / `AUTH_JWT_ISSUER` – Public `https://api.${BASE_DOMAIN}` URL used by auth links and JWT validation in production
@@ -424,12 +428,12 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 
 ### 4. Access the application
 
-| Service | URL |
-|---------|-----|
-| Buyer Portal (Nginx) | http://localhost:8080 |
+| Service               | URL                                                       |
+| --------------------- | --------------------------------------------------------- |
+| Buyer Portal (Nginx)  | http://localhost:8080                                     |
 | Admin Console (Nginx) | http://localhost:8080 (with Host header: admin.localhost) |
-| Backend API | http://localhost:8000 |
-| API docs (Swagger) | http://localhost:8000/docs |
+| Backend API           | http://localhost:8000                                     |
+| API docs (Swagger)    | http://localhost:8000/docs                                |
 
 ### Observability stack
 
@@ -503,17 +507,22 @@ python -m pip install -r backend/requirements-test.txt
 
 Run `npm run test` for the fast unit, component, typecheck, and backend suite. The production gate commands are:
 
-| Command | Purpose |
-|---------|---------|
-| `npm run check:docs` | Validate every tracked Markdown file, links, documentation-index coverage, portable paths, and migration-head references |
-| `npm run check:api-contract` | Regenerate the shared OpenAPI client and fail if committed types drift |
-| `npm run test:integration` | Build an isolated PostgreSQL test stack, apply every Alembic migration, and run transactional/concurrency tests |
-| `npm run test:e2e` | Start PostgreSQL, Mailpit, Better Auth, and FastAPI test services and run all Playwright journeys |
-| `npm run test:e2e:blocking` | Run blocking smoke/regression Playwright journeys, excluding quarantine-tagged tests |
-| `npm run test:e2e:quarantine` | Run quarantine-tagged Playwright tests as a warn-only diagnostic suite |
-| `npm run test:coverage` | Enforce global service floors plus 80% executable changed-line coverage against `origin/main` |
-| `npm run test:ci` | Run documentation checks, build, coverage, PostgreSQL integration, and the blocking Chromium browser gate |
-| `npm run test:operational` | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records |
+| Command                                     | Purpose                                                                                                                                                                                                          |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check:docs`                        | Validate every tracked Markdown file, links, documentation-index coverage, portable paths, and migration-head references                                                                                         |
+| `npm run check:api-contract`                | Regenerate the shared OpenAPI client and fail if committed types drift                                                                                                                                           |
+| `npm run check:agent`                       | Run fast agent safety checks, intentional lint-violation tests, syntax checks, and E2E TypeScript compilation                                                                                                    |
+| `npm run check:phase`                       | Run the full modernization quality gate: formatting, ESLint, Ruff, Pyright, workspace typechecks, docs, API contract, and localization checks                                                                    |
+| `npm run format:check`                      | Verify the repository-owned Prettier policy                                                                                                                                                                      |
+| `npm run lint:ts` / `npm run lint:py`       | Run central TypeScript ESLint and Python Ruff checks                                                                                                                                                             |
+| `npm run typecheck:py`                      | Run the gradual repository Pyright profile                                                                                                                                                                       |
+| `npm run test:integration`                  | Build an isolated PostgreSQL test stack, apply every Alembic migration, and run transactional/concurrency tests                                                                                                  |
+| `npm run test:e2e`                          | Start PostgreSQL, Mailpit, Better Auth, and FastAPI test services and run all Playwright journeys                                                                                                                |
+| `npm run test:e2e:blocking`                 | Run blocking smoke/regression Playwright journeys, excluding quarantine-tagged tests                                                                                                                             |
+| `npm run test:e2e:quarantine`               | Run quarantine-tagged Playwright tests as a warn-only diagnostic suite                                                                                                                                           |
+| `npm run test:coverage`                     | Enforce global service floors plus 80% executable changed-line coverage against `origin/main`                                                                                                                    |
+| `npm run test:ci`                           | Run documentation checks, build, coverage, PostgreSQL integration, and the blocking Chromium browser gate                                                                                                        |
+| `npm run test:operational`                  | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records                                                                                                                |
 | `npm run diagnose -- --correlation-id <id>` | Print a read-only sanitized health, Compose, migration, entity, and focused-log diagnostic snapshot; trusted automation may use the production-only fixed-schema incident mode documented in `docs/DEBUGGING.md` |
 
 Super Admin release checks are part of the same local gate. They cover the
@@ -580,6 +589,7 @@ docker compose --profile certificates run --rm certbot certonly \
 ```
 
 Place certificates in `nginx/ssl/`:
+
 ```bash
 cp nginx/letsencrypt/live/your-domain.com/fullchain.pem nginx/ssl/
 cp nginx/letsencrypt/live/your-domain.com/privkey.pem nginx/ssl/
@@ -592,6 +602,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 Production overrides:
+
 - PostgreSQL port hidden from external access
 - Backend runs with 4 Uvicorn workers via `fastapi run`
 - Nginx builds all three SPA frontends in a multi-stage build and serves them with SSL
@@ -656,98 +667,103 @@ Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERAT
 
 ## Scripts
 
-| Command | Description |
-|---------|-------------|
-| `docker compose --profile seed run --rm seed` | Seed database with admin + optional demo data |
-| `docker compose exec app alembic upgrade head` | Run pending database migrations |
-| `docker compose exec app alembic downgrade -1` | Roll back the last migration |
-| `npm run build` | Build all services (three frontends, backend, auth-service) |
-| `npm run check:docs` | Validate the complete tracked Markdown set and current migration-head ownership |
-| `npm run check:api-contract` | Verify generated TypeScript API types match `docs/openapi.json` |
-| `npm run test` | Run backend pytest, buyer/admin/super-admin frontend checks, and auth checks |
-| `npm run test:integration` | Run real-PostgreSQL migration, race, rollback, import, and Unicode tests |
-| `npm run test:e2e` | Run isolated cross-service authentication and Playwright journeys |
-| `npm run test:e2e:blocking` | Run blocking smoke/regression Playwright journeys |
-| `npm run test:e2e:quarantine` | Run warn-only quarantine-tagged Playwright tests |
-| `npm run test:coverage` | Enforce service and changed-line coverage floors |
-| `npm run test:ci` | Run the complete local release gate, including documentation checks |
-| `npm run test:operational` | Execute the PostgreSQL backup/restore drill; exercises the test RustFS bucket and reference checks when Docker is available |
-| `npm run storage:health` | Record root-disk and dedicated CI-cache health and send a transition/recovery alert when configured |
-| `npm run storage:cleanup` | Run the guarded cleanup limited to the dedicated AlphaTrade CI Docker daemon and deployment source-backup retention |
-| `npm run backup:postgres` | Create an encrypted historical PostgreSQL archive and `rclone copy` it off-host (`scripts/backup-postgres-archive.sh`) |
-| `npm run backup:media` | Recent append-preserving RustFS → SharePoint copy (`--max-age 48h --no-traverse`) |
-| `npm run backup:media:reconcile` | Full append-preserving RustFS → SharePoint reconcile without an age filter |
-| `npm run backup:verify` | One-way `rclone check --one-way --size-only` for the media bucket |
-| `npm run backup:verify:media-references` | Verify database image references resolve to objects in RustFS (`scripts/verify-media-references.py`) |
-| `npm run backup:health` | Fail when required backup status files are stale (`scripts/check-backup-health.py`) |
-| `npm run build:buyers-frontend` | Build the buyer SPA through the pnpm workspace |
-| `npm run build:admin-frontend` | Build the Admin Console SPA through the pnpm workspace |
-| `npm run build:super-admin-frontend` | Build the Super Admin SPA through the pnpm workspace |
-| `npm run db:seed` | Seed PostgreSQL via `scripts/seed-db.py` |
-| `PYTHONPATH=backend python3 scripts/export_openapi.py` | Regenerate OpenAPI spec |
-| `python3 scripts/sync_media_assets.py` | Synchronize media library assets with RustFS storage |
+| Command                                                | Description                                                                                                                 |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose --profile seed run --rm seed`          | Seed database with admin + optional demo data                                                                               |
+| `docker compose exec app alembic upgrade head`         | Run pending database migrations                                                                                             |
+| `docker compose exec app alembic downgrade -1`         | Roll back the last migration                                                                                                |
+| `npm run build`                                        | Build all services (three frontends, backend, auth-service)                                                                 |
+| `npm run check:docs`                                   | Validate the complete tracked Markdown set and current migration-head ownership                                             |
+| `npm run check:api-contract`                           | Verify generated TypeScript API types match `docs/openapi.json`                                                             |
+| `npm run check:agent`                                  | Run fast agent safety, syntax, compile, and intentional tooling-violation checks                                            |
+| `npm run check:phase`                                  | Run the full modernization quality gate before a phase is accepted                                                          |
+| `npm run format:check`                                 | Verify repository-owned Prettier formatting                                                                                 |
+| `npm run lint:ts` / `npm run lint:py`                  | Run central ESLint and Ruff lint checks                                                                                     |
+| `npm run typecheck:py`                                 | Run the gradual Pyright profile                                                                                             |
+| `npm run test`                                         | Run backend pytest, buyer/admin/super-admin frontend checks, and auth checks                                                |
+| `npm run test:integration`                             | Run real-PostgreSQL migration, race, rollback, import, and Unicode tests                                                    |
+| `npm run test:e2e`                                     | Run isolated cross-service authentication and Playwright journeys                                                           |
+| `npm run test:e2e:blocking`                            | Run blocking smoke/regression Playwright journeys                                                                           |
+| `npm run test:e2e:quarantine`                          | Run warn-only quarantine-tagged Playwright tests                                                                            |
+| `npm run test:coverage`                                | Enforce service and changed-line coverage floors                                                                            |
+| `npm run test:ci`                                      | Run the complete local release gate, including documentation checks                                                         |
+| `npm run test:operational`                             | Execute the PostgreSQL backup/restore drill; exercises the test RustFS bucket and reference checks when Docker is available |
+| `npm run storage:health`                               | Record root-disk and dedicated CI-cache health and send a transition/recovery alert when configured                         |
+| `npm run storage:cleanup`                              | Run the guarded cleanup limited to the dedicated AlphaTrade CI Docker daemon and deployment source-backup retention         |
+| `npm run backup:postgres`                              | Create an encrypted historical PostgreSQL archive and `rclone copy` it off-host (`scripts/backup-postgres-archive.sh`)      |
+| `npm run backup:media`                                 | Recent append-preserving RustFS → SharePoint copy (`--max-age 48h --no-traverse`)                                           |
+| `npm run backup:media:reconcile`                       | Full append-preserving RustFS → SharePoint reconcile without an age filter                                                  |
+| `npm run backup:verify`                                | One-way `rclone check --one-way --size-only` for the media bucket                                                           |
+| `npm run backup:verify:media-references`               | Verify database image references resolve to objects in RustFS (`scripts/verify-media-references.py`)                        |
+| `npm run backup:health`                                | Fail when required backup status files are stale (`scripts/check-backup-health.py`)                                         |
+| `npm run build:buyers-frontend`                        | Build the buyer SPA through the pnpm workspace                                                                              |
+| `npm run build:admin-frontend`                         | Build the Admin Console SPA through the pnpm workspace                                                                      |
+| `npm run build:super-admin-frontend`                   | Build the Super Admin SPA through the pnpm workspace                                                                        |
+| `npm run db:seed`                                      | Seed PostgreSQL via `scripts/seed-db.py`                                                                                    |
+| `PYTHONPATH=backend python3 scripts/export_openapi.py` | Regenerate OpenAPI spec                                                                                                     |
+| `python3 scripts/sync_media_assets.py`                 | Synchronize media library assets with RustFS storage                                                                        |
 
 ## Environment Variables
 
 See [`.env.example`](.env.example) for the full list. Key variables:
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `ENVIRONMENT` | Runtime environment | `development` |
-| `BASE_DOMAIN` | Base domain for all subdomains | `localhost` |
-| `PORTAL_DOMAIN` | Primary portal domain | `${BASE_DOMAIN}` |
-| `DB_PASSWORD` | PostgreSQL password | `alphatrade` (dev) |
-| `DATABASE_URL` | Async connection string | Auto-constructed |
-| `DATABASE_POOL_TIMEOUT_SECONDS` / `DATABASE_CONNECT_TIMEOUT_SECONDS` / `DATABASE_COMMAND_TIMEOUT_SECONDS` | Bounded database acquisition, connection, and command deadlines | `10` / `10` / `30` |
-| `HEALTH_DATABASE_TIMEOUT_SECONDS` / `HEALTH_AUTH_TIMEOUT_SECONDS` | Readiness-probe dependency deadlines | `3` / `3` |
-| `BETTER_AUTH_SECRET` | Better Auth secret | – |
-| `AUTH_BASE_URL` | Public auth/link URL | – |
-| `AUTH_JWKS_URL` | JWKS URL used by FastAPI | Internal `http://auth-service:3000/api/auth/jwks` in local Compose; public `https://api.${BASE_DOMAIN}/api/auth/jwks` in production |
-| `AUTH_JWT_ISSUER` | JWT `iss` claim | `https://api.${BASE_DOMAIN}` |
-| `AUTH_JWT_AUDIENCE` | JWT `aud` claim | `alpha-trade-fastapi` |
-| `AUTH_TRUSTED_ORIGINS` | Better Auth CORS/CSRF allow-list | `http://localhost:5173,http://localhost:8080` |
-| `AUTH_SERVICE_URL` | Internal auth-service URL | `http://auth-service:3000` |
-| `INTERNAL_MAIL_TOKEN` | Internal mail API token | – |
-| `INTERNAL_AUTH_ADMIN_TOKEN` | Internal auth-service admin token (session revocation, MFA reset, password reset) | – |
-| `MAIL_PROVIDER` | Centralized auth-service mail transport (`usesend`, `resend`, or `smtp`) | `smtp` in source defaults; production sets `usesend` |
-| `RESEND_API_KEY` | Resend HTTPS API secret, required when `MAIL_PROVIDER=resend` | – |
-| `RESEND_API_BASE_URL` | Resend API origin | `https://api.resend.com` |
-| `USESEND_API_KEY` | UseSend API secret, required when `MAIL_PROVIDER=usesend` | – |
-| `USESEND_API_BASE_URL` | UseSend API origin | `https://mailserver.quadrate.lk/api/v1` |
-| `USESEND_FROM` | Approved Microsoft 365 mailbox or alias | `mail@alphatradecentre.com` |
-| `MAIL_FALLBACK_PROVIDER` | Fallback transport (`disabled`, `smtp`, or `resend`) | `smtp` |
-| `MAIL_REQUEST_TIMEOUT_MS` | Outbound mail API timeout | `10000` |
-| `SMTP_PASSWORD` | SMTP fallback secret, used only when `MAIL_PROVIDER=smtp` | – |
-| `SMS_PROVIDER` | SMS transport (`textlk` or `disabled`) | `disabled` |
-| `TEXTLK_API_TOKEN` / `TEXTLK_SENDER_ID` | Server-only Text.lk credential and approved sender ID | – |
-| `SMS_REQUEST_TIMEOUT_MS` | Text.lk request deadline | `10000` |
-| `CORS_ORIGINS` | Allowed CORS origins | `http://localhost:5173,http://localhost:8080` |
-| `SEED_ADMIN_EMAIL` | Initial admin email | – |
-| `SEED_ADMIN_PASSWORD` | Initial admin password | – |
-| `SEED_INCLUDE_DEMO_DATA` | Seed demo products/buyers | `false` |
-| `SEED_SUPER_ADMIN_EMAIL` | Initial super admin email | – |
-| `SEED_SUPER_ADMIN_PASSWORD` | Initial super admin password | – |
-| `SEED_SUPER_ADMIN_NAME` | Initial super admin display name | `Super Administrator` |
-| `SEED_SUPER_ADMIN_BUSINESS` | Initial super admin business name | `ALPHA TRADE CENTRE` |
-| `VITE_API_URL` | Frontend API override; production defaults to same-origin `/api`, while the direct API host remains available for operations | `/api` |
-| `VITE_BASE_DOMAIN` | Frontend base domain for cross-portal links | `${BASE_DOMAIN}` |
-| `RUSTFS_ACCESS_KEY` | RustFS S3 access key | `alphatrade` |
-| `RUSTFS_SECRET_KEY` | RustFS S3 secret key | – |
-| `RUSTFS_BUCKET` | Object storage bucket name | `products` |
-| `FEEDBACK_STORAGE_BUCKET` | Private object-storage bucket for feedback artifacts; must differ from `RUSTFS_BUCKET` | `feedback-private` |
-| `FEEDBACK_NOTIFICATION_EMAIL` | Internal mailbox for feedback outbox notifications | – |
-| `FEEDBACK_DIAGNOSTICS_MAX_BYTES` | Maximum canonical diagnostics payload | `262144` |
-| `FEEDBACK_ARTIFACT_ORPHAN_AGE_HOURS` / `FEEDBACK_ARTIFACT_CLEANUP_BATCH_SIZE` | Age threshold and bounded deletion batch for unreferenced feedback artifacts | `24` / `100` |
-| `FEEDBACK_ARTIFACT_CLEANUP_INTERVAL_SECONDS` | Feedback artifact reconciliation interval | `3600` |
-| `FEEDBACK_ARTIFACT_RETENTION_DAYS` | Maximum private feedback artifact retention | `14` |
-| `RUSTFS_ENDPOINT` | Internal S3 API URL | `http://rustfs:9000` |
-| `RUSTFS_PUBLIC_URL` | Public CDN base URL | `http://localhost:9000` |
-| `OBJECT_STORAGE_CONNECT_TIMEOUT_SECONDS` / `OBJECT_STORAGE_READ_TIMEOUT_SECONDS` | RustFS/S3 connection and response deadlines | `5` / `15` |
-| `OBJECT_STORAGE_MAX_ATTEMPTS` | Bounded storage SDK attempts | `2` |
-| `INVOICE_SIGNING_SECRET` | Dedicated secret for seven-day public invoice tokens; production requires at least 32 characters | – |
-| `GEMINI_API_KEY` | Server-only image enhancement credential | – |
-| `GEMINI_MODEL` / `GEMINI_ALLOWED_MODELS` | Default and allowlisted image-editing models; cost-optimized default is `gemini-3.1-flash-lite-image`, with standard Flash retained only as an explicit rollback option | Flash Lite / Flash Lite + Flash |
-| `GEMINI_BATCH_ENABLED` | Use the discounted asynchronous Batch API for queued product and Media Gallery enhancements | `true` |
-| `GEMINI_BATCH_POLL_INTERVAL_SECONDS` / `GEMINI_BATCH_MAX_AGE_HOURS` | Restart-safe provider-job polling cadence and terminal age guard | `30` / `26` |
-| `GEMINI_INPUT_MAX_DIMENSION` / `GEMINI_OUTPUT_SIZE` | Maximum provider input dimension and stored square WebP dimension; Flash Lite output is explicitly 1K | `1024` / `1024` |
-| `RELEASE_SHA` / `DEPLOYED_AT` | Immutable release identity written by deployment automation | `unknown` outside deployment |
+| Variable                                                                                                  | Description                                                                                                                                                             | Default                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `ENVIRONMENT`                                                                                             | Runtime environment                                                                                                                                                     | `development`                                                                                                                       |
+| `BASE_DOMAIN`                                                                                             | Base domain for all subdomains                                                                                                                                          | `localhost`                                                                                                                         |
+| `PORTAL_DOMAIN`                                                                                           | Primary portal domain                                                                                                                                                   | `${BASE_DOMAIN}`                                                                                                                    |
+| `DB_PASSWORD`                                                                                             | PostgreSQL password                                                                                                                                                     | `alphatrade` (dev)                                                                                                                  |
+| `DATABASE_URL`                                                                                            | Async connection string                                                                                                                                                 | Auto-constructed                                                                                                                    |
+| `DATABASE_POOL_TIMEOUT_SECONDS` / `DATABASE_CONNECT_TIMEOUT_SECONDS` / `DATABASE_COMMAND_TIMEOUT_SECONDS` | Bounded database acquisition, connection, and command deadlines                                                                                                         | `10` / `10` / `30`                                                                                                                  |
+| `HEALTH_DATABASE_TIMEOUT_SECONDS` / `HEALTH_AUTH_TIMEOUT_SECONDS`                                         | Readiness-probe dependency deadlines                                                                                                                                    | `3` / `3`                                                                                                                           |
+| `BETTER_AUTH_SECRET`                                                                                      | Better Auth secret                                                                                                                                                      | –                                                                                                                                   |
+| `AUTH_BASE_URL`                                                                                           | Public auth/link URL                                                                                                                                                    | –                                                                                                                                   |
+| `AUTH_JWKS_URL`                                                                                           | JWKS URL used by FastAPI                                                                                                                                                | Internal `http://auth-service:3000/api/auth/jwks` in local Compose; public `https://api.${BASE_DOMAIN}/api/auth/jwks` in production |
+| `AUTH_JWT_ISSUER`                                                                                         | JWT `iss` claim                                                                                                                                                         | `https://api.${BASE_DOMAIN}`                                                                                                        |
+| `AUTH_JWT_AUDIENCE`                                                                                       | JWT `aud` claim                                                                                                                                                         | `alpha-trade-fastapi`                                                                                                               |
+| `AUTH_TRUSTED_ORIGINS`                                                                                    | Better Auth CORS/CSRF allow-list                                                                                                                                        | `http://localhost:5173,http://localhost:8080`                                                                                       |
+| `AUTH_SERVICE_URL`                                                                                        | Internal auth-service URL                                                                                                                                               | `http://auth-service:3000`                                                                                                          |
+| `INTERNAL_MAIL_TOKEN`                                                                                     | Internal mail API token                                                                                                                                                 | –                                                                                                                                   |
+| `INTERNAL_AUTH_ADMIN_TOKEN`                                                                               | Internal auth-service admin token (session revocation, MFA reset, password reset)                                                                                       | –                                                                                                                                   |
+| `MAIL_PROVIDER`                                                                                           | Centralized auth-service mail transport (`usesend`, `resend`, or `smtp`)                                                                                                | `smtp` in source defaults; production sets `usesend`                                                                                |
+| `RESEND_API_KEY`                                                                                          | Resend HTTPS API secret, required when `MAIL_PROVIDER=resend`                                                                                                           | –                                                                                                                                   |
+| `RESEND_API_BASE_URL`                                                                                     | Resend API origin                                                                                                                                                       | `https://api.resend.com`                                                                                                            |
+| `USESEND_API_KEY`                                                                                         | UseSend API secret, required when `MAIL_PROVIDER=usesend`                                                                                                               | –                                                                                                                                   |
+| `USESEND_API_BASE_URL`                                                                                    | UseSend API origin                                                                                                                                                      | `https://mailserver.quadrate.lk/api/v1`                                                                                             |
+| `USESEND_FROM`                                                                                            | Approved Microsoft 365 mailbox or alias                                                                                                                                 | `mail@alphatradecentre.com`                                                                                                         |
+| `MAIL_FALLBACK_PROVIDER`                                                                                  | Fallback transport (`disabled`, `smtp`, or `resend`)                                                                                                                    | `smtp`                                                                                                                              |
+| `MAIL_REQUEST_TIMEOUT_MS`                                                                                 | Outbound mail API timeout                                                                                                                                               | `10000`                                                                                                                             |
+| `SMTP_PASSWORD`                                                                                           | SMTP fallback secret, used only when `MAIL_PROVIDER=smtp`                                                                                                               | –                                                                                                                                   |
+| `SMS_PROVIDER`                                                                                            | SMS transport (`textlk` or `disabled`)                                                                                                                                  | `disabled`                                                                                                                          |
+| `TEXTLK_API_TOKEN` / `TEXTLK_SENDER_ID`                                                                   | Server-only Text.lk credential and approved sender ID                                                                                                                   | –                                                                                                                                   |
+| `SMS_REQUEST_TIMEOUT_MS`                                                                                  | Text.lk request deadline                                                                                                                                                | `10000`                                                                                                                             |
+| `CORS_ORIGINS`                                                                                            | Allowed CORS origins                                                                                                                                                    | `http://localhost:5173,http://localhost:8080`                                                                                       |
+| `SEED_ADMIN_EMAIL`                                                                                        | Initial admin email                                                                                                                                                     | –                                                                                                                                   |
+| `SEED_ADMIN_PASSWORD`                                                                                     | Initial admin password                                                                                                                                                  | –                                                                                                                                   |
+| `SEED_INCLUDE_DEMO_DATA`                                                                                  | Seed demo products/buyers                                                                                                                                               | `false`                                                                                                                             |
+| `SEED_SUPER_ADMIN_EMAIL`                                                                                  | Initial super admin email                                                                                                                                               | –                                                                                                                                   |
+| `SEED_SUPER_ADMIN_PASSWORD`                                                                               | Initial super admin password                                                                                                                                            | –                                                                                                                                   |
+| `SEED_SUPER_ADMIN_NAME`                                                                                   | Initial super admin display name                                                                                                                                        | `Super Administrator`                                                                                                               |
+| `SEED_SUPER_ADMIN_BUSINESS`                                                                               | Initial super admin business name                                                                                                                                       | `ALPHA TRADE CENTRE`                                                                                                                |
+| `VITE_API_URL`                                                                                            | Frontend API override; production defaults to same-origin `/api`, while the direct API host remains available for operations                                            | `/api`                                                                                                                              |
+| `VITE_BASE_DOMAIN`                                                                                        | Frontend base domain for cross-portal links                                                                                                                             | `${BASE_DOMAIN}`                                                                                                                    |
+| `RUSTFS_ACCESS_KEY`                                                                                       | RustFS S3 access key                                                                                                                                                    | `alphatrade`                                                                                                                        |
+| `RUSTFS_SECRET_KEY`                                                                                       | RustFS S3 secret key                                                                                                                                                    | –                                                                                                                                   |
+| `RUSTFS_BUCKET`                                                                                           | Object storage bucket name                                                                                                                                              | `products`                                                                                                                          |
+| `FEEDBACK_STORAGE_BUCKET`                                                                                 | Private object-storage bucket for feedback artifacts; must differ from `RUSTFS_BUCKET`                                                                                  | `feedback-private`                                                                                                                  |
+| `FEEDBACK_NOTIFICATION_EMAIL`                                                                             | Internal mailbox for feedback outbox notifications                                                                                                                      | –                                                                                                                                   |
+| `FEEDBACK_DIAGNOSTICS_MAX_BYTES`                                                                          | Maximum canonical diagnostics payload                                                                                                                                   | `262144`                                                                                                                            |
+| `FEEDBACK_ARTIFACT_ORPHAN_AGE_HOURS` / `FEEDBACK_ARTIFACT_CLEANUP_BATCH_SIZE`                             | Age threshold and bounded deletion batch for unreferenced feedback artifacts                                                                                            | `24` / `100`                                                                                                                        |
+| `FEEDBACK_ARTIFACT_CLEANUP_INTERVAL_SECONDS`                                                              | Feedback artifact reconciliation interval                                                                                                                               | `3600`                                                                                                                              |
+| `FEEDBACK_ARTIFACT_RETENTION_DAYS`                                                                        | Maximum private feedback artifact retention                                                                                                                             | `14`                                                                                                                                |
+| `RUSTFS_ENDPOINT`                                                                                         | Internal S3 API URL                                                                                                                                                     | `http://rustfs:9000`                                                                                                                |
+| `RUSTFS_PUBLIC_URL`                                                                                       | Public CDN base URL                                                                                                                                                     | `http://localhost:9000`                                                                                                             |
+| `OBJECT_STORAGE_CONNECT_TIMEOUT_SECONDS` / `OBJECT_STORAGE_READ_TIMEOUT_SECONDS`                          | RustFS/S3 connection and response deadlines                                                                                                                             | `5` / `15`                                                                                                                          |
+| `OBJECT_STORAGE_MAX_ATTEMPTS`                                                                             | Bounded storage SDK attempts                                                                                                                                            | `2`                                                                                                                                 |
+| `INVOICE_SIGNING_SECRET`                                                                                  | Dedicated secret for seven-day public invoice tokens; production requires at least 32 characters                                                                        | –                                                                                                                                   |
+| `GEMINI_API_KEY`                                                                                          | Server-only image enhancement credential                                                                                                                                | –                                                                                                                                   |
+| `GEMINI_MODEL` / `GEMINI_ALLOWED_MODELS`                                                                  | Default and allowlisted image-editing models; cost-optimized default is `gemini-3.1-flash-lite-image`, with standard Flash retained only as an explicit rollback option | Flash Lite / Flash Lite + Flash                                                                                                     |
+| `GEMINI_BATCH_ENABLED`                                                                                    | Use the discounted asynchronous Batch API for queued product and Media Gallery enhancements                                                                             | `true`                                                                                                                              |
+| `GEMINI_BATCH_POLL_INTERVAL_SECONDS` / `GEMINI_BATCH_MAX_AGE_HOURS`                                       | Restart-safe provider-job polling cadence and terminal age guard                                                                                                        | `30` / `26`                                                                                                                         |
+| `GEMINI_INPUT_MAX_DIMENSION` / `GEMINI_OUTPUT_SIZE`                                                       | Maximum provider input dimension and stored square WebP dimension; Flash Lite output is explicitly 1K                                                                   | `1024` / `1024`                                                                                                                     |
+| `RELEASE_SHA` / `DEPLOYED_AT`                                                                             | Immutable release identity written by deployment automation                                                                                                             | `unknown` outside deployment                                                                                                        |

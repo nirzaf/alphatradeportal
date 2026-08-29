@@ -3,10 +3,10 @@
 Revision ID: 025_reliability_invariants
 Revises: 024_communication_ledger
 """
+
 from typing import Sequence, Union
 
 from alembic import op
-
 
 revision: str = "025_reliability_invariants"
 down_revision: Union[str, None] = "024_communication_ledger"

@@ -19,7 +19,15 @@ describe("IconButton", () => {
   });
 
   it("prevents activation while pending and keeps the pending label available", () => {
-    render(<IconButton label="Refresh data" icon={<RefreshCw />} pending pendingLabel="Refreshing…" onClick={() => undefined} />);
+    render(
+      <IconButton
+        label="Refresh data"
+        icon={<RefreshCw />}
+        pending
+        pendingLabel="Refreshing…"
+        onClick={() => undefined}
+      />,
+    );
     const button = screen.getByRole("button", { name: "Refresh data" });
 
     expect((button as HTMLButtonElement).disabled).toBe(true);

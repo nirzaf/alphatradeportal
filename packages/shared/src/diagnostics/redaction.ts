@@ -1,10 +1,12 @@
 const jwt = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
-const secret = /bearer\s+[A-Za-z0-9._~+/=-]+|(?:password|token|secret|otp|authorization|cookie)\s*[:=]\s*["']?[^,\s}\\"']+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\d)(?:\+?94|0)7\d{8}(?!\d)/gi;
+const secret =
+  /bearer\s+[A-Za-z0-9._~+/=-]+|(?:password|token|secret|otp|authorization|cookie)\s*[:=]\s*["']?[^,\s}\\"']+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\d)(?:\+?94|0)7\d{8}(?!\d)/gi;
 const url = /https?:\/\/[^\s"'<>]+/gi;
 const relativeUrl = /([^\s"'<>?#]+)[?#][^\s"'<>]*/g;
 
 export function redactDiagnosticText(value: unknown, limit = 8000): string {
-  return String(value ?? "").slice(0, limit)
+  return String(value ?? "")
+    .slice(0, limit)
     .replace(jwt, "[REDACTED]")
     .replace(secret, "[REDACTED]")
     .replace(url, (candidate) => {

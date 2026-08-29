@@ -38,7 +38,7 @@ export function StatusBadge({
       className={cn(
         "inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full border tracking-wide select-none",
         variantStyles[status],
-        className
+        className,
       )}
       {...props}
     >
@@ -57,12 +57,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: "brand" | "success" | "warning" | "error" | "neutral" | "sale";
 }
 
-export function Badge({
-  variant = "brand",
-  children,
-  className,
-  ...props
-}: BadgeProps) {
+export function Badge({ variant = "brand", children, className, ...props }: BadgeProps) {
   const variantStyles = {
     brand: "bg-brand-soft text-brand-dark border-brand/20",
     success: "bg-success-soft text-success-text border-success/20",
@@ -77,7 +72,7 @@ export function Badge({
       className={cn(
         "inline-flex items-center px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wider rounded-md border select-none",
         variantStyles[variant],
-        className
+        className,
       )}
       {...props}
     >

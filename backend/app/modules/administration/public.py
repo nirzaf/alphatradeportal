@@ -1,19 +1,6 @@
 """Public façade for the administration module."""
-from app.platform.auth.access import (
-    RecentSuperAdmin,
-    SuperAdmin,
-    require_recent_super_admin,
-    require_super_admin,
-)
-from app.platform.auth.admin_client import (
-    AuthAdminServiceError,
-    AuthAuditLog,
-    invoke as auth_invoke,
-    revoke_sessions_batch,
-)
+
 from app.modules.administration.database_inspector import get_entity, inspect_records, list_entities
-from app.platform.observability.audit import AuditEvent, record_event
-from app.modules.reporting.public import RetentionSnapshot
 from app.modules.administration.runtime_settings import (
     DEFAULT_ENHANCEMENT_PROMPT,
     SETTING_DEFAULTS,
@@ -24,6 +11,22 @@ from app.modules.administration.runtime_settings import (
     get_gemini_api_key,
     get_values,
 )
+from app.modules.reporting.public import RetentionSnapshot
+from app.platform.auth.access import (
+    RecentSuperAdmin,
+    SuperAdmin,
+    require_recent_super_admin,
+    require_super_admin,
+)
+from app.platform.auth.admin_client import (
+    AuthAdminServiceError,
+    AuthAuditLog,
+    revoke_sessions_batch,
+)
+from app.platform.auth.admin_client import (
+    invoke as auth_invoke,
+)
+from app.platform.observability.audit import AuditEvent, record_event
 
 __all__ = [
     "AuditEvent",

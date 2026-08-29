@@ -103,7 +103,9 @@ class ImageEnhancementAuditItemOut(BaseModel):
     model_verification_status: Literal["pending", "verified", "unverified", "mismatch"] = Field(
         alias="modelVerificationStatus"
     )
-    model_verification_methods: list[str] = Field(default_factory=list, alias="modelVerificationMethods")
+    model_verification_methods: list[str] = Field(
+        default_factory=list, alias="modelVerificationMethods"
+    )
     status: str
     attempts: int
     last_error: str | None = Field(default=None, alias="lastError")

@@ -25,14 +25,18 @@ async def cleanup_mail_transaction_events(
     cutoff = effective_now - timedelta(days=retention_days)
     limit = max(1, batch_size)
     event_ids = (
-        await db.execute(
-            select(MailTransactionEvent.id)
-            .where(MailTransactionEvent.occurred_at < cutoff)
-            .order_by(MailTransactionEvent.id)
-            .limit(limit)
-            .with_for_update(skip_locked=True)
+        (
+            await db.execute(
+                select(MailTransactionEvent.id)
+                .where(MailTransactionEvent.occurred_at < cutoff)
+                .order_by(MailTransactionEvent.id)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     if not event_ids:
         return 0
 

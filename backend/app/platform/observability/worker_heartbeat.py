@@ -5,6 +5,7 @@ operator whether an idle worker is still alive.  This small table gives the
 cockpit a durable service-group heartbeat without exposing host details or
 requiring a second monitoring system.
 """
+
 from __future__ import annotations
 
 import re
@@ -65,18 +66,22 @@ async def touch_worker_heartbeat(
     bind = session.get_bind()
     dialect = bind.dialect.name if bind is not None else "postgresql"
     insert = sqlite_insert if dialect == "sqlite" else pg_insert
-    statement = insert(WorkerHeartbeat).values(
-        worker_name=name,
-        worker_group=group,
-        heartbeat_at=now,
-        updated_at=now,
-    ).on_conflict_do_update(
-        index_elements=[WorkerHeartbeat.worker_name],
-        set_={
-            "worker_group": group,
-            "heartbeat_at": now,
-            "updated_at": now,
-        },
+    statement = (
+        insert(WorkerHeartbeat)
+        .values(
+            worker_name=name,
+            worker_group=group,
+            heartbeat_at=now,
+            updated_at=now,
+        )
+        .on_conflict_do_update(
+            index_elements=[WorkerHeartbeat.worker_name],
+            set_={
+                "worker_group": group,
+                "heartbeat_at": now,
+                "updated_at": now,
+            },
+        )
     )
     await session.execute(statement)
 

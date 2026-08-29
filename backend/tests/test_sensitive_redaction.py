@@ -1,7 +1,7 @@
-from app.platform.observability.audit import AuditEvent, record_event
-from app.platform.observability import audit as audit_service
-from app.platform.observability.redaction import redact_sensitive, redact_text
 from app.modules.notifications import outbox as outbox_service
+from app.platform.observability import audit as audit_service
+from app.platform.observability.audit import AuditEvent
+from app.platform.observability.redaction import redact_sensitive, redact_text
 
 from .conftest import FakeSession
 
@@ -49,12 +49,17 @@ async def test_audit_and_outbox_persistence_scrub_sensitive_values(monkeypatch):
 
 
 def test_redaction_keeps_non_sensitive_diagnostics_actionable():
-    assert redact_text("connection timed out after 5 seconds") == "connection timed out after 5 seconds"
+    assert (
+        redact_text("connection timed out after 5 seconds")
+        == "connection timed out after 5 seconds"
+    )
     assert redact_sensitive(("token=one-time-value", 7)) == ["token=[redacted]", 7]
 
 
 def test_redaction_removes_url_credentials_and_invoice_signing_secret(monkeypatch):
-    monkeypatch.setattr("app.platform.settings.config.settings.invoice_signing_secret", "invoice-secret-value")
+    monkeypatch.setattr(
+        "app.platform.settings.config.settings.invoice_signing_secret", "invoice-secret-value"
+    )
     cleaned = redact_text(
         "postgresql://alphatrade:database-password@db:5432/alphatrade invoice-secret-value"
     )

@@ -9,7 +9,9 @@ def normalize_locale(value: str | None) -> SupportedLocale:
     return value if value in {"en", "si", "ta"} else "en"  # type: ignore[return-value]
 
 
-def order_approval_sms(order_number: str, invoice_url: str, portal_url: str, language: str | None) -> str:
+def order_approval_sms(
+    order_number: str, invoice_url: str, portal_url: str, language: str | None
+) -> str:
     locale = normalize_locale(language)
     if locale == "si":
         return f"Alpha Trade: #{order_number} ඇණවුම අනුමත කර ඇත. ඉන්වොයිසිය (දින 7ක්): {invoice_url} ඇණවුම බලන්න: {portal_url}"
@@ -52,7 +54,9 @@ def buyer_account_status_sms(status: str, reason: str | None, language: str | No
     return f"Alpha Trade: {messages.get(status, 'Your buyer account status changed.')}{suffix}"
 
 
-def order_status_sms(order_number: str, status: str, reason: str | None, language: str | None) -> str:
+def order_status_sms(
+    order_number: str, status: str, reason: str | None, language: str | None
+) -> str:
     locale = normalize_locale(language)
     detail = (reason or "").strip()
     if locale == "si":

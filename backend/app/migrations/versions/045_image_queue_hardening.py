@@ -7,6 +7,7 @@ The migration is additive except for the old Media Gallery one-job-per-asset
 constraint. Completed and failed attempts must remain queryable, so active-job
 uniqueness is represented by a partial unique index instead.
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -26,7 +27,9 @@ QUEUE_COLUMNS = (
     sa.Column("generation", sa.Integer(), nullable=False, server_default="1"),
     sa.Column("execution_spec", sa.JSON(), nullable=True),
     sa.Column("execution_spec_hash", sa.String(length=64), nullable=True),
-    sa.Column("dispatch_status", sa.String(length=30), nullable=False, server_default="not_dispatched"),
+    sa.Column(
+        "dispatch_status", sa.String(length=30), nullable=False, server_default="not_dispatched"
+    ),
     sa.Column("replay_of_job_id", sa.BigInteger(), nullable=True),
     sa.Column("provider_started_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("provider_completed_at", sa.DateTime(timezone=True), nullable=True),
@@ -65,10 +68,14 @@ def upgrade() -> None:
     op.create_index("ix_worker_heartbeats_heartbeat_at", "worker_heartbeats", ["heartbeat_at"])
     # Media Gallery previously used enhanced_url for both a candidate and an
     # approved derivative. Preserve it while making the two states explicit.
-    op.add_column("product_images", sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        "product_images", sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True)
+    )
     op.add_column("media_assets", sa.Column("candidate_url", sa.Text(), nullable=True))
     op.add_column("media_assets", sa.Column("approved_url", sa.Text(), nullable=True))
-    op.add_column("media_assets", sa.Column("generation", sa.Integer(), nullable=False, server_default="1"))
+    op.add_column(
+        "media_assets", sa.Column("generation", sa.Integer(), nullable=False, server_default="1")
+    )
     op.add_column("media_assets", sa.Column("source_sha256", sa.String(length=64), nullable=True))
     op.add_column(
         "product_image_enhancements",
@@ -113,7 +120,9 @@ def upgrade() -> None:
 
     for table_name in ("product_image_jobs", "media_asset_jobs"):
         if table_name == "media_asset_jobs":
-            op.add_column(table_name, sa.Column("idempotency_key", sa.String(length=64), nullable=True))
+            op.add_column(
+                table_name, sa.Column("idempotency_key", sa.String(length=64), nullable=True)
+            )
         _add_queue_columns(table_name)
         op.execute(
             f"""
@@ -194,7 +203,9 @@ def upgrade() -> None:
         )
         # This is the only non-additive schema operation: it releases media
         # attempts from the old one-row history constraint.
-        op.execute("ALTER TABLE media_asset_jobs DROP CONSTRAINT IF EXISTS uq_media_asset_jobs_asset")
+        op.execute(
+            "ALTER TABLE media_asset_jobs DROP CONSTRAINT IF EXISTS uq_media_asset_jobs_asset"
+        )
         # 041 created its checks through SQLAlchemy's naming convention. The
         # physical names therefore include the table and constraint name
         # (for example, ``ck_derived_asset_cleanup_jobs_ck_derived_cleanup_status``),
@@ -381,7 +392,9 @@ def upgrade() -> None:
     op.create_index("ix_product_images_deleted_at", "product_images", ["deleted_at"])
     op.create_index("ix_product_images_url", "product_images", ["url"])
     op.create_index("ix_media_assets_public_url", "media_assets", ["public_url"])
-    op.create_index("ix_derived_cleanup_claimable", "derived_asset_cleanup_jobs", ["available_at", "id"])
+    op.create_index(
+        "ix_derived_cleanup_claimable", "derived_asset_cleanup_jobs", ["available_at", "id"]
+    )
 
 
 def downgrade() -> None:
@@ -401,10 +414,18 @@ def downgrade() -> None:
                 "ux_product_image_jobs_active_enhancement",
             ):
                 op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {name}")
-        op.execute("ALTER TABLE media_asset_jobs DROP CONSTRAINT IF EXISTS fk_media_asset_jobs_replay_of")
-        op.execute("ALTER TABLE product_image_jobs DROP CONSTRAINT IF EXISTS fk_product_image_jobs_replay_of")
-        op.execute("ALTER TABLE derived_asset_cleanup_jobs DROP CONSTRAINT IF EXISTS ck_derived_cleanup_status_hardened")
-        op.execute("ALTER TABLE derived_asset_cleanup_jobs DROP CONSTRAINT IF EXISTS ck_derived_cleanup_object_kind_hardened")
+        op.execute(
+            "ALTER TABLE media_asset_jobs DROP CONSTRAINT IF EXISTS fk_media_asset_jobs_replay_of"
+        )
+        op.execute(
+            "ALTER TABLE product_image_jobs DROP CONSTRAINT IF EXISTS fk_product_image_jobs_replay_of"
+        )
+        op.execute(
+            "ALTER TABLE derived_asset_cleanup_jobs DROP CONSTRAINT IF EXISTS ck_derived_cleanup_status_hardened"
+        )
+        op.execute(
+            "ALTER TABLE derived_asset_cleanup_jobs DROP CONSTRAINT IF EXISTS ck_derived_cleanup_object_kind_hardened"
+        )
         op.execute(
             """
             ALTER TABLE derived_asset_cleanup_jobs
@@ -433,9 +454,7 @@ def downgrade() -> None:
         ):
             op.drop_index(name)
         with op.batch_alter_table("media_asset_jobs", recreate="always") as batch_op:
-            batch_op.create_unique_constraint(
-                "uq_media_asset_jobs_asset", ["media_asset_id"]
-            )
+            batch_op.create_unique_constraint("uq_media_asset_jobs_asset", ["media_asset_id"])
         existing_checks = {
             item.get("name")
             for item in sa.inspect(bind).get_check_constraints("derived_asset_cleanup_jobs")

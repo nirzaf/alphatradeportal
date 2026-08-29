@@ -1,12 +1,10 @@
 from uuid import uuid4
 
 import pytest
+from app.database import async_session
 from sqlalchemy import text
 
-from app.database import async_session
-
 from .test_postgres_flows import BUYER_HEADERS, product_id
-
 
 pytestmark = pytest.mark.integration
 
@@ -87,52 +85,68 @@ async def test_catalog_analytics_ingestion_and_aggregate_views(api_client):
 
     async with async_session() as session:
         funnel = (
-            await session.execute(
-                text(
-                    """
+            (
+                await session.execute(
+                    text(
+                        """
                     SELECT catalog_sessions, product_view_sessions,
                            add_to_cart_sessions, checkout_sessions
                     FROM catalog_analytics_daily_funnel
                     WHERE day = CURRENT_DATE
                     """
+                    )
                 )
             )
-        ).mappings().one()
+            .mappings()
+            .one()
+        )
         product_performance = (
-            await session.execute(
-                text(
-                    """
+            (
+                await session.execute(
+                    text(
+                        """
                     SELECT views, unique_view_sessions, add_to_cart_events,
                            add_to_cart_quantity
                     FROM catalog_analytics_product_performance
                     WHERE product_id = :product_id AND day = CURRENT_DATE
                     """
-                ),
-                {"product_id": product},
+                    ),
+                    {"product_id": product},
+                )
             )
-        ).mappings().one()
+            .mappings()
+            .one()
+        )
         search = (
-            await session.execute(
-                text(
-                    """
+            (
+                await session.execute(
+                    text(
+                        """
                     SELECT search_count, zero_result_count, average_result_count
                     FROM catalog_analytics_search_performance
                     WHERE search_term = 'tea'
                     """
+                    )
                 )
             )
-        ).mappings().one()
+            .mappings()
+            .one()
+        )
         promo = (
-            await session.execute(
-                text(
-                    """
+            (
+                await session.execute(
+                    text(
+                        """
                     SELECT impressions, clicks, click_through_rate
                     FROM catalog_analytics_promo_performance
                     WHERE campaign_type = 'promotion'
                     """
+                    )
                 )
             )
-        ).mappings().one()
+            .mappings()
+            .one()
+        )
         buyer_events = await session.scalar(
             text(
                 """
@@ -172,6 +186,10 @@ async def test_catalog_analytics_ingestion_and_aggregate_views(api_client):
 async def test_catalog_analytics_rejects_missing_authentication(api_client):
     response = await api_client.post(
         "/api/v1/analytics/events",
-        json={"events": [{"eventId": str(uuid4()), "sessionId": str(uuid4()), "eventType": "catalog_view"}]},
+        json={
+            "events": [
+                {"eventId": str(uuid4()), "sessionId": str(uuid4()), "eventType": "catalog_view"}
+            ]
+        },
     )
     assert response.status_code == 401

@@ -6,6 +6,7 @@ archives exact-name matches, and production additionally requires
 ``--allow-production``. Records are archived by setting ``active = false``;
 no rows or objects are deleted.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -18,7 +19,14 @@ from typing import Any
 import asyncpg
 
 
-TARGET_NAMES = ("Testing", "Bottle", "Headphone", "Biscuit", "Table Clock", "Pure Coconut Oil")
+TARGET_NAMES = (
+    "Testing",
+    "Bottle",
+    "Headphone",
+    "Biscuit",
+    "Table Clock",
+    "Pure Coconut Oil",
+)
 
 
 def database_url() -> str:
@@ -46,8 +54,14 @@ async def find_targets(conn: asyncpg.Connection) -> list[dict[str, Any]]:
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="Archive exact-name matches")
-    parser.add_argument("--allow-production", action="store_true", help="Required with --apply in production")
+    parser.add_argument(
+        "--apply", action="store_true", help="Archive exact-name matches"
+    )
+    parser.add_argument(
+        "--allow-production",
+        action="store_true",
+        help="Required with --apply in production",
+    )
     args = parser.parse_args()
     environment = os.environ.get("ENVIRONMENT", "development").strip().lower()
     if args.apply and environment == "production" and not args.allow_production:

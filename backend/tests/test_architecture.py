@@ -1,20 +1,27 @@
 """Architectural boundary enforcement and module dependency tests."""
+
 from __future__ import annotations
 
 import ast
+import importlib
+import sys
 from collections import defaultdict
 from dataclasses import dataclass
-import importlib
 from pathlib import Path
-import pytest
-import sys
 
 from app.main import app
 from app.platform.database.database import Base
 
-
 EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
-    "administration": {"buyers", "catalog", "inventory", "media", "notifications", "orders", "reporting"},
+    "administration": {
+        "buyers",
+        "catalog",
+        "inventory",
+        "media",
+        "notifications",
+        "orders",
+        "reporting",
+    },
     "buyers": {"notifications"},
     "catalog": set(),
     "inventory": {"catalog"},
@@ -212,7 +219,9 @@ def get_all_imports(source_code: str, file_path: Path, app_root: Path) -> list[R
                 imports.append(
                     ResolvedImport(
                         lineno=node.lineno,
-                        raw_statement="import " + alias.name + (f" as {alias.asname}" if alias.asname else ""),
+                        raw_statement="import "
+                        + alias.name
+                        + (f" as {alias.asname}" if alias.asname else ""),
                         resolved_module=alias.name,
                         imported_name=None,
                         is_relative=False,
@@ -238,7 +247,12 @@ def get_all_imports(source_code: str, file_path: Path, app_root: Path) -> list[R
                 imports.append(
                     ResolvedImport(
                         lineno=node.lineno,
-                        raw_statement="from " + dots + mod_part + " import " + alias.name + (f" as {alias.asname}" if alias.asname else ""),
+                        raw_statement="from "
+                        + dots
+                        + mod_part
+                        + " import "
+                        + alias.name
+                        + (f" as {alias.asname}" if alias.asname else ""),
                         resolved_module=base_module,
                         imported_name=alias.name,
                         is_relative=is_relative,
@@ -254,7 +268,9 @@ def check_cross_module_violation(imp: ResolvedImport, src_module: str) -> str | 
         if mod == "app.modules" and imp.imported_name:
             dst_module = imp.imported_name
             if dst_module != src_module:
-                return f"Direct import of feature module {dst_module!r} without using .public facade"
+                return (
+                    f"Direct import of feature module {dst_module!r} without using .public facade"
+                )
         return None
 
     parts = mod.split(".")
@@ -299,19 +315,40 @@ def test_model_registry_contains_all_mapped_tables():
     import app.model_registry  # noqa: F401
 
     expected = {
-        "portal_users", "products", "product_categories", "product_images",
-        "staged_product_uploads", "product_image_enhancements", "product_image_jobs",
-        "stock_adjustments", "media_assets", "media_asset_jobs", "orders",
-        "order_items", "order_status_history", "idempotency_keys", "notifications",
-        "email_outbox", "audit_events", "auth_audit_logs", "retention_snapshots",
-        "system_settings", "feedback_entries",
+        "portal_users",
+        "products",
+        "product_categories",
+        "product_images",
+        "staged_product_uploads",
+        "product_image_enhancements",
+        "product_image_jobs",
+        "stock_adjustments",
+        "media_assets",
+        "media_asset_jobs",
+        "orders",
+        "order_items",
+        "order_status_history",
+        "idempotency_keys",
+        "notifications",
+        "email_outbox",
+        "audit_events",
+        "auth_audit_logs",
+        "retention_snapshots",
+        "system_settings",
+        "feedback_entries",
     }
     assert expected <= set(Base.metadata.tables)
 
 
 def test_expected_module_routers_are_registered():
     paths = set(app.openapi()["paths"].keys())
-    assert {"/api/v1/notifications", "/api/v1/orders", "/api/v1/catalog", "/api/v1/portal", "/api/v1/feedback"} <= paths
+    assert {
+        "/api/v1/notifications",
+        "/api/v1/orders",
+        "/api/v1/catalog",
+        "/api/v1/portal",
+        "/api/v1/feedback",
+    } <= paths
 
 
 def test_active_modules_do_not_import_legacy_horizontal_packages():
@@ -340,12 +377,14 @@ def test_platform_never_imports_modules():
     for source in platform_root.rglob("*.py"):
         code = source.read_text(encoding="utf-8")
         for imp in get_all_imports(code, source, app_root):
-            if imp.resolved_module.startswith("app.modules") or (imp.resolved_module == "app.modules"):
+            if imp.resolved_module.startswith("app.modules") or (
+                imp.resolved_module == "app.modules"
+            ):
                 rel_path = source.relative_to(app_root)
                 violations.append(
                     f"{rel_path}:{imp.lineno} -> {imp.raw_statement} (resolved: {imp.resolved_module})"
                 )
-    assert violations == [], f"Platform imports modules:\n" + "\n".join(violations)
+    assert violations == [], "Platform imports modules:\n" + "\n".join(violations)
 
 
 def test_cross_module_imports_strictly_use_public_facade():
@@ -412,7 +451,17 @@ def test_feature_dependencies_match_expected_dag():
             elif mod == "app.modules" and imp.imported_name and imp.imported_name != src_module:
                 actual_dependencies[src_module].add(imp.imported_name)
 
-    all_modules = {"administration", "buyers", "catalog", "inventory", "media", "notifications", "orders", "reporting", "feedback"}
+    all_modules = {
+        "administration",
+        "buyers",
+        "catalog",
+        "inventory",
+        "media",
+        "notifications",
+        "orders",
+        "reporting",
+        "feedback",
+    }
     actual_dag = {mod: actual_dependencies.get(mod, set()) for mod in all_modules}
     assert actual_dag == EXPECTED_MODULE_DEPENDENCIES, (
         f"Feature dependency DAG mismatch:\n"
@@ -442,16 +491,15 @@ def test_no_circular_feature_dependencies():
     detected_cycles = find_simple_cycles(actual_dependencies)
     formatted_cycles = [" -> ".join(c) for c in sorted(detected_cycles)]
 
-    assert formatted_cycles == [], (
-        "Circular feature dependencies detected:\n"
-        + "\n".join(formatted_cycles)
+    assert formatted_cycles == [], "Circular feature dependencies detected:\n" + "\n".join(
+        formatted_cycles
     )
 
 
 def test_domain_models_are_owned_by_feature_modules():
     """Verify that domain entities portal_users and system_settings are owned by feature modules, not platform."""
-    from app.modules.buyers.models import User
     from app.modules.administration.runtime_settings import SystemSetting
+    from app.modules.buyers.models import User
 
     assert User.__tablename__ == "portal_users"
     assert User.__module__ == "app.modules.buyers.models"
@@ -479,7 +527,9 @@ def test_root_worker_is_clean_composition_root():
                 violations.append(
                     f"app/worker.py:{imp.lineno} imports feature internal {imp.imported_name!r} instead of worker/public entrypoint"
                 )
-    assert violations == [], "Root worker direct internal imports detected:\n" + "\n".join(violations)
+    assert violations == [], "Root worker direct internal imports detected:\n" + "\n".join(
+        violations
+    )
 
 
 def test_ast_import_analyzer_detects_forbidden_and_allowed_patterns():
@@ -510,8 +560,14 @@ def test_ast_import_analyzer_detects_forbidden_and_allowed_patterns():
 
     for stmt in allowed_cases:
         imps = get_all_imports(stmt, fake_orders_file, app_root)
-        violations = [check_cross_module_violation(imp, "orders") for imp in imps if check_cross_module_violation(imp, "orders")]
-        assert violations == [], f"Expected no violation for allowed statement: {stmt}, got: {violations}"
+        violations = [
+            check_cross_module_violation(imp, "orders")
+            for imp in imps
+            if check_cross_module_violation(imp, "orders")
+        ]
+        assert violations == [], (
+            f"Expected no violation for allowed statement: {stmt}, got: {violations}"
+        )
 
 
 def test_cycle_detector_identifies_synthetic_cycles():
@@ -549,9 +605,13 @@ def test_root_main_is_clean_composition_root():
                         f"app/main.py:{imp.lineno} imports feature internal {imp.imported_name!r} instead of router/public/worker entrypoint"
                     )
                 elif imp.imported_name is None:
-                    violations.append(f"app/main.py:{imp.lineno} imports module {mod!r} without an entrypoint target")
+                    violations.append(
+                        f"app/main.py:{imp.lineno} imports module {mod!r} without an entrypoint target"
+                    )
         elif mod == "app.modules":
-            violations.append(f"app/main.py:{imp.lineno} imports feature package {mod!r} without an entrypoint target")
+            violations.append(
+                f"app/main.py:{imp.lineno} imports feature package {mod!r} without an entrypoint target"
+            )
     assert violations == [], "Root main direct internal imports detected:\n" + "\n".join(violations)
 
 
@@ -567,22 +627,42 @@ def test_reporting_does_not_perform_business_writes():
     for source in reporting_root.rglob("*.py"):
         tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "sqlalchemy":
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and node.module.split(".")[0] == "sqlalchemy"
+            ):
                 for alias in node.names:
                     if alias.name in {"insert", "update", "delete"}:
-                        violations.append(f"{source.name}:{node.lineno} imports write statement {alias.name!r} from sqlalchemy")
+                        violations.append(
+                            f"{source.name}:{node.lineno} imports write statement {alias.name!r} from sqlalchemy"
+                        )
             if isinstance(node, ast.Call):
                 func = node.func
                 if isinstance(func, ast.Attribute):
-                    if func.attr in write_attrs and isinstance(func.value, ast.Name) and func.value.id in session_like_names:
-                        violations.append(f"{source.name}:{node.lineno} calls {func.attr}() on {func.value.id} (business write)")
+                    if (
+                        func.attr in write_attrs
+                        and isinstance(func.value, ast.Name)
+                        and func.value.id in session_like_names
+                    ):
+                        violations.append(
+                            f"{source.name}:{node.lineno} calls {func.attr}() on {func.value.id} (business write)"
+                        )
                     if func.attr == "execute" and node.args:
                         first_arg = node.args[0]
-                        if isinstance(first_arg, ast.Call) and isinstance(first_arg.func, ast.Name) and first_arg.func.id == "text":
+                        if (
+                            isinstance(first_arg, ast.Call)
+                            and isinstance(first_arg.func, ast.Name)
+                            and first_arg.func.id == "text"
+                        ):
                             for arg in first_arg.args:
                                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                                    if any(f" {kw} " in f" {arg.value.upper()} " for kw in dml_keywords):
-                                        violations.append(f"{source.name}:{node.lineno} executes write SQL literal in text(): {arg.value[:60]!r}")
+                                    if any(
+                                        f" {kw} " in f" {arg.value.upper()} " for kw in dml_keywords
+                                    ):
+                                        violations.append(
+                                            f"{source.name}:{node.lineno} executes write SQL literal in text(): {arg.value[:60]!r}"
+                                        )
     assert violations == [], "Reporting performs business writes:\n" + "\n".join(violations)
 
 
@@ -599,28 +679,36 @@ def test_root_compat_aliases_are_not_active_dependencies():
         alias_file = app_root / rel_path
         assert alias_file.exists(), f"compatibility alias missing: {rel_path}"
         text = alias_file.read_text(encoding="utf-8")
-        assert "Compatibility alias" in text and "sys.modules[__name__] = _implementation" in text, (
-            f"{rel_path} is no longer a pure compatibility alias"
-        )
+        assert (
+            "Compatibility alias" in text and "sys.modules[__name__] = _implementation" in text
+        ), f"{rel_path} is no longer a pure compatibility alias"
         module_name = rel_path.replace("/", ".")[:-3]
         imported = importlib.import_module(module_name)
-        assert imported.__name__ == canonical, f"alias {module_name} no longer resolves to {canonical}"
+        assert imported.__name__ == canonical, (
+            f"alias {module_name} no longer resolves to {canonical}"
+        )
         assert module_name in sys.modules and sys.modules[module_name] is imported
 
     violations = []
     for source in (app_root / "app").rglob("*.py"):
-        if source.name in {"config.py", "database.py", "dependencies.py"} and source.parent == app_root / "app":
+        if (
+            source.name in {"config.py", "database.py", "dependencies.py"}
+            and source.parent == app_root / "app"
+        ):
             continue
         code = source.read_text(encoding="utf-8")
         for imp in get_all_imports(code, source, app_root):
             if imp.resolved_module in {"app.config", "app.database", "app.dependencies"}:
-                violations.append(f"{source.relative_to(app_root)}:{imp.lineno} -> {imp.raw_statement}")
-    assert violations == [], "Active app code imports root compatibility aliases:\n" + "\n".join(violations)
+                violations.append(
+                    f"{source.relative_to(app_root)}:{imp.lineno} -> {imp.raw_statement}"
+                )
+    assert violations == [], "Active app code imports root compatibility aliases:\n" + "\n".join(
+        violations
+    )
 
 
 def test_public_facades_expose_only_documented_symbols():
     """Public facades may export exactly the reviewed contract (see EXPECTED_PUBLIC_EXPORTS)."""
-    app_root = Path(__file__).parents[1]
     mismatches = []
     for module_name, expected in sorted(EXPECTED_PUBLIC_EXPORTS.items()):
         facade = importlib.import_module(f"app.modules.{module_name}.public")
