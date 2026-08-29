@@ -35,7 +35,7 @@ const ProfileModal = lazy(() => import("@alphatrade/shared/components/common/Pro
 function AppContent() {
   const { t, language } = useLanguage();
   const { user, loading: authLoading, logout } = useAuth();
-  const { portalData, isFetching, error } = usePortalData(!!user);
+  const { portalData, isFetching, error } = usePortalData(!!user && user.role !== "admin");
   const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>([]);
   const { toast, showToast } = useToast();
@@ -232,7 +232,7 @@ function AppContent() {
         />
       </Suspense>
     );
-  if (user.role === "admin" || user.role === "super_admin")
+  if (user.role === "admin")
     return (
       <Suspense fallback={null}>
         <AdminRedirectScreen />

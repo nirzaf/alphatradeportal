@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AsyncButton, BrandLogo, LanguageSwitcher, Tooltip, useLanguage } from "@alphatrade/shared";
+import {
+  AsyncButton,
+  BrandLogo,
+  LanguageSwitcher,
+  Tooltip,
+  resolvePortalUrl,
+  useLanguage,
+} from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -16,6 +23,7 @@ import {
   Store,
   User as UserIcon,
   MessageSquare,
+  ExternalLink,
 } from "lucide-react";
 
 type Props = {
@@ -210,7 +218,7 @@ export default function Header({
               </span>
               <span className="hidden xl:flex flex-col text-left">
                 <small className="text-[10px] uppercase font-extrabold tracking-wider text-emerald-700">
-                  {t("verifiedBuyer")}
+                  {user.role === "super_admin" ? t("superAdminPortal") : t("verifiedBuyer")}
                 </small>
                 <b className="text-xs font-bold text-slate-900 truncate max-w-[120px]">
                   {user.name}
@@ -311,6 +319,38 @@ export default function Header({
                   <MessageSquare size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
                   <span>{t("sendFeedback")}</span>
                 </button>
+
+                {user.role === "super_admin" && (
+                  <>
+                    <div className="border-t border-slate-100 my-1" />
+                    <a
+                      href={resolvePortalUrl("admin")}
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    >
+                      <ExternalLink
+                        size={15}
+                        className="text-slate-400 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{t("adminConsole")}</span>
+                    </a>
+                    <a
+                      href={resolvePortalUrl("superAdmin")}
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    >
+                      <ExternalLink
+                        size={15}
+                        className="text-slate-400 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{t("superAdminPortal")}</span>
+                    </a>
+                  </>
+                )}
 
                 <div className="border-t border-slate-100 my-1" />
 

@@ -24,6 +24,13 @@ authoritative.
 - RustFS owns product and media object bytes.
 - Production CD owns exact-source activation and source-level rollback.
 
+Cross-portal links do not change the authentication boundary. Production SPAs
+reuse the authenticated browser session across the base-domain subdomains and
+obtain short-lived API tokens independently. An elevated Super Admin can use
+the Buyer dashboard support route and the Admin portal, but backend ownership
+and Buyer-only mutation checks remain active on every request. The full browser
+procedure is documented in [Portal access](./PORTAL_ACCESS.md).
+
 ## Implemented reliability guarantees
 
 | Area                                      | Implemented behavior                                                                                                                                                                                                                                                                                                                                   | Boundary                                                                                                                                                                                                                                 |

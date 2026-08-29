@@ -228,6 +228,13 @@ The deployment wrapper performs these operations:
     certificates, shared-host build cache, L4L resources, and unrelated files
     are never retention targets.
 
+After a release that changes portal authorization or navigation, the
+authenticated post-release browser check must also follow
+[PORTAL_ACCESS.md](./PORTAL_ACCESS.md): elevate a Super Admin, open the Buyer
+and Admin portal links in the same session, and confirm the visible portal
+identity and expected read path. This supplements, but does not replace, the
+public HTTP and exact-release gates.
+
 The protected `rsync --delete` is intentional: it removes obsolete tracked
 source while preserving production-only secrets, backups, certificates, and
 data paths. Do not replace it with an unprotected sync or a tar overlay.

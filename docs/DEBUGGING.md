@@ -8,6 +8,18 @@
 Start from one failed request, order, job, release, or health check. Preserve
 the correlation/request ID and gather bounded evidence before changing state.
 
+## Cross-portal Super Admin debugging
+
+An elevated Super Admin can reproduce UI and read-path issues in the Buyer
+dashboard/catalog and Admin portal using the same authenticated browser
+session. Use the links and authentication sequence in
+[PORTAL_ACCESS.md](./PORTAL_ACCESS.md), confirm the visible identity and
+portal, then capture the failing request's status, safe error code, and
+request/correlation ID. Use the Super Admin log, trace, health, and audit
+features for server-side evidence. This access does not bypass Buyer-only
+ownership or mutation checks and does not authorize copying tokens, OTPs,
+cookies, or personal payloads into an artifact.
+
 ## Supported diagnostic command
 
 From a developer checkout:

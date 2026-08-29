@@ -18,7 +18,7 @@ from app.modules.reporting.schemas import (
     RetentionRow,
     UserRetentionRow,
 )
-from app.platform.auth.access import ActiveUser, require_role
+from app.platform.auth.access import ActiveUser, require_buyer_portal_access, require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 from app.platform.observability.observability import log_event
@@ -32,15 +32,16 @@ async def _build_portal_data(
     current_user: AuthenticatedUser,
     *,
     include_products: bool,
+    staff_view: bool | None = None,
 ) -> PortalResponse:
-    is_admin = current_user.role == "admin"
+    is_staff = current_user.role in {"admin", "super_admin"} if staff_view is None else staff_view
     runtime_values = await get_runtime_values(db)
     enable_inventory = bool(runtime_values.get("enable_inventory", False))
     # Staff catalog management is server-paginated. Avoid transferring the old
     # 1,000-row bootstrap payload to the Admin SPA on every portal refresh.
     product_records = (
         []
-        if is_admin or not include_products
+        if is_staff or not include_products
         else (
             await db.execute(
                 select(Product)
@@ -124,7 +125,7 @@ async def _build_portal_data(
     retention: list[RetentionRow] = []
     user_retention: list[UserRetentionRow] = []
 
-    if is_admin:
+    if is_staff:
         order_query = """
             SELECT o.order_number AS id,
                    TO_CHAR(o.created_at, 'DD Mon YYYY') AS date,
@@ -167,7 +168,7 @@ async def _build_portal_data(
     orders = [OrderRow(**dict(row._mapping)) for row in order_result.all()]
 
     stats = None
-    if is_admin:
+    if is_staff:
         stats_result = await db.execute(
             text("""
             SELECT
@@ -220,10 +221,17 @@ async def get_portal_data(
 @router.get("/buyer/dashboard", response_model=BuyerDashboardResponse)
 async def get_buyer_dashboard(
     db: Annotated[AsyncSession, Depends(get_db)],
-    buyer: Annotated[AuthenticatedUser, Depends(require_role("buyer"))],
+    buyer: Annotated[AuthenticatedUser, Depends(require_buyer_portal_access)],
 ) -> BuyerDashboardResponse:
     """Lean buyer bootstrap; catalog products are owned by /catalog/v2."""
-    portal = await _build_portal_data(db, buyer, include_products=False)
+    if buyer.role == "super_admin":
+        log_event(
+            action="portal.buyer_support.viewed",
+            message="Elevated Super Admin viewed the Buyer dashboard support path",
+            outcome="success",
+            role=buyer.role,
+        )
+    portal = await _build_portal_data(db, buyer, include_products=False, staff_view=False)
     return BuyerDashboardResponse(**portal.model_dump(exclude={"products"}))
 
 
