@@ -18,6 +18,7 @@ export default defineConfig({
         "src/api/businessContent.ts",
         "src/api/generated.ts",
         "src/api/index.ts",
+        "src/portal-urls.ts",
         "src/auth/index.ts",
         "src/auth/auth-client.ts",
         "src/auth/base-url.ts",
