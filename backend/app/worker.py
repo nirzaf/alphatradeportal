@@ -13,6 +13,7 @@ from app.modules.analytics.worker import catalog_analytics_cleanup_loop
 from app.modules.feedback.worker import feedback_artifact_cleanup_loop
 from app.modules.orders.worker import invoice_cleanup_worker_loop, reservation_expiry_worker_loop
 from app.platform.observability.observability import log_event
+from app.platform.observability.worker_heartbeat import touch_worker_heartbeat
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import register_settings_provider
 from app.platform.notification_hooks import register_image_enhancement_notifier
@@ -56,6 +57,26 @@ def _worker_loops():
     return tuple((name, factory) for name, factory in loops if name in selected_names)
 
 
+async def worker_heartbeat_loop() -> None:
+    """Keep a durable service-group liveness record independent of queue work."""
+    while True:
+        try:
+            await touch_worker_heartbeat(settings.worker_group)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - liveness must not stop work
+            log_event(
+                action="worker.heartbeat.failed",
+                status=503,
+                level="WARN",
+                component="worker",
+                worker_group=settings.worker_group,
+                error_type=type(exc).__name__,
+                message="Worker heartbeat update failed",
+            )
+        await asyncio.sleep(30)
+
+
 async def main() -> None:
     """Run all background worker loops supervised under an asyncio.TaskGroup."""
     register_settings_provider(get_values)
@@ -82,7 +103,10 @@ async def main() -> None:
     )
     try:
         async with asyncio.TaskGroup() as tg:
-            tasks = [tg.create_task(factory(), name=name) for name, factory in _worker_loops()]
+            tasks = [
+                tg.create_task(worker_heartbeat_loop(), name="worker_heartbeat"),
+                *(tg.create_task(factory(), name=name) for name, factory in _worker_loops()),
+            ]
             await stop_requested.wait()
             log_event(
                 action="worker.shutdown_started",

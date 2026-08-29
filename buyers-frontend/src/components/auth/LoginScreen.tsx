@@ -71,7 +71,7 @@ export default function LoginScreen() {
       setMaskedOtpDestination("");
   }
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setError("");

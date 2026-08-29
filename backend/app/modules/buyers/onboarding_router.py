@@ -55,7 +55,7 @@ async def create_profile(
             city=body.city,
         )
     except ValueError as err:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(err)) from err
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err)) from err
 
     normalized_email = email.strip().lower() if isinstance(email, str) and "@" in email else None
     matching_identity = User.auth_user_id == auth_user_id

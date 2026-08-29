@@ -1,4 +1,5 @@
-import { type ChangeEvent, type FormEvent, useEffect, useState } from "react";
+import { type ChangeEvent, useEffect, useState } from "react";
+import type { SubmitEvent } from "react";
 import { Camera, Send } from "lucide-react";
 import Dialog from "./Dialog";
 import AsyncButton from "./AsyncButton";
@@ -44,7 +45,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
     return () => { URL.revokeObjectURL(url); setPreviewUrl(null); };
   }, [screenshot]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedSubject = subject.trim(); const trimmedMessage = message.trim();
     if (trimmedSubject.length < 3) { setError(t("feedbackSubjectError")); return; }

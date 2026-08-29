@@ -130,6 +130,10 @@ docker compose --env-file .env --env-file .release.env -p ckc \
 
 Verify no restart loop, successful loop startup, stale-claim recovery, and
 queue progress. A running process alone does not prove jobs are moving.
+For current queue health, inspect the Super Admin cockpit
+`queueHealthDetail` for bounded queue status and durable service-group heartbeat
+timestamps. An absent or stale heartbeat is `unknown`/degraded evidence, not a
+successful worker claim.
 
 ## Central logging coverage
 

@@ -700,7 +700,7 @@ function AdminDashboardContent({
     setStatusRequest({ id, status, business });
   }
 
-  async function confirmBuyerStatus(event: React.FormEvent) {
+  async function confirmBuyerStatus(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!statusRequest || !statusReason.trim()) return;
     const request = statusRequest;
@@ -709,7 +709,7 @@ function AdminDashboardContent({
     setStatusReason("");
   }
 
-  async function handleAddProduct(e: React.FormEvent) {
+  async function handleAddProduct(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (newProductId !== null || imageUploading) return;
     const errors = validateProductForm(newProduct);
@@ -920,7 +920,7 @@ function AdminDashboardContent({
     }
   }
 
-  async function handleCreateCategory(event: React.FormEvent) {
+  async function handleCreateCategory(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = newCategoryName.trim();
     if (!name) return;
@@ -1034,10 +1034,35 @@ function AdminDashboardContent({
     setEnhancementReviewAction(true);
     try {
       setCatalogError("");
+      const assetsById = new Map(
+        imageEnhancements.map((item) => [item.imageId, item]),
+      );
+      const selectedAssets = imageIds
+        .map((imageId) => assetsById.get(imageId))
+        .filter((item): item is ProductImageAsset => Boolean(item));
+      const hasStableReviewIdentity =
+        selectedAssets.length === imageIds.length &&
+        selectedAssets.every(
+          (item) =>
+            Number.isInteger(item.generation) &&
+            Number.isInteger(item.jobId) &&
+            (item.jobId ?? 0) > 0,
+        );
+      const expected = hasStableReviewIdentity
+        ? {
+            generation_by_image_id: Object.fromEntries(
+              selectedAssets.map((item) => [item.imageId, item.generation as number]),
+            ),
+            job_id_by_image_id: Object.fromEntries(
+              selectedAssets.map((item) => [item.imageId, item.jobId as number]),
+            ),
+          }
+        : undefined;
       const response = await reviewImageEnhancements(
         productId,
         imageIds,
         decision,
+        expected,
       );
       if (generation === dialogGeneration.current)
         setImageEnhancements(response.items);
@@ -1450,7 +1475,7 @@ function AdminDashboardContent({
     );
   }
 
-  async function handleSaveEditProduct(e: React.FormEvent) {
+  async function handleSaveEditProduct(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!editingProduct || imageUploading || productDetailLoading) return;
     const errors = validateProductForm(editingProduct);
@@ -1565,7 +1590,7 @@ function AdminDashboardContent({
     }
   }
 
-  async function confirmProductStatus(event: React.FormEvent) {
+  async function confirmProductStatus(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
       !productStatusRequest ||

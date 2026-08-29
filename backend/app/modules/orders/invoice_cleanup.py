@@ -20,7 +20,7 @@ from app.platform.database.database import async_session
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.storage.object_storage import delete_storage_object, get_s3_client
-from app.modules.orders.invoice_generator import generate_order_invoice_pdf
+from app.modules.orders.invoice_generator import generate_order_invoice_pdf, invoice_render_inputs
 from app.modules.orders.models import Order, OrderItem
 
 
@@ -74,7 +74,8 @@ async def cache_pending_invoices(db: AsyncSession, *, batch_size: int = 10) -> i
             continue
         claimed_invoice_version = int(order.invoice_version)
         items = items_by_order_id.get(order.id, [])
-        pdf_bytes = await run_cpu_bound(generate_order_invoice_pdf, order, items)
+        order_snapshot, item_snapshots = invoice_render_inputs(order, items)
+        pdf_bytes = await run_cpu_bound(generate_order_invoice_pdf, order_snapshot, item_snapshots)
         try:
             await run_in_threadpool(
                 get_s3_client().put_object,

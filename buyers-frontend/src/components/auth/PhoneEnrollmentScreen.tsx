@@ -12,7 +12,7 @@ export default function PhoneEnrollmentScreen() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setWorking(true);
     setError("");

@@ -50,10 +50,14 @@ export function enhanceMediaAsset(id: number) {
   });
 }
 
-export function reviewMediaEnhancement(id: number, decision: "approve" | "revert") {
+export function reviewMediaEnhancement(
+  id: number,
+  decision: "approve" | "revert",
+  expected?: { generation?: number; job_id?: number },
+) {
   return request<MediaAssetItem>(`/admin/media/${id}/enhance/apply`, {
     method: "POST",
-    body: JSON.stringify({ decision }),
+    body: JSON.stringify({ decision, ...expected }),
   });
 }
 
@@ -62,4 +66,3 @@ export function syncCatalogMedia() {
     method: "POST",
   });
 }
-

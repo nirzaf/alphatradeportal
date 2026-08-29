@@ -27,7 +27,7 @@ def _feedback_url(settings: Settings, feedback_id: int) -> str | None:
 
 
 def _http_error(code: str) -> HTTPException:
-    status_code = status.HTTP_503_SERVICE_UNAVAILABLE if code == "ARTIFACT_STORAGE_UNAVAILABLE" else status.HTTP_422_UNPROCESSABLE_ENTITY
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE if code == "ARTIFACT_STORAGE_UNAVAILABLE" else status.HTTP_422_UNPROCESSABLE_CONTENT
     return HTTPException(status_code=status_code, detail={"code": code, "message": "Feedback attachments could not be accepted."})
 
 

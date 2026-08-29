@@ -13,7 +13,7 @@ type Props = {
   onNameChange: (value: string) => void;
   localized?: LocalizedCategoryValues;
   onLocalizedChange?: (language: Language, value: string) => void;
-  onCreate: (event: React.FormEvent) => void;
+  onCreate: (event: React.SubmitEvent<HTMLFormElement>) => void;
   onToggle: (category: ProductCategory) => void;
   onRename?: (category: ProductCategory, newName: string, localized: LocalizedCategoryValues) => Promise<void> | void;
   onClose: () => void;

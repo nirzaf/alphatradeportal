@@ -32,7 +32,7 @@ from app.platform.auth.access import require_role
 from app.modules.buyers.public import User
 from app.modules.inventory.public import lock_and_validate_products_for_order, reserve_stock_for_items
 from app.modules.notifications.public import Notification, queue_email
-from app.modules.orders.invoice_generator import generate_order_invoice_pdf
+from app.modules.orders.invoice_generator import generate_order_invoice_pdf, invoice_render_inputs
 from app.modules.media.public import get_active_invoice_cache_asset
 from app.platform.settings.config import settings
 from app.platform.storage.object_storage import read_storage_object
@@ -89,7 +89,8 @@ async def _invoice_pdf_bytes(db: AsyncSession, order: Order) -> bytes:
             )
         ).scalars().all()
     )
-    return await run_cpu_bound(generate_order_invoice_pdf, order, items)
+    order_snapshot, item_snapshots = invoice_render_inputs(order, items)
+    return await run_cpu_bound(generate_order_invoice_pdf, order_snapshot, item_snapshots)
 
 
 def _payload_hash(body: OrderCreate) -> str:

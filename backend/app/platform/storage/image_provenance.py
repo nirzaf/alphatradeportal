@@ -11,8 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 import re
+from collections.abc import Mapping
 from typing import Any
 
+from app.platform.queueing import valid_execution_spec
 from app.platform.storage.image_provider_registry import image_provider_for_model
 
 _SAFE_MODEL_PATTERN = re.compile(r"^[A-Za-z0-9._:/-]{1,120}$")
@@ -78,6 +80,34 @@ def provider_model_matches(requested_model: str, provider_model: str | None) -> 
         requested_model,
         f"models/{requested_model}",
     } or provider_model.startswith(f"{requested_model}-")
+
+
+def execution_spec_matches_provider(
+    spec: object,
+    *,
+    persisted_model: str | None = None,
+    persisted_provider: str | None = None,
+) -> bool:
+    """Verify that a queued execution contract names its real provider.
+
+    The execution hash protects the serialized contract from accidental or
+    partial edits, but it does not by itself prove that the provider field is
+    compatible with the model.  Check both the contract and the durable queue
+    columns before a worker performs paid provider I/O.
+    """
+
+    if not valid_execution_spec(spec):
+        return False
+    assert isinstance(spec, Mapping)
+    requested_model = str(spec["model"]).strip()
+    expected_provider = provider_id_for_model(requested_model)
+    if expected_provider is None or spec.get("provider") != expected_provider:
+        return False
+    if persisted_model is not None and persisted_model.strip() != requested_model:
+        return False
+    if persisted_provider is not None and persisted_provider != expected_provider:
+        return False
+    return True
 
 
 def apply_model_provenance(
@@ -155,6 +185,7 @@ __all__ = [
     "MODEL_VERIFICATION_VERIFIED",
     "ModelProvenanceError",
     "apply_model_provenance",
+    "execution_spec_matches_provider",
     "provider_id_for_model",
     "provider_model_matches",
     "safe_provider_model",

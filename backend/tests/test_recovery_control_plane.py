@@ -191,6 +191,12 @@ async def test_recovery_router_covers_metadata_and_audited_mutations(monkeypatch
     audit = AsyncMock()
     monkeypatch.setattr(recovery_router.audit_service, "record_event", audit)
 
+    validate_route = next(
+        route for route in recovery_router.router.routes
+        if getattr(route, "path", "").endswith("/restores/{job_id}/validate")
+    )
+    assert validate_route.status_code == 202
+
     assert recovery_router._map_error(recovery.RecoveryControllerError("INVALID_JOB")).status_code == 409
     assert recovery_router._map_error(recovery.RecoveryControllerError("SOCKET_DOWN")).status_code == 503
     await recovery_router._audit(db, actor_id=admin.id, event="recovery_test", request=request, target="RP-1")

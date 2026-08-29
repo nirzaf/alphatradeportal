@@ -8,7 +8,7 @@ from typing import Any
 import re
 
 import httpx
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import DateTime, Integer, String, case, column, func, or_, select, table, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User
@@ -16,12 +16,37 @@ from app.modules.catalog.public import Product, ProductImageEnhancement, Product
 from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, SmsOutbox
 from app.modules.orders.public import Order
 from app.platform.observability.audit import AuditEvent
+from app.platform.observability.worker_heartbeat import WorkerHeartbeat
+from app.platform.storage.models import DerivedAssetCleanupJob
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import get_runtime_values
 
 COMMERCIAL_STATUSES = ("submitted", "approved", "processing", "dispatched", "delivered")
 ACTIONABLE_ORDER_STATUSES = ("submitted",)
 ORDER_STATUSES = ("submitted", "approved", "rejected", "processing", "dispatched", "delivered", "cancelled")
+QUEUE_CLAIM_STALE_SECONDS = 300
+QUEUE_PENDING_WARNING_SECONDS = 900
+QUEUE_PENDING_CRITICAL_SECONDS = 3600
+WORKER_HEARTBEAT_WARNING_SECONDS = 120
+WORKER_HEARTBEAT_CRITICAL_SECONDS = 600
+
+# Reporting uses a fixed, read-only table projection for the optional Media
+# Gallery queue. Keeping it here avoids coupling the reporting feature to the
+# Media Gallery ORM module and preserves the feature dependency DAG.
+MEDIA_ASSET_JOBS = table(
+    "media_asset_jobs",
+    column("id", Integer),
+    column("status", String(30)),
+    column("created_at", DateTime(timezone=True)),
+    column("updated_at", DateTime(timezone=True)),
+    column("attempts", Integer),
+    column("locked_until", DateTime(timezone=True)),
+    column("claimed_at", DateTime(timezone=True)),
+    column("heartbeat_at", DateTime(timezone=True)),
+    column("last_error", String(500)),
+    column("provider_started_at", DateTime(timezone=True)),
+    column("provider_completed_at", DateTime(timezone=True)),
+)
 
 
 @dataclass(frozen=True)
@@ -92,22 +117,233 @@ async def _queue_summary(
     statuses: tuple[str, ...] = ("pending", "processing", "failed"),
     pending_statuses: tuple[str, ...] = ("pending",),
     processing_statuses: tuple[str, ...] = ("processing",),
+    provider_pending_statuses: tuple[str, ...] = ("provider_pending",),
+    completed_statuses: tuple[str, ...] = ("completed", "sent"),
+    worker_heartbeat_at: datetime | None = None,
+    pending_warning_seconds: int = QUEUE_PENDING_WARNING_SECONDS,
+    pending_critical_seconds: int = QUEUE_PENDING_CRITICAL_SECONDS,
 ) -> dict[str, Any]:
+    """Return bounded queue telemetry from aggregate queries only.
+
+    Queue health intentionally reports ``unknown`` when the optional worker
+    heartbeat table is unavailable. A zero row count must not be presented as
+    proof that a stopped worker is healthy.
+    """
     counts = await db.execute(
-        select(model.status, func.count()).where(model.status.in_(statuses)).group_by(model.status)
+        select(model.status, func.count(model.id)).where(model.status.in_(statuses)).group_by(model.status)
     )
     values = {str(row[0]): int(row[1]) for row in counts.all()}
-    oldest = await _scalar(
-        db,
-        select(func.min(model.created_at)).where(model.status.in_(pending_statuses)),
-        None,
-    )
+
+    def count_for(status_values: tuple[str, ...]):
+        return func.coalesce(func.sum(case((model.status.in_(status_values), 1), else_=0)), 0)
+
+    def min_for(status_values: tuple[str, ...]):
+        return func.min(case((model.status.in_(status_values), model.created_at), else_=None))
+
+    def max_for(status_values: tuple[str, ...], column):
+        return func.max(case((model.status.in_(status_values), column), else_=None))
+
+    retry_column = getattr(model, "retry_count", None)
+    if retry_column is None:
+        retry_column = getattr(model, "attempts", None)
+    retrying = count_for(())
+    if retry_column is not None:
+        retrying = func.coalesce(
+            func.sum(case((model.status.in_(pending_statuses) & (retry_column > 0), 1), else_=0)),
+            0,
+        )
+
+    stale_before = datetime.now(timezone.utc) - timedelta(seconds=QUEUE_CLAIM_STALE_SECONDS)
+    expired_terms = []
+    locked_until = getattr(model, "locked_until", None)
+    claimed_at = getattr(model, "claimed_at", None)
+    heartbeat_at = getattr(model, "heartbeat_at", None)
+    if locked_until is not None:
+        expired_terms.append(locked_until.is_not(None) & (locked_until < datetime.now(timezone.utc)))
+    if claimed_at is not None:
+        expired_terms.append(claimed_at.is_not(None) & (claimed_at < stale_before))
+    if heartbeat_at is not None:
+        expired_terms.append(heartbeat_at.is_not(None) & (heartbeat_at < stale_before))
+    expired_claims = count_for(())
+    if expired_terms:
+        expired_claims = func.coalesce(
+            func.sum(case((model.status.in_(processing_statuses) & or_(*expired_terms), 1), else_=0)),
+            0,
+        )
+
+    last_error = getattr(model, "last_error", None)
+    claim_lost = count_for(())
+    if last_error is not None:
+        claim_lost = func.coalesce(
+            func.sum(case((last_error.ilike("%CLAIM_LOST%"), 1), else_=0)),
+            0,
+        )
+
+    completed_at = getattr(model, "sent_at", None)
+    if completed_at is None:
+        completed_at = getattr(model, "processed_at", None)
+    if completed_at is None:
+        completed_at = getattr(model, "updated_at", None)
+    provider_started_at = getattr(model, "provider_started_at", None)
+    provider_completed_at = getattr(model, "provider_completed_at", None)
+    provider_latency_expression = None
+    dialect = None
+    try:
+        dialect = db.get_bind().dialect.name
+    except Exception:
+        pass
+    if provider_started_at is not None and provider_completed_at is not None:
+        if dialect == "postgresql":
+            provider_latency_expression = func.avg(
+                func.extract("epoch", provider_completed_at - provider_started_at) * 1000
+            ).filter(
+                model.status.in_(completed_statuses),
+                provider_started_at.is_not(None),
+                provider_completed_at.is_not(None),
+                provider_completed_at >= provider_started_at,
+            )
+        elif dialect == "sqlite":
+            provider_latency_expression = func.avg(
+                (func.julianday(provider_completed_at) - func.julianday(provider_started_at)) * 86400000
+            ).filter(
+                model.status.in_(completed_statuses),
+                provider_started_at.is_not(None),
+                provider_completed_at.is_not(None),
+                provider_completed_at >= provider_started_at,
+            )
+    aggregate_columns = [
+        count_for(pending_statuses).label("pending"),
+        count_for(processing_statuses).label("processing"),
+        count_for(("failed",)).label("failed"),
+        count_for(completed_statuses).label("completed"),
+        count_for(provider_pending_statuses).label("provider_pending"),
+        min_for(pending_statuses).label("oldest_pending_at"),
+        min_for(provider_pending_statuses).label("oldest_provider_pending_at"),
+        retrying.label("retrying"),
+        expired_claims.label("expired_claims"),
+        claim_lost.label("claim_lost"),
+    ]
+    if completed_at is not None:
+        aggregate_columns.append(max_for(completed_statuses, completed_at).label("last_completed_at"))
+    if provider_latency_expression is not None:
+        aggregate_columns.append(provider_latency_expression.label("provider_latency_ms"))
+    aggregate = (await db.execute(select(*aggregate_columns))).one()._mapping
+
+    pending = int(aggregate["pending"] or 0)
+    processing = int(aggregate["processing"] or 0)
+    failed = int(aggregate["failed"] or 0)
+    completed = int(aggregate["completed"] or 0)
+    provider_pending = int(aggregate["provider_pending"] or 0)
+    oldest_pending = aggregate["oldest_pending_at"]
+    oldest_provider_pending = aggregate["oldest_provider_pending_at"]
+    retrying_count = int(aggregate["retrying"] or 0)
+    expired_count = int(aggregate["expired_claims"] or 0)
+    claim_lost_count = int(aggregate["claim_lost"] or 0)
+    provider_latency_ms = aggregate.get("provider_latency_ms")
+
+    def age_seconds(value: datetime | None) -> float | None:
+        if value is None:
+            return None
+        normalized = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+        return max(0.0, (datetime.now(timezone.utc) - normalized).total_seconds())
+
+    pending_age = age_seconds(oldest_pending)
+    provider_pending_age = age_seconds(oldest_provider_pending)
+    heartbeat_age = age_seconds(worker_heartbeat_at)
+    backlog_age = max((age for age in (pending_age, provider_pending_age) if age is not None), default=None)
+    critical = bool(failed or expired_count or claim_lost_count)
+    if backlog_age is not None and backlog_age >= pending_critical_seconds:
+        critical = True
+    if heartbeat_age is not None and heartbeat_age >= WORKER_HEARTBEAT_CRITICAL_SECONDS:
+        critical = True
+    degraded = bool(retrying_count or (backlog_age is not None and backlog_age >= pending_warning_seconds))
+    if heartbeat_age is not None and heartbeat_age >= WORKER_HEARTBEAT_WARNING_SECONDS:
+        degraded = True
+    if critical:
+        status = "critical"
+    elif degraded:
+        status = "degraded"
+    elif worker_heartbeat_at is None:
+        status = "unknown"
+    else:
+        status = "healthy"
+
+    completion_latency_ms = None
+    if completed_at is not None:
+        # Use the database's native timestamp arithmetic only where it is
+        # portable enough to report a useful value.
+        try:
+            if dialect == "postgresql":
+                completion_latency_ms = await _scalar(
+                    db,
+                    select(
+                        func.avg(
+                            func.extract("epoch", completed_at - model.created_at) * 1000
+                        )
+                    ).where(model.status.in_(completed_statuses), completed_at.is_not(None)),
+                    None,
+                )
+            elif dialect == "sqlite":
+                completion_latency_ms = await _scalar(
+                    db,
+                    select(
+                        func.avg(
+                            (func.julianday(completed_at) - func.julianday(model.created_at)) * 86400000
+                        )
+                    ).where(model.status.in_(completed_statuses), completed_at.is_not(None)),
+                    None,
+                )
+        except Exception:
+            completion_latency_ms = None
+
     return {
-        "pending": sum(values.get(status, 0) for status in pending_statuses),
-        "processing": sum(values.get(status, 0) for status in processing_statuses),
-        "failed": values.get("failed", 0),
-        "oldestPendingAt": oldest,
+        "pending": pending,
+        "processing": processing,
+        "failed": failed,
+        "completed": completed,
+        "oldestPendingAt": oldest_pending,
+        "status": status,
+        "statusCounts": values,
+        "providerPending": provider_pending,
+        "oldestProviderPendingAt": oldest_provider_pending,
+        "retrying": retrying_count,
+        "terminalFailed": failed,
+        "expiredClaims": expired_count,
+        "claimLost": claim_lost_count,
+        "completionLatencyMs": round(float(completion_latency_ms), 2) if completion_latency_ms is not None else None,
+        "providerLatencyMs": round(float(provider_latency_ms), 2) if provider_latency_ms is not None else None,
+        "oldestPendingAgeSeconds": round(pending_age, 2) if pending_age is not None else None,
+        "oldestProviderPendingAgeSeconds": (
+            round(provider_pending_age, 2) if provider_pending_age is not None else None
+        ),
+        "cleanupBacklog": 0,
+        "oldestCleanupAt": None,
+        "oldestCleanupAgeSeconds": None,
+        "workerHeartbeatAt": worker_heartbeat_at,
+        "workerHeartbeatAgeSeconds": round(heartbeat_age, 2) if heartbeat_age is not None else None,
     }
+
+
+def _worst_queue_status(statuses: list[str]) -> str:
+    # Unknown is more severe than healthy/degraded for an operational panel:
+    # a missing heartbeat means the dashboard cannot prove worker liveness.
+    rank = {"healthy": 1, "degraded": 2, "unknown": 3, "critical": 4}
+    return max(statuses or ["unknown"], key=lambda value: rank.get(value, 0))
+
+
+async def _worker_heartbeats(db: AsyncSession) -> dict[str, datetime | None]:
+    try:
+        async with db.begin_nested():
+            rows = (
+                await db.execute(
+                    select(WorkerHeartbeat.worker_group, func.max(WorkerHeartbeat.heartbeat_at)).group_by(
+                        WorkerHeartbeat.worker_group
+                    )
+                )
+            ).all()
+        return {str(row[0]): row[1] for row in rows}
+    except Exception:
+        return {}
 
 
 async def _buyers(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
@@ -248,7 +484,12 @@ async def _catalog(db: AsyncSession, runtime: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _communications(db: AsyncSession, period: ResolvedPeriod) -> tuple[dict[str, Any], dict[str, Any]]:
+async def _communications(
+    db: AsyncSession,
+    period: ResolvedPeriod,
+    *,
+    worker_heartbeat_at: datetime | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     sent_rows = await db.execute(
         select(CommunicationDeliveryEvent.channel, func.count())
         .where(CommunicationDeliveryEvent.accepted_at >= period.start, CommunicationDeliveryEvent.accepted_at < period.end)
@@ -256,8 +497,24 @@ async def _communications(db: AsyncSession, period: ResolvedPeriod) -> tuple[dic
     )
     sent = {str(row[0]): int(row[1]) for row in sent_rows.all()}
     oldest = await _scalar(db, select(func.min(CommunicationDeliveryEvent.accepted_at)), None)
-    email = await _queue_summary(db, EmailOutbox)
-    sms = await _queue_summary(db, SmsOutbox)
+    email = await _queue_summary(
+        db,
+        EmailOutbox,
+        statuses=("pending", "processing", "sent", "failed"),
+        completed_statuses=("sent",),
+        worker_heartbeat_at=worker_heartbeat_at,
+        pending_warning_seconds=300,
+        pending_critical_seconds=1800,
+    )
+    sms = await _queue_summary(
+        db,
+        SmsOutbox,
+        statuses=("pending", "processing", "sent", "failed"),
+        completed_statuses=("sent",),
+        worker_heartbeat_at=worker_heartbeat_at,
+        pending_warning_seconds=300,
+        pending_critical_seconds=1800,
+    )
     summary = {
         "emailSent": sent.get("email", 0),
         "smsSent": sent.get("sms", 0),
@@ -269,13 +526,21 @@ async def _communications(db: AsyncSession, period: ResolvedPeriod) -> tuple[dic
     return summary, {"email": email, "sms": sms}
 
 
-async def _images(db: AsyncSession, period: ResolvedPeriod) -> tuple[dict[str, Any], dict[str, Any]]:
+async def _images(
+    db: AsyncSession,
+    period: ResolvedPeriod,
+    *,
+    worker_heartbeat_at: datetime | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     image_queue = await _queue_summary(
         db,
         ProductImageJob,
-        statuses=("queued", "processing", "provider_pending", "failed"),
+        statuses=("queued", "processing", "provider_pending", "completed", "failed"),
         pending_statuses=("queued",),
         processing_statuses=("processing", "provider_pending"),
+        worker_heartbeat_at=worker_heartbeat_at,
+        pending_warning_seconds=900,
+        pending_critical_seconds=3600,
     )
     completed = await _count(
         db,
@@ -283,27 +548,108 @@ async def _images(db: AsyncSession, period: ResolvedPeriod) -> tuple[dict[str, A
             ProductImageEnhancement.status == "completed", ProductImageEnhancement.processed_at >= period.start, ProductImageEnhancement.processed_at < period.end
         ),
     )
-    media_queue = {"pending": 0, "processing": 0, "failed": 0, "completed": 0, "oldestPendingAt": None}
+    media_queue = {
+        "pending": 0,
+        "processing": 0,
+        "failed": 0,
+        "completed": 0,
+        "oldestPendingAt": None,
+        "oldestPendingAgeSeconds": None,
+        "status": "unknown",
+        "workerHeartbeatAt": worker_heartbeat_at,
+        "workerHeartbeatAgeSeconds": None,
+    }
     try:
         async with db.begin_nested():
-            rows = (await db.execute(text("SELECT status, count(*) FROM media_asset_jobs WHERE status IN ('queued','pending','processing','provider_pending','failed') GROUP BY status"))).all()
-            media_counts = {str(row[0]): int(row[1]) for row in rows}
-            oldest_media = (await db.execute(text("SELECT min(created_at) FROM media_asset_jobs WHERE status IN ('queued','pending')"))).scalar_one_or_none()
-            completed_media = await _count(db, text("SELECT count(*) FROM media_asset_jobs WHERE status = 'completed' AND updated_at >= :start AND updated_at < :end").bindparams(start=period.start, end=period.end))
-            media_queue = {"pending": media_counts.get("queued", 0) + media_counts.get("pending", 0), "processing": media_counts.get("processing", 0) + media_counts.get("provider_pending", 0), "failed": media_counts.get("failed", 0), "completed": completed_media, "oldestPendingAt": oldest_media}
+            media_queue = await _queue_summary(
+                db,
+                MEDIA_ASSET_JOBS.c,
+                statuses=("queued", "pending", "processing", "provider_pending", "completed", "failed"),
+                pending_statuses=("queued", "pending"),
+                processing_statuses=("processing", "provider_pending"),
+                worker_heartbeat_at=worker_heartbeat_at,
+                pending_warning_seconds=900,
+                pending_critical_seconds=3600,
+            )
+            completed_media = await _count(
+                db,
+                select(func.count()).select_from(MEDIA_ASSET_JOBS).where(
+                    MEDIA_ASSET_JOBS.c.status == "completed",
+                    MEDIA_ASSET_JOBS.c.updated_at >= period.start,
+                    MEDIA_ASSET_JOBS.c.updated_at < period.end,
+                ),
+            )
+            media_queue["completed"] = completed_media
     except Exception:
         # Media is optional in some development databases; report it as an
         # empty/degraded queue without preventing the rest of the cockpit.
-        media_queue = {"pending": 0, "processing": 0, "failed": 0, "completed": 0, "oldestPendingAt": None}
-    return {"queued": image_queue["pending"], "processing": image_queue["processing"], "failed": image_queue["failed"], "completed": completed, "oldestPendingAt": image_queue["oldestPendingAt"]}, media_queue
+        media_queue = {
+            "pending": 0,
+            "processing": 0,
+            "failed": 0,
+            "completed": 0,
+            "oldestPendingAt": None,
+            "oldestPendingAgeSeconds": None,
+            "status": "unknown",
+            "statusCounts": {},
+            "providerPending": 0,
+            "oldestProviderPendingAt": None,
+            "oldestProviderPendingAgeSeconds": None,
+            "retrying": 0,
+            "terminalFailed": 0,
+            "expiredClaims": 0,
+            "claimLost": 0,
+            "completionLatencyMs": None,
+            "providerLatencyMs": None,
+            "cleanupBacklog": 0,
+            "oldestCleanupAt": None,
+            "oldestCleanupAgeSeconds": None,
+            "workerHeartbeatAt": worker_heartbeat_at,
+            "workerHeartbeatAgeSeconds": None,
+        }
+    try:
+        async with db.begin_nested():
+            cleanup_queue = await _queue_summary(
+                db,
+                DerivedAssetCleanupJob,
+                statuses=("reserved", "pending", "processing", "deleting", "attached", "deleted", "failed"),
+                pending_statuses=("reserved", "pending"),
+                processing_statuses=("processing", "deleting"),
+                completed_statuses=("attached", "deleted"),
+                worker_heartbeat_at=worker_heartbeat_at,
+                pending_warning_seconds=3600,
+                pending_critical_seconds=86400,
+            )
+            media_queue["cleanupBacklog"] = cleanup_queue["pending"] + cleanup_queue["processing"]
+            media_queue["oldestCleanupAt"] = cleanup_queue["oldestPendingAt"]
+            media_queue["oldestCleanupAgeSeconds"] = cleanup_queue.get("oldestPendingAgeSeconds")
+            media_queue["failed"] += cleanup_queue["failed"]
+            media_queue["terminalFailed"] += cleanup_queue["terminalFailed"]
+            media_queue["expiredClaims"] += cleanup_queue["expiredClaims"]
+            media_queue["claimLost"] += cleanup_queue["claimLost"]
+            media_queue["retrying"] += cleanup_queue["retrying"]
+            media_queue["status"] = _worst_queue_status([media_queue["status"], cleanup_queue["status"]])
+    except Exception:
+        # Cleanup telemetry is additive; a missing legacy table must not hide
+        # the primary media queue metrics.
+        pass
+    image_queue["completed"] = completed
+    return image_queue, media_queue
 
 
-async def _product_uploads(db: AsyncSession) -> dict[str, Any]:
+async def _product_uploads(
+    db: AsyncSession,
+    *,
+    worker_heartbeat_at: datetime | None = None,
+) -> dict[str, Any]:
     return await _queue_summary(
         db,
         StagedProductUpload,
         statuses=("pending", "processing", "failed"),
         pending_statuses=("pending",),
+        worker_heartbeat_at=worker_heartbeat_at,
+        pending_warning_seconds=900,
+        pending_critical_seconds=3600,
     )
 
 
@@ -422,21 +768,45 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
     orders = await _orders(db, period)
     catalog = await _catalog(db, runtime)
     security = await _security(db, period)
-    communications, queues = await _communications(db, period)
-    images, media_queue = await _images(db, period)
-    product_upload = await _product_uploads(db)
+    worker_heartbeats = await _worker_heartbeats(db)
+
+    def heartbeat_for(group: str) -> datetime | None:
+        return worker_heartbeats.get(group) or worker_heartbeats.get("all")
+
+    communications, queues = await _communications(
+        db,
+        period,
+        worker_heartbeat_at=heartbeat_for("notification"),
+    )
+    images, media_queue = await _images(
+        db,
+        period,
+        worker_heartbeat_at=heartbeat_for("media"),
+    )
+    product_upload = await _product_uploads(
+        db,
+        worker_heartbeat_at=heartbeat_for("maintenance"),
+    )
     health = await _health(db, runtime)
     observability = await _observability()
     health["observability"] = observability
     health_checks = health["checks"]
-    failed_queues = queues["email"]["failed"] + queues["sms"]["failed"] + images["failed"] + media_queue["failed"] + product_upload["failed"]
+    queue_items = {
+        "email": queues["email"],
+        "sms": queues["sms"],
+        "imageEnhancement": images,
+        "mediaProcessing": media_queue,
+        "productUpload": product_upload,
+    }
+    queue_health = _worst_queue_status([str(item.get("status", "unknown")) for item in queue_items.values()])
+    failed_queues = sum(int(item.get("failed", 0)) for item in queue_items.values())
     hard_dependency_failure = health_checks.get("database") == "unavailable"
     dependency_failure = any(
         value not in {"ok", "configured", "development", "delegated", "disabled"}
         for key, value in health_checks.items()
         if key not in {"gemini", "email_provider", "sms_provider"}
     )
-    health["status"] = "critical" if hard_dependency_failure or failed_queues else ("degraded" if dependency_failure or observability["status"] != "ok" else "healthy")
+    health["status"] = "critical" if hard_dependency_failure or failed_queues or queue_health == "critical" else ("degraded" if dependency_failure or observability["status"] != "ok" or queue_health == "degraded" else "healthy")
 
     attention_items: list[dict[str, Any]] = []
     candidates = [
@@ -511,10 +881,16 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
         activity = [{"source": "audit", "eventType": row[0], "outcome": None, "createdAt": row[1], "section": _activity_section(row[0])} for row in activity_rows]
     operations = {
         "communications": communications,
-        "imageEnhancement": {"pending": images["queued"], "processing": images["processing"], "failed": images["failed"], "completed": images["completed"], "oldestPendingAt": images.get("oldestPendingAt")},
+        "imageEnhancement": images,
         "mediaProcessing": media_queue,
         "productUpload": product_upload,
-        "queueHealth": "configured" if settings.outbox_flush_enabled else "disabled",
+        "queueHealth": queue_health,
+        "queueHealthDetail": {
+            "status": queue_health,
+            "queues": {name: str(item.get("status", "unknown")) for name, item in queue_items.items()},
+            "workerHeartbeatAt": max((value for value in worker_heartbeats.values() if value is not None), default=None),
+            "workerHeartbeats": worker_heartbeats,
+        },
     }
     return {
         "generatedAt": datetime.now(timezone.utc),

@@ -2392,7 +2392,64 @@ export interface components {
              */
             completed: number;
             /** Oldestpendingat */
-            oldestPendingAt: string | null;
+            oldestPendingAt?: string | null;
+            /**
+             * Status
+             * @default unknown
+             */
+            status: string;
+            /** Statuscounts */
+            statusCounts?: {
+                [key: string]: number;
+            };
+            /**
+             * Providerpending
+             * @default 0
+             */
+            providerPending: number;
+            /** Oldestproviderpendingat */
+            oldestProviderPendingAt?: string | null;
+            /**
+             * Retrying
+             * @default 0
+             */
+            retrying: number;
+            /**
+             * Terminalfailed
+             * @default 0
+             */
+            terminalFailed: number;
+            /**
+             * Expiredclaims
+             * @default 0
+             */
+            expiredClaims: number;
+            /**
+             * Claimlost
+             * @default 0
+             */
+            claimLost: number;
+            /** Completionlatencyms */
+            completionLatencyMs?: number | null;
+            /** Providerlatencyms */
+            providerLatencyMs?: number | null;
+            /** Oldestpendingageseconds */
+            oldestPendingAgeSeconds?: number | null;
+            /** Oldestproviderpendingageseconds */
+            oldestProviderPendingAgeSeconds?: number | null;
+            /**
+             * Cleanupbacklog
+             * @default 0
+             */
+            cleanupBacklog: number;
+            /** Oldestcleanupat */
+            oldestCleanupAt?: string | null;
+            /** Oldestcleanupageseconds */
+            oldestCleanupAgeSeconds?: number | null;
+            /** Workerheartbeatat */
+            workerHeartbeatAt?: string | null;
+            /** Workerheartbeatageseconds */
+            workerHeartbeatAgeSeconds?: number | null;
         };
         /** FeedbackAttachmentOut */
         FeedbackAttachmentOut: {
@@ -2630,6 +2687,8 @@ export interface components {
             outputUrl?: string | null;
             /** Candidateurl */
             candidateUrl?: string | null;
+            /** Approvedurl */
+            approvedUrl?: string | null;
             /** Requestedmodel */
             requestedModel?: string | null;
             /** Executedmodel */
@@ -2706,6 +2765,14 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "reject";
+            /** Generation By Image Id */
+            generation_by_image_id?: {
+                [key: string]: number;
+            } | null;
+            /** Job Id By Image Id */
+            job_id_by_image_id?: {
+                [key: string]: number;
+            } | null;
         };
         /** ImageEnhancementUsageDay */
         ImageEnhancementUsageDay: {
@@ -2863,6 +2930,17 @@ export interface components {
             status: string;
             /** Enhancedurl */
             enhancedUrl?: string | null;
+            /** Candidateurl */
+            candidateUrl?: string | null;
+            /** Approvedurl */
+            approvedUrl?: string | null;
+            /**
+             * Generation
+             * @default 1
+             */
+            generation: number;
+            /** Jobid */
+            jobId?: number | null;
             /** Enhancementstatus */
             enhancementStatus: string;
             /** Enhancementerror */
@@ -2884,6 +2962,10 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "revert";
+            /** Generation */
+            generation?: number | null;
+            /** Job Id */
+            job_id?: number | null;
         };
         /** MediaListResponse */
         MediaListResponse: {
@@ -3035,6 +3117,7 @@ export interface components {
             productUpload: components["schemas"]["DeliveryQueue"];
             /** Queuehealth */
             queueHealth: string;
+            queueHealthDetail?: components["schemas"]["QueueHealthDetail"];
         };
         /** OrderAlterationRequest */
         OrderAlterationRequest: {
@@ -3508,6 +3591,24 @@ export interface components {
             business_type?: string | null;
             /** Language Preference */
             language_preference?: ("en" | "ta" | "si") | null;
+        };
+        /** QueueHealthDetail */
+        QueueHealthDetail: {
+            /**
+             * Status
+             * @default unknown
+             */
+            status: string;
+            /** Queues */
+            queues?: {
+                [key: string]: string;
+            };
+            /** Workerheartbeatat */
+            workerHeartbeatAt?: string | null;
+            /** Workerheartbeats */
+            workerHeartbeats?: {
+                [key: string]: string | null;
+            };
         };
         /** ReasonRequest */
         ReasonRequest: {
@@ -6986,7 +7087,7 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

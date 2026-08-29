@@ -47,7 +47,7 @@ async function parseError(response: Response, fallback: string) {
 
 export function isAbortError(cause: unknown, signal?: AbortSignal | null): boolean {
   if (signal?.aborted) return true;
-  if (cause instanceof DOMException && (cause.name === "AbortError" || cause.code === 20)) return true;
+  if (cause instanceof DOMException && cause.name === "AbortError") return true;
   if (cause instanceof Error) {
     const msg = cause.message.toLowerCase();
     if (cause.name === "AbortError" || msg.includes("abort") || msg.includes("cancelled") || msg.includes("canceled")) {

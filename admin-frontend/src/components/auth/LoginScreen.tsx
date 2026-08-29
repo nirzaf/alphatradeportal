@@ -13,7 +13,7 @@ export default function LoginScreen() {
   const [resetSent, setResetSent] = useState(false);
   const [resetting, setResetting] = useState(false);
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     try {
@@ -23,7 +23,7 @@ export default function LoginScreen() {
     }
   }
 
-  async function submitCode(event: React.FormEvent) {
+  async function submitCode(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     try {

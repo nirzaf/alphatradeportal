@@ -1,8 +1,13 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
+from app.modules.notifications.email_outbox import EmailOutbox
+from app.modules.catalog.models import ProductImageJob
 from app.modules.reporting.cockpit_service import resolve_period
+from app.modules.reporting.cockpit_service import _queue_summary
+from .conftest import FakeResult, FakeRow, FakeSession
 
 
 def test_cockpit_defaults_to_current_month_through_today():
@@ -36,3 +41,79 @@ def test_cockpit_month_is_inclusive_and_capped_at_today():
 def test_cockpit_rejects_future_month():
     with pytest.raises(ValueError, match="PERIOD_MONTH_IN_FUTURE"):
         resolve_period(None, None, "2026-09", now=datetime(2026, 8, 19, tzinfo=timezone.utc))
+
+
+class QueueSession(FakeSession):
+    def get_bind(self):
+        return SimpleNamespace(dialect=SimpleNamespace(name="sqlite"))
+
+
+@pytest.mark.asyncio
+async def test_queue_summary_reports_health_metrics_and_completion_latency():
+    now = datetime.now(timezone.utc)
+    aggregate = FakeRow(
+        pending=2,
+        processing=1,
+        failed=0,
+        completed=4,
+        provider_pending=0,
+        oldest_pending_at=now - timedelta(seconds=10),
+        oldest_provider_pending_at=None,
+        retrying=0,
+        expired_claims=0,
+        claim_lost=0,
+        last_completed_at=now,
+        provider_latency_ms=321.4,
+    )
+    queue = await _queue_summary(
+        QueueSession([
+            FakeResult(rows=[("pending", 2), ("processing", 1), ("sent", 4)]),
+            FakeResult(rows=[aggregate]),
+            FakeResult(value=1250.4),
+        ]),
+        ProductImageJob,
+        statuses=("pending", "processing", "sent", "failed"),
+        completed_statuses=("sent",),
+        worker_heartbeat_at=now,
+    )
+
+    assert queue["status"] == "healthy"
+    assert queue["pending"] == 2
+    assert queue["processing"] == 1
+    assert queue["completed"] == 4
+    assert queue["statusCounts"] == {"pending": 2, "processing": 1, "sent": 4}
+    assert queue["completionLatencyMs"] == 1250.4
+    assert queue["providerLatencyMs"] == 321.4
+
+
+@pytest.mark.asyncio
+async def test_queue_summary_marks_failed_and_claim_lost_work_critical():
+    aggregate = FakeRow(
+        pending=0,
+        processing=1,
+        failed=1,
+        completed=0,
+        provider_pending=1,
+        oldest_pending_at=None,
+        oldest_provider_pending_at=None,
+        retrying=0,
+        expired_claims=1,
+        claim_lost=1,
+        last_completed_at=None,
+    )
+    queue = await _queue_summary(
+        QueueSession([
+            FakeResult(rows=[("processing", 1), ("failed", 1), ("provider_pending", 1)]),
+            FakeResult(rows=[aggregate]),
+            FakeResult(value=None),
+        ]),
+        EmailOutbox,
+        statuses=("pending", "processing", "provider_pending", "failed"),
+        processing_statuses=("processing", "provider_pending"),
+        worker_heartbeat_at=datetime.now(timezone.utc),
+    )
+
+    assert queue["status"] == "critical"
+    assert queue["terminalFailed"] == 1
+    assert queue["expiredClaims"] == 1
+    assert queue["claimLost"] == 1

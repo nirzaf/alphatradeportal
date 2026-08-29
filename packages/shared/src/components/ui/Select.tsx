@@ -1,15 +1,14 @@
-import React, { forwardRef } from "react";
+import React from "react";
 import { cn } from "../../utils/cn";
 import { ChevronDown } from "lucide-react";
 
-export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+export type SelectProps = React.ComponentPropsWithRef<"select"> & {
   label?: string;
   error?: string;
   helperText?: string;
-}
+};
 
-export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, label, error, helperText, children, id, ...props }, ref) => {
+export function Select({ className, label, error, helperText, children, id, ref, ...props }: SelectProps) {
     const selectId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
 
     return (
@@ -43,7 +42,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         {helperText && !error && <p className="text-xs text-ink-muted">{helperText}</p>}
       </div>
     );
-  }
-);
+}
 
 Select.displayName = "Select";

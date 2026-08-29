@@ -14,7 +14,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
-from sqlalchemy import BigInteger, func, or_, select
+from sqlalchemy import BigInteger, func, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -33,9 +33,16 @@ from app.platform.settings.runtime_values import (
 )
 from app.platform.storage.mai_image import supports_batch_image
 from app.platform.observability.audit import record_event as record_audit_event
-from app.platform.storage.image_processing import delete_derived_asset
+from app.platform.queueing import record_job_terminal
+from app.platform.storage.image_processing import (
+    MAX_ANIMATED_FRAMES,
+    MAX_DECODED_PIXELS,
+    enqueue_derived_asset_cleanup,
+    enqueue_storage_object_cleanup,
+    mark_storage_object_attached,
+)
 from app.modules.media.media_enhancement import enqueue_media_asset
-from app.platform.storage.object_storage import delete_storage_object, get_s3_client
+from app.platform.storage.object_storage import get_s3_client
 
 try:
     import pillow_heif
@@ -69,6 +76,10 @@ class MediaAssetOut(BaseModel):
     altText: str | None = None
     status: str
     enhancedUrl: str | None = None
+    candidateUrl: str | None = None
+    approvedUrl: str | None = None
+    generation: int = 1
+    jobId: int | None = None
     enhancementStatus: str
     enhancementError: str | None = None
     createdAt: str
@@ -96,9 +107,27 @@ class MediaUpdateRequest(BaseModel):
 
 class MediaEnhanceReviewRequest(BaseModel):
     decision: Literal["approve", "revert"]
+    # Review callers may bind a decision to the exact candidate generation and
+    # queue attempt they displayed. Omitting these fields keeps the one-release
+    # compatibility path for older Admin clients.
+    generation: int | None = Field(default=None, ge=1)
+    job_id: int | None = Field(default=None, ge=1)
 
 
-def _format_media_out(asset: MediaAsset, usage_count: int = 0) -> MediaAssetOut:
+def _format_media_out(
+    asset: MediaAsset,
+    usage_count: int = 0,
+    *,
+    job_id: int | None = None,
+) -> MediaAssetOut:
+    candidate_url = asset.candidate_url
+    approved_url = asset.approved_url
+    # Rows created before migration 045 are projected without changing their
+    # public contract. New writes never use enhanced_url as state.
+    if not candidate_url and asset.enhancement_status == "ready":
+        candidate_url = asset.enhanced_url
+    if not approved_url and asset.enhancement_status == "approved":
+        approved_url = asset.enhanced_url
     return MediaAssetOut(
         id=asset.id,
         filename=asset.filename,
@@ -111,7 +140,11 @@ def _format_media_out(asset: MediaAsset, usage_count: int = 0) -> MediaAssetOut:
         title=asset.title,
         altText=asset.alt_text,
         status=asset.status,
-        enhancedUrl=asset.enhanced_url,
+        enhancedUrl=candidate_url or approved_url or asset.enhanced_url,
+        candidateUrl=candidate_url,
+        approvedUrl=approved_url,
+        generation=max(1, int(asset.generation or 1)),
+        jobId=job_id,
         enhancementStatus=asset.enhancement_status,
         enhancementError=asset.enhancement_error,
         createdAt=asset.created_at.isoformat() if asset.created_at else "",
@@ -138,6 +171,8 @@ def _inspect_image(content: bytes, declared_mime_type: str | None) -> tuple[str,
             with Image.open(io.BytesIO(content)) as img:
                 detected_format = (img.format or "").upper()
                 width, height = img.size
+                if width * height > MAX_DECODED_PIXELS or getattr(img, "n_frames", 1) > MAX_ANIMATED_FRAMES:
+                    raise ValueError("IMAGE_PIXEL_OR_FRAME_LIMIT_EXCEEDED")
                 img.verify()
             with Image.open(io.BytesIO(content)) as img:
                 img.load()
@@ -168,13 +203,26 @@ def _inspect_image(content: bytes, declared_mime_type: str | None) -> tuple[str,
 async def _get_usage_counts(db: AsyncSession, urls: list[str]) -> dict[str, int]:
     if not urls:
         return {}
-    query = (
-        select(ProductImage.url, func.count(ProductImage.id))
-        .where(ProductImage.url.in_(urls))
-        .group_by(ProductImage.url)
-    )
-    rows = (await db.execute(query)).all()
-    return {row[0]: row[1] for row in rows}
+    referenced_urls = union_all(
+        select(ProductImage.url.label("url")).where(
+            ProductImage.url.in_(urls),
+            ProductImage.deleted_at.is_(None),
+        ),
+        select(ProductImageEnhancement.optimized_url.label("url"))
+        .join(ProductImage, ProductImage.id == ProductImageEnhancement.product_image_id)
+        .where(
+            ProductImageEnhancement.optimized_url.in_(urls),
+            ProductImage.deleted_at.is_(None),
+        ),
+    ).subquery("referenced_media_urls")
+    rows = (
+        await db.execute(
+            select(referenced_urls.c.url, func.count())
+            .where(referenced_urls.c.url.is_not(None))
+            .group_by(referenced_urls.c.url)
+        )
+    ).all()
+    return {row[0]: int(row[1]) for row in rows}
 
 
 @router.get("", response_model=MediaListResponse)
@@ -221,11 +269,20 @@ async def list_media_assets(
     assets = (await db.execute(query.offset(offset).limit(limit))).scalars().all()
 
     # Collect URLs to compute usage counts
-    all_urls = [a.public_url for a in assets] + [a.enhanced_url for a in assets if a.enhanced_url]
+    all_urls = [a.public_url for a in assets]
+    all_urls.extend(
+        url
+        for asset in assets
+        for url in (asset.approved_url or (asset.enhanced_url if asset.enhancement_status == "approved" else None),)
+        if url
+    )
     usage_map = await _get_usage_counts(db, all_urls)
-
     items = [
-        _format_media_out(asset, usage_count=usage_map.get(asset.public_url, 0) + (usage_map.get(asset.enhanced_url, 0) if asset.enhanced_url else 0))
+        _format_media_out(
+            asset,
+            usage_count=usage_map.get(asset.public_url, 0)
+            + usage_map.get(asset.approved_url or (asset.enhanced_url if asset.enhancement_status == "approved" else None), 0),
+        )
         for asset in assets
     ]
 
@@ -249,17 +306,33 @@ async def upload_media_assets(
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaUploadResponse:
     request_id = request.headers.get("x-request-id")
+    actor_user_id = admin.id
     if len(files) > MAX_BATCH_UPLOAD_COUNT:
         raise HTTPException(status_code=422, detail="UPLOAD_COUNT_EXCEEDED")
 
     created_assets: list[MediaAsset] = []
+    # Reservations are committed before the corresponding RustFS upload. If
+    # the request crashes between storage and database attachment, the cleanup
+    # worker can still reclaim the object without a browser retry.
+    uncommitted_reservations: list[str] = []
     try:
         for file in files:
+            if uncommitted_reservations:
+                await db.commit()
+                uncommitted_reservations.clear()
             content = await _read_limited_media(file)
             ext, mime_type, width, height = await run_in_threadpool(_inspect_image, content, file.content_type)
             asset_uuid = str(uuid.uuid4())
             safe_filename = (file.filename or f"media-{asset_uuid[:8]}.{ext}").split("/")[-1].split("\\")[-1]
-            object_key = f"media/{admin.id}/{asset_uuid}.{ext}"
+            object_key = f"media/{actor_user_id}/{asset_uuid}.{ext}"
+            await enqueue_storage_object_cleanup(
+                db,
+                object_key,
+                object_kind="original",
+                status="reserved",
+            )
+            await db.commit()
+            uncommitted_reservations.append(object_key)
 
             try:
                 await run_in_threadpool(
@@ -275,7 +348,7 @@ async def upload_media_assets(
 
             public_url = f"{settings.rustfs_public_url.rstrip('/')}/{object_key}"
             asset = MediaAsset(
-                actor_user_id=admin.id,
+                actor_user_id=actor_user_id,
                 filename=safe_filename,
                 object_key=object_key,
                 public_url=public_url,
@@ -289,14 +362,25 @@ async def upload_media_assets(
             )
             db.add(asset)
             await db.flush()
+            await mark_storage_object_attached(db, object_key, object_kind="original")
             created_assets.append(asset)
 
         await db.commit()
+        uncommitted_reservations.clear()
     except Exception as error:
-        # Rollback database and cleanup any storage files
+        # Rollback only the current attachment transaction. Committed
+        # reservations remain durable and are re-queued for the cleanup worker
+        # below; no request-path S3 delete is required for correctness.
         await db.rollback()
-        for asset in created_assets:
-            await delete_storage_object(asset.object_key)
+        for object_key in uncommitted_reservations:
+            await enqueue_storage_object_cleanup(
+                db,
+                object_key,
+                object_kind="original",
+                status="pending",
+            )
+        if uncommitted_reservations:
+            await db.commit()
         if isinstance(error, HTTPException):
             raise
         log_event(
@@ -306,7 +390,7 @@ async def upload_media_assets(
             status_code=500,
             message="Admin media upload failed",
             component="media",
-            actor_user_id=admin.id,
+            actor_user_id=actor_user_id,
             error=str(error),
             request_id=request_id,
         )
@@ -315,7 +399,7 @@ async def upload_media_assets(
     await record_audit_event(
         db,
         event_type="media_assets_uploaded",
-        actor_id=admin.id,
+        actor_id=actor_user_id,
         target_type="media_asset",
         new={"count": len(created_assets), "keys": [a.object_key for a in created_assets]},
         request_id=request_id,
@@ -334,11 +418,13 @@ async def get_media_asset(
     _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaAssetOut:
     asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
-    if not asset:
+    if not asset or asset.status != "active":
         raise HTTPException(status_code=404, detail="Media asset not found")
-    all_urls = [asset.public_url] + ([asset.enhanced_url] if asset.enhanced_url else [])
+
+    approved_url = asset.approved_url or (asset.enhanced_url if asset.enhancement_status == "approved" else None)
+    all_urls = [asset.public_url] + ([approved_url] if approved_url else [])
     usage_map = await _get_usage_counts(db, all_urls)
-    total_usage = usage_map.get(asset.public_url, 0) + (usage_map.get(asset.enhanced_url, 0) if asset.enhanced_url else 0)
+    total_usage = usage_map.get(asset.public_url, 0) + (usage_map.get(approved_url, 0) if approved_url else 0)
     return _format_media_out(asset, usage_count=total_usage)
 
 
@@ -351,7 +437,7 @@ async def update_media_asset(
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaAssetOut:
     asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
-    if not asset:
+    if not asset or asset.status != "active":
         raise HTTPException(status_code=404, detail="Media asset not found")
 
     if body.title is not None:
@@ -380,27 +466,80 @@ async def delete_media_asset(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
-    asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id))).scalar_one_or_none()
-    if not asset:
+    asset = (
+        await db.execute(
+            select(MediaAsset)
+            .where(MediaAsset.id == asset_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if not asset or asset.status != "active":
         raise HTTPException(status_code=404, detail="Media asset not found")
 
-    usage_map = await _get_usage_counts(db, [asset.public_url, asset.enhanced_url] if asset.enhanced_url else [asset.public_url])
+    approved_url = asset.approved_url or (asset.enhanced_url if asset.enhancement_status == "approved" else None)
+    usage_urls = [asset.public_url] + ([approved_url] if approved_url else [])
+    usage_map = await _get_usage_counts(db, usage_urls)
     if sum(usage_map.values()) > 0:
         raise HTTPException(status_code=409, detail="MEDIA_ASSET_IN_USE")
-    job = (await db.execute(select(MediaAssetJob).where(MediaAssetJob.media_asset_id == asset_id))).scalar_one_or_none()
-    if job and job.status in {"queued", "processing"}:
-        raise HTTPException(status_code=409, detail="MEDIA_ENHANCEMENT_IN_PROGRESS")
+    jobs_result = await db.execute(
+        select(MediaAssetJob)
+        .where(
+            MediaAssetJob.media_asset_id == asset_id,
+        )
+        .order_by(MediaAssetJob.id.desc())
+        .with_for_update()
+    )
+    historical_jobs = jobs_result.scalars().all()
+    active_jobs = [
+        job for job in historical_jobs
+        if job.status in {"queued", "processing", "provider_pending"}
+    ]
 
     object_key = asset.object_key
-    enhanced_url = asset.enhanced_url
+    candidate_url = asset.candidate_url or (asset.enhanced_url if asset.enhancement_status == "ready" else None)
+    approved_url = asset.approved_url or (asset.enhanced_url if asset.enhancement_status == "approved" else None)
+
+    for derived_url in (candidate_url, approved_url):
+        if derived_url:
+            await enqueue_derived_asset_cleanup(db, derived_url)
+
+    await enqueue_storage_object_cleanup(
+        db,
+        object_key,
+        object_kind="original",
+        status="pending",
+    )
+    if active_jobs or historical_jobs:
+        # A provider request may already be in flight. Keep the tombstone and
+        # original object until that request has reached a terminal state, but
+        # fence every active claim immediately so a late result cannot attach
+        # to a deleted asset. The cleanup worker ignores deleted asset rows
+        # when deciding whether a derived object is still referenced.
+        deleted_at = datetime.now(timezone.utc)
+        for job in active_jobs:
+            job.status = "superseded"
+            job.claim_token = None
+            job.claimed_by = None
+            job.claimed_at = None
+            job.heartbeat_at = None
+            job.locked_until = None
+            record_job_terminal(job, deleted_at)
+        asset.status = "deleted"
+        asset.enhancement_status = "deleted"
+        await db.commit()
+        await record_audit_event(
+            db,
+            event_type="media_asset_deleted",
+            actor_id=admin.id,
+            target_type="media_asset",
+            target_id=asset_id,
+            new={"object_key": asset.object_key, "deferred_original_cleanup": True},
+            request_id=request.headers.get("x-request-id"),
+        )
+        return {"ok": True, "id": asset_id}
 
     await db.delete(asset)
     await db.commit()
-
-    # Clean up storage objects in background
-    background_tasks.add_task(delete_storage_object, object_key)
-    if enhanced_url:
-        background_tasks.add_task(delete_derived_asset, enhanced_url)
 
     await record_audit_event(
         db,
@@ -421,7 +560,13 @@ async def enhance_media_asset(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaAssetOut:
-    asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
+    asset = (
+        await db.execute(
+            select(MediaAsset)
+            .where(MediaAsset.id == asset_id, MediaAsset.status == "active")
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
     if not asset:
         raise HTTPException(status_code=404, detail="Media asset not found")
 
@@ -435,16 +580,22 @@ async def enhance_media_asset(
     if not values.get("image_enhancement_enabled") or not image_provider_auth_configured(model, api_key):
         raise HTTPException(status_code=400, detail="AI image enhancement is not enabled or configured")
 
-    if asset.enhancement_status in {"queued", "processing"}:
+    if asset.enhancement_status in {"queued", "processing", "provider_pending"}:
         return _format_media_out(asset)
 
-    await enqueue_media_asset(db, asset, model=model, requested_by=admin.id)
+    queued_job_id = await enqueue_media_asset(
+        db,
+        asset,
+        model=model,
+        requested_by=admin.id,
+        execution_values=values,
+    )
     # enqueue_media_asset() flushes the server-managed updated_at column. An
     # async SQLAlchemy flush can expire that attribute, so refresh the row
     # explicitly before formatting the response instead of allowing Pydantic
     # serialization to trigger implicit I/O and MissingGreenlet.
     await db.refresh(asset)
-    response = _format_media_out(asset)
+    response = _format_media_out(asset, job_id=queued_job_id)
     enhancement_status = asset.enhancement_status
     await db.commit()
 
@@ -469,19 +620,57 @@ async def review_media_enhancement(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> MediaAssetOut:
-    asset = (await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.status == "active"))).scalar_one_or_none()
+    asset = (
+        await db.execute(
+            select(MediaAsset)
+            .where(MediaAsset.id == asset_id, MediaAsset.status == "active")
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
     if not asset:
         raise HTTPException(status_code=404, detail="Media asset not found")
 
+    if body.generation is not None and int(asset.generation or 1) != body.generation:
+        raise HTTPException(status_code=409, detail="MEDIA_ENHANCEMENT_GENERATION_CHANGED")
+    if body.job_id is not None:
+        reviewed_job = (
+            await db.execute(
+                select(MediaAssetJob)
+                .where(
+                    MediaAssetJob.id == body.job_id,
+                    MediaAssetJob.media_asset_id == asset_id,
+                    MediaAssetJob.generation == int(asset.generation or 1),
+                    MediaAssetJob.status == "completed",
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if reviewed_job is None:
+            raise HTTPException(status_code=409, detail="MEDIA_ENHANCEMENT_JOB_CHANGED")
+
     if body.decision == "approve":
-        if asset.enhancement_status not in {"ready", "approved"} or not asset.enhanced_url:
+        candidate_url = asset.candidate_url or (asset.enhanced_url if asset.enhancement_status == "ready" else None)
+        if asset.enhancement_status not in {"ready", "approved"} or not candidate_url:
             raise HTTPException(status_code=409, detail="MEDIA_ENHANCEMENT_NOT_READY")
+        previous_approved = asset.approved_url or (
+            asset.enhanced_url if asset.enhancement_status == "approved" else None
+        )
+        asset.approved_url = candidate_url
+        asset.enhanced_url = asset.approved_url
+        asset.candidate_url = None
         asset.enhancement_status = "approved"
+        if previous_approved and previous_approved != asset.approved_url:
+            previous_usage = await _get_usage_counts(db, [previous_approved])
+            if previous_usage.get(previous_approved, 0) == 0:
+                await enqueue_derived_asset_cleanup(db, previous_approved)
     else:
         # Discard enhanced candidate
-        if asset.enhanced_url:
-            background_tasks.add_task(delete_derived_asset, asset.enhanced_url)
-            asset.enhanced_url = None
+        candidate_url = asset.candidate_url or (asset.enhanced_url if asset.enhancement_status == "ready" else None)
+        if candidate_url:
+            await enqueue_derived_asset_cleanup(db, candidate_url)
+            asset.candidate_url = None
+            if asset.enhancement_status == "ready":
+                asset.enhanced_url = asset.approved_url
         if asset.enhancement_status not in {"ready", "approved", "failed"}:
             raise HTTPException(status_code=409, detail="MEDIA_ENHANCEMENT_NOT_READY")
         asset.enhancement_status = "not_started"
@@ -589,6 +778,7 @@ async def sync_catalog_media(
             alt_text=product.name,
             status="active",
             enhanced_url=enhanced_url,
+            approved_url=enhanced_url,
             enhancement_status=enhancement_status,
         )
         db.add(asset)
@@ -623,6 +813,7 @@ async def sync_catalog_media(
             alt_text=product.name,
             status="active",
             enhanced_url=None,
+            approved_url=None,
             enhancement_status="not_started",
         )
         db.add(asset)

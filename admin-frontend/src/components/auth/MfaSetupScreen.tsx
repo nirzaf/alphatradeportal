@@ -21,7 +21,7 @@ export default function MfaSetupScreen() {
     try { return new URL(uri).searchParams.get("secret") ?? ""; } catch { return ""; }
   })();
 
-  async function enable(event: React.FormEvent) {
+  async function enable(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (working) return;
     setError("");
@@ -33,7 +33,7 @@ export default function MfaSetupScreen() {
     } catch { setError(t("mfaSetupFailed")); } finally { setWorking(false); }
   }
 
-  async function verify(event: React.FormEvent) {
+  async function verify(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (working) return;
     setError("");

@@ -71,7 +71,7 @@ export default function AdminHeader({
       </div>
 
       <header className="sticky top-0 z-30 flex flex-nowrap items-center justify-between gap-x-1 px-2 py-2.5 sm:gap-x-4 sm:px-6 sm:py-3 bg-white/95 backdrop-blur-xs border-b border-slate-200 shadow-xs">
-        <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-2.5">
           <IconButton
             className="md:hidden size-10 rounded-xl"
             label={navOpen ? t("close") : t("openMenu")}
@@ -97,11 +97,11 @@ export default function AdminHeader({
               </small>
             </span>
           </a>
-          <span className="md:hidden inline-flex shrink-0" data-mobile-language-switcher>
+          <span className="md:hidden ml-1 inline-flex shrink-0" data-mobile-language-switcher>
             <LanguageSwitcher compact />
           </span>
         </div>
-        <div className="ml-auto flex min-w-0 shrink items-center justify-end gap-px sm:gap-2.5">
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-px sm:gap-2.5">
           <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60">
             <i
               className="size-2 rounded-full bg-emerald-500"

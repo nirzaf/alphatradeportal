@@ -9,7 +9,7 @@ import csv
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import String, func, literal_column, or_, select, text
+from sqlalchemy import String, and_, func, literal_column, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1245,10 +1245,15 @@ async def image_enhancement_audit(
     }
     latest_product_job = (
         select(
+            ProductImageJob.id.label("latest_job_id"),
             ProductImageJob.enhancement_id,
-            func.max(ProductImageJob.id).label("latest_job_id"),
+            func.row_number()
+            .over(
+                partition_by=ProductImageJob.enhancement_id,
+                order_by=(ProductImageJob.generation.desc(), ProductImageJob.id.desc()),
+            )
+            .label("job_rank"),
         )
-        .group_by(ProductImageJob.enhancement_id)
         .subquery()
     )
     product_model = func.coalesce(ProductImageJob.model, ProductImageEnhancement.model)
@@ -1264,7 +1269,10 @@ async def image_enhancement_audit(
         .join(Product, Product.id == ProductImage.product_id)
         .outerjoin(
             latest_product_job,
-            latest_product_job.c.enhancement_id == ProductImageEnhancement.id,
+            and_(
+                latest_product_job.c.enhancement_id == ProductImageEnhancement.id,
+                latest_product_job.c.job_rank == 1,
+            ),
         )
         .outerjoin(ProductImageJob, ProductImageJob.id == latest_product_job.c.latest_job_id)
     )
@@ -1275,7 +1283,10 @@ async def image_enhancement_audit(
         .join(Product, Product.id == ProductImage.product_id)
         .outerjoin(
             latest_product_job,
-            latest_product_job.c.enhancement_id == ProductImageEnhancement.id,
+            and_(
+                latest_product_job.c.enhancement_id == ProductImageEnhancement.id,
+                latest_product_job.c.job_rank == 1,
+            ),
         )
         .outerjoin(ProductImageJob, ProductImageJob.id == latest_product_job.c.latest_job_id)
     )
@@ -1306,12 +1317,40 @@ async def image_enhancement_audit(
     )
     product_count_query = product_count_query.where(*product_filters)
 
-    media_query = select(MediaAssetJob, MediaAsset).join(
-        MediaAsset, MediaAsset.id == MediaAssetJob.media_asset_id
+    latest_media_job = (
+        select(
+            MediaAssetJob.id.label("latest_job_id"),
+            MediaAssetJob.media_asset_id,
+            func.row_number()
+            .over(
+                partition_by=MediaAssetJob.media_asset_id,
+                order_by=(MediaAssetJob.generation.desc(), MediaAssetJob.id.desc()),
+            )
+            .label("job_rank"),
+        )
+        .subquery()
+    )
+    media_query = (
+        select(MediaAssetJob, MediaAsset)
+        .join(
+            latest_media_job,
+            and_(
+                latest_media_job.c.latest_job_id == MediaAssetJob.id,
+                latest_media_job.c.job_rank == 1,
+            ),
+        )
+        .join(MediaAsset, MediaAsset.id == MediaAssetJob.media_asset_id)
     )
     media_count_query = (
         select(func.count(MediaAssetJob.id))
         .select_from(MediaAssetJob)
+        .join(
+            latest_media_job,
+            and_(
+                latest_media_job.c.latest_job_id == MediaAssetJob.id,
+                latest_media_job.c.job_rank == 1,
+            ),
+        )
         .join(MediaAsset, MediaAsset.id == MediaAssetJob.media_asset_id)
     )
     media_filters = []
@@ -1374,6 +1413,7 @@ async def image_enhancement_audit(
                     "originalUrl": image.url,
                     "outputUrl": enhancement.optimized_url or enhancement.candidate_url,
                     "candidateUrl": enhancement.candidate_url,
+                    "approvedUrl": enhancement.optimized_url,
                     "requestedModel": requested_model,
                     "executedModel": job.executed_model if job else None,
                     "providerModel": job.provider_model if job else None,
@@ -1402,8 +1442,17 @@ async def image_enhancement_audit(
                     "jobId": job.id,
                     "label": asset.title or asset.filename,
                     "originalUrl": asset.public_url,
-                    "outputUrl": asset.enhanced_url,
-                    "candidateUrl": asset.enhanced_url if asset.enhancement_status == "ready" else None,
+                    "outputUrl": (
+                        asset.candidate_url
+                        or asset.approved_url
+                        or asset.enhanced_url
+                    ),
+                    "candidateUrl": asset.candidate_url or (
+                        asset.enhanced_url if asset.enhancement_status == "ready" else None
+                    ),
+                    "approvedUrl": asset.approved_url or (
+                        asset.enhanced_url if asset.enhancement_status == "approved" else None
+                    ),
                     "requestedModel": job.model,
                     "executedModel": job.executed_model,
                     "providerModel": job.provider_model,

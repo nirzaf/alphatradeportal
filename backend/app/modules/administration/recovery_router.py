@@ -123,7 +123,7 @@ async def stage_recovery_point(
     return response
 
 
-@router.post("/restores/{job_id}/validate", response_model=RecoveryJobOut)
+@router.post("/restores/{job_id}/validate", status_code=status.HTTP_202_ACCEPTED, response_model=RecoveryJobOut)
 async def validate_staged_restore(
     job_id: str,
     body: RecoveryOperationRequest,
