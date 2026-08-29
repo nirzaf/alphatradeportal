@@ -222,6 +222,29 @@ async def test_enhance_media_asset_allows_mai_entra_authentication_without_api_k
 
 
 @pytest.mark.asyncio
+async def test_enhance_media_asset_rejects_uncertain_dispatch_retry(monkeypatch):
+    asset = make_media_asset(id=7)
+    asset.enhancement_status = "failed"
+    asset.enhancement_error = "IMAGE_DISPATCH_UNCERTAIN"
+    db = FakeSession([FakeResult(asset)])
+    admin = make_user(role="admin")
+    request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/7/enhance", "headers": []})
+    monkeypatch.setattr(media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True}))
+    monkeypatch.setattr(media, "get_gemini_api_key", AsyncMock(return_value="configured"))
+    monkeypatch.setattr(
+        media,
+        "enqueue_media_asset",
+        AsyncMock(side_effect=media.ImageEnhancementError("IMAGE_DISPATCH_UNCERTAIN")),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await enhance_media_asset(7, request, db, admin)
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail == "IMAGE_DISPATCH_UNCERTAIN"
+
+
+@pytest.mark.asyncio
 async def test_review_media_enhancement_formats_response_before_commit(monkeypatch):
     asset = make_media_asset(id=5)
     asset.enhanced_url = "https://cdn.example/media/5-enhanced.webp"

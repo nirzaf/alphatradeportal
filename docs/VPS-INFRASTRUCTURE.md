@@ -87,6 +87,8 @@ without that header are redirected.
 | `auth-service` | `alphatrade-auth` | Long-running, process healthcheck |
 | `app` | `alphatrade-app` | Long-running, readiness healthcheck |
 | `worker` | `ckc-worker-1` | Long-running, no Docker healthcheck |
+| `worker-media` | `ckc-worker-media-1` | Long-running media/PDF work, no Docker healthcheck |
+| `worker-maintenance` | `ckc-worker-maintenance-1` | Long-running cleanup/lifecycle work, no Docker healthcheck |
 | `rustfs` | `alphatrade-rustfs` | Long-running, healthcheck enabled |
 | `nginx` | `alphatrade-nginx` | Long-running, no Docker healthcheck |
 | `loki-init` | `alphatrade-loki-init` | Successful one-shot ownership setup |
@@ -107,11 +109,14 @@ docker compose --env-file .env --env-file .release.env -p ckc \
 Worker verification requires process and progress evidence:
 
 ```bash
-docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-worker-1
 cd /opt/ckc
-docker compose --env-file .env --env-file .release.env -p ckc \
-  -f docker-compose.yml -f docker-compose.prod.yml \
-  logs --no-color --tail=200 worker
+COMPOSE=(docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml)
+for service in worker worker-media worker-maintenance; do
+  id="$("${COMPOSE[@]}" ps -q "$service")"
+  docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' "$id"
+done
+"${COMPOSE[@]}" logs --no-color --tail=200 worker worker-media worker-maintenance
 ```
 
 Do not assign a synthetic health status to the worker.
@@ -152,10 +157,11 @@ The source rollback archive excludes persistent data. It cannot recover:
 - Loki/Grafana state; or
 - secrets and certificates.
 
-Current image queues are database-backed and generation/claim fenced. Product and
-Media Gallery workers persist bounded service-group heartbeats in
+Current image queues are database-backed and generation/claim fenced. The
+notification, media, and maintenance workers persist bounded service-group heartbeats in
 `worker_heartbeats`; the Super Admin cockpit exposes queue and heartbeat status,
-while provider I/O remains outside claim transactions. Migration
+missing heartbeat evidence is degraded and a stale heartbeat is critical, while
+provider I/O remains outside claim transactions. Migration
 `045_image_queue_hardening` owns this operational state.
 
 ## Database configuration

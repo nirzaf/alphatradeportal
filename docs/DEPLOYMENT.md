@@ -75,11 +75,13 @@ Gate for that same SHA before the production runner is allowed to proceed.
 | Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci` |
 | Production CD | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
-Production starts separate `worker` (`WORKER_GROUP=core`) and `worker-media`
-(`WORKER_GROUP=media`) services. The API uses a `5 + 3` pool budget, the core
-worker `3 + 2`, the media worker `2 + 1`, and auth-service 10. Release health
-verification must include both worker containers; do not collapse them into one
-process because media/PDF CPU isolation is part of the performance contract.
+Production starts separate `worker` (`WORKER_GROUP=notification`),
+`worker-media` (`WORKER_GROUP=media`), and `worker-maintenance`
+(`WORKER_GROUP=maintenance`) services. The API uses a `5 + 3` pool budget;
+workers use the bounded production pool values in `docker-compose.prod.yml`;
+auth-service is capped at 10. Release acceptance includes all three worker
+containers because provider delivery, media/PDF work, and cleanup isolation are
+part of the reliability contract.
 
 The GitHub self-hosted Release Gate exposes documentation/localization, API
 contract, build, Docker-backed coverage, PostgreSQL integration, and blocking
@@ -199,7 +201,11 @@ The deployment wrapper performs these operations:
 11. Runs the `ckc` production stack with the observability profile and
     `--no-build`. Compose dependency conditions run `auth-migrate` and `migrate`
     before dependent services become available.
-12. Performs the automated health gates below.
+12. Performs the automated health gates below. In a bounded 90-second window,
+    two consecutive samples must prove exact release readiness, public Buyer,
+    Admin, and Super Admin HTTP 200 responses, healthy app/auth containers, all
+    three workers running with zero restarts, and fresh post-activation
+    `notification`, `media`, and `maintenance` heartbeats.
 13. After readiness succeeds and automatic rollback is no longer required,
     runs scoped best-effort storage maintenance: it keeps the five newest valid
     `pre-<sha>.tar.gz` source snapshots, fully prunes the idle dedicated CI
@@ -250,9 +256,10 @@ The first route is a compatibility alias. Canonical operator routes are:
 Auth-service `/health` does not prove its database, session operations, or JWKS
 fetch path. Those require separate smoke tests.
 
-The dedicated worker intentionally has no Docker healthcheck. Verify that its
-process is running, has no restart loop, and is making queue progress; do not
-describe it as `healthy`.
+Workers intentionally have no Docker healthcheck. The deployment wrapper
+requires each process to be running with zero restarts and requires a fresh
+service-group heartbeat after activation. This is operational liveness evidence,
+not an HTTP health status.
 
 ## Post-release verification
 
@@ -272,11 +279,19 @@ cat .deployed-commit
 "${COMPOSE[@]}" ps
 "${COMPOSE[@]}" exec -T db psql -U alphatrade -d alphatrade -X -Atc \
   'SELECT version_num FROM alembic_version;'
-docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-worker-1
-"${COMPOSE[@]}" logs --no-color --tail=100 worker
+for service in worker worker-media worker-maintenance; do
+  id="$("${COMPOSE[@]}" ps -q "$service")"
+  docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' "$id"
+done
+"${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
 The migration query must return `045_image_queue_hardening`.
+
+The backend image build runs `pip check` and `python -m app.runtime_smoke` after
+installing production dependencies. The smoke imports the worker composition
+root, invoice renderer, Pillow pipeline, and MAI/Gemini adapters, so a missing
+runtime dependency fails before activation.
 
 Microsoft Foundry MAI image editing is optional and deployment-secret owned.
 Configure `AZURE_MAI_ENDPOINT`, `AZURE_MAI_DEPLOYMENT_NAME`, and either

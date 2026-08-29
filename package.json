@@ -21,7 +21,7 @@
     "build:buyers-frontend": "pnpm --filter alpha-trade-portal run build",
     "build:admin-frontend": "pnpm --filter alpha-trade-admin run build",
     "build:super-admin-frontend": "pnpm --filter alpha-trade-super-admin run build",
-    "build:backend": "python3 -m compileall -q backend/app scripts/seed-db.py",
+    "build:backend": "python3 -m compileall -q backend/app scripts/seed-db.py && PYTHONPATH=backend python3 -m app.runtime_smoke",
     "build:auth": "pnpm --filter alpha-trade-auth-service run build",
     "build:e2e": "pnpm exec tsc -p tsconfig.e2e.json",
     "build:infra": "node --check infra/aws/incident-bridge/handler.mjs && bash -n infra/aws/deploy-monitoring.sh infra/aws/deploy-incident-bridge.sh",

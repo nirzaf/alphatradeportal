@@ -806,7 +806,7 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
         for key, value in health_checks.items()
         if key not in {"gemini", "email_provider", "sms_provider"}
     )
-    health["status"] = "critical" if hard_dependency_failure or failed_queues or queue_health == "critical" else ("degraded" if dependency_failure or observability["status"] != "ok" or queue_health == "degraded" else "healthy")
+    health["status"] = "critical" if hard_dependency_failure or failed_queues or queue_health == "critical" else ("degraded" if dependency_failure or observability["status"] != "ok" or queue_health in {"degraded", "unknown"} else "healthy")
 
     attention_items: list[dict[str, Any]] = []
     candidates = [
