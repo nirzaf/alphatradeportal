@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const temporaryRoot = mkdtempSync(resolve(repositoryRoot, "tmp", "agent-tooling-"));
+const temporaryParent = resolve(repositoryRoot, "tmp");
+mkdirSync(temporaryParent, { recursive: true });
+const temporaryRoot = mkdtempSync(resolve(temporaryParent, "agent-tooling-"));
 const packageManager = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 
 function expectFailure(command, args, label) {
