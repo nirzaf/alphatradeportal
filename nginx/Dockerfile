@@ -20,6 +20,7 @@ WORKDIR /build
 
 # Workspace manifests first for layer caching.
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY tsconfig.json ./tsconfig.json
 COPY buyers-frontend/package.json buyers-frontend/package.json
 COPY admin-frontend/package.json admin-frontend/package.json
 COPY super-admin-frontend/package.json super-admin-frontend/package.json
