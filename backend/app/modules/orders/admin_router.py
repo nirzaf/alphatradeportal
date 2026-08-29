@@ -617,7 +617,8 @@ async def alter_order(
 
     order.item_count = sum(item.quantity for item in remaining_items)
     order.total_amount = sum(
-        (item.unit_price * item.quantity).quantize(Decimal("0.01")) for item in remaining_items
+        ((item.unit_price * item.quantity).quantize(Decimal("0.01")) for item in remaining_items),
+        start=Decimal("0.00"),
     )
 
     modifications_summary = "; ".join(changes_made)

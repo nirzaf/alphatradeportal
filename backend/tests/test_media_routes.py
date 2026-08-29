@@ -9,8 +9,10 @@ from app.modules.media.public import MediaAsset
 from app.modules.media.router import (
     MediaEnhanceReviewRequest,
     MediaUpdateRequest,
+    _approved_media_url,
     _format_media_out,
     _inspect_image,
+    _media_usage_count,
     delete_media_asset,
     enhance_media_asset,
     get_media_asset,
@@ -97,6 +99,18 @@ def test_inspect_image_invalid_content():
     with pytest.raises(HTTPException) as exc:
         _inspect_image(b"not an image", "image/png")
     assert exc.value.status_code == 400
+
+
+def test_approved_media_usage_includes_the_approved_derivative():
+    asset = make_media_asset()
+    asset.approved_url = "http://localhost:9000/media/1/approved.webp"
+    assert _approved_media_url(asset) == asset.approved_url
+    assert _media_usage_count(asset, {asset.public_url: 2, asset.approved_url: 3}) == 5
+
+    asset.approved_url = None
+    asset.enhancement_status = "approved"
+    asset.enhanced_url = "http://localhost:9000/media/1/enhanced.webp"
+    assert _approved_media_url(asset) == asset.enhanced_url
 
 
 def test_inspect_image_rejects_undersized_dimensions(monkeypatch):

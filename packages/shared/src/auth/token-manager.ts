@@ -1,5 +1,7 @@
 import { authClient } from "./auth-client";
 
+type TokenResponse = Awaited<ReturnType<typeof authClient.token>>;
+
 let accessToken: string | null = null;
 let accessTokenExpiresAt = 0;
 let refreshPromise: Promise<string | null> | null = null;
@@ -30,7 +32,7 @@ export async function getAccessToken(force = false): Promise<string | null> {
   const requestGeneration = tokenGeneration;
   const request = authClient
     .token()
-    .then((result: any) => {
+    .then((result: TokenResponse) => {
       if (requestGeneration !== tokenGeneration) return null;
       if (result.error || !result.data?.token) {
         clearAccessToken();

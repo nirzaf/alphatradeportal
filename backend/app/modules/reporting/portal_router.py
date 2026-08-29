@@ -67,11 +67,11 @@ async def _build_portal_data(
         .scalars()
         .all()
     )
-    category_localized = {
-        category.name: category.localized
-        for category in category_records
-        if hasattr(category, "name") and getattr(category, "localized", None)
-    }
+    category_localized: dict[str, dict[str, str]] = {}
+    for category in category_records:
+        if isinstance(category, ProductCategory):
+            if category.localized:
+                category_localized[category.name] = category.localized
     products = []
     for product in product_records:
         images = product.preferred_image_urls
@@ -109,7 +109,8 @@ async def _build_portal_data(
         products.append(ProductRow(**values))
 
     categories = [
-        category.name if hasattr(category, "name") else category for category in category_records
+        category.name if isinstance(category, ProductCategory) else str(category)
+        for category in category_records
     ]
 
     unread_result = await db.execute(

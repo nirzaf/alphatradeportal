@@ -127,7 +127,7 @@ async def _scalar(db: AsyncSession, statement, default: Any = 0) -> Any:
 
 async def _queue_summary(
     db: AsyncSession,
-    model: type,
+    model: Any,
     *,
     statuses: tuple[str, ...] = ("pending", "processing", "failed"),
     pending_statuses: tuple[str, ...] = ("pending",),

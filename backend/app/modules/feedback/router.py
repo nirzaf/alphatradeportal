@@ -5,7 +5,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.buyers.public import User
 from app.modules.feedback.schemas import (
     FeedbackCategory,
     FeedbackSubmissionIn,
@@ -14,6 +13,7 @@ from app.modules.feedback.schemas import (
 )
 from app.modules.feedback.service import create_feedback, to_submission_out
 from app.platform.auth.access import Admin, require_role
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 from app.platform.settings.config import settings
 
@@ -61,7 +61,7 @@ async def _read_upload_bounded(upload: UploadFile, maximum_bytes: int) -> bytes:
 async def submit_buyer_feedback(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    buyer: Annotated[User, Depends(require_role("buyer"))],
+    buyer: Annotated[AuthenticatedUser, Depends(require_role("buyer"))],
     category: FeedbackCategory = Form(...),
     subject: str = Form(...),
     message: str = Form(...),

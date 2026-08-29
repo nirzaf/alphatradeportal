@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@alphatrade/shared";
@@ -106,6 +106,30 @@ describe("admin order detail", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^Reject$/i }));
     expect(screen.getByRole("dialog", { name: /^Reject$/i })).toBeTruthy();
+  });
+
+  it("submits a structured rejection only after confirmation", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
+    orderApi.rejectOrder.mockResolvedValue(undefined);
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    await screen.findByText("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: /^Reject$/i }));
+    const confirmation = screen.getByRole("dialog", { name: /^Reject$/i });
+    expect(orderApi.rejectOrder).not.toHaveBeenCalled();
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() =>
+      expect(orderApi.rejectOrder).toHaveBeenCalledWith(
+        21,
+        expect.any(String),
+        expect.objectContaining({ reason_code: "out_of_stock" }),
+      ),
+    );
   });
 
   it("does not let an older detail response overwrite a post-approval response", async () => {

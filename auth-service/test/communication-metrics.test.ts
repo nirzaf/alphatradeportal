@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { SmsPurpose } from "../src/sms.js";
 
 process.env.AUTH_BASE_URL = "http://localhost:3000";
 process.env.AUTH_DATABASE_URL = "postgres://localhost/test";
@@ -39,7 +40,7 @@ type DatabasePool = {
 };
 type SmsGateway = {
   readonly available: boolean;
-  sendOtp(phoneNumber: string, code: string, purpose: any): Promise<void>;
+  sendOtp(phoneNumber: string, code: string, purpose: SmsPurpose): Promise<void>;
   sendMessage(phoneNumber: string, message: string, purpose?: string): Promise<void>;
 };
 
@@ -113,11 +114,15 @@ test("records email sent metric only when email delivery succeeds", async () => 
     },
   };
 
-  const mockSendMail = async (template: string) => {
-    if (template === "fail") throw new Error("MAIL_FAILED");
+  const mockSendMail: Parameters<typeof createTrackedMailSender>[0] = async (
+    _template,
+    _to,
+    data,
+  ) => {
+    if (data.code === "fail") throw new Error("MAIL_FAILED");
   };
 
-  const trackedMail = createTrackedMailSender(mockSendMail as any, db);
+  const trackedMail = createTrackedMailSender(mockSendMail, db);
 
   await trackedMail("buyer-verification-otp", "test@example.com", { code: "123456" });
   assert.equal(queries.length, 1);
@@ -125,7 +130,7 @@ test("records email sent metric only when email delivery succeeds", async () => 
   assert.equal(queries[0].values?.[5], "buyer-verification-otp");
 
   await assert.rejects(async () => {
-    await trackedMail("fail" as any, "test@example.com", {});
+    await trackedMail("buyer-verification-otp", "test@example.com", { code: "fail" });
   }, /MAIL_FAILED/);
   assert.equal(queries.length, 1);
 });
@@ -141,9 +146,7 @@ test("provider success is not retried when communication ledger persistence fail
     providerCalls += 1;
   }, db);
 
-  await assert.doesNotReject(() =>
-    trackedMail("order-confirmation" as any, "buyer@example.com", {}),
-  );
+  await assert.doesNotReject(() => trackedMail("order-confirmation", "buyer@example.com", {}));
   assert.equal(providerCalls, 1);
 });
 
@@ -158,7 +161,7 @@ test("records SMS sent metric only when SMS delivery succeeds and prevents doubl
 
   class MockGateway implements SmsGateway {
     available = true;
-    async sendOtp(phoneNumber: string, _code: string, purpose: any): Promise<void> {
+    async sendOtp(phoneNumber: string, _code: string, purpose: SmsPurpose): Promise<void> {
       // Simulates provider gateways that call sendMessage internally
       await this.sendMessage(phoneNumber, "OTP message", purpose);
     }

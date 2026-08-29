@@ -14,11 +14,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
 from app.platform.settings.config import settings
 from app.modules.catalog.models import (
-    MediaAsset,
     Product,
     ProductImage,
     ProductImageEnhancement,
 )
+from app.modules.media.models import MediaAsset
 
 
 async def sync_catalog_to_media():

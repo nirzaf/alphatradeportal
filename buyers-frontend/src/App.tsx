@@ -18,6 +18,7 @@ import LoginScreen from "@/components/auth/LoginScreen";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
 import MobileTabBar from "@/components/layout/MobileTabBar";
+import type { TrackingOrder } from "@/components/common/TrackingDrawer";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 
 const ProfileSetupScreen = lazy(() => import("@/components/auth/ProfileSetupScreen"));
@@ -58,7 +59,7 @@ function AppContent() {
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
-  const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
+  const [trackingOrder, setTrackingOrder] = useState<TrackingOrder | null>(null);
   const [searchQuery, setSearchQueryState] = useState(() => searchParams.get("q") ?? "");
   const rawProductId = searchParams.get("product");
   const parsedProductId = Number(rawProductId);
@@ -159,9 +160,7 @@ function AppContent() {
     setSearchQueryState((current) => (current === urlQ ? current : urlQ));
     const orderNumber = searchParams.get("buyerOrder");
     if (orderNumber) {
-      setTrackingOrder((current: any | null) =>
-        current?.id === orderNumber ? current : { id: orderNumber },
-      );
+      setTrackingOrder((current) => (current?.id === orderNumber ? current : { id: orderNumber }));
     }
   }, [searchParams]);
 

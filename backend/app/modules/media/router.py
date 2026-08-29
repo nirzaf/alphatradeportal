@@ -245,6 +245,22 @@ async def _get_usage_counts(db: AsyncSession, urls: list[str]) -> dict[str, int]
     return {row[0]: int(row[1]) for row in rows}
 
 
+def _approved_media_url(asset: MediaAsset) -> str | None:
+    if asset.approved_url:
+        return asset.approved_url
+    if asset.enhancement_status == "approved":
+        return asset.enhanced_url
+    return None
+
+
+def _media_usage_count(asset: MediaAsset, usage_map: dict[str, int]) -> int:
+    count = usage_map.get(asset.public_url, 0)
+    approved_url = _approved_media_url(asset)
+    if approved_url is not None:
+        count += usage_map.get(approved_url, 0)
+    return count
+
+
 @router.get("", response_model=MediaListResponse)
 async def list_media_assets(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -291,24 +307,13 @@ async def list_media_assets(
     # Collect URLs to compute usage counts
     all_urls = [a.public_url for a in assets]
     all_urls.extend(
-        url
-        for asset in assets
-        for url in (
-            asset.approved_url
-            or (asset.enhanced_url if asset.enhancement_status == "approved" else None),
-        )
-        if url
+        approved_url for asset in assets if (approved_url := _approved_media_url(asset)) is not None
     )
     usage_map = await _get_usage_counts(db, all_urls)
     items = [
         _format_media_out(
             asset,
-            usage_count=usage_map.get(asset.public_url, 0)
-            + usage_map.get(
-                asset.approved_url
-                or (asset.enhanced_url if asset.enhancement_status == "approved" else None),
-                0,
-            ),
+            usage_count=_media_usage_count(asset, usage_map),
         )
         for asset in assets
     ]

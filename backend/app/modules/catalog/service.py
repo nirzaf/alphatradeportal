@@ -4,7 +4,7 @@ import json
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from fastapi import HTTPException
 from sqlalchemy import and_, func, literal, literal_column, or_, select, text, union_all
@@ -199,7 +199,7 @@ def parse_catalog_sort(sort: str) -> tuple[SortField, bool]:
     normalized = key[1:] if descending else key
     if normalized not in {"featured_rank", "price", "name", "created_at"}:
         raise HTTPException(status_code=422, detail=f"Unsupported sort field '{normalized}'")
-    return normalized, descending
+    return cast(SortField, normalized), descending
 
 
 def _build_search_condition(search: str | None) -> Any | None:
@@ -267,7 +267,7 @@ def _build_filter_conditions(
                 text(
                     "(COALESCE(product_categories.name, '') || ' ' || "
                     "COALESCE(product_categories.localized::text, '')) ILIKE :category_pattern"
-                ).bindparams(category_pattern=f"%{search.strip()}%"),
+                ).bindparams(category_pattern=f"%{(search or '').strip()}%"),
             )
             .exists()
         )
@@ -578,12 +578,18 @@ async def list_catalog_products(
             "totalCount": total,
             "inStockCount": int(aggregate_counts.in_stock_count or 0),
             "offerCount": int(aggregate_counts.offer_count or 0),
-            "categoryCounts": {row.category: int(row.count) for row in category_rows},
+            "categoryCounts": {
+                str(row._mapping["category"]): int(row._mapping["count"]) for row in category_rows
+            },
             "priceBuckets": price_buckets,
         }
 
     if include_facets:
-        category_localized = {row.category: row.localized for row in category_rows if row.localized}
+        category_localized = {
+            str(row._mapping["category"]): row._mapping["localized"]
+            for row in category_rows
+            if row._mapping["localized"]
+        }
         scope = _cache_scope(db)
         if scope is not None:
             _category_localization_cache.set(scope, category_localized)

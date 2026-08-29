@@ -115,6 +115,11 @@ class MediaAssetJobClaim:
     terminal: bool = False
 
 
+def _execution_int(values: dict[str, object], key: str, default: int) -> int:
+    value = values.get(key, default)
+    return value if isinstance(value, int) and not isinstance(value, bool) else default
+
+
 def _media_execution_spec(
     asset: MediaAsset, values: dict[str, object], model: str, generation: int
 ) -> dict[str, object]:
@@ -127,9 +132,9 @@ def _media_execution_spec(
         prompt_version=prompt_version,
         source_url=asset.public_url,
         source_sha256=asset.source_sha256,
-        input_max_dimension=int(values.get("image_enhancement_input_max_dimension", 1024)),
-        output_size=int(values.get("image_enhancement_output_size", 1024)),
-        quality=int(values.get("image_enhancement_quality", 88)),
+        input_max_dimension=_execution_int(values, "image_enhancement_input_max_dimension", 1024),
+        output_size=_execution_int(values, "image_enhancement_output_size", 1024),
+        quality=_execution_int(values, "image_enhancement_quality", 88),
         batch_enabled=bool(
             values.get("image_enhancement_batch_enabled", False) and supports_batch_image(model)
         ),
@@ -264,9 +269,8 @@ async def _claim_media_job(
         record_job_failure(job, now, terminal=True)
         await db.commit()
         return MediaAssetJobClaim(int(job.id), "", generation, {}, terminal=True)
-    if int(spec.get("generation", generation)) != generation or generation != int(
-        asset.generation or 1
-    ):
+    spec_generation = _execution_int(spec, "generation", generation)
+    if spec_generation != generation or generation != int(asset.generation or 1):
         job.status = JOB_SUPERSEDED
         job.claim_token = None
         job.claimed_by = None
@@ -310,7 +314,7 @@ async def _heartbeat_media_job(claim: MediaAssetJobClaim) -> None:
                 )
             )
             await heartbeat_db.commit()
-            if result.rowcount != 1:
+            if getattr(result, "rowcount", 0) != 1:
                 _log_media_claim_lost(
                     operation="heartbeat",
                     job_id=claim.job_id,
@@ -344,6 +348,8 @@ async def enqueue_media_asset(
             raise ImageEnhancementError("IMAGE_MODEL_PROVENANCE_UNAVAILABLE")
     else:
         selected_model = model
+    if not selected_model:
+        selected_model = str(settings.gemini_model).strip()
 
     active_statuses = ("queued", "processing", JOB_PROVIDER_PENDING)
     if hardened:
@@ -821,9 +827,9 @@ async def _process_media_job_hardened(
         api_key = await _get_provider_api_key(db, requested_model)
         prompt = str(spec["prompt"])
         batch_enabled = bool(spec["batchEnabled"] and supports_batch_image(requested_model))
-        input_max_dimension = int(spec["inputMaxDimension"])
-        output_size = int(spec["outputSize"])
-        output_quality = int(spec["quality"])
+        input_max_dimension = _execution_int(spec, "inputMaxDimension", 1024)
+        output_size = _execution_int(spec, "outputSize", 1024)
+        output_quality = _execution_int(spec, "quality", 88)
         generated: bytes | None = None
         evidence: ImageGenerationEvidence | None = None
 
@@ -943,11 +949,14 @@ async def _process_media_job_hardened(
             "media/optimized",
             object_key=reserved_key,
         )
+        finalized_source_sha256 = source_sha256 or asset_source_sha256
+        if finalized_source_sha256 is None:
+            raise ImageEnhancementError("IMAGE_SOURCE_CHECKSUM_MISSING")
         finalized, previous_candidate = await _finalize_claimed_media_job(
             db,
             claim=claim,
             source_url=source_url,
-            source_sha256=source_sha256 or asset_source_sha256,
+            source_sha256=finalized_source_sha256,
             uploaded_url=uploaded_url,
             evidence=evidence,
             requested_model=requested_model,

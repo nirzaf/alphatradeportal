@@ -236,9 +236,12 @@ async def seed_demo_fixtures(conn: asyncpg.Connection) -> None:
         os.environ.get("SEED_BUYER_PHONE", "+94 77 000 0000"),
         os.environ.get("SEED_BUYER_DISTRICT", "Colombo"),
     )
-    product_id, price = await conn.fetchrow(
+    product_row = await conn.fetchrow(
         "SELECT id, price FROM products WHERE sku='ATC-TEA-100'"
     )
+    if product_row is None:
+        raise RuntimeError("Seed product ATC-TEA-100 is missing")
+    product_id, price = product_row
     order_number = "AT-STAGING-0001"
     order_id = await conn.fetchval(
         """

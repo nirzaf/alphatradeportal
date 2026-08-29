@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +8,7 @@ from app.modules.buyers.locations import validate_sri_lankan_location
 from app.modules.buyers.profile_schemas import ProfileUpdate
 from app.modules.buyers.user_schemas import UserOut
 from app.platform.auth.access import ActiveUser
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
 from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
@@ -16,8 +17,11 @@ router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
 
 def to_user_out(
-    user: object, phone_verified: bool = False, email_verified: bool = False
+    user: AuthenticatedUser, phone_verified: bool = False, email_verified: bool = False
 ) -> UserOut:
+    language_preference = user.language_preference
+    if language_preference not in {"en", "ta", "si"}:
+        language_preference = "en"
     return UserOut(
         id=user.id,
         email=user.email,
@@ -27,16 +31,16 @@ def to_user_out(
         phone=user.phone,
         phone_verified=phone_verified,
         email_verified=email_verified,
-        province=getattr(user, "province", None),
+        province=user.province,
         district=user.district,
-        city=getattr(user, "city", None),
-        street_address=getattr(user, "street_address", None),
+        city=user.city,
+        street_address=user.street_address,
         business_type=user.business_type,
         role=user.role,
         status=user.status,
-        status_reason=getattr(user, "status_reason", None),
-        status_changed_at=getattr(user, "status_changed_at", None),
-        language_preference=getattr(user, "language_preference", None) or "en",
+        status_reason=None,
+        status_changed_at=None,
+        language_preference=cast(Literal["en", "ta", "si"], language_preference or "en"),
     )
 
 

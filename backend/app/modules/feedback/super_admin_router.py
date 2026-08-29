@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, or_, select
@@ -30,10 +30,10 @@ router = APIRouter(prefix="/api/v1/super-admin/feedback", tags=["super-admin-fee
 def _list_item(entry: FeedbackEntry) -> FeedbackListItem:
     return FeedbackListItem(
         id=entry.id,
-        sourcePortal=entry.source_portal,
-        category=entry.category,
+        sourcePortal=cast(FeedbackSource, entry.source_portal),
+        category=cast(FeedbackCategory, entry.category),
         subject=entry.subject,
-        status=entry.status,
+        status=cast(FeedbackStatus, entry.status),
         submitterName=entry.submitter_name_snapshot,
         submitterEmail=entry.submitter_email_snapshot,
         submitterBusinessName=entry.submitter_business_name_snapshot,
@@ -65,7 +65,7 @@ def _detail(
         attachments=[
             FeedbackAttachmentOut(
                 id=item.id,
-                kind=item.kind,
+                kind=cast(Literal["screenshot", "diagnostics"], item.kind),
                 filename=item.filename,
                 mimeType=item.mime_type,
                 sizeBytes=item.size_bytes,
@@ -183,8 +183,10 @@ async def update_feedback(
     previous_status = entry.status
     previous_notes_present = bool(entry.internal_notes)
     if "status" in body.model_fields_set:
-        entry.status = body.status
-        if entry.status == "resolved":
+        new_status = body.status
+        if new_status is not None:
+            entry.status = new_status
+        if new_status == "resolved":
             entry.resolved_at = datetime.now(timezone.utc)
             entry.resolved_by_user_id = super_admin.id
         else:

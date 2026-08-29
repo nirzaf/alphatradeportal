@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, ContextManager, Optional
+from typing import Any, Iterator, Optional, cast
 
 from app.platform.observability.redaction import redact_sensitive
 from app.platform.settings.config import settings
@@ -140,7 +140,7 @@ def context(
     request_id: Optional[str] = None,
     parent_correlation_id: Optional[str] = None,
     user_id: Optional[str] = None,
-) -> ContextManager[None]:
+) -> Iterator[None]:
     """Temporarily set logging context for a request/job block."""
     previous = get_context()
     set_context(
@@ -378,5 +378,5 @@ def trace_event(
         status_code=status_code,
         level="INFO" if status_code < 400 else "WARN",
         outcome=resolved_outcome,
-        **extra,
+        **cast(dict[str, Any], extra),
     )

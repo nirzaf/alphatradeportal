@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, cast, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -27,7 +27,12 @@ from app.modules.catalog.image_enhancement import (
     enqueue_product_images,
     review_product_images,
 )
-from app.modules.catalog.models import Product, ProductCategory, ProductImage
+from app.modules.catalog.models import (
+    Product,
+    ProductCategory,
+    ProductImage,
+    ProductImageEnhancement,
+)
 from app.modules.catalog.service import (
     best_seller_ids,
     discount_percent,
@@ -288,9 +293,10 @@ async def list_catalog_v2(
         enable_inventory=enable_inventory,
         include_facets=(cursor is None) if include_facets is None else include_facets,
     )
+    typed_items = [CatalogPageResponse.CatalogProduct.model_validate(item) for item in items]
     return CatalogPageResponse(
-        products=items,
-        items=items,
+        products=typed_items,
+        items=typed_items,
         nextCursor=next_cursor,
         limit=limit,
         totalCount=total_count,
@@ -437,7 +443,7 @@ async def patch_category(
             raise HTTPException(status_code=409, detail="CATEGORY_ALREADY_EXISTS")
         category.name = new_name
         await db.execute(
-            Product.__table__.update().where(Product.category == old_name).values(category=new_name)
+            update(Product).where(Product.category == old_name).values(category=new_name)
         )
     if "sort_order" in updates:
         category.sort_order = updates["sort_order"]
@@ -597,6 +603,39 @@ class ProductStatusUpdate(BaseModel):
         return self
 
 
+def _product_image_out(image: ProductImage) -> dict[str, Any]:
+    enhancement = image.__dict__.get("enhancement")
+    if not isinstance(enhancement, ProductImageEnhancement):
+        return {
+            "imageId": image.id,
+            "position": image.position,
+            "originalUrl": image.url,
+            "optimizedUrl": None,
+            "candidateUrl": None,
+            "status": "not_started",
+            "model": None,
+            "attempts": 0,
+            "lastError": None,
+            "processedAt": None,
+            "reviewedAt": None,
+            "reviewedBy": None,
+        }
+    return {
+        "imageId": image.id,
+        "position": image.position,
+        "originalUrl": image.url,
+        "optimizedUrl": enhancement.optimized_url,
+        "candidateUrl": enhancement.candidate_url,
+        "status": enhancement.status,
+        "model": enhancement.model,
+        "attempts": enhancement.attempts,
+        "lastError": enhancement.last_error,
+        "processedAt": enhancement.processed_at,
+        "reviewedAt": enhancement.reviewed_at,
+        "reviewedBy": enhancement.reviewed_by,
+    }
+
+
 def _product_out(product: Product) -> dict[str, Any]:
     show_stock = getattr(product, "show_stock_to_buyers", False)
     return {
@@ -618,41 +657,7 @@ def _product_out(product: Product) -> dict[str, Any]:
         if product.preferred_image_urls
         else product.image_url,
         "images": product.preferred_image_urls,
-        "imageAssets": [
-            {
-                "imageId": image.id,
-                "position": image.position,
-                "originalUrl": image.url,
-                "optimizedUrl": image.__dict__.get("enhancement").optimized_url
-                if image.__dict__.get("enhancement")
-                else None,
-                "candidateUrl": image.__dict__.get("enhancement").candidate_url
-                if image.__dict__.get("enhancement")
-                else None,
-                "status": image.__dict__.get("enhancement").status
-                if image.__dict__.get("enhancement")
-                else "not_started",
-                "model": image.__dict__.get("enhancement").model
-                if image.__dict__.get("enhancement")
-                else None,
-                "attempts": image.__dict__.get("enhancement").attempts
-                if image.__dict__.get("enhancement")
-                else 0,
-                "lastError": image.__dict__.get("enhancement").last_error
-                if image.__dict__.get("enhancement")
-                else None,
-                "processedAt": image.__dict__.get("enhancement").processed_at
-                if image.__dict__.get("enhancement")
-                else None,
-                "reviewedAt": image.__dict__.get("enhancement").reviewed_at
-                if image.__dict__.get("enhancement")
-                else None,
-                "reviewedBy": image.__dict__.get("enhancement").reviewed_by
-                if image.__dict__.get("enhancement")
-                else None,
-            }
-            for image in product.images
-        ],
+        "imageAssets": [_product_image_out(image) for image in product.images],
         "badge": product.badge,
         "min": product.minimum_order,
         "increment": product.order_increment,

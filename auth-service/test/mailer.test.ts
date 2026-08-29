@@ -116,9 +116,10 @@ test("UseSend delivery sends the durable idempotency key", async (t) => {
   config.mail.fallbackProvider = "disabled";
   config.mail.usesendApiKey = "test-usesend-key";
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = mock.fn(
+  const fetchMock = mock.fn(
     async () => new Response(JSON.stringify({ id: "email-id" }), { status: 200 }),
   );
+  globalThis.fetch = fetchMock;
   t.after(() => {
     globalThis.fetch = originalFetch;
     config.mail.provider = originalProvider;
@@ -132,7 +133,7 @@ test("UseSend delivery sends the durable idempotency key", async (t) => {
     { orderNumber: "AT-123" },
     { deliveryKey: "email-outbox:usesend-42", correlationId: "corr-mail-42" },
   );
-  const request = (globalThis.fetch as any).mock.calls[0]?.arguments[1] as RequestInit;
+  const request = fetchMock.mock.calls[0]?.arguments[1] as RequestInit;
   assert.equal(
     (request.headers as Record<string, string>)["Authorization"],
     "Bearer test-usesend-key",
@@ -160,12 +161,13 @@ test("UseSend delivery falls back to Resend", async (t) => {
   config.mail.usesendApiKey = "test-usesend-key";
   config.mail.resendApiKey = "test-resend-key";
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = mock.fn(async (input: RequestInfo | URL) => {
+  const fetchMock = mock.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     return url.includes("mailserver.quadrate.lk")
       ? new Response(JSON.stringify({ message: "primary unavailable" }), { status: 503 })
       : new Response(JSON.stringify({ id: "resend-id" }), { status: 200 });
   });
+  globalThis.fetch = fetchMock;
   t.after(() => {
     globalThis.fetch = originalFetch;
     config.mail.provider = originalProvider;
@@ -180,8 +182,8 @@ test("UseSend delivery falls back to Resend", async (t) => {
     { name: "Admin", code: "123456" },
     { deliveryKey: "email-outbox:fallback-42" },
   );
-  assert.equal((globalThis.fetch as any).mock.calls.length, 2);
-  const resendRequest = (globalThis.fetch as any).mock.calls[1]?.arguments[1] as RequestInit;
+  assert.equal(fetchMock.mock.calls.length, 2);
+  const resendRequest = fetchMock.mock.calls[1]?.arguments[1] as RequestInit;
   assert.equal(
     (resendRequest.headers as Record<string, string>)["Idempotency-Key"],
     "email-outbox:fallback-42",
@@ -359,9 +361,10 @@ test("Resend delivery failure falls back to SMTP without losing the message", as
   resetMailerForTests();
 
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = mock.fn(
+  const fetchMock = mock.fn(
     async () => new Response(JSON.stringify({ message: "temporary outage" }), { status: 503 }),
   );
+  globalThis.fetch = fetchMock;
   const smtpSend = mock.fn(async () => ({ accepted: ["admin@example.com"] }));
   const createTransport = mock.method(
     (await import("nodemailer")).default,
@@ -381,7 +384,7 @@ test("Resend delivery failure falls back to SMTP without losing the message", as
   });
 
   await sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" });
-  assert.equal((globalThis.fetch as any).mock.calls.length, 1);
+  assert.equal(fetchMock.mock.calls.length, 1);
   assert.equal(smtpSend.mock.calls.length, 1);
   assert.equal(smtpSend.mock.calls[0]?.arguments[0].to, "admin@example.com");
 });
@@ -392,9 +395,10 @@ test("Resend receives the durable outbox idempotency key", async (t) => {
   config.mail.provider = "resend";
   config.mail.resendApiKey = "test-resend-key";
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = mock.fn(
+  const fetchMock = mock.fn(
     async () => new Response(JSON.stringify({ id: "email-id" }), { status: 200 }),
   );
+  globalThis.fetch = fetchMock;
   t.after(() => {
     globalThis.fetch = originalFetch;
     config.mail.provider = originalProvider;
@@ -408,7 +412,7 @@ test("Resend receives the durable outbox idempotency key", async (t) => {
     { deliveryKey: "email-outbox:42" },
   );
 
-  const request = (globalThis.fetch as any).mock.calls[0]?.arguments[1] as RequestInit;
+  const request = fetchMock.mock.calls[0]?.arguments[1] as RequestInit;
   assert.equal((request.headers as Record<string, string>)["Idempotency-Key"], "email-outbox:42");
 });
 

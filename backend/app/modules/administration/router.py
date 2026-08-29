@@ -3,6 +3,7 @@
 import csv
 import json
 import re
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from typing import Annotated, Any, AsyncIterator, Literal
@@ -29,6 +30,7 @@ from app.modules.administration.schemas import (
     DatabaseEntityListOut,
     DatabaseEntityOut,
     DatabaseRecordListOut,
+    DatabaseRecordOut,
     ImageEnhancementAuditListOut,
     ImageEnhancementReprocessRequest,
     ImageEnhancementUsageOut,
@@ -81,6 +83,7 @@ from app.platform.auth.admin_client import (
 from app.platform.auth.admin_client import (
     invoke as auth_invoke,
 )
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 from app.platform.observability import audit as audit_service
 from app.platform.observability.audit import AuditEvent
@@ -261,7 +264,7 @@ def _build_loki_query(service: str | None, level: str | None, query: str | None)
 
 
 def _enforce_log_window_limit(from_ts: int | None, to_ts: int | None) -> None:
-    now_ns = _safe_parse_loki_datetime(datetime.now(tz=timezone.utc))
+    now_ns = int(datetime.now(tz=timezone.utc).timestamp() * 1_000_000_000)
     start_ns = (
         from_ts
         if from_ts is not None
@@ -307,7 +310,7 @@ def _normalize_loki_row(result: dict[str, Any], index: int) -> LogEntryOut:
         ts=values[index][0],
         service=stream.get("service") if isinstance(stream, dict) else None,
         level=stream.get("level") if isinstance(stream, dict) else None,
-        message=_redact_value(message) if isinstance(message, str) else str(message),
+        message=str(_redact_value(message)) if isinstance(message, str) else str(message),
         labels={
             **(
                 {str(key): str(_redact_value(value)) for key, value in stream.items()}
@@ -340,9 +343,9 @@ async def _query_loki(
     from_ns = _safe_parse_loki_datetime(date_from)
     to_ns = _safe_parse_loki_datetime(date_to)
     _enforce_log_window_limit(from_ns, to_ns)
-    to_ns = _safe_parse_loki_datetime(date_to) or _safe_parse_loki_datetime(
-        datetime.now(tz=timezone.utc)
-    )
+    to_ns = _safe_parse_loki_datetime(date_to)
+    if to_ns is None:
+        to_ns = int(datetime.now(tz=timezone.utc).timestamp() * 1_000_000_000)
     if from_ns is None:
         from_ns = max(
             to_ns - (3_600_000_000_000),
@@ -485,7 +488,7 @@ async def database_records(
         limit=limit,
         totalCount=total_count,
         nextPage=page + 1 if page * limit < total_count else None,
-        items=items,
+        items=[DatabaseRecordOut.model_validate(item) for item in items],
     )
 
 
@@ -512,7 +515,9 @@ async def _active_super_admin_count(db: AsyncSession) -> int:
     ).scalar_one()
 
 
-async def _guard_target(actor: User, target: User, db: AsyncSession, action: str) -> None:
+async def _guard_target(
+    actor: AuthenticatedUser, target: User, db: AsyncSession, action: str
+) -> None:
     if actor.id == target.id and action in {"disable", "demote", "mfa_reset"}:
         raise HTTPException(status_code=409, detail="SUPER_ADMIN_SELF_ACTION_FORBIDDEN")
     if (
@@ -1256,15 +1261,17 @@ async def logs(
                 "to": date_to.isoformat() if date_to else None,
             },
         )
-    return LogQueryOut(
-        service=service or "all",
-        level=level,
-        from_=effective_from,  # noqa
-        to=date_to,
-        query=query,
-        limit=limit,
-        results=rows,
-        cursor=next_cursor,
+    return LogQueryOut.model_validate(
+        {
+            "service": service or "all",
+            "level": level,
+            "from": effective_from,
+            "to": date_to,
+            "query": query,
+            "limit": limit,
+            "results": rows,
+            "cursor": next_cursor,
+        }
     )
 
 
@@ -1798,13 +1805,13 @@ async def image_enhancement_audit(
     if source == "media":
         product_count = 0
         media_count = int((await db.execute(media_count_query)).scalar_one())
-        product_rows: list[Any] = []
+        product_rows: Sequence[Any] = []
         media_rows = (await db.execute(media_query.limit(min(page * limit, 5000)))).all()
     elif source == "product":
         product_count = int((await db.execute(product_count_query)).scalar_one())
         media_count = 0
         product_rows = (await db.execute(product_query.limit(min(page * limit, 5000)))).all()
-        media_rows: list[Any] = []
+        media_rows: Sequence[Any] = []
     else:
         product_count = int((await db.execute(product_count_query)).scalar_one())
         media_count = int((await db.execute(media_count_query)).scalar_one())
@@ -2059,7 +2066,7 @@ async def communication_usage(
         )
         .group_by(CommunicationDeliveryEvent.channel)
     )
-    ledger_counts = {row.channel: int(row.count) for row in ledger_result}
+    ledger_counts = {str(row[0]): int(row[1]) for row in ledger_result}
     # Keep the old endpoint useful during migration: rows written by older
     # auth-service versions are historical compatibility data, not the new
     # provider-accepted source of truth.
@@ -2074,7 +2081,7 @@ async def communication_usage(
             )
             .group_by(AuthAuditLog.event_type)
         )
-        legacy_counts = {row.event_type: int(row.count) for row in legacy_result}
+        legacy_counts = {str(row[0]): int(row[1]) for row in legacy_result}
         email_sent = legacy_counts.get("communication_email_sent", 0)
         sms_sent = legacy_counts.get("communication_sms_sent", 0)
     else:

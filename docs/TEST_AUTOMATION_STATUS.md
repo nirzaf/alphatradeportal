@@ -1,7 +1,7 @@
 # Test Automation Status
 
 > **Status:** Current implementation record
-> **Last updated:** 2026-08-29
+> **Last updated:** 2026-08-30
 
 This document records the executable test gates and the remaining operational
 boundary. The two supplied pre-change planning documents remain historical
@@ -32,14 +32,17 @@ for whitespace errors, compiles the backend/script Python surface, and
 typechecks the E2E project. It does not replace the application test suites.
 
 `npm run check:phase` is the fuller phase gate. It runs the repository-owned
-Prettier policy, central ESLint, pinned Ruff lint/format checks, the gradual
+Prettier policy, central ESLint through `scripts/lint-ts.mjs`, pinned Ruff lint/format checks, the gradual
 Pyright profile, the checked-in warning ratchet, standalone shared-package and
 portal/auth typechecks, and the existing documentation, OpenAPI, and
 localization gates. The ratchet records warning counts by tool, file, and rule:
 errors are always blocking, new warning category/file pairs and per-pair
 increases are blocking, and the checked-in snapshot is a ceiling so reductions
 are accepted. Neither gate skips tests, relaxes
-coverage, or permits issue/user-controlled code.
+coverage, or permits issue/user-controlled code. `npm run lint:ts` prints the
+normal ESLint diagnostics and enforces the ESLint section of the same
+`scripts/quality-baseline.json` snapshot; `--max-warnings` is not a second
+policy.
 
 ## Playwright suites
 

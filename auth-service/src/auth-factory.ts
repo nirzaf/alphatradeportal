@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { jwt, phoneNumber, twoFactor } from "better-auth/plugins";
 import { isSyntheticPhoneEmail, normalizeSriLankanMobile } from "./phone.js";
 import type { SmsGateway } from "./sms.js";
@@ -20,7 +20,7 @@ type PasswordResetMailSender = (
 type PasswordChangedMailSender = (email: string, data: { name: string }) => Promise<void>;
 
 export type AuthFactoryOptions = {
-  authDatabase: unknown;
+  authDatabase: BetterAuthOptions["database"];
   portalDatabase: PortalDatabase;
   secret: string;
   baseUrl: string;
@@ -45,21 +45,22 @@ export type AuthFactoryOptions = {
 };
 
 export function buildJwtPayload(raw: unknown, now = Date.now()) {
-  const value: any = raw as any;
-  const user = value?.user ?? (value?.email ? value : undefined);
-  const session = value?.session ?? (value?.id && value?.userId ? value : undefined);
-  if (!user?.email) return { email: "", mfa: false, super_admin_elevated: false };
+  const value = asRecord(raw);
+  const user = asRecord(value?.user) ?? (value?.email ? value : null);
+  const session = asRecord(value?.session) ?? (value?.id && value?.userId ? value : null);
+  const email = asString(user?.email);
+  if (!user || !email) return { email: "", mfa: false, super_admin_elevated: false };
   const mfaVerifiedAt = session?.mfaVerifiedAt ?? session?.mfa_verified_at;
   const superAdminVerifiedAt = session?.superAdminVerifiedAt ?? session?.super_admin_verified_at;
-  const elevatedAt = superAdminVerifiedAt ? new Date(superAdminVerifiedAt).getTime() : 0;
+  const elevatedAt = timestampMillis(superAdminVerifiedAt);
   const elevatedUntil = elevatedAt ? elevatedAt + SUPER_ADMIN_ELEVATION_TTL_SECONDS * 1000 : 0;
   return {
-    email: user.email,
-    contact_email: isSyntheticPhoneEmail(user.email) ? null : user.email,
+    email,
+    contact_email: isSyntheticPhoneEmail(email) ? null : email,
     email_verified: user.emailVerified === true,
-    phone_number: user.phoneNumber ?? null,
+    phone_number: asNullableString(user.phoneNumber),
     phone_number_verified: user.phoneNumberVerified === true,
-    mfa: Boolean(mfaVerifiedAt),
+    mfa: timestampMillis(mfaVerifiedAt) > 0,
     super_admin_elevated: elevatedUntil > now,
     super_admin_elevated_at: elevatedAt ? Math.floor(elevatedAt / 1000) : undefined,
     super_admin_elevated_until: elevatedUntil ? Math.floor(elevatedUntil / 1000) : undefined,
@@ -68,7 +69,7 @@ export function buildJwtPayload(raw: unknown, now = Date.now()) {
 
 export function createAuthService(options: AuthFactoryOptions) {
   return betterAuth({
-    database: options.authDatabase as any,
+    database: options.authDatabase,
     secret: options.secret,
     baseURL: options.baseUrl,
     basePath: "/api/auth",
@@ -252,4 +253,25 @@ export function createAuthService(options: AuthFactoryOptions) {
       }),
     ],
   });
+}
+
+type JsonRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): JsonRecord | null {
+  return typeof value === "object" && value !== null ? (value as JsonRecord) : null;
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function asNullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function timestampMillis(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value !== "string" && typeof value !== "number") return 0;
+  const timestamp = new Date(value).getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
 }

@@ -8,6 +8,19 @@ import { renderTemplate } from "../src/templates.js";
 
 type SmsDelivery = { phoneNumber: string; code: string; purpose: SmsPurpose };
 type EmailOtpDelivery = { email: string; code: string };
+type JsonObject = Record<string, unknown>;
+
+function asJsonObject(value: unknown): JsonObject | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as JsonObject)
+    : null;
+}
+
+function requireJsonObject(value: unknown): JsonObject {
+  const object = asJsonObject(value);
+  if (!object) throw new Error("Expected a JSON object response");
+  return object;
+}
 
 type HarnessOptions = {
   failSms?: boolean;
@@ -41,7 +54,7 @@ async function createHarness(options: HarnessOptions = {}) {
   };
 
   const portalDatabase = {
-    async query<T = any>(sql: string, values: any[] = []) {
+    async query<T = unknown>(sql: string, values: unknown[] = []) {
       if (sql.startsWith("SELECT 1 FROM auth_users")) {
         const row = database
           .prepare(
@@ -116,7 +129,7 @@ async function createHarness(options: HarnessOptions = {}) {
   });
   await (await auth.$context).runMigrations();
   if (options.failAuthHandler) {
-    (auth as any).handler = async () => {
+    auth.handler = async () => {
       throw new Error("forced auth handler failure");
     };
   }
@@ -183,10 +196,12 @@ async function createHarness(options: HarnessOptions = {}) {
       headers: merged,
       body: JSON.stringify(body),
     });
-    const payload = (await response
-      .clone()
-      .json()
-      .catch(() => null)) as any;
+    const payload = asJsonObject(
+      await response
+        .clone()
+        .json()
+        .catch(() => null),
+    );
     const setCookies = response.headers.getSetCookie();
     const responseCookie = setCookies.map((value) => value.split(";", 1)[0]).join("; ");
     return { response, payload, cookie: responseCookie, setCookies };
@@ -198,10 +213,12 @@ async function createHarness(options: HarnessOptions = {}) {
     const response = await app.request(`http://localhost:3000${path}`, { headers });
     return {
       response,
-      payload: (await response
-        .clone()
-        .json()
-        .catch(() => null)) as any,
+      payload: asJsonObject(
+        await response
+          .clone()
+          .json()
+          .catch(() => null),
+      ),
     };
   }
 
@@ -300,7 +317,8 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
 
   const registration = await harness.register("+94771234567");
   assert.equal(registration.response.status, 201);
-  assert.deepEqual(Object.keys(registration.payload).sort(), [
+  const registrationPayload = requireJsonObject(registration.payload);
+  assert.deepEqual(Object.keys(registrationPayload).sort(), [
     "expiresIn",
     "maskedPhoneNumber",
     "otpRequired",
@@ -314,7 +332,7 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
     password: "StrongPassword12!",
   });
   assert.equal(unverifiedSignIn.response.status, 401);
-  assert.equal(unverifiedSignIn.payload.code, "PHONE_NUMBER_NOT_VERIFIED");
+  assert.equal(requireJsonObject(unverifiedSignIn.payload).code, "PHONE_NUMBER_NOT_VERIFIED");
 
   const currentOtp = harness.smsDeliveries.at(-1)?.code;
   assert.ok(currentOtp);
@@ -323,14 +341,20 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
     code: currentOtp,
   });
   assert.equal(verification.response.status, 200);
-  assert.equal(verification.payload.user.phoneNumberVerified, true);
+  assert.equal(
+    requireJsonObject(requireJsonObject(verification.payload).user).phoneNumberVerified,
+    true,
+  );
 
   const verifiedSignIn = await harness.post("/api/auth/sign-in/phone-number", {
     phoneNumber: "+94771234567",
     password: "StrongPassword12!",
   });
   assert.equal(verifiedSignIn.response.status, 200);
-  assert.equal(verifiedSignIn.payload.user.phoneNumberVerified, true);
+  assert.equal(
+    requireJsonObject(requireJsonObject(verifiedSignIn.payload).user).phoneNumberVerified,
+    true,
+  );
 });
 
 test("browser auth mutations reject an untrusted origin", async (t) => {
@@ -343,8 +367,9 @@ test("browser auth mutations reject an untrusted origin", async (t) => {
     new Headers({ origin: "https://attacker.example" }),
   );
   assert.equal(response.response.status, 403);
-  assert.equal(response.payload.detail, "AUTH_ORIGIN_REJECTED");
-  assert.match(response.payload.request_id, /.+/);
+  const rejectedPayload = requireJsonObject(response.payload);
+  assert.equal(rejectedPayload.detail, "AUTH_ORIGIN_REJECTED");
+  assert.match(String(rejectedPayload.request_id), /.+/);
 });
 
 test("production cookie policy is HttpOnly Secure SameSite Lax and domain-scoped", async (t) => {
@@ -391,7 +416,7 @@ test("production session cookie survives the get-session round trip", async (t) 
 
   const session = await harness.get("/api/auth/get-session", signIn.cookie);
   assert.equal(session.response.status, 200);
-  assert.equal(session.payload?.user?.email, email);
+  assert.equal(asJsonObject(asJsonObject(session.payload)?.user)?.email, email);
 });
 
 test("registration and OTP logs and audit payloads never contain credentials", async (t) => {
@@ -459,8 +484,9 @@ test("auth service returns and logs a stable traceable 500 contract", async (t) 
   const correlation = result.response.headers.get("x-correlation-id");
 
   assert.equal(result.response.status, 500);
-  assert.equal(result.payload.code, "INTERNAL_SERVER_ERROR");
-  assert.equal(result.payload.request_id, correlation);
+  const errorPayload = requireJsonObject(result.payload);
+  assert.equal(errorPayload.code, "INTERNAL_SERVER_ERROR");
+  assert.equal(errorPayload.request_id, correlation);
   assert.equal(
     entries.some(
       (entry) =>
@@ -477,9 +503,10 @@ test("auth health exposes low-cardinality release identity", async (t) => {
   t.after(() => harness.database.close());
   const result = await harness.get("/health");
   assert.equal(result.response.status, 200);
-  assert.equal(result.payload.service, "auth-service");
-  assert.equal(typeof result.payload.version, "string");
-  assert.equal(typeof result.payload.release, "string");
+  const healthPayload = requireJsonObject(result.payload);
+  assert.equal(healthPayload.service, "auth-service");
+  assert.equal(typeof healthPayload.version, "string");
+  assert.equal(typeof healthPayload.release, "string");
 });
 
 test("auth service logs the response correlation ID and failure outcome consistently", async (t) => {
@@ -582,7 +609,7 @@ test("registration and resend require SMS while optional email remains supplemen
     "sms-fallback@example.com",
   );
   assert.equal(rejectedRegistration.response.status, 503);
-  assert.equal(rejectedRegistration.payload.error, "OTP_DELIVERY_UNAVAILABLE");
+  assert.equal(requireJsonObject(rejectedRegistration.payload).error, "OTP_DELIVERY_UNAVAILABLE");
   assert.equal(smsFailure.emailOtpDeliveries.length, 1);
   assert.equal(
     (
@@ -632,7 +659,7 @@ test("total delivery failure rolls back only the new identity and permits retry"
 
   const failed = await harness.register("+94771234571", "retry@example.com");
   assert.equal(failed.response.status, 503);
-  assert.equal(failed.payload.error, "OTP_DELIVERY_UNAVAILABLE");
+  assert.equal(requireJsonObject(failed.payload).error, "OTP_DELIVERY_UNAVAILABLE");
   for (const table of ["auth_users", "auth_accounts", "auth_verifications"]) {
     const count = harness.database.prepare(`SELECT count(*) AS count FROM ${table}`).get() as {
       count: number;
@@ -686,7 +713,7 @@ test("OTP expiry and attempt limits are enforced by the real phone plugin", asyn
     code: expiredCode,
   });
   assert.equal(expired.response.status, 400);
-  assert.equal(expired.payload.code, "OTP_EXPIRED");
+  assert.equal(requireJsonObject(expired.payload).code, "OTP_EXPIRED");
 
   const attemptsHarness = await createHarness();
   t.after(() => attemptsHarness.database.close());
@@ -703,7 +730,7 @@ test("OTP expiry and attempt limits are enforced by the real phone plugin", asyn
     code: attemptsHarness.smsDeliveries[0].code,
   });
   assert.equal(exhausted.response.status, 403);
-  assert.equal(exhausted.payload.code, "TOO_MANY_ATTEMPTS");
+  assert.equal(requireJsonObject(exhausted.payload).code, "TOO_MANY_ATTEMPTS");
 });
 
 test("route throttling limits repeated OTP requests", async (t) => {
@@ -911,4 +938,11 @@ test("Super Admin JWT keeps the verified session elevated for seven days", () =>
     verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000 + 1,
   );
   assert.equal(expired.super_admin_elevated, false);
+
+  const malformed = buildJwtPayload({
+    user: { email: "superadmin@example.com" },
+    session: { mfaVerifiedAt: "not-a-timestamp", superAdminVerifiedAt: "not-a-timestamp" },
+  });
+  assert.equal(malformed.mfa, false);
+  assert.equal(malformed.super_admin_elevated, false);
 });

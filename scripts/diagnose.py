@@ -364,10 +364,10 @@ def collect_release() -> str:
 def _readiness_summary(payload: Any, fallback_status: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         return {"status": fallback_status, "failed_checks": []}
-    detail = (
-        payload.get("detail") if isinstance(payload.get("detail"), dict) else payload
-    )
-    checks = detail.get("checks") if isinstance(detail.get("checks"), dict) else {}
+    detail_candidate = payload.get("detail")
+    detail = detail_candidate if isinstance(detail_candidate, dict) else payload
+    raw_checks = detail.get("checks")
+    checks = raw_checks if isinstance(raw_checks, dict) else {}
     failed_checks = [
         key
         for key, value in checks.items()
@@ -545,18 +545,27 @@ def collect_loki(since_seconds: int) -> tuple[list[dict[str, Any]], str, bool]:
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
         return [], "unavailable", False
     events: list[dict[str, Any]] = []
-    results = (
-        payload.get("data", {}).get("result", []) if isinstance(payload, dict) else []
-    )
+    data = payload.get("data") if isinstance(payload, dict) else None
+    results = data.get("result", []) if isinstance(data, dict) else []
     if not isinstance(results, list):
         return [], "unavailable", False
     for result in results:
         if not isinstance(result, dict):
             continue
-        stream = result.get("stream") if isinstance(result.get("stream"), dict) else {}
-        values = result.get("values") if isinstance(result.get("values"), list) else []
+        raw_stream = result.get("stream")
+        stream = (
+            {str(key): value for key, value in raw_stream.items()}
+            if isinstance(raw_stream, dict)
+            else {}
+        )
+        raw_values = result.get("values")
+        values = raw_values if isinstance(raw_values, list) else []
         for value in values:
-            if not isinstance(value, list) or len(value) != 2:
+            if (
+                not isinstance(value, list)
+                or len(value) != 2
+                or not isinstance(value[1], str)
+            ):
                 continue
             event = _event_from_log(stream, value[1])
             if event:

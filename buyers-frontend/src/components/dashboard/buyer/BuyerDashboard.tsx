@@ -23,6 +23,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import InvoiceActions from "@/components/common/InvoiceActions";
+import type { TrackingOrder } from "@/components/common/TrackingDrawer";
 
 function Metric({
   icon,
@@ -89,7 +90,7 @@ type Props = {
   portalData: PortalData;
   isFetching: boolean;
   setView: (v: "catalog" | "buyer") => void;
-  setTrackingOrder: (o: any) => void;
+  setTrackingOrder: (order: TrackingOrder) => void;
   businessContent: BusinessContent;
 };
 

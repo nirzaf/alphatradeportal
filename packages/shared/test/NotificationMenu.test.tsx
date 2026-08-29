@@ -178,6 +178,46 @@ describe("NotificationMenu", () => {
     expect(handleClose).toHaveBeenCalled();
   });
 
+  it("routes a completed image enhancement notification to the media inspector", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 602,
+          type: "image_enhancement_ready",
+          title: "Enhanced image ready for review",
+          body: "The image is ready to compare.",
+          entity_type: "media_asset",
+          entity_id: "42",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+    const handleNavigate = vi.fn();
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByText("Activity"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Enhanced image ready for review/i }),
+    );
+
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(602));
+    expect(handleNavigate).toHaveBeenCalledWith("section=media&mediaAssetId=42");
+    expect(handleClose).toHaveBeenCalled();
+  });
+
   it("renders pending approval requests for staff users and allows navigation", () => {
     const handleClose = vi.fn();
     const handleNavigate = vi.fn();

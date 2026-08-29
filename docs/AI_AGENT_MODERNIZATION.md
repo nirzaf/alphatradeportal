@@ -1,14 +1,17 @@
 # AI-agent modernization
 
-> **Status:** Local implementation and qualification complete 2026-08-29; exact-SHA release promotion follows the repository's normal Release Gate and Production CD path. Prior modernization phases are retained below as historical evidence.
-> **Audit date:** 2026-08-29
-> **Baseline source SHA:** `11a09fff5a6cfb8f20e2c5e5fb2718e183f7b093` (`origin/main` at continuation start)
-> **Working branch:** `codex/ai-agent-modernization-20260829`
-> **Scope:** source hardening, cross-portal support access, and local disposable test qualification; production release evidence remains in the exact-SHA CI/CD records
+> **Status:** Local implementation and final qualification complete 2026-08-30; exact-SHA release promotion follows the repository's normal Release Gate and Production CD path. Prior modernization phases are retained below as historical evidence.
+> **Audit date:** 2026-08-30
+> **Baseline source SHA:** `912d8b40fca8f5b40f39575289497e9b55fd3f96` (`origin/main` at continuation start)
+> **Working branch:** `codex/admin-enhancement-notification-deep-link`
+> **Scope:** zero-debt TypeScript/Pyright ratchet enforcement, admin image-enhancement notification deep links, and release qualification; production release evidence remains in the exact-SHA CI/CD records
 
 This document records the current continuation of the AI-agent modernization
 program. The continuation is implementing only recommendations that were still
-pending after inspecting the actual `origin/main` baseline. Runtime business
+pending after inspecting the actual `origin/main` baseline. `npm run lint:ts`
+now uses `scripts/lint-ts.mjs` and the checked-in quality snapshot as its only
+TypeScript warning authority; no second numeric warning ceiling is maintained.
+Runtime business
 rules, API contracts, provider behavior, and deployment semantics remain
 unchanged; the session boundary and agent-tooling controls below are guarded by
 focused regression tests and the complete release gates.
@@ -23,15 +26,15 @@ perform Buyer-only ownership-scoped writes.
 
 ## Current continuation report
 
-| Field                      | Result                                                                                                                               |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Starting source SHA        | `11a09fff5a6cfb8f20e2c5e5fb2718e183f7b093`                                                                                           |
-| Ending source SHA          | Assigned by the release commit after final diff review                                                                               |
-| Starting worktree          | Clean `main` checkout matched `origin/main` at the baseline SHA                                                                      |
-| Current worktree           | Dedicated branch with intended modernization and cross-portal support changes; local qualification complete                          |
-| Production mutation        | None during local qualification; production changes remain limited to the exact-SHA CD path                                          |
-| Remote repository mutation | None during local qualification; branch protection remains an operator action because the repository API returned the plan-limit 403 |
-| Deployment                 | Not part of this local report; verify the exact release commit through Release Gate and Production CD                                |
+| Field                      | Result                                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Starting source SHA        | `912d8b40fca8f5b40f39575289497e9b55fd3f96`                                                                                              |
+| Ending source SHA          | Recorded by the release commit after final diff review                                                                                  |
+| Starting worktree          | Clean `main` checkout matched `origin/main` at the baseline SHA                                                                         |
+| Current worktree           | Dedicated branch with intended type-safety and notification deep-link changes; local qualification complete                             |
+| Production mutation        | None during local qualification; production changes remain limited to the exact-SHA CD path                                             |
+| Remote repository mutation | Release publication is handled by the normal branch workflow; no branch-protection or repository-policy mutation is part of this report |
+| Deployment                 | Production status is verified through the exact-SHA Release Gate and Production CD records, not inferred from local qualification       |
 
 ### Current phase classification
 
@@ -41,16 +44,15 @@ perform Buyer-only ownership-scoped writes.
 | 1 — authentication/query-cache session isolation    | `QUALIFIED LOCALLY`                  | Central cancellation/cache reset boundary, stale-refresh fencing, and focused regression tests pass in the complete release gate.                                          |
 | 2 — zero-flake blocking E2E                         | `QUALIFIED LOCALLY`                  | Native blocking-flake failure policy, ten consecutive no-retry stability iterations, and the 158-scenario release run pass.                                                |
 | 3 — diagnostic artifact reliability/storage control | `QUALIFIED LOCALLY`                  | Failure-only evidence retention, incident separation, and workflow contract checks pass; incident evidence remains metadata-only.                                          |
-| 4 — exact quality-debt ratchet                      | `QUALIFIED LOCALLY`                  | Checked-in ESLint/Pyright category/file baseline and negative tests pass without increasing warning debt.                                                                  |
+| 4 — exact quality-debt ratchet                      | `QUALIFIED LOCALLY`                  | Checked-in ESLint/Pyright category/file baseline is zero; current lint/typecheck runs report zero warnings and zero errors.                                                |
 | 5 — ownership/governance                            | `QUALIFIED LOCALLY`                  | CODEOWNERS, PR evidence template, and repository contract tests pass. GitHub branch protection remains external configuration.                                             |
 | 6 — affected-test loop                              | `QUALIFIED LOCALLY`                  | Conservative path-to-check mapping and fixture tests pass; it remains advisory and cannot replace full qualification.                                                      |
 | 7 — technology adoption framework                   | `ALREADY SATISFIED`                  | Existing OpenAPI transport, current authenticated client, and bounded TanStack Query decisions are preserved; no duplicate client or handwritten runtime schema was added. |
 
-The continuation is locally qualified. The current qualification results are
-recorded below, including ten consecutive critical no-retry E2E iterations.
-This report must not be read as production release evidence; the exact release
-commit, Release Gate, Production CD, deployed marker, and post-release checks
-must be verified separately.
+The current source changes completed the final local qualification sequence.
+These results are not production release evidence; the exact release commit,
+Release Gate, Production CD, deployed marker, and post-release checks must be
+verified separately.
 
 ## Current continuation qualification
 
@@ -58,9 +60,12 @@ must be verified separately.
 | ----------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `npm run check:phase`                                             | PASS   | Formatting, ESLint, Ruff, Pyright, workspace typechecks, documentation, API contract, and localization checks passed.                      |
 | `npm run build`                                                   | PASS   | All portal builds, backend runtime smoke, auth build, E2E TypeScript compilation, bundle budgets, and infrastructure syntax checks passed. |
-| `npm run test`                                                    | PASS   | Backend, shared, Buyer, Admin, Super Admin, auth, incident-bridge, affected-unit, and quality-ratchet suites passed.                       |
+| `npm run test`                                                    | PASS   | 680 backend, 105 shared, 72 Buyer, 73 Admin, 35 Super Admin, 80 auth, incident-bridge, affected-unit, and quality-ratchet tests passed.    |
+| `npm run test:coverage`                                           | PASS   | Backend coverage 80.94% lines / 62.95% branches; changed-line coverage 80% (77 missing of 391 changed lines).                              |
+| `npm run test:integration`                                        | PASS   | 59/59 PostgreSQL integration tests passed; one existing Starlette/httpx deprecation warning.                                               |
+| `npm run test:e2e:blocking`                                       | PASS   | 158/158 blocking Playwright scenarios passed with no retries on a fresh disposable Compose project.                                        |
 | `E2E_STABILITY_ITERATIONS=10 npm run test:e2e:critical:stability` | PASS   | Ten consecutive critical no-retry stability iterations passed.                                                                             |
-| `npm run test:ci`                                                 | PASS   | 678 backend tests, 59 PostgreSQL integration tests, and all 158 blocking Playwright scenarios passed; the aggregate gate exited 0.         |
+| `npm run test:ci`                                                 | PASS   | 680 backend tests, 59 PostgreSQL integration tests, and all 158 blocking Playwright scenarios passed; the aggregate gate exited 0.         |
 
 The qualification includes the cross-portal support contract: an elevated
 Super Admin can open the Buyer, Admin, and Super Admin SPAs in the same
@@ -90,16 +95,16 @@ documentation-only and is intentionally separate from application behavior.
 
 ## Phase 1 report
 
-| Field               | Result                                                                                                                                                                                                               |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase               | 1 — deterministic engineering gates                                                                                                                                                                                  |
-| Starting source SHA | `2242323782f351f3c39a76b8dac666e98a602fdf`                                                                                                                                                                           |
-| Ending source SHA   | Same source commit while the phase changes remain in the working tree; update this field to the release commit SHA before merging.                                                                                   |
-| Status              | `GO`; the post-change local release gate is verified below.                                                                                                                                                          |
-| Production mutation | None                                                                                                                                                                                                                 |
-| Deployment mutation | None                                                                                                                                                                                                                 |
-| Adoption decision   | `ADOPT` repository-owned ESLint, Prettier, Ruff, Pyright, and fast/full agent gates. TanStack Query is adopted incrementally; generated Zod and Hey API remain deferred to their own decisions.                      |
-| Warning debt        | ESLint: 57 legacy warnings with a blocking `--max-warnings=70` ceiling. Pyright: 145 existing warnings under the gradual `basic` profile; zero errors. These are recorded debt, not ignored files or skipped checks. |
+| Field               | Result                                                                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase               | 1 — deterministic engineering gates                                                                                                                                                                           |
+| Starting source SHA | `2242323782f351f3c39a76b8dac666e98a602fdf`                                                                                                                                                                    |
+| Ending source SHA   | Same source commit while the phase changes remain in the working tree; update this field to the release commit SHA before merging.                                                                            |
+| Status              | `GO`; the post-change local release gate is verified below.                                                                                                                                                   |
+| Production mutation | None                                                                                                                                                                                                          |
+| Deployment mutation | None                                                                                                                                                                                                          |
+| Adoption decision   | `ADOPT` repository-owned ESLint, Prettier, Ruff, Pyright, and fast/full agent gates. TanStack Query is adopted incrementally; generated Zod and Hey API remain deferred to their own decisions.               |
+| Warning debt        | ESLint: 55 warnings and Pyright: 145 warnings under the gradual `basic` profile, both recorded by `scripts/quality-baseline.json`; zero errors. These are recorded debt, not ignored files or skipped checks. |
 
 Phase 1 adds only engineering controls and formatting; it does not alter the
 application's API, authentication, business rules, queue semantics, or
@@ -114,7 +119,7 @@ intentional ESLint and Ruff violations are rejected.
 | `npm run test:agent-tooling`                     | PASS   | Temporary TypeScript and Python violations were rejected by ESLint and Ruff; temporary files were removed.         |
 | `npm run check:agent`                            | PASS   | Tooling smoke, Node syntax, `git diff --check`, Python compile, and E2E TypeScript compilation passed.             |
 | `npm run format:check`                           | PASS   | All Prettier-managed tracked source and documentation files matched the repository policy.                         |
-| `npm run lint:ts`                                | PASS   | Zero errors; 57 documented legacy warnings; warning ceiling held at 70.                                            |
+| `npm run lint:ts`                                | PASS   | Zero errors; 55 documented warnings; `scripts/lint-ts.mjs` enforces the canonical warning snapshot.                |
 | `npm run lint:py`                                | PASS   | Ruff lint and import ordering passed.                                                                              |
 | `npm run format:py:check`                        | PASS   | All backend and script Python files matched Ruff formatting.                                                       |
 | `npm run typecheck:py`                           | PASS   | Zero errors and 145 gradual-profile warnings.                                                                      |

@@ -11,7 +11,7 @@ export type CatalogListResponse = Omit<
   items: Product[];
   nextCursor: string | null;
   totalCount: number | null;
-  facets: CatalogFacets | null;
+  facets?: CatalogFacets | null;
 };
 
 export type CatalogQuery = {

@@ -9,7 +9,7 @@ import {
   updateFulfillment,
   updateOrderStatus,
 } from "@/api/adminOrders";
-import { Dialog, localizeStatus, useLanguage } from "@alphatrade/shared";
+import { Dialog, localizeStatus, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { AlertCircle, Check, Edit3, RotateCcw, Trash2, X } from "lucide-react";
 
 type Props = {
@@ -47,6 +47,10 @@ const MODIFICATION_REASONS = [
   { code: "logistics_limit", labelKey: "reasonLogisticsLimit" },
   { code: "other", labelKey: "reasonOther" },
 ] as const;
+
+function modificationReasonLabelKey(code: string): TranslationKey {
+  return MODIFICATION_REASONS.find((reason) => reason.code === code)?.labelKey ?? "reasonOther";
+}
 
 export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
@@ -216,7 +220,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
     const reasonText =
       rejectLegacyReason.trim() ||
       rejectCustomReason.trim() ||
-      t(MODIFICATION_REASONS.find((r) => r.code === rejectReasonCode)?.labelKey as any);
+      t(modificationReasonLabelKey(rejectReasonCode));
     const action = () =>
       rejectOrder(orderId, reasonText, {
         reason_code: rejectReasonCode,
@@ -538,7 +542,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     >
                       {MODIFICATION_REASONS.map((reason) => (
                         <option key={reason.code} value={reason.code}>
-                          {t(reason.labelKey as any)}
+                          {t(reason.labelKey)}
                         </option>
                       ))}
                     </select>
@@ -648,7 +652,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     >
                       {MODIFICATION_REASONS.map((reason) => (
                         <option key={reason.code} value={reason.code}>
-                          {t(reason.labelKey as any)}
+                          {t(reason.labelKey)}
                         </option>
                       ))}
                     </select>

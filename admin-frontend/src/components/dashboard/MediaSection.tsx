@@ -43,6 +43,8 @@ import {
   X,
 } from "lucide-react";
 
+type MediaSort = "newest" | "oldest" | "name" | "size";
+
 function enhancementErrorTranslationKey(code: string | null | undefined): TranslationKey {
   const normalized = (code || "").trim().toUpperCase();
   if (normalized === "IMAGE_DISPATCH_UNCERTAIN") return "enhancementErrorDispatchUncertain";
@@ -87,8 +89,10 @@ function isSafeEnhancementRetry(code: string | null | undefined): boolean {
 
 export default function MediaSection({
   initialAssetId = null,
+  onInitialAssetClear,
 }: {
   initialAssetId?: number | null;
+  onInitialAssetClear?: () => void;
 }) {
   const { t, language, formatDate } = useLanguage();
   const { toast, toastVariant, showToast } = useToast();
@@ -99,7 +103,7 @@ export default function MediaSection({
   const [isSyncing, setIsSyncing] = useState(false);
   const [search, setSearch] = useState("");
   const [mimeType, setMimeType] = useState("");
-  const [sort, setSort] = useState<"newest" | "oldest" | "name" | "size">("newest");
+  const [sort, setSort] = useState<MediaSort>("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [page, setPage] = useState(1);
 
@@ -118,6 +122,9 @@ export default function MediaSection({
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [enhanceError, setEnhanceError] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pendingInitialAssetId, setPendingInitialAssetId] = useState<number | null>(initialAssetId);
+  const previousInitialAssetId = useRef<number | null>(initialAssetId);
+  const skipSelectedAssetHydration = useRef(false);
 
   // Uploading and camera states
   const [isUploading, setIsUploading] = useState(false);
@@ -134,11 +141,25 @@ export default function MediaSection({
       : mediaQuery.error
         ? t("generalError")
         : error;
-  const selectedAssetId = selectedAsset?.id ?? initialAssetId ?? null;
+  const selectedAssetId = selectedAsset?.id ?? pendingInitialAssetId ?? null;
   const selectedAssetQuery = useAdminMediaAsset(selectedAssetId);
 
   useEffect(() => {
-    if (!selectedAssetQuery.data) return;
+    if (previousInitialAssetId.current === initialAssetId) return;
+    previousInitialAssetId.current = initialAssetId;
+    skipSelectedAssetHydration.current = true;
+    setPendingInitialAssetId(initialAssetId);
+    setSelectedAsset(null);
+    setPreviewUrl(null);
+    setEnhanceError("");
+  }, [initialAssetId]);
+
+  useEffect(() => {
+    if (skipSelectedAssetHydration.current) {
+      skipSelectedAssetHydration.current = false;
+      return;
+    }
+    if (!selectedAssetQuery.data || selectedAssetId === null) return;
     const updated = selectedAssetQuery.data;
     setSelectedAsset((current) => (current?.id === updated.id ? updated : (current ?? updated)));
     if (selectedAsset === null && updated.id === initialAssetId) {
@@ -156,7 +177,7 @@ export default function MediaSection({
           : current,
     );
     if (["ready", "approved"].includes(updated.enhancementStatus)) setEnhanceError("");
-  }, [initialAssetId, queryClient, selectedAsset, selectedAssetQuery.data]);
+  }, [initialAssetId, queryClient, selectedAsset, selectedAssetId, selectedAssetQuery.data]);
 
   useEffect(() => {
     setPage((current) => (current === 1 ? current : 1));
@@ -211,6 +232,8 @@ export default function MediaSection({
 
   function handleCloseInspector() {
     setSelectedAsset(null);
+    setPendingInitialAssetId(null);
+    onInitialAssetClear?.();
   }
 
   function toggleMultiSelect(id: number) {
@@ -520,7 +543,17 @@ export default function MediaSection({
 
           <select
             value={sort}
-            onChange={(e) => setSort(e.target.value as any)}
+            onChange={(e) => {
+              const nextSort = e.target.value;
+              if (
+                nextSort === "newest" ||
+                nextSort === "oldest" ||
+                nextSort === "name" ||
+                nextSort === "size"
+              ) {
+                setSort(nextSort);
+              }
+            }}
             aria-label={t("sortField")}
             className="h-11 min-w-0 w-full px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none sm:w-auto"
           >
