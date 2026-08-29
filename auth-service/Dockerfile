@@ -1,5 +1,6 @@
 FROM node:24.19.0-alpine AS build
 WORKDIR /workspace
+ENV pnpm_config_verify_deps_before_run=false
 RUN apk add --no-cache libstdc++ \
     && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -26,6 +27,7 @@ FROM node:24.19.0-alpine AS runtime
 WORKDIR /workspace
 ENV NODE_ENV=production
 ENV NODE_OPTIONS=--experimental-strip-types
+ENV pnpm_config_verify_deps_before_run=false
 RUN apk add --no-cache libstdc++ \
     && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

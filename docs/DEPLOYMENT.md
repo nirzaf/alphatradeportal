@@ -117,7 +117,12 @@ The auth service and the static Nginx image use PostgreSQL and static assets;
 they do not use Better Auth's optional native SQLite peer. Their locked image
 installs therefore use `pnpm install --frozen-lockfile --ignore-scripts` so a
 production build cannot unexpectedly download Node headers or compile an
-unused native module. The E2E image follows the same rule and already contains
+unused native module. pnpm 12 verifies dependencies before `run` commands and
+defaults to repairing an out-of-sync tree with another install. The Auth build
+and runtime stages therefore set `pnpm_config_verify_deps_before_run=false`:
+the explicit frozen install is the only dependency mutation allowed in those
+stages, and later build/migration scripts cannot silently re-enable lifecycle
+scripts. The E2E image follows the same rule and already contains
 its test dependencies. Its runtime Compose command must only run the test
 runner; it must never run `npm install`, `pnpm install`, or install pnpm again.
 The Compose topology check enforces this E2E startup invariant.
