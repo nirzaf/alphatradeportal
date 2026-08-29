@@ -101,14 +101,10 @@ Every Docker-backed job uses a unique Compose project name and a workload
 sentinel. Teardown removes only that project's resources and deliberately
 leaves reusable images and BuildKit layers for the dedicated daemon's bounded
 daily maintenance. A failed job still fails the Release Gate, so parallelism
-does not weaken release enforcement.
-
-The Release Gate's coverage, integration, and Playwright evidence uploads are
-best-effort metadata. A GitHub Actions artifact-storage quota or transient
-artifact-service failure is recorded in the job but cannot turn a passing test
-into a failed release; the test steps themselves remain blocking. Incident
-evidence uploads keep their separate strict contract because those artifacts
-are part of the incident workflow's privacy and recovery handoff.
+does not weaken release enforcement. Coverage, integration, and Playwright
+evidence uploads remain strict; operators must reclaim expired or obsolete
+GitHub Actions artifacts before retrying when the repository artifact quota is
+exhausted.
 
 The parallel jobs are safe only while each executor has isolated workspace and
 Docker ownership. The current runner Compose topology provides one CI runner
