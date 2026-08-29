@@ -6,6 +6,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 def test_production_frontends_default_to_the_same_origin_api_proxy():
     dockerfile = (REPOSITORY_ROOT / "nginx" / "Dockerfile").read_text(encoding="utf-8")
 
+    assert "COPY tsconfig.json ./tsconfig.json" in dockerfile
     assert 'resolved_api_url="${VITE_API_URL:-/api}"' in dockerfile
     assert 'case "$resolved_api_url" in /api|https://*/api|http://localhost*/api)' in dockerfile
     assert dockerfile.count('grep -RqsF "$resolved_api_url"') == 3
